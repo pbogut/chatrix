@@ -27,3 +27,79 @@ First milestone: sign in, open an encrypted room, exchange messages with another
 The Rust window owns the SDK timeline subscription. Switching rooms releases it. Reloading a mod replaces only the view, so the new mod can read the same timeline without starting another subscription.
 
 See [Verify](README.md#verify) for the repeatable checks, [the Herdr revision](licenses/herdr/ORIGIN.md) for the source record, and [the mod-author walkthrough](docs/mods.md) to replace a panel.
+
+## Next milestone: Element Desktop parity
+
+Use Element Desktop **1.12.25** as the first visual and behavioral reference. Its matching [Element Web source at `a2a996a`][element-src] defines the shared UI. Compare the actual desktop app as well: OS permissions, menus, shortcuts and desktop preferences do not all live in the web settings registry. When moving to a newer Element release, record what changed and add those differences to the checklist.
+
+The first usable slice is opening the same room in both apps, recognizing the same people and room image, opening a contact from a message, and changing an image without restarting. Then complete the everyday chat workflows and all settings. Keep the shipped chat panels replaceable throughout.
+
+### 1. Establish what to match
+
+- [ ] Use two disposable accounts to seed the same space, DM, encrypted room, invited room, unread mention and image history for both apps. Capture Element's home view, open room, room details, member profile and settings at the same window size, scale, font and theme used for Chatrix.
+- [ ] Inventory user-visible actions by entry point: app menus, spaces, room list, header, message menu, composer, right panel, dialogs and shortcuts. For each, record the Element path, any prerequisite, the Chatrix milestone and a way to demonstrate it. Include actions available only to owners, moderators or invited users.
+- [ ] Make a **per-control** settings checklist from the [user, room and space dialogs][element-dialogs], their nested screens, [settings registry and storage levels][element-settings], desktop menus and contextual overrides. Record label/path, choices and default, storage scope, visibility conditions, user-visible effect and test. Include buttons such as export and reset as well as toggles. The tab list below is the starting point, not the limit.
+
+### 2. Make the default main window look and behave like Element
+
+- [ ] Use [LoggedInView, LeftPanel, RoomView and RightPanel][element-layout] to match panel order, initial widths, resize handles, collapsed states and narrow-window navigation. Put account and room actions where Element users find them. Opening and closing room details must preserve the room, scroll position, draft and keyboard focus.
+- [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.
+- [ ] Match the spaces rail and room list: account menu, Home, space switcher, search, room creation, filters, favourites, DMs, invites, unread counts, mentions, previews and ordering. Include empty, loading, offline and long-list states.
+- [ ] Match the open-room view: room avatar, name, topic and header actions; grouped senders with avatars, timestamps, date and unread dividers, receipts and typing indicators; composer toolbar and message actions. Open people, room info, files, pins and threads in the right panel as in Element.
+- [ ] Compare paired screenshots of Home, a DM and an encrypted room at wide and narrow sizes in light and dark themes. Also drive the same keyboard sequence in both apps to switch rooms, open a profile and return to the composer. Repeat with a personal room-list mod installed.
+
+### 3. Avatars, room images and editable contacts
+
+- [ ] Add typed media references to room, member and timeline records. Rust should fetch authenticated Matrix media and thumbnails, decrypt encrypted attachments, cache by account and invalidate changed images. Give mods renderable image handles without exposing access tokens, local file paths or arbitrary network access.
+- [ ] Render user, room, DM and space avatars in the rail, list, header, timeline, mentions, member list and profile card. Match Element's fallback for absent or broken images, including DM partner avatars. Load thumbnails at display size and keep scrolling usable while images arrive.
+- [ ] Let users preview, upload, replace and remove their own avatar and edit their display name, globally or for a room where supported. Add room and space name, topic and image editing for members with the required power level. Show upload progress and server errors; retain the old image if a save fails.
+- [ ] Add a people search and contact card with Matrix ID, profile, shared rooms and actions to message, invite, verify or ignore. For **edit contact**, let the user save, rename and remove a private contact label keyed by Matrix ID. Show the ID alongside the label; never publish the label as the other person's display name. Removing a contact must not leave the DM or delete its history.
+- [ ] Test with two clients: change a profile and room image and see both update live; remove the image and see the fallback; deny a room-image change as an ordinary member. Save a private contact label, restart, and confirm the other account still sees the original name.
+
+### 4. Complete the workflows behind the controls
+
+- [ ] **Sign-in and discovery:** homeserver discovery, account creation, password reset, SSO/OIDC and QR login where offered; device onboarding and room/user/event deep links. Find people and public rooms, start a DM, create/join/leave/forget a room, accept/decline invites and request to join.
+- [ ] **Rooms and spaces:** create spaces and subspaces, manage children and suggested rooms, reorder and invite; manage aliases, directory visibility, room upgrades and predecessors. Support member roles, invite/kick/ban/unban, moderation reasons and reports with server permission checks.
+- [ ] **Messaging:** formatted text and Markdown, emoji, mentions and autocomplete, replies, edits, redactions, reactions, threads, forwards, pins, permalinks, polls and slash commands. Match draft, read/unread, retry and cancel behavior. Check that an edit from Element updates the original Chatrix row and a Chatrix thread reply lands in the same thread in Element.
+- [ ] **Media and search:** attach by picker, paste or drop; preview, caption, send, cancel, retry and download images, files, audio and video. Add gallery, voice messages, stickers, location sharing, room and global search, jump to result and local encrypted-history search. Exercise an encrypted image round trip with Element.
+- [ ] **Calls and integrations:** one-to-one and group voice/video, call rooms, ringing, screen share, device selection and reconnect; widgets, integrations, bridges and their permission prompts. Test with a configured Element Call service and a real peer. An enabled menu item is not evidence that a call or integration works.
+
+### 5. Implement every Element settings page
+
+Start the settings store with the first theme or notification preference. Add the rest alongside the feature each setting controls. Reuse Chatrix's existing login, verification and recovery flows.
+
+- [ ] Implement a typed Rust settings store with Element's effective scopes: default, deployment config, platform, device, account, room, per-account-in-room and per-device-in-room. Match precedence, inheritance/reset and locked values. Use interoperable Matrix account data, push rules and room state where Element does. Keep personal layouts intact on upgrade.
+- [ ] Build app-owned user, room and space settings navigation, including direct links from the relevant panel. Give mods typed access to effective presentation preferences. Keep credentials, exported keys, device trust, and sensitive OS or account operations in app-owned flows.
+
+User settings, one checkbox per Element tab:
+
+- [ ] **Account:** profile and status, email/phone management and discovery, password change, delegated account management, deactivation and sign-out.
+- [ ] **Sessions:** current and other sessions, device details and naming, verification, QR pairing and individual or bulk sign-out.
+- [ ] **Appearance:** theme, layout/density, fonts and scaling, message and image sizing. Changes apply to the open room.
+- [ ] **Notifications:** desktop, sound and email delivery; push rules, keywords, mentions, DMs, encrypted messages, per-room overrides and notification testing. Check both a delivered and a suppressed notification.
+- [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
+- [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
+- [ ] **Sidebar:** Home, space filters and sidebar options. Verify where DMs and rooms outside spaces appear for each choice.
+- [ ] **Voice & Video:** microphone, speaker and camera selection, permissions, preview, voice processing and connection fallback. Device changes must affect a call.
+- [ ] **Security & Privacy:** ignored users, invite and media policies, integration permissions, analytics consent, encrypted search index and its removal.
+- [ ] **Encryption:** trust and verification, recovery setup/use/reset, backup status, key export/import and device dehydration where supported. Confirm recovery with other sessions offline.
+- [ ] **Labs:** implement every exposed beta/Labs switch and its underlying feature. Test enabling and disabling each one.
+- [ ] **Mjolnir:** match the conditional moderation page, including managing policy lists and applying their rules.
+- [ ] **Help & About:** version and update information, diagnostics and report submission, cache clearing, server info, legal links and sensitive session details through the account screen.
+
+Room, space and platform settings:
+
+- [ ] **Room settings:** General; People and join requests; Voice & Video; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. Include addresses and publishing, guest access, history visibility, encryption, room versions/upgrades, and personal overrides. Verify administrator and ordinary-member views of the same room.
+- [ ] **Space settings:** General, Visibility, Roles & Permissions, Advanced. Verify image/name edits, public/private access, role changes and space upgrades, and how the resulting changes appear in the space hierarchy.
+- [ ] **Conditional and desktop controls:** exercise homeserver capabilities, deployment flags, Labs, integrations, OS permissions and platform menus with each prerequisite on and off. Implement a native equivalent for browser/Electron behavior. Record any missing equivalent as an open gap; a hidden or inert control does not count as parity.
+
+### 6. Acceptance and ongoing parity
+
+- [ ] For every settings row, change it through the UI, observe its effect, reopen settings and restart Chatrix. For synced settings verify both directions with Element; for device-local settings verify a second device is unaffected. Exercise reset, permission denial and failed saves where applicable.
+- [ ] Run cross-client journeys on disposable accounts: onboarding, contacts and avatars, encrypted chat/media, invites and moderation, calls, search, recovery and sign-out. Include offline/reconnect, keyboard-only use, screen-reader labels, large fonts and a hot-reloaded personal mod.
+- [ ] Close the milestone only when the action and settings lists have no unexplained omissions, every available control has a working equivalent and the visual comparisons pass. Record the versions and test evidence. On each Element baseline bump, diff the inventories before carrying forward the parity claim.
+
+[element-src]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src
+[element-dialogs]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs
+[element-settings]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/settings
+[element-layout]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/structures
