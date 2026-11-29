@@ -1,9 +1,38 @@
 # Chatrix
 
-Chatrix is a planned Matrix desktop client written in Rust with GPUI. It will open with a familiar layout: spaces on the far left, a room list beside them, the conversation in the middle, and an optional member list on the right.
+Chatrix is a Matrix desktop client written in Rust with GPUI. Its default layout has a spaces rail, room list, chat timeline and composer, and a member list. Each of those panels, including the room header, is a replaceable JavaScript mod.
 
-Each panel will ship as a JavaScript mod. To change how rooms are grouped, for example, you can copy the room-list mod, edit its JavaScript, and select your copy in a JSON layout. The timeline and composer will keep working because they follow the selected room, regardless of which mod selected it. Personal mods will use the same API as the shipped ones and reload without recompiling Rust.
+## Run
 
-The design takes its mod runtime and layout model from [Herdr](https://github.com/herdrdev/herdr-app). Mods describe native GPUI elements. Underneath, the [Matrix Rust SDK](https://github.com/matrix-org/matrix-rust-sdk) will handle sync, message delivery, and encryption. The app will own sign-in, pairing, verification, recovery, and settings.
+With a recent stable Rust toolchain and the native build dependencies for GPUI installed:
 
-There is no runnable client yet. The [roadmap](todo.md) starts with one encrypted conversation and a room-list mod you can replace while chatting.
+```sh
+cargo run --locked
+```
+
+On Linux the build needs a C/C++ toolchain, CMake, pkg-config, fontconfig, OpenSSL, X11/XCB, Wayland, and xkbcommon development files. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
+
+Enter your homeserver URL, Matrix ID, and password. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
+
+**Account** opens the built-in account screen. To pair a signed-in device, choose **Find my other devices**, select the device, and accept the request there. Compare the emoji or numbers on both screens before confirming. **Enable recovery** creates a recovery key; keep a private copy. A fresh device can use **Recover keys** without a second device online. Sign-out revokes this device's session and removes its local store.
+
+This version supports password login and plain-text chat in joined rooms, including encrypted rooms. It does not implement browser-based login, room creation, calls, or attachment uploads.
+
+## Change the UI
+
+Follow the [room-list mod walkthrough](docs/mods.md) to replace a panel while chatting. Shipped and personal mods import the same `chatrix` API. The host renders native GPUI elements and keeps the selected room, sync, and send queue alive across a mod reload.
+
+The default config directory is `$XDG_CONFIG_HOME/chatrix` or `~/.config/chatrix`. Device data lives separately under `$XDG_DATA_HOME/chatrix` or `~/.local/share/chatrix`. To try a separate profile, set **both** `CHATRIX_CONFIG_DIR` and `CHATRIX_DATA_DIR`.
+
+## Verify
+
+```sh
+cargo test --locked -p chatrix
+scripts/test-synapse
+scripts/test-synapse --windows
+scripts/test-synapse --interop
+```
+
+The first command runs local tests. The other commands provision disposable Synapse instances with Docker and Python 3. The window test drives two Linux GPUI clients on private X displays; it also needs Xvfb, Openbox, xdotool, ImageMagick, and English Tesseract data. The interoperability test needs Node 22+ and npm to run a separate `matrix-js-sdk` verification peer.
+
+See [todo.md](todo.md) for the implementation checklist and [the Herdr source record](licenses/herdr/ORIGIN.md) for the pinned runtime and license notices.

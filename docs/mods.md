@@ -1,0 +1,43 @@
+# Replace the room list
+
+Start Chatrix once to install the mod sources. Leave it open and signed in while making these changes.
+
+```sh
+home=${CHATRIX_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/chatrix}
+cp -R "$home/shipped/mods/rooms" "$home/mods/my-rooms"
+```
+
+Edit `mods/my-rooms/main.js` in that directory. For a quick visual check, change `"All rooms"` to `"My rooms"`. To change the order, sort the `visible` array before rendering it:
+
+```js
+visible.sort((a, b) => b.name.localeCompare(a.name));
+```
+
+In `$home/layout.json`, find the block with `"id": "rooms"`. Change only its `content`:
+
+```json
+{"mod": "my-rooms"}
+```
+
+Save the layout. With **All** selected, the panel now says **My rooms**. Click a room in your replacement: the header, timeline, composer and member list follow it. Further edits to `main.js` reload on save. A syntax error in a running mod keeps the last working view and prints the error in Chatrix's terminal; fix the file and save again. Switch `content.mod` back to `rooms` to undo the replacement.
+
+## Layout files
+
+The app watches `layout.json`. You can keep named copies beside it and copy one over `layout.json` to activate it. Rows lay out their `children` horizontally; columns lay them out vertically. A `block` has an `id` and a `content.mod` name. IDs identify panel instances, so use a different ID for each block. A size of `{"px": 220}` fixes that dimension. `{"weight": 1}` shares the remaining space. Remove the `members` block to hide it.
+
+Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Only the shipped directory is refreshed on startup; personal copies and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
+
+## The mod API
+
+A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.
+
+| Exports | What a chat mod can do |
+|---|---|
+| `rooms()`, `selectedSpace()`, `selectSpace(id)` | Read joined rooms and spaces with their child room IDs. An empty space ID selects **All**. |
+| `selectedRoom()`, `selectRoom(id)` | Read or change the selected room in this window. |
+| `timelineLength()`, `timelineItem(index)`, `timelineIndex(id)` | Read the open room's rows, including decrypted text, stable row IDs, and pending or failed send status. Read individual rows when a lazy list draws them. |
+| `loadEarlier(roomId)`, `sendText(roomId, body)` | Page back or queue a message in the open room. A successful send promise means the SDK queued the message; the timeline reports delivery. |
+| `members()` | Read the open room's joined members and display names. |
+| `openSettings()` | Open the app-owned account and verification screen. |
+
+The installed `chatrix.d.ts` describes these functions, and `gpui-kit.d.ts` describes the native UI elements. Chat mods can read decrypted messages and send messages as the signed-in user. The host grants no shell, file, or arbitrary network access. It keeps credentials, recovery keys, and device verification actions in a separate JS runtime available only to the app-owned account screen.
