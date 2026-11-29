@@ -1,4 +1,4 @@
-use crate::backend::{Backend, Command, EditTarget, People, ProfileEdit};
+use crate::backend::{Backend, Command, EditTarget, People, ProfileEdit, RoomAction};
 use async_channel::Sender;
 use herdr_shell::{HostArguments, HostError, HostModule, HostValue};
 use serde_json::{Value, json};
@@ -43,6 +43,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         });
     for name in [
         "rooms",
+        "otherRooms",
         "members",
         "selectedRoom",
         "selectedSpace",
@@ -63,6 +64,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                 "contacts" => json!(s.contacts),
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
                 "rooms" => json!(s.rooms),
+                "otherRooms" => json!(s.other_rooms),
                 "members" => json!(s.members),
                 "selectedRoom" => json!(s.selection.room),
                 "selectedSpace" => json!(s.selection.space),
@@ -96,6 +98,36 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
             };
             let backend = backend.clone();
             Ok(async move { execute(backend, Command::People(action)).await })
+        });
+    }
+    for name in [
+        "createRoom",
+        "searchRooms",
+        "joinRoom",
+        "knockRoom",
+        "leaveRoom",
+        "forgetRoom",
+    ] {
+        let backend = backend.clone();
+        module = module.async_function(name, move |args| {
+            let id = args.string(0)?.to_owned();
+            let action = match name {
+                "createRoom" => RoomAction::Create {
+                    name: id,
+                    public: args.boolean(1)?,
+                    encrypted: args.boolean(2)?,
+                },
+                "searchRooms" => RoomAction::Directory {
+                    query: id,
+                    next: args.string(1)?.into(),
+                },
+                "joinRoom" => RoomAction::Join(id),
+                "knockRoom" => RoomAction::Knock(id, args.string(1)?.into()),
+                "leaveRoom" => RoomAction::Leave(id),
+                _ => RoomAction::Forget(id),
+            };
+            let backend = backend.clone();
+            Ok(async move { execute(backend, Command::Room(action)).await })
         });
     }
     for (name, action) in [

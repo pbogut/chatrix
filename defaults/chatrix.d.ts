@@ -13,6 +13,15 @@ declare module "chatrix" {
   export function thumbnail(ref: MediaRef): string | null;
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
+  export interface OtherRoom { id: string; name: string; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
+  export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
+  export function otherRooms(): OtherRoom[];
+  export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
+  export function searchRooms(query: string, next: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
+  export function joinRoom(idOrAlias: string): Promise<string>;
+  export function knockRoom(idOrAlias: string, reason: string): Promise<void>;
+  export function leaveRoom(id: string): Promise<void>;
+  export function forgetRoom(id: string): Promise<void>;
   export function selectedRoom(): string;
   /** Empty string means all rooms. */
   export function selectedSpace(): string;

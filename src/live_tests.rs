@@ -214,6 +214,95 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
     Ok(())
 }
 
+async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -> Result<()> {
+    use crate::backend::{People, RoomAction};
+    let invitation = alice
+        .state
+        .read()
+        .unwrap()
+        .other_rooms
+        .iter()
+        .find(|r| r.membership == "invited")
+        .context("missing fixture invitation")?
+        .id
+        .clone();
+    alice
+        .request(Command::Room(RoomAction::Leave(invitation.clone())))
+        .await?;
+    wait(alice, "declined invitation disappeared", |s| {
+        !s.other_rooms
+            .iter()
+            .any(|r| r.id == invitation && r.membership == "invited")
+    })
+    .await?;
+    let created = alice
+        .request(Command::Room(RoomAction::Create {
+            name: "Orchard".into(),
+            public: true,
+            encrypted: true,
+        }))
+        .await?
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let found = bob
+        .request(Command::Room(RoomAction::Directory {
+            query: "Orchard".into(),
+            next: String::new(),
+        }))
+        .await?;
+    ensure!(
+        found["rooms"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == created)
+    );
+    alice
+        .request(Command::People(People::Invite(
+            "@bob:chatrix.test".into(),
+            created.clone(),
+        )))
+        .await?;
+    wait(bob, "new invitation on sync", |s| {
+        s.other_rooms
+            .iter()
+            .any(|r| r.id == created && r.membership == "invited")
+    })
+    .await?;
+    bob.request(Command::Room(RoomAction::Join(created.clone())))
+        .await?;
+    bob.request(Command::Send(created.clone(), "Joined Orchard".into()))
+        .await?;
+    wait(alice, "new encrypted room message", |s| {
+        s.rows.iter().any(|r| r.body == "Joined Orchard")
+    })
+    .await?;
+    bob.request(Command::Room(RoomAction::Leave(created.clone())))
+        .await?;
+    wait(bob, "left room", |s| {
+        s.other_rooms
+            .iter()
+            .any(|r| r.id == created && r.membership == "left")
+    })
+    .await?;
+    bob.request(Command::Room(RoomAction::Forget(created.clone())))
+        .await?;
+    wait(bob, "room forgotten", |s| {
+        !s.other_rooms.iter().any(|r| r.id == created)
+    })
+    .await?;
+    for backend in [alice, bob] {
+        backend
+            .request(Command::SelectRoom(workshop.to_owned()))
+            .await?;
+    }
+    println!(
+        "PASS: create and find a public encrypted room, decline and accept invitations, send, leave and forget"
+    );
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "run scripts/test-synapse to provision the disposable accounts"]
 async fn live_matrix() -> Result<()> {
@@ -261,6 +350,7 @@ async fn live_matrix() -> Result<()> {
     );
     check_profiles(&alice, &bob, &room).await?;
     check_attachment(&alice, &bob, &room).await?;
+    check_room_membership(&alice, &bob, &room).await?;
     wait(&alice, "named DM uses Bob's member avatar", |s| {
         let bob = s
             .members

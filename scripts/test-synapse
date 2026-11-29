@@ -18,6 +18,7 @@ docker run --rm -v "$volume:/data" -e SYNAPSE_SERVER_NAME=chatrix.test \
 docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
 with open("/data/homeserver.yaml", "a") as config:
     config.write("\nrc_login:\n  address: {per_second: 10, burst_count: 20}\nrc_message: {per_second: 100, burst_count: 100}\n")
+    config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 container=$(docker run -d -v "$volume:/data" -p 127.0.0.1::8008 "$image")
 port=$(docker port "$container" 8008/tcp)

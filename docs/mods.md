@@ -43,6 +43,8 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `startDM(id)`, `invitePerson(id, roomId)`, `setIgnored(id, ignored)` | Open an existing DM or create one, send a room invitation, and update the account's Matrix ignore list. |
 | `verifyContact(id)` | Request verification in a DM and open the account screen to compare emoji or numbers with the contact. |
 | `presentation()` | Read the effective theme colors, compact layout, font family and size adjustment for this device. The host refreshes the panel after a settings or system appearance change. |
+| `otherRooms()`, `searchRooms(query, next)` | Read invites, pending join requests and left rooms, or search the public directory. Pass an empty pagination token for the first page. |
+| `createRoom(name, public, encrypted)`, `joinRoom(idOrAlias)`, `knockRoom(idOrAlias, reason)`, `leaveRoom(id)`, `forgetRoom(id)` | Create a room, accept an invite, request membership, decline or leave, and forget history for a left room. Joining or creating opens the room. |
 | `chooseAttachment(roomId)`, `attachment(roomId)`, `discardAttachment(roomId, id)`, `sendAttachment(roomId, id, caption)` | Open the system file picker, preview a chosen file or discard it, and queue it for delivery. Drafts stay in Rust across mod reloads. The mod sees the filename, size, MIME type and an opaque ID. `thumbnail(id)` can show an image preview. |
 | `thumbnail(ref)` | Resolve a room/member avatar, sender avatar, or timeline image to an `image()` asset. It returns `null` while loading or if unavailable. References belong to the signed-in session. The SDK handles authenticated downloads and attachment decryption. |
 | `openSettings()` | Open the app-owned account and verification screen. |

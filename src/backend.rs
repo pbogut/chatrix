@@ -1,7 +1,9 @@
 mod people;
 mod profile_editor;
+mod rooms;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
+pub use rooms::{OtherRoom, RoomAction};
 
 use crate::{
     config::{Selection, write_file},
@@ -74,6 +76,7 @@ pub struct State {
     pub contacts: std::collections::BTreeMap<String, String>,
     pub profile: Option<Profile>,
     pub rooms: Vec<Room>,
+    pub other_rooms: Vec<OtherRoom>,
     pub selection: Selection,
     pub members: Vec<Member>,
     pub rows: imbl::Vector<Row>,
@@ -94,6 +97,7 @@ enum Event {
     SyncError(String, String),
 }
 pub enum Command {
+    Room(RoomAction),
     Appearance(String, String),
     EditProfile(EditTarget, ProfileEdit),
     People(People),
@@ -324,6 +328,8 @@ impl Actor {
                                     == Some("m.direct")
                             })
                             || !r.rooms.left.is_empty()
+                            || !r.rooms.invited.is_empty()
+                            || !r.rooms.knocked.is_empty()
                             || r.rooms.joined.values().any(|update| {
                                 use matrix_sdk::sync::State::{After, Before};
                                 match &update.state {
@@ -364,6 +370,7 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match c {
+            Command::Room(action) => return self.manage_room(action).await,
             Command::Appearance(key, value) => {
                 let settings =
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
@@ -692,6 +699,7 @@ impl Actor {
                 });
             }
             rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+            let other_rooms = self.other_rooms().await?;
             let current = self.handle.state.read().unwrap().selection.room.clone();
             let target = rooms
                 .iter()
@@ -703,6 +711,7 @@ impl Actor {
                     s.selection.space.clear();
                 }
                 s.rooms = rooms;
+                s.other_rooms = other_rooms;
             });
             if let Some(id) = target {
                 if self.timeline(&id).is_ok() {
