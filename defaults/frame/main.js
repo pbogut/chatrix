@@ -36,8 +36,8 @@ export default class Account extends View {
     this.busy = true; this.error = ""; this.info = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        await perform("editProfile", this.editor.target, this.editor.id, field, value);
-        if (field === "avatar") { this.fields.avatar = value || null; this.draft = null; }
+        const result = await perform("editProfile", this.editor.target, this.editor.id, field, value);
+        if (field === "avatar") { this.fields.avatar = result; this.draft = null; }
         this.info = "Saved";
       } catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
@@ -77,13 +77,15 @@ export default class Account extends View {
     else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)));
     else if (this.editor) {
-      const f = this.fields, ref = this.draft || f.avatar;
-      const preview = ref && thumbnail(ref);
+      const f = this.fields, current = f.avatar && thumbnail(f.avatar);
+      const preview = this.draft && thumbnail(this.draft);
       content.child(button("back-settings", "Back to settings", cx => {
         if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
       })).child(div().font_semibold().child(this.editor.title))
         .child(label(this.editor.id || s.user))
-        .when(!!preview, el => el.child(image(preview).w(72).h(72)))
+        .when(!!current, el => el.child(image(current).w(72).h(72)))
+        .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
+        .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))
         .when(f.canAvatar, el => el.child(button("choose-avatar", "Choose picture", cx => this.choose(cx)))
           .when(!!this.draft, row => row.child(button("publish-avatar", "Save picture", cx => this.update(cx, "avatar", this.draft))))
           .when(!!f.avatar, row => row.child(button("remove-avatar", "Remove picture", cx => this.update(cx, "avatar", "")))))

@@ -142,7 +142,7 @@ pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<PickAvatar
             Ok(host(
                 json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
-                "room":s.selection.room,"space":s.selection.space}),
+                "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload}),
             ))
         })
         .function("closeSettings", move |_| {

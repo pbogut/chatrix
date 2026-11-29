@@ -1,11 +1,13 @@
 use super::Actor;
 use anyhow::{Context, Result, bail, ensure};
+use futures_util::StreamExt;
 use matrix_sdk::ruma::{
-    RoomId,
+    OwnedMxcUri, RoomId,
     api::client::profile::{AvatarUrl, DisplayName},
     events::{StateEventType, room::member::RoomMemberEventContent},
 };
 use serde_json::{Value, json};
+use std::future::IntoFuture;
 
 pub enum EditTarget {
     Account,
@@ -21,6 +23,26 @@ pub enum ProfileEdit {
 }
 
 impl Actor {
+    async fn upload_avatar(&self, client: &matrix_sdk::Client, id: &str) -> Result<OwnedMxcUri> {
+        let bytes = self.handle.media.avatar_draft(id)?;
+        let size = bytes.len();
+        let request = client.media().upload(&mime::IMAGE_PNG, bytes, None);
+        let mut progress = request.subscribe_to_send_progress();
+        let upload = request.into_future();
+        tokio::pin!(upload);
+        self.handle.edit(|s| s.avatar_upload = Some((0, size)));
+        let result = loop {
+            tokio::select! {
+                result = &mut upload => break result,
+                Some(p) = progress.next() => self.handle.edit(|s| {
+                    s.avatar_upload = Some((p.current, p.total.max(size)));
+                })
+            }
+        };
+        self.handle.edit(|s| s.avatar_upload = None);
+        Ok(result?.content_uri)
+    }
+
     pub(super) async fn edit_profile(
         &self,
         target: EditTarget,
@@ -45,9 +67,9 @@ impl Actor {
                             .await?
                     }
                     ProfileEdit::Avatar(Some(id)) => {
-                        account
-                            .upload_avatar(&mime::IMAGE_PNG, self.handle.media.avatar_draft(&id)?)
-                            .await?;
+                        let uri = self.upload_avatar(client, &id).await?;
+                        account.set_avatar_url(Some(&uri)).await?;
+                        return Ok(json!(self.handle.media.avatar(Some(uri))));
                     }
                     ProfileEdit::Avatar(None) => account.set_avatar_url(None).await?,
                     ProfileEdit::Topic(_) => bail!("only rooms have topics"),
@@ -86,23 +108,15 @@ impl Actor {
                 }
                 ProfileEdit::Avatar(id) => {
                     content.avatar_url = match id {
-                        Some(id) => Some(
-                            client
-                                .media()
-                                .upload(
-                                    &mime::IMAGE_PNG,
-                                    self.handle.media.avatar_draft(&id)?,
-                                    None,
-                                )
-                                .await?
-                                .content_uri,
-                        ),
+                        Some(id) => Some(self.upload_avatar(client, &id).await?),
                         None => None,
                     }
                 }
                 ProfileEdit::Topic(_) => bail!("only rooms have topics"),
             }
+            let avatar = content.avatar_url.clone();
             room.send_state_event_for_key(own, content).await?;
+            return Ok(json!(self.handle.media.avatar(avatar)));
         } else {
             let member = room
                 .get_member_no_sync(own)
@@ -125,12 +139,11 @@ impl Actor {
                     room.set_room_topic(&topic).await?;
                 }
                 ProfileEdit::Avatar(Some(id)) if can_avatar => {
-                    room.upload_avatar(
-                        &mime::IMAGE_PNG,
-                        self.handle.media.avatar_draft(&id)?,
-                        None,
-                    )
-                    .await?;
+                    let uri = self.upload_avatar(client, &id).await?;
+                    let mut info = matrix_sdk::ruma::events::room::avatar::ImageInfo::new();
+                    info.mimetype = Some(mime::IMAGE_PNG.to_string());
+                    room.set_avatar_url(&uri, Some(info)).await?;
+                    return Ok(json!(self.handle.media.avatar(Some(uri))));
                 }
                 ProfileEdit::Avatar(None) if can_avatar => {
                     room.remove_avatar().await?;

@@ -68,6 +68,7 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
     pub profile: Option<Profile>,
     pub rooms: Vec<Room>,
