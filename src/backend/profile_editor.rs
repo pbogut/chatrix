@@ -1,6 +1,5 @@
 use super::Actor;
 use anyhow::{Context, Result, bail, ensure};
-use futures_util::StreamExt;
 use matrix_sdk::ruma::{
     OwnedMxcUri, RoomId,
     api::client::profile::{AvatarUrl, DisplayName},
