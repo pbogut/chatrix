@@ -53,6 +53,12 @@ pub fn install(home: &Path) -> Result<()> {
             &home.join("shipped/mods").join(name).join("main.js"),
             source,
         )?;
+        if *name != "composer" {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("avatar.js"),
+                include_str!("../defaults/shared/avatar.js"),
+            )?;
+        }
     }
     install_shipped(&home.join("shipped/layout.json"), DEFAULT_LAYOUT)?;
     install_shipped(&home.join("chatrix.d.ts"), API)?;

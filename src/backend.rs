@@ -39,11 +39,15 @@ pub struct Room {
     pub name: String,
     pub space: bool,
     pub children: Vec<String>,
+    pub avatar: Option<String>,
+    pub topic: String,
+    pub direct: bool,
 }
 #[derive(Clone, PartialEq, Serialize)]
 pub struct Member {
     pub id: String,
     pub name: String,
+    pub avatar: Option<String>,
 }
 #[derive(Clone, Serialize)]
 pub struct Row {
@@ -51,6 +55,10 @@ pub struct Row {
     pub sender: String,
     pub body: String,
     pub status: String,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub image: Option<String>,
+    pub timestamp: Option<u64>,
 }
 
 #[derive(Default)]
@@ -93,6 +101,7 @@ pub enum Command {
 
 #[derive(Clone)]
 pub struct Backend {
+    pub media: crate::media::Media,
     pub state: Arc<RwLock<State>>,
     tx: mpsc::UnboundedSender<Event>,
     wake: async_channel::Sender<()>,
@@ -105,6 +114,7 @@ impl Backend {
         let (tx, rx) = mpsc::unbounded_channel();
         let (wake, changed) = async_channel::bounded(1);
         let handle = Self {
+            media: crate::media::Media::new(rt.clone(), wake.clone()),
             tx,
             wake,
             state: Default::default(),
@@ -207,6 +217,7 @@ impl Actor {
     }
     async fn attach(&mut self, account: Arc<Account>) {
         let client = account.client.clone();
+        self.handle.media.attach(client.clone());
         let device = client.device_id().unwrap().to_string();
         let tx = self.handle.tx.clone();
         client.add_event_handler({
@@ -303,6 +314,7 @@ impl Actor {
                     let _ = task.await;
                 }
                 self.active = None;
+                self.handle.media.clear();
                 self.verification = None;
                 self.account = None;
                 self.handle.edit(|s| {
@@ -491,13 +503,16 @@ impl Actor {
         );
         let timeline = Arc::new(room.timeline().await?);
         let (items, updates) = timeline.subscribe().await;
-        let people = members(&room).await?;
+        let people = members(&room, &self.handle.media).await?;
         self.active = None;
         let handle = self.handle.clone();
         let id = id.to_owned();
         handle.edit(|s| {
             s.selection.room = id.clone();
-            s.rows = items.into_iter().map(|item| row(&item)).collect();
+            s.rows = items
+                .into_iter()
+                .map(|item| row(&item, &handle.media))
+                .collect();
             s.members = people;
         });
         let listener = tokio::spawn(async move {
@@ -506,7 +521,8 @@ impl Actor {
                 handle.edit(|s| {
                     if s.selection.room == id {
                         for diff in batch {
-                            diff.map(|item| row(&item)).apply(&mut s.rows);
+                            diff.map(|item| row(&item, &handle.media))
+                                .apply(&mut s.rows);
                         }
                     }
                 });
@@ -536,7 +552,18 @@ impl Actor {
                         }
                     }
                 }
+                let direct = room.is_direct().await?;
+                let mut avatar = room.avatar_url();
+                if avatar.is_none() && direct {
+                    let heroes = room.heroes().await;
+                    if let [peer] = heroes.as_slice() {
+                        avatar = peer.avatar_url.clone();
+                    }
+                }
                 rooms.push(Room {
+                    direct,
+                    avatar: self.handle.media.avatar(avatar),
+                    topic: room.topic().unwrap_or_default(),
                     id: room.room_id().to_string(),
                     name: room.display_name().await?.to_string(),
                     space: room.is_space(),
@@ -558,7 +585,7 @@ impl Actor {
             });
             if let Some(id) = target {
                 if self.timeline(&id).is_ok() {
-                    let people = members(self.timeline(&id)?.room()).await?;
+                    let people = members(self.timeline(&id)?.room(), &self.handle.media).await?;
                     self.handle.edit(|s| s.members = people);
                 } else {
                     self.select(&id).await?;
@@ -586,12 +613,13 @@ impl Actor {
     }
 }
 
-async fn members(room: &matrix_sdk::Room) -> Result<Vec<Member>> {
+async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result<Vec<Member>> {
     let mut result: Vec<_> = room
         .members(RoomMemberships::JOIN)
         .await?
         .into_iter()
         .map(|m| Member {
+            avatar: media.avatar(m.avatar_url().map(ToOwned::to_owned)),
             id: m.user_id().to_string(),
             name: m.name().to_owned(),
         })
@@ -599,16 +627,38 @@ async fn members(room: &matrix_sdk::Room) -> Result<Vec<Member>> {
     result.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(result)
 }
-fn row(item: &TimelineItem) -> Row {
+fn row(item: &TimelineItem, media: &crate::media::Media) -> Row {
     let mut row = Row {
         id: item.unique_id().0.clone(),
         sender: String::new(),
         body: String::new(),
         status: String::new(),
+        name: String::new(),
+        avatar: None,
+        image: None,
+        timestamp: None,
     };
     if let Some(e) = item.as_event() {
         row.sender = e.sender().to_string();
+        row.timestamp = Some(e.timestamp().0.into());
+        if let matrix_sdk_ui::timeline::TimelineDetails::Ready(profile) = e.sender_profile() {
+            row.name = profile.display_name.clone().unwrap_or_default();
+            if profile.display_name_ambiguous {
+                row.name = format!("{} ({})", row.name, row.sender);
+            }
+            row.avatar = media.avatar(profile.avatar_url.clone());
+        }
         row.body = if let Some(msg) = e.content().as_message() {
+            if let matrix_sdk::ruma::events::room::message::MessageType::Image(content) =
+                msg.msgtype()
+            {
+                let source = content
+                    .info
+                    .as_ref()
+                    .and_then(|i| i.thumbnail_source.clone())
+                    .unwrap_or_else(|| content.source.clone());
+                row.image = media.register(source, 360);
+            }
             msg.body().to_owned()
         } else if e.content().is_unable_to_decrypt() {
             "Waiting for decryption keys…".into()

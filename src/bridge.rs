@@ -21,7 +21,12 @@ pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
         .unwrap()
         .strip_suffix('}')
         .unwrap();
-    let mut module = HostModule::new("chatrix").declarations(declarations);
+    let media = backend.media.clone();
+    let mut module = HostModule::new("chatrix")
+        .declarations(declarations)
+        .function("thumbnail", move |args| {
+            Ok(host(json!(media.thumbnail(args.string(0)?))))
+        });
     for name in [
         "rooms",
         "members",

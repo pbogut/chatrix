@@ -4,6 +4,7 @@ mod bridge;
 mod config;
 #[cfg(test)]
 mod live_tests;
+mod media;
 mod session;
 mod window;
 
@@ -28,7 +29,10 @@ fn main() -> Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
     let (backend, changed) = backend::Backend::start(data, rt.handle());
     gpui_platform::application()
-        .with_assets(herdr_shell::AppAssets::new(home.clone()))
+        .with_assets(media::Assets {
+            app: herdr_shell::AppAssets::new(home.clone()),
+            media: backend.media.clone(),
+        })
         .run(move |cx| {
             herdr_shell::init(cx);
             let options = WindowOptions {

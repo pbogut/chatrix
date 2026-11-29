@@ -1271,6 +1271,7 @@ dependencies = [
  "gpui-pre",
  "gpui-pre-platform",
  "herdr-shell",
+ "image",
  "imbl",
  "matrix-sdk",
  "matrix-sdk-ui",

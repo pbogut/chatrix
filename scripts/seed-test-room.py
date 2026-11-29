@@ -1,6 +1,8 @@
 """Create a space and encrypted room for two disposable local Synapse accounts."""
 import json
+import struct
 import sys
+import zlib
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
@@ -25,18 +27,47 @@ def login(name):
 
 a, b = login(alice), login(bob)
 tokens = a["access_token"], b["access_token"]
+
+
+def upload_swatch(token, rgb):
+    def chunk(kind, body):
+        return (struct.pack(">I", len(body)) + kind + body +
+                struct.pack(">I", zlib.crc32(kind + body)))
+    size = 64
+    pixels = (b"\0" + bytes(rgb) * size) * size
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) +
+           chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+    req = Request(server + "/_matrix/media/v3/upload?filename=swatch.png", png, {
+        "Content-Type": "image/png", "Authorization": "Bearer " + token}, method="POST")
+    with urlopen(req, timeout=30) as response:
+        return json.load(response)["content_uri"]
+
+
+room_image = upload_swatch(tokens[0], (237, 74, 163))
+bob_image = upload_swatch(tokens[1], (42, 191, 206))
+api("PUT", "profile/" + quote(b["user_id"], safe="") + "/avatar_url", {"avatar_url": bob_image}, tokens[1])
 room = api("POST", "createRoom", {"name": "Encrypted workshop", "invite": [b["user_id"]],
            "initial_state": [{"type": "m.room.encryption", "state_key": "",
-                              "content": {"algorithm": "m.megolm.v1.aes-sha2"}}]}, tokens[0])["room_id"]
+                              "content": {"algorithm": "m.megolm.v1.aes-sha2"}},
+                             {"type": "m.room.avatar", "state_key": "", "content": {"url": room_image}}]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(room, safe=""), {}, tokens[1])
 space = api("POST", "createRoom", {"name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
 api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(room, safe=""),
     {"via": [a["user_id"].split(":", 1)[1]]}, tokens[0])
 outside = api("POST", "createRoom", {"name": "Outside space"}, tokens[0])["room_id"]
+api("PUT", "rooms/" + quote(outside, safe="") + "/send/m.room.message/swatch",
+    {"msgtype": "m.image", "body": "Workshop swatch", "url": room_image}, tokens[0])
 for i in range(65):
     body = "Beginning" if i == 0 else "Newest" if i == 64 else f"Archive entry {i}"
     api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
         {"msgtype": "m.text", "body": body}, tokens[0])
+dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invite": [b["user_id"]]}, tokens[0])["room_id"]
+api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
+for own, peer, token in [(a, b, tokens[0]), (b, a, tokens[1])]:
+    api("PUT", "user/" + quote(own["user_id"], safe="") + "/account_data/m.direct", {peer["user_id"]: [dm]}, token)
+api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/mention",
+    {"msgtype": "m.text", "body": "Welcome " + a["user_id"], "m.mentions": {"user_ids": [a["user_id"]]}}, tokens[1])
+api("POST", "createRoom", {"name": "Workshop invitation", "invite": [a["user_id"]]}, tokens[1])
 for token in tokens:
     api("POST", "logout", {}, token)
 print(room)

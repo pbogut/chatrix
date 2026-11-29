@@ -38,6 +38,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `timelineLength()`, `timelineItem(index)`, `timelineIndex(id)` | Read the open room's rows, including decrypted text, stable row IDs, and pending or failed send status. Read individual rows when a lazy list draws them. |
 | `loadEarlier(roomId)`, `sendText(roomId, body)` | Page back or queue a message in the open room. A successful send promise means the SDK queued the message; the timeline reports delivery. |
 | `members()` | Read the open room's joined members and display names. |
+| `thumbnail(ref)` | Resolve a room/member avatar, sender avatar, or timeline image to an `image()` asset. It returns `null` while loading or if unavailable. References belong to the signed-in session. The SDK handles authenticated downloads and attachment decryption. |
 | `openSettings()` | Open the app-owned account and verification screen. |
 
 The installed `chatrix.d.ts` describes these functions, and `gpui-kit.d.ts` describes the native UI elements. Chat mods can read decrypted messages and send messages as the signed-in user. The host grants no shell, file, or arbitrary network access. It keeps credentials, recovery keys, and device verification actions in a separate JS runtime available only to the app-owned account screen.

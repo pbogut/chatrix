@@ -82,6 +82,12 @@ class Desktop:
                                 capture_output=True, check=True)
         return [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t") if row["text"]]
 
+    def swatch(self, color):
+        image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env)
+        pixels = subprocess.run(["convert", "png:-", "-depth", "8", "rgb:-"], input=image,
+                                capture_output=True, check=True).stdout
+        return pixels.count(bytes(color)) >= 250
+
     def see(self, word, buttons=False):
         try:
             return until(f"{self.name}: {word}", lambda: next(
@@ -126,6 +132,9 @@ with ExitStack() as cleanup:
     bob = Desktop("bob", root, cleanup)
     alice.login()
     bob.login()
+    until("Matrix room image", lambda: alice.swatch((237, 74, 163)))
+    until("Matrix member avatar", lambda: alice.swatch((42, 191, 206)))
+    print("PASS: authenticated room and member thumbnails rendered their fixture colors", flush=True)
     alice.click("Lab")
     until("space hides rooms outside it", lambda: not any(r["text"] == "Outside" for r in alice.words()))
     alice.click("All")

@@ -1,6 +1,7 @@
-import { View, div, list } from "gpui-kit";
-import { v_flex, Scrollbar } from "gpui-base";
-import { selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier } from "chatrix";
+import { View, div, list, image } from "gpui-kit";
+import { v_flex, h_flex, Scrollbar } from "gpui-base";
+import { selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail } from "chatrix";
+import { avatar } from "./avatar.js";
 
 export default class Timeline extends View {
   render() {
@@ -18,9 +19,15 @@ export default class Timeline extends View {
     const row = index => {
       const r = timelineItem(index);
       if (!r) return div();
-      return v_flex().id(r.id).px(16).py(5)
-        .child(div().text_size(12).text_color("#92d6c5").child([r.sender, r.status].filter(Boolean).join(" · ")))
-        .child(div().text_size(15).child(r.body));
+      if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12).text_color("#adbdcd").child(r.body);
+      const name = r.name || r.sender;
+      const preview = r.image && thumbnail(r.image);
+      return h_flex().id(r.id).items_start().gap(10).px(16).py(5)
+        .child(avatar(r.avatar, name, r.sender, 30))
+        .child(v_flex().min_w(0).flex_1()
+          .child(div().text_size(13).text_color("#92d6c5").child([name, r.status].filter(Boolean).join(" · ")))
+          .when(!!preview, el => el.child(image(preview).w(180).h(140)))
+          .child(div().text_size(15).child(r.body)));
     };
     return v_flex().size_full().bg("#202c39").text_color("#ecf4fa")
       .when(!!room, el => el.child(div().id("older").cursor_pointer().px(16).py(5).text_size(12)
