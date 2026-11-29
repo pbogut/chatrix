@@ -48,11 +48,33 @@ def exchange_image(page, root, output):
     print("PASS: Element displayed Chatrix's decrypted ochre image", flush=True)
 
 
-def capture(root, output, media=False):
+def exchange_messages(page, output):
+    room = page.locator(".mx_RoomView_body")
+    composer = room.get_by_role("textbox").last
+    composer.fill("Maple")
+    composer.press("Enter")
+    room.get_by_text("Present", exact=True).wait_for(timeout=60000)
+    original = room.locator(".mx_EventTile").filter(has_text="Maple")
+    original.hover()
+    original.get_by_role("button", name="Edit", exact=True).click()
+    edit = page.get_by_role("textbox", name="Edit message")
+    edit.fill("Birch")
+    edit.press("Enter")
+    edited = room.locator(".mx_EventTile").filter(has_text="Birch")
+    edited.hover()
+    edited.get_by_role("button", name="Reply in thread").click()
+    panel = page.locator(".mx_ThreadPanel")
+    panel.get_by_text("Branch", exact=True).wait_for(timeout=60000)
+    panel.get_by_text("Birch", exact=True).first.wait_for()
+    page.screenshot(path=str(output / "element-thread.png"))
+    print("PASS: Element shows Chatrix's reply inside the edited message's thread", flush=True)
+
+
+def capture(root, output, mode):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if media else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     with urlopen(login, timeout=15) as response:
@@ -115,8 +137,11 @@ def capture(root, output, media=False):
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
-                    if media:
+                    if mode == "--media":
                         exchange_image(page, root, output)
+                        return
+                    if mode == "--messages":
+                        exchange_messages(page, output)
                         return
                     page.get_by_role("button", name="Room info", exact=True).first.click()
                     panel = page.locator(".mx_RightPanel")
@@ -145,4 +170,4 @@ if __name__ == "__main__":
     output.mkdir(parents=True, exist_ok=True)
     print("Reference output:", output, flush=True)
     with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
-        capture(Path(tmp), output, sys.argv[1:] == ["--media"])
+        capture(Path(tmp), output, next(iter(sys.argv[1:]), None))

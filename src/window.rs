@@ -301,11 +301,15 @@ impl ChatWindow {
         Ok(())
     }
     fn load_panel(&self, path: PathBuf, window: &mut Window, cx: &mut App) -> Result<Panel> {
-        policy::set_default(Policy::new().with_host_module(bridge::chat(
-            &self.backend,
-            self.frame_tx.clone(),
-            self.picker.clone(),
-        ))?);
+        policy::set_default(
+            Policy::new()
+                .with_capabilities(herdr_shell::Capabilities::new().clipboard_write(true))
+                .with_host_module(bridge::chat(
+                    &self.backend,
+                    self.frame_tx.clone(),
+                    self.picker.clone(),
+                ))?,
+        );
         let result = self.runtime.try_load(&path, window, cx);
         policy::set_default(Policy::new());
         let root = result.with_context(|| format!("load {}", path.display()))?;

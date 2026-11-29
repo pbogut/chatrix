@@ -20,6 +20,8 @@ Click a sender or member to see their profile, open a DM or save a contact name 
 
 Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left. Browser-based login and calls are still on the roadmap.
 
+Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove messages your role permits. A pending message can be cancelled; a failed send can be retried.
+
 ## Change the UI
 
 Follow the [room-list mod walkthrough](docs/mods.md) to replace a panel while chatting. Shipped and personal mods import the same `chatrix` API. The host renders native GPUI elements and keeps the selected room, sync, and send queue alive across a mod reload.
@@ -42,5 +44,7 @@ The first command runs local tests. The other commands provision disposable Syna
 `scripts/test-synapse --attachments` drives the native file picker, sends an image with a caption, and checks its color on the recipient's screen. The test starts a private D-Bus session with a GTK file chooser portal, or `xdg-desktop-portal-termfilechooser` and YAD on distributions where the GTK portal lacks a file chooser.
 
 `scripts/test-synapse --element-media` exchanges two images between Chatrix and Element Desktop in the encrypted workshop. It uses the file chooser and Playwright dependencies above. The test checks the received pixel colors and saves `chatrix-received-indigo.png` and `element-received-ochre.png` in `CHATRIX_TEST_ARTIFACTS`.
+
+`scripts/test-synapse --element-messages` edits a message in Element, checks the update in Chatrix, and sends a thread reply from Chatrix. It checks the reply and its original message in Element's thread panel.
 
 See [todo.md](todo.md) for the implementation checklist and [the Herdr source record](licenses/herdr/ORIGIN.md) for the pinned runtime and license notices.

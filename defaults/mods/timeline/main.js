@@ -1,13 +1,67 @@
 import { View, div, list, image } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar } from "gpui-base";
-import { selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation } from "chatrix";
+import { v_flex, h_flex, Scrollbar, Input, InputState } from "gpui-base";
+import { rooms, selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export default class Timeline extends View {
+  init() {
+    this.input = InputState.new({placeholder: "Enter text…"});
+    this.input.on("submit", (_, cx) => this.submit(cx));
+  }
+  submit(cx) {
+    const { room, target, mode } = this;
+    if (this.busy || !target || !mode) return;
+    const actions = {Reply: replyTo, Thread: replyInThread, Edit: editText, React: toggleReaction,
+      Remove: redactMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink};
+    const value = this.input.value(), action = actions[mode];
+    this.busy = true; this.error = ""; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const result = ["Retry", "Cancel", "Copy link"].includes(mode)
+          ? await action(room, target) : await action(room, target, value);
+        if (mode === "Copy link") cx.write_to_clipboard(result);
+        if (this.target === target) this.target = null;
+      } catch (e) { this.error = String(e); }
+      this.busy = false; cx.notify();
+    });
+  }
+  actions(r, colors) {
+    const button = (title, action) => div().id("action-" + title).cursor_pointer().p(5)
+      .bg(colors.field).hover(el => el.bg(colors.selected)).rounded(4)
+      .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
+    const choose = (name, cx) => {
+      this.mode = name; this.error = "";
+      this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
+      if (name === "Copy link" || name === "Retry") this.submit(cx);
+      cx.notify();
+    };
+    const actions = [];
+    if (r.eventId) {
+      if (r.message) actions.push("Reply", "Thread", "React");
+      if (r.editable) actions.push("Edit");
+      actions.push("Copy link");
+      const permissions = rooms().find(room => room.id === this.room);
+      if (r.message && (r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers)) actions.push("Remove");
+    } else {
+      if (r.status.startsWith("Failed:")) actions.push("Retry");
+      if (r.status) actions.push("Cancel");
+    }
+    return v_flex().bg(colors.panel).border_t(1).border_color(colors.border).p(8).gap(4)
+      .child(h_flex().items_center().gap(8).child(div().flex_1().child(r.body.slice(0, 80)))
+        .child(button("Close", cx => { this.target = null; cx.notify(); })))
+      .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
+        .children(actions.map(name => button(name, cx => choose(name, cx))))))
+      .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
+        .when(!["Copy link", "Retry", "Cancel"].includes(this.mode), d =>
+          d.child(Input.new(this.input).flex_1().h(34).px(6).bg(colors.field)))
+        .child(button("Confirm " + this.mode, cx => this.submit(cx)))))
+      .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));
+  }
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const { colors, compact, fontDelta } = presentation();
-    if (room !== this.room) this.firstIndex = 0;
+    if (room !== this.room) { this.firstIndex = 0; this.target = null; }
     else if (first !== this.first && this.anchor) {
       const index = timelineIndex(this.anchor);
       if (index !== null) this.firstIndex -= index - this.anchorIndex;
@@ -23,14 +77,21 @@ export default class Timeline extends View {
       if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12 + fontDelta).text_color(colors.muted).child(r.body);
       const name = contactLabel(r.sender) || r.name || r.sender;
       const preview = r.image && thumbnail(r.image);
+      const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
       return h_flex().id(r.id).items_start().gap(compact ? 6 : 10).px(16).py(compact ? 1 : 5)
         .child(avatar(r.avatar, name, r.sender, compact ? 22 : 30))
         .child(v_flex().min_w(0).flex_1()
           .child(div().cursor_pointer().text_size(13 + fontDelta).text_color(colors.accent)
             .child([name, r.status].filter(Boolean).join(" · ")))
           .when(!!preview, el => el.child(image(preview).w(180).h(140)))
-           .child(div().text_size(15 + fontDelta).child(r.body)));
+          .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
+            .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
+          .child(div().text_size(15 + fontDelta).child(r.body))
+          .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
+          .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions))));
     };
+    const index = this.target ? timelineIndex(this.target) : null;
+    const target = index === null ? null : timelineItem(index);
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
       .when(!!room, el => el.child(div().id("older").cursor_pointer().px(16).py(5).text_size(12)
         .on_click(() => loadEarlier(room)).child("Load earlier messages")))
@@ -40,7 +101,15 @@ export default class Timeline extends View {
            .on_item_click((id, cx) => {
              const i = timelineIndex(id), sender = i === null ? null : timelineItem(i)?.sender;
              if (sender) cx.spawn(async () => { await openProfile(sender); });
-           }))
-        .child(Scrollbar.vertical(id).absolute().inset_0()));
+            })
+            .on_item_secondary_click((key, _, cx) => {
+              if (this.busy) return;
+              const i = timelineIndex(key);
+              if (i !== null && timelineItem(i)?.sender) {
+                this.target = key; this.mode = ""; this.error = ""; cx.notify();
+              }
+            }))
+         .child(Scrollbar.vertical(id).absolute().inset_0()))
+       .when(!!target, el => el.child(this.actions(target, colors)));
   }
 }

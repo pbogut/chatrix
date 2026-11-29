@@ -6,9 +6,10 @@ declare module "chatrix" {
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
   }
   export function presentation(): Presentation;
-  export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean }
+  export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; canRedactOwn: boolean; canRedactOthers: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
-  export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; timestamp: number | null; body: string; status: string }
+  export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; timestamp: number | null; body: string; status: string;
+    eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number> }
   /** Asset name for gpui-kit image(), or null until loaded. Updates the view when ready. */
   export function thumbnail(ref: MediaRef): string | null;
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
@@ -48,6 +49,15 @@ declare module "chatrix" {
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
   export function sendText(roomId: string, body: string): Promise<void>;
+  /** Message actions take the stable timeline row ID, including for local echoes. */
+  export function replyTo(roomId: string, row: string, body: string): Promise<void>;
+  export function replyInThread(roomId: string, row: string, body: string): Promise<void>;
+  export function editText(roomId: string, row: string, body: string): Promise<void>;
+  export function toggleReaction(roomId: string, row: string, key: string): Promise<boolean>;
+  export function redactMessage(roomId: string, row: string, reason: string): Promise<void>;
+  export function messageLink(roomId: string, row: string): Promise<string>;
+  export function retryMessage(roomId: string, row: string): Promise<void>;
+  export function cancelMessage(roomId: string, row: string): Promise<void>;
   export interface AttachmentDraft { id: MediaRef; name: string; type: string; size: number }
   /** Opens a native chooser. Resolves to the draft ID, or null on cancel. */
   export function chooseAttachment(roomId: string): Promise<MediaRef | null>;

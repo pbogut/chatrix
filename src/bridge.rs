@@ -1,4 +1,6 @@
-use crate::backend::{Backend, Command, EditTarget, People, ProfileEdit, RoomAction};
+use crate::backend::{
+    Backend, Command, EditTarget, MessageAction, People, ProfileEdit, RoomAction,
+};
 use async_channel::Sender;
 use herdr_shell::{HostArguments, HostError, HostModule, HostValue};
 use serde_json::{Value, json};
@@ -128,6 +130,37 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
             };
             let backend = backend.clone();
             Ok(async move { execute(backend, Command::Room(action)).await })
+        });
+    }
+    for name in [
+        "replyTo",
+        "replyInThread",
+        "editText",
+        "toggleReaction",
+        "redactMessage",
+        "messageLink",
+        "retryMessage",
+        "cancelMessage",
+    ] {
+        let backend = backend.clone();
+        module = module.async_function(name, move |args| {
+            let action = match name {
+                "replyTo" => MessageAction::Reply(args.string(2)?.into()),
+                "replyInThread" => MessageAction::Thread(args.string(2)?.into()),
+                "editText" => MessageAction::Edit(args.string(2)?.into()),
+                "toggleReaction" => MessageAction::React(args.string(2)?.into()),
+                "redactMessage" => MessageAction::Remove(args.string(2)?.into()),
+                "messageLink" => MessageAction::Permalink,
+                "retryMessage" => MessageAction::Retry,
+                _ => MessageAction::Cancel,
+            };
+            let command = Command::Message {
+                room: args.string(0)?.into(),
+                row: args.string(1)?.into(),
+                action,
+            };
+            let backend = backend.clone();
+            Ok(async move { execute(backend, command).await })
         });
     }
     for (name, action) in [

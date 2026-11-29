@@ -348,6 +348,16 @@ async fn live_matrix() -> Result<()> {
     println!(
         "PASS: encrypted exchange in both directions, one reconciled echo, live space and member data"
     );
+    let original_event = bob
+        .state
+        .read()
+        .unwrap()
+        .rows
+        .iter()
+        .find(|r| r.body == a)
+        .and_then(|r| r.event_id.clone())
+        .context("missing original event ID")?;
+    check_event_actions(&alice, &bob, &room).await?;
     check_profiles(&alice, &bob, &room).await?;
     check_attachment(&alice, &bob, &room).await?;
     check_room_membership(&alice, &bob, &room).await?;
@@ -387,31 +397,39 @@ async fn live_matrix() -> Result<()> {
         client.request(Command::Logout).await?;
     }
     let recovered = login(&tmp.path().join("recovered"), "alice", &server, &room).await?;
-    recovered.request(Command::Earlier(room.clone())).await?;
-    wait(&recovered, "encrypted history without keys", |s| {
-        s.rows
+    let original = || {
+        recovered
+            .state
+            .read()
+            .unwrap()
+            .rows
             .iter()
-            .any(|r| r.body.contains("Waiting for decryption"))
-    })
+            .find(|r| r.event_id.as_ref() == Some(&original_event))
+            .cloned()
+    };
+    for _ in 0..4 {
+        if original().is_some() {
+            break;
+        }
+        recovered.request(Command::Earlier(room.clone())).await?;
+    }
+    wait(
+        &recovered,
+        "original encrypted event before recovery",
+        |s| {
+            s.rows.iter().any(|r| {
+                r.event_id.as_ref() == Some(&original_event)
+                    && r.body.contains("Waiting for decryption")
+            })
+        },
+    )
     .await?;
-    let missing: Vec<_> = recovered
-        .state
-        .read()
-        .unwrap()
-        .rows
-        .iter()
-        .filter(|r| r.body.contains("Waiting for decryption"))
-        .map(|r| r.id.clone())
-        .collect();
+    let missing = original().unwrap().id;
     recovered.request(Command::Recover(recovery_key)).await?;
     wait(
         &recovered,
         "late key updated the existing timeline row",
-        |s| {
-            s.rows
-                .iter()
-                .any(|r| missing.contains(&r.id) && (r.body == a || r.body == b))
-        },
+        |s| s.rows.iter().any(|r| r.id == missing && r.body == a),
     )
     .await?;
     println!(
@@ -420,6 +438,102 @@ async fn live_matrix() -> Result<()> {
     recovered.request(Command::Logout).await?;
     ensure!(!tmp.path().join("alice/session.json").exists());
     println!("PASS: signed out and removed saved session");
+    Ok(())
+}
+
+async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Result<()> {
+    use crate::backend::MessageAction;
+    alice
+        .request(Command::Send(room.into(), "First wording".into()))
+        .await?;
+    let mut targets = Vec::new();
+    for backend in [alice, bob] {
+        wait(backend, "original event", |s| {
+            s.rows
+                .iter()
+                .any(|r| r.body == "First wording" && r.event_id.is_some())
+        })
+        .await?;
+        targets.push(
+            backend
+                .state
+                .read()
+                .unwrap()
+                .rows
+                .iter()
+                .find(|r| r.body == "First wording")
+                .unwrap()
+                .clone(),
+        );
+    }
+    let [a, b] = &targets[..] else { unreachable!() };
+    let action = |row: &crate::backend::Row, action| Command::Message {
+        room: room.into(),
+        row: row.id.clone(),
+        action,
+    };
+    ensure!(
+        bob.request(action(b, MessageAction::Edit("Someone else's edit".into())))
+            .await
+            .is_err()
+    );
+    alice
+        .request(action(a, MessageAction::Edit("Revised wording".into())))
+        .await?;
+    wait(bob, "edit updated original row", |s| {
+        s.rows
+            .iter()
+            .any(|r| r.id == b.id && r.edited && r.body == "Revised wording")
+    })
+    .await?;
+    bob.request(action(b, MessageAction::React("🍐".into())))
+        .await?;
+    wait(alice, "reaction on original event", |s| {
+        s.rows
+            .iter()
+            .any(|r| r.id == a.id && r.reactions.get("🍐") == Some(&1))
+    })
+    .await?;
+    bob.request(action(b, MessageAction::React("🍐".into())))
+        .await?;
+    wait(alice, "reaction removed", |s| {
+        s.rows
+            .iter()
+            .any(|r| r.id == a.id && r.reactions.is_empty())
+    })
+    .await?;
+    bob.request(action(b, MessageAction::Reply("In response".into())))
+        .await?;
+    wait(alice, "reply relation", |s| {
+        s.rows
+            .iter()
+            .any(|r| r.body == "In response" && r.reply_to == a.event_id)
+    })
+    .await?;
+    let link = alice.request(action(a, MessageAction::Permalink)).await?;
+    ensure!(
+        bob.request(action(b, MessageAction::Remove(String::new())))
+            .await
+            .is_err()
+    );
+    ensure!(
+        link.as_str()
+            .is_some_and(|url| url.starts_with("https://matrix.to/#/"))
+    );
+    bob.request(action(b, MessageAction::Thread("Thread answer".into())))
+        .await?;
+    alice
+        .request(action(a, MessageAction::Remove("Superseded".into())))
+        .await?;
+    wait(bob, "redacted original event", |s| {
+        s.rows
+            .iter()
+            .any(|r| r.id == b.id && r.body == "Message removed")
+    })
+    .await?;
+    println!(
+        "PASS: edit in place, reject another author's edit, add/remove reaction, reply to the original event, resolve a permalink and redact"
+    );
     Ok(())
 }
 

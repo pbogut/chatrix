@@ -238,11 +238,26 @@ with ExitStack() as cleanup:
         sys.exit(0)
     alice.login()
     element_media = sys.argv[1:] == ["--element-media"]
-    if element_media:
+    element_messages = sys.argv[1:] == ["--element-messages"]
+    if element_media or element_messages:
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
-                                 "scripts/capture-element.py", "--media"])
+                                 "scripts/capture-element.py", "--media" if element_media else "--messages"])
         cleanup.callback(stop, peer)
+        if element_messages:
+            alice.see("Maple")
+            alice.send("Present")
+            row = alice.see("Birch")
+            alice.see("Edited")
+            assert not any(r["text"] == "Maple" for r in alice.words())
+            alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
+                      int(row["top"]) + 4, "click", 3)
+            alice.click("Thread")
+            alice.click("Enter")
+            alice.xdo("type", "Branch")
+            alice.xdo("key", "Return")
+            assert peer.wait(timeout=70) == 0
+            sys.exit(0)
         def received_from_element():
             assert peer.poll() is None, "Element exited before sending the image"
             return alice.swatch((113, 70, 164))

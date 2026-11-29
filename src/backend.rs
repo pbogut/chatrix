@@ -1,4 +1,6 @@
+mod messages;
 mod people;
+pub use messages::MessageAction;
 mod profile_editor;
 mod rooms;
 pub use people::{People, Profile};
@@ -49,6 +51,10 @@ pub struct Room {
     pub avatar: Option<String>,
     pub topic: String,
     pub direct: bool,
+    #[serde(rename = "canRedactOwn")]
+    pub can_redact_own: bool,
+    #[serde(rename = "canRedactOthers")]
+    pub can_redact_others: bool,
 }
 #[derive(Clone, PartialEq, Serialize)]
 pub struct Member {
@@ -56,7 +62,8 @@ pub struct Member {
     pub name: String,
     pub avatar: Option<String>,
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Row {
     pub id: String,
     pub sender: String,
@@ -66,6 +73,14 @@ pub struct Row {
     pub avatar: Option<String>,
     pub image: Option<String>,
     pub timestamp: Option<u64>,
+    pub event_id: Option<String>,
+    pub editable: bool,
+    pub own: bool,
+    pub edited: bool,
+    pub message: bool,
+    pub reply_to: Option<String>,
+    pub thread_root: Option<String>,
+    pub reactions: std::collections::BTreeMap<String, usize>,
 }
 
 #[derive(Default)]
@@ -97,6 +112,11 @@ enum Event {
     SyncError(String, String),
 }
 pub enum Command {
+    Message {
+        room: String,
+        row: String,
+        action: MessageAction,
+    },
     Room(RoomAction),
     Appearance(String, String),
     EditProfile(EditTarget, ProfileEdit),
@@ -370,6 +390,9 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match c {
+            Command::Message { room, row, action } => {
+                return self.message_action(&room, &row, action).await;
+            }
             Command::Room(action) => return self.manage_room(action).await,
             Command::Appearance(key, value) => {
                 let settings =
@@ -688,7 +711,10 @@ impl Actor {
                         avatar = peer.avatar_url.clone();
                     }
                 }
+                let power = room.power_levels_or_default().await;
                 rooms.push(Room {
+                    can_redact_own: power.user_can_redact_own_event(room.own_user_id()),
+                    can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
                     direct,
                     avatar: self.handle.media.avatar(avatar),
                     topic: room.topic().unwrap_or_default(),
@@ -760,16 +786,19 @@ async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result
 fn row(item: &TimelineItem, media: &crate::media::Media) -> Row {
     let mut row = Row {
         id: item.unique_id().0.clone(),
-        sender: String::new(),
-        body: String::new(),
-        status: String::new(),
-        name: String::new(),
-        avatar: None,
-        image: None,
-        timestamp: None,
+        ..Default::default()
     };
     if let Some(e) = item.as_event() {
         row.sender = e.sender().to_string();
+        row.own = e.is_own();
+        row.event_id = e.event_id().map(ToString::to_string);
+        row.reactions = e
+            .reactions()
+            .iter()
+            .map(|(key, users)| (key.clone(), users.len()))
+            .collect();
+        row.reply_to = e.content().in_reply_to().map(|r| r.event_id.to_string());
+        row.thread_root = e.content().thread_root().map(|id| id.to_string());
         row.timestamp = Some(e.timestamp().0.into());
         if let matrix_sdk_ui::timeline::TimelineDetails::Ready(profile) = e.sender_profile() {
             row.name = profile.display_name.clone().unwrap_or_default();
@@ -779,6 +808,9 @@ fn row(item: &TimelineItem, media: &crate::media::Media) -> Row {
             row.avatar = media.avatar(profile.avatar_url.clone());
         }
         row.body = if let Some(msg) = e.content().as_message() {
+            row.message = true;
+            row.edited = msg.is_edited();
+            row.editable = e.is_editable() && matches!(msg.msgtype(), MessageType::Text(_));
             if let matrix_sdk::ruma::events::room::message::MessageType::Image(content) =
                 msg.msgtype()
             {
