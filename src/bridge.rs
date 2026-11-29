@@ -14,7 +14,7 @@ fn host(value: Value) -> HostValue {
     }
 }
 
-pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
+pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) -> HostModule {
     let declarations = crate::config::API
         .trim()
         .strip_prefix("declare module \"chatrix\" {")
@@ -22,8 +22,22 @@ pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
         .strip_suffix('}')
         .unwrap();
     let media = backend.media.clone();
+    let attachments = media.clone();
+    let discard = media.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("chooseAttachment", move |args| {
+            Ok(pick_file(picker.clone(), Some(args.string(0)?.into())))
+        })
+        .function("attachment", move |args| {
+            Ok(host(attachments.attachment(args.string(0)?, |f| {
+                json!({"id":f.id,"name":f.name,"type":f.mime.as_ref(),"size":f.bytes.len()})
+            }).unwrap_or(Value::Null)))
+        })
+        .function("discardAttachment", move |args| {
+            discard.discard_attachment(args.string(0)?, args.string(1)?);
+            Ok(HostValue::Null)
+        })
         .function("thumbnail", move |args| {
             Ok(host(json!(media.thumbnail(args.string(0)?))))
         });
@@ -95,8 +109,18 @@ pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
     }
     let backend = backend.clone();
     let contacts_backend = backend.clone();
+    let upload_backend = backend.clone();
     let verification_frame = frame.clone();
     module
+        .async_function("sendAttachment", move |args| {
+            let command = Command::SendAttachment {
+                room: args.string(0)?.into(),
+                draft: args.string(1)?.into(),
+                caption: args.string(2)?.into(),
+            };
+            let backend = upload_backend.clone();
+            Ok(async move { execute(backend, command).await })
+        })
         .async_function("verifyContact", move |args| {
             let id = args.string(0)?.to_owned();
             let backend = contacts_backend.clone();
@@ -128,9 +152,27 @@ async fn execute(backend: Backend, command: Command) -> Result<HostValue, HostEr
         .map_err(|e| HostError::new(format!("{e:#}")))
 }
 
-pub type PickAvatar = tokio::sync::oneshot::Sender<anyhow::Result<Option<String>>>;
+pub struct FilePicker {
+    pub room: Option<String>,
+    pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<String>>>,
+}
 
-pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<PickAvatar>) -> HostModule {
+async fn pick_file(
+    picker: Sender<FilePicker>,
+    room: Option<String>,
+) -> Result<HostValue, HostError> {
+    let (reply, rx) = tokio::sync::oneshot::channel();
+    picker
+        .try_send(FilePicker { room, reply })
+        .map_err(|_| HostError::new("file chooser unavailable"))?;
+    let value = rx
+        .await
+        .map_err(|_| HostError::new("window closed"))?
+        .map_err(|e| HostError::new(format!("{e:#}")))?;
+    Ok(host(json!(value)))
+}
+
+pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) -> HostModule {
     let state = backend.state.clone();
     let media = backend.media.clone();
     let backend = backend.clone();
@@ -138,19 +180,7 @@ pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<PickAvatar
         .function("thumbnail", move |a| {
             Ok(host(json!(media.thumbnail(a.string(0)?))))
         })
-        .async_function("chooseAvatar", move |_| {
-            let (tx, rx) = tokio::sync::oneshot::channel();
-            picker
-                .try_send(tx)
-                .map_err(|_| HostError::new("image chooser unavailable"))?;
-            Ok(async move {
-                let value = rx
-                    .await
-                    .map_err(|_| HostError::new("window closed"))?
-                    .map_err(|e| HostError::new(format!("{e:#}")))?;
-                Ok(host(json!(value)))
-            })
-        })
+        .async_function("chooseAvatar", move |_| Ok(pick_file(picker.clone(), None)))
         .function("details", move |_| {
             let s = state.read().unwrap();
             Ok(host(

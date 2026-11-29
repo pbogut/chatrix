@@ -27,7 +27,7 @@ pub struct ChatWindow {
     device: String,
     show_settings: bool,
     frame_tx: async_channel::Sender<bool>,
-    picker: async_channel::Sender<bridge::PickAvatar>,
+    picker: async_channel::Sender<bridge::FilePicker>,
     layout: Node,
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
@@ -53,7 +53,7 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/main.js"),
         )?;
         let (frame_tx, frame_rx) = async_channel::unbounded();
-        let (picker, pick_rx) = async_channel::bounded::<bridge::PickAvatar>(1);
+        let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
         let (layouts, layout_rx) = async_channel::bounded(1);
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -93,38 +93,60 @@ impl ChatWindow {
         };
         view.update_frame(window, cx)?;
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
-            while let Ok(reply) = pick_rx.recv().await {
-                let Ok((paths, device, media)) = this.update(cx, |this, cx| {
-                    (
-                        cx.prompt_for_paths(PathPromptOptions {
-                            files: true,
-                            directories: false,
-                            multiple: false,
-                            prompt: Some("Choose avatar image".into()),
-                        }),
-                        this.device.clone(),
-                        this.backend.media.clone(),
-                    )
-                }) else {
-                    break;
-                };
+            while let Ok(request) = pick_rx.recv().await {
                 let result = async {
+                    let (paths, session, media) = this.update(cx, |this, cx| -> Result<_> {
+                        let state = this.backend.state.read().unwrap();
+                        if let Some(room) = &request.room {
+                            anyhow::ensure!(
+                                !room.is_empty() && *room == state.selection.room,
+                                "room is no longer open"
+                            );
+                        }
+                        Ok((
+                            cx.prompt_for_paths(PathPromptOptions {
+                                files: true,
+                                directories: false,
+                                multiple: false,
+                                prompt: Some(
+                                    if request.room.is_some() {
+                                        "Attach file"
+                                    } else {
+                                        "Choose avatar image"
+                                    }
+                                    .into(),
+                                ),
+                            }),
+                            this.backend.media.session_id().context("sign in first")?,
+                            this.backend.media.clone(),
+                        ))
+                    })??;
                     let Some(path) = paths.await??.and_then(|mut v| v.pop()) else {
                         return Ok(None);
                     };
                     cx.background_executor()
                         .spawn(async move {
                             use std::io::Read;
+                            let name = path
+                                .file_name()
+                                .context("missing filename")?
+                                .to_string_lossy()
+                                .into_owned();
                             let file = fs::File::open(path)?;
-                            anyhow::ensure!(file.metadata()?.is_file(), "select an image file");
+                            anyhow::ensure!(file.metadata()?.is_file(), "select a regular file");
                             let mut bytes = Vec::new();
                             file.take(32 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
-                            Ok(Some(media.prepare_avatar(&device, &bytes)?))
+                            Ok(Some(match request.room {
+                                Some(room) => {
+                                    media.prepare_attachment(&session, room, name, bytes)?
+                                }
+                                None => media.prepare_avatar(&session, &bytes)?,
+                            }))
                         })
                         .await
                 }
                 .await;
-                let _ = reply.send(result);
+                let _ = request.reply.send(result);
             }
         }));
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
@@ -266,9 +288,11 @@ impl ChatWindow {
         Ok(())
     }
     fn load_panel(&self, path: PathBuf, window: &mut Window, cx: &mut App) -> Result<Panel> {
-        policy::set_default(
-            Policy::new().with_host_module(bridge::chat(&self.backend, self.frame_tx.clone()))?,
-        );
+        policy::set_default(Policy::new().with_host_module(bridge::chat(
+            &self.backend,
+            self.frame_tx.clone(),
+            self.picker.clone(),
+        ))?);
         let result = self.runtime.try_load(&path, window, cx);
         policy::set_default(Policy::new());
         let root = result.with_context(|| format!("load {}", path.display()))?;

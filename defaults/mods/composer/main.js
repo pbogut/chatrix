@@ -1,6 +1,6 @@
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { selectedRoom, sendText } from "chatrix";
+import { selectedRoom, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail } from "chatrix";
 
 export default class Composer extends View {
   init() {
@@ -11,15 +11,28 @@ export default class Composer extends View {
   }
   send(cx) {
     const room = selectedRoom(), body = this.input.value();
-    if (!room || room !== this.room || !body.trim() || this.busy) return;
+    const file = attachment(room);
+    if (!room || room !== this.room || (!body.trim() && !file) || this.busy) return;
     this.busy = true;
     this.error = "";
     cx.spawn(async cx => {
       try {
-        await sendText(room, body);
+        if (file) await sendAttachment(room, file.id, body);
+        else await sendText(room, body);
         if (this.room === room && this.input.value() === body) this.input.set_value("");
         if (this.drafts.get(room) === body) this.drafts.delete(room);
       } catch (error) { this.error = String(error); }
+      this.busy = false;
+      cx.notify();
+    });
+  }
+  choose(cx) {
+    if (this.busy || !this.room) return;
+    const room = this.room;
+    this.busy = true;
+    this.error = "";
+    cx.spawn(async cx => {
+      try { await chooseAttachment(room); } catch (e) { this.error = String(e); }
       this.busy = false;
       cx.notify();
     });
@@ -34,11 +47,18 @@ export default class Composer extends View {
       this.input.set_value(this.drafts.get(room) ?? "");
       this.error = "";
     }
-    return v_flex().size_full().bg("#202c39").text_color("#ecf4fa").p(10)
+    const file = attachment(room), preview = file && thumbnail(file.id);
+    return v_flex().size_full().bg("#202c39").text_color("#ecf4fa").p(8)
+      .when(!!file, el => el.child(h_flex().items_center().gap(8)
+        .when(!!preview, row => row.child(image(preview).w(26).h(26)))
+        .child(div().text_size(12).child(file.name))
+        .child(div().id("discard").cursor_pointer().text_size(12).child("Remove")
+          .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
       .child(h_flex().items_center().gap(10)
+        .child(div().id("attach").cursor_pointer().p(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
         .child(Input.new(this.input).flex_1().h(40).px(10).rounded(6).bg("#314050"))
         .child(div().id("send").p(8).rounded(6).bg("#286557").cursor_pointer()
           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send")))
-      .child(div().text_size(11).child(this.error ?? ""));
+      .when(!!this.error, el => el.child(div().text_size(11).child(this.error)));
   }
 }

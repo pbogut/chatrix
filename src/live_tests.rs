@@ -38,12 +38,12 @@ async fn login(dir: &Path, name: &str, server: &str, room: &str) -> Result<Backe
 async fn check_profiles(alice: &Backend, bob: &Backend, room: &str) -> Result<()> {
     use crate::backend::{EditTarget, People, ProfileEdit};
     let id = alice.state.read().unwrap().user.clone();
-    let device = alice.state.read().unwrap().device.clone();
+    let session = alice.media.session_id().unwrap();
     let room_target = || EditTarget::Room(room.to_owned());
     let mut png = std::io::Cursor::new(Vec::new());
     let image = image::RgbImage::from_pixel(48, 48, image::Rgb([24u8, 96, 212]));
     image.write_to(&mut png, image::ImageFormat::Png)?;
-    let staged = alice.media.prepare_avatar(&device, png.get_ref())?;
+    let staged = alice.media.prepare_avatar(&session, png.get_ref())?;
     let initial = bob
         .state
         .read()
@@ -154,6 +154,66 @@ async fn check_profiles(alice: &Backend, bob: &Backend, room: &str) -> Result<()
     Ok(())
 }
 
+async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<()> {
+    use gpui::AssetSource;
+    let mut png = std::io::Cursor::new(Vec::new());
+    let color = image::Rgb([183u8, 93, 41]);
+    image::RgbImage::from_pixel(40, 40, color).write_to(&mut png, image::ImageFormat::Png)?;
+    let session = alice.media.session_id().unwrap();
+    let stage = |name: &str, bytes| {
+        alice
+            .media
+            .prepare_attachment(&session, room.to_owned(), name.to_owned(), bytes)
+    };
+    let invalid = stage("unreadable.png", b"broken image".to_vec())?;
+    ensure!(alice.media.thumbnail(&invalid).is_none());
+    alice.media.discard_attachment(room, &invalid);
+    let id = stage("ochre.png", png.into_inner())?;
+    ensure!(alice.media.thumbnail(&id).is_some() && bob.media.thumbnail(&id).is_none());
+    let send = || Command::SendAttachment {
+        room: room.into(),
+        draft: id.clone(),
+        caption: "An ochre swatch".into(),
+    };
+    alice.request(send()).await?;
+    ensure!(
+        alice.request(send()).await.is_err(),
+        "sent a consumed draft twice"
+    );
+    wait(bob, "downloaded encrypted attachment", |s| {
+        s.rows.iter().any(|r| {
+            r.body == "An ochre swatch"
+                && r.image
+                    .as_ref()
+                    .is_some_and(|id| bob.media.thumbnail(id).is_some())
+        })
+    })
+    .await?;
+    let image = bob
+        .state
+        .read()
+        .unwrap()
+        .rows
+        .iter()
+        .find(|r| r.body == "An ochre swatch")
+        .unwrap()
+        .image
+        .clone()
+        .unwrap();
+    let asset = bob.media.thumbnail(&image).unwrap();
+    ensure!(alice.media.thumbnail(&image).is_none());
+    let assets = crate::media::Assets {
+        app: herdr_shell::AppAssets::new(Path::new(".").into()),
+        media: bob.media.clone(),
+    };
+    let data = assets.load(&asset)?.context("thumbnail unavailable")?;
+    ensure!(image::load_from_memory(&data)?.to_rgb8().get_pixel(0, 0) == &color);
+    println!(
+        "PASS: encrypted attachment with caption decrypted to the original pixel color; draft sent only once; references stayed account-local"
+    );
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "run scripts/test-synapse to provision the disposable accounts"]
 async fn live_matrix() -> Result<()> {
@@ -200,6 +260,7 @@ async fn live_matrix() -> Result<()> {
         "PASS: encrypted exchange in both directions, one reconciled echo, live space and member data"
     );
     check_profiles(&alice, &bob, &room).await?;
+    check_attachment(&alice, &bob, &room).await?;
     wait(&alice, "named DM uses Bob's member avatar", |s| {
         let bob = s
             .members

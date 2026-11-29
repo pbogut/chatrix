@@ -34,5 +34,11 @@ declare module "chatrix" {
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
   export function sendText(roomId: string, body: string): Promise<void>;
+  export interface AttachmentDraft { id: MediaRef; name: string; type: string; size: number }
+  /** Opens a native chooser. Resolves to the draft ID, or null on cancel. */
+  export function chooseAttachment(roomId: string): Promise<MediaRef | null>;
+  export function attachment(roomId: string): AttachmentDraft | null;
+  export function discardAttachment(roomId: string, id: MediaRef): void;
+  export function sendAttachment(roomId: string, id: MediaRef, caption: string): Promise<void>;
   export function openSettings(): void;
 }

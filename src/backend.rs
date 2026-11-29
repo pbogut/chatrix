@@ -99,6 +99,11 @@ pub enum Command {
     SelectRoom(String),
     SelectSpace(String),
     Send(String, String),
+    SendAttachment {
+        room: String,
+        draft: String,
+        caption: String,
+    },
     Earlier(String),
     Devices,
     Pair(String),
@@ -394,6 +399,37 @@ impl Actor {
             }
             Command::Earlier(id) => {
                 self.timeline(&id)?.paginate_backwards(40).await?;
+            }
+            Command::SendAttachment {
+                room,
+                draft,
+                caption,
+            } => {
+                use matrix_sdk::ruma::events::room::message::TextMessageEventContent;
+                use matrix_sdk_ui::timeline::{AttachmentConfig, AttachmentSource};
+                let (filename, mime, bytes) = self
+                    .handle
+                    .media
+                    .attachment(&room, |file| {
+                        (file.id == draft)
+                            .then(|| (file.name.clone(), file.mime.clone(), file.bytes.clone()))
+                    })
+                    .flatten()
+                    .context("attachment changed; choose the file again")?;
+                let content = AttachmentSource::Data {
+                    filename,
+                    bytes: bytes.as_ref().clone(),
+                };
+                let config = AttachmentConfig {
+                    caption: (!caption.trim().is_empty())
+                        .then(|| TextMessageEventContent::plain(caption)),
+                    ..Default::default()
+                };
+                self.timeline(&room)?
+                    .send_attachment(content, mime, config)
+                    .use_send_queue()
+                    .await?;
+                self.handle.media.discard_attachment(&room, &draft);
             }
             Command::Devices => {
                 let devices = client

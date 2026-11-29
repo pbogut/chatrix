@@ -18,7 +18,7 @@ Click a sender or member to see their profile, open a DM or save a contact name 
 
 **Account** opens the built-in account screen. To pair a signed-in device, choose **Find my other devices**, select the device, and accept the request there. If a new device is missing, let it finish its first sync and choose **Find my other devices** again. Compare the emoji or numbers on both screens before confirming. **Enable recovery** creates a recovery key; keep a private copy. A fresh device can use **Recover keys** without a second device online. Sign-out revokes this device's session and removes its local store.
 
-This version supports password login and plain-text chat in joined rooms, including encrypted rooms. It does not implement browser-based login, room creation, calls, or attachment uploads.
+Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. This version supports password login in joined rooms. Browser-based login, room creation and calls are still on the roadmap.
 
 ## Change the UI
 

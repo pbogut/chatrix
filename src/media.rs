@@ -24,11 +24,21 @@ pub struct Media {
 }
 
 struct Session {
+    id: String,
     client: Client,
     by_source: HashMap<String, String>,
     images: HashMap<String, Entry>,
     ready_bytes: usize,
     draft: Option<(String, Vec<u8>)>,
+    attachments: HashMap<String, Attachment>,
+}
+
+pub struct Attachment {
+    pub id: String,
+    pub name: String,
+    pub mime: mime::Mime,
+    pub bytes: Arc<Vec<u8>>,
+    preview: Option<Vec<u8>>,
 }
 
 struct Entry {
@@ -59,11 +69,13 @@ impl Media {
 
     pub fn attach(&self, client: Client) {
         *self.session.lock().unwrap() = Some(Session {
+            id: TransactionId::new().to_string(),
             client,
             by_source: Default::default(),
             images: Default::default(),
             ready_bytes: 0,
             draft: None,
+            attachments: HashMap::new(),
         });
     }
 
@@ -71,16 +83,83 @@ impl Media {
         *self.session.lock().unwrap() = None;
     }
 
-    pub fn prepare_avatar(&self, device: &str, bytes: &[u8]) -> Result<String> {
+    pub fn session_id(&self) -> Option<String> {
+        self.session.lock().unwrap().as_ref().map(|s| s.id.clone())
+    }
+
+    pub fn prepare_avatar(&self, session: &str, bytes: &[u8]) -> Result<String> {
         let png = thumbnail_png(bytes, 512)?;
         let mut guard = self.session.lock().unwrap();
         let s = guard
             .as_mut()
-            .filter(|s| s.client.device_id().is_some_and(|d| d.as_str() == device))
+            .filter(|s| s.id == session)
             .ok_or_else(|| anyhow::anyhow!("account changed"))?;
         let id = TransactionId::new().to_string();
         s.draft = Some((id.clone(), png));
         Ok(id)
+    }
+
+    pub fn prepare_attachment(
+        &self,
+        session: &str,
+        room: String,
+        name: String,
+        bytes: Vec<u8>,
+    ) -> Result<String> {
+        ensure!(bytes.len() <= MEMORY_BUDGET, "file exceeds 32 MiB");
+        let mime = mime_guess::from_path(&name).first_or_octet_stream();
+        let preview = if mime.type_() == mime::IMAGE {
+            thumbnail_png(&bytes, 160).ok()
+        } else {
+            None
+        };
+        let mut guard = self.session.lock().unwrap();
+        let s = guard
+            .as_mut()
+            .filter(|s| s.id == session)
+            .ok_or_else(|| anyhow::anyhow!("account changed"))?;
+        let other_bytes: usize = s
+            .attachments
+            .iter()
+            .filter(|(key, _)| **key != room)
+            .map(|(_, file)| file.bytes.len() + file.preview.as_ref().map_or(0, Vec::len))
+            .sum();
+        ensure!(
+            other_bytes + bytes.len() <= MEMORY_BUDGET,
+            "send or discard another draft attachment first"
+        );
+        let id = TransactionId::new().to_string();
+        s.attachments.insert(
+            room,
+            Attachment {
+                id: id.clone(),
+                name,
+                mime,
+                preview,
+                bytes: Arc::new(bytes),
+            },
+        );
+        let _ = self.changed.try_send(());
+        Ok(id)
+    }
+
+    pub fn attachment<T>(&self, room: &str, read: impl FnOnce(&Attachment) -> T) -> Option<T> {
+        self.session
+            .lock()
+            .unwrap()
+            .as_ref()?
+            .attachments
+            .get(room)
+            .map(read)
+    }
+
+    pub fn discard_attachment(&self, room: &str, id: &str) {
+        if let Some(s) = self.session.lock().unwrap().as_mut()
+            && s.attachments.get(room).is_some_and(|file| file.id == id)
+        {
+            s.attachments.remove(room);
+            let _ = self.changed.try_send(());
+        }
     }
 
     pub fn avatar_draft(&self, id: &str) -> Result<Vec<u8>> {
@@ -127,7 +206,7 @@ impl Media {
     pub fn thumbnail(&self, id: &str) -> Option<String> {
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut()?;
-        if session.draft.as_ref().is_some_and(|(key, _)| key == id) {
+        if session.local_preview(id).is_some() {
             return Some(format!("{PREFIX}{id}.png"));
         }
         let entry = session.images.get_mut(id)?;
@@ -199,6 +278,19 @@ impl Media {
     }
 }
 
+impl Session {
+    fn local_preview(&self, id: &str) -> Option<&Vec<u8>> {
+        if let Some((_, image)) = self.draft.as_ref().filter(|(key, _)| key == id) {
+            return Some(image);
+        }
+        self.attachments
+            .values()
+            .find(|file| file.id == id)?
+            .preview
+            .as_ref()
+    }
+}
+
 pub fn thumbnail_png(bytes: &[u8], edge: u32) -> Result<Vec<u8>> {
     ensure!(bytes.len() <= 32 * 1024 * 1024, "image is too large");
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
@@ -228,11 +320,7 @@ impl AssetSource for Assets {
             return Ok(None);
         };
         let guard = self.media.session.lock().unwrap();
-        if let Some((_, png)) = guard
-            .as_ref()
-            .and_then(|s| s.draft.as_ref())
-            .filter(|(key, _)| key == id)
-        {
+        if let Some(png) = guard.as_ref().and_then(|s| s.local_preview(id)) {
             return Ok(Some(Cow::Owned(png.clone())));
         }
         Ok(guard

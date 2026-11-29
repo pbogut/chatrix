@@ -1276,6 +1276,7 @@ dependencies = [
  "matrix-sdk",
  "matrix-sdk-ui",
  "mime",
+ "mime_guess",
  "notify",
  "serde",
  "serde_json",
