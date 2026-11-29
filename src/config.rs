@@ -22,6 +22,7 @@ pub const MODS: &[(&str, &str)] = &[
         include_str!("../defaults/mods/composer/main.js"),
     ),
     ("members", include_str!("../defaults/mods/members/main.js")),
+    ("profile", include_str!("../defaults/mods/profile/main.js")),
 ];
 
 pub fn directory(override_key: &str, xdg: &str, fallback: &str) -> Result<PathBuf> {

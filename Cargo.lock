@@ -1275,6 +1275,7 @@ dependencies = [
  "imbl",
  "matrix-sdk",
  "matrix-sdk-ui",
+ "mime",
  "notify",
  "serde",
  "serde_json",

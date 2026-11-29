@@ -1,3 +1,8 @@
+mod people;
+mod profile_editor;
+pub use people::{People, Profile};
+pub use profile_editor::{EditTarget, ProfileEdit};
+
 use crate::{
     config::{Selection, write_file},
     session::Account,
@@ -63,6 +68,8 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub contacts: std::collections::BTreeMap<String, String>,
+    pub profile: Option<Profile>,
     pub rooms: Vec<Room>,
     pub selection: Selection,
     pub members: Vec<Member>,
@@ -84,6 +91,8 @@ enum Event {
     SyncError(String, String),
 }
 pub enum Command {
+    EditProfile(EditTarget, ProfileEdit),
+    People(People),
     Login(String, String, String),
     Logout,
     SelectRoom(String),
@@ -240,11 +249,18 @@ impl Actor {
             .ok()
             .and_then(|v| serde_json::from_slice(&v).ok())
             .unwrap_or_default();
+        let contacts = people::labels(&account.directory);
         self.handle.edit(|s| {
             s.selection = saved;
             s.device = device.clone();
             s.user = client.user_id().unwrap().to_string();
-            s.notice.clear();
+            match contacts {
+                Ok(labels) => {
+                    s.contacts = labels;
+                    s.notice.clear();
+                }
+                Err(e) => s.notice = format!("Could not read contacts: {e}"),
+            }
         });
         self.account = Some(account);
         // Restored SDK stores already contain rooms. Open the saved timeline before
@@ -307,6 +323,8 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match c {
+            Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
+            Command::People(action) => return self.people(action).await,
             Command::Logout => {
                 account.logout().await?;
                 if let Some(task) = self.sync.take() {

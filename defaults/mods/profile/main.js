@@ -1,0 +1,64 @@
+import { View, div } from "gpui-kit";
+import { v_flex, InputState, Input } from "gpui-base";
+import { profile, openProfile, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom,
+  startDM, setIgnored, invitePerson, openSettings } from "chatrix";
+import { avatar } from "./avatar.js";
+
+export default class Profile extends View {
+  init() {
+    this.label = InputState.new({placeholder: "Private contact name"});
+    this.label.on("submit", (_, cx) => this.save(cx));
+  }
+  run(cx, operation) {
+    if (this.busy) return;
+    this.busy = true;
+    this.note = "";
+    cx.spawn(async cx => {
+      try { await operation(); } catch (e) { this.note = String(e); }
+      this.busy = false;
+      cx.notify();
+    });
+  }
+  save(cx) {
+    const id = this.id, label = this.label.value();
+    this.run(cx, async () => {
+      await setContactLabel(id, label);
+      this.note = label.trim() ? "Contact saved" : "Contact removed";
+    });
+  }
+  render() {
+    const p = profile();
+    if (!p) return div();
+    const label = contactLabel(p.id) ?? "";
+    if (p.id !== this.id || this.saved !== label) {
+      this.id = p.id; this.saved = label; this.label.set_value(label);
+    }
+    const button = (id, title, action) => div().id(id).rounded(6).px(10).py(6)
+      .bg("#314050").cursor_pointer().on_click((_, cx) => action(cx)).child(title);
+    const shared = rooms().filter(r => p.shared.includes(r.id));
+    return v_flex().id("profile-card").size_full().p(16).gap(8).overflow_y_scrollbar()
+      .bg("#202c39").text_color("#edf5fc")
+      .child(button("close", "Close profile", cx => this.run(cx, () => openProfile(""))))
+      .child(avatar(p.avatar, p.name, p.id, 64))
+      .child(div().text_size(18).font_semibold().child(label || p.name))
+      .when(!!label, el => el.child(div().child(p.name))).child(div().text_size(13).child(p.id))
+      .child(div().child("Private contact name"))
+      .child(Input.new(this.label).w_full().h(36).p(6).bg("#314050"))
+      .child(button("save", "Save contact", cx => this.save(cx)))
+      .when(!!label, el => el.child(button("remove", "Remove contact", cx => {
+        this.label.set_value(""); this.save(cx);
+      })))
+      .when(!p.own, el => el
+        .child(button("dm", "Message", cx => this.run(cx, () => startDM(p.id))))
+        .when(!!selectedRoom() && !p.shared.includes(selectedRoom()), row => row.child(
+          button("invite", "Invite to this room", cx => this.run(cx, () => invitePerson(p.id, selectedRoom())))))
+        .child(button("ignore", p.ignored ? "Unignore user" : "Ignore user",
+          cx => this.run(cx, () => setIgnored(p.id, !p.ignored)))))
+      .when(p.own, el => el.child(button("account", "Account settings", openSettings)))
+      .child(div().font_semibold().child("Shared rooms"))
+      .children(shared.map(r => button(r.id, r.name, cx => this.run(cx, async () => {
+        selectRoom(r.id); await openProfile("");
+      }))))
+      .child(div().text_size(12).child(this.note || ""));
+  }
+}

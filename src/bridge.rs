@@ -1,4 +1,4 @@
-use crate::backend::{Backend, Command};
+use crate::backend::{Backend, Command, EditTarget, People, ProfileEdit};
 use async_channel::Sender;
 use herdr_shell::{HostArguments, HostError, HostModule, HostValue};
 use serde_json::{Value, json};
@@ -35,11 +35,17 @@ pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
         "timelineLength",
         "timelineIndex",
         "timelineItem",
+        "profile",
+        "contacts",
+        "contactLabel",
     ] {
         let state = backend.state.clone();
         module = module.function(name, move |args| {
             let s = state.read().unwrap();
             Ok(host(match name {
+                "profile" => json!(s.profile),
+                "contacts" => json!(s.contacts),
+                "contactLabel" => json!(s.contacts.get(args.string(0)?)),
                 "rooms" => json!(s.rooms),
                 "members" => json!(s.members),
                 "selectedRoom" => json!(s.selection.room),
@@ -51,6 +57,29 @@ pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
                 }
                 _ => json!(s.rows.get(args.integer(0)? as usize)),
             }))
+        });
+    }
+    for name in [
+        "openProfile",
+        "searchPeople",
+        "setContactLabel",
+        "startDM",
+        "invitePerson",
+        "setIgnored",
+    ] {
+        let backend = backend.clone();
+        module = module.async_function(name, move |args| {
+            let id = args.string(0)?.to_owned();
+            let action = match name {
+                "openProfile" => People::Open(id),
+                "searchPeople" => People::Search(id),
+                "setContactLabel" => People::Label(id, args.string(1)?.into()),
+                "startDM" => People::Message(id),
+                "invitePerson" => People::Invite(id, args.string(1)?.into()),
+                _ => People::Ignore(id, args.boolean(1)?),
+            };
+            let backend = backend.clone();
+            Ok(async move { execute(backend, Command::People(action)).await })
         });
     }
     for (name, action) in [
@@ -85,15 +114,35 @@ async fn execute(backend: Backend, command: Command) -> Result<HostValue, HostEr
         .map_err(|e| HostError::new(format!("{e:#}")))
 }
 
-pub fn account(backend: &Backend, frame: Sender<bool>) -> HostModule {
+pub type PickAvatar = tokio::sync::oneshot::Sender<anyhow::Result<Option<String>>>;
+
+pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<PickAvatar>) -> HostModule {
     let state = backend.state.clone();
+    let media = backend.media.clone();
     let backend = backend.clone();
     HostModule::new("account")
+        .function("thumbnail", move |a| {
+            Ok(host(json!(media.thumbnail(a.string(0)?))))
+        })
+        .async_function("chooseAvatar", move |_| {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            picker
+                .try_send(tx)
+                .map_err(|_| HostError::new("image chooser unavailable"))?;
+            Ok(async move {
+                let value = rx
+                    .await
+                    .map_err(|_| HostError::new("window closed"))?
+                    .map_err(|e| HostError::new(format!("{e:#}")))?;
+                Ok(host(json!(value)))
+            })
+        })
         .function("details", move |_| {
             let s = state.read().unwrap();
             Ok(host(
                 json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
-                "verified":s.verified,"verification":s.verification,"notice":s.notice}),
+                "verified":s.verified,"verification":s.verification,"notice":s.notice,
+                "room":s.selection.room,"space":s.selection.space}),
             ))
         })
         .function("closeSettings", move |_| {
@@ -112,6 +161,22 @@ pub fn account(backend: &Backend, frame: Sender<bool>) -> HostModule {
                 "cancel" => Command::Cancel(arg(1)?),
                 "recover" => Command::Recover(arg(1)?),
                 "enableRecovery" => Command::EnableRecovery(arg(1)?),
+                "editProfile" => {
+                    let target = match args.string(1)? {
+                        "account" => EditTarget::Account,
+                        "member" => EditTarget::Membership(arg(2)?),
+                        "room" => EditTarget::Room(arg(2)?),
+                        _ => return Err(HostError::new("unknown profile")),
+                    };
+                    let edit = match args.string(3)? {
+                        "read" => ProfileEdit::Read,
+                        "name" => ProfileEdit::Name(arg(4)?),
+                        "topic" => ProfileEdit::Topic(arg(4)?),
+                        "avatar" => ProfileEdit::Avatar(Some(arg(4)?).filter(|v| !v.is_empty())),
+                        _ => return Err(HostError::new("unknown profile field")),
+                    };
+                    Command::EditProfile(target, edit)
+                }
                 _ => return Err(HostError::new("unknown account action")),
             };
             let backend = backend.clone();

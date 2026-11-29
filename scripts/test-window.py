@@ -73,12 +73,15 @@ class Desktop:
     def xdo(self, *args):
         return self.run("xdotool", *map(str, args))
 
-    def words(self, buttons=False):
+    def words(self, buttons=False, member_list=False):
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env)
+        if member_list:
+            image = subprocess.run(["convert", "png:-", "-crop", "144x610+976+117", "+repage",
+                                    "-resize", "200%", "png:-"], input=image, capture_output=True, check=True).stdout
         if buttons:
             image = subprocess.run(["convert", "png:-", "-colorspace", "gray", "-threshold", "55%",
                                     "-negate", "png:-"], input=image, capture_output=True, check=True).stdout
-        result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"], input=image,
+        result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "6" if member_list else "11", "tsv"], input=image,
                                 capture_output=True, check=True)
         return [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t") if row["text"]]
 
@@ -115,7 +118,9 @@ class Desktop:
         self.see("Members")
 
     def send(self, body):
-        self.click("Write")
+        button = self.see("Send")
+        self.xdo("mousemove", "--window", self.window, int(button["left"]) - 45,
+                 int(button["top"]) + int(button["height"]) // 2, "click", 1)
         self.xdo("type", body)
         self.xdo("key", "Return")
 
@@ -124,6 +129,13 @@ class Desktop:
 
     def selected(self):
         return json.loads((self.data / self.session()["store"] / "selection.json").read_text())["room"]
+
+    def open_member(self, name):
+        row = until("member " + name, lambda: next((r for r in self.words(True, True)
+                    if r["text"].casefold() == name.casefold()), None))
+        self.xdo("mousemove", "--window", self.window, 976 + int(row["left"]) // 2 + 3,
+                 117 + int(row["top"]) // 2 + 4, "click", 1)
+        self.see("Private")
 
 
 with ExitStack() as cleanup:
@@ -135,6 +147,14 @@ with ExitStack() as cleanup:
     until("Matrix room image", lambda: alice.swatch((237, 74, 163)))
     until("Matrix member avatar", lambda: alice.swatch((42, 191, 206)))
     print("PASS: authenticated room and member thumbnails rendered their fixture colors", flush=True)
+    alice.open_member("bob")
+    alice.click("Private", 31)
+    alice.xdo("type", "Juniper")
+    alice.xdo("key", "Return")
+    alice.see("saved")
+    alice.click("Close")
+    until("saved member label", lambda: any(r["text"] == "Juniper" for r in alice.words(True, True)))
+    assert not any(row["text"] == "Juniper" for row in bob.words())
     alice.click("Lab")
     until("space hides rooms outside it", lambda: not any(r["text"] == "Outside" for r in alice.words()))
     alice.click("All")
@@ -232,13 +252,17 @@ with ExitStack() as cleanup:
     layout["children"].append({"id":"members","type":"block","size":{"px":190},"content":{"mod":"members"}})
     layout_path.write_text(json.dumps(layout))
     alice.see("Members")
-    until("Bob appears in the restored members panel", lambda: any(
-        int(r["left"]) > 930 and r["text"].lower() == "bob" for r in alice.words()))
+    alice.open_member("Juniper")
+    alice.click("Remove")
+    alice.see("removed")
+    alice.click("Close")
+    alice.open_member("bob")
+    alice.click("Close")
+    print("PASS: private contact label survived restart; removing it preserved the room and Bob's profile", flush=True)
     headers["Authorization"] = "Bearer " + bob.session()["session"]["access_token"]
     with urlopen(Request(room_url + "/leave", b"{}", headers, method="POST")):
         pass
-    until("live member removal", lambda: not any(
-        int(r["left"]) > 930 and r["text"].lower() == "bob" for r in alice.words()))
+    until("live member removal", lambda: not any(r["text"].lower() == "bob" for r in alice.words(True, True)))
     print("PASS: server-rejected send marked failed; leaving the room updated the live members panel", flush=True)
     bob.click("Account")
     bob.see("settings")

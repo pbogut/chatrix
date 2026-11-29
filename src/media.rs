@@ -28,6 +28,7 @@ struct Session {
     by_source: HashMap<String, String>,
     images: HashMap<String, Entry>,
     ready_bytes: usize,
+    draft: Option<(String, Vec<u8>)>,
 }
 
 struct Entry {
@@ -62,11 +63,35 @@ impl Media {
             by_source: Default::default(),
             images: Default::default(),
             ready_bytes: 0,
+            draft: None,
         });
     }
 
     pub fn clear(&self) {
         *self.session.lock().unwrap() = None;
+    }
+
+    pub fn prepare_avatar(&self, device: &str, bytes: &[u8]) -> Result<String> {
+        let png = thumbnail_png(bytes, 512)?;
+        let mut guard = self.session.lock().unwrap();
+        let s = guard
+            .as_mut()
+            .filter(|s| s.client.device_id().is_some_and(|d| d.as_str() == device))
+            .ok_or_else(|| anyhow::anyhow!("account changed"))?;
+        let id = TransactionId::new().to_string();
+        s.draft = Some((id.clone(), png));
+        Ok(id)
+    }
+
+    pub fn avatar_draft(&self, id: &str) -> Result<Vec<u8>> {
+        self.session
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|s| s.draft.as_ref())
+            .filter(|(key, _)| key == id)
+            .map(|(_, bytes)| bytes.clone())
+            .ok_or_else(|| anyhow::anyhow!("choose an image first"))
     }
 
     pub fn avatar(&self, uri: Option<OwnedMxcUri>) -> Option<String> {
@@ -102,6 +127,9 @@ impl Media {
     pub fn thumbnail(&self, id: &str) -> Option<String> {
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut()?;
+        if session.draft.as_ref().is_some_and(|(key, _)| key == id) {
+            return Some(format!("{PREFIX}{id}.png"));
+        }
         let entry = session.images.get_mut(id)?;
         match &mut entry.state {
             Load::Ready { used, .. } => {
@@ -200,6 +228,13 @@ impl AssetSource for Assets {
             return Ok(None);
         };
         let guard = self.media.session.lock().unwrap();
+        if let Some((_, png)) = guard
+            .as_ref()
+            .and_then(|s| s.draft.as_ref())
+            .filter(|(key, _)| key == id)
+        {
+            return Ok(Some(Cow::Owned(png.clone())));
+        }
         Ok(guard
             .as_ref()
             .and_then(|s| s.images.get(id))

@@ -10,5 +10,5 @@ export function avatar(ref, name, id, size) {
   const initials = Array.from((name || id).replace(/^[@#!]/, "").trim())[0]?.toUpperCase() || "?";
   return div().flex().flex_none().w(size).h(size).items_center().justify_center()
     .rounded_full().overflow_hidden().bg(colors[hash % colors.length]).text_color("#ffffff")
-    .text_size(Math.round(size * 0.48)).child(asset ? image(asset).size_full() : initials);
+    .text_size(Math.round(size * 0.48)).child(asset ? image(asset).size_full().rounded_full() : initials);
 }

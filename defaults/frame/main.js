@@ -1,6 +1,6 @@
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings } from "account";
+import { details, perform, closeSettings, chooseAvatar, thumbnail } from "account";
 
 export default class Account extends View {
   init() {
@@ -8,12 +8,48 @@ export default class Account extends View {
     this.user = InputState.new({placeholder: "@name:matrix.org"});
     this.password = InputState.new({placeholder: "Account password"});
     this.key = InputState.new({placeholder: "Recovery key"});
+    this.displayName = InputState.new({placeholder: "Display name"});
+    this.topic = InputState.new({placeholder: "Room topic"});
     this.password.set_masked(true);
     this.key.set_masked(true);
     this.password.on("submit", (_, cx) => { if (!details().user) this.login(cx); });
   }
   login(cx) {
     this.run(cx, "login", this.server.value().trim() || "https://matrix.org", this.user.value(), this.password.value());
+  }
+  edit(cx, target, id, title) {
+    if (this.busy) return;
+    this.busy = true; this.error = ""; this.info = ""; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        this.fields = await perform("editProfile", target, id, "read");
+        this.editor = {target, id, title};
+        this.displayName.set_value(this.fields.name || "");
+        this.topic.set_value(this.fields.topic || "");
+        this.draft = null;
+      } catch (e) { this.error = String(e); }
+      this.busy = false; cx.notify();
+    });
+  }
+  update(cx, field, value) {
+    if (this.busy) return;
+    this.busy = true; this.error = ""; this.info = ""; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        await perform("editProfile", this.editor.target, this.editor.id, field, value);
+        if (field === "avatar") { this.fields.avatar = value || null; this.draft = null; }
+        this.info = "Saved";
+      } catch (e) { this.error = String(e); }
+      this.busy = false; cx.notify();
+    });
+  }
+  choose(cx) {
+    if (this.busy) return;
+    this.busy = true; this.info = ""; this.error = ""; cx.notify();
+    cx.spawn(async cx => {
+      try { this.draft = (await chooseAvatar()) || this.draft; } catch (e) { this.error = String(e); }
+      this.busy = false; cx.notify();
+    });
   }
   run(cx, action, ...args) {
     if (this.busy) return;
@@ -40,9 +76,30 @@ export default class Account extends View {
     if (!s.ready) content.child(label("Restoring session…"));
     else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)));
-    else {
+    else if (this.editor) {
+      const f = this.fields, ref = this.draft || f.avatar;
+      const preview = ref && thumbnail(ref);
+      content.child(button("back-settings", "Back to settings", cx => {
+        if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
+      })).child(div().font_semibold().child(this.editor.title))
+        .child(label(this.editor.id || s.user))
+        .when(!!preview, el => el.child(image(preview).w(72).h(72)))
+        .when(f.canAvatar, el => el.child(button("choose-avatar", "Choose picture", cx => this.choose(cx)))
+          .when(!!this.draft, row => row.child(button("publish-avatar", "Save picture", cx => this.update(cx, "avatar", this.draft))))
+          .when(!!f.avatar, row => row.child(button("remove-avatar", "Remove picture", cx => this.update(cx, "avatar", "")))))
+        .when(f.canName, el => el.child(field("Display name", this.displayName))
+          .child(button("save-name", "Save name", cx => this.update(cx, "name", this.displayName.value()))))
+        .when(!f.canName, el => el.child(label(f.name)))
+        .when(f.canTopic, el => el.child(field("Room topic", this.topic))
+          .child(button("save-topic", "Save topic", cx => this.update(cx, "topic", this.topic.value()))))
+        .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)));
+    } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
         .child(button("back", "Back to chat", closeSettings))
+        .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
+        .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
+          .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))
+        .when(!!s.space, el => el.child(button("space-settings", "Space settings", cx => this.edit(cx, "room", s.space, "Space settings"))))
         .child(div().font_semibold().child("Device pairing"))
         .child(button("devices", "Find my other devices", cx => this.run(cx, "devices")))
         .children(s.devices.map(id => button("pair-" + id, "Verify with " + id, cx => this.run(cx, "pair", id))));

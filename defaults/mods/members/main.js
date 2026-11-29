@@ -1,15 +1,44 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { members } from "chatrix";
+import { members, openProfile, contacts, contactLabel, searchPeople } from "chatrix";
 
 export default class Members extends View {
+  init() {
+    this.search = InputState.new({placeholder: "Find people…"});
+    this.search.on("change", (_, cx) => { this.results = []; this.error = ""; cx.notify(); });
+    this.search.on("submit", (_, cx) => {
+      const query = this.search.value().trim();
+      if (!query) return;
+      cx.spawn(async cx => {
+        try {
+          const results = await searchPeople(query);
+          if (query === this.search.value().trim()) this.results = results;
+        } catch (err) { this.error = String(err); }
+        cx.notify();
+      });
+    });
+  }
   render() {
     const people = members();
+    const query = this.search.value().trim().toLowerCase();
+    const candidates = new Map(people.map(p => [p.id, p]));
+    if (query) for (const id of Object.keys(contacts())) {
+      if (!candidates.has(id)) candidates.set(id, {id, name: id});
+    }
+    for (const p of this.results ?? []) candidates.set(p.id, p);
+    const resultIds = new Set((this.results ?? []).map(p => p.id));
+    const visible = [...candidates.values()].filter(p => resultIds.has(p.id) ||
+      [p.id, p.name, contactLabel(p.id) ?? ""].some(value => value.toLowerCase().includes(query)));
     return v_flex().size_full().bg("#1b2431").text_color("#dfeaf4").p(12)
       .child(div().font_semibold().py(12).child(`Members · ${people.length}`))
+      .child(Input.new(this.search).w_full().h(32).px(5).bg("#314050"))
       .child(v_flex().id("member-scroll").min_h(0).overflow_y_scrollbar()
-         .children(people.map(p => h_flex().id(p.id).items_center().gap(8).py(4)
-           .child(avatar(p.avatar, p.name, p.id, 28)).child(p.name))));
+         .children(visible.map(p => h_flex().id(p.id).items_center().gap(8).py(4).cursor_pointer()
+           .on_click((_, cx) => cx.spawn(async cx => {
+             try { await openProfile(p.id); } catch (e) { this.error = String(e); cx.notify(); }
+           }))
+           .child(avatar(p.avatar, p.name, p.id, 28)).child(contactLabel(p.id) ?? p.name))))
+      .child(div().text_size(12).child(this.error || ""));
   }
 }

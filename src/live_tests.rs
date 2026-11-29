@@ -35,6 +35,125 @@ async fn login(dir: &Path, name: &str, server: &str, room: &str) -> Result<Backe
     Ok(b)
 }
 
+async fn check_profiles(alice: &Backend, bob: &Backend, room: &str) -> Result<()> {
+    use crate::backend::{EditTarget, People, ProfileEdit};
+    let id = alice.state.read().unwrap().user.clone();
+    let device = alice.state.read().unwrap().device.clone();
+    let room_target = || EditTarget::Room(room.to_owned());
+    let mut png = std::io::Cursor::new(Vec::new());
+    let image = image::RgbImage::from_pixel(48, 48, image::Rgb([24u8, 96, 212]));
+    image.write_to(&mut png, image::ImageFormat::Png)?;
+    let staged = alice.media.prepare_avatar(&device, png.get_ref())?;
+    let initial = bob
+        .state
+        .read()
+        .unwrap()
+        .rooms
+        .iter()
+        .find(|r| r.id == room)
+        .unwrap()
+        .avatar
+        .clone();
+    alice
+        .request(Command::EditProfile(
+            room_target(),
+            ProfileEdit::Avatar(Some(staged.clone())),
+        ))
+        .await?;
+    wait(bob, "updated room avatar", |s| {
+        s.rooms.iter().any(|r| {
+            r.id == room
+                && r.avatar.is_some()
+                && r.avatar != initial
+                && bob.media.thumbnail(r.avatar.as_ref().unwrap()).is_some()
+        })
+    })
+    .await?;
+    ensure!(
+        bob.request(Command::EditProfile(
+            room_target(),
+            ProfileEdit::Avatar(None)
+        ))
+        .await
+        .is_err()
+    );
+    alice
+        .request(Command::EditProfile(
+            room_target(),
+            ProfileEdit::Avatar(None),
+        ))
+        .await?;
+    wait(bob, "removed room avatar", |s| {
+        s.rooms.iter().any(|r| r.id == room && r.avatar.is_none())
+    })
+    .await?;
+    alice
+        .request(Command::EditProfile(
+            EditTarget::Account,
+            ProfileEdit::Avatar(Some(staged)),
+        ))
+        .await?;
+    alice
+        .request(Command::EditProfile(
+            EditTarget::Account,
+            ProfileEdit::Name("Alice Workshop".into()),
+        ))
+        .await?;
+    wait(bob, "updated member avatar and name", |s| {
+        s.members.iter().any(|m| {
+            m.id == id
+                && m.name == "Alice Workshop"
+                && m.avatar
+                    .as_ref()
+                    .is_some_and(|r| bob.media.thumbnail(r).is_some())
+        })
+    })
+    .await?;
+    alice
+        .request(Command::EditProfile(
+            EditTarget::Membership(room.to_owned()),
+            ProfileEdit::Name("Workshop Host".into()),
+        ))
+        .await?;
+    wait(bob, "room-specific name", |s| {
+        s.members
+            .iter()
+            .any(|m| m.id == id && m.name == "Workshop Host")
+    })
+    .await?;
+    ensure!(
+        alice
+            .request(Command::EditProfile(EditTarget::Account, ProfileEdit::Read))
+            .await?["name"]
+            == "Alice Workshop"
+    );
+    bob.request(Command::People(People::Label(
+        id.clone(),
+        "Workshop contact".into(),
+    )))
+    .await?;
+    bob.request(Command::People(People::Open(id.clone())))
+        .await?;
+    ensure!(
+        bob.state
+            .read()
+            .unwrap()
+            .profile
+            .as_ref()
+            .unwrap()
+            .person
+            .name
+            == "Workshop Host"
+    );
+    ensure!(alice.state.read().unwrap().contacts.is_empty());
+    bob.request(Command::People(People::Label(id, String::new())))
+        .await?;
+    println!(
+        "PASS: live profile and room images, removal fallback, denied room edit, room-specific name and private contact label"
+    );
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "run scripts/test-synapse to provision the disposable accounts"]
 async fn live_matrix() -> Result<()> {
@@ -80,6 +199,7 @@ async fn live_matrix() -> Result<()> {
     println!(
         "PASS: encrypted exchange in both directions, one reconciled echo, live space and member data"
     );
+    check_profiles(&alice, &bob, &room).await?;
 
     let recovery_key = alice
         .request(Command::EnableRecovery(PASSWORD.into()))

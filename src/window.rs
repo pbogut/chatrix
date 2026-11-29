@@ -27,8 +27,10 @@ pub struct ChatWindow {
     device: String,
     show_settings: bool,
     frame_tx: async_channel::Sender<bool>,
+    picker: async_channel::Sender<bridge::PickAvatar>,
     layout: Node,
     panels: BTreeMap<String, Panel>,
+    profile_panel: Option<Panel>,
     error: String,
     _layout_watch: notify::RecommendedWatcher,
     tasks: Vec<Task<()>>,
@@ -51,6 +53,7 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/main.js"),
         )?;
         let (frame_tx, frame_rx) = async_channel::unbounded();
+        let (picker, pick_rx) = async_channel::bounded::<bridge::PickAvatar>(1);
         let (layouts, layout_rx) = async_channel::bounded(1);
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -79,14 +82,51 @@ impl ChatWindow {
             device: String::new(),
             show_settings: false,
             frame_tx,
+            picker,
             runtime,
             layout: serde_json::from_str(config::DEFAULT_LAYOUT)?,
             panels: BTreeMap::new(),
+            profile_panel: None,
             error: String::new(),
             _layout_watch: watcher,
             tasks: vec![],
         };
         view.update_frame(window, cx)?;
+        view.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            while let Ok(reply) = pick_rx.recv().await {
+                let Ok((paths, device, media)) = this.update(cx, |this, cx| {
+                    (
+                        cx.prompt_for_paths(PathPromptOptions {
+                            files: true,
+                            directories: false,
+                            multiple: false,
+                            prompt: Some("Choose avatar image".into()),
+                        }),
+                        this.device.clone(),
+                        this.backend.media.clone(),
+                    )
+                }) else {
+                    break;
+                };
+                let result = async {
+                    let Some(path) = paths.await??.and_then(|mut v| v.pop()) else {
+                        return Ok(None);
+                    };
+                    cx.background_executor()
+                        .spawn(async move {
+                            use std::io::Read;
+                            let file = fs::File::open(path)?;
+                            anyhow::ensure!(file.metadata()?.is_file(), "select an image file");
+                            let mut bytes = Vec::new();
+                            file.take(32 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+                            Ok(Some(media.prepare_avatar(&device, &bytes)?))
+                        })
+                        .await
+                }
+                .await;
+                let _ = reply.send(result);
+            }
+        }));
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
             while changed.recv().await.is_ok() {
                 if this
@@ -94,7 +134,7 @@ impl ChatWindow {
                         if let Err(e) = this.update_frame(window, cx) {
                             this.error = format!("{e:#}");
                         }
-                        for panel in this.panels.values() {
+                        for panel in this.panels.values().chain(this.profile_panel.iter()) {
                             let _ = this.runtime.refresh(&panel.root, cx);
                         }
                         if let Some(frame) = &this.frame {
@@ -145,6 +185,7 @@ impl ChatWindow {
         let device = self.backend.state.read().unwrap().device.clone();
         if self.device != device {
             self.panels.clear();
+            self.profile_panel = None;
             self.frame = None;
             self.show_settings = false;
             self.device = device;
@@ -162,7 +203,11 @@ impl ChatWindow {
                 policy::set_default(
                     Policy::new()
                         .with_capabilities(herdr_shell::Capabilities::new().clipboard_write(true))
-                        .with_host_module(bridge::account(&self.backend, self.frame_tx.clone()))?,
+                        .with_host_module(bridge::account(
+                            &self.backend,
+                            self.frame_tx.clone(),
+                            self.picker.clone(),
+                        ))?,
                 );
                 let result = self
                     .frame_runtime
@@ -173,6 +218,19 @@ impl ChatWindow {
         } else {
             self.frame = None;
             window.set_window_title("Chatrix");
+        }
+        if self.backend.state.read().unwrap().profile.is_some() {
+            if self.profile_panel.is_none() {
+                let personal = self.home.join("mods/profile");
+                let path = if personal.is_dir() {
+                    personal
+                } else {
+                    self.home.join("shipped/mods/profile")
+                };
+                self.profile_panel = Some(self.load_panel(path, window, cx)?);
+            }
+        } else {
+            self.profile_panel = None;
         }
         Ok(())
     }
@@ -200,27 +258,26 @@ impl ChatWindow {
             if self.panels.get(id).is_some_and(|p| &p.path == path) {
                 continue;
             }
-            policy::set_default(
-                Policy::new()
-                    .with_host_module(bridge::chat(&self.backend, self.frame_tx.clone()))?,
-            );
-            let result = self.runtime.try_load(path, window, cx);
-            policy::set_default(Policy::new());
-            let root = result.with_context(|| format!("load {}", path.display()))?;
-            let watch = self.runtime.watch(&root, window, cx)?;
-            additions.insert(
-                id.clone(),
-                Panel {
-                    path: path.clone(),
-                    root,
-                    _watch: watch,
-                },
-            );
+            additions.insert(id.clone(), self.load_panel(path.clone(), window, cx)?);
         }
         self.panels.retain(|id, _| wanted.contains_key(id));
         self.panels.append(&mut additions);
         self.layout = layout;
         Ok(())
+    }
+    fn load_panel(&self, path: PathBuf, window: &mut Window, cx: &mut App) -> Result<Panel> {
+        policy::set_default(
+            Policy::new().with_host_module(bridge::chat(&self.backend, self.frame_tx.clone()))?,
+        );
+        let result = self.runtime.try_load(&path, window, cx);
+        policy::set_default(Policy::new());
+        let root = result.with_context(|| format!("load {}", path.display()))?;
+        let watch = self.runtime.watch(&root, window, cx)?;
+        Ok(Panel {
+            path,
+            root,
+            _watch: watch,
+        })
     }
     fn node(&self, node: &Node, in_column: bool) -> Div {
         let element = match &node.kind {
@@ -285,7 +342,20 @@ impl Render for ChatWindow {
                                 .child(account_label),
                         ),
                     )
-                    .child(self.node(&self.layout, true)),
+                    .child(self.node(&self.layout, true))
+                    .when_some(self.profile_panel.as_ref(), |root, panel| {
+                        root.child(
+                            div()
+                                .absolute()
+                                .right_0()
+                                .top(px(26.))
+                                .bottom_0()
+                                .w(px(300.))
+                                .max_w_full()
+                                .occlude()
+                                .child(panel.root.clone()),
+                        )
+                    }),
             })
     }
 }

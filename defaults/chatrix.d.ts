@@ -14,6 +14,18 @@ declare module "chatrix" {
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
   export function members(): Member[];
+  export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean }
+  export function profile(): Profile | null;
+  /** Pass an empty ID to close the profile. */
+  export function openProfile(userId: string): Promise<void>;
+  export function contacts(): Record<string, string>;
+  export function contactLabel(userId: string): string | null;
+  export function searchPeople(query: string): Promise<Member[]>;
+  /** Device-private; pass an empty label to remove without changing any room. */
+  export function setContactLabel(userId: string, label: string): Promise<void>;
+  export function startDM(userId: string): Promise<void>;
+  export function invitePerson(userId: string, roomId: string): Promise<void>;
+  export function setIgnored(userId: string, ignored: boolean): Promise<void>;
   export function timelineLength(): number;
   export function timelineIndex(id: string): number | null;
   export function timelineItem(index: number): Row | null;
