@@ -14,7 +14,7 @@ On Linux the build needs a C/C++ toolchain, CMake, pkg-config, fontconfig, OpenS
 
 Enter your homeserver URL, Matrix ID, and password. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
 
-**Account** opens the built-in account screen. To pair a signed-in device, choose **Find my other devices**, select the device, and accept the request there. Compare the emoji or numbers on both screens before confirming. **Enable recovery** creates a recovery key; keep a private copy. A fresh device can use **Recover keys** without a second device online. Sign-out revokes this device's session and removes its local store.
+**Account** opens the built-in account screen. To pair a signed-in device, choose **Find my other devices**, select the device, and accept the request there. If a new device is missing, let it finish its first sync and choose **Find my other devices** again. Compare the emoji or numbers on both screens before confirming. **Enable recovery** creates a recovery key; keep a private copy. A fresh device can use **Recover keys** without a second device online. Sign-out revokes this device's session and removes its local store.
 
 This version supports password login and plain-text chat in joined rooms, including encrypted rooms. It does not implement browser-based login, room creation, calls, or attachment uploads.
 

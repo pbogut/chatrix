@@ -25,7 +25,7 @@ Save the layout. With **All** selected, the panel now says **My rooms**. Click a
 
 The app watches `layout.json`. You can keep named copies beside it and copy one over `layout.json` to activate it. Rows lay out their `children` horizontally; columns lay them out vertically. A `block` has an `id` and a `content.mod` name. IDs identify panel instances, so use a different ID for each block. A size of `{"px": 220}` fixes that dimension. `{"weight": 1}` shares the remaining space. Remove the `members` block to hide it.
 
-Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Only the shipped directory is refreshed on startup; personal copies and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
+Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Startup refreshes the shipped files and API declarations. Personal mods and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
 
 ## The mod API
 
