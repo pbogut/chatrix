@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [server, otherDevice, directory] = process.argv.slice(2);
+const [server, otherDevice, directory, initiator] = process.argv.slice(2);
 if (new URL(server).hostname !== "127.0.0.1") throw Error("expected disposable local server");
 const deadline = setTimeout(() => { console.error("Verification peer timed out"); process.exit(1); }, 75000);
 logger.setLevel("error");
@@ -26,14 +26,26 @@ await synced;
 const crypto = client.getCrypto();
 await crypto.getUserDeviceInfo([user_id], true);
 await writeFile(directory + "/peer-device", device_id);
-const [request] = await incoming;
-if (request.otherDeviceId !== otherDevice) throw Error("Unexpected verification device");
-await request.accept();
-while (!request.verifier) {
-  if (request.phase === VerificationPhase.Cancelled) throw Error(request.cancellationCode);
-  await once(request, "change");
+let verifier;
+if (initiator === "peer") {
+  // As on a real second device, wait until the first device has seen our device keys.
+  while (!(await readFile(directory + "/discovered", "utf8").catch(() => ""))) await delay(50);
+  const request = await crypto.requestDeviceVerification(user_id, otherDevice);
+  while (request.phase !== VerificationPhase.Ready) {
+    if (request.phase === VerificationPhase.Cancelled) throw Error(request.cancellationCode);
+    await once(request, "change");
+  }
+  verifier = await request.startVerification("m.sas.v1");
+} else {
+  const [request] = await incoming;
+  if (request.otherDeviceId !== otherDevice) throw Error("Unexpected verification device");
+  await request.accept();
+  while (!request.verifier) {
+    if (request.phase === VerificationPhase.Cancelled) throw Error(request.cancellationCode);
+    await once(request, "change");
+  }
+  verifier = request.verifier;
 }
-const verifier = request.verifier;
 const sasReady = once(verifier, "show_sas");
 const finished = verifier.verify();
 const sas = verifier.getShowSasCallbacks() ?? (await sasReady)[0];
@@ -44,5 +56,5 @@ await finished;
 await client.logout();
 client.stopClient();
 clearTimeout(deadline);
-console.log("PASS: matrix-js-sdk completed device verification with Chatrix");
+console.log(`PASS: ${initiator} initiated verification; matrix-js-sdk and Chatrix confirmed matching SAS`);
 process.exit(0);

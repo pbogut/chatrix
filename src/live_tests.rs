@@ -163,20 +163,30 @@ async fn live_matrix() -> Result<()> {
 #[ignore = "run scripts/test-synapse --interop"]
 async fn independent_verification_peer() -> Result<()> {
     let server = std::env::var("CHATRIX_TEST_SERVER")?;
+    ensure!(server.starts_with("http://127.0.0.1:"));
     let room = std::env::var("CHATRIX_TEST_ROOM")?;
     let tmp = tempfile::tempdir()?;
     let alice = login(&tmp.path().join("account"), "alice", &server, &room).await?;
     alice
         .request(Command::EnableRecovery(PASSWORD.into()))
         .await?;
+    for initiator in ["Chatrix", "peer"] {
+        verify_js_device(&alice, &server, initiator).await?;
+    }
+    Ok(())
+}
+
+async fn verify_js_device(alice: &Backend, server: &str, initiator: &str) -> Result<()> {
+    let tmp = tempfile::tempdir()?;
     let device = alice.state.read().unwrap().device.clone();
     let mut peer = std::process::Command::new("node")
         .arg(std::env::var("CHATRIX_TEST_PEER")?)
-        .arg(&server)
+        .arg(server)
         .arg(device)
         .arg(tmp.path())
+        .arg(initiator)
         .spawn()?;
-    wait(&alice, "JS device login", |_| {
+    wait(alice, "JS device login", |_| {
         tmp.path().join("peer-device").exists()
     })
     .await?;
@@ -188,12 +198,29 @@ async fn independent_verification_peer() -> Result<()> {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    alice.request(Command::Pair(peer_device)).await?;
+    ensure!(
+        alice.state.read().unwrap().devices.contains(&peer_device),
+        "JS device keys not synced"
+    );
+    if initiator == "peer" {
+        std::fs::write(tmp.path().join("discovered"), "ready")?;
+        wait(alice, "incoming JS verification request", |s| {
+            s.verification["phase"] == "requested"
+        })
+        .await?;
+        let id = alice.state.read().unwrap().verification["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        alice.request(Command::Accept(id)).await?;
+    } else {
+        alice.request(Command::Pair(peer_device)).await?;
+    }
     let flow = alice.state.read().unwrap().verification["id"]
         .as_str()
         .unwrap()
         .to_owned();
-    wait(&alice, "JS peer SAS", |s| {
+    wait(alice, "JS peer SAS", |s| {
         s.verification["phase"] == "compare" && tmp.path().join("peer-sas").is_file()
     })
     .await?;
@@ -202,7 +229,7 @@ async fn independent_verification_peer() -> Result<()> {
     ensure!(peer_sas.is_array() && alice.state.read().unwrap().verification["numbers"] == peer_sas);
     std::fs::write(tmp.path().join("match"), "matched")?;
     alice.request(Command::Confirm(flow)).await?;
-    wait(&alice, "verified JS peer", |s| {
+    wait(alice, "verified JS peer", |s| {
         s.verification["phase"] == "done"
     })
     .await?;
