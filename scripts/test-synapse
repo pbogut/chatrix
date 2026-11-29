@@ -29,7 +29,12 @@ for user in alice bob; do
 done
 CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" alice bob chatrix-test-password)
 export CHATRIX_TEST_ROOM
-if [[ ${1:-} == --interop ]]; then
+if [[ ${1:-} == --reference ]]; then
+    export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
+    xvfb-run -a -s "-screen 0 1280x900x24 -nolisten tcp" "${PLAYWRIGHT_PYTHON:-python3}" scripts/capture-element.py
+    cargo build --locked -p chatrix
+    python3 scripts/test-window.py --reference
+elif [[ ${1:-} == --interop ]]; then
     peer=$(mktemp -d)
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
     cp scripts/test-peer.mjs "$peer/"

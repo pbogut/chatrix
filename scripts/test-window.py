@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import ExitStack
@@ -141,6 +142,22 @@ class Desktop:
 with ExitStack() as cleanup:
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--reference"]:
+        output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
+        def shot(name):
+            alice.run("import", "-window", alice.window, str(output / f"chatrix-{name}.png"))
+        alice.login()
+        until("Matrix room image", lambda: alice.swatch((237, 74, 163)))
+        until("Matrix member avatar", lambda: alice.swatch((42, 191, 206)))
+        shot("room")
+        alice.open_member("bob")
+        shot("profile")
+        alice.click("Close")
+        alice.click("Account")
+        alice.see("pairing")
+        shot("settings")
+        print("Captured Chatrix room, profile and settings:", output, flush=True)
+        sys.exit(0)
     bob = Desktop("bob", root, cleanup)
     alice.login()
     bob.login()

@@ -36,7 +36,7 @@ The first usable slice is opening the same room in both apps, recognizing the sa
 
 ### 1. Establish what to match
 
-- [ ] Use two disposable accounts to seed the same space, DM, encrypted room, invited room, unread mention and image history for both apps. Capture Element's home view, open room, room details, member profile and settings at the same window size, scale, font and theme used for Chatrix.
+- [x] Use two disposable accounts to seed the same space, DM, encrypted room, invited room, unread mention and image history for both apps. Capture Element's home view, open room, room details, member profile and settings at the same window size, scale, font and theme used for Chatrix. Run `scripts/test-synapse --reference` to regenerate the five Element views and three matching Chatrix views.
 - [ ] Inventory user-visible actions by entry point: app menus, spaces, room list, header, message menu, composer, right panel, dialogs and shortcuts. For each, record the Element path, any prerequisite, the Chatrix milestone and a way to demonstrate it. Include actions available only to owners, moderators or invited users.
 - [ ] Make a **per-control** settings checklist from the [user, room and space dialogs][element-dialogs], their nested screens, [settings registry and storage levels][element-settings], desktop menus and contextual overrides. Record label/path, choices and default, storage scope, visibility conditions, user-visible effect and test. Include buttons such as export and reset as well as toggles. The tab list below is the starting point, not the limit.
 

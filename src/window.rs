@@ -322,6 +322,7 @@ impl Render for ChatWindow {
             .flex()
             .flex_col()
             .size_full()
+            .font_family("Noto Sans")
             .bg(rgb(0x202c39))
             .text_color(rgb(0xeef4fa))
             .when(!self.error.is_empty(), |el| el.child(self.error.clone()))

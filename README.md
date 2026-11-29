@@ -37,4 +37,6 @@ scripts/test-synapse --interop
 
 The first command runs local tests. The other commands provision disposable Synapse instances with Docker and Python 3. The window test drives two Linux GPUI clients on private X displays; it also needs Xvfb, Openbox, xdotool, ImageMagick, and English Tesseract data. The interoperability test needs Node 22+ and npm to run a separate `matrix-js-sdk` verification peer.
 
+`scripts/test-synapse --reference` captures Element Desktop 1.12.25 and Chatrix against the same rooms. It needs the window test dependencies, Element Desktop, Noto Sans and Python Playwright. Set `PLAYWRIGHT_PYTHON` to the interpreter with Playwright installed and `CHATRIX_TEST_ARTIFACTS` to the directory for screenshots. Both clients use a disposable profile, a private display and a 1120 × 740 dark window at 1× scale.
+
 See [todo.md](todo.md) for the implementation checklist and [the Herdr source record](licenses/herdr/ORIGIN.md) for the pinned runtime and license notices.
