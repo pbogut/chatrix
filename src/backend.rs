@@ -17,7 +17,7 @@ use matrix_sdk::{
         RoomId,
         events::{
             key::verification::{VerificationMethod, request::ToDeviceKeyVerificationRequestEvent},
-            room::message::RoomMessageEventContent,
+            room::message::{MessageType, OriginalSyncRoomMessageEvent, RoomMessageEventContent},
             space::child::SpaceChildEventContent,
         },
     },
@@ -102,6 +102,7 @@ pub enum Command {
     Earlier(String),
     Devices,
     Pair(String),
+    VerifyContact(String),
     Accept(String),
     Confirm(String),
     Cancel(String),
@@ -200,9 +201,7 @@ impl Actor {
                     self.handle.edit(|s| s.notice = message);
                     Ok(())
                 }
-                Event::Incoming(device, request)
-                    if self.matches(&device) && request.is_self_verification() =>
-                {
+                Event::Incoming(device, request) if self.matches(&device) => {
                     if self
                         .verification
                         .as_ref()
@@ -233,6 +232,24 @@ impl Actor {
         client.add_event_handler({
             let tx = tx.clone();
             let device = device.clone();
+            move |event: OriginalSyncRoomMessageEvent, client: matrix_sdk::Client| {
+                let (tx, device) = (tx.clone(), device.clone());
+                async move {
+                    if let MessageType::VerificationRequest(content) = event.content.msgtype
+                        && client.user_id() == Some(&content.to)
+                        && let Some(request) = client
+                            .encryption()
+                            .get_verification_request(&event.sender, event.event_id.as_str())
+                            .await
+                    {
+                        let _ = tx.send(Event::Incoming(device, request));
+                    }
+                }
+            }
+        });
+        client.add_event_handler({
+            let tx = tx.clone();
+            let device = device.clone();
             move |event: ToDeviceKeyVerificationRequestEvent, client: matrix_sdk::Client| {
                 let (tx, device) = (tx.clone(), device.clone());
                 async move {
@@ -240,6 +257,7 @@ impl Actor {
                         .encryption()
                         .get_verification_request(&event.sender, &event.content.transaction_id)
                         .await
+                        && v.is_self_verification()
                     {
                         let _ = tx.send(Event::Incoming(device, v));
                     }
@@ -386,23 +404,40 @@ impl Actor {
                         .collect()
                 });
             }
-            Command::Pair(id) => {
+            Command::Pair(_) | Command::VerifyContact(_) => {
                 ensure!(
                     self.verification
                         .as_ref()
                         .is_none_or(|v| v.is_cancelled() || v.is_done()),
                     "finish the current verification first"
                 );
-                let device = client
-                    .encryption()
-                    .get_device(client.user_id().unwrap(), id.as_str().into())
-                    .await?
-                    .context("device not found")?;
-                self.verification = Some(
-                    device
-                        .request_verification_with_methods(vec![VerificationMethod::SasV1])
-                        .await?,
-                );
+                let methods = vec![VerificationMethod::SasV1];
+                let encryption = client.encryption();
+                let request = match c {
+                    Command::Pair(id) => {
+                        encryption
+                            .get_device(client.user_id().unwrap(), id.as_str().into())
+                            .await?
+                            .context("device not found")?
+                            .request_verification_with_methods(methods)
+                            .await?
+                    }
+                    Command::VerifyContact(id) => {
+                        let user = matrix_sdk::ruma::UserId::parse(id)?;
+                        ensure!(
+                            client.user_id() != Some(&user),
+                            "choose a contact to verify"
+                        );
+                        encryption
+                            .request_user_identity(&user)
+                            .await?
+                            .context("this contact has not set up cross-signing")?
+                            .request_verification_with_methods(methods)
+                            .await?
+                    }
+                    _ => unreachable!(),
+                };
+                self.verification = Some(request);
                 self.update_verification().await?;
             }
             Command::Accept(flow) => {

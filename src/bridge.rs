@@ -94,7 +94,21 @@ pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
         });
     }
     let backend = backend.clone();
+    let contacts_backend = backend.clone();
+    let verification_frame = frame.clone();
     module
+        .async_function("verifyContact", move |args| {
+            let id = args.string(0)?.to_owned();
+            let backend = contacts_backend.clone();
+            let frame = verification_frame.clone();
+            Ok(async move {
+                execute(backend, Command::VerifyContact(id)).await?;
+                frame
+                    .try_send(true)
+                    .map_err(|_| HostError::new("account window closed"))?;
+                Ok(HostValue::Null)
+            })
+        })
         .async_function("sendText", move |args| {
             let request = Command::Send(args.string(0)?.into(), args.string(1)?.into());
             let backend = backend.clone();

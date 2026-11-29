@@ -24,6 +24,8 @@ declare module "chatrix" {
   /** Device-private; pass an empty label to remove without changing any room. */
   export function setContactLabel(userId: string, label: string): Promise<void>;
   export function startDM(userId: string): Promise<void>;
+  /** Send a Matrix verification request; SAS comparison and confirmation stay in the account screen. */
+  export function verifyContact(userId: string): Promise<void>;
   export function invitePerson(userId: string, roomId: string): Promise<void>;
   export function setIgnored(userId: string, ignored: boolean): Promise<void>;
   export function timelineLength(): number;

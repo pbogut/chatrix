@@ -210,34 +210,15 @@ async fn live_matrix() -> Result<()> {
     let paired = login(&tmp.path().join("paired"), "alice", &server, &room).await?;
     let device = alice.state.read().unwrap().device.clone();
     paired.request(Command::Pair(device)).await?;
-    wait(&alice, "incoming verification", |s| {
-        s.verification["phase"] == "requested"
-    })
-    .await?;
-    let flow = alice.state.read().unwrap().verification["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    alice.request(Command::Accept(flow.clone())).await?;
-    for client in [&alice, &paired] {
-        wait(client, "SAS comparison", |s| {
-            s.verification["phase"] == "compare"
-        })
-        .await?;
-    }
-    ensure!(
-        alice.state.read().unwrap().verification["numbers"]
-            == paired.state.read().unwrap().verification["numbers"]
-    );
-    alice.request(Command::Confirm(flow.clone())).await?;
-    paired.request(Command::Confirm(flow)).await?;
-    for client in [&alice, &paired] {
-        wait(client, "completed verification", |s| {
-            s.verification["phase"] == "done"
-        })
-        .await?;
-    }
+    compare_and_confirm(&alice, &paired).await?;
     println!("PASS: paired two devices by comparing and confirming matching SAS values");
+
+    bob.request(Command::EnableRecovery(PASSWORD.into()))
+        .await?;
+    let bob_id = bob.state.read().unwrap().user.clone();
+    alice.request(Command::VerifyContact(bob_id)).await?;
+    compare_and_confirm(&bob, &alice).await?;
+    println!("PASS: two different accounts verified each other through their DM");
 
     for client in [&paired, &alice, &bob] {
         client.request(Command::Logout).await?;
@@ -276,6 +257,37 @@ async fn live_matrix() -> Result<()> {
     recovered.request(Command::Logout).await?;
     ensure!(!tmp.path().join("alice/session.json").exists());
     println!("PASS: signed out and removed saved session");
+    Ok(())
+}
+
+async fn compare_and_confirm(recipient: &Backend, initiator: &Backend) -> Result<()> {
+    wait(recipient, "incoming verification", |s| {
+        s.verification["phase"] == "requested"
+    })
+    .await?;
+    let flow = recipient.state.read().unwrap().verification["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    recipient.request(Command::Accept(flow.clone())).await?;
+    for client in [recipient, initiator] {
+        wait(client, "SAS comparison", |s| {
+            s.verification["phase"] == "compare"
+        })
+        .await?;
+    }
+    ensure!(
+        recipient.state.read().unwrap().verification["numbers"]
+            == initiator.state.read().unwrap().verification["numbers"]
+    );
+    recipient.request(Command::Confirm(flow.clone())).await?;
+    initiator.request(Command::Confirm(flow)).await?;
+    for client in [recipient, initiator] {
+        wait(client, "completed verification", |s| {
+            s.verification["phase"] == "done"
+        })
+        .await?;
+    }
     Ok(())
 }
 

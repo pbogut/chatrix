@@ -41,6 +41,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `searchPeople(query)`, `openProfile(id)`, `profile()` | Search the Matrix directory and open a contact card with the Matrix ID and shared rooms. An empty ID closes the card. Override `mods/profile/` to replace it. |
 | `contacts()`, `contactLabel(id)`, `setContactLabel(id, label)` | Read, save or remove device-private contact names. The empty label removes a contact without changing a Matrix room or profile. |
 | `startDM(id)`, `invitePerson(id, roomId)`, `setIgnored(id, ignored)` | Open an existing DM or create one, send a room invitation, and update the account's Matrix ignore list. |
+| `verifyContact(id)` | Request verification in a DM and open the account screen to compare emoji or numbers with the contact. |
 | `thumbnail(ref)` | Resolve a room/member avatar, sender avatar, or timeline image to an `image()` asset. It returns `null` while loading or if unavailable. References belong to the signed-in session. The SDK handles authenticated downloads and attachment decryption. |
 | `openSettings()` | Open the app-owned account and verification screen. |
 

@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, InputState, Input } from "gpui-base";
 import { profile, openProfile, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom,
-  startDM, setIgnored, invitePerson, openSettings } from "chatrix";
+  startDM, setIgnored, invitePerson, verifyContact, openSettings } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export default class Profile extends View {
@@ -50,6 +50,7 @@ export default class Profile extends View {
       })))
       .when(!p.own, el => el
         .child(button("dm", "Message", cx => this.run(cx, () => startDM(p.id))))
+        .child(button("verify", "Verify identity", cx => this.run(cx, () => verifyContact(p.id))))
         .when(!!selectedRoom() && !p.shared.includes(selectedRoom()), row => row.child(
           button("invite", "Invite to this room", cx => this.run(cx, () => invitePerson(p.id, selectedRoom())))))
         .child(button("ignore", p.ignored ? "Unignore user" : "Ignore user",
