@@ -2194,6 +2194,7 @@ const ELEMENTS: &str = r#"
     item_count: number,
     get_key: (index: number) => string,
     render: (index: number, cx: Context) => Element,
+    options?: { followTail?: boolean; firstIndex?: number },
   ): NativeElement;
 
   /**

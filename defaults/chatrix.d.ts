@@ -11,6 +11,7 @@ declare module "chatrix" {
   export function selectSpace(id: string): void;
   export function members(): Member[];
   export function timelineLength(): number;
+  export function timelineIndex(id: string): number | null;
   export function timelineItem(index: number): Row | null;
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */

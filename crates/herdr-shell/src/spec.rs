@@ -18,8 +18,8 @@ use std::{collections::HashSet, rc::Rc};
 use gpui::SharedString;
 use smallvec::SmallVec;
 
-use crate::HostValue;
 use crate::value::Bridged;
+use crate::HostValue;
 
 /// Index of a node inside a [`SpecArena`].
 pub type SpecId = u32;
@@ -605,6 +605,8 @@ pub struct ListSpec {
     item_count: usize,
     get_key: CallbackId,
     render_items: CallbackId,
+    pub follow_tail: bool,
+    pub first_index: i32,
 }
 
 impl ListSpec {
@@ -614,6 +616,8 @@ impl ListSpec {
         item_count: usize,
         get_key: CallbackId,
         render_items: CallbackId,
+        follow_tail: bool,
+        first_index: i32,
     ) -> Self {
         Self {
             id,
@@ -621,6 +625,8 @@ impl ListSpec {
             item_count,
             get_key,
             render_items,
+            follow_tail,
+            first_index,
         }
     }
 
@@ -1403,12 +1409,8 @@ impl SpecArena {
                 }
                 SpecOp::ParamStyle(name, args) => out.push_str(&format!(" .{name}{args:?}")),
                 SpecOp::Method("transition", args) => {
-                    if let [
-                        Bridged::Str(property),
-                        Bridged::Number(duration),
-                        Bridged::Number(delay),
-                        Bridged::Str(easing),
-                    ] = args.as_slice()
+                    if let [Bridged::Str(property), Bridged::Number(duration), Bridged::Number(delay), Bridged::Str(easing)] =
+                        args.as_slice()
                     {
                         out.push_str(&format!(
                             " :transition({property}, {duration}ms, {delay}ms, {easing})"
@@ -1418,12 +1420,8 @@ impl SpecArena {
                     }
                 }
                 SpecOp::Method("spring", args) => {
-                    if let [
-                        Bridged::Str(property),
-                        Bridged::Number(response),
-                        Bridged::Number(damping),
-                        Bridged::Number(epsilon),
-                    ] = args.as_slice()
+                    if let [Bridged::Str(property), Bridged::Number(response), Bridged::Number(damping), Bridged::Number(epsilon)] =
+                        args.as_slice()
                     {
                         out.push_str(&format!(
                             " :spring({property}, {response}ms, {damping}, {epsilon})"

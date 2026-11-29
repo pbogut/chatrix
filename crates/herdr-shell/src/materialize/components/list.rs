@@ -17,20 +17,19 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Empty, IntoElement, ListAlignment, ListState, Refineable as _,
-    SharedString, StyleRefinement, Styled as _, UniformListScrollHandle, Window, list as gpui_list,
-    px, uniform_list,
+    list as gpui_list, px, uniform_list, AnyElement, App, ElementId, Empty, IntoElement,
+    ListAlignment, ListState, Refineable as _, SharedString, StyleRefinement, Styled as _,
+    UniformListScrollHandle, Window,
 };
 
 use crate::{
     engine::ShellRuntime,
     materialize::{
-        Behavior, Children, StateStyles,
         components::{
-            scrollbar::{SharedScroll, shared_scroll_position},
-            virtual_list::{ItemHandlers, render_range, warn_lazy_list_misuse},
+            scrollbar::{shared_scroll_position, SharedScroll},
+            virtual_list::{render_range, warn_lazy_list_misuse, ItemHandlers},
         },
-        warn_ignored_key, warn_unhonoured_a11y,
+        warn_ignored_key, warn_unhonoured_a11y, Behavior, Children, StateStyles,
     },
     spec::{ListKind, ListSpec},
 };
@@ -53,6 +52,7 @@ const LIST_OVERDRAW: gpui::Pixels = px(160.);
 struct MeasuredItems {
     state: ListState,
     item_count: usize,
+    first_index: i32,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -126,13 +126,35 @@ pub(in crate::materialize) fn list(
                 );
             }
             let retained = window.use_keyed_state((identity.clone(), "list-state"), cx, |_, _| {
+                let state = ListState::new(item_count, ListAlignment::Top, LIST_OVERDRAW);
+                if spec.follow_tail {
+                    state.set_follow_mode(gpui::FollowMode::Tail);
+                }
                 MeasuredItems {
-                    state: ListState::new(item_count, ListAlignment::Top, LIST_OVERDRAW),
+                    state,
                     item_count,
+                    first_index: spec.first_index,
                 }
             });
             let state = retained.update(cx, |retained, _| {
-                if retained.item_count != item_count {
+                if spec.follow_tail {
+                    // Preserve the reader's anchor when pagination prepends history.
+                    let prepended =
+                        retained.first_index.saturating_sub(spec.first_index).max(0) as usize;
+                    let prepended = prepended.min(item_count);
+                    if prepended > 0 {
+                        retained.state.splice(0..0, prepended);
+                    }
+                    let previous = retained.item_count + prepended;
+                    if previous != item_count {
+                        retained.state.splice(
+                            previous.min(item_count)..previous,
+                            item_count.saturating_sub(previous),
+                        );
+                    }
+                    retained.first_index = spec.first_index;
+                    retained.item_count = item_count;
+                } else if retained.item_count != item_count {
                     // Every item is a new one as far as the measurements go;
                     // what survives is the scroll position, which `reset`
                     // would throw away.

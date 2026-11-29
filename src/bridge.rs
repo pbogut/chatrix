@@ -15,13 +15,20 @@ fn host(value: Value) -> HostValue {
 }
 
 pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
-    let mut module = HostModule::new("chatrix");
+    let declarations = crate::config::API
+        .trim()
+        .strip_prefix("declare module \"chatrix\" {")
+        .unwrap()
+        .strip_suffix('}')
+        .unwrap();
+    let mut module = HostModule::new("chatrix").declarations(declarations);
     for name in [
         "rooms",
         "members",
         "selectedRoom",
         "selectedSpace",
         "timelineLength",
+        "timelineIndex",
         "timelineItem",
     ] {
         let state = backend.state.clone();
@@ -33,6 +40,10 @@ pub fn chat(backend: &Backend, frame: Sender<bool>) -> HostModule {
                 "selectedRoom" => json!(s.selection.room),
                 "selectedSpace" => json!(s.selection.space),
                 "timelineLength" => json!(s.rows.len()),
+                "timelineIndex" => {
+                    let id = args.string(0)?;
+                    json!(s.rows.iter().position(|row| row.id == id))
+                }
                 _ => json!(s.rows.get(args.integer(0)? as usize)),
             }))
         });

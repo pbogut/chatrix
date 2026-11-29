@@ -6024,7 +6024,7 @@ globalThis.__gpui = (() => {
   // the way a virtual list does -- one renderer per visible range -- so a
   // `list` renderer written per item is folded into a range here, once, rather
   // than teaching the host a second calling convention.
-  const lazyList = (build, name, perItem) => (id, item_count, get_key, render) => {
+  const lazyList = (build, name, perItem) => (id, item_count, get_key, render, options = {}) => {
     const shape = name + "(id, item_count, get_key, render)";
     checkListArgs(
       shape,
@@ -6042,7 +6042,9 @@ globalThis.__gpui = (() => {
           return items;
         }
       : render;
-    return element(build(String(id), item_count, get_key, describe));
+    const firstIndex = options.firstIndex ?? 0;
+    if (!Number.isSafeInteger(firstIndex)) throw new TypeError("firstIndex must be an integer");
+    return element(build(String(id), item_count, get_key, describe, !!options.followTail, firstIndex));
   };
 
   const finiteNonNegative = (value, name) => {
@@ -9479,15 +9481,17 @@ fn list_constructor(
             move |ctx: Ctx<'_>,
                   id: String,
                   count: usize,
-                  get_key: ItemKeyResolver,
-                  render: ItemRenderer|
-                  -> JsResult<SpecId> {
+                   get_key: ItemKeyResolver,
+                   render: ItemRenderer,
+                   follow_tail: bool,
+                   first_index: i32|
+                   -> JsResult<SpecId> {
                 let store = guard_lazy_list(&ctx, &runtime, count)?;
 
                 let (get_key, callback) = register_item_callbacks(&store, get_key, render);
                 Ok(
                     store.push_node(Component::List(Rc::new(crate::spec::ListSpec::new(
-                        id, kind, count, get_key, callback,
+                        id, kind, count, get_key, callback, follow_tail, first_index,
                     )))),
                 )
             },
