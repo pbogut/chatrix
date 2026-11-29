@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { selectedRoom, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail } from "chatrix";
+import { selectedRoom, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation } from "chatrix";
 
 export default class Composer extends View {
   init() {
@@ -48,7 +48,8 @@ export default class Composer extends View {
       this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
-    return v_flex().size_full().bg("#202c39").text_color("#ecf4fa").p(8)
+    const {colors, fontDelta} = presentation();
+    return v_flex().size_full().bg(colors.background).text_color(colors.text).p(8).text_size(16 + fontDelta)
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
         .when(!!preview, row => row.child(image(preview).w(26).h(26)))
         .child(div().text_size(12).child(file.name))
@@ -56,8 +57,8 @@ export default class Composer extends View {
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
       .child(h_flex().items_center().gap(10)
         .child(div().id("attach").cursor_pointer().p(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
-        .child(Input.new(this.input).flex_1().h(40).px(10).rounded(6).bg("#314050"))
-        .child(div().id("send").p(8).rounded(6).bg("#286557").cursor_pointer()
+         .child(Input.new(this.input).flex_1().h(40).px(10).rounded(6).bg(colors.field))
+         .child(div().id("send").p(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send")))
       .when(!!this.error, el => el.child(div().text_size(11).child(this.error)));
   }

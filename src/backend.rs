@@ -68,6 +68,8 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub appearance: crate::appearance::Appearance,
+    pub system_dark: bool,
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
     pub profile: Option<Profile>,
@@ -92,6 +94,7 @@ enum Event {
     SyncError(String, String),
 }
 pub enum Command {
+    Appearance(String, String),
     EditProfile(EditTarget, ProfileEdit),
     People(People),
     Login(String, String, String),
@@ -155,6 +158,11 @@ impl Backend {
     }
     pub fn dispatch(&self, command: Command) {
         let _ = self.tx.send(Event::Request(command, None));
+    }
+    pub fn set_system_dark(&self, dark: bool) {
+        if self.state.read().unwrap().system_dark != dark {
+            self.edit(|s| s.system_dark = dark);
+        }
     }
     fn edit(&self, change: impl FnOnce(&mut State)) {
         change(&mut self.state.write().unwrap());
@@ -274,6 +282,7 @@ impl Actor {
             .and_then(|v| serde_json::from_slice(&v).ok())
             .unwrap_or_default();
         let contacts = people::labels(&account.directory);
+        let appearance = crate::appearance::Appearance::load(&account.directory);
         self.handle.edit(|s| {
             s.selection = saved;
             s.device = device.clone();
@@ -284,6 +293,10 @@ impl Actor {
                     s.notice.clear();
                 }
                 Err(e) => s.notice = format!("Could not read contacts: {e}"),
+            }
+            match appearance {
+                Ok(settings) => s.appearance = settings,
+                Err(e) => s.notice = format!("Could not read appearance settings: {e}"),
             }
         });
         self.account = Some(account);
@@ -351,6 +364,11 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match c {
+            Command::Appearance(key, value) => {
+                let settings =
+                    crate::appearance::Appearance::change(&account.directory, &key, &value)?;
+                self.handle.edit(|s| s.appearance = settings);
+            }
             Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
             Command::People(action) => return self.people(action).await,
             Command::Logout => {
@@ -366,6 +384,7 @@ impl Actor {
                 self.handle.edit(|s| {
                     *s = State {
                         ready: true,
+                        system_dark: s.system_dark,
                         ..Default::default()
                     }
                 });

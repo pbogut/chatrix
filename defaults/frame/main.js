@@ -10,6 +10,7 @@ export default class Account extends View {
     this.key = InputState.new({placeholder: "Recovery key"});
     this.displayName = InputState.new({placeholder: "Display name"});
     this.topic = InputState.new({placeholder: "Room topic"});
+    this.font = InputState.new({placeholder: "Noto Sans"});
     this.password.set_masked(true);
     this.key.set_masked(true);
     this.password.on("submit", (_, cx) => { if (!details().user) this.login(cx); });
@@ -66,17 +67,36 @@ export default class Account extends View {
   }
   render() {
     const s = details(), v = s.verification ?? {};
-    const label = text => div().text_size(13).text_color("#adc2d7").child(text);
+    const p = s.presentation, c = p.colors;
+    const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
     const field = (title, input) => v_flex().gap(3).child(label(title)).child(
-      Input.new(input).w_full().h(36).p(7).rounded(5).bg("#34465a").text_color("#ffffff"));
-    const button = (id, title, action) => div().id(id).rounded(6).p(7).bg("#285e55").cursor_pointer()
+       Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text));
+    const button = (id, title, action) => div().id(id).rounded(6).p(7).bg(c.button).text_color(c.buttonText).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
-    const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color("#edf5fc")
-      .child(div().text_size(23).font_semibold().child(s.user ? "Account settings" : "Sign in to Chatrix"));
+    const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
+       .child(div().text_size(23 + p.fontDelta).font_semibold().child(s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
     else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)));
-    else if (this.editor) {
+    else if (this.appearance) {
+      const set = (cx, key, value) => this.run(cx, "appearance", key, String(value));
+      content.child(button("back-settings", "Back to settings", cx => { this.appearance = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Appearance"))
+        .child(label("Theme"))
+        .child(h_flex().gap(8).children(["System", "Light", "Dark"].map(name =>
+          button(name, (p.theme === name.toLowerCase() ? "✓ " : "") + name, cx => set(cx, "theme", name.toLowerCase())))))
+        .child(button("density", p.compact ? "Compact layout: on" : "Compact layout: off", cx => set(cx, "compact", !p.compact)))
+        .child(label(`Text size: ${16 + p.fontDelta} px`))
+        .child(h_flex().gap(8)
+          .when(p.fontDelta > -4, el => el.child(button("smaller", "Smaller", cx => set(cx, "fontDelta", p.fontDelta - 1))))
+          .when(p.fontDelta < 16, el => el.child(button("larger", "Larger", cx => set(cx, "fontDelta", p.fontDelta + 1)))))
+        .child(field("Font family", this.font))
+        .child(button("save-font", "Apply font", cx => set(cx, "font", this.font.value())))
+        .child(button("reset-appearance", "Reset appearance", cx => {
+          this.font.set_value(""); set(cx, "reset", "");
+        }));
+    } else if (this.editor) {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
       content.child(button("back-settings", "Back to settings", cx => {
@@ -97,7 +117,10 @@ export default class Account extends View {
         .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)));
     } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
-        .child(button("back", "Back to chat", closeSettings))
+        .child(button("back", "Back to chat", () => closeSettings()))
+        .child(button("appearance", "Appearance", cx => {
+          this.appearance = true; this.font.set_value(p.font); cx.notify();
+        }))
         .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
           .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))
@@ -126,6 +149,6 @@ export default class Account extends View {
         }));
     }
     content.child(label(this.busy ? "Working…" : (this.error || this.info || s.notice || "")));
-    return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg("#202c39").child(content);
+    return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);
   }
 }

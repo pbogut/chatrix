@@ -1,6 +1,11 @@
 declare module "chatrix" {
   /** Session-scoped reference to Matrix media, not a URL or filesystem path. */
   export type MediaRef = string;
+  export interface Presentation {
+    theme: "system" | "light" | "dark"; dark: boolean; compact: boolean; fontDelta: number; font: string;
+    colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
+  }
+  export function presentation(): Presentation;
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; timestamp: number | null; body: string; status: string }

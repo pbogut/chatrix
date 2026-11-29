@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { members, openProfile, contacts, contactLabel, searchPeople } from "chatrix";
+import { members, openProfile, contacts, contactLabel, searchPeople, presentation } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -21,6 +21,7 @@ export default class Members extends View {
   }
   render() {
     const people = members();
+    const {colors, compact, fontDelta} = presentation();
     const query = this.search.value().trim().toLowerCase();
     const candidates = new Map(people.map(p => [p.id, p]));
     if (query) for (const id of Object.keys(contacts())) {
@@ -30,11 +31,12 @@ export default class Members extends View {
     const resultIds = new Set((this.results ?? []).map(p => p.id));
     const visible = [...candidates.values()].filter(p => resultIds.has(p.id) ||
       [p.id, p.name, contactLabel(p.id) ?? ""].some(value => value.toLowerCase().includes(query)));
-    return v_flex().size_full().bg("#1b2431").text_color("#dfeaf4").p(12)
+    return v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
+      .border_l(1).border_color(colors.border).text_size(16 + fontDelta)
       .child(div().font_semibold().py(12).child(`Members · ${people.length}`))
-      .child(Input.new(this.search).w_full().h(32).px(5).bg("#314050"))
+      .child(Input.new(this.search).w_full().h(32).px(5).bg(colors.field))
       .child(v_flex().id("member-scroll").min_h(0).overflow_y_scrollbar()
-         .children(visible.map(p => h_flex().id(p.id).items_center().gap(8).py(4).cursor_pointer()
+         .children(visible.map(p => h_flex().id(p.id).items_center().gap(8).py(compact ? 1 : 4).cursor_pointer().hover(el => el.bg(colors.selected))
            .on_click((_, cx) => cx.spawn(async cx => {
              try { await openProfile(p.id); } catch (e) { this.error = String(e); cx.notify(); }
            }))

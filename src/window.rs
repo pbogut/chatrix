@@ -44,6 +44,19 @@ impl ChatWindow {
         cx: &mut Context<Self>,
     ) -> Result<Self> {
         let runtime = ShellRuntime::new(cx)?;
+        let track_appearance = {
+            let backend = backend.clone();
+            move |window: &Window| {
+                backend.set_system_dark(matches!(
+                    window.appearance(),
+                    WindowAppearance::Dark | WindowAppearance::VibrantDark
+                ))
+            }
+        };
+        track_appearance(window);
+        window
+            .observe_window_appearance(move |window, _| track_appearance(window))
+            .detach();
         let frame_runtime = ShellRuntime::new_isolated()?;
         let frame_dir = tempfile::Builder::new()
             .prefix("chatrix-account-")
@@ -305,7 +318,9 @@ impl ChatWindow {
     }
     fn node(&self, node: &Node, in_column: bool) -> Div {
         let element = match &node.kind {
-            Kind::Block { .. } => div().child(self.panels[&node.id].root.clone()),
+            Kind::Block { .. } => div().when_some(self.panels.get(&node.id), |el, panel| {
+                el.child(panel.root.clone())
+            }),
             Kind::Row { children } => div()
                 .flex()
                 .flex_row()
@@ -335,6 +350,9 @@ impl Render for ChatWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.backend.state.read().unwrap();
         let notice = state.notice.clone();
+        let dark = state.appearance.dark(state.system_dark);
+        let font = state.appearance.font_family().to_owned();
+        let base_size = 16. + f32::from(state.appearance.font_delta);
         let account_label = if state.verification["phase"] == "requested" {
             "Device verification requested · Account"
         } else {
@@ -346,9 +364,10 @@ impl Render for ChatWindow {
             .flex()
             .flex_col()
             .size_full()
-            .font_family("Noto Sans")
-            .bg(rgb(0x202c39))
-            .text_color(rgb(0xeef4fa))
+            .font_family(font)
+            .text_size(px(base_size))
+            .bg(rgb(if dark { 0x101317 } else { 0xffffff }))
+            .text_color(rgb(if dark { 0xecedef } else { 0x17191c }))
             .when(!self.error.is_empty(), |el| el.child(self.error.clone()))
             .when(!notice.is_empty() && self.frame.is_none(), |el| {
                 el.child(notice)

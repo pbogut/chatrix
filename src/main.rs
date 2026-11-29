@@ -1,4 +1,5 @@
 #![recursion_limit = "512"]
+mod appearance;
 mod backend;
 mod bridge;
 mod config;
