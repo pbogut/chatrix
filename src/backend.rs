@@ -622,7 +622,7 @@ fn row(item: &TimelineItem) -> Row {
                         Some(MembershipChange::Joined | MembershipChange::InvitationAccepted) => {
                             "joined"
                         }
-                        Some(MembershipChange::Invited) => "was invited",
+                        Some(MembershipChange::Invited) => "was invited to",
                         Some(MembershipChange::Left) => "left",
                         _ => "changed membership in",
                     };
