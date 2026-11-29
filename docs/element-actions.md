@@ -1,0 +1,52 @@
+# Element Desktop action inventory
+
+Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src). The fixture has Alice and Bob, a space named Lab, an encrypted workshop, an invitation and a DM. Stages refer to [the roadmap](../todo.md). An entry here describes the reference behavior; it does not mean Chatrix implements it.
+
+| Where to start in Element | Action | Prerequisite | Chatrix stage and demonstration |
+|---|---|---|---|
+| Welcome → Sign in | Discover homeserver; use password, browser sign-in or QR login | Server advertises the chosen method | 4. Sign in on a fresh device, restart and check the device ID. |
+| Welcome → Create account / Forgot password | Complete registration, interactive auth or reset | Enabled registration or recovery address | 4. Use the resulting credentials on another client. |
+| User menu → profile / settings | Open account, profile, status or settings | Signed in | 3, 5. Change Alice's profile; Bob sees the update. |
+| User menu → Sessions / Sign out | Inspect devices or end the current session | Second device for remote comparison | 5. Verify the removed access token is rejected. |
+| Home / space rail | Switch between Home and joined spaces; reorder the rail | Two spaces for drag ordering | 2. Show the filtered room list, then return to rooms outside Lab. |
+| Rail → Add | Create a public/private space, invite people or skip onboarding | Server permits room creation | 4. Open the new space on the second device. |
+| Space menu → Manage and explore / Add | Add existing room, new room, video room or subspace; suggest and reorder children | Child-management power level; video rooms require the feature | 4. Verify the hierarchy as another member. |
+| Space menu → Invite / Settings / Preferences / Leave | Invite by ID or link; configure the space; manage which child rooms to leave | Membership, power for shared settings | 4, 5. Leave one child joined and confirm it is still on Home. |
+| Sidebar → Search | Find rooms, people and messages, open a result | Joined rooms or visible directory entries | 2, 4. Open a result with the keyboard and get back to the composer. |
+| Room list → Create | Start DM/group conversation, create room, explore public directory | A second user or discoverable room | 4. Join using the other account and exchange messages. |
+| Room list → filters / sections | Unreads, People, Rooms, Mentions; expand/collapse, sort and manage sections | Matching room types; unread DM mention | 2. Check which fixture rooms remain under each filter. |
+| Room context menu → Favourite / Low priority | Add or remove room tag | Joined room | 2, 4. Compare the tag on another signed-in device, then remove it. |
+| Room context menu → Mark read / unread | Change the room's read state | Unread event or joined room | 2, 4. Check badge and read position after restart. |
+| Room context menu → Notifications | Choose room notification level or inherit default | Joined room, push rules | 5. Trigger a mention and ordinary message under both settings. |
+| Room context menu → Copy link / Invite / Leave / Forget | Copy permalink, invite person, leave room, remove left room | Forget requires a left room; invite requires permission | 4. Resolve the link, join as Bob, then leave and forget as Bob. |
+| Invitation / room preview | Accept, decline, join or request to join | Invite, public room or knockable room respectively | 4. Compare membership from both clients. |
+| Room header → avatar / name / topic | Open room settings or details; change room metadata | Room-state permission to save | 2, 3, 5. Alice edits; Bob gets the change without reopening the room. |
+| Room header → face pile / info / threads | Open members, summary or thread list | Open room; at least one thread for nonempty list | 2, 4. Preserve draft, scroll anchor and selected room. |
+| Header → voice / video | Start, join, minimise or maximise a call; handle ringing | Peer, configured calling service and devices | 4. Hear the other party; share a screen and reconnect. |
+| Timeline → sender / avatar | Open person's card | Visible event | 3. Compare local label, room name, Matrix ID and shared rooms. |
+| Timeline → unread marker / timestamp / reply reference | Jump to unread position, event or related event | Marked/read event or relation | 2, 4. Check the target event after paging back. |
+| Message menu → Reply / Reply in thread / Quote | Address a message in room or thread; insert quoted text | A remote event with an event ID | 4. Inspect the relation or quotation on the recipient. |
+| Message menu → Edit / Remove | Edit own content; redact with optional reason | Own editable event or sufficient redact power | 4. Verify the original row changes on both clients. |
+| Message menu → React | Add or retract an emoji reaction | Reactable event | 4. Compare counts on the same event on both accounts. |
+| Message menu → Copy / Copy link / Share / Forward | Copy body or permalink, open share dialog, forward to another room | Visible event and writable destination for forward | 4. Open the link as Bob and compare the forwarded content. |
+| Message menu → Pin / Unpin | Update the room's pinned events | Pin state permission | 4. Open Pins as Bob; the same event appears and disappears. |
+| Message menu → Report / View source / View related event | Report with reason; inspect event and navigate to relation | Reportable event; developer tools or relation for the other actions | 4, 5. Inspect the event ID and verify a report reaches the server. |
+| Message menu → preview / external link / map | Control link preview or open referenced URL/location externally | Link, preview or `geo:` location | 4, 5. Compare enabled/disabled previews and map coordinates. |
+| Pending or failed item → retry / cancel | Retry a message or failed reactions; discard unsent item | Offline or rejected send | 4. Restore permission, retry once, cancel another send and check the recipient. |
+| Poll → vote / results / end | Vote, inspect results or end poll | Poll event; end requires author or moderation permission | 4. Vote as Bob and end as Alice; compare results. |
+| Composer → text / formatting / emoji | Send text, Markdown or rich text, emote and emoji; complete a mention | Writable room | 4. Check rendered formatting and notification of the mentioned user. |
+| Composer → attachment / paste / drop | Preview, caption, send or cancel file | Readable selected file or clipboard/drop data | 4. Compare decrypted image pixels or file contents on the recipient. |
+| Composer → voice message / sticker / location / poll | Record and review audio, choose sticker, share location, create poll | Microphone or OS permission; sticker integration for stickers | 4. Play, display or vote on the result as Bob. |
+| Composer → slash command | Format/send, navigate, edit room/profile, moderate, verify, debug or control call | Depends on command and user role | 4. Compare `/help` and run each command in [the pinned registry][commands], including error cases. |
+| Right panel → People → contact | Message, mention, invite, share ID, jump to read receipt, ignore or verify | Another member; cross-signing for verification | 3, 4. Persist an ignore change; compare SAS on both accounts. |
+| People → member actions | Grant/revoke role, kick, ban, unban, remove messages, process join requests | Moderator/owner outranks target | 4, 5. Verify changed membership or power from a second client and deny a lower-power attempt. |
+| Right panel → Files / Pins / Threads / Polls | Browse related events, open original, download or unpin | Matching event type; permission to unpin | 2, 4. Open an older result and return to the timeline. |
+| Room info → Search / Export chat / Share / Report | Search joined history, export messages/media, copy room link or report room | Local index for encrypted search; readable history | 4, 5. Find an encrypted event offline and compare exported contents. |
+| Right panel → Extensions / widget menu | Add, open, approve/revoke capabilities or remove widget | Widget service, configured integration and sufficient power | 4, 5. Deny then allow the requested capability; verify the difference. |
+| Account settings → Encryption / Sessions | Pair, verify, recover, manage backup or import/export keys | Keys, second device or recovery credentials | 5. Recover old history with the other sessions offline. |
+| Room / space settings → General / Advanced | Manage aliases, publishing, access, version/upgrade and predecessor | Administrator; published directory for visibility checks | 4, 5. Resolve the alias and follow the replacement room from another account. |
+| Desktop menus / tray | Open preferences, use edit/clipboard actions, zoom, reload, manage windows, invoke help, quit | OS and configured tray/window options | 5. Drive the native action while the composer has focus, then check window/session state. |
+| Keyboard shortcuts | Composer editing/autocomplete, room/space movement, timeline navigation, panels, search, calls and help | Appropriate focused panel; OS-dependent modifiers | 2, 5. Drive every applicable [binding][keys] via the window system, including while typing. |
+
+[commands]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/slash-commands/SlashCommands.tsx
+[keys]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcuts.ts
