@@ -1,0 +1,171 @@
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+pub const DEFAULT_LAYOUT: &str = include_str!("../defaults/layout.json");
+pub const API: &str = include_str!("../defaults/chatrix.d.ts");
+pub const MODS: &[(&str, &str)] = &[
+    ("rooms", include_str!("../defaults/mods/rooms/main.js")),
+    ("spaces", include_str!("../defaults/mods/spaces/main.js")),
+    ("header", include_str!("../defaults/mods/header/main.js")),
+    (
+        "timeline",
+        include_str!("../defaults/mods/timeline/main.js"),
+    ),
+    (
+        "composer",
+        include_str!("../defaults/mods/composer/main.js"),
+    ),
+    ("members", include_str!("../defaults/mods/members/main.js")),
+];
+
+pub fn directory(override_key: &str, xdg: &str, fallback: &str) -> Result<PathBuf> {
+    if let Some(path) = env::var_os(override_key).filter(|s| !s.is_empty()) {
+        return Ok(path.into());
+    }
+    let base = env::var_os(xdg)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|p| p.join(fallback)))
+        .context("no home directory")?;
+    Ok(base.join("chatrix"))
+}
+
+pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path.parent().context("missing parent directory")?;
+    fs::create_dir_all(parent)?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
+}
+
+pub fn install(home: &Path) -> Result<()> {
+    // Only `shipped/` is refreshed. The selected layout and personal mods are user files.
+    for (name, source) in MODS {
+        install_shipped(
+            &home.join("shipped/mods").join(name).join("main.js"),
+            source,
+        )?;
+    }
+    install_shipped(&home.join("shipped/layout.json"), DEFAULT_LAYOUT)?;
+    install_shipped(&home.join("chatrix.d.ts"), API)?;
+    install_shipped(
+        &home.join("gpui-kit.d.ts"),
+        &herdr_shell::type_declarations(&Default::default()),
+    )?;
+    fs::create_dir_all(home.join("mods"))?;
+    let active = home.join("layout.json");
+    if !active.exists() {
+        write_file(&active, DEFAULT_LAYOUT.as_bytes())?;
+    }
+    Ok(())
+}
+
+fn install_shipped(path: &Path, source: &str) -> Result<()> {
+    if fs::read(path).ok().as_deref() != Some(source.as_bytes()) {
+        write_file(path, source.as_bytes())?;
+    }
+    Ok(())
+}
+
+// Herdr's layout format (src/layout.rs), restricted to mod blocks and row/column containers.
+#[derive(Clone, Deserialize)]
+pub struct Node {
+    pub id: String,
+    pub size: Option<Size>,
+    #[serde(flatten)]
+    pub kind: Kind,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+pub enum Size {
+    Px { px: f32 },
+    Weight { weight: f32 },
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Kind {
+    Row { children: Vec<Node> },
+    Column { children: Vec<Node> },
+    Block { content: Content },
+}
+
+#[derive(Clone, Deserialize)]
+pub struct Content {
+    pub r#mod: String,
+}
+
+impl Node {
+    pub fn panels(&self, home: &Path, found: &mut BTreeMap<String, PathBuf>) -> Result<()> {
+        match &self.kind {
+            Kind::Row { children } | Kind::Column { children } => {
+                for child in children {
+                    child.panels(home, found)?;
+                }
+            }
+            Kind::Block { content } => {
+                let name = &content.r#mod;
+                ensure!(
+                    !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+                    "invalid mod name {name}"
+                );
+                let personal = home.join("mods").join(name);
+                let path = if personal.is_dir() {
+                    personal
+                } else {
+                    home.join("shipped/mods").join(name)
+                };
+                ensure!(path.join("main.js").is_file(), "missing main.js for {name}");
+                ensure!(
+                    found.insert(self.id.clone(), path).is_none(),
+                    "duplicate panel id {}",
+                    self.id
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Selection {
+    pub room: String,
+    pub space: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn updating_shipped_files_preserves_personal_mod_and_layout() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let home = tmp.path();
+        install(home)?;
+        write_file(&home.join("mods/my-rooms/main.js"), b"personal")?;
+        let layout = DEFAULT_LAYOUT.replace("\"mod\":\"rooms\"", "\"mod\":\"my-rooms\"");
+        write_file(&home.join("layout.json"), layout.as_bytes())?;
+        write_file(
+            &home.join("shipped/mods/rooms/main.js"),
+            b"previous release",
+        )?;
+        install(home)?;
+        assert_eq!(fs::read_to_string(home.join("layout.json"))?, layout);
+        let mut panels = BTreeMap::new();
+        serde_json::from_str::<Node>(&layout)?.panels(home, &mut panels)?;
+        assert_eq!(fs::read(panels["rooms"].join("main.js"))?, b"personal");
+        Ok(())
+    }
+}
