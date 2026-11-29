@@ -119,6 +119,9 @@ async fn live_matrix() -> Result<()> {
     }
     println!("PASS: paired two devices by comparing and confirming matching SAS values");
 
+    for client in [&paired, &alice, &bob] {
+        client.request(Command::Logout).await?;
+    }
     let recovered = login(&tmp.path().join("recovered"), "alice", &server, &room).await?;
     recovered.request(Command::Earlier(room.clone())).await?;
     wait(&recovered, "encrypted history without keys", |s| {
@@ -148,12 +151,61 @@ async fn live_matrix() -> Result<()> {
     )
     .await?;
     println!(
-        "PASS: fresh device recovered encrypted history with a recovery key; late decryption preserved the row ID"
+        "PASS: fresh device recovered encrypted history after all other devices signed out; late decryption preserved the row ID"
     );
-    for client in [&recovered, &paired, &alice, &bob] {
-        client.request(Command::Logout).await?;
-    }
+    recovered.request(Command::Logout).await?;
     ensure!(!tmp.path().join("alice/session.json").exists());
     println!("PASS: signed out and removed saved session");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "run scripts/test-synapse --interop"]
+async fn independent_verification_peer() -> Result<()> {
+    let server = std::env::var("CHATRIX_TEST_SERVER")?;
+    let room = std::env::var("CHATRIX_TEST_ROOM")?;
+    let tmp = tempfile::tempdir()?;
+    let alice = login(&tmp.path().join("account"), "alice", &server, &room).await?;
+    alice
+        .request(Command::EnableRecovery(PASSWORD.into()))
+        .await?;
+    let device = alice.state.read().unwrap().device.clone();
+    let mut peer = std::process::Command::new("node")
+        .arg(std::env::var("CHATRIX_TEST_PEER")?)
+        .arg(&server)
+        .arg(device)
+        .arg(tmp.path())
+        .spawn()?;
+    wait(&alice, "JS device login", |_| {
+        tmp.path().join("peer-device").exists()
+    })
+    .await?;
+    let peer_device = std::fs::read_to_string(tmp.path().join("peer-device"))?;
+    for _ in 0..100 {
+        alice.request(Command::Devices).await?;
+        if alice.state.read().unwrap().devices.contains(&peer_device) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    alice.request(Command::Pair(peer_device)).await?;
+    let flow = alice.state.read().unwrap().verification["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    wait(&alice, "JS peer SAS", |s| {
+        s.verification["phase"] == "compare" && tmp.path().join("peer-sas").is_file()
+    })
+    .await?;
+    let peer_sas: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(tmp.path().join("peer-sas"))?)?;
+    ensure!(peer_sas.is_array() && alice.state.read().unwrap().verification["numbers"] == peer_sas);
+    std::fs::write(tmp.path().join("match"), "matched")?;
+    alice.request(Command::Confirm(flow)).await?;
+    wait(&alice, "verified JS peer", |s| {
+        s.verification["phase"] == "done"
+    })
+    .await?;
+    ensure!(peer.wait()?.success());
     Ok(())
 }

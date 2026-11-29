@@ -29,10 +29,14 @@ room = api("POST", "createRoom", {"name": "Encrypted workshop", "invite": [b["us
            "initial_state": [{"type": "m.room.encryption", "state_key": "",
                               "content": {"algorithm": "m.megolm.v1.aes-sha2"}}]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(room, safe=""), {}, tokens[1])
-space = api("POST", "createRoom", {"name": "Workshop", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
+space = api("POST", "createRoom", {"name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
 api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(room, safe=""),
     {"via": [a["user_id"].split(":", 1)[1]]}, tokens[0])
-api("POST", "createRoom", {"name": "Outside space"}, tokens[0])
+outside = api("POST", "createRoom", {"name": "Outside space"}, tokens[0])["room_id"]
+for i in range(65):
+    body = "Beginning" if i == 0 else "Newest" if i == 64 else f"Archive entry {i}"
+    api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
+        {"msgtype": "m.text", "body": body}, tokens[0])
 for token in tokens:
     api("POST", "logout", {}, token)
 print(room)

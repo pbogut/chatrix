@@ -73,18 +73,27 @@ class Desktop:
     def xdo(self, *args):
         return self.run("xdotool", *map(str, args))
 
-    def words(self):
+    def words(self, buttons=False):
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env)
+        if buttons:
+            image = subprocess.run(["convert", "png:-", "-colorspace", "gray", "-threshold", "55%",
+                                    "-negate", "png:-"], input=image, capture_output=True, check=True).stdout
         result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"], input=image,
                                 capture_output=True, check=True)
         return [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t") if row["text"]]
 
-    def see(self, word):
-        return until(f"{self.name}: {word}", lambda: next(
-            (r for r in self.words() if r["text"].casefold().strip("#.,:") == word.casefold()), None))
+    def see(self, word, buttons=False):
+        try:
+            return until(f"{self.name}: {word}", lambda: next(
+                (r for r in self.words(buttons) if r["text"].casefold().strip("#.,:") == word.casefold()), None))
+        except AssertionError as error:
+            artifact = Path(os.environ.get("CHATRIX_TEST_ARTIFACTS", tempfile.gettempdir())) / f"chatrix-{self.name}-failure.png"
+            self.run("import", "-window", self.window, str(artifact))
+            print(f"Failure screenshot: {artifact}", flush=True)
+            raise AssertionError(str(error) + "; visible: " + " ".join(r["text"] for r in self.words())) from error
 
-    def click(self, word, dy=0):
-        row = self.see(word)
+    def click(self, word, dy=0, buttons=False):
+        row = self.see(word, buttons)
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
                  int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
 
@@ -117,24 +126,54 @@ with ExitStack() as cleanup:
     bob = Desktop("bob", root, cleanup)
     alice.login()
     bob.login()
-    alice.send("Cinnamon")
+    alice.click("Lab")
+    until("space hides rooms outside it", lambda: not any(r["text"] == "Outside" for r in alice.words()))
+    alice.click("All")
+    alice.see("Outside")
+    container = os.environ.get("CHATRIX_TEST_CONTAINER")
+    if container:
+        subprocess.run(["docker", "pause", container], check=True, stdout=subprocess.DEVNULL)
+    try:
+        alice.send("Cinnamon")
+        if container:
+            until("pending local echo while the homeserver is paused", lambda: any(
+                "Sending" in r["text"] for r in alice.words()), timeout=12)
+            print("PASS: pending local echo while delivery was offline", flush=True)
+    finally:
+        if container:
+            subprocess.run(["docker", "unpause", container], check=True, stdout=subprocess.DEVNULL)
     bob.see("Cinnamon")
-    bob.send("Peppermint")
-    alice.see("Peppermint")
+    bob.send("Basil")
+    alice.see("Basil")
     session = alice.session()["session"]
     request = Request(SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/messages?dir=b&limit=10",
                       headers={"Authorization": "Bearer " + session["access_token"]})
     with urlopen(request) as response:
         events = json.load(response)["chunk"]
     assert sum(e["type"] == "m.room.encrypted" for e in events) >= 2
-    assert "Cinnamon" not in json.dumps(events) and "Peppermint" not in json.dumps(events)
+    assert "Cinnamon" not in json.dumps(events) and "Basil" not in json.dumps(events)
     print("PASS: both GPUI composers sent messages decrypted by the other window; homeserver returned ciphertext", flush=True)
 
     alice.click("Outside")
     until("open another room", lambda: alice.selected() != ROOM)
+    alice.see("Newest")
+    alice.click("earlier")
+    # Scroll the timeline itself, away from the live tail.
+    def scroll_to_history():
+        alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 10, 4)
+        words = {r["text"] for r in alice.words()}
+        return "Archive" in words and "Newest" not in words
+    until("older page", scroll_to_history)
+    alice.click("earlier")
+    assert "Newest" not in {r["text"] for r in alice.words()}
+    def reached_start():
+        alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 12, 4)
+        return any(r["text"] == "Beginning" for r in alice.words())
+    until("start of room history", reached_start)
+    print("PASS: space filtering and two pages of history without jumping to the live tail", flush=True)
     alice.click("Encrypted")
     until("return to encrypted room", lambda: alice.selected() == ROOM)
-    alice.see("Peppermint")
+    alice.see("Basil")
     mod = alice.config / "mods/my-rooms"
     shutil.copytree(alice.config / "shipped/mods/rooms", mod)
     source = (mod / "main.js").read_text().replace('"All rooms"', '"Personal"')
@@ -163,7 +202,39 @@ with ExitStack() as cleanup:
     assert alice.app.wait(timeout=15) == 0
     alice.start()
     alice.see("Customized")
+    alice.see("Encrypted")
     assert alice.selected() == ROOM and alice.session()["session"]["device_id"] == session["device_id"]
     alice.send("Cardamom")
     bob.see("Cardamom")
     print("PASS: restart restored the device, selected room, and personal layout; encrypted send still works", flush=True)
+
+    room_url = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="")
+    headers = {"Authorization": "Bearer " + session["access_token"], "Content-Type": "application/json"}
+    power_url = room_url + "/state/m.room.power_levels/"
+    with urlopen(Request(power_url, headers=headers)) as response:
+        levels = json.load(response)
+    levels.setdefault("events", {})["m.room.encrypted"] = 100
+    with urlopen(Request(power_url, json.dumps(levels).encode(), headers, method="PUT")):
+        pass
+    bob.send("Unsent")
+    bob.see("Unsent")
+    until("failed local echo with the homeserver rejection", lambda: any(
+        "FORBIDDEN" in r["text"] or "403" in r["text"] for r in bob.words()))
+    layout["children"].append({"id":"members","type":"block","size":{"px":190},"content":{"mod":"members"}})
+    layout_path.write_text(json.dumps(layout))
+    alice.see("Members")
+    until("Bob appears in the restored members panel", lambda: any(
+        int(r["left"]) > 930 and r["text"].lower() == "bob" for r in alice.words()))
+    headers["Authorization"] = "Bearer " + bob.session()["session"]["access_token"]
+    with urlopen(Request(room_url + "/leave", b"{}", headers, method="POST")):
+        pass
+    until("live member removal", lambda: not any(
+        int(r["left"]) > 930 and r["text"].lower() == "bob" for r in alice.words()))
+    print("PASS: server-rejected send marked failed; leaving the room updated the live members panel", flush=True)
+    bob.click("Account")
+    bob.see("settings")
+    bob.click("out", buttons=True)
+    bob.click("Confirm", buttons=True)
+    bob.see("Homeserver")
+    assert not (bob.data / "session.json").exists()
+    print("PASS: app-owned account settings signed the device out", flush=True)

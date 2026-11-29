@@ -5,13 +5,20 @@ cd "$(dirname "$0")/.."
 image=${SYNAPSE_IMAGE:-matrixdotorg/synapse:latest}
 volume=$(docker volume create)
 container=
+peer=
 cleanup() {
     if [[ -n $container ]]; then docker rm -f "$container" >/dev/null; fi
     docker volume rm "$volume" >/dev/null
+    if [[ -n $peer ]]; then rm -rf -- "$peer"; fi
 }
 trap cleanup EXIT
 docker run --rm -v "$volume:/data" -e SYNAPSE_SERVER_NAME=chatrix.test \
     -e SYNAPSE_REPORT_STATS=no "$image" generate >/dev/null
+# This fixture signs several disposable devices in from the same loopback address.
+docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
+with open("/data/homeserver.yaml", "a") as config:
+    config.write("\nrc_login:\n  address: {per_second: 10, burst_count: 20}\nrc_message: {per_second: 100, burst_count: 100}\n")
+PY
 container=$(docker run -d -v "$volume:/data" -p 127.0.0.1::8008 "$image")
 port=$(docker port "$container" 8008/tcp)
 export CHATRIX_TEST_SERVER="http://$port"
@@ -22,9 +29,14 @@ for user in alice bob; do
 done
 CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" alice bob chatrix-test-password)
 export CHATRIX_TEST_ROOM
-if [[ ${1:-} == --windows ]]; then
+if [[ ${1:-} == --interop ]]; then
+    peer=$(mktemp -d)
+    npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
+    cp scripts/test-peer.mjs "$peer/"
+    CHATRIX_TEST_PEER="$peer/test-peer.mjs" cargo test --locked -p chatrix independent_verification_peer -- --ignored --nocapture
+elif [[ ${1:-} == --windows ]]; then
     cargo build --locked -p chatrix
-    python3 scripts/test-window.py
+    CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py
 else
     cargo test --locked -p chatrix live_matrix -- --ignored --nocapture
 fi
