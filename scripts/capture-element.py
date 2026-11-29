@@ -1,8 +1,10 @@
 """Capture the installed Element Desktop against the disposable Synapse fixture."""
+import base64
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -11,11 +13,46 @@ from urllib.request import Request, urlopen
 from playwright.sync_api import sync_playwright
 
 
-def capture(root, output):
+def exchange_image(page, root, output):
+    room = page.locator(".mx_RoomView_body")
+    sample = root / "indigo.png"
+    subprocess.run(["convert", "-size", "64x64", "xc:#7146a4", str(sample)], check=True)
+    # The packaged Desktop build strips Playwright test IDs. Drop a File on
+    # the room using the same DataTransfer as dragging it from a file manager.
+    transfer = page.evaluate_handle("""base64 => {
+        const file = new File([Uint8Array.from(atob(base64), c => c.charCodeAt(0))],
+                              'indigo.png', {type: 'image/png'});
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        return dt;
+    }""", base64.b64encode(sample.read_bytes()).decode())
+    room.dispatch_event("drop", {"dataTransfer": transfer})
+    page.locator(".mx_Dialog").get_by_role("button", name="Upload", exact=True).click()
+    # The return image is only present after Chatrix decrypts our image and
+    # sends its response. Sample the decoded image actually used by Element.
+    page.wait_for_function("""() => {
+        for (const img of document.querySelectorAll('.mx_EventTile img')) {
+            if (!img.complete || !img.naturalWidth) continue;
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext('2d');
+            try {
+                ctx.drawImage(img, 0, 0, 1, 1);
+                const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+                if (r === 183 && g === 93 && b === 41) return true;
+            } catch {}
+        }
+        return false;
+    }""", timeout=90000)
+    page.screenshot(path=str(output / "element-received-ochre.png"))
+    print("PASS: Element displayed Chatrix's decrypted ochre image", flush=True)
+
+
+def capture(root, output, media=False):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if media else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     with urlopen(login, timeout=15) as response:
@@ -78,6 +115,9 @@ def capture(root, output):
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
+                    if media:
+                        exchange_image(page, root, output)
+                        return
                     page.get_by_role("button", name="Room info", exact=True).first.click()
                     panel = page.locator(".mx_RightPanel")
                     panel.get_by_role("menuitem", name="People").wait_for()
@@ -105,4 +145,4 @@ if __name__ == "__main__":
     output.mkdir(parents=True, exist_ok=True)
     print("Reference output:", output, flush=True)
     with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
-        capture(Path(tmp), output)
+        capture(Path(tmp), output, sys.argv[1:] == ["--media"])

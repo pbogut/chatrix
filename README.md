@@ -39,4 +39,8 @@ The first command runs local tests. The other commands provision disposable Syna
 
 `scripts/test-synapse --reference` captures Element Desktop 1.12.25 and Chatrix against the same rooms. It needs the window test dependencies, Element Desktop, Noto Sans and Python Playwright. Set `PLAYWRIGHT_PYTHON` to the interpreter with Playwright installed and `CHATRIX_TEST_ARTIFACTS` to the directory for screenshots. Both clients use a disposable profile, a private display and a 1120 × 740 dark window at 1× scale.
 
+`scripts/test-synapse --attachments` drives the native file picker, sends an image with a caption, and checks its color on the recipient's screen. The test starts a private D-Bus session with a GTK file chooser portal, or `xdg-desktop-portal-termfilechooser` and YAD on distributions where the GTK portal lacks a file chooser.
+
+`scripts/test-synapse --element-media` exchanges two images between Chatrix and Element Desktop in the encrypted workshop. It uses the file chooser and Playwright dependencies above. The test checks the received pixel colors and saves `chatrix-received-indigo.png` and `element-received-ochre.png` in `CHATRIX_TEST_ARTIFACTS`.
+
 See [todo.md](todo.md) for the implementation checklist and [the Herdr source record](licenses/herdr/ORIGIN.md) for the pinned runtime and license notices.

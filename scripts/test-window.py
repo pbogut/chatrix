@@ -51,6 +51,34 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
+        self.yad = False
+        if sys.argv[1:] in (["--attachments"], ["--element-media"]):
+            # Activate the GTK file chooser on this test display and private bus.
+            # The user's running portal belongs to their desktop, not this Xvfb.
+            desktop = root / name / "desktop"
+            runtime = desktop / "run"
+            runtime.mkdir(parents=True, mode=0o700)
+            portal = desktop / "config/xdg-desktop-portal"
+            portal.mkdir(parents=True)
+            backend = "gtk"
+            gtk = Path("/usr/share/xdg-desktop-portal/portals/gtk.portal")
+            if not gtk.exists() or "portal.FileChooser;" not in gtk.read_text():
+                backend = "termfilechooser"
+                self.yad = True
+                chooser = desktop / "config/xdg-desktop-portal-termfilechooser"
+                chooser.mkdir()
+                wrapper = chooser / "choose-file"
+                wrapper.write_text('#!/bin/sh\nexec yad --file --title="Open File" > "$5"\n')
+                wrapper.chmod(0o700)
+                (chooser / "config").write_text(f"[filechooser]\ncmd={wrapper}\n")
+            (portal / "portals.conf").write_text(f"[preferred]\ndefault=gtk\norg.freedesktop.impl.portal.FileChooser={backend}\n")
+            self.env.update(XDG_RUNTIME_DIR=str(runtime), XDG_CONFIG_HOME=str(desktop / "config"),
+                            XDG_CURRENT_DESKTOP="ChatrixFixture", XDG_SESSION_TYPE="x11",
+                            GDK_BACKEND="x11", GTK_USE_PORTAL="0", NO_AT_BRIDGE="1")
+            bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1"],
+                                   env=self.env, stdout=subprocess.PIPE, text=True)
+            cleanup.callback(stop, bus)
+            self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         manager = subprocess.Popen(["openbox", "--sm-disable"], env=self.env, stderr=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL)
         cleanup.callback(stop, manager)
@@ -75,16 +103,19 @@ class Desktop:
         return self.run("xdotool", *map(str, args))
 
     def words(self, buttons=False, member_list=False):
-        image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env)
+        assert self.app.poll() is None, f"{self.name}: Chatrix exited {self.app.returncode}"
+        image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env, timeout=8)
         if member_list:
             image = subprocess.run(["convert", "png:-", "-crop", "144x610+976+117", "+repage",
                                     "-resize", "200%", "png:-"], input=image, capture_output=True, check=True).stdout
         if buttons:
-            image = subprocess.run(["convert", "png:-", "-colorspace", "gray", "-threshold", "55%",
-                                    "-negate", "png:-"], input=image, capture_output=True, check=True).stdout
+            background = [] if member_list else ["-fill", "black", "-draw", "color 0,0 floodfill"]
+            image = subprocess.run(["convert", "png:-", *background, "-colorspace", "gray", "-threshold", "55%",
+                                    "-negate", "-depth", "8", "PNG24:-"], input=image, capture_output=True, check=True).stdout
         result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "6" if member_list else "11", "tsv"], input=image,
                                 capture_output=True, check=True)
-        return [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t") if row["text"]]
+        return [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t",
+                                             quoting=csv.QUOTE_NONE) if row["text"]]
 
     def swatch(self, color):
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env)
@@ -93,9 +124,13 @@ class Desktop:
         return pixels.count(bytes(color)) >= 250
 
     def see(self, word, buttons=False):
+        def locate():
+            for contrast in (buttons, not buttons):
+                for row in self.words(contrast):
+                    if row["text"].casefold().strip("#.,:…") == word.casefold():
+                        return row
         try:
-            return until(f"{self.name}: {word}", lambda: next(
-                (r for r in self.words(buttons) if r["text"].casefold().strip("#.,:") == word.casefold()), None))
+            return until(f"{self.name}: {word}", locate)
         except AssertionError as error:
             artifact = Path(os.environ.get("CHATRIX_TEST_ARTIFACTS", tempfile.gettempdir())) / f"chatrix-{self.name}-failure.png"
             self.run("import", "-window", self.window, str(artifact))
@@ -117,6 +152,22 @@ class Desktop:
         self.xdo("key", "Return")
         self.see("Encrypted")
         self.see("Members")
+        # Use the same fixed theme for screenshots, regardless of the desktop
+        # portal's reported system appearance. Exercise both choices in the UI.
+        self.click("Account")
+        self.click("Appearance")
+        self.click("Light")
+        until("light window background", lambda: self.corner() == "ffffff")
+        self.click("Dark")
+        until("dark window background", lambda: self.corner() == "101317")
+        self.click("chat")
+        self.see("Members")
+        assert self.corner() == "101317"
+
+    def corner(self):
+        pixel = subprocess.check_output(["import", "-window", self.window, "-crop", "1x1+2+2",
+                                         "-depth", "8", "rgb:-"], env=self.env)
+        return pixel[:3].hex()
 
     def send(self, body):
         button = self.see("Send")
@@ -138,6 +189,33 @@ class Desktop:
                  117 + int(row["top"]) // 2 + 4, "click", 1)
         self.see("Private")
 
+    def pick_file(self, path):
+        def dialog():
+            active = self.xdo("getactivewindow").stdout.strip()
+            if active and active != self.window:
+                return active
+        try:
+            picker = until("native file chooser", dialog)
+        except AssertionError:
+            print("\n".join(line for line in self.run("xwininfo", "-root", "-tree").stdout.splitlines()
+                            if '"' in line), flush=True)
+            raise AssertionError("Chooser failed; window shows: " + " ".join(r["text"] for r in self.words()))
+        self.xdo("windowactivate", "--sync", picker)
+        if self.yad:
+            geometry = dict(line.split("=", 1) for line in
+                            self.xdo("getwindowgeometry", "--shell", picker).stdout.splitlines())
+            # YAD embeds a GtkFileChooserWidget. Focus the file list before
+            # opening the location entry, then accept using the dialog button.
+            width, height = int(geometry["WIDTH"]), int(geometry["HEIGHT"])
+            self.xdo("mousemove", "--window", picker, width // 2, height // 3, "click", 1)
+        self.xdo("key", "ctrl+l")
+        self.xdo("type", str(path))
+        if self.yad:
+            self.xdo("mousemove", "--window", picker, width - 54, height - 24, "click", 1)
+        else:
+            self.xdo("key", "Return")
+        until("file chooser closed", lambda: self.xdo("getactivewindow").stdout.strip() == self.window)
+
 
 with ExitStack() as cleanup:
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
@@ -158,9 +236,36 @@ with ExitStack() as cleanup:
         shot("settings")
         print("Captured Chatrix room, profile and settings:", output, flush=True)
         sys.exit(0)
-    bob = Desktop("bob", root, cleanup)
     alice.login()
-    bob.login()
+    element_media = sys.argv[1:] == ["--element-media"]
+    if element_media:
+        peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
+                                 os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
+                                 "scripts/capture-element.py", "--media"])
+        cleanup.callback(stop, peer)
+        def received_from_element():
+            assert peer.poll() is None, "Element exited before sending the image"
+            return alice.swatch((113, 70, 164))
+        until("Element's decrypted indigo image", received_from_element, timeout=90)
+        alice.run("import", "-window", alice.window,
+                  str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-received-indigo.png"))
+    else:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+    if element_media or sys.argv[1:] == ["--attachments"]:
+        sample = root / "ochre.png"
+        subprocess.run(["convert", "-size", "48x48", "xc:#b75d29", str(sample)], check=True)
+        alice.click("Attach")
+        alice.pick_file(sample)
+        until("selected picture preview", lambda: alice.swatch((183, 93, 41)))
+        alice.send("Ochre")
+        if element_media:
+            assert peer.wait(timeout=100) == 0
+        else:
+            bob.see("Ochre")
+            until("decrypted image shown in Bob's timeline", lambda: bob.swatch((183, 93, 41)))
+        print("PASS: native file picker, preview, caption and encrypted image displayed in a second window", flush=True)
+        sys.exit(0)
     until("Matrix room image", lambda: alice.swatch((237, 74, 163)))
     until("Matrix member avatar", lambda: alice.swatch((42, 191, 206)))
     print("PASS: authenticated room and member thumbnails rendered their fixture colors", flush=True)
@@ -182,8 +287,8 @@ with ExitStack() as cleanup:
     try:
         alice.send("Cinnamon")
         if container:
-            until("pending local echo while the homeserver is paused", lambda: any(
-                "Sending" in r["text"] for r in alice.words()), timeout=12)
+            alice.see("Cinnamon")
+            alice.see("Sending", buttons=True)
             print("PASS: pending local echo while delivery was offline", flush=True)
     finally:
         if container:
@@ -248,6 +353,7 @@ with ExitStack() as cleanup:
     assert alice.app.wait(timeout=15) == 0
     alice.start()
     alice.see("Customized")
+    assert alice.corner() == "101317", "saved theme changed on restart"
     alice.see("Encrypted")
     assert alice.selected() == ROOM and alice.session()["session"]["device_id"] == session["device_id"]
     alice.send("Cardamom")
