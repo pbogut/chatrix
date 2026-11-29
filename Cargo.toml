@@ -16,8 +16,10 @@ publish.workspace = true
 
 [dependencies]
 anyhow = "1"
+chrono = "0.4"
 async-channel = "2"
 futures-util = "0.3"
+imbl = "7"
 gpui = { package = "gpui-pre", version = "=0.3.8" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.8", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
 herdr-shell = { path = "crates/herdr-shell" }

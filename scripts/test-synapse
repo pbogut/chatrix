@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Run against new accounts. All server data lives in the disposable container.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+image=${SYNAPSE_IMAGE:-matrixdotorg/synapse:latest}
+volume=$(docker volume create)
+container=
+cleanup() {
+    if [[ -n $container ]]; then docker rm -f "$container" >/dev/null; fi
+    docker volume rm "$volume" >/dev/null
+}
+trap cleanup EXIT
+docker run --rm -v "$volume:/data" -e SYNAPSE_SERVER_NAME=chatrix.test \
+    -e SYNAPSE_REPORT_STATS=no "$image" generate >/dev/null
+container=$(docker run -d -v "$volume:/data" -p 127.0.0.1::8008 "$image")
+port=$(docker port "$container" 8008/tcp)
+export CHATRIX_TEST_SERVER="http://$port"
+curl --retry-all-errors --retry 30 --retry-delay 1 -fsS "$CHATRIX_TEST_SERVER/_matrix/client/versions" >/dev/null
+for user in alice bob; do
+    docker exec "$container" register_new_matrix_user --no-admin -u "$user" -p chatrix-test-password \
+        -c /data/homeserver.yaml http://localhost:8008
+done
+CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" alice bob chatrix-test-password)
+export CHATRIX_TEST_ROOM
+if [[ ${1:-} == --windows ]]; then
+    cargo build --locked -p chatrix
+    python3 scripts/test-window.py
+else
+    cargo test --locked -p chatrix live_matrix -- --ignored --nocapture
+fi

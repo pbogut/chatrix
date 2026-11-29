@@ -1,0 +1,130 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use anyhow::{Context, Result, ensure};
+use matrix_sdk::{Client, authentication::matrix::MatrixSession, ruma::api::client::uiaa};
+use serde::{Deserialize, Serialize};
+
+use crate::config::write_file;
+
+#[derive(Serialize, Deserialize)]
+struct SavedSession {
+    server: String,
+    store: String,
+    passphrase: String,
+    session: MatrixSession,
+}
+
+pub struct Account {
+    pub client: Client,
+    pub directory: PathBuf,
+    data: PathBuf,
+}
+
+impl Account {
+    pub async fn restore(data: &Path) -> Result<Option<Arc<Self>>> {
+        let file = data.join("session.json");
+        let bytes = match fs::read(file) {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err.into()),
+        };
+        let saved: SavedSession =
+            serde_json::from_slice(&bytes).context("invalid saved Matrix session")?;
+        ensure!(
+            saved.store.starts_with("device-")
+                && saved
+                    .store
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-'),
+            "invalid session store"
+        );
+        let directory = data.join(&saved.store);
+        ensure!(directory.is_dir(), "the device crypto store is missing");
+        let client = build(&saved.server, &directory, &saved.passphrase).await?;
+        client.restore_session(saved.session).await?;
+        Ok(Some(Arc::new(Self {
+            client,
+            directory,
+            data: data.to_owned(),
+        })))
+    }
+
+    pub async fn login(data: &Path, server: &str, user: &str, password: &str) -> Result<Arc<Self>> {
+        ensure!(
+            !data.join("session.json").exists(),
+            "sign out of the current session first"
+        );
+        fs::create_dir_all(data)?;
+        let dir = tempfile::Builder::new()
+            .prefix("device-")
+            .tempdir_in(data)?;
+        let passphrase = matrix_sdk::ruma::TransactionId::new().to_string();
+        let client = build(server.trim(), dir.path(), &passphrase).await?;
+        client
+            .matrix_auth()
+            .login_username(user.trim(), password)
+            .initial_device_display_name("Chatrix")
+            .send()
+            .await?;
+        let saved = SavedSession {
+            server: client.homeserver().to_string(),
+            store: dir
+                .path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            session: client
+                .matrix_auth()
+                .session()
+                .context("no authenticated session")?,
+            passphrase,
+        };
+        write_file(&data.join("session.json"), &serde_json::to_vec(&saved)?)?;
+        Ok(Arc::new(Self {
+            client,
+            directory: dir.keep(),
+            data: data.to_owned(),
+        }))
+    }
+
+    pub async fn logout(&self) -> Result<()> {
+        self.client.matrix_auth().logout().await?;
+        fs::remove_file(self.data.join("session.json"))?;
+        Ok(())
+    }
+
+    pub async fn enable_recovery(&self, password: String) -> Result<String> {
+        let enc = self.client.encryption();
+        if let Err(e) = enc.bootstrap_cross_signing_if_needed(None).await {
+            let Some(info) = e.as_uiaa_response() else {
+                return Err(e.into());
+            };
+            let user = self.client.user_id().context("signed out")?;
+            let mut auth = uiaa::Password::new(
+                uiaa::UserIdentifier::Matrix(uiaa::MatrixUserIdentifier::new(user.to_string())),
+                password,
+            );
+            auth.session.clone_from(&info.session);
+            enc.bootstrap_cross_signing(Some(uiaa::AuthData::Password(auth)))
+                .await?;
+        }
+        Ok(enc.recovery().enable().wait_for_backups_to_upload().await?)
+    }
+}
+
+async fn build(server: &str, store: &Path, passphrase: &str) -> Result<Client> {
+    Ok(Client::builder()
+        .homeserver_url(server)
+        .with_encryption_settings(matrix_sdk::encryption::EncryptionSettings {
+            backup_download_strategy: matrix_sdk::encryption::BackupDownloadStrategy::OneShot,
+            ..Default::default()
+        })
+        .sqlite_store(store, Some(passphrase))
+        .build()
+        .await?)
+}

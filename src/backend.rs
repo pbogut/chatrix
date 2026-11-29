@@ -1,0 +1,614 @@
+use crate::{
+    config::{Selection, write_file},
+    session::Account,
+};
+use anyhow::{Context, Result, bail, ensure};
+use futures_util::StreamExt;
+use matrix_sdk::{
+    RoomMemberships,
+    config::SyncSettings,
+    encryption::verification::{VerificationRequest, VerificationRequestState},
+    ruma::{
+        RoomId,
+        events::{
+            key::verification::{VerificationMethod, request::ToDeviceKeyVerificationRequestEvent},
+            room::message::RoomMessageEventContent,
+            space::child::SpaceChildEventContent,
+        },
+    },
+};
+use matrix_sdk_ui::{
+    Timeline,
+    timeline::{EventSendState, RoomExt, TimelineItem},
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::{
+    path::PathBuf,
+    sync::{Arc, RwLock},
+    time::Duration,
+};
+use tokio::{
+    sync::{mpsc, oneshot},
+    task::JoinHandle,
+};
+
+#[derive(Clone, PartialEq, Serialize)]
+pub struct Room {
+    pub id: String,
+    pub name: String,
+    pub space: bool,
+    pub children: Vec<String>,
+}
+#[derive(Clone, PartialEq, Serialize)]
+pub struct Member {
+    pub id: String,
+    pub name: String,
+}
+#[derive(Clone, Serialize)]
+pub struct Row {
+    pub id: String,
+    pub sender: String,
+    pub body: String,
+    pub status: String,
+}
+
+#[derive(Default)]
+pub struct State {
+    pub rooms: Vec<Room>,
+    pub selection: Selection,
+    pub members: Vec<Member>,
+    pub rows: imbl::Vector<Row>,
+    pub user: String,
+    pub device: String,
+    pub devices: Vec<String>,
+    pub verified: bool,
+    pub verification: Value,
+    pub ready: bool,
+    pub notice: String,
+}
+
+type Reply = oneshot::Sender<Result<Value>>;
+enum Event {
+    Request(Command, Option<Reply>),
+    Synced(String, bool),
+    Incoming(String, VerificationRequest),
+    SyncError(String, String),
+}
+pub enum Command {
+    Login(String, String, String),
+    Logout,
+    SelectRoom(String),
+    SelectSpace(String),
+    Send(String, String),
+    Earlier(String),
+    Devices,
+    Pair(String),
+    Accept(String),
+    Confirm(String),
+    Cancel(String),
+    Recover(String),
+    EnableRecovery(String),
+}
+
+#[derive(Clone)]
+pub struct Backend {
+    pub state: Arc<RwLock<State>>,
+    tx: mpsc::UnboundedSender<Event>,
+    wake: async_channel::Sender<()>,
+}
+impl Backend {
+    pub fn start(
+        data: PathBuf,
+        rt: &tokio::runtime::Handle,
+    ) -> (Self, async_channel::Receiver<()>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (wake, changed) = async_channel::bounded(1);
+        let handle = Self {
+            tx,
+            wake,
+            state: Default::default(),
+        };
+        let actor = Actor {
+            handle: handle.clone(),
+            data,
+            account: None,
+            sync: None,
+            active: None,
+            verification: None,
+        };
+        rt.spawn(actor.run(rx));
+        (handle, changed)
+    }
+    pub async fn request(&self, command: Command) -> Result<Value> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(Event::Request(command, Some(tx)))
+            .map_err(|_| anyhow::anyhow!("Matrix worker stopped"))?;
+        rx.await?
+    }
+    pub fn dispatch(&self, command: Command) {
+        let _ = self.tx.send(Event::Request(command, None));
+    }
+    fn edit(&self, change: impl FnOnce(&mut State)) {
+        change(&mut self.state.write().unwrap());
+        let _ = self.wake.try_send(());
+    }
+}
+
+struct ActiveRoom {
+    timeline: Arc<Timeline>,
+    listener: JoinHandle<()>,
+}
+impl Drop for ActiveRoom {
+    fn drop(&mut self) {
+        self.listener.abort();
+    }
+}
+struct Actor {
+    handle: Backend,
+    data: PathBuf,
+    account: Option<Arc<Account>>,
+    sync: Option<JoinHandle<()>>,
+    active: Option<ActiveRoom>,
+    verification: Option<VerificationRequest>,
+}
+impl Actor {
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
+        match Account::restore(&self.data).await {
+            Ok(Some(account)) => self.attach(account).await,
+            Ok(None) => (),
+            Err(error) => self
+                .handle
+                .edit(|s| s.notice = format!("Restore failed: {error:#}")),
+        }
+        self.handle.edit(|s| s.ready = true);
+        while let Some(event) = rx.recv().await {
+            let result = match event {
+                Event::Request(command, reply) => {
+                    let result = self.command(command).await;
+                    if let Some(reply) = reply {
+                        let _ = reply.send(result);
+                        continue;
+                    }
+                    result.map(drop)
+                }
+                Event::Synced(device, changed) if self.matches(&device) => {
+                    self.synced(changed).await
+                }
+                Event::SyncError(device, message) if self.matches(&device) => {
+                    self.handle.edit(|s| s.notice = message);
+                    Ok(())
+                }
+                Event::Incoming(device, request)
+                    if self.matches(&device) && request.is_self_verification() =>
+                {
+                    if self
+                        .verification
+                        .as_ref()
+                        .is_none_or(|v| v.is_done() || v.is_cancelled())
+                    {
+                        self.verification = Some(request);
+                    }
+                    self.update_verification().await
+                }
+                _ => Ok(()),
+            };
+            if let Err(error) = result {
+                self.handle.edit(|s| s.notice = format!("{error:#}"));
+            }
+        }
+    }
+    fn matches(&self, device: &str) -> bool {
+        self.account
+            .as_ref()
+            .and_then(|a| a.client.device_id())
+            .is_some_and(|d| d.as_str() == device)
+    }
+    async fn attach(&mut self, account: Arc<Account>) {
+        let client = account.client.clone();
+        let device = client.device_id().unwrap().to_string();
+        let tx = self.handle.tx.clone();
+        client.add_event_handler({
+            let tx = tx.clone();
+            let device = device.clone();
+            move |event: ToDeviceKeyVerificationRequestEvent, client: matrix_sdk::Client| {
+                let (tx, device) = (tx.clone(), device.clone());
+                async move {
+                    if let Some(v) = client
+                        .encryption()
+                        .get_verification_request(&event.sender, &event.content.transaction_id)
+                        .await
+                    {
+                        let _ = tx.send(Event::Incoming(device, v));
+                    }
+                }
+            }
+        });
+        let saved = std::fs::read(account.directory.join("selection.json"))
+            .ok()
+            .and_then(|v| serde_json::from_slice(&v).ok())
+            .unwrap_or_default();
+        self.handle.edit(|s| {
+            s.selection = saved;
+            s.device = device.clone();
+            s.user = client.user_id().unwrap().to_string();
+            s.notice.clear();
+        });
+        self.account = Some(account);
+        self.sync = Some(tokio::spawn(async move {
+            client.send_queue().set_enabled(true).await;
+            let settings = SyncSettings::default().timeout(Duration::from_secs(25));
+            let mut stream = Box::pin(client.sync_stream(settings).await);
+            let mut first = true;
+            while let Some(response) = stream.next().await {
+                let event = match response {
+                    Ok(r) => {
+                        let changed =
+                            first || !r.rooms.joined.is_empty() || !r.rooms.left.is_empty();
+                        first = false;
+                        Event::Synced(device.clone(), changed)
+                    }
+                    Err(e) => {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                        Event::SyncError(device.clone(), format!("Sync: {e}"))
+                    }
+                };
+                if tx.send(event).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+    async fn command(&mut self, c: Command) -> Result<Value> {
+        if let Command::Login(server, user, pass) = c {
+            ensure!(self.account.is_none(), "already signed in");
+            let account = Account::login(&self.data, &server, &user, &pass).await?;
+            self.attach(account).await;
+            return Ok(Value::Null);
+        }
+        let account = self.account.clone().context("sign in first")?;
+        let client = &account.client;
+        match c {
+            Command::Logout => {
+                account.logout().await?;
+                if let Some(task) = self.sync.take() {
+                    task.abort();
+                    let _ = task.await;
+                }
+                self.active = None;
+                self.verification = None;
+                self.account = None;
+                self.handle.edit(|s| {
+                    *s = State {
+                        ready: true,
+                        ..Default::default()
+                    }
+                });
+                std::fs::remove_dir_all(&account.directory)?;
+            }
+            Command::SelectRoom(id) => self.select(&id).await?,
+            Command::SelectSpace(id) => {
+                ensure!(
+                    id.is_empty()
+                        || self
+                            .handle
+                            .state
+                            .read()
+                            .unwrap()
+                            .rooms
+                            .iter()
+                            .any(|r| r.space && r.id == id),
+                    "unknown space"
+                );
+                self.handle.edit(|s| s.selection.space = id);
+                self.save_selection()?;
+            }
+            Command::Send(id, body) => {
+                ensure!(!body.trim().is_empty(), "message is empty");
+                self.timeline(&id)?
+                    .send(RoomMessageEventContent::text_plain(body).into())
+                    .await?;
+            }
+            Command::Earlier(id) => {
+                self.timeline(&id)?.paginate_backwards(40).await?;
+            }
+            Command::Devices => {
+                let devices = client
+                    .encryption()
+                    .get_user_devices(client.user_id().unwrap())
+                    .await?;
+                self.handle.edit(|s| {
+                    s.devices = devices
+                        .keys()
+                        .map(ToString::to_string)
+                        .filter(|id| *id != s.device)
+                        .collect()
+                });
+            }
+            Command::Pair(id) => {
+                ensure!(
+                    self.verification
+                        .as_ref()
+                        .is_none_or(|v| v.is_cancelled() || v.is_done()),
+                    "finish the current verification first"
+                );
+                let device = client
+                    .encryption()
+                    .get_device(client.user_id().unwrap(), id.as_str().into())
+                    .await?
+                    .context("device not found")?;
+                self.verification = Some(
+                    device
+                        .request_verification_with_methods(vec![VerificationMethod::SasV1])
+                        .await?,
+                );
+                self.update_verification().await?;
+            }
+            Command::Accept(flow) => {
+                self.request_for(&flow)?
+                    .accept_with_methods(vec![VerificationMethod::SasV1])
+                    .await?;
+                self.update_verification().await?;
+            }
+            Command::Confirm(flow) => {
+                let request = self.request_for(&flow)?;
+                let VerificationRequestState::Transitioned { verification } = request.state()
+                else {
+                    bail!("comparison is not ready")
+                };
+                let sas = verification.sas().context("not a SAS verification")?;
+                ensure!(sas.can_be_presented(), "comparison is not ready");
+                sas.confirm().await?;
+                self.update_verification().await?;
+            }
+            Command::Cancel(flow) => {
+                self.request_for(&flow)?.cancel().await?;
+                self.update_verification().await?;
+            }
+            Command::EnableRecovery(password) => {
+                return Ok(json!(account.enable_recovery(password).await?));
+            }
+            Command::Recover(key) => {
+                client.encryption().recovery().recover(key.trim()).await?;
+            }
+            Command::Login(..) => unreachable!(),
+        }
+        Ok(Value::Null)
+    }
+    fn request_for(&self, id: &str) -> Result<&VerificationRequest> {
+        self.verification
+            .as_ref()
+            .filter(|r| r.flow_id() == id)
+            .context("verification changed")
+    }
+    async fn update_verification(&self) -> Result<()> {
+        let Some(v) = &self.verification else {
+            return Ok(());
+        };
+        let mut data = json!({"id":v.flow_id(), "peer":v.other_user_id()});
+        let phase = match v.state() {
+            VerificationRequestState::Created { .. } => "waiting",
+            VerificationRequestState::Requested {
+                other_device_data, ..
+            } => {
+                data["device"] = json!(other_device_data.device_id());
+                "requested"
+            }
+            VerificationRequestState::Ready { .. } => {
+                if v.we_started() {
+                    v.start_sas().await?;
+                }
+                "waiting"
+            }
+            VerificationRequestState::Transitioned { verification } => {
+                let sas = verification
+                    .sas()
+                    .context("unsupported verification method")?;
+                if !sas.we_started() {
+                    sas.accept().await?;
+                }
+                data["device"] = json!(sas.other_device().device_id());
+                if sas.is_done() {
+                    "done"
+                } else if let Some((a, b, c)) = sas.decimals() {
+                    data["numbers"] = json!([a, b, c]);
+                    if let Some(emojis) = sas.emoji() {
+                        data["emoji"] = json!(emojis.map(|e| e.symbol));
+                    }
+                    "compare"
+                } else {
+                    "waiting"
+                }
+            }
+            VerificationRequestState::Done => "done",
+            VerificationRequestState::Cancelled(_) => "cancelled",
+        };
+        data["phase"] = json!(phase);
+        self.handle.edit(|s| s.verification = data);
+        Ok(())
+    }
+    fn timeline(&self, room: &str) -> Result<&Arc<Timeline>> {
+        self.active
+            .as_ref()
+            .map(|a| &a.timeline)
+            .filter(|t| t.room().room_id().as_str() == room)
+            .context("room is no longer open")
+    }
+    fn save_selection(&self) -> Result<()> {
+        let path = self
+            .account
+            .as_ref()
+            .unwrap()
+            .directory
+            .join("selection.json");
+        write_file(
+            &path,
+            &serde_json::to_vec(&self.handle.state.read().unwrap().selection)?,
+        )
+    }
+    async fn select(&mut self, id: &str) -> Result<()> {
+        if self.timeline(id).is_ok() {
+            return Ok(());
+        }
+        let account = self.account.as_ref().unwrap();
+        let room = account
+            .client
+            .get_room(&RoomId::parse(id)?)
+            .context("room not found")?;
+        ensure!(
+            !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
+            "not a joined chat room"
+        );
+        let timeline = Arc::new(room.timeline().await?);
+        let (items, updates) = timeline.subscribe().await;
+        let people = members(&room).await?;
+        self.active = None;
+        let handle = self.handle.clone();
+        let id = id.to_owned();
+        handle.edit(|s| {
+            s.selection.room = id.clone();
+            s.rows = items.into_iter().map(|item| row(&item)).collect();
+            s.members = people;
+        });
+        let listener = tokio::spawn(async move {
+            let mut updates = Box::pin(updates);
+            while let Some(batch) = updates.next().await {
+                handle.edit(|s| {
+                    if s.selection.room == id {
+                        for diff in batch {
+                            diff.map(|item| row(&item)).apply(&mut s.rows);
+                        }
+                    }
+                });
+            }
+        });
+        self.active = Some(ActiveRoom { timeline, listener });
+        self.save_selection()
+    }
+    async fn synced(&mut self, changed: bool) -> Result<()> {
+        let account = self.account.clone().unwrap();
+        let client = &account.client;
+        if changed {
+            let mut rooms = Vec::new();
+            for room in client.joined_rooms() {
+                let mut children = vec![];
+                if room.is_space() {
+                    for raw in room
+                        .get_state_events_static::<SpaceChildEventContent>()
+                        .await?
+                    {
+                        if let Ok(matrix_sdk::deserialized_responses::SyncOrStrippedState::Sync(
+                            matrix_sdk::ruma::events::SyncStateEvent::Original(e),
+                        )) = raw.deserialize()
+                            && !e.content.via.is_empty()
+                        {
+                            children.push(e.state_key.to_string());
+                        }
+                    }
+                }
+                rooms.push(Room {
+                    id: room.room_id().to_string(),
+                    name: room.display_name().await?.to_string(),
+                    space: room.is_space(),
+                    children,
+                });
+            }
+            rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+            let current = self.handle.state.read().unwrap().selection.room.clone();
+            let target = rooms
+                .iter()
+                .find(|r| !r.space && r.id == current)
+                .or_else(|| rooms.iter().find(|r| !r.space))
+                .map(|r| r.id.clone());
+            self.handle.edit(|s| {
+                if !rooms.iter().any(|r| r.space && r.id == s.selection.space) {
+                    s.selection.space.clear();
+                }
+                s.rooms = rooms;
+            });
+            if let Some(id) = target {
+                if self.timeline(&id).is_ok() {
+                    let people = members(self.timeline(&id)?.room()).await?;
+                    self.handle.edit(|s| s.members = people);
+                } else {
+                    self.select(&id).await?;
+                }
+            } else {
+                self.active = None;
+                self.handle.edit(|s| {
+                    s.selection.room.clear();
+                    s.rows.clear();
+                    s.members.clear();
+                });
+            }
+        }
+        let verified = matches!(
+            client.encryption().verification_state().get(),
+            matrix_sdk::encryption::VerificationState::Verified
+        );
+        self.handle.edit(|s| {
+            s.verified = verified;
+            if s.notice.starts_with("Sync:") {
+                s.notice.clear();
+            }
+        });
+        self.update_verification().await
+    }
+}
+
+async fn members(room: &matrix_sdk::Room) -> Result<Vec<Member>> {
+    let mut result: Vec<_> = room
+        .members(RoomMemberships::JOIN)
+        .await?
+        .into_iter()
+        .map(|m| Member {
+            id: m.user_id().to_string(),
+            name: m.name().to_owned(),
+        })
+        .collect();
+    result.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(result)
+}
+fn row(item: &TimelineItem) -> Row {
+    let mut row = Row {
+        id: item.unique_id().0.clone(),
+        sender: String::new(),
+        body: String::new(),
+        status: String::new(),
+    };
+    if let Some(e) = item.as_event() {
+        row.sender = e.sender().to_string();
+        row.body = if let Some(msg) = e.content().as_message() {
+            msg.body().to_owned()
+        } else if e.content().is_unable_to_decrypt() {
+            "Waiting for decryption keys…".into()
+        } else if e.content().is_redacted() {
+            "Message removed".into()
+        } else {
+            "Room update".into()
+        };
+        row.status = match e.send_state() {
+            Some(EventSendState::NotSentYet { .. }) => "Sending…".into(),
+            Some(EventSendState::SendingFailed { error, .. }) => format!("Failed: {error}"),
+            _ => String::new(),
+        };
+    } else {
+        row.body = match item.as_virtual() {
+            Some(matrix_sdk_ui::timeline::VirtualTimelineItem::DateDivider(ts)) => {
+                chrono::DateTime::from_timestamp_millis(u64::from(ts.0) as i64)
+                    .map(|t| {
+                        t.with_timezone(&chrono::Local)
+                            .format("%Y-%m-%d")
+                            .to_string()
+                    })
+                    .unwrap_or_default()
+            }
+            Some(matrix_sdk_ui::timeline::VirtualTimelineItem::ReadMarker) => {
+                "Read up to here".into()
+            }
+            _ => "Start of conversation".into(),
+        };
+    }
+    row
+}

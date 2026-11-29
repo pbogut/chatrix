@@ -1,0 +1,159 @@
+use crate::backend::{Backend, Command, State};
+use anyhow::{Context, Result, ensure};
+use std::{path::Path, time::Duration};
+
+const PASSWORD: &str = "chatrix-test-password";
+
+async fn wait(b: &Backend, what: &str, check: impl Fn(&State) -> bool) -> Result<()> {
+    for _ in 0..800 {
+        if check(&b.state.read().unwrap()) {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let s = b.state.read().unwrap();
+    anyhow::bail!(
+        "timeout waiting for {what}: {}, {} rooms, {} rows, verification {}, notice {}",
+        s.user,
+        s.rooms.len(),
+        s.rows.len(),
+        s.verification,
+        s.notice
+    )
+}
+
+async fn login(dir: &Path, name: &str, server: &str, room: &str) -> Result<Backend> {
+    let (b, _) = Backend::start(dir.to_owned(), &tokio::runtime::Handle::current());
+    wait(&b, "account worker", |s| s.ready).await?;
+    b.request(Command::Login(server.into(), name.into(), PASSWORD.into()))
+        .await?;
+    wait(&b, "encrypted room in room list", |s| {
+        s.rooms.iter().any(|r| r.id == room)
+    })
+    .await?;
+    b.request(Command::SelectRoom(room.into())).await?;
+    Ok(b)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "run scripts/test-synapse to provision the disposable accounts"]
+async fn live_matrix() -> Result<()> {
+    let server = std::env::var("CHATRIX_TEST_SERVER")?;
+    ensure!(server.starts_with("http://127.0.0.1:"));
+    let room = std::env::var("CHATRIX_TEST_ROOM")?;
+    let tmp = tempfile::tempdir()?;
+    let alice = login(&tmp.path().join("alice"), "alice", &server, &room).await?;
+    let bob = login(&tmp.path().join("bob"), "bob", &server, &room).await?;
+    wait(&alice, "space and members", |s| {
+        s.rooms
+            .iter()
+            .any(|r| r.space && r.children.contains(&room))
+            && s.members.len() == 2
+    })
+    .await?;
+    let suffix = matrix_sdk::ruma::TransactionId::new().to_string();
+    let a = format!("Alice to Bob {suffix}");
+    let b = format!("Bob to Alice {suffix}");
+    alice
+        .request(Command::Send(room.clone(), a.clone()))
+        .await?;
+    wait(&bob, "Bob decrypted Alice's message", |s| {
+        s.rows.iter().any(|r| r.body == a)
+    })
+    .await?;
+    bob.request(Command::Send(room.clone(), b.clone())).await?;
+    wait(&alice, "Alice decrypted Bob's reply", |s| {
+        s.rows.iter().any(|r| r.body == b)
+    })
+    .await?;
+    ensure!(
+        alice
+            .state
+            .read()
+            .unwrap()
+            .rows
+            .iter()
+            .filter(|r| r.body == a)
+            .count()
+            == 1
+    );
+    println!(
+        "PASS: encrypted exchange in both directions, one reconciled echo, live space and member data"
+    );
+
+    let recovery_key = alice
+        .request(Command::EnableRecovery(PASSWORD.into()))
+        .await?
+        .as_str()
+        .context("no recovery key")?
+        .to_owned();
+    let paired = login(&tmp.path().join("paired"), "alice", &server, &room).await?;
+    let device = alice.state.read().unwrap().device.clone();
+    paired.request(Command::Pair(device)).await?;
+    wait(&alice, "incoming verification", |s| {
+        s.verification["phase"] == "requested"
+    })
+    .await?;
+    let flow = alice.state.read().unwrap().verification["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    alice.request(Command::Accept(flow.clone())).await?;
+    for client in [&alice, &paired] {
+        wait(client, "SAS comparison", |s| {
+            s.verification["phase"] == "compare"
+        })
+        .await?;
+    }
+    ensure!(
+        alice.state.read().unwrap().verification["numbers"]
+            == paired.state.read().unwrap().verification["numbers"]
+    );
+    alice.request(Command::Confirm(flow.clone())).await?;
+    paired.request(Command::Confirm(flow)).await?;
+    for client in [&alice, &paired] {
+        wait(client, "completed verification", |s| {
+            s.verification["phase"] == "done"
+        })
+        .await?;
+    }
+    println!("PASS: paired two devices by comparing and confirming matching SAS values");
+
+    let recovered = login(&tmp.path().join("recovered"), "alice", &server, &room).await?;
+    recovered.request(Command::Earlier(room.clone())).await?;
+    wait(&recovered, "encrypted history without keys", |s| {
+        s.rows
+            .iter()
+            .any(|r| r.body.contains("Waiting for decryption"))
+    })
+    .await?;
+    let missing: Vec<_> = recovered
+        .state
+        .read()
+        .unwrap()
+        .rows
+        .iter()
+        .filter(|r| r.body.contains("Waiting for decryption"))
+        .map(|r| r.id.clone())
+        .collect();
+    recovered.request(Command::Recover(recovery_key)).await?;
+    wait(
+        &recovered,
+        "late key updated the existing timeline row",
+        |s| {
+            s.rows
+                .iter()
+                .any(|r| missing.contains(&r.id) && (r.body == a || r.body == b))
+        },
+    )
+    .await?;
+    println!(
+        "PASS: fresh device recovered encrypted history with a recovery key; late decryption preserved the row ID"
+    );
+    for client in [&recovered, &paired, &alice, &bob] {
+        client.request(Command::Logout).await?;
+    }
+    ensure!(!tmp.path().join("alice/session.json").exists());
+    println!("PASS: signed out and removed saved session");
+    Ok(())
+}

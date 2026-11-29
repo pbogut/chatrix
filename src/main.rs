@@ -1,5 +1,52 @@
-fn main() {
-    gpui_platform::application().run(|cx| {
-        herdr_shell::init(cx);
-    });
+#![recursion_limit = "512"]
+mod backend;
+mod bridge;
+mod config;
+#[cfg(test)]
+mod live_tests;
+mod session;
+mod window;
+
+use anyhow::{Context, Result};
+use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+
+fn main() -> Result<()> {
+    let home = config::directory("CHATRIX_CONFIG_DIR", "XDG_CONFIG_HOME", ".config")?;
+    let data = config::directory("CHATRIX_DATA_DIR", "XDG_DATA_HOME", ".local/share")?;
+    std::fs::create_dir_all(&data)?;
+    let lock = std::fs::File::create(data.join("client.lock"))?;
+    lock.try_lock()
+        .context("another Chatrix instance is using this data directory")?;
+    config::install(&home)?;
+    let rt = tokio::runtime::Runtime::new()?;
+    let (backend, changed) = backend::Backend::start(data, rt.handle());
+    gpui_platform::application()
+        .with_assets(herdr_shell::AppAssets::new(home.clone()))
+        .run(move |cx| {
+            herdr_shell::init(cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(1120.), px(740.)),
+                    cx,
+                ))),
+                app_id: Some("chatrix".into()),
+                ..Default::default()
+            };
+            cx.open_window(options, |window, cx| {
+                cx.new(|cx| {
+                    window::ChatWindow::new(home, backend, changed, window, cx)
+                        .expect("open Chatrix window")
+                })
+            })
+            .expect("create GPUI window");
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+            cx.activate(true);
+        });
+    Ok(())
 }

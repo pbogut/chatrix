@@ -105,11 +105,16 @@ pub struct Content {
 }
 
 impl Node {
-    pub fn panels(&self, home: &Path, found: &mut BTreeMap<String, PathBuf>) -> Result<()> {
+    pub fn panels(
+        &self,
+        home: &Path,
+        shipped: bool,
+        found: &mut BTreeMap<String, PathBuf>,
+    ) -> Result<()> {
         match &self.kind {
             Kind::Row { children } | Kind::Column { children } => {
                 for child in children {
-                    child.panels(home, found)?;
+                    child.panels(home, shipped, found)?;
                 }
             }
             Kind::Block { content } => {
@@ -122,7 +127,7 @@ impl Node {
                     "invalid mod name {name}"
                 );
                 let personal = home.join("mods").join(name);
-                let path = if personal.is_dir() {
+                let path = if !shipped && personal.is_dir() {
                     personal
                 } else {
                     home.join("shipped/mods").join(name)
@@ -164,7 +169,7 @@ mod tests {
         install(home)?;
         assert_eq!(fs::read_to_string(home.join("layout.json"))?, layout);
         let mut panels = BTreeMap::new();
-        serde_json::from_str::<Node>(&layout)?.panels(home, &mut panels)?;
+        serde_json::from_str::<Node>(&layout)?.panels(home, false, &mut panels)?;
         assert_eq!(fs::read(panels["rooms"].join("main.js"))?, b"personal");
         Ok(())
     }
