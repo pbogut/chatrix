@@ -93,7 +93,14 @@ impl Account {
     }
 
     pub async fn logout(&self) -> Result<()> {
-        self.client.matrix_auth().logout().await?;
+        if let Err(error) = self.client.matrix_auth().logout().await
+            && !matches!(
+                error.client_api_error_kind(),
+                Some(matrix_sdk::ruma::api::error::ErrorKind::UnknownToken { .. })
+            )
+        {
+            return Err(error.into());
+        }
         fs::remove_file(self.data.join("session.json"))?;
         Ok(())
     }

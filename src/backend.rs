@@ -236,6 +236,14 @@ impl Actor {
             s.notice.clear();
         });
         self.account = Some(account);
+        // Restored SDK stores already contain rooms. Open the saved timeline before
+        // the next long poll so the composer works immediately after a restart.
+        if !client.joined_rooms().is_empty()
+            && let Err(error) = self.synced(true).await
+        {
+            self.handle
+                .edit(|s| s.notice = format!("Opening saved rooms: {error:#}"));
+        }
         self.sync = Some(tokio::spawn(async move {
             client.send_queue().set_enabled(true).await;
             let settings = SyncSettings::default().timeout(Duration::from_secs(25));
@@ -244,8 +252,26 @@ impl Actor {
             while let Some(response) = stream.next().await {
                 let event = match response {
                     Ok(r) => {
-                        let changed =
-                            first || !r.rooms.joined.is_empty() || !r.rooms.left.is_empty();
+                        // Message and typing updates do not invalidate space membership or
+                        // room summaries. The open timeline has its own SDK subscription.
+                        let changed = first
+                            || !r.rooms.left.is_empty()
+                            || r.rooms.joined.values().any(|update| {
+                                use matrix_sdk::sync::State::{After, Before};
+                                match &update.state {
+                                    After(events) => !events.is_empty(),
+                                    Before(events) => {
+                                        !events.is_empty()
+                                            || update.timeline.events.iter().any(|e| {
+                                                e.raw()
+                                                    .get_field::<String>("state_key")
+                                                    .ok()
+                                                    .flatten()
+                                                    .is_some()
+                                            })
+                                    }
+                                }
+                            });
                         first = false;
                         Event::Synced(device.clone(), changed)
                     }
@@ -306,6 +332,9 @@ impl Actor {
             }
             Command::Send(id, body) => {
                 ensure!(!body.trim().is_empty(), "message is empty");
+                if self.active.is_none() && self.handle.state.read().unwrap().selection.room == id {
+                    self.select(&id).await?;
+                }
                 self.timeline(&id)?
                     .send(RoomMessageEventContent::text_plain(body).into())
                     .await?;
@@ -586,7 +615,31 @@ fn row(item: &TimelineItem) -> Row {
         } else if e.content().is_redacted() {
             "Message removed".into()
         } else {
-            "Room update".into()
+            use matrix_sdk_ui::timeline::{MembershipChange, TimelineItemContent};
+            match e.content() {
+                TimelineItemContent::MembershipChange(m) => {
+                    let action = match m.change() {
+                        Some(MembershipChange::Joined | MembershipChange::InvitationAccepted) => {
+                            "joined"
+                        }
+                        Some(MembershipChange::Invited) => "was invited",
+                        Some(MembershipChange::Left) => "left",
+                        _ => "changed membership in",
+                    };
+                    format!("{} {action} the room", m.user_id())
+                }
+                TimelineItemContent::ProfileChange(_) => "Updated their profile".into(),
+                _ => match e.content().event_type_str().as_deref() {
+                    Some("m.room.create") => "Created the room".into(),
+                    Some("m.room.encryption") => "Enabled end-to-end encryption".into(),
+                    Some("m.room.power_levels") => "Changed room permissions".into(),
+                    Some("m.room.name") => "Changed the room name".into(),
+                    Some("m.room.join_rules") => "Changed who can join".into(),
+                    Some("m.room.history_visibility") => "Changed who can read room history".into(),
+                    Some(kind) => format!("Room event: {kind}"),
+                    None => "Room event".into(),
+                },
+            }
         };
         row.status = match e.send_state() {
             Some(EventSendState::NotSentYet { .. }) => "Sending…".into(),

@@ -161,6 +161,7 @@ impl ChatWindow {
             if self.frame.is_none() {
                 policy::set_default(
                     Policy::new()
+                        .with_capabilities(herdr_shell::Capabilities::new().clipboard_write(true))
                         .with_host_module(bridge::account(&self.backend, self.frame_tx.clone()))?,
                 );
                 let result = self

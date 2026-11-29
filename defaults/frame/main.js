@@ -56,6 +56,7 @@ export default class Account extends View {
       if (this.recoveryKey) {
         content.child(label("Save this recovery key somewhere private."))
           .child(div().child(this.recoveryKey))
+          .child(button("copy-key", "Copy recovery key", cx => { cx.write_to_clipboard(this.recoveryKey); }))
           .child(button("saved", "I saved my key", cx => { this.recoveryKey = ""; cx.notify(); }));
       } else content.child(field("Password to set up backup", this.password))
         .child(button("backup", "Enable recovery", cx => this.run(cx, "enableRecovery", this.password.value())));
