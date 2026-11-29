@@ -301,6 +301,10 @@ impl Actor {
                         // Message and typing updates do not invalidate space membership or
                         // room summaries. The open timeline has its own SDK subscription.
                         let changed = first
+                            || r.account_data.iter().any(|event| {
+                                event.get_field::<String>("type").ok().flatten().as_deref()
+                                    == Some("m.direct")
+                            })
                             || !r.rooms.left.is_empty()
                             || r.rooms.joined.values().any(|update| {
                                 use matrix_sdk::sync::State::{After, Before};
@@ -609,8 +613,16 @@ impl Actor {
                 let direct = room.is_direct().await?;
                 let mut avatar = room.avatar_url();
                 if avatar.is_none() && direct {
-                    let heroes = room.heroes().await;
-                    if let [peer] = heroes.as_slice() {
+                    let targets = room.direct_targets();
+                    if targets.len() == 1
+                        && let Some(peer) = targets.iter().next().and_then(|id| id.as_user_id())
+                        && let Some(member) = room.get_member_no_sync(peer).await?
+                    {
+                        avatar = member.avatar_url().map(ToOwned::to_owned);
+                    }
+                    if avatar.is_none()
+                        && let [peer] = room.heroes().await.as_slice()
+                    {
                         avatar = peer.avatar_url.clone();
                     }
                 }

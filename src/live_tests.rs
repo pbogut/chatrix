@@ -200,6 +200,18 @@ async fn live_matrix() -> Result<()> {
         "PASS: encrypted exchange in both directions, one reconciled echo, live space and member data"
     );
     check_profiles(&alice, &bob, &room).await?;
+    wait(&alice, "named DM uses Bob's member avatar", |s| {
+        let bob = s
+            .members
+            .iter()
+            .find(|m| m.id == "@bob:chatrix.test")
+            .and_then(|m| m.avatar.as_ref());
+        bob.is_some()
+            && s.rooms
+                .iter()
+                .any(|r| r.direct && r.name == "Workshop DM" && r.avatar.as_ref() == bob)
+    })
+    .await?;
 
     let recovery_key = alice
         .request(Command::EnableRecovery(PASSWORD.into()))
