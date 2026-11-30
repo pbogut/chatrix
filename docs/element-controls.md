@@ -2,6 +2,42 @@
 
 Baseline: Element Desktop 1.12.25. The [registry](element-settings.md) gives the storage levels for each key. The scope below is where the dialog writes. A test describes what to observe; a script name identifies an automated check.
 
+## User settings > Account
+
+Sources: [Account tab][account], [global profile][profile], [email and phone editor][threepid], [password editor][password] and [deactivation dialog][deactivate]. All profile and credential changes below belong to the Matrix account.
+
+| Control | Choices and initial value | Availability | Effect and test |
+|---|---|---|---|
+| Avatar: choose / remove | Existing profile image or fallback; remove requires an image | Server permits changing the avatar | Upload a distinguishable image, observe it on another client, then remove it. A rejected upload must keep the previous image. |
+| Display name: edit, save, cancel | Current global display name | Server permits changing the display name | Cancel an edit and compare both clients. Save a second edit and check a room with a separate room profile. |
+| Set status / clear | Meeting, focus time, on the road, be right back or away; clear the existing status | User status feature; extended profile support | Set a status, check emoji and text on another client, then clear it. An active call can supply the status when there is no custom one. |
+| Copy username | Read-only | A displayable identifier exists | Copy and paste into an empty field. It must identify the signed-in user even after renaming the profile. |
+| Manage account | External link | Auth metadata supplies an account management URL | Open the account provider's page, return to the room, and check the original session. |
+| Sign out | Current device | Signed in | Exercise backup warnings and cancellation. Confirm and verify the server rejects the old access token. |
+| Email address / Add / Continue | Empty input; existing verified addresses are listed | Third-party IDs enabled; editing requires server capability | Enter an address, follow the verification email, then continue. Continuing before verification must not add it. Reopen in another session. |
+| Phone number / country / Add / verification code / Continue | Country code and national number, then SMS code | Same prerequisites as email; SMS delegate required for delivery | Verify a number through the delegate. An invalid code must leave other numbers unchanged. |
+| Remove email / phone, confirm or cancel | One action per existing identifier | Identifier is editable | Cancel removal, reopen the list, then remove. Check the result from another device. |
+| Current password / new password / confirmation / change password | Empty masked fields | `m.change_password` is not disabled | `--account` rejects a mismatch and wrong current password, changes a disposable account's password, signs in with the new one, rejects the old one, and checks both existing tokens. |
+| Deactivate / erase / confirm | Erasure off by default | Deployment allows deactivation; account not managed externally | On a disposable account, cancel before submitting. Repeat with the required authentication and check login is denied. Verify the erasure request separately from account deactivation. |
+
+## User settings > Sessions
+
+Sources: [device panels][devices], including `FilteredDeviceList`, `CurrentDeviceSection`, `DeviceDetails` and `LoginWithQRSection`. Filters, expansion and checkbox selection are dialog state.
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Expand / collapse session | Current or other device | Details depend on what the server and application report | Compare device ID, last activity, application and IP against two known sessions. Collapsing must keep the selected devices. |
+| Session name / save / cancel | Current device name; input limited to 100 characters | Server device record | Cancel a name edit, then save a different name. `--sessions` checks the saved name from a second session. |
+| Verify session | Starts verification | Unverified session with an available verification method | Compare on both devices. Cancel a request, then complete a new one and check the trust state. |
+| Learn more | Explains the current verification, inactivity or rename state | Contextual information only | Open and dismiss without modifying trust, the session name or the active filter. |
+| Show sessions | All, verified, unverified or inactive | Other sessions only; inactive requires a known last activity older than 90 days | Include verified, unverified and inactive devices. Compare the IDs in each filter; Show all clears it. |
+| Security recommendations / View all | Unverified or inactive | Requires a matching device | Open each recommendation and check its count matches the filtered list. |
+| Select / select all / deselect all / cancel | No devices selected initially | Other sessions; selection applies to the displayed list | Filter, select all, compare IDs and cancel. The current device must never be included. |
+| Sign out session / selected sessions / all others | Destructive actions with confirmation | Server devices; delegated accounts may offer Manage instead | Cancel, then confirm with valid authentication. Check revoked tokens and the surviving current session. `--sessions` checks remote revocation and local sign-out. |
+| Manage | External account-management link for the device | Delegated account with management endpoint | Open the advertised URL for the correct device ID and confirm return to the app. |
+| Push notifications for this session | Defaults to enabled when pusher has no enabled flag | Requires a pusher or local notification settings; server support determines editability | Send notifications before and after toggling. Check the targeted device and an unaffected second device. |
+| Sign in with QR | Show a single sign-in code | Supported client, homeserver and peer | Scan with a fresh device, check the identity on both devices and complete sign-in. Cancel and expire a separate attempt. |
+
 ## User settings > Appearance
 
 Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher][layout] and [font scaling][font].
@@ -38,3 +74,9 @@ Source: [Sidebar tab][sidebar]. Element writes both settings to `im.vector.web.s
 [layout]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/LayoutSwitcher.tsx
 [font]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/FontScalingPanel.tsx
 [sidebar]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/SidebarUserSettingsTab.tsx
+[account]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/AccountUserSettingsTab.tsx
+[profile]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/UserProfileSettings.tsx
+[threepid]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/AddRemoveThreepids.tsx
+[password]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/ChangePassword.tsx
+[deactivate]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/DeactivateAccountDialog.tsx
+[devices]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/devices
