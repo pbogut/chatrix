@@ -10,6 +10,7 @@ declare module "chatrix" {
   }
   export function presentation(): Presentation;
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; dmPartner: string | null; canRedactOwn: boolean; canRedactOthers: boolean;
+    canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; status: string;
@@ -19,12 +20,18 @@ declare module "chatrix" {
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
+  export type RoomListPage = "rooms" | "directory" | "createSpace";
+  export function roomListPage(): RoomListPage;
+  export function showRoomListPage(page: RoomListPage): void;
   export function connection(): "" | "syncing" | "online" | "offline";
   export function sidebar(): { home: boolean; allRoomsInHome: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean };
   export interface OtherRoom { id: string; name: string; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
   export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
   export function otherRooms(): OtherRoom[];
   export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
+  export function createSpace(name: string, publicSpace: boolean, aliasLocalpart: string, topic: string): Promise<string>;
+  export function setSpaceChild(spaceId: string, childId: string, suggested: boolean, order: string): Promise<void>;
+  export function removeSpaceChild(spaceId: string, childId: string): Promise<void>;
   export function searchRooms(query: string, next: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
   export function joinRoom(idOrAlias: string): Promise<string>;
   export function knockRoom(idOrAlias: string, reason: string): Promise<void>;

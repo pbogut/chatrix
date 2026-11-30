@@ -2,7 +2,7 @@ import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { rooms, selectedRoom, selectedSpace, selectRoom, presentation, connection, sidebar, otherRooms,
-  createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread } from "chatrix";
+  createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace } from "chatrix";
 
 export default class Rooms extends View {
   init() {
@@ -13,6 +13,13 @@ export default class Rooms extends View {
     this.filter = "";
     this.find = InputState.new({placeholder: "Search rooms"});
     this.find.on("change", (_, cx) => cx.notify());
+    this.childSearch = InputState.new({placeholder: "Find a room or subspace"});
+    this.childSearch.on("change", (_, cx) => cx.notify());
+    this.order = InputState.new({placeholder: "Sort order (optional)"});
+    this.invitee = InputState.new({placeholder: "Matrix ID to invite"});
+    this.spaceName = InputState.new({placeholder: "Space name"});
+    this.alias = InputState.new({placeholder: "Address localpart"});
+    this.topic = InputState.new({placeholder: "Description (optional)"});
   }
   run(cx, work) {
     if (this.busy) return;
@@ -32,7 +39,7 @@ export default class Rooms extends View {
     });
   }
   join(cx, id) {
-    this.run(cx, async () => { await joinRoom(id); this.manage = false; });
+    this.run(cx, async () => { await joinRoom(id); showRoomListPage("rooms"); });
   }
   directory(root, colors) {
     const button = (id, title, act) => div().id(id).p(5).rounded(5).bg(colors.field)
@@ -45,7 +52,7 @@ export default class Rooms extends View {
         this.run(cx, async () => { await action(id); this.confirm = null; });
       });
     return root.child(v_flex().id("directory-scroll").size_full().overflow_y_scrollbar().gap(6)
-      .child(button("back", "Back to rooms", cx => { this.manage = false; cx.notify(); }))
+      .child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
       .child(Input.new(this.query).w_full().h(36).p(5).bg(colors.field))
       .child(button("search", "Search public rooms", cx => this.search(cx, false)))
       .child(button("join", "Join by ID or alias", cx => this.join(cx, value())))
@@ -63,7 +70,7 @@ export default class Rooms extends View {
       .child(button("visibility", this.public ? "Public and listed" : "Private", cx => { this.public = !this.public; cx.notify(); }))
       .child(button("encryption", this.encrypted ? "Encryption: on" : "Encryption: off", cx => { this.encrypted = !this.encrypted; cx.notify(); }))
       .child(button("create", "Create with this name", cx => this.run(cx, async () => {
-        await createRoom(value(), !!this.public, this.encrypted); this.manage = false;
+        await createRoom(value(), !!this.public, this.encrypted); showRoomListPage("rooms");
       })))
       .when(other.length > 0, el => el.child(div().font_semibold().child("Invitations and past rooms"))
         .children(other.map(r => v_flex().id(r.id).gap(2).child(div().child(r.name))
@@ -74,6 +81,55 @@ export default class Rooms extends View {
         .child(div().child(rooms().find(r => r.id === selectedRoom())?.name ?? selectedRoom()))
         .child(confirm(selectedRoom(), "Leave room", leaveRoom)))
       .child(div().text_size(12).child(this.busy ? "Working…" : this.notice ?? "")));
+  }
+  spaceContents(root, space, joined, colors) {
+    const button = (id, title, act) => div().id(id).px(6).py(4).rounded(5).bg(colors.field).cursor_pointer()
+      .on_click((_, cx) => { if (!this.busy) act(cx); }).child(title);
+    const names = new Map(joined.map(r => [r.id, r.name]));
+    const edit = (id, cx) => {
+      const link = space.childLinks[id];
+      this.child = id; this.suggested = !!link?.suggested; this.order.set_value(link?.order || "");
+      this.confirm = null; this.notice = ""; cx.notify();
+    };
+    const link = space.childLinks[this.child];
+    const query = this.childSearch.value().toLowerCase().trim();
+    const available = joined.filter(r => r.id !== space.id && !space.childLinks[r.id] &&
+      (!query || r.name.toLowerCase().includes(query) || r.id.includes(query)));
+    const title = id => names.get(id) || id;
+    const save = (cx, remove) => {
+      const child = this.child;
+      this.run(cx, async () => {
+        if (remove) await removeSpaceChild(space.id, child);
+        else await setSpaceChild(space.id, child, this.suggested, this.order.value());
+        this.child = null;
+      });
+    };
+    return root.child(v_flex().id("space-contents").size_full().overflow_y_scrollbar().gap(6)
+      .child(button("back", "Back to rooms", cx => { this.contents = null; cx.notify(); }))
+      .child(div().font_semibold().child(space.name + " contents"))
+      .when(!!this.child && space.canManageChildren, el => el.child(div().child(title(this.child)))
+        .child(button("suggested", this.suggested ? "Suggested: on" : "Suggested: off", cx => { this.suggested = !this.suggested; cx.notify(); }))
+        .child(Input.new(this.order).h(34).px(6).bg(colors.field))
+        .child(button("save-child", link ? "Save changes" : "Add to space", cx => save(cx, false)))
+        .when(!!link, d => d.child(button("unlink", this.confirm ? "Confirm removal" : "Remove from space", cx => {
+          if (this.confirm) save(cx, true); else { this.confirm = true; cx.notify(); }
+        })))
+        .child(button("cancel", "Cancel", cx => { this.child = null; this.notice = ""; cx.notify(); })))
+      .when(!this.child || !space.canManageChildren, el => el.child(div().child("Rooms and subspaces"))
+        .when(!space.children.length, d => d.child("No rooms in this space"))
+        .children(space.children.map(id => {
+          const text = title(id) + (space.childLinks[id].suggested ? " · Suggested" : "");
+          return space.canManageChildren ? button(id, text, cx => edit(id, cx)) : div().child(text);
+        }))
+        .when(space.canManageChildren, d => d.child(div().child("Add a room or subspace"))
+          .child(Input.new(this.childSearch).h(34).px(6).bg(colors.field))
+          .children(available.map(r => button(r.id, title(r.id), cx => edit(r.id, cx))))))
+      .when(!this.child && space.canInvite, el => el.child(Input.new(this.invitee).h(34).px(6).bg(colors.field))
+        .child(button("invite-space", "Invite to space", cx => this.run(cx, async () => {
+          await invitePerson(this.invitee.value().trim(), space.id);
+          this.invitee.set_value(""); this.notice = "Invitation sent";
+        }))))
+      .when(!!this.notice || this.busy, el => el.child(this.notice || "Saving…")));
   }
   render() {
     const joined = rooms();
@@ -105,12 +161,34 @@ export default class Rooms extends View {
         || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.text)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
-    if (this.manage) return this.directory(root, colors);
+    const page = roomListPage();
+    if (page === "directory") return this.directory(root, colors);
+    if (page === "rooms" && this.contents && space?.id === this.contents) return this.spaceContents(root, space, joined, colors);
+    this.contents = null;
     const invites = otherRooms().filter(r => r.membership === "invited").length;
     const target = joined.find(r => r.id === this.contextRoom);
     const chip = (label, selected, act) => div().id(label).px(7).py(3).rounded(10)
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
-      .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
+       .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
+    if (page === "createSpace") {
+      if (!this.creating) {
+        this.creating = true; this.spacePublic = false; this.notice = ""; this.spaceName.set_value(""); this.alias.set_value(""); this.topic.set_value("");
+      }
+      const field = input => Input.new(input).h(36).p(5).bg(colors.field);
+      return root.child(v_flex().gap(8).child(div().font_semibold().child("Create space"))
+        .child(field(this.spaceName)).child(field(this.topic))
+        .child(chip(this.spacePublic ? "Public: anyone can join" : "Private: invite only", false, cx => {
+          if (!this.busy) { this.spacePublic = !this.spacePublic; cx.notify(); }
+        }))
+        .when(this.spacePublic, el => el.child(field(this.alias)))
+        .child(chip("Save space", false, cx => this.run(cx, async () => {
+          await createSpace(this.spaceName.value(), this.spacePublic, this.alias.value(), this.topic.value());
+          showRoomListPage("rooms");
+        })))
+        .child(chip("Cancel", false, () => { if (!this.busy) showRoomListPage("rooms"); }))
+        .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
+    }
+    this.creating = false;
     const action = (title, command) => chip(title, false, cx => this.run(cx, async () => {
       await command(); this.contextRoom = null;
     }));
@@ -132,8 +210,11 @@ export default class Rooms extends View {
       .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
         : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
-        .on_click((_, cx) => { this.manage = true; this.confirm = null; cx.notify(); })
-        .child(invites ? `Manage (${invites})` : "Manage")))
+         .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
+       .child(invites ? `Manage (${invites})` : "Manage")))
+      .when(!!space, el => el.child(chip("Space contents", false, cx => {
+        this.contents = space.id; this.child = null; this.notice = ""; this.childSearch.set_value(""); this.invitee.set_value(""); cx.notify();
+      })))
       .child(Input.new(this.find).w_full().h(32).px(8).rounded(6).bg(colors.field))
       .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child("Loading rooms…")))
       .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child("Offline")))

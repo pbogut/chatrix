@@ -207,10 +207,14 @@ impl Actor {
                 self.save_selection()?;
             }
             People::Invite(id, room) => {
-                self.timeline(&room)?
-                    .room()
-                    .invite_user_by_id(&UserId::parse(id)?)
-                    .await?;
+                let room = client
+                    .get_room(&matrix_sdk::ruma::RoomId::parse(room)?)
+                    .context("room not found")?;
+                ensure!(
+                    room.state() == matrix_sdk::RoomState::Joined,
+                    "join the room before inviting people"
+                );
+                room.invite_user_by_id(&UserId::parse(id)?).await?;
             }
             People::Ignore(id, ignore) => {
                 let user = UserId::parse(&id)?;

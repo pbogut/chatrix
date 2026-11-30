@@ -282,6 +282,70 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
         s.rows.iter().any(|r| r.body == "Joined Orchard")
     })
     .await?;
+    let space = alice
+        .request(Command::Room(RoomAction::CreateSpace {
+            name: "Gardens".into(),
+            public: false,
+            alias: String::new(),
+            topic: String::new(),
+        }))
+        .await
+        .context("create private Gardens space")?
+        .as_str()
+        .context("missing space ID")?
+        .to_owned();
+    alice
+        .request(Command::People(People::Invite(
+            "@bob:chatrix.test".into(),
+            space.clone(),
+        )))
+        .await
+        .context("invite Bob to Gardens")?;
+    wait(bob, "Gardens invitation", |s| {
+        s.other_rooms
+            .iter()
+            .any(|r| r.id == space && r.membership == "invited")
+    })
+    .await?;
+    bob.request(Command::Room(RoomAction::Join(space.clone())))
+        .await
+        .context("join Gardens")?;
+    let change = |linked: bool| {
+        Command::Room(RoomAction::SetSpaceChild {
+            parent: space.clone(),
+            child: created.clone(),
+            link: linked.then_some(crate::backend::SpaceLink {
+                suggested: true,
+                order: Some("A".into()),
+            }),
+        })
+    };
+    alice
+        .request(change(true))
+        .await
+        .context("link Orchard to Gardens")?;
+    wait(bob, "suggested child visible to another member", |s| {
+        s.rooms.iter().any(|r| {
+            r.id == space
+                && !r.can_manage_children
+                && r.child_links
+                    .get(&created)
+                    .is_some_and(|link| link.suggested && link.order.as_deref() == Some("A"))
+        })
+    })
+    .await?;
+    ensure!(bob.request(change(false)).await.is_err());
+    alice.request(change(false)).await?;
+    wait(bob, "unlinked room still joined", |s| {
+        s.rooms.iter().any(|r| r.id == created)
+            && s.rooms
+                .iter()
+                .any(|r| r.id == space && !r.children.contains(&created))
+    })
+    .await?;
+    println!(
+        "PASS: moderator linked and removed a suggested room; another space member saw both changes and could not remove it"
+    );
     bob.request(Command::Room(RoomAction::Leave(created.clone())))
         .await?;
     wait(bob, "left room", |s| {

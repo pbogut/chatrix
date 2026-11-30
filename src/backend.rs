@@ -5,7 +5,7 @@ mod profile_editor;
 mod rooms;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
-pub use rooms::{OtherRoom, RoomAction};
+pub use rooms::{OtherRoom, RoomAction, SpaceLink};
 
 use crate::{
     config::{Selection, write_file},
@@ -42,6 +42,15 @@ use tokio::{
     task::JoinHandle,
 };
 
+#[derive(Clone, Copy, Default, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RoomListPage {
+    #[default]
+    Rooms,
+    Directory,
+    CreateSpace,
+}
+
 #[derive(Clone, PartialEq, Serialize)]
 pub struct Room {
     #[serde(flatten)]
@@ -50,6 +59,12 @@ pub struct Room {
     pub name: String,
     pub space: bool,
     pub children: Vec<String>,
+    #[serde(rename = "childLinks")]
+    pub child_links: std::collections::BTreeMap<String, rooms::SpaceLink>,
+    #[serde(rename = "canManageChildren")]
+    pub can_manage_children: bool,
+    #[serde(rename = "canInvite")]
+    pub can_invite: bool,
     pub avatar: Option<String>,
     pub topic: String,
     pub direct: bool,
@@ -98,6 +113,7 @@ pub struct Row {
 #[derive(Default)]
 pub struct State {
     pub narrow_navigation: bool,
+    pub room_list_page: RoomListPage,
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
     pub pinned_rows: imbl::Vector<Row>,
@@ -293,6 +309,12 @@ impl Backend {
     }
     pub fn show_room_panel(&self, page: Option<RoomPanel>) {
         self.dispatch(Command::ShowRoomPanel(page));
+    }
+    pub fn show_room_list_page(&self, page: RoomListPage) {
+        self.edit(|s| {
+            s.room_list_page = page;
+            s.narrow_navigation = true;
+        });
     }
     pub fn set_room_panel_available(&self, available: bool) {
         if !available && self.state.read().unwrap().room_panel.is_some() {
@@ -757,6 +779,7 @@ impl Actor {
                 }
                 self.handle.edit(|s| {
                     s.selection.space = id;
+                    s.room_list_page = RoomListPage::Rooms;
                     s.narrow_navigation = true;
                 });
                 self.save_selection()?;
@@ -1183,6 +1206,7 @@ impl Actor {
                     latest.listen_to_room(room.room_id()).await?;
                 }
                 let mut children = vec![];
+                let mut child_links = std::collections::BTreeMap::new();
                 if room.is_space() {
                     for raw in room
                         .get_state_events_static::<SpaceChildEventContent>()
@@ -1193,7 +1217,21 @@ impl Actor {
                         )) = raw.deserialize()
                             && !e.content.via.is_empty()
                         {
-                            children.push(e.state_key.to_string());
+                            let id = e.state_key.to_string();
+                            let order = e.content.order.as_ref().map(ToString::to_string);
+                            children.push((
+                                order.is_none(),
+                                order.clone(),
+                                e.origin_server_ts,
+                                id.clone(),
+                            ));
+                            child_links.insert(
+                                id,
+                                rooms::SpaceLink {
+                                    order,
+                                    suggested: e.content.suggested,
+                                },
+                            );
                         }
                     }
                 }
@@ -1245,7 +1283,17 @@ impl Actor {
                     id: room.room_id().to_string(),
                     name: room.display_name().await?.to_string(),
                     space: room.is_space(),
-                    children,
+                    children: {
+                        children.sort();
+                        children.into_iter().map(|(_, _, _, id)| id).collect()
+                    },
+                    child_links,
+                    can_invite: power.user_can_invite(room.own_user_id()),
+                    can_manage_children: room.is_space()
+                        && power.user_can_send_state(
+                            room.own_user_id(),
+                            matrix_sdk::ruma::events::StateEventType::SpaceChild,
+                        ),
                 });
             }
             rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));

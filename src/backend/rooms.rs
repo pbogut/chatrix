@@ -14,6 +14,18 @@ use matrix_sdk::{
 use serde::Serialize;
 use serde_json::{Value, json};
 
+async fn link_content(
+    space_or_room: &matrix_sdk::Room,
+    kind: matrix_sdk::ruma::events::StateEventType,
+    key: &str,
+) -> Result<Value> {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync;
+    Ok(match space_or_room.get_state_event(kind, key).await? {
+        Some(Sync(raw)) => raw.get_field("content")?.unwrap_or_else(|| json!({})),
+        _ => json!({}),
+    })
+}
+
 #[derive(Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
@@ -86,6 +98,12 @@ pub struct OtherRoom {
     pub membership: &'static str,
 }
 
+#[derive(Clone, PartialEq, Serialize)]
+pub struct SpaceLink {
+    pub suggested: bool,
+    pub order: Option<String>,
+}
+
 pub enum RoomAction {
     Favourite(String, bool),
     LowPriority(String, bool),
@@ -94,6 +112,17 @@ pub enum RoomAction {
         name: String,
         public: bool,
         encrypted: bool,
+    },
+    CreateSpace {
+        name: String,
+        public: bool,
+        alias: String,
+        topic: String,
+    },
+    SetSpaceChild {
+        parent: String,
+        child: String,
+        link: Option<SpaceLink>,
     },
     Directory {
         query: String,
@@ -131,6 +160,112 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::SetSpaceChild {
+                parent,
+                child,
+                link,
+            } => {
+                use matrix_sdk::ruma::events::StateEventType;
+                let parent_id = RoomId::parse(&parent)?;
+                let child_id = RoomId::parse(&child)?;
+                let space = client.get_room(&parent_id).context("unknown space")?;
+                ensure!(
+                    space.is_space() && space.state() == RoomState::Joined,
+                    "join the parent space first"
+                );
+                ensure!(
+                    space
+                        .power_levels_or_default()
+                        .await
+                        .user_can_send_state(space.own_user_id(), StateEventType::SpaceChild),
+                    "your role cannot change this space's children"
+                );
+                let attach = link.is_some();
+                let content = if let Some(link) = link {
+                    ensure!(parent != child, "a space cannot contain itself");
+                    if let Some(order) = &link.order {
+                        ensure!(
+                            order.len() <= 50 && order.bytes().all(|b| (32..=126).contains(&b)),
+                            "order must be at most 50 printable ASCII characters"
+                        );
+                    }
+                    let mut content =
+                        link_content(&space, StateEventType::SpaceChild, &child).await?;
+                    if !content["via"].as_array().is_some_and(|via| !via.is_empty()) {
+                        let room = client
+                            .get_room(&child_id)
+                            .context("join the room before adding it")?;
+                        ensure!(
+                            room.state() == RoomState::Joined,
+                            "join the room before adding it"
+                        );
+                        if room.is_space() {
+                            let s = self.handle.state.read().unwrap();
+                            let mut pending = vec![child.as_str()];
+                            let mut seen = std::collections::HashSet::new();
+                            while let Some(id) = pending.pop() {
+                                ensure!(id != parent, "that subspace already contains this space");
+                                if seen.insert(id)
+                                    && let Some(r) = s.rooms.iter().find(|r| r.id == id && r.space)
+                                {
+                                    pending.extend(r.children.iter().map(String::as_str));
+                                }
+                            }
+                        }
+                        let via = room
+                            .route()
+                            .await
+                            .context("find routing servers for child room")?;
+                        ensure!(
+                            !via.is_empty(),
+                            "no routing server available for the child room"
+                        );
+                        content = json!({"via":via});
+                    }
+                    let fields = content.as_object_mut().context("invalid space child")?;
+                    fields.insert("suggested".into(), json!(link.suggested));
+                    if let Some(order) = link.order {
+                        fields.insert("order".into(), json!(order));
+                    } else {
+                        fields.remove("order");
+                    }
+                    content
+                } else {
+                    json!({})
+                };
+                space
+                    .send_state_event_raw("m.space.child", &child, content)
+                    .await?;
+                if let Some(room) = client.get_room(&child_id)
+                    && room.state() == RoomState::Joined
+                    && room
+                        .power_levels_or_default()
+                        .await
+                        .user_can_send_state(room.own_user_id(), StateEventType::SpaceParent)
+                {
+                    use matrix_sdk::ruma::events::space::parent::SpaceParentEventContent;
+                    let existing =
+                        link_content(&room, StateEventType::SpaceParent, &parent).await?;
+                    let linked = existing["via"].as_array().is_some_and(|v| !v.is_empty());
+                    if attach && !linked {
+                        room.send_state_event_for_key(
+                            &parent_id,
+                            SpaceParentEventContent::new(
+                                space
+                                    .route()
+                                    .await
+                                    .context("find routing servers for parent space")?,
+                            ),
+                        )
+                        .await
+                        .context("child added, but updating its parent failed")?;
+                    } else if !attach && linked {
+                        room.send_state_event_raw("m.space.parent", &parent, json!({}))
+                            .await
+                            .context("child removed, but removing its parent failed")?;
+                    }
+                }
+            }
             RoomAction::Favourite(id, value) => {
                 client
                     .get_room(&RoomId::parse(id)?)
@@ -187,6 +322,63 @@ impl Actor {
                 self.open_joined(&room).await?;
                 return Ok(json!(room.room_id()));
             }
+            RoomAction::CreateSpace {
+                name,
+                public,
+                alias,
+                topic,
+            } => {
+                use matrix_sdk::ruma::{
+                    events::room::history_visibility::{
+                        HistoryVisibility, RoomHistoryVisibilityEventContent,
+                    },
+                    room::RoomType,
+                    serde::Raw,
+                };
+                ensure!(!name.trim().is_empty(), "enter a space name");
+                let mut request = create_room::v3::Request::new();
+                let mut creation = create_room::v3::CreationContent::new();
+                creation.room_type = Some(RoomType::Space);
+                request.creation_content = Some(Raw::new(&creation)?);
+                request.name = Some(name.trim().to_owned());
+                request.topic = Some(topic.trim().to_owned()).filter(|t| !t.is_empty());
+                request.preset = Some(if public {
+                    create_room::v3::RoomPreset::PublicChat
+                } else {
+                    create_room::v3::RoomPreset::PrivateChat
+                });
+                if public {
+                    request.room_alias_name =
+                        Some(alias.trim().to_owned()).filter(|s| !s.is_empty());
+                    if client
+                        .unstable_features()
+                        .await?
+                        .iter()
+                        .any(|f| f.as_str() == "org.matrix.msc3827.stable")
+                    {
+                        request.visibility = Visibility::Public;
+                    }
+                }
+                request.power_level_content_override = Some(
+                    Raw::new(&json!({
+                        "events_default":100,"invite":if public { 0 } else { 50 }
+                    }))?
+                    .cast_unchecked(),
+                );
+                request.initial_state.push(
+                    InitialStateEvent::with_empty_state_key(
+                        RoomHistoryVisibilityEventContent::new(if public {
+                            HistoryVisibility::WorldReadable
+                        } else {
+                            HistoryVisibility::Invited
+                        }),
+                    )
+                    .to_raw_any(),
+                );
+                let space = client.create_room(request).await?;
+                self.open_joined(&space).await?;
+                return Ok(json!(space.room_id()));
+            }
             RoomAction::Directory { query, next } => {
                 let mut request = get_public_rooms_filtered::v3::Request::new();
                 request.filter.generic_search_term =
@@ -237,6 +429,16 @@ impl Actor {
     }
 
     async fn open_joined(&mut self, room: &matrix_sdk::Room) -> Result<()> {
+        let mut updates = room.subscribe_info();
+        if room.create_content().is_none() {
+            // createRoom and join can return before sync delivers m.room.create.
+            // Without it a new space looks like an ordinary chat room.
+            tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                while room.create_content().is_none() && updates.next().await.is_some() {}
+            })
+            .await
+            .context("joined successfully; still waiting for the room state")?;
+        }
         self.synced(true).await?;
         if room.is_space() {
             self.handle

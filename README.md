@@ -28,6 +28,8 @@ Choose **Attach** to add a file, type an optional caption, then send. Image atta
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 
+Choose **Add** in the spaces rail to create a private or public space. **Space contents** lists its rooms and subspaces in order. Space admins can add joined rooms, mark them as suggested, set a sort order, or unlink them. Removing a link keeps the room and its members.
+
 ## Change the UI
 
 Follow the [room-list mod walkthrough](docs/mods.md) to replace a panel while chatting. Shipped and personal mods import the same `chatrix` API. The host renders native GPUI elements and keeps the selected room, sync, and send queue alive across a mod reload.

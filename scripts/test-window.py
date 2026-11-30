@@ -303,6 +303,81 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--spaces"]:
+        session = alice.session()["session"]
+        headers = {"Authorization": "Bearer " + session["access_token"]}
+        def selected_space():
+            return json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
+        def state(room, event):
+            url = SERVER + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/state/" + event
+            with urlopen(Request(url, headers=headers)) as response:
+                return json.load(response)
+        alice.xdo("mousemove", "--window", alice.window, 437, 360, "click", "--repeat", 2, 1)
+        alice.click("Add")
+        alice.click("Cancel")
+        alice.xdo("mousemove", "--window", alice.window, 74, 360, "click", 1)
+        before = selected_space()
+        for name, public in [("Fern", False), ("Iris", True)]:
+            alice.xdo("mousemove", "--window", alice.window, 500, 400)
+            alice.click("Add")
+            alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-create-space-form.png"))
+            # Timeline state events can also contain "name".
+            input_name = until("space name field", lambda: next((r for r in alice.words()
+                              if r["text"].casefold() == "name" and int(r["left"]) < 290), None))
+            alice.xdo("mousemove", "--window", alice.window, int(input_name["left"]) + 3, int(input_name["top"]) + 4, "click", 1)
+            alice.xdo("type", name)
+            alice.click("Description")
+            alice.xdo("type", "Garden notes")
+            if public:
+                alice.click("Private")
+                alice.click("localpart")
+                alice.xdo("type", "garden-iris")
+            alice.click("Save")
+            space = until("new space selected", lambda: (value := selected_space()) != before and value.startswith("!") and value)
+            alice.see(name)
+            assert state(space, "m.room.create")["type"] == "m.space"
+            assert state(space, "m.room.join_rules")["join_rule"] == ("public" if public else "invite")
+            assert state(space, "m.room.history_visibility")["history_visibility"] == ("world_readable" if public else "invited")
+            assert state(space, "m.room.power_levels")["events_default"] == 100
+            assert state(space, "m.room.topic")["topic"] == "Garden notes"
+            if public:
+                assert state(space, "m.room.canonical_alias")["alias"] == "#garden-iris:chatrix.test"
+            else:
+                private = space
+            before = space
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Iris")
+        assert selected_space() == before and alice.selected() == ROOM
+        print("PASS: created private and public spaces from the rail; checked state, public alias and restored selection", flush=True)
+        alice.click("contents", left=70)
+        for name, order in [("Fern", "Z"), ("Outside", "A")]:
+            alice.click(name, left=70)
+            alice.click("Suggested", left=70)
+            alice.click("Sort", left=70)
+            alice.xdo("type", order)
+            alice.click("Add", left=70)
+            alice.see("subspaces")
+        def positions():
+            return {w["text"]: int(w["top"]) for w in alice.words() if 70 < int(w["left"]) < 440}
+        until("room sorted before subspace", lambda: (p := positions()).get("Outside", 1000) < p.get("Fern", 0))
+        path = "m.space.child/" + quote(private, safe="")
+        assert state(before, path) == {"suggested": True, "order": "Z", "via": ["chatrix.test"]}
+        reverse = "m.space.parent/" + quote(before, safe="")
+        assert state(private, reverse)["via"] == ["chatrix.test"]
+        alice.click("Fern", left=70)
+        alice.click("Z", left=70)
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", "0")
+        alice.click("Save", left=70)
+        until("subspace reordered before room", lambda: (p := positions()).get("Fern", 1000) < p.get("Outside", 0))
+        alice.click("Fern", left=70)
+        alice.click("Remove", left=70)
+        alice.click("removal", left=70)
+        until("removed relationship in both rooms", lambda: state(before, path) == {} and state(private, reverse) == {})
+        print("PASS: linked a suggested room and subspace, changed their order and removed the inverse relationship", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

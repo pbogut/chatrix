@@ -452,6 +452,10 @@ impl ChatWindow {
                 size.width = size.width.clamp(range.min, range.max);
                 if self.narrow {
                     size.collapsed = !state.narrow_navigation;
+                } else if id == "rooms"
+                    && !matches!(state.room_list_page, crate::backend::RoomListPage::Rooms)
+                {
+                    size.collapsed = false;
                 }
                 if let Some(drag) = self.drag.as_ref().filter(|d| d.id == id) {
                     size = drag.current;

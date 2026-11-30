@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { rooms, selectedSpace, selectSpace, openSettings, presentation, sidebar, myProfile, openProfile } from "chatrix";
+import { rooms, selectedSpace, selectSpace, openSettings, presentation, sidebar, myProfile, openProfile, showRoomListPage } from "chatrix";
 
 export default class Spaces extends View {
   render() {
@@ -30,7 +30,9 @@ export default class Spaces extends View {
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
          .children(spaces.map(s => div().id("space-" + s.id).px(2).py(6).rounded(8).cursor_pointer().text_size(12 + fontDelta)
            .bg(s.id === selectedSpace() ? colors.selected : colors.panel).hover(el => el.bg(colors.field))
-            .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name))))
+             .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name))))
+      .child(div().id("add-space").cursor_pointer().text_size(12).accessibility_label("Create space")
+        .on_click(() => showRoomListPage("createSpace")).child("Add"))
       .child(div().id("settings").cursor_pointer().text_size(12).on_click(() => openSettings()).child("Settings"));
   }
 }

@@ -88,6 +88,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "myProfile",
         "avatarFallback",
         "roomPanel",
+        "roomListPage",
         "pinnedMessages",
         "hasRoomPanel",
     ] {
@@ -108,6 +109,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                     s.appearance.dark(s.system_dark),
                 ),
                 "roomPanel" => json!(s.room_panel),
+                "roomListPage" => json!(s.room_list_page),
                 "pinnedMessages" => json!(s.pinned_rows),
                 "hasRoomPanel" => json!(s.has_room_panel),
                 "profile" => json!(s.profile),
@@ -180,6 +182,9 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
     }
     for name in [
         "createRoom",
+        "createSpace",
+        "setSpaceChild",
+        "removeSpaceChild",
         "searchRooms",
         "joinRoom",
         "knockRoom",
@@ -198,9 +203,27 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                     public: args.boolean(1)?,
                     encrypted: args.boolean(2)?,
                 },
+                "createSpace" => RoomAction::CreateSpace {
+                    name: id,
+                    public: args.boolean(1)?,
+                    alias: args.string(2)?.into(),
+                    topic: args.string(3)?.into(),
+                },
                 "searchRooms" => RoomAction::Directory {
                     query: id,
                     next: args.string(1)?.into(),
+                },
+                "setSpaceChild" | "removeSpaceChild" => RoomAction::SetSpaceChild {
+                    parent: id,
+                    child: args.string(1)?.to_owned(),
+                    link: if name == "setSpaceChild" {
+                        Some(crate::backend::SpaceLink {
+                            suggested: args.boolean(2)?,
+                            order: Some(args.string(3)?.to_owned()).filter(|o| !o.is_empty()),
+                        })
+                    } else {
+                        None
+                    },
                 },
                 "joinRoom" => RoomAction::Join(id),
                 "knockRoom" => RoomAction::Knock(id, args.string(1)?.into()),
@@ -265,8 +288,15 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
     let upload_backend = backend.clone();
     let verification_frame = frame.clone();
     let panels = backend.clone();
+    let room_list = backend.clone();
     let pins = backend.clone();
     module
+        .function("showRoomListPage", move |args| {
+            let page = serde_json::from_value(json!(args.string(0)?))
+                .map_err(|_| HostError::new("unknown room list page"))?;
+            room_list.show_room_list_page(page);
+            Ok(HostValue::Null)
+        })
         .async_function("setMessagePinned", move |args| {
             let cmd = Command::SetPin(
                 args.string(0)?.into(),
