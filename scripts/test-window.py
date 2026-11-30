@@ -468,12 +468,37 @@ with ExitStack() as cleanup:
         assert alice.selected() == ROOM
         print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--rotate"]:
+        alice.click("Settings")
+        alice.click("Encryption")
+        alice.click("Password", 27)
+        alice.xdo("type", "chatrix-test-password")
+        alice.click("Enable")
+        def save_key():
+            alice.click("Copy")
+            value = alice.run("xclip", "-selection", "clipboard", "-o").stdout
+            assert len(value.replace(" ", "")) >= 48
+            alice.click("my", buttons=True)
+            return value
+        original = save_key()
+        alice.see("active")
+        alice.click("Change")
+        alice.click("Cancel")
+        alice.click("Change")
+        alice.click("Replace")
+        replacement = save_key()
+        assert replacement != original
+        alice.click("Back")
+        alice.click("chat")
+        assert alice.selected() == ROOM
+        print("PASS: displayed active backup, cancelled a rotation, then copied a new recovery key", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--keys"]:
         path = root / "workshop-keys.txt"
         phrase = "Glacier-whistle-paprika-42"
         def open_keys(desktop, mode):
             desktop.click("Settings")
-            desktop.xdo("mousemove", "--window", desktop.window, 540, 590, "click", "--repeat", 18, 5)
+            desktop.click("Encryption")
             desktop.click(mode)
             desktop.see("passphrase")
         def fill_file_phrase(desktop, phrase):
@@ -505,6 +530,7 @@ with ExitStack() as cleanup:
         laptop.click("Choose")
         laptop.pick_file(path)
         laptop.see("Imported")
+        laptop.click("Back")
         laptop.click("Back")
         laptop.xdo("mousemove", "--window", laptop.window, 540, 360, "click", "--repeat", 18, 4)
         laptop.click("chat")

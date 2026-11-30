@@ -78,7 +78,13 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try {
         const result = await perform(action, ...args);
-        if (action === "enableRecovery") this.recoveryKey = result;
+        if (action === "enableRecovery" || action === "changeRecoveryKey") {
+          this.recoveryKey = result; this.rotate = false;
+        }
+        if (action === "encryptionStatus") this.encryptionStatus = result;
+        if (["recover", "enableRecovery", "changeRecoveryKey"].includes(action)) {
+          this.encryptionStatus = await perform("encryptionStatus");
+        }
         if (action === "recover") this.info = "Recovery complete.";
         if (action === "login") closeSettings();
         if (action === "changePassword") this.info = "Password changed";
@@ -263,6 +269,40 @@ export default class Account extends View {
         .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {
           this.passwordPage = true; this.error = ""; this.info = ""; cx.notify();
         })));
+    } else if (this.encryption) {
+      const status = this.encryptionStatus;
+      content.child(button("back-settings", "Back to settings", cx => {
+        if (this.busy || this.recoveryKey) return;
+        this.encryption = false; this.rotate = false; this.key.set_value(""); this.password.set_value("");
+        this.info = ""; this.error = ""; cx.notify();
+      })).child(div().font_semibold().child("Encryption"))
+        .child(label(`Session ID: ${s.device}`))
+        .when(!!status?.fingerprint, el => el.child(label(`Session key: ${status.fingerprint}`)))
+        .when(!!status, el => el.child(label(status.backedUp
+          ? (status.uploading ? "Key backup active on this device" : "Server backup available; this device is not backing up")
+          : "No key backup on the homeserver")).child(label("Recovery: " + status.recovery)))
+        .child(button("refresh", "Refresh status", cx => this.run(cx, "encryptionStatus")));
+      if (this.recoveryKey) {
+        content.child(label("Save this recovery key somewhere private."))
+          .child(div().child(this.recoveryKey))
+          .child(button("copy-key", "Copy recovery key", cx => cx.write_to_clipboard(this.recoveryKey)))
+          .child(button("saved", "I saved my key", cx => { this.recoveryKey = ""; cx.notify(); }));
+      } else if (status?.recovery === "Enabled") {
+        content.child(button("rotate", "Change recovery key", cx => { this.rotate = true; cx.notify(); }))
+          .when(this.rotate, el => el.child(label("The old key will no longer recover your account."))
+            .child(button("confirm-rotate", "Replace recovery key", cx => this.run(cx, "changeRecoveryKey")))
+            .child(button("cancel-rotate", "Cancel", cx => { this.rotate = false; cx.notify(); })));
+      } else if (status && !status.backedUp && status.recovery === "Disabled") {
+        content.child(field("Password to set up backup", this.password))
+          .child(button("backup", "Enable recovery", cx => this.run(cx, "enableRecovery", this.password.value())));
+      }
+      content.child(field("Recover from an existing backup", this.key))
+        .child(button("recover", "Recover keys", cx => this.run(cx, "recover", this.key.value())))
+        .children(["export", "import"].map(mode => button(mode, mode === "export" ? "Export room keys" : "Import room keys", cx => {
+          if (this.busy) return;
+          this.keyFiles = mode; this.key.set_value(""); this.repeatPassword.set_value("");
+          this.error = ""; this.info = ""; cx.notify();
+        })));
     } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
         .child(button("back", "Back to chat", () => closeSettings()))
@@ -272,6 +312,7 @@ export default class Account extends View {
         .child(button("preferences", "Preferences", cx => { this.preferences = true; cx.notify(); }))
         .child(button("sidebar", "Sidebar", cx => { this.sidebar = true; cx.notify(); }))
         .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
+        .child(button("encryption", "Encryption", cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
         .child(button("about", "Help & About", cx => this.run(cx, "about")))
         .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
@@ -286,22 +327,7 @@ export default class Account extends View {
         .child(div().text_size(19).child((v.emoji ?? []).join(" "))).child(div().child(v.numbers.join("   ")))
         .child(button("confirm", "They match", cx => this.run(cx, "confirm", v.id)));
       if (["requested","waiting","compare"].includes(v.phase)) content.child(button("cancel", "Cancel verification", cx => this.run(cx, "cancel", v.id)));
-      content.child(div().font_semibold().child("Key backup and recovery"));
-      if (this.recoveryKey) {
-        content.child(label("Save this recovery key somewhere private."))
-          .child(div().child(this.recoveryKey))
-          .child(button("copy-key", "Copy recovery key", cx => { cx.write_to_clipboard(this.recoveryKey); }))
-          .child(button("saved", "I saved my key", cx => { this.recoveryKey = ""; cx.notify(); }));
-      } else content.child(field("Password to set up backup", this.password))
-        .child(button("backup", "Enable recovery", cx => this.run(cx, "enableRecovery", this.password.value())));
-      content.child(field("Recover from an existing backup", this.key))
-        .child(button("recover", "Recover keys", cx => this.run(cx, "recover", this.key.value())))
-        .children(["export", "import"].map(mode => button(mode, mode === "export" ? "Export room keys" : "Import room keys", cx => {
-          if (this.busy) return;
-          this.keyFiles = mode; this.key.set_value(""); this.repeatPassword.set_value("");
-          this.error = ""; this.info = ""; cx.notify();
-        })))
-        .child(button("logout", this.confirmLogout ? "Confirm sign out of this device" : "Sign out", cx => {
+      content.child(button("logout", this.confirmLogout ? "Confirm sign out of this device" : "Sign out", cx => {
           if (this.confirmLogout) this.run(cx, "logout"); else { this.confirmLogout = true; cx.notify(); }
         }));
     }

@@ -378,12 +378,30 @@ async fn live_matrix() -> Result<()> {
     })
     .await?;
 
-    let recovery_key = alice
+    let old_key = alice
         .request(Command::EnableRecovery(PASSWORD.into()))
         .await?
         .as_str()
         .context("no recovery key")?
         .to_owned();
+    let status = alice.request(Command::EncryptionStatus).await?;
+    ensure!(
+        status["backedUp"] == true
+            && status["uploading"] == true
+            && status["recovery"] == "Enabled"
+    );
+    ensure!(
+        status["fingerprint"]
+            .as_str()
+            .is_some_and(|key| !key.is_empty())
+    );
+    let recovery_key = alice
+        .request(Command::ChangeRecoveryKey)
+        .await?
+        .as_str()
+        .context("no replacement key")?
+        .to_owned();
+    ensure!(old_key != recovery_key);
     let paired = login(&tmp.path().join("paired"), "alice", &server, &room).await?;
     check_room_flags(&alice, &paired, &bob, &room).await?;
     let device = alice.state.read().unwrap().device.clone();
@@ -474,6 +492,7 @@ async fn live_matrix() -> Result<()> {
     )
     .await?;
     let missing = original().unwrap().id;
+    ensure!(recovered.request(Command::Recover(old_key)).await.is_err());
     recovered.request(Command::Recover(recovery_key)).await?;
     wait(
         &recovered,

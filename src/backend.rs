@@ -200,6 +200,8 @@ pub enum Command {
     Cancel(String),
     Recover(String),
     EnableRecovery(String),
+    EncryptionStatus,
+    ChangeRecoveryKey,
 }
 
 #[derive(Clone)]
@@ -931,6 +933,25 @@ impl Actor {
             }
             Command::EnableRecovery(password) => {
                 return Ok(json!(account.enable_recovery(password).await?));
+            }
+            Command::EncryptionStatus => {
+                let encryption = client.encryption();
+                let backups = encryption.backups();
+                return Ok(json!({
+                    "fingerprint": encryption.ed25519_key().await,
+                    "backedUp": backups.fetch_exists_on_server().await?,
+                    "uploading": backups.are_enabled().await,
+                    "recovery": format!("{:?}", encryption.recovery().state()),
+                }));
+            }
+            Command::ChangeRecoveryKey => {
+                use matrix_sdk::encryption::recovery::RecoveryState;
+                let recovery = client.encryption().recovery();
+                ensure!(
+                    recovery.state() == RecoveryState::Enabled,
+                    "recover this device before changing the recovery key"
+                );
+                return Ok(json!(recovery.reset_key().await?));
             }
             Command::Recover(key) => {
                 client.encryption().recovery().recover(key.trim()).await?;

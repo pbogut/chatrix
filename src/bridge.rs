@@ -399,6 +399,8 @@ pub fn account(
                 "cancel" => Command::Cancel(arg(1)?),
                 "recover" => Command::Recover(arg(1)?),
                 "enableRecovery" => Command::EnableRecovery(arg(1)?),
+                "encryptionStatus" => Command::EncryptionStatus,
+                "changeRecoveryKey" => Command::ChangeRecoveryKey,
                 "editProfile" => {
                     let target = match args.string(1)? {
                         "account" => EditTarget::Account,

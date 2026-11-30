@@ -79,6 +79,25 @@ Source: [Sidebar tab][sidebar]. Element writes both settings to `im.vector.web.s
 | Rooms outside of a space | Off by default | Account | `--element-sidebar` enables the group in Chatrix, checks the Element checkbox and reopens Chatrix. The group must contain the ungrouped room and exclude both the DM and the space child. |
 | Video rooms and conferences | Off by default | Account; requires the video rooms feature. A configured guest call service changes the description. | `--element-sidebar` checks the control is absent without the prerequisite, then enables the group in Element. Only the joined call room appears in Chatrix, including after restart. Disable in Chatrix and check the Element checkbox and unrelated account settings. |
 
+## User settings > Encryption
+
+Sources: [Encryption tab][encryption] and its [key storage, recovery and advanced panels][encryption-panels].
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Verify this session | Starts device setup or verification | Current device needs verification | Compare both screens, cancel, then verify. Reopen settings and check the device trust state. |
+| Allow key storage | Current backup state; off opens a deletion confirmation | Server key backup | Enable on a disposable account. Compare server backup existence and whether each device can upload. |
+| Key storage help | Deployment help URL | Key storage panel | Open the configured URL and check the current room on return. |
+| Delete key storage / cancel / back | No deletion until confirmation | Existing server backup | Cancel and recover an older message. Repeat on a disposable backup, confirm deletion, then check the server version is gone and the original device still has its local keys. |
+| Set up recovery / change recovery key | Depends on whether a secret storage key exists | Key storage enabled | Generate a key. Cancel a change and then rotate it. Recover encrypted history on a fresh device with all other sessions signed out. The replaced key should fail. |
+| Copy / continue / enter recovery key / confirm | Generated key must match the confirmation | Setup or change dialog | Copy the key, reject an incorrect confirmation, accept the correct key and reopen settings. |
+| Enter recovery key / forgot key | Existing key, initially blank | Device missing secrets or recovery out of sync | Supply the wrong key then the right one. Check decryption. Follow the forgotten-key route and cancel before reset. |
+| Session ID / session key | Read-only | Current device | Compare the displayed fingerprint to the device's public Ed25519 key. Sign in on a second device and check that both identifiers change. |
+| Export room keys | Passphrase and repeat; choose file | Device-local export | `--keys` selects a path in the native save dialog and checks the encrypted Megolm file. |
+| Import room keys | File and passphrase | Device-local import | `--keys` rejects a wrong passphrase, imports on a fresh device and shows the previously unreadable message. |
+| Reset cryptographic identity / continue / cancel | Separate warnings for compromised identity, forgotten key, sync failure and inability to recover | Account; requires server authentication | Cancel each applicable warning. Reset a disposable identity and check the new identity from another user before verifying it again. |
+| Never send encrypted messages to unverified devices | Off by default | Device where the setting is writable | Exchange messages with verified and unverified devices before and after enabling. Verify the recipient's ability to decrypt, then check another sending device is unaffected. |
+
 ## User settings > Help & About
 
 Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinations come from the deployment unless noted.
@@ -100,6 +119,8 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 | Clear cache and reload | Action on this device | Platform supports reload | Resync a room from the server. Verify session identity, decryption and locally configured panels still work. |
 
 [help]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/HelpUserSettingsTab.tsx
+[encryption]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/EncryptionUserSettingsTab.tsx
+[encryption-panels]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/encryption
 [report]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/BugReportDialog.tsx
 [appearance]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/AppearanceUserSettingsTab.tsx
 [theme]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/ThemeChoicePanel.tsx
