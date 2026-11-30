@@ -172,13 +172,22 @@ export default class Account extends View {
         if (action === "disconnectIdentityServer") { this.disconnectServer = null; this.addressStatus = null; }
         if (action === "reviewIdentityServer") this.directoryReview = {result, previous:args[1] || null, lookup:args[2]};
         if (action === "addressSharingStatus") {
-          this.addressStatus = {url:this.directoryReview.previous, entries:result};
+          this.addressStatus = {url:this.directoryReview.previous, review:this.directoryReview.result, entries:result};
           this.directoryReview = null;
         }
         if (action === "unshareAddress") {
           const entry = this.addressStatus?.entries.find(e => e.medium === args[1] && e.address === args[2]);
           if (entry && this.addressStatus.url === args[0]) entry.shared = false;
           this.unshare = null; this.info = "Address no longer shared";
+        }
+        if (action === "requestAddressSharing") this.shareEntry.requested = true;
+        if (action === "publishAddress" || action === "cancelAddressSharing") {
+          if (action === "publishAddress") {
+            const entry = this.addressStatus?.entries.find(e => e.medium === args[0] && e.address === args[1]);
+            if (entry && this.addressStatus.url === this.shareEntry.url) entry.shared = true;
+            this.info = "Address shared";
+          }
+          this.shareEntry = null; this.emailCode.set_value("");
         }
         if (action === "connectIdentityServer") {
           this.directoryReview = null; this.addressStatus = null; this.directoryAddress.set_value("");
@@ -666,6 +675,7 @@ export default class Account extends View {
       content.child(button("back-security", "Back to Security & Privacy", cx => {
         if (!this.busy) {
           this.discoveryPage = false; this.disconnectServer = null; this.directoryReview = null; this.directoryAddress.set_value("");
+          if (this.shareEntry) this.run(cx, "cancelAddressSharing");
           this.unshare = null; this.addressStatus = null; this.error = ""; this.info = ""; cx.notify();
         }
       })).child(div().font_semibold().child("Discovery"))
@@ -685,6 +695,21 @@ export default class Account extends View {
           .child(button("cancel-connect", "Cancel", cx => {
             if (!this.busy) { this.directoryReview = null; this.error = ""; cx.notify(); }
           }));
+      } else if (url && this.shareEntry?.url === url) {
+        const {medium, address, requested} = this.shareEntry;
+        const phone = medium === "msisdn";
+        content.child(div().font_semibold().child("Share " + address + "?"));
+        if (requested) {
+          content.child(label(phone ? "Enter the code sent to your phone to publish this number." : "Follow the verification link in your email before publishing."))
+            .when(phone, el => el.child(field("Verification code", this.emailCode)))
+            .child(button("publish-address", "Publish address", cx => this.run(cx, "publishAddress", medium, address, this.emailCode.value())));
+        } else {
+          content.child(label(`Send ${address} to ${url} for verification. After you publish it, people can use it to find your Matrix ID.`))
+            .when(phone, el => el.child(field("Country (two-letter code)", this.phoneCountry)))
+            .child(button("verify-address", "Request verification", cx => this.run(cx, "requestAddressSharing", JSON.stringify(this.addressStatus.review),
+              medium, address, this.phoneCountry.value())));
+        }
+        content.child(button("cancel-share", "Cancel", cx => this.run(cx, "cancelAddressSharing")));
       } else if (url && this.unshare?.url === url) {
         const {medium, address} = this.unshare;
         content.child(label(`Stop sharing ${address} with ${url}? It will stay on your Matrix account.`))
@@ -706,6 +731,11 @@ export default class Account extends View {
               content.child(label(`${entry.address}: ${entry.shared ? "Shared" : "Not shared"}`));
               if (entry.shared) content.child(button("unshare-" + entry.address, "Stop sharing " + entry.address,
                 cx => { if (!this.busy) { this.unshare = {...entry, url}; this.info = ""; this.error = ""; cx.notify(); } }));
+              else content.child(button("share-" + entry.address, "Share " + entry.address, cx => {
+                if (!this.busy) {
+                  this.shareEntry = {...entry, url}; this.emailCode.set_value(""); this.info = ""; this.error = ""; cx.notify();
+                }
+              }));
             }
           }
         }

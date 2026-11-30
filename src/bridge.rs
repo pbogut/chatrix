@@ -1018,6 +1018,12 @@ pub fn account(
                 "unshareAddress" => Command::UnshareAddress {
                     server: arg(1)?, medium: args.string(2)?.into(), address: arg(3)?,
                 },
+                "requestAddressSharing" => Command::RequestAddressSharing {
+                    review: serde_json::from_str(args.string(1)?).map_err(|e| HostError::new(e.to_string()))?,
+                    medium: args.string(2)?.into(), address: arg(3)?, country: arg(4)?,
+                },
+                "publishAddress" => Command::PublishAddress { medium: args.string(1)?.into(), address: arg(2)?, code: arg(3)? },
+                "cancelAddressSharing" => Command::CancelAddressSharing,
                 "connectIdentityServer" => Command::SetIdentityServer { expected: Some(arg(1)?).filter(|u| !u.is_empty()),
                     review: Some(serde_json::from_str(args.string(2)?).map_err(|e| HostError::new(e.to_string()))?) },
                 kind @ ("emailAddresses" | "phoneNumbers") => {

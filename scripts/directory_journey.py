@@ -72,6 +72,8 @@ def run(app, root, server, until):
         return base64.urlsafe_b64encode(hashlib.sha256(f"{value} {pepper}".encode()).digest()).decode().rstrip("=")
     published = {"first@chatrix.test email":session["user_id"], "second@chatrix.test email":"@other:chatrix.test"}
     removals = []
+    verifications = {}
+    deliveries = []
     class Directory(BaseHTTPRequestHandler):
         def reply(self, code, body):
             data = json.dumps(body).encode()
@@ -83,6 +85,12 @@ def run(app, root, server, until):
 
         def do_GET(self):
             auth = self.headers.get("Authorization")
+            if self.path.startswith("/email-link/"):
+                for entry in verifications.values():
+                    if entry["proof"] == self.path and entry["medium"] == "email":
+                        entry["verified"] = True
+                        return self.reply(200, {})
+                return self.reply(404, {})
             if self.path.endswith("/v2") and auth is None:
                 return self.reply(200, {})
             if self.path.endswith("/terms") and auth is None:
@@ -112,6 +120,32 @@ def run(app, root, server, until):
             if self.path.endswith("/lookup") and auth == "Bearer " + token:
                 lookups.append(body)
                 return self.reply(200, {"mappings":{hashed(key):mxid for key, mxid in published.items()}})
+            if self.path.endswith("/requestToken") and auth == "Bearer " + token:
+                medium = self.path.split("/")[-2]
+                if medium == "email":
+                    address = body["email"]
+                    proof = "/email-link/" + secrets.token_hex(12)
+                else:
+                    assert medium == "msisdn" and body["country"] == "GB" and body["phone_number"] == "+447700900101"
+                    address = body["phone_number"][1:]
+                    proof = str(100000 + secrets.randbelow(900000))
+                sid = secrets.token_hex(12)
+                verifications[sid] = {"medium":medium, "address":address, "secret":body["client_secret"],
+                                      "proof":proof, "verified":False}
+                deliveries.append((address, proof))
+                return self.reply(200, {"sid":sid})
+            if self.path.endswith("/validate/msisdn/submitToken") and auth == "Bearer " + token:
+                entry = verifications[body["sid"]]
+                assert entry["medium"] == "msisdn" and entry["secret"] == body["client_secret"]
+                entry["verified"] = entry["proof"] == body["token"]
+                return self.reply(200, {"success":entry["verified"]})
+            if self.path.endswith("/3pid/bind") and auth == "Bearer " + token:
+                entry = verifications[body["sid"]]
+                assert entry["secret"] == body["client_secret"] and body["mxid"] == session["user_id"]
+                if not entry["verified"]:
+                    return self.reply(403, {"errcode":"M_THREEPID_AUTH_FAILED", "error":"Follow the verification link first"})
+                published[entry["address"] + " " + entry["medium"]] = body["mxid"]
+                return self.reply(200, {"medium":entry["medium"], "address":entry["address"], "mxid":body["mxid"]})
             if self.path.endswith("/3pid/unbind") and auth and auth.startswith("X-Matrix "):
                 assert body["mxid"] == session["user_id"]
                 key = body["threepid"]["address"] + " " + body["threepid"]["medium"]
@@ -197,6 +231,40 @@ def run(app, root, server, until):
             until("restored directory used for lookup", lambda: len(lookups) == 2)
             app.see("Not")
             assert not any(name.startswith("Stop sharing ") for name in json.loads(app.accessible_controls()))
+            app.press_button("Share first@chatrix.test")
+            app.press_button("Cancel")
+            assert not deliveries
+            app.press_button("Share first@chatrix.test")
+            app.press_button("Request verification")
+            app.press_button("Publish address")
+            app.see("yet")
+            assert deliveries[-1][0] == "first@chatrix.test" and "first@chatrix.test email" not in published
+            # Follow the one-time link delivered by the fixture's email service.
+            with urlopen(base + deliveries[-1][1], context=ssl.create_default_context(cafile=root / "ca.pem")):
+                pass
+            app.press_button("Publish address")
+            until("email available to other directory users", lambda: published.get("first@chatrix.test email") == session["user_id"])
+            app.press_button("Share 447700900101")
+            app.click("Country", 28)
+            app.xdo("type", "GB")
+            app.press_button("Request verification")
+            until("SMS code entry", lambda: "Publish address" in json.loads(app.accessible_controls()))
+            assert deliveries[-1][0] == "447700900101"
+            for code in ("000000", deliveries[-1][1]):
+                x, y, width, _ = json.loads(app.accessible_controls("--bounds", "Publish address"))
+                app.xdo("mousemove", "--window", app.window, x + width // 2, y - 24, "click", 1)
+                app.xdo("key", "ctrl+a")
+                app.xdo("type", code)
+                app.press_button("Publish address")
+                if code == "000000":
+                    app.see("rejected")
+                    assert "447700900101 msisdn" not in published
+            until("phone available in the directory", lambda: published.get("447700900101 msisdn") == session["user_id"])
+            app.press_button("Stop sharing 447700900101")
+            app.press_button("Confirm stop sharing")
+            until("only the phone mapping removed", lambda: "447700900101 msisdn" not in published)
+            assert published == {"first@chatrix.test email":session["user_id"], "second@chatrix.test email":"@other:chatrix.test"}
+            print("PASS: published an email after following its link and a phone after entering its SMS code. Revoking the phone kept both email listings.", flush=True)
         finally:
             directory.shutdown()
             thread.join()

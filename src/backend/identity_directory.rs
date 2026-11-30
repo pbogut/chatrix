@@ -1,7 +1,10 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use anyhow::{Context, Result, ensure};
-use matrix_sdk::{Client, ruma::serde::Raw};
+use matrix_sdk::{
+    Client,
+    ruma::{ClientSecret, OwnedClientSecret, OwnedSessionId, serde::Raw, thirdparty::Medium},
+};
 use reqwest::{RequestBuilder, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -30,6 +33,154 @@ struct Term {
 pub struct DirectoryReview {
     pub url: String,
     terms: Vec<Term>,
+}
+
+pub(super) struct SharingRequest {
+    directory: Directory,
+    review: DirectoryReview,
+    medium: Medium,
+    address: String,
+    token: String,
+    sid: OwnedSessionId,
+    secret: OwnedClientSecret,
+    submit_url: Option<Url>,
+    needs_code: bool,
+}
+
+async fn check_address(client: &Client, medium: &Medium, address: &str) -> Result<()> {
+    ensure!(
+        client
+            .account()
+            .get_3pids()
+            .await?
+            .threepids
+            .iter()
+            .any(|id| id.medium == *medium && id.address == address),
+        "this contact detail is no longer on your account"
+    );
+    Ok(())
+}
+
+impl SharingRequest {
+    pub(super) async fn start(
+        client: &Client,
+        current: &str,
+        review: DirectoryReview,
+        medium: Medium,
+        address: String,
+        country: &str,
+    ) -> Result<Self> {
+        let directory = Directory::new(current)?;
+        ensure!(
+            directory.url == review.url,
+            "the current identity server changed"
+        );
+        check_address(client, &medium, &address).await?;
+        let secret = ClientSecret::new();
+        let mut body = json!({"client_secret":secret,"send_attempt":1});
+        let needs_code = match medium {
+            Medium::Email => {
+                body["email"] = json!(address);
+                false
+            }
+            Medium::Msisdn => {
+                let country = country.trim().to_ascii_uppercase();
+                ensure!(
+                    country.len() == 2 && country.bytes().all(|b| b.is_ascii_uppercase()),
+                    "enter a two-letter country code"
+                );
+                body["country"] = json!(country);
+                body["phone_number"] = json!(format!("+{}", address.trim_start_matches('+')));
+                true
+            }
+            _ => anyhow::bail!("unsupported address type"),
+        };
+        let token = authorize(client, &review).await?;
+        let url = directory.endpoint(&format!("/validate/{medium}/requestToken"));
+        let response = read_json(directory.http.post(url).bearer_auth(&token).json(&body)).await?;
+        let sid = serde_json::from_value(response["sid"].clone())
+            .context("directory did not return a verification session")?;
+        let submit_url = response["submit_url"]
+            .as_str()
+            .map(Url::parse)
+            .transpose()?;
+        ensure!(
+            submit_url.as_ref().is_none_or(|url| url.scheme() == "https"
+                && url.username().is_empty()
+                && url.password().is_none()),
+            "insecure verification service"
+        );
+        Ok(Self {
+            directory,
+            review,
+            medium,
+            address,
+            token,
+            sid,
+            secret,
+            submit_url,
+            needs_code,
+        })
+    }
+
+    pub(super) async fn publish(
+        &mut self,
+        client: &Client,
+        current: &str,
+        medium: &Medium,
+        address: &str,
+        code: &str,
+    ) -> Result<()> {
+        use matrix_sdk::ruma::api::client::account::{IdentityServerInfo, bind_3pid::v3::Request};
+        ensure!(
+            Directory::new(current)?.url == self.review.url
+                && &self.medium == medium
+                && self.address == address,
+            "the directory or address changed; request verification again"
+        );
+        check_address(client, medium, address).await?;
+        ensure!(
+            self.directory.review().await? == self.review,
+            "directory terms changed; check address sharing again"
+        );
+        if self.needs_code {
+            ensure!(!code.trim().is_empty(), "enter the verification code");
+            let request = if let Some(url) = &self.submit_url {
+                self.directory.http.post(url.clone())
+            } else {
+                self.directory
+                    .http
+                    .post(self.directory.endpoint("/validate/msisdn/submitToken"))
+                    .bearer_auth(&self.token)
+            };
+            let result = read_json(
+                request
+                    .json(&json!({"sid":self.sid,"client_secret":self.secret,"token":code.trim()})),
+            )
+            .await?;
+            ensure!(result["success"] == true, "verification code rejected");
+            self.needs_code = false;
+        }
+        let server = self.directory.url.trim_start_matches("https://").to_owned();
+        let result = client
+            .send(Request::new(
+                self.secret.clone(),
+                IdentityServerInfo::new(server, self.token.clone()),
+                self.sid.clone(),
+            ))
+            .await;
+        if medium == &Medium::Email
+            && let Err(error) = &result
+            && matches!(
+                error.client_api_error_kind(),
+                Some(matrix_sdk::ruma::api::error::ErrorKind::ThreepidAuthFailed)
+            )
+        {
+            anyhow::bail!("email not verified yet. Follow the link and try again");
+        }
+        result?;
+        Ok(())
+    }
 }
 
 struct Directory {

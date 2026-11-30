@@ -408,6 +408,9 @@ pub enum Command {
     AccountIdentifiers(matrix_sdk::ruma::thirdparty::Medium, IdentifierEdit),
     ReviewIdentityServer(String),
     AddressSharingStatus(DirectoryReview),
+    RequestAddressSharing { review: DirectoryReview, medium: matrix_sdk::ruma::thirdparty::Medium, address: String, country: String },
+    PublishAddress { medium: matrix_sdk::ruma::thirdparty::Medium, address: String, code: String },
+    CancelAddressSharing,
     UnshareAddress { server: String, medium: matrix_sdk::ruma::thirdparty::Medium, address: String },
     SetIdentityServer { expected: Option<String>, review: Option<DirectoryReview> },
     DesktopNotifications(String, Option<bool>),
@@ -496,6 +499,7 @@ impl Backend {
             identity_reset: None,
             pending_email: None,
             pending_phone: None,
+            pending_sharing: None,
             password_reset: None,
             registration: None,
             browser_login: None,
@@ -630,6 +634,7 @@ struct Actor {
     identity_reset: Option<matrix_sdk::encryption::recovery::IdentityResetHandle>,
     pending_email: Option<third_party_ids::PendingValidation>,
     pending_phone: Option<third_party_ids::PendingValidation>,
+    pending_sharing: Option<identity_directory::SharingRequest>,
     password_reset: Option<(matrix_sdk::Client, third_party_ids::PendingValidation)>,
     registration: Option<registration::Registration>,
     browser_login: Option<crate::session::BrowserLogin>,
@@ -734,6 +739,7 @@ impl Actor {
         self.verification = None;
         self.pending_email = None;
         self.pending_phone = None;
+        self.pending_sharing = None;
         self.identity_reset = None;
         self.account = None;
         self.handle.edit(|s| {
@@ -747,6 +753,11 @@ impl Actor {
         let url = third_party_ids::identity_server(client, self.deployment.default_server_config.as_ref()).await?;
         self.handle.edit(|s| s.identity_server = url);
         Ok(())
+    }
+    async fn current_directory(&self, client: &matrix_sdk::Client) -> Result<String> {
+        ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
+        third_party_ids::fetch_identity_server(client, self.deployment.default_server_config.as_ref()).await?
+            .context("no identity server connected")
     }
     async fn load_preferences(&self) -> Result<()> {
         let client = &self.account.as_ref().context("sign in first")?.client;
@@ -1820,17 +1831,22 @@ impl Actor {
                 return Ok(serde_json::to_value(identity_directory::review(&url).await?)?);
             }
             Command::AddressSharingStatus(review) => {
-                ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
-                let current = third_party_ids::fetch_identity_server(client, self.deployment.default_server_config.as_ref()).await?
-                    .context("no identity server connected")?;
-                return identity_directory::sharing_status(client, &current, &review).await;
+                return identity_directory::sharing_status(client, &self.current_directory(client).await?, &review).await;
             }
             Command::UnshareAddress { server, medium, address } => {
-                ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
-                let current = third_party_ids::fetch_identity_server(client, self.deployment.default_server_config.as_ref()).await?
-                    .context("no identity server connected")?;
-                identity_directory::unshare(client, &current, &server, medium, address).await?;
+                identity_directory::unshare(client, &self.current_directory(client).await?, &server, medium, address).await?;
             }
+            Command::RequestAddressSharing { review, medium, address, country } => {
+                self.pending_sharing = Some(identity_directory::SharingRequest::start(
+                    client, &self.current_directory(client).await?, review, medium, address, &country).await?);
+            }
+            Command::PublishAddress { medium, address, code } => {
+                let current = self.current_directory(client).await?;
+                self.pending_sharing.as_mut().context("request verification again")?
+                    .publish(client, &current, &medium, &address, &code).await?;
+                self.pending_sharing = None;
+            }
+            Command::CancelAddressSharing => self.pending_sharing = None,
             Command::SetIdentityServer { expected, review } => {
                 ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
                 ensure!(self.handle.state.read().unwrap().identity_server == expected, "the current identity server changed");
