@@ -60,6 +60,8 @@ Click **Play audio** on an audio attachment in the timeline or a thread. Click a
 
 Choose **Play video** to watch a video attachment. This opens mpv, which must be installed on your `PATH`. Press Space to pause or resume, use the arrow keys to seek, and press Q to close. Switching rooms closes the player.
 
+With FFmpeg and ffprobe installed, selecting a video shows its first frame beside the caption. Chatrix sends that preview with the video. In encrypted rooms, the SDK encrypts both.
+
 Choose **Share > Voice message** in a room or thread, then **Start recording** to use your microphone. Stop and listen to the recording. **Use recording** attaches it to the composer, where you can send or remove it. Cancel discards the recording.
 
 Choose **Share > Location pin** to enter latitude and longitude with an optional description. **Post pin** sends the location to the room or thread. **Open map** opens those coordinates in OpenStreetMap.

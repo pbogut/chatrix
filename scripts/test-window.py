@@ -3165,8 +3165,10 @@ with ExitStack() as cleanup:
         bob.click("Close", left=800)
         alice.click("Attach")
         alice.pick_file(sample)
+        until("selected clip shows its blue poster", lambda: alice.swatch((0, 0, 254)))
         alice.send("HarbourLights")
         bob.see("HarbourLights", left=440)
+        until("decrypted poster in the recipient's timeline", lambda: bob.color_area((0, 0, 254)) > 20000)
         bob.see("video", left=440)
         def player():
             return bob.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix video$", check=False).stdout.strip()
@@ -3286,6 +3288,13 @@ with ExitStack() as cleanup:
             alice.click("Use")
             alice.see("Remove", left=440)
             alice.click("Send", left=440)
+            video = root / "Cobalt.webm"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=480x270:d=5:r=12",
+                            "-c:v", "libvpx", str(video)], check=True)
+            alice.click("Attach")
+            alice.pick_file(video)
+            until("sender's video poster", lambda: any(alice.swatch((0, 0, b)) for b in (253, 254, 255)))
+            alice.send("Cobalt")
             assert peer.wait(timeout=100) == 0
         else:
             bob.see("Ochre")

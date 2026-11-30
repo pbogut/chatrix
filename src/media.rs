@@ -133,23 +133,38 @@ struct ImagePreview {
     png: Vec<u8>,
     original: (u32, u32),
     dimensions: (u32, u32),
+    video_duration: Option<Duration>,
 }
 
 impl Attachment {
     pub fn upload_config(&self) -> matrix_sdk_ui::timeline::AttachmentConfig {
-        use matrix_sdk::attachment::{AttachmentInfo, BaseImageInfo, Thumbnail};
+        use matrix_sdk::attachment::{AttachmentInfo, BaseImageInfo, BaseVideoInfo, Thumbnail};
         let mut config = matrix_sdk_ui::timeline::AttachmentConfig::default();
         if let Some(info) = &self.voice {
             config.info = Some(AttachmentInfo::Voice(info.clone()));
         }
         if let Some(preview) = &self.preview {
-            config.info = Some(AttachmentInfo::Image(BaseImageInfo {
-                width: Some(preview.original.0.into()),
-                height: Some(preview.original.1.into()),
-                size: self.bytes.len().try_into().ok(),
-                ..Default::default()
-            }));
-            if preview.dimensions != preview.original {
+            let width = Some(preview.original.0.into());
+            let height = Some(preview.original.1.into());
+            let size = self.bytes.len().try_into().ok();
+            let video = self.mime.type_() == mime::VIDEO;
+            config.info = Some(if video {
+                AttachmentInfo::Video(BaseVideoInfo {
+                    width,
+                    height,
+                    size,
+                    duration: preview.video_duration,
+                    ..Default::default()
+                })
+            } else {
+                AttachmentInfo::Image(BaseImageInfo {
+                    width,
+                    height,
+                    size,
+                    ..Default::default()
+                })
+            });
+            if video || preview.dimensions != preview.original {
                 config.thumbnail = Some(Thumbnail {
                     data: preview.png.clone(),
                     width: preview.dimensions.0.into(),
@@ -283,6 +298,8 @@ impl Media {
         let mime = mime_guess::from_path(&name).first_or_octet_stream();
         let preview = if mime.type_() == mime::IMAGE {
             image_preview(&bytes, 360).ok()
+        } else if mime.type_() == mime::VIDEO {
+            video::poster(&bytes).ok()
         } else {
             None
         };
@@ -555,6 +572,7 @@ fn image_preview(bytes: &[u8], edge: u32) -> Result<ImagePreview> {
         png: png.into_inner(),
         original,
         dimensions,
+        video_duration: None,
     })
 }
 

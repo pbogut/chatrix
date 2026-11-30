@@ -95,6 +95,27 @@ def exchange_image(page, root, output):
     clips.last.locator(".mx_PlayPauseButton").click()
     page.wait_for_function("window.heardChatrix === true")
     print("PASS: Element played the 725 Hz voice message that Chatrix recorded, reviewed and sent.", flush=True)
+    video = page.locator(".mx_EventTile video").last
+    expect(video).to_be_visible(timeout=90000)
+    expect(video).to_have_attribute("poster", re.compile(".+"))
+    screenshot = video.screenshot(path=output / "element-video-poster.png")
+    pixels = subprocess.run(["convert", "png:-", "-depth", "8", "rgb:-"], input=screenshot,
+                            capture_output=True, check=True).stdout
+    assert sum(pixels.count(bytes((0, 0, b))) for b in (253, 254, 255)) > 1000
+    video.click(position={"x":24, "y":video.bounding_box()["height"] - 48})
+    # Element replaces its lazy-play data URL with the decrypted blob after activation.
+    expect(video).to_have_attribute("src", re.compile("^blob:"))
+    video.evaluate("v => v.play()")
+    try:
+        page.wait_for_function("""() => {
+            const v = document.querySelector('.mx_EventTile video');
+            return v?.currentTime > 0.2 && v.videoWidth === 480 && v.videoHeight === 270 && Math.abs(v.duration - 5) < 0.1;
+        }""")
+    except Exception:
+        print(video.evaluate("""v => ({source: v.currentSrc.split(':')[0], ready: v.readyState, error: v.error?.message,
+                                       size: [v.videoWidth,v.videoHeight], duration: v.duration, position: v.currentTime})"""), flush=True)
+        raise
+    print("PASS: Element decrypted the blue video poster and played Chatrix's five-second WebM at 480 × 270.", flush=True)
 
 
 def exchange_messages(page, output):
