@@ -3,6 +3,7 @@ declare module "chatrix" {
   export type MediaRef = string;
   export interface Presentation {
     theme: "system" | "light" | "dark"; dark: boolean; compact: boolean; fontDelta: number; font: string;
+    messagePreviews: boolean; messagePreviewsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean;
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
   }

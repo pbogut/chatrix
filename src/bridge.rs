@@ -95,7 +95,10 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         module = module.function(name, move |args| {
             let s = state.read().unwrap();
             Ok(host(match name {
-                "presentation" => s.appearance.presentation(s.system_dark, &s.preferences),
+                "presentation" => {
+                    s.appearance
+                        .presentation(s.system_dark, &s.preferences, &s.setting_defaults)
+                }
                 "connection" => json!(s.connection),
                 "sidebar" => json!(s.preferences.sidebar),
                 "myProfile" => json!(s.identity),
@@ -365,7 +368,7 @@ pub fn account(
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
-                "presentation":s.appearance.presentation(s.system_dark, &s.preferences)}),
+                "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults)}),
             ))
         })
         .function("closeSettings", move |_| {

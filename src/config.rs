@@ -15,6 +15,14 @@ pub const API: &str = include_str!("../defaults/chatrix.d.ts");
 pub struct Deployment {
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
+    pub setting_defaults: SettingDefaults,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct SettingDefaults {
+    #[serde(rename = "RoomList.showMessagePreview")]
+    pub message_previews: bool,
 }
 
 #[derive(Default, Deserialize)]

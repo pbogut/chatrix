@@ -102,6 +102,7 @@ pub struct State {
     pub has_room_panel: bool,
     pub pinned_rows: imbl::Vector<Row>,
     pub appearance: crate::appearance::Appearance,
+    pub setting_defaults: crate::config::SettingDefaults,
     pub preferences: crate::preferences::AccountPreferences,
     pub system_dark: bool,
     pub avatar_upload: Option<(usize, usize)>,
@@ -523,6 +524,7 @@ impl Actor {
         let appearance = crate::appearance::Appearance::load(&account.directory);
         self.handle.edit(|s| {
             s.selection = saved;
+            s.setting_defaults = self.deployment.setting_defaults.clone();
             s.typing_sender = Some(typing_tx);
             s.device = device.clone();
             s.connection = "syncing";

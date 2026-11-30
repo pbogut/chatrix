@@ -77,7 +77,7 @@ export default class Rooms extends View {
   }
   render() {
     const joined = rooms();
-    const { colors, compact, fontDelta } = presentation();
+    const { colors, compact, fontDelta, messagePreviews } = presentation();
     const group = selectedSpace(), space = joined.find(r => r.id === group);
     const { allRoomsInHome } = sidebar();
     const parents = new Set(joined.filter(r => r.space).flatMap(s => s.children));
@@ -124,7 +124,7 @@ export default class Rooms extends View {
         .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32))
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().when(unread(r), el => el.font_semibold()).child(r.name))
-          .when(!compact && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
+          .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.preview))))
         .when(!!badge, el => el.child(div().text_size(12 + fontDelta).text_color(colors.accent).child(badge)));
     };

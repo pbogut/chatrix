@@ -183,6 +183,11 @@ export default class Account extends View {
         cx => this.run(cx, "accountPreference", key, checked ? "" : "true"));
       content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Room list"))
+        .child(button("message-previews", `Show message previews: ${p.messagePreviews ? "on" : "off"}`,
+          cx => this.run(cx, "appearance", "RoomList.showMessagePreview", String(!p.messagePreviews))))
+        .when(!p.messagePreviewsInherited, el => el.child(button("reset-previews", "Use default preview setting",
+          cx => this.run(cx, "appearance", "RoomList.showMessagePreview", ""))))
         .child(div().font_semibold().child("Timeline preferences"))
         .child(label("These preferences apply to your Matrix account."))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))

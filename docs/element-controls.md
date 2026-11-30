@@ -66,6 +66,7 @@ Source: [Preferences tab][preferences]. Other controls in this tab still need ac
 |---|---|---|---|
 | Send typing notifications | On by default | Account; Element stores the inverse in `dontSendTypingNotifications` | `--typing` types on one device and checks the other user's composer. Turn sending off and restart; typing remains private until re-enabled. |
 | Show typing notifications | On by default | Account, `showTypingNotifications` | `--typing` checks the incoming indicator disappears after a send and stays hidden when disabled. Your own typing never appears in it. |
+| Show message previews | Off by default | Device overrides the `RoomList.showMessagePreview` deployment default | `--previews` sends a new encrypted message and checks the sidebar text on two devices of one account. It restarts, sets a different deployment default and resets the override. |
 
 ## User settings > Sidebar > Spaces to show
 

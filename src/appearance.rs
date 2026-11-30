@@ -1,5 +1,5 @@
 use crate::config::write_file;
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use unicode_segmentation::UnicodeSegmentation;
@@ -53,6 +53,7 @@ pub struct Appearance {
     pub font_delta: i8,
     pub font: String,
     pub layout: Option<crate::preferences::MessageLayout>,
+    pub message_previews: Option<bool>,
 }
 
 impl Appearance {
@@ -60,6 +61,7 @@ impl Appearance {
         &self,
         system_dark: bool,
         account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
     ) -> serde_json::Value {
         let dark = self.dark(system_dark);
         let colors = if dark {
@@ -75,6 +77,7 @@ impl Appearance {
         serde_json::json!({"theme":self.theme,"dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),"imageSize":account.image_size,
             "timestamps":account.timestamps,"twelveHour":account.twelve_hour,
+            "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
             "fontDelta":self.font_delta,"font":self.font_family(),"colors":colors})
     }
 
@@ -91,6 +94,13 @@ impl Appearance {
         match key {
             "theme" => next.theme = serde_json::from_value(value.into())?,
             "compact" => next.compact = value.parse()?,
+            "RoomList.showMessagePreview" => {
+                next.message_previews = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
+            }
             "layout" => {
                 next.layout = if value.is_empty() {
                     None
@@ -110,7 +120,12 @@ impl Appearance {
                 ensure!(value.len() <= 128, "font family is too long");
                 next.font = value.trim().to_owned();
             }
-            "reset" => next = Self::default(),
+            "reset" => {
+                next = Self {
+                    message_previews: next.message_previews,
+                    ..Self::default()
+                }
+            }
             _ => bail!("unknown appearance setting"),
         }
         write_file(
