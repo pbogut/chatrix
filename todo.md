@@ -54,6 +54,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
 
+`--recent-searches` opens two rooms from Element's search. After a Chatrix restart, Ctrl+K opens their saved order. Selecting the older result moves it to the top in Element. Clearing searches keeps the workshop draft.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 `--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show an unread mention and a count of one on Home. Opening the DM clears its badge and shows the mentioned message on a highlighted background. The test checks the message color in both themes at both widths. The selected room has a separate edge marker in the list.

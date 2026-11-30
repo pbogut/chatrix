@@ -149,6 +149,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
+                or sys.argv[1:] == ["--recent-searches"]
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -733,15 +734,19 @@ with ExitStack() as cleanup:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
-    if sys.argv[1:] == ["--sections"]:
-        from room_order_journey import chatrix_sections
-        def open_element():
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"]):
+        def open_element(mode="--sections"):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
-                                     "scripts/capture-element.py", "--sections"])
+                                     "scripts/capture-element.py", mode])
             cleanup.callback(stop, peer)
             return peer
-        chatrix_sections(alice, until, open_element)
+        if sys.argv[1:] == ["--sections"]:
+            from room_order_journey import chatrix_sections
+            chatrix_sections(alice, until, open_element)
+        else:
+            from recent_search_journey import chatrix
+            chatrix(alice, until, open_element)
         sys.exit(0)
     if sys.argv[1:] == ["--desktop-menus"]:
         def pick(name):

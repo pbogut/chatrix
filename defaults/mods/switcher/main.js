@@ -1,6 +1,6 @@
 import { View, div, list } from "gpui-kit";
 import { Button, Input, InputState, h_flex, v_flex } from "gpui-base";
-import { rooms, selectedRoom, selectRoom, showRoomSwitcher, presentation } from "chatrix";
+import { rooms, selectedRoom, selectRoom, recentRoomSearches, selectRoomSearchResult, clearRecentRoomSearches, showRoomSwitcher, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export default class Switcher extends View {
@@ -9,8 +9,8 @@ export default class Switcher extends View {
     this.index = 0;
     this.input.on("change", (_, cx) => { this.index = 0; cx.notify(); });
     this.input.on("submit", () => {
-      const room = this.results()[this.index];
-      if (room) selectRoom(room.id);
+      const {rows, recentCount} = this.results();
+      if (rows[this.index]) this.choose(rows[this.index].id, this.index < recentCount);
     });
     cx.bind_keys(["up", "down", "escape"].map(key => ({
       keystroke:key, action:"switcher-" + key, context:"RoomSwitcher",
@@ -18,12 +18,20 @@ export default class Switcher extends View {
   }
   results() {
     const query = this.input.value().trim().toLowerCase(), current = selectedRoom();
-    return rooms().filter(r => !r.space && [r.name, r.id, r.canonicalAlias, r.dmPartner]
+    const available = rooms().filter(r => !r.space && [r.name, r.id, r.canonicalAlias, r.dmPartner]
       .some(value => value && value.toLowerCase().includes(query)))
       .sort((a, b) => Number(a.id === current) - Number(b.id === current) || b.timestamp - a.timestamp);
+    if (query) return {rows:available, recentCount:0};
+    const recent = recentRoomSearches();
+    const matches = recent.map(id => available.find(r => r.id === id)).filter(Boolean);
+    return {rows:matches.concat(available.filter(r => !recent.includes(r.id))), recentCount:matches.length};
+  }
+  choose(id, recent) {
+    if (recent || this.input.value().trim()) selectRoomSearchResult(id);
+    else selectRoom(id);
   }
   render() {
-    const {colors, fontDelta} = presentation(), rows = this.results();
+    const {colors, fontDelta} = presentation(), {rows, recentCount} = this.results();
     this.index = Math.max(0, Math.min(this.index, rows.length - 1));
     if (!this.opened) { this.opened = true; this.input.focus(); }
     const move = (offset, cx) => {
@@ -37,12 +45,27 @@ export default class Switcher extends View {
       .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Jump to room"))
         .child(Button.new("close").accessibility_label("Close room switcher").child("Close").on_click(() => showRoomSwitcher(false))))
       .child(Input.new(this.input).accessibility_label("Find a room").h(36).px(6).rounded(5).bg(colors.field))
+      .when(!!recentCount, el => el.child(h_flex().items_center()
+        .child(div().flex_1().font_semibold().child("Recent searches"))
+        .child(Button.new("clear-recent").accessibility_label("Clear recent searches").disabled(!!this.clearing)
+          .on_click((_, cx) => {
+            this.clearing = true; this.error = ""; cx.notify();
+            cx.spawn(async cx => {
+              try { await clearRecentRoomSearches(); this.index = 0; this.input.focus(); }
+              catch (error) { this.error = String(error); }
+              this.clearing = false; cx.notify();
+            });
+          }).child("Clear"))))
+      .when(!!this.error, el => el.child(this.error))
       .when(!rows.length, el => el.child("No matching rooms"))
       .when(!!rows.length, el => el.child(list("switch-results", rows.length, i => rows[i].id, i => {
         const r = rows[i];
-        return h_flex().items_center().gap(8).p(5).rounded(5).cursor_pointer()
-          .bg(i === this.index ? colors.selected : colors.panel).accessibility_label("Open " + r.name)
+        const row = Button.new(r.id).item_action(r.id).w_full().justify_start().items_center().gap(8).p(5).rounded(5).cursor_pointer()
+          .bg(i === this.index ? colors.selected : colors.panel)
+          .accessibility_label((i < recentCount ? "Open recent result " : "Open ") + r.name)
           .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 28)).child(div().truncate().child(r.name));
-      }, {scrollTo:this.index}).h(Math.min(rows.length * 46, 260)).on_item_click(id => selectRoom(id))));
+        return recentCount && i === recentCount ? v_flex().child(div().font_semibold().child("Rooms")).child(row) : row;
+      }, {scrollTo:this.index}).h(Math.min(rows.length * 46, 260))
+        .on_item_click(id => this.choose(id, rows.slice(0, recentCount).some(room => room.id === id)))));
   }
 }

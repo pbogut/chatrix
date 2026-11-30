@@ -46,6 +46,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `accountMenuOpen()`, `showAccountMenu(open)` | Read or change the window's account menu. The pointer and keyboard shortcut use the same state. |
 | `spaceRailExpanded()`, `expandSpaceRail(expanded)` | Read or change the expanded spaces rail. A layout size such as `{"px":68,"expandedRailPx":182}` chooses widths for both states. The rail starts collapsed on launch. |
 | `showRoomSwitcher(open)` | Open or dismiss the keyboard room picker. The window loads `mods/switcher` if installed, otherwise the shipped `switcher` mod. Selecting a room closes the picker. |
+| `recentRoomSearches()`, `selectRoomSearchResult(id)`, `clearRecentRoomSearches()` | The picker remembers up to ten distinct room IDs on the account, newest first. Selecting a search result opens it and moves it to the front. Clearing the list keeps the rooms and their drafts. |
 | `selectedRoom()`, `selectRoom(id)`, `openHome()` | Read or change the selected room in this window. Opening Home clears the selection and keeps the room's draft. |
 | `roomListPage()`, `showRoomListPage(page)` | Open the rooms, directory or create-space page, or pass `{invitation: roomId}` for one invitation. Activating an invitation banner opens that page in the current room-list mod. |
 | `setRoomListMessagePreviews(show)` | Set this device's message preview preference. Read the effective value from `presentation().messagePreviews`. Reset the override in Preferences. |

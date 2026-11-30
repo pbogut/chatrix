@@ -54,6 +54,7 @@ struct PanelDrag {
 }
 pub struct ChatWindow {
     menu: Option<menus::MenuBar>,
+    chat_focus: FocusHandle,
     backend: Backend,
     available_fonts: Vec<String>,
     home: PathBuf,
@@ -285,6 +286,7 @@ impl ChatWindow {
         watcher.watch(&home, notify::RecursiveMode::NonRecursive)?;
         let mut view = Self {
             menu: None,
+            chat_focus: cx.focus_handle(),
             backend,
             available_fonts: cx.text_system().all_font_names(),
             home,
@@ -497,6 +499,7 @@ impl ChatWindow {
             self.device = device;
             self.runtime = ShellRuntime::replace_default(cx)?;
             if !self.device.is_empty() {
+                self.chat_focus.focus(window, cx);
                 self.reload_layout(window, cx);
                 if self.panels.is_empty() && !self.error.is_empty() {
                     self.load_layout(config::DEFAULT_LAYOUT, true, window, cx)?;
@@ -1056,6 +1059,7 @@ impl Render for ChatWindow {
         }
         let frame_tx = self.frame_tx.clone();
         let content = div()
+            .track_focus(&self.chat_focus)
             .capture_action(cx.listener(|this, action: &NavigateRoomList, window, cx| {
                 if this.frame.is_none() && this.profile_panel.is_none() && this.switcher_panel.is_none()
                     && !this.device.is_empty()

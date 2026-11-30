@@ -4,6 +4,22 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 pub const EVENT: &str = "im.vector.web.settings";
+const RECENT_SEARCHES: &str = "SpotlightSearch.recentSearches";
+
+fn recent_rooms(settings: &Map<String, Value>) -> Vec<String> {
+    let mut rooms = Vec::new();
+    if let Some(entries) = settings.get(RECENT_SEARCHES).and_then(Value::as_array) {
+        for id in entries.iter().filter_map(Value::as_str) {
+            if !rooms.iter().any(|room| room == id) {
+                rooms.push(id.to_owned());
+                if rooms.len() == 10 {
+                    break;
+                }
+            }
+        }
+    }
+    rooms
+}
 
 // Start from the current server copy. Sync may not have delivered the last save.
 pub(crate) async fn server_settings(client: &Client) -> Result<Map<String, Value>> {
@@ -86,6 +102,7 @@ pub struct AccountPreferences {
     pub show_nsfw_public_rooms: Option<bool>,
     pub show_sections: Option<bool>,
     pub room_sections: Vec<crate::sections::Section>,
+    pub recent_room_searches: Vec<String>,
     pub image_size: Option<ImageSize>,
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
@@ -137,6 +154,7 @@ impl AccountPreferences {
             show_nsfw_public_rooms: read("SpotlightSearch.showNsfwPublicRooms").as_bool(),
             show_sections: read("RoomList.showSections").as_bool(),
             room_sections: crate::sections::ordered(content),
+            recent_room_searches: recent_rooms(content),
             theme: serde_json::from_value(read("theme")).ok(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
                 .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),
@@ -167,6 +185,18 @@ impl AccountPreferences {
             .transpose()?
             .unwrap_or_default();
         Ok(Self::from_content(&data))
+    }
+
+    pub async fn update_recent_rooms(client: &Client, selected: Option<&str>) -> Result<Self> {
+        let mut settings = server_settings(client).await?;
+        let mut rooms = Vec::new();
+        if let Some(id) = selected {
+            rooms.push(id.to_owned());
+            rooms.extend(recent_rooms(&settings).into_iter().filter(|room| room != id).take(9));
+        }
+        settings.insert(RECENT_SEARCHES.into(), json!(rooms));
+        save_settings(client, &settings).await?;
+        Ok(Self::from_content(&settings))
     }
 
     pub async fn change(client: &Client, key: &str, value: &str) -> Result<Self> {

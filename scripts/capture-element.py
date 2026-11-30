@@ -344,6 +344,10 @@ def capture(root, output, mode):
                         from room_order_journey import element
                         element(page)
                         return
+                    if mode in ("--recent-searches", "--recent-search-readback"):
+                        from recent_search_journey import element
+                        element(page, mode == "--recent-search-readback")
+                        return
                     if mode == "--sections":
                         from room_order_journey import element_sections
                         element_sections(page, server, session)

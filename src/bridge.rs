@@ -262,6 +262,7 @@ pub fn chat(
         "searchRoomHistory",
         "roomListPage",
         "roomListSections",
+        "recentRoomSearches",
         "pinnedMessages",
         "roomFiles",
         "mediaPreviewVisible",
@@ -304,6 +305,7 @@ pub fn chat(
                 }
                 "roomListPage" => json!(s.room_list_page),
                 "roomListSections" => json!(s.preferences.room_sections),
+                "recentRoomSearches" => json!(s.preferences.recent_room_searches),
                 "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
                     && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>(),
@@ -563,6 +565,7 @@ pub fn chat(
     }
     for (name, action) in [
         ("selectRoom", Command::SelectRoom as fn(String) -> Command),
+        ("selectRoomSearchResult", Command::SelectSearchResult),
         ("selectSpace", Command::SelectSpace),
         ("loadEarlier", Command::Earlier),
         ("loadMoreThreads", Command::MoreThreads),
@@ -607,6 +610,7 @@ pub fn chat(
     }
     let room_search = backend.clone();
     let switcher = backend.clone();
+    let recent_searches = backend.clone();
     let account_menu = backend.clone();
     let rail = backend.clone();
     module
@@ -621,6 +625,10 @@ pub fn chat(
         .function("showRoomSwitcher", move |args| {
             switcher.show_room_switcher(args.boolean(0)?);
             Ok(HostValue::Null)
+        })
+        .async_function("clearRecentRoomSearches", move |_| {
+            let backend = recent_searches.clone();
+            Ok(async move { execute(backend, Command::ClearRoomSearches).await })
         })
         .function("showRoomSearch", move |args| {
             room_search.show_room_search(args.boolean(0)?);

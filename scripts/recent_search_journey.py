@@ -1,0 +1,64 @@
+"""Exercise saved room searches in the two desktop pickers."""
+import json
+
+
+def element(page, readback):
+    from playwright.sync_api import expect
+
+    dialog = page.locator(".mx_SpotlightDialog")
+    if readback:
+        page.keyboard.press("Control+k")
+        recent = dialog.locator(".mx_SpotlightDialog_recentSearches")
+        options = recent.locator(".mx_SpotlightDialog_option")
+        expect(options).to_have_count(2)
+        expect(options.nth(0)).to_contain_text("Workshop DM")
+        expect(options.nth(1)).to_contain_text("Outside space")
+        recent.get_by_role("button", name="Clear").click()
+        expect(recent).to_have_count(0)
+        print("PASS: Element showed the DM first after Chatrix reopened it, then cleared both recent searches.", flush=True)
+    else:
+        for name in ("Workshop DM", "Outside space"):
+            page.keyboard.press("Control+k")
+            dialog.get_by_role("textbox").fill(name)
+            dialog.locator(".mx_SpotlightDialog_option").filter(has_text=name).first.click()
+            expect(page.locator(".mx_RoomHeader")).to_contain_text(name)
+
+
+def chatrix(alice, until, open_element):
+    def open_picker():
+        alice.xdo("key", "ctrl+k")
+        until("open room picker", lambda: "Close room switcher" in json.loads(alice.accessible_controls()))
+
+    def recent_y(name):
+        bounds = alice.accessible_controls("--bounds", "Open recent result " + name).strip()
+        return json.loads(bounds)[1] if bounds else None
+
+    def outside_first():
+        dm, outside = recent_y("Workshop DM"), recent_y("Outside space")
+        return outside is not None and dm is not None and outside < dm
+
+    alice.type_message("RecentDraft", left=440)
+    assert open_element("--recent-searches").wait(timeout=100) == 0
+    open_picker()
+    until("recent searches in Element's order", outside_first)
+    alice.xdo("key", "Escape", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("RecentDraft", left=440)
+    open_picker()
+    until("restored recent search order", outside_first)
+    alice.press_button("Open recent result Workshop DM")
+    alice.see("DM", left=440)
+    assert open_element("--recent-search-readback").wait(timeout=100) == 0
+    open_picker()
+    until("Element cleared the history in Chatrix", lambda: "Clear recent searches" not in json.loads(alice.accessible_controls()))
+    alice.xdo("type", "Encrypted workshop")
+    alice.xdo("key", "Return")
+    alice.see("RecentDraft", left=440)
+    open_picker()
+    alice.press_button("Clear recent searches")
+    until("Chatrix cleared only its search results", lambda: recent_y("Encrypted workshop") is None
+          and "Open Encrypted workshop" in json.loads(alice.accessible_controls()))
+    alice.xdo("key", "Escape")
+    alice.see("RecentDraft", left=440)
+    print("PASS: Chatrix restored Element's search order after restart. Clearing recent results kept the room and its draft.", flush=True)

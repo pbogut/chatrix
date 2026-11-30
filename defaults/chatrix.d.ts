@@ -155,6 +155,10 @@ declare module "chatrix" {
   export function selectedSpace(): string;
   export function spaceOrder(): string[];
   export function showRoomSwitcher(open: boolean): void;
+  export function recentRoomSearches(): string[];
+  /** Open a room and add it to the account's recent searches. */
+  export function selectRoomSearchResult(id: string): void;
+  export function clearRecentRoomSearches(): Promise<void>;
   export function accountMenuOpen(): boolean;
   export function showAccountMenu(open: boolean): void;
   export function spaceRailExpanded(): boolean;

@@ -376,6 +376,8 @@ pub enum Command {
     ReviewLogout,
     Logout,
     SelectRoom(String),
+    SelectSearchResult(String),
+    ClearRoomSearches,
     OpenEvent(String, String),
     OpenPollHistory(String),
     EarlierPolls(String),
@@ -1409,6 +1411,7 @@ impl Actor {
         }
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
+        let record_search = matches!(&c, Command::SelectSearchResult(_));
         match c {
             Command::PanelWidth(id, width) => {
                 self.handle.edit(|s| {
@@ -1550,7 +1553,7 @@ impl Actor {
                 });
                 self.save_selection()?;
             }
-            Command::SelectRoom(id) => {
+            Command::SelectRoom(id) | Command::SelectSearchResult(id) => {
                 self.select(&id).await?;
                 self.handle.edit(|s| {
                     s.narrow_navigation = false;
@@ -1560,7 +1563,11 @@ impl Actor {
                         s.profile = None;
                     }
                 });
+                if record_search {
+                    self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, Some(&id)).await?);
+                }
             }
+            Command::ClearRoomSearches => self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, None).await?),
             Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
             Command::OpenPollHistory(room) => self.open_poll_history(room).await?,
             Command::EarlierPolls(room) => self.earlier_polls(&room).await?,
