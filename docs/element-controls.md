@@ -44,7 +44,7 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 
 The [room notification tab](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/NotificationSettingsTab.tsx) changes the signed-in user's settings. No moderator permission is required.
 
-`--room-notifications` exercises the four notification levels in a DM. It compares event IDs in the recipient's Matrix notifications feed and checks that a custom conditional rule for the same room survives reset.
+`--room-notifications` mutes a DM from its room-list menu while the encrypted workshop stays open with a draft. It exercises all four levels, compares event IDs in the recipient's notifications feed and checks that a custom rule survives reset. In `--element-notifications`, Element mutes a room, Chatrix shows that choice in the sidebar, and Element reads back **All messages** after Chatrix changes it there.
 
 `--element-notifications` mutes the encrypted workshop in Element Desktop while Chatrix has the room's settings open. Chatrix displays the new level, chooses All messages, and Element shows All messages when the room settings reopen.
 

@@ -27,7 +27,12 @@ for i in range(desktop.get_child_count()):
     if app and app.get_process_id() == pid:
         visit(app)
 
-if sys.argv[2:3] == ["--bounds"]:
+if sys.argv[2:3] == ["--press-if-present"]:
+    node = buttons.get(sys.argv[3])
+    if node:
+        assert node.get_n_actions() and node.do_action(0), f"no action for {sys.argv[3]}"
+        print("pressed")
+elif sys.argv[2:3] == ["--bounds"]:
     rect = buttons[sys.argv[3]].get_extents(Atspi.CoordType.WINDOW)
     print(json.dumps([rect.x, rect.y, rect.width, rect.height]))
 elif len(sys.argv) > 2:

@@ -148,7 +148,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"])
+        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"])
+                or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] == ["--thread-activity"] and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -207,11 +208,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         return self.run("xdotool", *map(str, args))
 
     def accessible_controls(self, *args):
-        return self.run("/usr/bin/python3", "scripts/accessible-controls.py", str(self.app.pid), *args).stdout
+        result = self.run("/usr/bin/python3", "scripts/accessible-controls.py", str(self.app.pid), *args, check=False)
+        assert result.returncode == 0, result.stderr
+        return result.stdout
 
     def press_button(self, name):
-        until(f"{self.name}: accessible button {name}", lambda: name in json.loads(self.accessible_controls()))
-        self.accessible_controls(name)
+        until(f"{self.name}: accessible button {name}", lambda: self.accessible_controls("--press-if-present", name).strip() == "pressed")
 
     def apply_and_restart(self):
         old_pid = self.xdo("getwindowpid", self.window).stdout.strip()
@@ -344,6 +346,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def send(self, body):
         self.type_message(body)
         self.xdo("key", "Return")
+
+    def room_notification_menu(self, name, title):
+        row = self.see(name, left=70, right=438)
+        self.xdo("mousemove", "--window", self.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+        self.press_button("Notifications for " + title)
 
     def session(self):
         return json.loads((self.data / "session.json").read_text())
@@ -1943,10 +1950,22 @@ with ExitStack() as cleanup:
             return api(alice, "rooms/" + path + "/send/m.room.message/" + text, "PUT", content)["event_id"]
         def notices():
             return {n["event"]["event_id"] for n in api(bob, "notifications?limit=40")["notifications"]}
-        open_notifications()
-        bob.click("Mute", buttons=True)
+        bob.click("All", right=68)
+        bob.click("Encrypted", left=70, right=438)
+        bob.type_message("Chervil")
+        bob.room_notification_menu("DM", "Workshop DM")
+        bob.press_button("Mute")
         until("mute override", lambda: any(r["rule_id"] == dm for r in api(bob, "pushrules/")["global"]["override"]))
+        assert bob.selected() == ROOM
+        bob.see("Chervil", left=440)
         muted = send("Silent", True)
+        until("mute menu closed", lambda: "Back to room menu" not in json.loads(bob.accessible_controls()))
+        def select_dm():
+            if bob.selected() == dm:
+                return True
+            bob.click("DM", left=70, right=438)
+        until("opened muted DM", select_dm)
+        bob.see("Silent", left=440)
         bob.xdo("key", "alt+F4")
         assert bob.app.wait(timeout=15) == 0
         bob.start()
@@ -3607,9 +3626,16 @@ with ExitStack() as cleanup:
                 alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-notifications-failure.png"))
                 print("Room settings:", " ".join(r["text"] for r in alice.words()), flush=True)
                 raise
-            alice.click("All", buttons=True)
-            until("Chatrix displayed its new rule", lambda: current_mode() == "All")
             alice.click("chat")
+            alice.click("All", right=68)
+            alice.room_notification_menu("Encrypted", "Encrypted workshop")
+            alice.see("Mute", left=70, right=438)
+            alice.press_button("All messages")
+            until("notification menu closed", lambda: "Back to room menu" not in json.loads(alice.accessible_controls()))
+            alice.room_notification_menu("Encrypted", "Encrypted workshop")
+            until("sidebar shows All as the current setting", lambda: current_mode() == "All")
+            alice.press_button("Back to room menu")
+            alice.click("Close", left=70, right=438, buttons=True)
             alice.send("Resonance")
             assert peer.wait(timeout=60) == 0
             sys.exit(0)

@@ -3,7 +3,7 @@ import { v_flex, h_flex, Button, Input, InputState, Scrollbar } from "gpui-base"
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
-import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher } from "chatrix";
+import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -31,6 +31,22 @@ export default class Rooms extends View {
       try { await work(cx); } catch (e) { this.notice = String(e); }
       this.busy = false; cx.notify();
     });
+  }
+  notifications(room, colors) {
+    const modes = {default:"Default", all:"All messages", mentions:"Mentions & keywords", mute:"Mute"};
+    const current = roomNotificationMode(room.id);
+    return v_flex().p(5).gap(3)
+      .child(div().truncate().font_semibold().child(room.name))
+      .child(div().child("Current setting: " + (modes[current] || (current ? "Custom rule" : "Loading…"))))
+      .children(Object.entries(modes).map(([mode, label]) => Button.new("mode-" + mode)
+        .accessibility_label(label).disabled(!!this.busy).rounded(5).p(4).cursor_pointer()
+        .bg(mode === current ? colors.selected : colors.panel).focus(el => el.bg(colors.field))
+        .on_click((_, cx) => this.run(cx, async () => {
+          await setRoomNotificationMode(room.id, mode);
+          if (this.contextRoom === room.id) this.contextRoom = null;
+        })).child(label)))
+      .child(Button.new("back").accessibility_label("Back to room menu").p(4).cursor_pointer()
+        .on_click((_, cx) => { this.notificationRoom = null; cx.notify(); }).child("Back"));
   }
   search(cx, more) {
     const query = this.query.value().trim(), previous = more ? this.page : null;
@@ -291,11 +307,15 @@ export default class Rooms extends View {
       .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions","Favourites",
         ...(invitations.length || viewingInvites ? ["Invitations"] : [])].map(
         name => chip(name, this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }))))
-      .when(!!target, el => el.child(v_flex().p(5).gap(3)
+      .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
+      .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
         .child(div().font_semibold().child(target.name))
         .child(action(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite)))
         .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority)))
         .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target))))
+        .child(Button.new("notifications").accessibility_label("Notifications for " + target.name).p(4).rounded(5)
+          .cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+          .on_click((_, cx) => { this.notificationRoom = target.id; this.notice = ""; cx.notify(); }).child("Notifications"))
         .child(action("Copy link", async cx => cx.write_to_clipboard(await roomLink(target.id))))
         .when(target.canInvite, el => el.child(chip("Invite", false, cx => {
           this.invite = new InviteForm(target.id); this.inviteOrigin = selectedRoom(); this.inviteSpace = group;
@@ -314,7 +334,7 @@ export default class Rooms extends View {
             cx.notify();
           })
           .on_item_secondary_click((id, _, cx) => {
-            if (!invitedIds.has(id)) { this.contextRoom = id; this.notice = ""; cx.notify(); }
+            if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.notice = ""; cx.notify(); }
           }))
         .child(Scrollbar.vertical(id).absolute().inset_0()));
   }

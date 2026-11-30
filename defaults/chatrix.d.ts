@@ -83,6 +83,10 @@ declare module "chatrix" {
   export function forgetRoom(id: string): Promise<void>;
   export function setFavourite(id: string, favourite: boolean): Promise<void>;
   export function setLowPriority(id: string, lowPriority: boolean): Promise<void>;
+  export type RoomNotificationMode = "default" | "all" | "mentions" | "mute";
+  /** Current account push rules for this room, or null before the first sync. */
+  export function roomNotificationMode(id: string): RoomNotificationMode | "custom" | null;
+  export function setRoomNotificationMode(id: string, mode: RoomNotificationMode): Promise<RoomNotificationMode>;
   export function markUnread(id: string, unread: boolean): Promise<void>;
   /** Advance read markers to a displayed event in the open room using the account's receipt preference. */
   export function readThrough(roomId: string, eventId: string, threadRoot?: string): Promise<void>;

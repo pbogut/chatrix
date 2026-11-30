@@ -238,6 +238,7 @@ pub fn chat(
         "myProfile",
         "avatarFallback",
         "roomPanel",
+        "roomNotificationMode",
         "roomSearchOpen",
         "roomSearchRequest",
         "searchRoomHistory",
@@ -312,6 +313,10 @@ pub fn chat(
                     json!(users.into_iter().flatten().collect::<Vec<_>>())
                 }
                 "selectedRoom" => json!(s.selection.room),
+                "roomNotificationMode" => {
+                    let room = args.string(0)?;
+                    json!(s.push_rules.as_ref().map(|rules| crate::backend::room_notification_mode(rules, room)))
+                }
                 "composerDraft" => json!(s.draft.as_ref().map(|d| &d.text)),
                 "composerDraftError" => json!(
                     s.draft
@@ -389,6 +394,7 @@ pub fn chat(
         "forgetRoom",
         "setFavourite",
         "setLowPriority",
+        "setRoomNotificationMode",
         "markUnread",
         "readThrough",
     ] {
@@ -443,6 +449,7 @@ pub fn chat(
                 "leaveRoom" => RoomAction::Leave(id),
                 "setFavourite" => RoomAction::Favourite(id, args.boolean(1)?),
                 "setLowPriority" => RoomAction::LowPriority(id, args.boolean(1)?),
+                "setRoomNotificationMode" => RoomAction::NotificationMode(id, args.string(1)?.into()),
                 "markUnread" => RoomAction::MarkUnread(id, args.boolean(1)?),
                 "readThrough" if args.len() > 2 => {
                     RoomAction::ReadThread(id, args.string(2)?.into(), args.string(1)?.into())
