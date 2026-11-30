@@ -26,6 +26,8 @@ Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H
 
 In **Settings > Appearance**, choose a text size to preview it and apply it to the open room. **Show advanced** lets you use an installed font family or switch between bundled and system emoji. These choices stay on this device.
 
+In the IRC layout, drag the divider between sender names and message text. Each room remembers its width on this device. Double-click the divider to restore the default.
+
 Click **Settings** at the bottom of the spaces rail to change the theme without leaving your draft. Choose **All settings** there to open the full settings window.
 
 On Linux, press Alt or F10 to open the application menu. Use the arrow keys to choose a command or Escape to return to the draft. **Preferences > Window** can keep the menu bar visible and change whether quitting asks for confirmation.

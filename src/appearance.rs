@@ -203,6 +203,8 @@ pub struct Appearance {
     pub use_system_font: Option<bool>,
     pub use_bundled_emoji_font: Option<bool>,
     pub layout: Option<crate::preferences::MessageLayout>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub irc_display_name_widths: BTreeMap<String, u16>,
     pub message_previews: Option<bool>,
     #[serde(rename = "RoomList.preferredSorting")]
     pub room_list_sort: RoomListSort,
@@ -242,6 +244,7 @@ impl Appearance {
         account: &crate::preferences::AccountPreferences,
         defaults: &crate::config::SettingDefaults,
         timeline: crate::preferences::TimelineVisibility,
+        room: &str,
     ) -> serde_json::Value {
         let selected = self.selected_theme(account, defaults);
         let theme = if self.follows_system() {
@@ -301,6 +304,8 @@ impl Appearance {
         serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme == Theme::System,
             "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),
+            "ircDisplayNameWidth":self.irc_display_name_widths.get(room)
+                .or_else(|| self.irc_display_name_widths.get("")).copied().unwrap_or(80).clamp(20, 600),
             "imageSize":account.image_size.unwrap_or(defaults.image_size),"imageSizeInherited":account.image_size.is_none(),
             "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
@@ -453,6 +458,20 @@ impl Appearance {
             if *settings == Default::default() {
                 next.room_timelines.remove(room);
             }
+        }
+        next.save(directory)
+    }
+
+    pub fn change_irc_width(directory: &Path, room: String, width: Option<u16>) -> Result<Self> {
+        let mut next = Self::load(directory)?;
+        if let Some(width) = width {
+            ensure!(
+                (20..=600).contains(&width),
+                "choose a sender width between 20 and 600 pixels"
+            );
+            next.irc_display_name_widths.insert(room, width);
+        } else {
+            next.irc_display_name_widths.remove(&room);
         }
         next.save(directory)
     }

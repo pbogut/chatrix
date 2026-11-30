@@ -96,10 +96,21 @@ pub fn chat(
     let typing = backend.clone();
     let previews = backend.clone();
     let sorting = backend.clone();
+    let irc_width = backend.clone();
     let home = backend.clone();
     let themes = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("setIrcDisplayNameWidth", move |args| {
+            let backend = irc_width.clone();
+            let room = args.string(0)?.to_owned();
+            let width = if args.len() > 1 {
+                Some(u16::try_from(args.integer(1)?).map_err(|_| HostError::new("invalid sender width"))?)
+            } else {
+                None
+            };
+            Ok(async move { execute(backend, Command::IrcDisplayNameWidth(room, width)).await })
+        })
         .async_function("setDeviceTheme", move |args| {
             let backend = themes.clone();
             let (key, value) = match args.string(0)? {
@@ -299,7 +310,7 @@ pub fn chat(
             Ok(host(match name {
                 "presentation" => {
                     s.appearance
-                        .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter())
+                        .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room)
                 }
                 "connection" => json!(s.connection),
                 "sidebar" => json!(s.preferences.sidebar),
@@ -1027,7 +1038,7 @@ pub fn account(
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults,
-                    s.preferences.timeline.or(s.setting_defaults.timeline))}),
+                    s.preferences.timeline.or(s.setting_defaults.timeline), &s.selection.room)}),
             ))
         })
         .function("closeSettings", move |_| {

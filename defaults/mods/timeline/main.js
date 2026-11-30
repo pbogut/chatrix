@@ -9,7 +9,9 @@ import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
-import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings } from "chatrix";
+import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth } from "chatrix";
+
+const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
 function timeLabel(timestamp, twelveHour) {
   const date = new Date(timestamp), hours = date.getHours(), minutes = String(date.getMinutes()).padStart(2, "0");
@@ -333,11 +335,56 @@ export default class Timeline extends View {
       })))
       .when(!!this.searchError, el => el.child(this.searchError));
   }
+  senderDivider(room, left, width, maxWidth, colors) {
+    const clamp = value => Math.round(Math.max(20, Math.min(maxWidth, value)));
+    const save = (cx, drag, reset) => {
+      drag.saving = true;
+      cx.spawn(async cx => {
+        try {
+          if (reset) await setIrcDisplayNameWidth(room);
+          else await setIrcDisplayNameWidth(room, drag.width);
+        } catch (e) { this.widthError = String(e); }
+        finally {
+          if (this.senderDrag === drag) this.senderDrag = null;
+          cx.notify();
+        }
+      });
+    };
+    return div().id("sender-divider").absolute().top(0).bottom(0).left(left).w(ircGap)
+      .cursor_col_resize().hover(el => el.bg(colors.border))
+      .tooltip("Drag to resize sender names. Double-click to reset.")
+      .on_mouse_down("left", (event, cx) => {
+        this.widthError = "";
+        const drag = {x:event.position.x, initial:width, width};
+        this.senderDrag = drag;
+        if (event.click_count === 2) save(cx, drag, true);
+        cx.stop_propagation();
+      })
+      .on_window_mouse_move((event, cx) => {
+        const drag = this.senderDrag;
+        if (!drag || drag.saving) return;
+        if (event.pressed_button !== "left") { this.senderDrag = null; cx.notify(); return; }
+        drag.width = clamp(drag.initial + event.position.x - drag.x);
+        cx.notify();
+      })
+      .on_window_mouse_up("left", (event, cx) => {
+        const drag = this.senderDrag;
+        if (!drag || drag.saving) return;
+        drag.width = clamp(drag.initial + event.position.x - drag.x);
+        if (drag.width === drag.initial) { this.senderDrag = null; cx.notify(); }
+        else save(cx, drag, false);
+      });
+  }
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const navigation = timelineNavigation();
     const playback = audioPlayback();
-    const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = presentation();
+    const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = presentation();
+    if (room !== this.room || layout !== "irc") { this.senderDrag = null; this.widthError = ""; }
+    const clockWidth = Math.ceil((12 + fontDelta) * (twelveHour ? 5 : 3.8));
+    const nameLeft = rowPadding + clockWidth + ircAvatar + 2 * ircGap;
+    const maxNameWidth = Math.max(20, Math.min(600, (this.listWidth ?? 900) - nameLeft - 84));
+    const nameWidth = Math.min(maxNameWidth, this.senderDrag?.width ?? ircDisplayNameWidth);
     if (!room) {
       this.room = null;
       this.home ??= new Home();
@@ -461,6 +508,7 @@ export default class Timeline extends View {
       const highlighted = r.highlighted && r.id !== this.highlight;
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const body = v_flex().min_w(0).max_w_full()
+           .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
           .when(!bubble && highlighted, el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && !!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
@@ -503,10 +551,13 @@ export default class Timeline extends View {
                 .child("Seen by " + readers.map(m => m.name).join(", ") + (more ? ` and ${more} more` : ""))));
           });
       const size = stateNotice ? 16 : compact ? 22 : 30;
-      return h_flex().id(r.id).items_start().gap(stateNotice || compact ? 6 : 10).px(16).py(stateNotice || compact || grouped ? 1 : 5)
+      return h_flex().id(r.id).items_start().gap(layout === "irc" ? ircGap : stateNotice || compact ? 6 : 10).px(rowPadding).py(stateNotice || compact || grouped || layout === "irc" ? 1 : 5)
         .when(r.id === this.highlight, el => el.bg(colors.selected))
         .when(bubble && r.own, el => el.justify_end())
-        .when(layout === "irc", el => el.child(div().w(130).text_size(12 + fontDelta).text_color(colors.accent).child(heading)))
+         .when(layout === "irc", el => el
+           .child(div().w(clockWidth).flex_none().text_right().text_size(12 + fontDelta).text_color(colors.muted).child(timeLabel(r.timestamp, twelveHour)))
+           .child(avatar(r.avatar, name, r.sender, ircAvatar))
+           .child(div().w(nameWidth).flex_none().truncate().text_right().text_size(13 + fontDelta).text_color(colors.accent).child(name)))
         .when(encryption, el => el.pl(compact ? 24 : 64).py(compact ? 4 : 12))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
         .child(body);
@@ -517,6 +568,9 @@ export default class Timeline extends View {
       .when(!!room, el => el.child(div().id("older").cursor_pointer().px(16).py(5).text_size(12)
         .on_click(() => loadEarlier(room)).child("Load earlier messages")))
       .child(div().flex_1().min_h(0).relative()
+        .when(layout === "irc", el => el.id("irc-timeline").on_size_change(({width}, cx) => {
+          if (width !== this.listWidth) { this.listWidth = width; cx.notify(); }
+        }))
         .child(list(id, length, i => {
           const index = itemAt(i);
           return typeof index === "number" ? timelineItem(index)?.id ?? String(index) : index;
@@ -578,7 +632,9 @@ export default class Timeline extends View {
                 this.target = key; this.mode = ""; this.error = ""; cx.notify();
               }
             }))
-         .child(Scrollbar.vertical(id).absolute().inset_0()))
+          .child(Scrollbar.vertical(id).absolute().inset_0())
+          .when(layout === "irc", el => el.child(this.senderDivider(room, nameLeft + nameWidth, nameWidth, maxNameWidth, colors))))
+        .when(!!this.widthError, el => el.child(this.widthError))
         .when(navigation.historical, el => {
           const button = (text, action) => div().id(text).p(5).cursor_pointer().child(text).on_click((_, cx) => {
             if (this.navigating) return;

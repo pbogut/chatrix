@@ -358,6 +358,7 @@ enum Event {
 pub enum Command {
     OpenHome,
     PanelWidth(String, crate::config::PanelWidth),
+    IrcDisplayNameWidth(String, Option<u16>),
     ShowRoomPanel(Option<RoomPanel>),
     MoreThreads(String),
     OpenThread(String, String),
@@ -1470,6 +1471,13 @@ impl Actor {
         let client = &account.client;
         let record_search = matches!(&c, Command::SelectSearchResult(_));
         match c {
+            Command::IrcDisplayNameWidth(room, width) => {
+                if !room.is_empty() {
+                    self.timeline(&room)?;
+                }
+                let settings = crate::appearance::Appearance::change_irc_width(&account.directory, room, width)?;
+                self.handle.edit(|s| s.appearance = settings);
+            }
             Command::PanelWidth(id, width) => {
                 self.handle.edit(|s| {
                     s.selection.widths.insert(id, width);

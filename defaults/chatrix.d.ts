@@ -9,6 +9,7 @@ declare module "chatrix" {
     useSystemFont: boolean; systemFont: string; useBundledEmojiFont: boolean;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
     roomListSort: RoomListSort;
+    ircDisplayNameWidth: number;
     surroundWith: boolean; surroundWithInherited: boolean;
     showSections: boolean; deviceSectionsOverride: boolean; sectionsInherited: boolean;
     showRoomActivity: boolean; roomActivityInherited: boolean;
@@ -35,6 +36,8 @@ declare module "chatrix" {
   /** Override the room list preview setting on this device. */
   export function setRoomListMessagePreviews(show: boolean): Promise<void>;
   export function setRoomListSort(order: RoomListSort): Promise<void>;
+  /** Set the IRC sender width in pixels (20–600) for the open room; pass "" for the device default. Omit width to reset. */
+  export function setIrcDisplayNameWidth(roomId: string, width?: number): Promise<void>;
   export interface RoomAccess {
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;

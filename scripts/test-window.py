@@ -149,7 +149,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"])
+                or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -2901,13 +2901,26 @@ with ExitStack() as cleanup:
         for device in [alice, laptop]:
             device.see("Timekeeper", left=440)
         def clocks(device):
-            return {w["text"].lower() for w in device.words() if 440 < int(w["left"]) < 810
-                    and re.fullmatch(r"\d{1,2}:\d{2}(?:am|pm)?", w["text"], re.I)}
+            # At 12 px Tesseract merges the IRC clock with the adjacent avatar.
+            # Read the chat at 3x and the isolated clock column at the same scale.
+            image = subprocess.check_output(["import", "-window", device.window, "png:-"], env=device.env)
+            for crop in ("370x560+440+90", "68x560+453+90"):
+                png = subprocess.run(["convert", "png:-", "-crop", crop, "+repage", "-resize", "300%", "png:-"],
+                                     input=image, capture_output=True, check=True).stdout
+                text = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11"],
+                                      input=png, capture_output=True, check=True).stdout.decode().lower()
+                times = re.findall(r"\b\d{1,2}:\d{2}(?:am|pm)?\b", text)
+                if times:
+                    return set(times)
+            return set()
         def setting(device, page, control):
             device.open_settings()
             device.click(page)
-            device.click(control)
-            device.click("chat")
+            if page == "Preferences":
+                device.press_button(control)
+            else:
+                device.click(control)
+            device.press_button("Back to chat")
         alice.send("Hourglass")
         def message_positions(device):
             def positions():
@@ -2929,21 +2942,54 @@ with ExitStack() as cleanup:
             "layout": "irc", "showTwelveHourTimestamps": True}}))
         alice.start()
         until("deployment IRC column in 12 hour format", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
+        def sender_column(device):
+            word = until("Timekeeper in the timeline", lambda: next((w for w in device.words(region=(440, 1119))
+                         if w["text"] == "Timekeeper" and 90 < int(w["top"]) < 655), None))
+            return int(word["left"]), int(word["top"]) + 5
+        setting(laptop, "Appearance", "IRC")
+        laptop_column = sender_column(laptop)[0]
+        initial, y = sender_column(alice)
+        handle = initial - 4
+        alice.xdo("mousemove", "--window", alice.window, handle, y, "mousedown", 1,
+                  "mousemove", "--window", alice.window, handle + 48, y, "mouseup", 1)
+        until("message body moved with the IRC divider", lambda: sender_column(alice)[0] == initial + 48)
+        alice.type_message("IrcDraft", left=440)
+        alice.click("DM", left=70, right=438)
+        alice.send("Timekeeper")
+        other_column = sender_column(alice)[0]
+        assert abs(other_column - initial) <= 1, (other_column, initial)
+        alice.click("All", right=68)
+        alice.click("Encrypted", left=70, right=438)
+        alice.see("IrcDraft", left=440)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("IrcDraft", left=440)
+        widened, y = sender_column(alice)
+        assert abs(widened - initial - 48) <= 1, (widened, initial)
+        assert sender_column(laptop)[0] == laptop_column
+        alice.xdo("mousemove", "--window", alice.window, widened - 4, y, "click", "--repeat", 2, 1)
+        until("reset room sender width", lambda: sender_column(alice)[0] == initial)
+        laptop.open_settings()
+        laptop.press_button("Appearance")
+        laptop.press_button("Use account layout")
+        laptop.press_button("Back to chat")
+        print("PASS: dragging the IRC sender divider moved the message body by 48 pixels in one room. Restart restored that width and draft; another room and device kept their original widths. Double-click reset it.", flush=True)
         setting(alice, "Appearance", "Modern")
         until("device layout hides IRC column", lambda: not clocks(alice))
         assert message_positions(alice) == compact
         setting(alice, "Appearance", "Compact")
         assert message_positions(alice) == normal
         print("PASS: Compact reduced message indentation and vertical spacing on one device. Modern restored the choice after restarting in IRC; turning Compact off restored both measurements.", flush=True)
-        setting(alice, "Preferences", "Always")
+        setting(alice, "Preferences", "Always show timestamps: off")
         until("account timestamp setting reached other device", lambda: clocks(laptop))
         until("account timestamp setting visible on sender", lambda: clocks(alice))
         assert all(t.endswith(("am", "pm")) for t in clocks(alice)) and not any(t.endswith(("am", "pm")) for t in clocks(laptop))
-        setting(alice, "Preferences", "hour")
+        setting(alice, "Preferences", "Use 12 hour timestamps: on")
         until("account 24 hour override", lambda: (ts := clocks(alice)) and not any(t.endswith(("am", "pm")) for t in ts))
-        setting(alice, "Preferences", "format")
+        setting(alice, "Preferences", "Restore default clock format")
         until("inherited deployment clock", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
-        setting(alice, "Preferences", "visibility")
+        setting(alice, "Preferences", "Restore default timestamp visibility")
         until("removing account override hid both clocks", lambda: not clocks(alice) and not clocks(laptop))
         session = alice.session()["session"]
         url = SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"
@@ -2954,10 +3000,13 @@ with ExitStack() as cleanup:
         values["layout"] = "irc"
         with urlopen(Request(url, method="PUT", headers=headers, data=json.dumps(values).encode())):
             pass
-        until("unmodified device inherited account IRC", lambda: clocks(laptop))
-        assert not clocks(alice)
-        setting(alice, "Appearance", "Use")
-        until("reset device inherits account layout", lambda: clocks(alice))
+        until("unmodified device inherited account IRC", lambda: sender_column(laptop)[0] == laptop_column)
+        assert message_positions(alice) == normal and not clocks(alice)
+        alice.open_settings()
+        alice.press_button("Appearance")
+        alice.press_button("Use account layout")
+        alice.press_button("Back to chat")
+        until("reset device inherits account layout", lambda: sender_column(alice)[0] == initial)
         print("PASS: timeline clock format and visibility follow deployment and account settings; device layout overrides reset", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--fonts"]:
