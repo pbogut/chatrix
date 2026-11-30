@@ -146,6 +146,7 @@ pub fn chat(
         "roomPanel",
         "roomListPage",
         "pinnedMessages",
+        "roomFiles",
         "roomThreads",
         "threadActivity",
         "threadConversation",
@@ -170,6 +171,8 @@ pub fn chat(
                 "roomPanel" => json!(s.room_panel),
                 "roomListPage" => json!(s.room_list_page),
                 "pinnedMessages" => json!(s.pinned_rows),
+                "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()).collect::<Vec<_>>(),
+                    "atStart":s.history_at_start}),
                 "roomThreads" => json!(s.threads),
                 "threadActivity" => json!(s.thread_activity),
                 "threadConversation" => json!(s.conversation),
@@ -390,8 +393,14 @@ pub fn chat(
     let panels = backend.clone();
     let room_list = backend.clone();
     let pins = backend.clone();
+    let history = backend.clone();
     let poll_backend = backend.clone();
     module
+        .async_function("loadEarlierFiles", move |args| {
+            let command = Command::Earlier(args.string(0)?.into());
+            let backend = history.clone();
+            Ok(async move { execute(backend, command).await })
+        })
         .async_function("createPoll", move |args| {
             let command = Command::CreatePoll {
                 room: args.string(0)?.into(),

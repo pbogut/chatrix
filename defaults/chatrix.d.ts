@@ -64,7 +64,10 @@ declare module "chatrix" {
   export function setTyping(roomId: string, typing: boolean): void;
   /** Other users typing in the selected room, empty when indicators are disabled. */
   export function typingUsers(): string[];
-  export type RoomPanel = "info" | "people" | "pins" | "threads";
+  export type RoomPanel = "info" | "people" | "pins" | "threads" | "files";
+  /** Attachments in loaded room history, newest first. */
+  export function roomFiles(): {items: Row[]; atStart: boolean};
+  export function loadEarlierFiles(roomId: string): Promise<void>;
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;
   export function showRoomPanel(page: RoomPanel): void;

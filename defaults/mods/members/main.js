@@ -1,9 +1,10 @@
-import { View, div, list } from "gpui-kit";
+import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
-  roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection } from "chatrix";
+  roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
+  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -54,6 +55,26 @@ export default class Members extends View {
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     const room = rooms().find(r => r.id === selectedRoom());
     this.replyRoot = null;
+    if (roomPanel() === "files") {
+      const {items, atStart} = roomFiles();
+      return root.gap(8)
+        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Files"))
+          .child(button("info", "Info", () => showRoomPanel("info")))
+          .child(button("close", "Close", () => closeRoomPanel())))
+        .when(!items.length, el => el.child(atStart ? "No files in this room" : "No files in the loaded history"))
+        .child(list("files-" + room?.id, items.length, i => items[i].eventId, i => {
+          const r = items[i], preview = r.image && thumbnail(r.image);
+          return v_flex().id(r.eventId).py(6).gap(4).border_b(1).border_color(colors.border).cursor_pointer()
+            .accessibility_label("Download " + r.attachment.name)
+            .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
+            .when(!!preview, el => el.child(image(preview).w(88).h(88)))
+            .child(div().font_semibold().truncate().child(r.attachment.name))
+            .when(r.body !== r.attachment.name, el => el.child(div().child(r.body)))
+            .child(div().text_color(colors.accent).child("Download"));
+        }).flex_1().min_h(0).on_item_click((id, cx) => this.run(cx, () => downloadAttachment(room.id, id))))
+        .when(!!room && !atStart, el => el.child(button("earlier-files", "Load earlier files", cx => this.run(cx, () => loadEarlierFiles(room.id)))))
+        .when(this.busy || !!this.error, el => el.child(this.error || "Working…"));
+    }
     if (roomPanel() === "threads") {
       const thread = threadConversation();
       if (thread) {
@@ -137,6 +158,7 @@ export default class Members extends View {
           });
         }))
         .child(button("people", `People · ${people.length}`, () => showRoomPanel("people")))
+          .child(button("files", "Files", () => showRoomPanel("files")))
           .child(button("pins", `Pinned messages · ${room.pinnedEvents.length}`, () => showRoomPanel("pins")))
           .child(button("threads", "Threads", () => showRoomPanel("threads")))
          .child(button("room-settings", "Room settings", () => openRoomSettings(room.id)))

@@ -173,6 +173,7 @@ pub struct State {
         tokio::sync::watch::Sender<Option<(matrix_sdk::ruma::OwnedRoomId, std::time::Instant)>>,
     >,
     pub rows: imbl::Vector<Row>,
+    pub history_at_start: bool,
     pub draft: Option<drafts::TextDraft>,
     pub user: String,
     pub identity: Option<Member>,
@@ -190,6 +191,7 @@ pub struct State {
 #[serde(rename_all = "camelCase")]
 pub enum RoomPanel {
     Info,
+    Files,
     People,
     Pins,
     Threads,
@@ -1234,7 +1236,8 @@ impl Actor {
                 self.timeline(&room)?.send(poll.into()).await?;
             }
             Command::Earlier(id) => {
-                self.timeline(&id)?.paginate_backwards(40).await?;
+                let at_start = self.timeline(&id)?.paginate_backwards(40).await?;
+                self.handle.edit(|s| s.history_at_start = at_start);
             }
             Command::SendAttachment {
                 room,
@@ -1652,6 +1655,7 @@ impl Actor {
             }
             s.draft = Some(draft);
             s.rows.clear();
+            s.history_at_start = false;
             s.pinned_rows.clear();
             s.members = people;
         });
