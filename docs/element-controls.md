@@ -55,7 +55,7 @@ The [room notification tab](https://github.com/element-hq/element-web/blob/a2a99
 | Mentions & keywords | Suppress ordinary room messages | `room` push rule below mention and content rules | Send ordinary and mentioned messages and compare the resulting notifications. |
 | Mute | Suppress mentions as well as ordinary messages | `override` push rule for this room | Restart, send a mention and verify it is absent from the receiver's notifications. |
 | Notification settings link | Open the account notification page | Available beside Default and Mentions & keywords | Change an account rule, return to this room and check inherited behavior. |
-| Browse / Save sound | Choose an audio file, then upload it | `notificationSound` in room account data | `--room-sound` selects a WAV with the native file picker. The room setting changes only on Save. After restart, the test checks the file name and records the custom 520 Hz tone. Reset preserves unrelated settings and the next mention plays the default 740 Hz tone. |
+| Browse / Save sound | Choose an audio file, then upload it | `notificationSound` in room account data, falling back to the account setting | `--room-sound` selects a WAV with the native file picker. The room setting changes only on Save. After restart, the test checks its name and records 520 Hz. Reset preserves unrelated settings and restores the default 740 Hz tone. Setting an account sound then plays 520 Hz without creating a room override. |
 | Reset sound | Return to default | Requires a custom sound | Reset, restart and compare this room's sound with a second room. |
 
 ## Room and space settings > Advanced

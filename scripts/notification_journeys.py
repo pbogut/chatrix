@@ -3,6 +3,20 @@
 from urllib.parse import quote
 
 
+def recorded_tone(path, frequency):
+    import array
+    import wave
+    try:
+        with wave.open(str(path)) as wav:
+            assert wav.getsampwidth() == 2 and wav.getnchannels() == 1
+            samples = array.array("h", wav.readframes(wav.getnframes()))
+            crossings = [i for i in range(1, len(samples)) if samples[i-1] < 0 <= samples[i]]
+            period = wav.getframerate() / frequency
+            return sum(abs(b - a - period) < 2 for a,b in zip(crossings,crossings[1:])) > 80
+    except (FileNotFoundError, EOFError, wave.Error):
+        return False
+
+
 def grouped_notifications(alice, bob, api, until, second_device):
     def open_notifications(app):
         app.xdo("key", "ctrl+comma")
@@ -247,21 +261,22 @@ def room_sound(alice, bob, api, until, root):
         bob.audio_capture.unlink(missing_ok=True)
         api(alice, "rooms/" + quote(dm, safe="") + "/send/m.room.message/" + txn, "PUT",
             {"msgtype":"m.text","body":txn,"m.mentions":{"user_ids":["@bob:chatrix.test"]}})
-        def recorded():
-            try:
-                with wave.open(str(bob.audio_capture)) as wav:
-                    samples = array.array("h", wav.readframes(wav.getnframes()))
-                    crossings = [i for i in range(1, len(samples)) if samples[i-1] < 0 <= samples[i]]
-                    return sum(abs(b - a - wav.getframerate()/frequency) < 2 for a,b in zip(crossings,crossings[1:])) > 80
-            except (FileNotFoundError, EOFError, wave.Error):
-                return False
-        until("recorded tone at " + str(frequency) + " Hz", recorded)
+        until("recorded tone at " + str(frequency) + " Hz", lambda: recorded_tone(bob.audio_capture, frequency))
     hear("CustomRoomSound", 520)
     bob.click("Reset", buttons=True)
     until("reset removed only the customized sound", lambda: api(bob, room_data) == {"keep":"untouched"})
     bob.see("Default")
     hear("DefaultRoomSound", 740)
     print("PASS: chose a WAV in the native picker, saved it to this room, heard 520 Hz after restart and heard 740 Hz after reset", flush=True)
+    account_data = "user/%40bob%3Achatrix.test/account_data/im.vector.web.settings"
+    api(bob, account_data, "PUT", {"notificationSound":dict(sound, name="Lute"), "other":"retained"})
+    bob.click("notifications", buttons=True)
+    bob.see("General", buttons=True)
+    bob.click("sound", buttons=True)
+    bob.see("Lute")
+    hear("InheritedSound", 520)
+    assert api(bob, room_data) == {"keep":"untouched"} and api(bob, account_data)["other"] == "retained"
+    print("PASS: after a room reset, the account's custom sound appeared by name and played at 520 Hz without creating a room override.", flush=True)
 
 
 def keywords(alice, bob, api, until):
