@@ -38,7 +38,7 @@ export default class Account extends View {
     this.newPassword.set_masked(true);
     this.repeatPassword.set_masked(true);
     this.key.set_masked(true);
-    this.password.on("submit", (_, cx) => { if (!details().user) this.login(cx); });
+    this.password.on("submit", (_, cx) => { if (!details().user && !this.resetPage) this.login(cx); });
     const room = details().settingsRoom;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings");
   }
@@ -170,6 +170,12 @@ export default class Account extends View {
         }
         if (action === "recover") this.info = "Recovery complete.";
         if (action === "login") closeSettings();
+        if (action === "requestPasswordReset") this.resetEmail = result;
+        if (action === "finishPasswordReset" || action === "cancelPasswordReset") {
+          this.resetEmail = null; this.resetPage = false; this.logoutAfterReset = false; this.confirmReset = false;
+          this.newPassword.set_value(""); this.repeatPassword.set_value(""); this.emailCode.set_value("");
+          if (action === "finishPasswordReset") this.info = "Password reset. Sign in with your new password.";
+        }
         if (action === "changePassword") this.info = "Password changed";
         if (action === "listSessions") {
           this.sessions = result;
@@ -198,8 +204,35 @@ export default class Account extends View {
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
-    else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
-      .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)));
+    else if (!s.user && this.resetPage) {
+      content.child(div().font_semibold().child("Reset password"));
+      if (!this.resetEmail) content.child(field("Homeserver", this.server)).child(field("Account email", this.emailInput))
+        .child(button("request-reset", "Send reset email", cx => this.run(cx, "requestPasswordReset", this.server.value(), this.emailInput.value())));
+      else {
+        const pending = this.resetEmail;
+        content.child(label((pending.needsCode ? "Enter the code sent to " : "Follow the reset link sent to ") + pending.address))
+          .when(pending.needsCode, el => el.child(field("Verification code", this.emailCode)))
+          .child(field("New password", this.newPassword)).child(field("Repeat password", this.repeatPassword))
+          .child(button("reset-sessions", "Sign out other sessions: " + (this.logoutAfterReset ? "on" : "off"), cx => {
+            this.logoutAfterReset = !this.logoutAfterReset; this.confirmReset = false; cx.notify();
+          }))
+          .when(this.confirmReset, el => el.child(label("Other devices will be signed out and may lose access to encrypted history without recovery.")))
+          .child(button("finish-reset", this.confirmReset ? "Confirm reset and sign out other devices" : "Set password", cx => {
+            if (!this.newPassword.value() || this.newPassword.value() !== this.repeatPassword.value()) {
+              this.error = "Enter the same new password twice"; cx.notify(); return;
+            }
+            if (this.logoutAfterReset && !this.confirmReset) { this.confirmReset = true; cx.notify(); return; }
+            this.run(cx, "finishPasswordReset", this.newPassword.value(), this.emailCode.value(), !!this.logoutAfterReset);
+          }));
+      }
+      content.child(button("cancel-reset", "Back to sign in", cx => this.run(cx, "cancelPasswordReset")));
+    } else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
+      .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)))
+      .child(button("forgot-password", "Forgot password?", cx => {
+        if (this.busy) return;
+        if (!this.server.value() && this.user.value().startsWith("@")) this.server.set_value(this.user.value().split(":").slice(1).join(":"));
+        this.resetPage = true; this.emailInput.set_value(""); this.password.set_value(""); this.error = ""; this.info = ""; cx.notify();
+      }));
     else if (this.appearance) {
       const set = (cx, key, value) => this.run(cx, "appearance", key, String(value));
       const synced = (cx, key, value) => this.run(cx, "accountPreference", key, String(value));

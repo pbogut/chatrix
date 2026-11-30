@@ -1,6 +1,6 @@
 mod aliases;
 mod email;
-pub use email::EmailEdit;
+pub use email::{EmailEdit, PasswordReset};
 mod leaving;
 mod membership;
 mod messages;
@@ -214,6 +214,7 @@ pub enum Command {
     EditProfile(EditTarget, ProfileEdit),
     People(People),
     Login(String, String, String),
+    PasswordReset(PasswordReset),
     Logout,
     SelectRoom(String),
     SelectSpace(String),
@@ -289,6 +290,7 @@ impl Backend {
             pins: None,
             verification: None,
             pending_email: None,
+            password_reset: None,
         };
         rt.spawn(actor.run(rx));
         (handle, changed)
@@ -391,6 +393,7 @@ struct Actor {
     pins: Option<ActiveRoom>,
     verification: Option<VerificationRequest>,
     pending_email: Option<email::PendingEmail>,
+    password_reset: Option<(matrix_sdk::Client, email::PendingEmail)>,
 }
 impl Actor {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
@@ -834,7 +837,43 @@ impl Actor {
         if let Command::Login(server, user, pass) = c {
             ensure!(self.account.is_none(), "already signed in");
             let account = Account::login(&self.data, &server, &user, &pass).await?;
+            self.password_reset = None;
             self.attach(account).await;
+            return Ok(Value::Null);
+        }
+        if let Command::PasswordReset(action) = c {
+            ensure!(self.account.is_none(), "already signed in");
+            match action {
+                PasswordReset::Request { server, address } => {
+                    let pending = email::PendingEmail::request_reset(
+                        if server.trim().is_empty() {
+                            "matrix.org"
+                        } else {
+                            server.trim()
+                        },
+                        &address,
+                    )
+                    .await?;
+                    let details = pending.1.details();
+                    self.password_reset = Some(pending);
+                    return Ok(details);
+                }
+                PasswordReset::Finish {
+                    password,
+                    code,
+                    logout_devices,
+                } => {
+                    let (client, pending) = self
+                        .password_reset
+                        .as_mut()
+                        .context("request a reset email first")?;
+                    pending
+                        .reset_password(client, password, &code, logout_devices)
+                        .await?;
+                    self.password_reset = None;
+                }
+                PasswordReset::Cancel => self.password_reset = None,
+            }
             return Ok(Value::Null);
         }
         let account = self.account.clone().context("sign in first")?;
@@ -1200,7 +1239,7 @@ impl Actor {
             Command::Recover(key) => {
                 client.encryption().recovery().recover(key.trim()).await?;
             }
-            Command::Login(..) => unreachable!(),
+            Command::Login(..) | Command::PasswordReset(_) => unreachable!(),
         }
         Ok(Value::Null)
     }

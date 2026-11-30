@@ -857,18 +857,18 @@ with ExitStack() as cleanup:
             bob.see("Follow")
             assert address not in addresses_on_server()
             from urllib.parse import urlsplit
-            def link():
+            def email_link(mailbox, path):
                 with urlopen(os.environ["CHATRIX_TEST_MAILBOX"] + "/api/v2/messages") as response:
                     for mail in json.load(response)["items"]:
-                        if not any(to["Mailbox"] == "verified" for to in mail["To"]):
+                        if not any(to["Mailbox"] == mailbox for to in mail["To"]):
                             continue
                         message = message_from_string(mail["Raw"]["Data"], policy=policy.default)
                         for part in message.walk():
                             if part.get_content_type() == "text/plain":
-                                match = re.search(r"https?://[^\s<>]+/add_threepid/email/submit_token\?[^\s<>]+", part.get_content())
+                                match = re.search(r"https?://[^\s<>]+" + re.escape(path) + r"\?[^\s<>]+", part.get_content())
                                 if match:
                                     return urlsplit(match.group(0))
-            url = until("account verification email", link)
+            url = until("account verification email", lambda: email_link("verified", "/add_threepid/email/submit_token"))
             assert url.path.endswith("/add_threepid/email/submit_token")
             with urlopen(SERVER + url.path + "?" + url.query) as validated:
                 assert validated.status == 200
@@ -895,6 +895,39 @@ with ExitStack() as cleanup:
             bob.click("Confirm", buttons=True)
             until("removed only the selected address", lambda: addresses_on_server() == addresses)
             print("PASS: an unverified email could not be added. Following its emailed link added the address; restart, cancelled removal and confirmed removal preserved both other addresses.", flush=True)
+            fresh = Desktop("reset", root, cleanup)
+            fresh.click("Forgot", buttons=True)
+            fresh.click("Homeserver", 28)
+            fresh.xdo("type", SERVER)
+            fresh.click("Account", 28)
+            fresh.xdo("type", first)
+            fresh.click("Send", buttons=True)
+            fresh.see("Follow")
+            replacement = "Persimmon-Window-48"
+            for label in ["New", "Repeat"]:
+                fresh.click(label, 28)
+                fresh.xdo("type", replacement)
+            fresh.click("Set", buttons=True)
+            fresh.see("first")
+            url = until("password reset email", lambda: email_link(first.split("@")[0], "/password_reset/email/submit_token"))
+            with urlopen(SERVER + url.path + "?" + url.query) as confirmation:
+                assert b"form" in confirmation.read()
+            with urlopen(SERVER + url.path, data=url.query.encode()) as confirmation:
+                assert confirmation.status == 200
+            fresh.click("Set", buttons=True)
+            fresh.see("Forgot", buttons=True)
+            assert api(bob, "account/whoami")["user_id"] == "@bob:chatrix.test"
+            fresh.click("Matrix", 28)
+            fresh.xdo("type", "bob")
+            fresh.click("Password", 28)
+            fresh.xdo("type", "chatrix-test-password")
+            fresh.xdo("key", "Return")
+            fresh.see("Invalid")
+            fresh.click("Password", 28)
+            fresh.xdo("type", replacement)
+            fresh.xdo("key", "Return")
+            fresh.see("Encrypted")
+            print("PASS: a signed-out client reset the password using verified email, signed in only with the new password, and kept the previous device signed in.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--message-notifications"]:
             alice.click("All", right=68)

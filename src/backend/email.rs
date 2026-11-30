@@ -17,6 +17,19 @@ pub enum EmailEdit {
     Cancel,
 }
 
+pub enum PasswordReset {
+    Request {
+        server: String,
+        address: String,
+    },
+    Finish {
+        password: String,
+        code: String,
+        logout_devices: bool,
+    },
+    Cancel,
+}
+
 pub(super) struct PendingEmail {
     pub address: String,
     secret: OwnedClientSecret,
@@ -43,6 +56,58 @@ impl PendingEmail {
 
     pub(super) fn details(&self) -> Value {
         json!({"address":self.address, "needsCode":self.submit_url.is_some()})
+    }
+
+    pub(super) async fn request_reset(server: &str, address: &str) -> Result<(Client, Self)> {
+        use matrix_sdk::ruma::api::client::account::request_password_change_token_via_email::v3::Request;
+        let address = address.trim();
+        ensure!(
+            !address.is_empty(),
+            "enter the email address on your account"
+        );
+        let client = Client::builder()
+            .server_name_or_homeserver_url(server)
+            .build()
+            .await?;
+        let secret = ClientSecret::new();
+        let response = client
+            .send(Request::new(secret.clone(), address.into(), uint!(1)))
+            .await?;
+        Ok((
+            client,
+            Self {
+                address: address.into(),
+                secret,
+                sid: response.sid,
+                submit_url: response.submit_url,
+            },
+        ))
+    }
+
+    pub(super) async fn reset_password(
+        &mut self,
+        client: &Client,
+        password: String,
+        code: &str,
+        logout_devices: bool,
+    ) -> Result<()> {
+        use matrix_sdk::ruma::api::client::account::change_password::v3::Request;
+        ensure!(!password.is_empty(), "enter a new password");
+        self.submit_code(client, code).await?;
+        let mut request = Request::new(password);
+        request.logout_devices = logout_devices;
+        request.auth = Some(serde_json::from_value(
+            json!({"type":"m.login.email.identity",
+            "threepid_creds":{"sid":self.sid, "client_secret":self.secret}}),
+        )?);
+        if let Err(error) = client.send(request).await {
+            ensure!(
+                error.as_uiaa_response().is_none(),
+                "verify the link in your email first"
+            );
+            return Err(error.into());
+        }
+        Ok(())
     }
 
     async fn submit_code(&mut self, client: &Client, code: &str) -> Result<()> {

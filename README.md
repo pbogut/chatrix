@@ -20,6 +20,8 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 
 **My profile > Change password** is available when the homeserver allows it. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.
 
+Use **My profile > Email addresses** to add a verified address or remove one. On the sign-in screen, **Forgot password?** sends a reset email through your homeserver. Other sessions stay signed in unless you select and confirm their sign-out.
+
 **Account settings > Encryption** shows the session fingerprint, whether a backup exists on the homeserver, and whether this device is backing up its keys. **Change recovery key** replaces the account's recovery key. Keep the replacement before closing settings.
 
 **Room settings > Notifications** lets you mute a room, notify only for mentions and keywords, notify for all messages, or inherit your account rules. In **Account settings > Notifications**, you can silence the whole account or enable desktop alerts on this device. Turn off **Message preview** to keep the message text out of desktop notifications. Clicking an alert opens the room.

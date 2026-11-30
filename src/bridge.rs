@@ -1,5 +1,5 @@
 use crate::backend::{
-    Backend, Command, EditTarget, EmailEdit, MessageAction, People, ProfileEdit,
+    Backend, Command, EditTarget, EmailEdit, MessageAction, PasswordReset, People, ProfileEdit,
     RoomAction,
 };
 use async_channel::Sender;
@@ -501,6 +501,9 @@ pub fn account(
             let arg = |i| args.string(i).map(str::to_owned);
             let cmd = match args.string(0)? {
                 "login" => Command::Login(arg(1)?, arg(2)?, arg(3)?),
+                "requestPasswordReset" => Command::PasswordReset(PasswordReset::Request {server:arg(1)?, address:arg(2)?}),
+                "finishPasswordReset" => Command::PasswordReset(PasswordReset::Finish {password:arg(1)?, code:arg(2)?, logout_devices:args.boolean(3)?}),
+                "cancelPasswordReset" => Command::PasswordReset(PasswordReset::Cancel),
                 "logout" => Command::Logout,
                 "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
