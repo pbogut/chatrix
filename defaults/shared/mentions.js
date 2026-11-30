@@ -2,14 +2,18 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, Popup } from "gpui-base";
 import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
-import { toggleEmphasis } from "./format.js";
+import { formatDraft } from "./format.js";
+
+const markdownKeys = {
+  b:"bold", i:"italics", e:"code", "shift-l":"link", ">":"quote", "shift->":"quote",
+};
 
 export class MentionCompletion {
   constructor(input, cx) {
     this.input = input;
     this.highlight = 0;
-    cx.bind_keys(["b", "i"].map(key => ({
-      keystroke:"secondary-" + key, action:"emphasis-" + key, context:"ChatrixMarkdown",
+    cx.bind_keys(Object.entries(markdownKeys).map(([key, style]) => ({
+      keystroke:"secondary-" + key, action:"format-" + style, context:"ChatrixMarkdown",
     })));
     cx.bind_keys(["escape", "up", "down", "tab"].map(key => ({
       keystroke:key, action:"mention-" + key, context:"ChatrixMention > Input",
@@ -98,8 +102,10 @@ export class MentionCompletion {
               .child(div().truncate().text_size(12).text_color(colors.muted).child(m.id)));
          })))));
     if (!enabled || !presentation().markdown) return wrapper;
-    return div().flex_1().min_w(0).key_context("ChatrixMarkdown")
-      .on_action("emphasis-b", () => toggleEmphasis(this.input, "**"))
-      .on_action("emphasis-i", () => toggleEmphasis(this.input, "*")).child(wrapper);
+    const editorKeys = div().flex_1().min_w(0).key_context("ChatrixMarkdown");
+    for (const style of new Set(Object.values(markdownKeys))) {
+      editorKeys.on_action("format-" + style, () => formatDraft(this.input, style));
+    }
+    return editorKeys.child(wrapper);
   }
 }

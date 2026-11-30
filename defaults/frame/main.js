@@ -782,7 +782,9 @@ export default class Account extends View {
         .child(label("Jump to room: " + modifier + "+K"))
         .child(label("Toggle room details: " + modifier + "+."))
         .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
-        .when(p.markdown, el => el.child(label("Bold: " + modifier + "+B")).child(label("Italics: " + modifier + "+I")))
+        .when(p.markdown, el => el.child(label("Bold: " + modifier + "+B")).child(label("Italics: " + modifier + "+I"))
+          .child(label("Code: " + modifier + "+E")).child(label("Quote: " + modifier + "+Shift+>"))
+          .child(label("Insert link: " + modifier + "+Shift+L")))
         .when(p.ctrlFForSearch, el => el.child(label("Search the room: " + modifier + "+F")))
         .child(label("Send message: " + (p.ctrlEnterToSend ? modifier + "+Enter" : "Enter")))
         .child(label("New line: " + (p.ctrlEnterToSend ? "Enter" : "Shift+Enter")));

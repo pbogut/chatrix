@@ -359,6 +359,13 @@ def capture(root, output, mode):
                         dialog.get_by_text("Preferences", exact=True).first.click()
                         expect(suggestions).to_be_checked()
                         print("PASS: Element read the restored emoji suggestion preference from Chatrix.", flush=True)
+                        page.keyboard.press("Escape")
+                        expect(room.locator("code").filter(has_text="Fern *spores*")).to_be_visible(timeout=60000)
+                        guide = room.get_by_role("link", name="Field guide", exact=True)
+                        expect(guide).to_have_attribute("href", "https://example.org/ferns")
+                        quote = room.locator("blockquote").filter(has_text="Under the canopy")
+                        expect(quote).to_contain_text("New shoots", timeout=60000)
+                        print("PASS: Element displayed literal asterisks in code, a named link with the typed URL, and both lines of the quote.", flush=True)
                         return
                     if mode == "--previews":
                         page.get_by_role("button", name="User menu").first.click()

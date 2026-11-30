@@ -247,9 +247,9 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | New line | Shift+Enter, or Enter with the send shortcut enabled | Composer | `--threads` checks that the received message contains both lines. |
 | Toggle bold | Mod+B | Markdown composer | `--element-messages` selects a word, toggles bold and sends it. Element renders the word in `strong`. |
 | Toggle italics | Mod+I | Markdown composer | `--element-messages` formats the word at the caret. Element renders it in `em`; toggling italics twice on the next selection sends plain text. |
-| Toggle quote | Mod+Shift+`>` | Composer | Quote one paragraph and inspect its blockquote on the peer. |
-| Toggle link | Mod+Shift+L | Composer | Link selected words; check their destination on the peer. |
-| Toggle code | Mod+E | Composer | Format code containing asterisks; the peer should see literal asterisks. |
+| Toggle quote | Mod+Shift+`>` | Markdown composer | `--element-composer` checks that Element renders both selected lines in one blockquote. |
+| Toggle link | Mod+Shift+L | Markdown composer | `--element-composer` types a URL after formatting a selection and checks the link's label and destination in Element. |
+| Toggle code | Mod+E | Markdown composer | `--element-composer` sends code containing asterisks. Element displays the literal characters inside `code`. |
 | Undo edit | Mod+Z | Composer | Type and undo without deleting the sent message. |
 | Redo edit | Ctrl+Y, Cmd+Shift+Z on macOS | Composer | Restore the undone text without sending it. |
 | Start / end of draft | Mod+Home / Mod+End | Composer | Insert a character at each end of a multiline draft. The timeline position should stay fixed. |

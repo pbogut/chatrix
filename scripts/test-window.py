@@ -3057,6 +3057,16 @@ with ExitStack() as cleanup:
                                 env=dict(os.environ, CHATRIX_TEST_ROOM=alice.selected()) if element_mjolnir else None)
         cleanup.callback(stop, peer)
         if element_composer:
+            session = alice.session()["session"]
+            account_url = SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"
+            def suggestions_off():
+                try:
+                    with urlopen(Request(account_url, headers={"Authorization":"Bearer " + session["access_token"]})) as response:
+                        return json.load(response).get("MessageComposerInput.dontSuggestEmoji") is True
+                except HTTPError as e:
+                    if e.code != 404: raise
+            until("Element disabled emoji suggestions", suggestions_off, timeout=90)
+            alice.click("Close", left=800)
             alice.xdo("key", "ctrl+comma")
             alice.click("Preferences", buttons=True)
             alice.xdo("mousemove", "--window", alice.window, 540, 590, "click", "--repeat", 18, 5)
@@ -3065,7 +3075,8 @@ with ExitStack() as cleanup:
             alice.click("chat", buttons=True)
             alice.send("Garden :sunflower")
             alice.see("Garden", left=440)
-            assert any("sunflower" in w["text"] for w in alice.words() if int(w["left"]) >= 440 and int(w["top"]) < 630)
+            until("literal shortcode in the timeline", lambda: any("sunflower" in w["text"] for w in alice.words()
+                  if int(w["left"]) >= 440 and int(w["top"]) < 665))
             alice.xdo("key", "ctrl+comma")
             alice.click("Preferences", buttons=True)
             alice.xdo("mousemove", "--window", alice.window, 540, 590, "click", "--repeat", 18, 5)
@@ -3076,6 +3087,16 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Tab")
             alice.xdo("type", "blooms")
             alice.xdo("key", "Return")
+            alice.type_message("Fern *spores*")
+            alice.xdo("key", "ctrl+a", "ctrl+e", "Return")
+            alice.type_message("Field guide")
+            alice.xdo("key", "ctrl+a", "ctrl+shift+l")
+            alice.xdo("type", "https://example.org/ferns")
+            alice.xdo("key", "Return")
+            alice.type_message("Under the canopy")
+            alice.xdo("key", "shift+Return")
+            alice.xdo("type", "New shoots")
+            alice.xdo("key", "ctrl+a", "ctrl+shift+period", "Return")
             assert peer.wait(timeout=60) == 0
             sys.exit(0)
         if element_mjolnir:
