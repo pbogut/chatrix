@@ -862,6 +862,9 @@ with ExitStack() as cleanup:
             bob.see("Harvest", left=800)
             send_thread_event("OrchardReply", thread)
             bob.see("OrchardReply", left=800)
+            bob.click("Reply", left=800)
+            bob.xdo("type", "ThreadDraft")
+            bob.see("ThreadDraft", left=800)
             bob.click("threads", left=800)
             bob.see("OrchardReply", left=800)
             bob.click("Close", left=800)
@@ -869,6 +872,24 @@ with ExitStack() as cleanup:
             assert bob.selected() == dm
             print("PASS: the room thread list showed the original and latest reply, updated for a new reply, and preserved the main draft when closed.", flush=True)
             print("PASS: opening the thread displayed its root and older replies. A new reply appeared both in the open conversation and on return to the list.", flush=True)
+            bob.xdo("key", "alt+F4")
+            assert bob.app.wait(timeout=15) == 0
+            bob.start()
+            bob.see("UnsentDraft", left=440)
+            thread_list()
+            bob.click("FigTree", left=800)
+            bob.see("ThreadDraft", left=800)
+            bob.click("Send", left=800)
+            def sent_reply():
+                history = api(alice, "rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=10")
+                return next((e for e in history["chunk"] if e["content"].get("body") == "ThreadDraft"), None)
+            event = until("reply sent in the correct thread", sent_reply)
+            relation = event["content"]["m.relates_to"]
+            assert relation["rel_type"] == "m.thread" and relation["event_id"] == thread
+            bob.see("Reply", left=800)
+            bob.click("Close", left=800)
+            bob.see("UnsentDraft", left=440)
+            print("PASS: both drafts survived restart. Sending the thread draft attached the original thread ID and left the room draft in the composer.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules

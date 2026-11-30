@@ -17,6 +17,8 @@ pub struct Conversation {
     pub(super) root: String,
     pub(super) rows: imbl::Vector<Row>,
     at_start: bool,
+    #[serde(flatten)]
+    pub(super) draft: super::drafts::TextDraft,
 }
 
 impl Actor {
@@ -26,6 +28,8 @@ impl Actor {
             "this layout has no room panel"
         );
         let root_id = EventId::parse(root)?;
+        let draft =
+            super::drafts::TextDraft::load(self.timeline(room)?.room(), Some(&root_id)).await?;
         let timeline = self
             .timeline(room)?
             .room()
@@ -41,6 +45,7 @@ impl Actor {
             s.conversation = Some(Conversation {
                 root: root.into(),
                 at_start,
+                draft,
                 ..Default::default()
             })
         });
@@ -51,7 +56,11 @@ impl Actor {
         Ok(())
     }
 
-    pub(super) async fn earlier_replies(&self, room: &str, root: &str) -> Result<()> {
+    pub(super) fn open_thread_timeline(
+        &self,
+        room: &str,
+        root: &str,
+    ) -> Result<&matrix_sdk_ui::Timeline> {
         self.timeline(room)?;
         ensure!(
             self.handle
@@ -67,7 +76,14 @@ impl Actor {
             .thread_timeline
             .as_ref()
             .context("thread is no longer open")?;
-        let at_start = thread.timeline.paginate_backwards(30).await?;
+        Ok(&thread.timeline)
+    }
+
+    pub(super) async fn earlier_replies(&self, room: &str, root: &str) -> Result<()> {
+        let at_start = self
+            .open_thread_timeline(room, root)?
+            .paginate_backwards(30)
+            .await?;
         self.handle.edit(|s| {
             if let Some(c) = &mut s.conversation {
                 c.at_start = at_start;

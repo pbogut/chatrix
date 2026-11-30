@@ -54,7 +54,7 @@ declare module "chatrix" {
   export function selectedRoom(): string;
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */
   export function composerDraft(): string | null;
-  export function setComposerDraft(roomId: string, text: string): void;
+  export function setComposerDraft(roomId: string, text: string, threadRoot?: string): void;
   export function composerDraftError(): string;
   export function setTyping(roomId: string, typing: boolean): void;
   /** Other users typing in the selected room, empty when indicators are disabled. */
@@ -69,7 +69,7 @@ declare module "chatrix" {
   export function roomThreads(): {items: ThreadSummary[]; more: boolean; loading: boolean; error: string};
   export function loadMoreThreads(roomId: string): void;
   export function openThread(roomId: string, rootEventId: string): Promise<void>;
-  export function threadConversation(): { root: string; rows: Row[]; atStart: boolean } | null;
+  export function threadConversation(): { root: string; rows: Row[]; atStart: boolean; draft: string; draftError: string } | null;
   export function loadEarlierReplies(roomId: string, rootEventId: string): Promise<void>;
   export function setMessagePinned(roomId: string, eventId: string, pinned: boolean): Promise<void>;
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
@@ -101,7 +101,7 @@ declare module "chatrix" {
   export function timelineItem(index: number): Row | null;
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
-  export function sendText(roomId: string, body: string, markdown?: boolean): Promise<void>;
+  export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string): Promise<void>;
   /** Message actions take the stable timeline row ID, including for local echoes. */
   export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;

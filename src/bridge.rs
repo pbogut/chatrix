@@ -47,7 +47,15 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         })
         .function("setComposerDraft", move |args| {
             drafts
-                .set_draft(args.string(0)?, args.string(1)?)
+                .set_draft(
+                    args.string(0)?,
+                    args.string(1)?,
+                    if args.len() > 2 {
+                        Some(args.string(2)?)
+                    } else {
+                        None
+                    },
+                )
                 .map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
         })
@@ -139,8 +147,13 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
                     json!(users.into_iter().flatten().collect::<Vec<_>>())
                 }
                 "selectedRoom" => json!(s.selection.room),
-                "composerDraft" => json!(s.draft),
-                "composerDraftError" => json!(s.draft_error),
+                "composerDraft" => json!(s.draft.as_ref().map(|d| &d.text)),
+                "composerDraftError" => json!(
+                    s.draft
+                        .as_ref()
+                        .map(|d| d.error.as_str())
+                        .unwrap_or_default()
+                ),
                 "selectedSpace" => json!(s.selection.space),
                 "timelineLength" => json!(s.rows.len()),
                 "timelineIndex" => {
@@ -380,11 +393,20 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
             })
         })
         .async_function("sendText", move |args| {
-            let request = Command::Send(
-                args.string(0)?.into(),
-                args.string(1)?.into(),
-                args.len() > 2 && args.boolean(2)?,
-            );
+            let request = if args.len() > 3 {
+                Command::SendThreadText {
+                    room: args.string(0)?.into(),
+                    root: args.string(3)?.into(),
+                    body: args.string(1)?.into(),
+                    markdown: args.boolean(2)?,
+                }
+            } else {
+                Command::Send(
+                    args.string(0)?.into(),
+                    args.string(1)?.into(),
+                    args.len() > 2 && args.boolean(2)?,
+                )
+            };
             let backend = backend.clone();
             Ok(async move { execute(backend, request).await })
         })

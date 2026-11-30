@@ -1,12 +1,19 @@
-import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { View, div, list } from "gpui-kit";
+import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
-  roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies } from "chatrix";
+  roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText } from "chatrix";
 
 export default class Members extends View {
   init() {
+    this.reply = InputState.new({placeholder: "Reply in thread…"});
+    this.reply.on("change", () => {
+      if (this.replyRoot && this.replyRoom === selectedRoom()) {
+        setComposerDraft(this.replyRoom, this.reply.value(), this.replyRoot);
+      }
+    });
+    this.reply.on("submit", (_, cx) => this.sendReply(cx));
     this.search = InputState.new({placeholder: "Find people…"});
     this.search.on("change", (_, cx) => { this.results = []; this.error = ""; cx.notify(); });
     this.search.on("submit", (_, cx) => {
@@ -20,6 +27,10 @@ export default class Members extends View {
         cx.notify();
       });
     });
+  }
+  sendReply(cx) {
+    const body = this.reply.value(), room = this.replyRoom, thread = this.replyRoot;
+    if (thread && room && body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread));
   }
   run(cx, action) {
     if (this.busy) return;
@@ -37,20 +48,32 @@ export default class Members extends View {
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     const room = rooms().find(r => r.id === selectedRoom());
+    this.replyRoot = null;
     if (roomPanel() === "threads") {
       const thread = threadConversation();
-      if (thread) return root.gap(8)
+      if (thread) {
+        this.replyRoot = thread.root; this.replyRoom = room.id;
+        if (this.reply.value() !== thread.draft) this.reply.set_value(thread.draft);
+        const rows = thread.rows.filter(row => row.sender);
+        return root.gap(8)
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Thread"))
           .child(button("threads", "All threads", () => showRoomPanel("threads")))
           .child(button("close", "Close", () => closeRoomPanel())))
         .when(!thread.atStart, el => el.child(button("earlier", "Earlier replies", cx =>
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
-        .child(v_flex().id("thread-" + thread.root).flex_1().min_h(0).overflow_y_scrollbar().gap(6)
-          .children(thread.rows.filter(row => row.sender).map(row =>
-            v_flex().id(row.id).gap(2).py(3)
-              .child(div().text_color(colors.accent).child(contactLabel(row.sender) || row.name || row.sender))
-              .child(div().child(row.body)))))
-        .when(!!this.error, el => el.child(this.error));
+        .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
+          const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
+          return v_flex().id(row.id).gap(2).py(3)
+            .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
+              .child(div().text_color(colors.accent).child(name)))
+            .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().child(row.body))
+            .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
+        }, {followTail:true}).flex_1().min_h(0))
+        .child(h_flex().items_center().gap(4)
+          .child(Input.new(this.reply).flex_1().h(36).px(6).bg(colors.field))
+          .child(button("send-reply", "Send", cx => this.sendReply(cx))))
+        .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
+      }
       const threads = roomThreads();
       return root.gap(8)
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Room threads"))
