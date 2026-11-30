@@ -2556,7 +2556,22 @@ with ExitStack() as cleanup:
         print("PASS: password mismatch and wrong current password rejected; new password works and both devices remain signed in", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--sessions"]:
+        def check_session_details(app):
+            session = app.session()["session"]
+            user, device = session["user_id"], session["device_id"]
+            request = Request(SERVER + "/_matrix/client/v3/keys/query",
+                              json.dumps({"device_keys": {user: [device]}}).encode(),
+                              {"Authorization": "Bearer " + session["access_token"], "Content-Type": "application/json"})
+            with urlopen(request) as response:
+                expected = json.load(response)["device_keys"][user][device]["keys"]["ed25519:" + device]
+            for button, value in [("identifier", device), ("fingerprint", expected)]:
+                app.click(button, buttons=True)
+                until("copied " + button, lambda: app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == value)
+            return device, expected
         alice.click("Settings")
+        alice.click("Encryption", buttons=True)
+        first_id, first_key = check_session_details(alice)
+        alice.click("Back", buttons=True)
         alice.click("Sessions")
         alice.click("details")
         alice.click("Rename")
@@ -2569,6 +2584,9 @@ with ExitStack() as cleanup:
         laptop.login("alice")
         laptop.click("Settings")
         laptop.click("Encryption", buttons=True)
+        second_id, second_key = check_session_details(laptop)
+        assert first_id != second_id and first_key != second_key
+        print("PASS: each session copied its own device ID and the matching public Ed25519 key from Encryption.", flush=True)
         laptop.click("Verify", buttons=True)
         laptop.click("Verify", buttons=True)
         laptop.see("waiting")

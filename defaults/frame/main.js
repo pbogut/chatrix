@@ -1284,8 +1284,11 @@ export default class Account extends View {
         this.encryption = false; this.rotate = false; this.key.set_value(""); this.password.set_value("");
         this.info = ""; this.error = ""; cx.notify();
       })).child(div().font_semibold().child("Encryption"))
-        .child(label(`Session ID: ${s.device}`))
-        .when(!!status?.fingerprint, el => el.child(label(`Session key: ${status.fingerprint}`)))
+        .child(h_flex().items_center().gap(8).child(label(`Session ID: ${s.device}`))
+          .child(button("copy-session-id", "Copy identifier", cx => cx.write_to_clipboard(s.device)).py(0)))
+        .when(!!status?.fingerprint, el => el.child(h_flex().items_center().gap(8)
+          .child(label(`Session key: ${status.fingerprint}`))
+          .child(button("copy-session-key", "Copy fingerprint", cx => cx.write_to_clipboard(status.fingerprint)).py(0))))
         .when(!!status?.offlineDevice, el => el.child(label("Offline device receiving room keys: " + status.offlineDevice)))
         .when(!!status?.offlineError, el => el.child(label(status.offlineError)))
         .when(!!status, el => el.child(label(status.backedUp
