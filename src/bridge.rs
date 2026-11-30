@@ -61,7 +61,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         module = module.function(name, move |args| {
             let s = state.read().unwrap();
             Ok(host(match name {
-                "presentation" => s.appearance.presentation(s.system_dark),
+                "presentation" => s.appearance.presentation(s.system_dark, &s.preferences),
                 "profile" => json!(s.profile),
                 "contacts" => json!(s.contacts),
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
@@ -254,7 +254,7 @@ pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker
                 json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload,
-                "presentation":s.appearance.presentation(s.system_dark)}),
+                "presentation":s.appearance.presentation(s.system_dark, &s.preferences)}),
             ))
         })
         .function("closeSettings", move |_| {
@@ -267,6 +267,7 @@ pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker
                 "login" => Command::Login(arg(1)?, arg(2)?, arg(3)?),
                 "logout" => Command::Logout,
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
+                "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "devices" => Command::Devices,
                 "pair" => Command::Pair(arg(1)?),
                 "accept" => Command::Accept(arg(1)?),

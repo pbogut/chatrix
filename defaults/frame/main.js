@@ -80,22 +80,39 @@ export default class Account extends View {
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)));
     else if (this.appearance) {
       const set = (cx, key, value) => this.run(cx, "appearance", key, String(value));
+      const synced = (cx, key, value) => this.run(cx, "accountPreference", key, String(value));
       content.child(button("back-settings", "Back to settings", cx => { this.appearance = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Appearance"))
         .child(label("Theme"))
         .child(h_flex().gap(8).children(["System", "Light", "Dark"].map(name =>
           button(name, (p.theme === name.toLowerCase() ? "✓ " : "") + name, cx => set(cx, "theme", name.toLowerCase())))))
-        .child(button("density", p.compact ? "Compact layout: on" : "Compact layout: off", cx => set(cx, "compact", !p.compact)))
+        .child(label("Message layout"))
+        .child(h_flex().gap(8).children([["Modern","group"], ["Bubbles","bubble"], ["IRC","irc"]].map(([name,value]) =>
+          button(value, (p.layout === value ? "✓ " : "") + name, cx => set(cx, "layout", value)))))
+        .when(!p.layoutInherited, el => el.child(button("inherit-layout", "Use account layout", cx => set(cx, "layout", ""))))
+        .when(p.layout === "group", el => el.child(button("density", p.compact ? "Compact layout: on" : "Compact layout: off", cx => set(cx, "compact", !p.compact))))
+        .child(label("Timeline image size · account"))
+        .child(h_flex().gap(8).children([["Default", "normal"], ["Large", "large"]].map(([name, value]) =>
+          button(value, (p.imageSize === value ? "✓ " : "") + name, cx => synced(cx, "Images.size", value === "normal" ? "" : value)))))
         .child(label(`Text size: ${16 + p.fontDelta} px`))
         .child(h_flex().gap(8)
-          .when(p.fontDelta > -4, el => el.child(button("smaller", "Smaller", cx => set(cx, "fontDelta", p.fontDelta - 1))))
-          .when(p.fontDelta < 16, el => el.child(button("larger", "Larger", cx => set(cx, "fontDelta", p.fontDelta + 1)))))
+          .when(p.fontDelta > -7, el => el.child(button("smaller", "Smaller", cx => set(cx, "fontDelta", p.fontDelta - 1))))
+          .when(p.fontDelta < 20, el => el.child(button("larger", "Larger", cx => set(cx, "fontDelta", p.fontDelta + 1)))))
         .child(field("Font family", this.font))
         .child(button("save-font", "Apply font", cx => set(cx, "font", this.font.value())))
-        .child(button("reset-appearance", "Reset appearance", cx => {
+        .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
+    } else if (this.preferences) {
+      const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
+        cx => this.run(cx, "accountPreference", key, checked ? "" : "true"));
+      content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Timeline preferences"))
+        .child(label("These preferences apply to your Matrix account."))
+        .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
+        .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour));
     } else if (this.editor) {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
@@ -121,6 +138,7 @@ export default class Account extends View {
         .child(button("appearance", "Appearance", cx => {
           this.appearance = true; this.font.set_value(p.font); cx.notify();
         }))
+        .child(button("preferences", "Preferences", cx => { this.preferences = true; cx.notify(); }))
         .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
           .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))

@@ -6,6 +6,7 @@ mod config;
 #[cfg(test)]
 mod live_tests;
 mod media;
+mod preferences;
 mod session;
 mod window;
 

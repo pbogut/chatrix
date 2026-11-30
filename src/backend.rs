@@ -72,6 +72,8 @@ pub struct Row {
     pub name: String,
     pub avatar: Option<String>,
     pub image: Option<String>,
+    pub large_image: Option<String>,
+    pub dimensions: Option<(u64, u64)>,
     pub timestamp: Option<u64>,
     pub event_id: Option<String>,
     pub editable: bool,
@@ -86,6 +88,7 @@ pub struct Row {
 #[derive(Default)]
 pub struct State {
     pub appearance: crate::appearance::Appearance,
+    pub preferences: crate::preferences::AccountPreferences,
     pub system_dark: bool,
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
@@ -110,8 +113,10 @@ enum Event {
     Synced(String, bool),
     Incoming(String, VerificationRequest),
     SyncError(String, String),
+    AccountPreferences(String),
 }
 pub enum Command {
+    AccountPreference(String, String),
     Message {
         room: String,
         row: String,
@@ -238,6 +243,9 @@ impl Actor {
                     self.handle.edit(|s| s.notice = message);
                     Ok(())
                 }
+                Event::AccountPreferences(device) if self.matches(&device) => {
+                    self.load_preferences().await
+                }
                 Event::Incoming(device, request) if self.matches(&device) => {
                     if self
                         .verification
@@ -260,6 +268,12 @@ impl Actor {
             .as_ref()
             .and_then(|a| a.client.device_id())
             .is_some_and(|d| d.as_str() == device)
+    }
+    async fn load_preferences(&self) -> Result<()> {
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let prefs = crate::preferences::AccountPreferences::cached(client).await?;
+        self.handle.edit(|s| s.preferences = prefs);
+        Ok(())
     }
     async fn attach(&mut self, account: Arc<Account>) {
         let client = account.client.clone();
@@ -324,6 +338,10 @@ impl Actor {
             }
         });
         self.account = Some(account);
+        if let Err(error) = self.load_preferences().await {
+            self.handle
+                .edit(|s| s.notice = format!("Reading account settings: {error:#}"));
+        }
         // Restored SDK stores already contain rooms. Open the saved timeline before
         // the next long poll so the composer works immediately after a restart.
         if !client.joined_rooms().is_empty()
@@ -340,6 +358,12 @@ impl Actor {
             while let Some(response) = stream.next().await {
                 let event = match response {
                     Ok(r) => {
+                        if r.account_data.iter().any(|event| {
+                            event.get_field::<String>("type").ok().flatten().as_deref()
+                                == Some(crate::preferences::EVENT)
+                        }) {
+                            let _ = tx.send(Event::AccountPreferences(device.clone()));
+                        }
                         // Message and typing updates do not invalidate space membership or
                         // room summaries. The open timeline has its own SDK subscription.
                         let changed = first
@@ -398,6 +422,11 @@ impl Actor {
                 let settings =
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
                 self.handle.edit(|s| s.appearance = settings);
+            }
+            Command::AccountPreference(key, value) => {
+                let prefs =
+                    crate::preferences::AccountPreferences::change(client, &key, &value).await?;
+                self.handle.edit(|s| s.preferences = prefs);
             }
             Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
             Command::People(action) => return self.people(action).await,
@@ -820,6 +849,11 @@ fn row(item: &TimelineItem, media: &crate::media::Media) -> Row {
                     .and_then(|i| i.thumbnail_source.clone())
                     .unwrap_or_else(|| content.source.clone());
                 row.image = media.register(source, 360);
+                row.large_image = media.register(content.source.clone(), 800);
+                row.dimensions = content
+                    .info
+                    .as_ref()
+                    .and_then(|i| Some((i.width?.into(), i.height?.into())));
             }
             msg.body().to_owned()
         } else if e.content().is_unable_to_decrypt() {

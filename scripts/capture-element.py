@@ -13,21 +13,24 @@ from urllib.request import Request, urlopen
 from playwright.sync_api import sync_playwright
 
 
-def exchange_image(page, root, output):
+def upload_image(page, sample, size, color):
     room = page.locator(".mx_RoomView_body")
-    sample = root / "indigo.png"
-    subprocess.run(["convert", "-size", "64x64", "xc:#7146a4", str(sample)], check=True)
+    subprocess.run(["convert", "-size", size, "xc:" + color, str(sample)], check=True)
     # The packaged Desktop build strips Playwright test IDs. Drop a File on
     # the room using the same DataTransfer as dragging it from a file manager.
-    transfer = page.evaluate_handle("""base64 => {
+    transfer = page.evaluate_handle("""([base64, name]) => {
         const file = new File([Uint8Array.from(atob(base64), c => c.charCodeAt(0))],
-                              'indigo.png', {type: 'image/png'});
+                              name, {type: 'image/png'});
         const dt = new DataTransfer();
         dt.items.add(file);
         return dt;
-    }""", base64.b64encode(sample.read_bytes()).decode())
+    }""", [base64.b64encode(sample.read_bytes()).decode(), sample.name])
     room.dispatch_event("drop", {"dataTransfer": transfer})
     page.locator(".mx_Dialog").get_by_role("button", name="Upload", exact=True).click()
+
+
+def exchange_image(page, root, output):
+    upload_image(page, root / "indigo.png", "64x64", "#7146a4")
     # The return image is only present after Chatrix decrypts our image and
     # sends its response. Sample the decoded image actually used by Element.
     page.wait_for_function("""() => {
@@ -70,11 +73,33 @@ def exchange_messages(page, output):
     print("PASS: Element shows Chatrix's reply inside the edited message's thread", flush=True)
 
 
+def compare_preferences(page, root, output):
+    upload_image(page, root / "fern.png", "640x400", "#488766")
+    room = page.locator(".mx_RoomView_body")
+    room.get_by_text("Measured", exact=True).wait_for(timeout=60000)
+
+    def appearance():
+        page.get_by_role("button", name="User menu").first.click()
+        page.get_by_role("menuitem", name="All settings", exact=True).click()
+        dialog = page.locator(".mx_UserSettingsDialog")
+        dialog.get_by_text("Appearance", exact=True).first.click()
+        return dialog
+
+    dialog = appearance()
+    dialog.get_by_text("Large", exact=True).click()
+    page.keyboard.press("Escape")
+    room.get_by_text("Restored", exact=True).wait_for(timeout=90000)
+    dialog = appearance()
+    assert dialog.get_by_role("radio", name="Default", exact=True).is_checked()
+    page.screenshot(path=str(output / "element-image-size.png"))
+    print("PASS: Element read the restored timeline image size from Chatrix", flush=True)
+
+
 def capture(root, output, mode):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     with urlopen(login, timeout=15) as response:
@@ -142,6 +167,9 @@ def capture(root, output, mode):
                         return
                     if mode == "--messages":
                         exchange_messages(page, output)
+                        return
+                    if mode == "--appearance":
+                        compare_preferences(page, root, output)
                         return
                     page.get_by_role("button", name="Room info", exact=True).first.click()
                     panel = page.locator(".mx_RightPanel")

@@ -42,7 +42,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `contacts()`, `contactLabel(id)`, `setContactLabel(id, label)` | Read, save or remove device-private contact names. The empty label removes a contact without changing a Matrix room or profile. |
 | `startDM(id)`, `invitePerson(id, roomId)`, `setIgnored(id, ignored)` | Open an existing DM or create one, send a room invitation, and update the account's Matrix ignore list. |
 | `verifyContact(id)` | Request verification in a DM and open the account screen to compare emoji or numbers with the contact. |
-| `presentation()` | Read the effective theme colors, compact layout, font family and size adjustment for this device. The host refreshes the panel after a settings or system appearance change. |
+| `presentation()` | Read effective theme colors, message layout, density, font, text and image size, and timestamp preferences. The host refreshes the panel after a device setting, Matrix account setting or system appearance change. |
 | `editText`, `replyTo`, `replyInThread`, `toggleReaction`, `redactMessage` | Pass the open room ID, the stable timeline row ID and text, a reaction or a redaction reason. Rust resolves the current local echo or remote event and queues the operation. |
 | `messageLink`, `retryMessage`, `cancelMessage` | Get a routable Matrix permalink, retry a rejected send or cancel an unsent message by room and row ID. Chat mods can write a permalink to the clipboard. |
 | `otherRooms()`, `searchRooms(query, next)` | Read invites, pending join requests and left rooms, or search the public directory. Pass an empty pagination token for the first page. |

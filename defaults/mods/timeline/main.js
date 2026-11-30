@@ -4,6 +4,20 @@ import { rooms, selectedRoom, timelineLength, timelineItem, timelineIndex, loadE
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage } from "chatrix";
 import { avatar } from "./avatar.js";
 
+function timeLabel(timestamp, twelveHour) {
+  const date = new Date(timestamp), hours = date.getHours(), minutes = String(date.getMinutes()).padStart(2, "0");
+  return twelveHour ? `${hours % 12 || 12}:${minutes}${hours < 12 ? "am" : "pm"}`
+    : `${String(hours).padStart(2, "0")}:${minutes}`;
+}
+
+function picture(asset, dimensions, large) {
+  const [width, height] = dimensions || [0, 0];
+  const maxWidth = large ? 800 : height > width ? 183 : 324, maxHeight = large ? 600 : 324;
+  const scale = width && height ? Math.min(1, maxWidth / width, maxHeight / height) : 1;
+  return image(asset).w(width ? Math.max(1, Math.round(width * scale)) : maxWidth)
+    .h(height ? Math.max(1, Math.round(height * scale)) : maxHeight).max_w_full();
+}
+
 export default class Timeline extends View {
   init() {
     this.input = InputState.new({placeholder: "Enter text…"});
@@ -60,7 +74,7 @@ export default class Timeline extends View {
   }
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
-    const { colors, compact, fontDelta } = presentation();
+    const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour } = presentation();
     if (room !== this.room) { this.firstIndex = 0; this.target = null; }
     else if (first !== this.first && this.anchor) {
       const index = timelineIndex(this.anchor);
@@ -76,19 +90,30 @@ export default class Timeline extends View {
       if (!r) return div();
       if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12 + fontDelta).text_color(colors.muted).child(r.body);
       const name = contactLabel(r.sender) || r.name || r.sender;
-      const preview = r.image && thumbnail(r.image);
+      const previous = index > 0 ? timelineItem(index - 1) : null;
+      const grouped = layout === "group" && r.message && previous?.message && r.sender === previous.sender
+        && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp < 300000;
+      const large = imageSize === "large", media = large ? r.largeImage : r.image;
+      const preview = media && thumbnail(media);
       const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
-      return h_flex().id(r.id).items_start().gap(compact ? 6 : 10).px(16).py(compact ? 1 : 5)
-        .child(avatar(r.avatar, name, r.sender, compact ? 22 : 30))
-        .child(v_flex().min_w(0).flex_1()
-          .child(div().cursor_pointer().text_size(13 + fontDelta).text_color(colors.accent)
-            .child([name, r.status].filter(Boolean).join(" · ")))
-          .when(!!preview, el => el.child(image(preview).w(180).h(140)))
+      const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;
+      const heading = [grouped ? null : name, showTime ? timeLabel(r.timestamp, twelveHour) : null, r.status]
+        .filter(Boolean).join(" · ");
+      const body = v_flex().min_w(0).max_w_full()
+          .when(bubble, el => el.bg(r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
+          .when(!!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
+          .when(!!preview, el => el.child(picture(preview, r.dimensions, large)))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
           .child(div().text_size(15 + fontDelta).child(r.body))
           .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
-          .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions))));
+          .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)));
+      const size = compact ? 22 : 30;
+      return h_flex().id(r.id).items_start().gap(compact ? 6 : 10).px(16).py(compact || grouped ? 1 : 5)
+        .when(bubble && r.own, el => el.justify_end())
+        .when(layout === "irc", el => el.child(div().w(130).text_size(12 + fontDelta).text_color(colors.accent).child(heading)))
+        .when(layout !== "irc", el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
+        .child(body);
     };
     const index = this.target ? timelineIndex(this.target) : null;
     const target = index === null ? null : timelineItem(index);

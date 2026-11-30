@@ -19,10 +19,15 @@ pub struct Appearance {
     pub compact: bool,
     pub font_delta: i8,
     pub font: String,
+    pub layout: Option<crate::preferences::MessageLayout>,
 }
 
 impl Appearance {
-    pub fn presentation(&self, system_dark: bool) -> serde_json::Value {
+    pub fn presentation(
+        &self,
+        system_dark: bool,
+        account: &crate::preferences::AccountPreferences,
+    ) -> serde_json::Value {
         let dark = self.dark(system_dark);
         let colors = if dark {
             serde_json::json!({"background":"#101317","panel":"#101317","text":"#ecedef",
@@ -33,7 +38,10 @@ impl Appearance {
                 "muted":"#515963","border":"#d3d7db","field":"#eef0f2","selected":"#dce9e6",
                 "accent":"#007660","button":"#006b56","buttonText":"#ffffff"})
         };
-        serde_json::json!({"theme":self.theme,"dark":dark,"compact":self.compact,
+        let layout = self.layout.unwrap_or(account.layout);
+        serde_json::json!({"theme":self.theme,"dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
+            "layout":layout,"layoutInherited":self.layout.is_none(),"imageSize":account.image_size,
+            "timestamps":account.timestamps,"twelveHour":account.twelve_hour,
             "fontDelta":self.font_delta,"font":self.font_family(),"colors":colors})
     }
 
@@ -50,11 +58,18 @@ impl Appearance {
         match key {
             "theme" => next.theme = serde_json::from_value(value.into())?,
             "compact" => next.compact = value.parse()?,
+            "layout" => {
+                next.layout = if value.is_empty() {
+                    None
+                } else {
+                    Some(serde_json::from_value(value.into())?)
+                }
+            }
             "fontDelta" => {
                 let delta = value.parse()?;
                 ensure!(
-                    (-4..=16).contains(&delta),
-                    "font size must be between 12 and 32 px"
+                    (-7..=20).contains(&delta),
+                    "font size must be between 9 and 36 px"
                 );
                 next.font_delta = delta;
             }

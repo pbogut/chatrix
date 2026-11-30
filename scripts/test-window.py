@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -117,11 +118,14 @@ class Desktop:
         return [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t",
                                              quoting=csv.QUOTE_NONE) if row["text"]]
 
-    def swatch(self, color):
+    def color_area(self, color):
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env)
         pixels = subprocess.run(["convert", "png:-", "-depth", "8", "rgb:-"], input=image,
                                 capture_output=True, check=True).stdout
-        return pixels.count(bytes(color)) >= 250
+        return pixels.count(bytes(color))
+
+    def swatch(self, color):
+        return self.color_area(color) >= 250
 
     def see(self, word, buttons=False):
         def locate():
@@ -239,11 +243,46 @@ with ExitStack() as cleanup:
     alice.login()
     element_media = sys.argv[1:] == ["--element-media"]
     element_messages = sys.argv[1:] == ["--element-messages"]
-    if element_media or element_messages:
+    element_appearance = sys.argv[1:] == ["--element-appearance"]
+    if element_media or element_messages or element_appearance:
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
-                                 "scripts/capture-element.py", "--media" if element_media else "--messages"])
+                                 "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")])
         cleanup.callback(stop, peer)
+        if element_appearance:
+            fern = (72, 135, 102)
+            until("normal image size in Chatrix", lambda: 55000 < alice.color_area(fern) < 69000, timeout=90)
+            alice.send("Measured")
+            until("larger image after changing Element settings", lambda: alice.color_area(fern) > 130000)
+            alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-large-image.png"))
+            alice.click("Account")
+            alice.click("Appearance")
+            alice.click("Default")
+            alice.click("chat")
+            until("image returned to normal", lambda: 55000 < alice.color_area(fern) < 69000)
+            bubble_color = (48, 52, 58)
+            normal = alice.color_area(bubble_color)
+            alice.click("Account")
+            alice.click("Appearance")
+            alice.click("Bubbles")
+            alice.click("chat")
+            until("bubble drawn behind Alice's image", lambda: alice.color_area(bubble_color) > normal + 1000)
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            until("bubble layout restored", lambda: alice.color_area(bubble_color) > normal + 1000)
+            alice.click("Account")
+            alice.click("Appearance")
+            alice.click("IRC")
+            alice.click("chat")
+            until("IRC time column", lambda: any(re.match(r"\d{1,2}:\d{2}$", r["text"]) for r in alice.words()))
+            alice.click("Account")
+            alice.click("Appearance")
+            alice.click("Modern")
+            alice.click("chat")
+            alice.send("Restored")
+            assert peer.wait(timeout=60) == 0
+            sys.exit(0)
         if element_messages:
             alice.see("Maple")
             alice.send("Present")
@@ -333,9 +372,14 @@ with ExitStack() as cleanup:
     alice.click("earlier")
     assert "Newest" not in {r["text"] for r in alice.words()}
     def reached_start():
-        alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 12, 4)
-        return any(r["text"] == "Beginning" for r in alice.words())
-    until("start of room history", reached_start)
+        alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 2, 4)
+        return any(r["text"] == "Created" for r in alice.words())
+    try:
+        until("start of room history", reached_start)
+    except AssertionError:
+        alice.run("import", "-window", alice.window,
+                  str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-room-history.png"))
+        raise
     print("PASS: space filtering and two pages of history without jumping to the live tail", flush=True)
     alice.click("Encrypted")
     until("return to encrypted room", lambda: alice.selected() == ROOM)

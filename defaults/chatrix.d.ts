@@ -3,12 +3,13 @@ declare module "chatrix" {
   export type MediaRef = string;
   export interface Presentation {
     theme: "system" | "light" | "dark"; dark: boolean; compact: boolean; fontDelta: number; font: string;
+    layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean;
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
   }
   export function presentation(): Presentation;
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; canRedactOwn: boolean; canRedactOthers: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
-  export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; timestamp: number | null; body: string; status: string;
+  export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; status: string;
     eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number> }
   /** Asset name for gpui-kit image(), or null until loaded. Updates the view when ready. */
   export function thumbnail(ref: MediaRef): string | null;

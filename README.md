@@ -47,4 +47,6 @@ The first command runs local tests. The other commands provision disposable Syna
 
 `scripts/test-synapse --element-messages` edits a message in Element, checks the update in Chatrix, and sends a thread reply from Chatrix. It checks the reply and its original message in Element's thread panel.
 
+In **Account > Appearance**, theme, font and message layout apply to this device. Timeline image size follows the Matrix account across devices. **Preferences** controls timestamps and the 12-hour clock. `scripts/test-synapse --element-appearance` changes image size in Element, measures the rendered picture in Chatrix, then restores the default from Chatrix and checks Element again.
+
 See [todo.md](todo.md) for the implementation checklist and [the Herdr source record](licenses/herdr/ORIGIN.md) for the pinned runtime and license notices.
