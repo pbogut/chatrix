@@ -271,6 +271,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
             query: "Orchard".into(),
             next: String::new(),
             instance: None,
+            server: None,
         }))
         .await?;
     ensure!(
@@ -292,7 +293,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
             .any(|r| r.id == created && r.membership == "invited")
     })
     .await?;
-    bob.request(Command::Room(RoomAction::Join(created.clone())))
+    bob.request(Command::Room(RoomAction::Join(created.clone(), None)))
         .await?;
     bob.request(plain_text(&created, "Joined Orchard")).await?;
     wait(alice, "new encrypted room message", |s| {
@@ -324,7 +325,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
             .any(|r| r.id == space && r.membership == "invited")
     })
     .await?;
-    bob.request(Command::Room(RoomAction::Join(space.clone())))
+    bob.request(Command::Room(RoomAction::Join(space.clone(), None)))
         .await
         .context("join Gardens")?;
     let change = |linked: bool| {

@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     RoomState,
     ruma::{
-        RoomId, RoomOrAliasId,
+        OwnedServerName, RoomId, RoomOrAliasId, ServerName,
         api::client::{
             directory::get_public_rooms_filtered,
             room::{Visibility, create_room},
@@ -185,11 +185,14 @@ pub enum RoomAction {
         query: String,
         next: String,
         instance: Option<String>,
+        server: Option<OwnedServerName>,
     },
     DirectoryNetworks,
+    SelectDirectoryServer(String),
+    EditDirectoryServer { server: OwnedServerName, add: bool },
     SearchMessages(String, String),
     SearchDevice(String, String),
-    Join(String),
+    Join(String, Option<OwnedServerName>),
     Permalink(String),
     OpenLink(String),
     Bridges(String),
@@ -198,7 +201,7 @@ pub enum RoomAction {
         accept: bool,
         rooms: Vec<String>,
     },
-    Knock(String, String),
+    Knock(String, String, Option<OwnedServerName>),
     Leave(String),
     LeaveFromSettings {
         room: String,
@@ -709,23 +712,47 @@ impl Actor {
             }
             RoomAction::DirectoryNetworks => {
                 use matrix_sdk::ruma::api::client::thirdparty::get_protocols;
-                let response = client.send(get_protocols::v3::Request::new()).await?;
+                let response = client.send(get_protocols::v3::Request::new())
+                    .with_request_config(client.request_config().disable_retry()).await?;
                 let networks: Vec<_> = response.protocols.into_values()
                     .flat_map(|protocol| protocol.instances)
                     .filter_map(|instance| Some(json!({"id":instance.instance_id?, "name":instance.desc})))
                     .collect();
                 return Ok(json!(networks));
             }
-            RoomAction::Directory { query, next, instance } => {
+            RoomAction::SelectDirectoryServer(server) => {
+                let home = client.user_id().context("sign in first")?.server_name();
+                let selected = if server.is_empty() || home == server.as_str() {
+                    String::new()
+                } else {
+                    ServerName::parse(&server)?;
+                    ensure!(self.deployment.room_directory.servers.contains(&server)
+                        || self.handle.state.read().unwrap().preferences.directory_servers.contains(&server),
+                        "this directory server is not in the list");
+                    server
+                };
+                self.handle.edit(|s| s.selection.directory_server = selected);
+                self.save_selection()?;
+                return Ok(Value::Null);
+            }
+            RoomAction::EditDirectoryServer { server, add } => {
+                let prefs = super::directory::change_server(client, &self.deployment.room_directory.servers, &server, add).await?;
+                self.set_preferences(prefs);
+                return Ok(Value::Null);
+            }
+            RoomAction::Directory { query, next, instance, server } => {
                 let mut request = get_public_rooms_filtered::v3::Request::new();
+                let home = client.user_id().context("sign in first")?.server_name();
+                request.server = server.filter(|s| s.as_str() != home.as_str());
                 if let Some(id) = instance {
+                    ensure!(request.server.is_none(), "choose a network on your homeserver");
                     request.room_network = matrix_sdk::ruma::directory::RoomNetwork::ThirdParty(id);
                 }
                 request.filter.generic_search_term =
                     Some(query.trim().to_owned()).filter(|s| !s.is_empty());
                 request.since = Some(next).filter(|s| !s.is_empty());
                 request.limit = Some(30u32.into());
-                let page = client.public_rooms_filtered(request).await?;
+                let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
                 let rooms: Vec<_> = page.chunk.into_iter().map(|r| json!({
                     "id":r.room_id,"name":r.name,"alias":r.canonical_alias,"topic":r.topic,
                     "members":r.num_joined_members,"avatar":self.handle.media.avatar(r.avatar_url),
@@ -751,9 +778,9 @@ impl Actor {
                 self.join_linked_room(&id).await?;
                 return Ok(Value::Null);
             }
-            RoomAction::Join(id) => {
+            RoomAction::Join(id, via) => {
                 let room = client
-                    .join_room_by_id_or_alias(&RoomOrAliasId::parse(id.trim())?, &[])
+                    .join_room_by_id_or_alias(&RoomOrAliasId::parse(id.trim())?, via.as_slice())
                     .await?;
                 self.open_joined(&room).await?;
                 return Ok(json!(room.room_id()));
@@ -785,12 +812,12 @@ impl Actor {
                     );
                 }
             }
-            RoomAction::Knock(id, reason) => {
+            RoomAction::Knock(id, reason, via) => {
                 client
                     .knock(
                         RoomOrAliasId::parse(id.trim())?,
                         Some(reason).filter(|s| !s.is_empty()),
-                        vec![],
+                        via.into_iter().collect(),
                     )
                     .await?;
             }

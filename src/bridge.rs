@@ -297,6 +297,7 @@ pub fn chat(
         "roomSearchRequest",
         "searchRoomHistory",
         "roomListPage",
+        "directoryServers",
         "roomListSections",
         "recentRoomSearches",
         "recentlyViewedRooms",
@@ -318,6 +319,7 @@ pub fn chat(
                         .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room)
                 }
                 "connection" => json!(s.connection),
+                "directoryServers" => s.directory_servers(),
                 "sidebar" => json!(s.preferences.sidebar),
                 "accountMenuOpen" => json!(s.account_menu_open),
                 "spaceRailExpanded" => json!(s.space_rail_expanded),
@@ -450,6 +452,8 @@ pub fn chat(
         "setSpacePeople",
         "removeSpaceChild",
         "searchRooms",
+        "selectDirectoryServer",
+        "editDirectoryServer",
         "searchMessages",
         "joinRoom",
         "roomLink",
@@ -467,6 +471,16 @@ pub fn chat(
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
             let id = args.string(0)?.to_owned();
+            let server = |s: &str| matrix_sdk::ruma::ServerName::parse(s)
+                .map_err(|e| HostError::new(format!("invalid server name: {e}")));
+            let optional_text = |i| -> Result<_, HostError> {
+                if args.len() <= i {
+                    return Ok(None);
+                }
+                let text = args.string(i)?;
+                Ok((!text.is_empty()).then_some(text))
+            };
+            let via = |i| optional_text(i)?.map(server).transpose();
             let action = match name {
                 "createRoom" => RoomAction::Create {
                     name: id,
@@ -490,8 +504,11 @@ pub fn chat(
                 "searchRooms" => RoomAction::Directory {
                     query: id,
                     next: args.string(1)?.into(),
-                    instance: if args.len() > 2 { Some(args.string(2)?.to_owned()).filter(|s| !s.is_empty()) } else { None },
+                    instance: optional_text(2)?.map(str::to_owned),
+                    server: via(3)?,
                 },
+                "selectDirectoryServer" => RoomAction::SelectDirectoryServer(id),
+                "editDirectoryServer" => RoomAction::EditDirectoryServer { server: server(id.trim())?, add: args.boolean(1)? },
                 "searchMessages" => {
                     let next = args.string(1)?.into();
                     match if args.len() > 2 {
@@ -517,11 +534,11 @@ pub fn chat(
                     },
                 },
                 "setSpacePeople" => RoomAction::SpacePeople(id, if args.len() > 1 { Some(args.boolean(1)?) } else { None }),
-                "joinRoom" => RoomAction::Join(id),
+                "joinRoom" => RoomAction::Join(id, via(1)?),
                 "roomLink" => RoomAction::Permalink(id),
                 "openMatrixLink" => RoomAction::OpenLink(id),
                 "joinLinkedRoom" => RoomAction::JoinLinkedRoom(id),
-                "knockRoom" => RoomAction::Knock(id, args.string(1)?.into()),
+                "knockRoom" => RoomAction::Knock(id, args.string(1)?.into(), via(2)?),
                 "leaveRoom" => RoomAction::Leave(id),
                 "setFavourite" => RoomAction::Favourite(id, args.boolean(1)?),
                 "setLowPriority" => RoomAction::LowPriority(id, args.boolean(1)?),
@@ -1099,7 +1116,7 @@ pub fn account(
                 "memberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
                 "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
                 "roomVersion" => Command::Room(RoomAction::Version {room:arg(1)?, action:arg(2)?,target:arg(3)?}),
-                "visitRoom" => Command::Room(RoomAction::Join(arg(1)?)),
+                "visitRoom" => Command::Room(RoomAction::Join(arg(1)?, None)),
                 "leaveOptions" | "leaveSelection" => Command::Room(RoomAction::LeaveFromSettings {
                     room:arg(1)?,children:if args.string(0)? == "leaveSelection" { Some((2..args.len()).map(arg).collect::<Result<_,_>>()?) } else { None },
                 }),

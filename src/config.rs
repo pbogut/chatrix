@@ -13,6 +13,7 @@ pub const API: &str = include_str!("../defaults/chatrix.d.ts");
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Deployment {
+    pub room_directory: RoomDirectory,
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
     pub default_server_config: Option<ServerConfig>,
@@ -24,6 +25,12 @@ pub struct Deployment {
     pub posthog: Option<PosthogConfig>,
     pub update_feed_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,
+}
+
+#[derive(Default, Deserialize)]
+pub struct RoomDirectory {
+    #[serde(default)]
+    pub servers: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -430,6 +437,8 @@ impl Node {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Selection {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub directory_server: String,
     pub room: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pending_visits: Vec<String>,

@@ -5,6 +5,7 @@ import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
+import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -26,6 +27,7 @@ export default class Rooms extends View {
     this.query = InputState.new({placeholder: "Name, room ID or alias"});
     this.query.on("submit", (_, cx) => this.search(cx, false));
     this.query.on("change", (_, cx) => { this.page = null; cx.notify(); });
+    this.serverAddress = InputState.new({placeholder:"Directory server (example.org)"});
     this.encrypted = true;
     this.filter = "";
     this.collapsed = new Set();
@@ -116,15 +118,29 @@ export default class Rooms extends View {
         .when(!!this.notice, el => el.child(this.notice)));
   }
   search(cx, more) {
-    const query = this.query.value().trim(), previous = more ? this.page : null;
+    const query = this.query.value().trim();
     if (!more && /^(matrix:|https:\/\/matrix\.to\/)/i.test(query)) {
       return this.openLink(cx);
     }
+    this.run(cx, () => this.loadDirectory(more));
+  }
+  async loadDirectory(more) {
+    const query = this.query.value().trim(), previous = more ? this.page : null;
+    const {selected, home} = directoryServers();
+    const instance = selected === home ? this.network?.id ?? "" : "";
+    if (!more) this.page = null;
+    const page = await searchRooms(query, previous?.next ?? "", instance, selected);
+    if (query !== this.query.value().trim() || selected !== directoryServers().selected) return;
+    if (previous) page.rooms = previous.rooms.concat(page.rooms);
+    this.page = {...page, server:selected};
+  }
+  chooseDirectory(cx, server, network, add = false) {
     this.run(cx, async () => {
-      const page = await searchRooms(query, previous?.next ?? "", this.network?.id ?? "");
-      if (query !== this.query.value().trim()) return;
-      if (previous) page.rooms = previous.rooms.concat(page.rooms);
-      this.page = page;
+      if (add) await editDirectoryServer(server, true);
+      await selectDirectoryServer(server);
+      this.page = null; this.network = network; this.networkOptions = null;
+      this.serverAddress.set_value("");
+      await this.loadDirectory(false);
     });
   }
   openLink(cx) {
@@ -134,8 +150,44 @@ export default class Rooms extends View {
       if (this.query.value().trim() === link) this.query.set_value("");
     });
   }
-  join(cx, id) {
-    this.run(cx, async () => { await joinRoom(id); showRoomListPage("rooms"); });
+  join(cx, id, via = "") {
+    this.run(cx, async () => { await joinRoom(id, via); showRoomListPage("rooms"); });
+  }
+  directoryPicker(servers, button, colors) {
+    const active = servers.selected === servers.home ? this.network?.name || "Matrix" : servers.selected;
+    const select = (server, network = null) => cx => this.chooseDirectory(cx, server, network);
+    const remove = server => cx => this.run(cx, async () => {
+      await editDirectoryServer(server, false);
+      if (server === servers.selected) {
+        this.network = null;
+        await this.loadDirectory(false);
+      }
+    });
+    const toggle = cx => {
+      if (this.networkOptions) {
+        this.networkOptions = null;
+        cx.notify();
+      } else {
+        this.run(cx, async () => {
+          // The server picker still works if the homeserver doesn't offer protocol discovery.
+          this.networkOptions = [];
+          this.networkOptions = await directoryNetworks();
+        });
+      }
+    };
+    const picker = v_flex().gap(4).child(button("network", "Network: " + active, toggle));
+    if (!this.networkOptions) return picker;
+    picker.child(div().child(servers.home))
+      .child(button("home-directory", "Search Matrix", select(servers.home)))
+      .children(this.networkOptions.map(network =>
+        button("bridge-" + network.id, "Search " + network.name, select(servers.home, network))));
+    for (const server of [...servers.configured, ...servers.personal]) {
+      const line = h_flex().gap(4).child(button("server-" + server, "Search " + server, select(server)));
+      if (servers.personal.includes(server)) line.child(button("remove-" + server, "Remove " + server, remove(server)));
+      picker.child(line);
+    }
+    return picker.child(Input.new(this.serverAddress).w_full().h(36).p(5).bg(colors.field))
+      .child(button("add-server", "Add directory server", cx => this.chooseDirectory(cx, this.serverAddress.value().trim(), null, true)));
   }
   directory(root, colors, invitation) {
     const button = (id, title, act) => Button.new(id).accessibility_label(title).justify_start().p(5).rounded(5).bg(colors.field)
@@ -160,22 +212,15 @@ export default class Rooms extends View {
         .when(!!this.notice, el => el.child(this.notice));
     }
     const { showNsfwPublicRooms } = presentation();
+    const servers = directoryServers();
+    if (this.page && this.page.server !== servers.selected) this.page = null;
     const results = (this.page?.rooms ?? []).filter(room => showNsfwPublicRooms ||
       ![room.name, room.topic].some(value => value?.toLowerCase().includes("nsfw")));
     return root.child(v_flex().id("directory-scroll").size_full().overflow_y_scrollbar().gap(6)
       .child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
       .child(Input.new(this.query).w_full().h(36).p(5).bg(colors.field))
-       .child(button("search", "Search public rooms", cx => this.search(cx, false)))
-       .child(button("network", "Network: " + (this.network?.name || "Matrix"), cx => {
-         if (this.networkOptions) { this.networkOptions = null; cx.notify(); return; }
-         this.run(cx, async () => { this.networkOptions = [{id:"", name:"Matrix"}, ...await directoryNetworks()]; });
-       }))
-       .when(!!this.networkOptions, el => el.children(this.networkOptions.map(network =>
-         button("network-" + network.id, "Search " + network.name, cx => {
-           if (this.busy) return;
-           this.network = network; this.networkOptions = null; this.page = null;
-           this.search(cx, false);
-         }))))
+      .child(button("search", "Search public rooms", cx => this.search(cx, false)))
+      .child(this.directoryPicker(servers, button, colors))
       .child(button("matrix-link", "Open Matrix link", cx => this.openLink(cx)))
       .when(!!this.notice || this.busy, el => el.child(div().text_size(12).child(this.notice || "Working…")))
       .child(button("join", "Join by ID or alias", cx => this.join(cx, value())))
@@ -185,8 +230,8 @@ export default class Rooms extends View {
       .when(!!this.page, el => el.child(div().font_semibold().child(results.length ? "Public rooms" : "No matching rooms"))
         .children(results.map(r => button("found-" + r.id, r.name || r.alias || r.id, cx => {
           if (r.joinRule === "knock" || r.joinRule === "knock_restricted") {
-            this.run(cx, async () => { await knockRoom(r.id, ""); this.notice = "Join requested"; });
-          } else this.join(cx, r.id);
+            this.run(cx, async () => { await knockRoom(r.id, "", servers.selected); this.notice = "Join requested"; });
+          } else this.join(cx, r.id, servers.selected);
         })))
         .when(!!this.page.next, d => d.child(button("more", "More results", cx => this.search(cx, true)))))
       .child(div().font_semibold().child("Create room"))

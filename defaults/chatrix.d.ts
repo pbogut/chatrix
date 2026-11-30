@@ -111,12 +111,16 @@ declare module "chatrix" {
   export function removeSpaceChild(spaceId: string, childId: string): Promise<void>;
   /** Third-party network instances advertised by this homeserver. An empty instance ID searches Matrix. */
   export function directoryNetworks(): Promise<{ id: string; name: string }[]>;
-  export function searchRooms(query: string, next: string, instanceId?: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
-  export function joinRoom(idOrAlias: string): Promise<string>;
+  export function directoryServers(): { home: string; selected: string; configured: string[]; personal: string[] };
+  export function selectDirectoryServer(server: string): Promise<void>;
+  /** Adding a personal directory checks it through the homeserver first. */
+  export function editDirectoryServer(server: string, add: boolean): Promise<void>;
+  export function searchRooms(query: string, next: string, instanceId?: string, server?: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
+  export function joinRoom(idOrAlias: string, viaServer?: string): Promise<string>;
   /** Open a matrix: or matrix.to link. Rooms outside your membership prompt before joining. */
   export function openMatrixLink(link: string): Promise<void>;
   export function joinLinkedRoom(roomId: string): Promise<void>;
-  export function knockRoom(idOrAlias: string, reason: string): Promise<void>;
+  export function knockRoom(idOrAlias: string, reason: string, viaServer?: string): Promise<void>;
   export function leaveRoom(id: string): Promise<void>;
   export function forgetRoom(id: string): Promise<void>;
   export function setFavourite(id: string, favourite: boolean): Promise<void>;

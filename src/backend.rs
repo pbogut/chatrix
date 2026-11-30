@@ -2,6 +2,7 @@ mod aliases;
 mod breadcrumbs;
 mod bridges;
 mod dehydration;
+mod directory;
 mod drafts;
 mod third_party_ids;
 pub use third_party_ids::{IdentifierEdit, PasswordReset};
@@ -215,6 +216,7 @@ pub struct State {
     pub conversation: Option<threads::Conversation>,
     pub appearance: crate::appearance::Appearance,
     pub setting_defaults: crate::config::SettingDefaults,
+    pub configured_directories: Vec<String>,
     pub preferences: crate::preferences::AccountPreferences,
     pub recently_viewed: Vec<String>,
     pub system_dark: bool,
@@ -827,7 +829,15 @@ impl Actor {
             .guest_spa_url
             .as_ref()
             .is_some_and(|u| !u.is_empty());
+        let mut removed_directory = false;
         self.handle.edit(|s| {
+            let selected = &s.selection.directory_server;
+            if !selected.is_empty() && !s.configured_directories.contains(selected)
+                && !prefs.directory_servers.contains(selected)
+            {
+                s.selection.directory_server.clear();
+                removed_directory = true;
+            }
             if matches!(
                 s.selection.space.as_str(),
                 "home-space" | "orphans-space" | "video-rooms-space"
@@ -849,6 +859,9 @@ impl Actor {
             }
             s.preferences = prefs;
         });
+        if removed_directory && let Err(error) = self.save_selection() {
+            self.handle.edit(|s| s.notice = format!("Saving directory selection: {error}"));
+        }
     }
     async fn attach(&mut self, account: Arc<Account>) {
         let client = account.client.clone();
@@ -974,6 +987,7 @@ impl Actor {
                 .deployment
                 .feature_enabled("feature_notification_settings2");
             s.setting_defaults = self.deployment.setting_defaults.clone();
+            s.configured_directories.clone_from(&self.deployment.room_directory.servers);
             s.bridge_state_config = self.deployment.feature_override("feature_bridge_state");
             s.mjolnir_config = self.deployment.feature_override("feature_mjolnir");
             s.typing_sender = Some(typing_tx);

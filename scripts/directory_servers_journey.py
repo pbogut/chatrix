@@ -1,0 +1,152 @@
+"""Verify public directory selection and joins through federated Synapse servers."""
+import json
+import os
+from pathlib import Path
+import subprocess
+from urllib.request import Request, urlopen
+
+
+REMOTE = "gardens.test:9448"
+UNAVAILABLE = "gardens.test:9449"
+
+
+def configure():
+    """Run inside the disposable Synapse volume before either server starts."""
+    import yaml
+
+    data = Path("/data")
+    path = data / "homeserver.yaml"
+    local = yaml.safe_load(path.read_text())
+    # Both servers run in this container's loopback namespace. Each has its own
+    # database and signing key. Neither federation listener is published.
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=chatrix.test", "-addext", "subjectAltName=DNS:chatrix.test,DNS:gardens.test",
+                    "-keyout", "/data/federation.key", "-out", "/data/federation.pem"], check=True, capture_output=True)
+    owner = data.stat()
+    os.chown(data / "federation.key", owner.st_uid, owner.st_gid)
+    local.update(tls_certificate_path="/data/federation.pem", tls_private_key_path="/data/federation.key",
+                 federation_custom_ca_list=["/data/federation.pem"], ip_range_whitelist=["127.0.0.1"],
+                 federation_domain_whitelist=[REMOTE, UNAVAILABLE])
+    def listener(port, resources, tls):
+        return {"port":port, "type":"http", "bind_addresses":["127.0.0.1"], "tls":tls, "resources":[{"names":resources}]}
+    local["listeners"].append(listener(8448, ["federation", "keys"], True))
+    path.write_text(yaml.safe_dump(local))
+    remote = {**local, "server_name":REMOTE, "pid_file":"/data/remote.pid", "signing_key_path":"/data/remote.signing.key",
+              "database":{"name":"sqlite3", "args":{"database":"/data/remote.db"}},
+              "media_store_path":"/data/remote-media", "allow_public_rooms_over_federation":True,
+              "rc_room_creation":{"per_second":20, "burst_count":40},
+              "federation_domain_whitelist":["chatrix.test"],
+              "listeners":[listener(8009, ["client"], False), listener(9448, ["federation", "keys"], True)]}
+    (data / "remote.yaml").write_text(yaml.safe_dump(remote))
+
+
+def seed():
+    url = "http://127.0.0.1:8009/_matrix/client/v3/"
+    def post(path, body, token=None):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        with urlopen(Request(url + path, json.dumps(body).encode(), headers)) as response:
+            return json.load(response)
+    token = post("login", {"type": "m.login.password", "user": "gardener", "password": "directory-fixture"})["access_token"]
+    def create(name, **options):
+        room = {"name": name, "preset": "public_chat", "visibility": "public", **options}
+        return post("createRoom", room, token)["room_id"]
+    exchange = create("Botanical exchange")
+    create("Seed bank", initial_state=[{"type": "m.room.join_rules", "state_key": "", "content": {"join_rule": "knock"}}])
+    for i in range(30):
+        create(f"Plot {i:02}")
+    return exchange
+
+
+def element(page):
+    from playwright.sync_api import expect
+
+    page.evaluate("location.hash = '/home'")
+    page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").click()
+    picker = page.locator(".mx_GenericDropdownMenu_button")
+    expect(picker).not_to_contain_text(REMOTE)
+    picker.click()
+    remove = page.get_by_role("button", name=f"Remove server “{REMOTE}”", exact=True)
+    expect(remove).to_be_visible()
+    remove.click()
+    expect(remove).to_have_count(0)
+    print("PASS: Element opened its own default directory and removed the server added in Chatrix.", flush=True)
+
+
+def run(app, server, until, open_element):
+    from session_record_journey import account_data
+
+    container = os.environ["CHATRIX_TEST_CONTAINER"]
+    remote_room = subprocess.check_output(["docker", "exec", container, "python", "/tmp/directories.py", "seed"], text=True).strip()
+    app.click("Close", left=800)
+    app.type_message("DirectoryDraft", left=440)
+    original = app.selected()
+    session = app.session()["session"]
+    event = "im.vector.web.settings"
+    account_data(server, session, event, {"room_directory_servers":["other.test","configured.test"],"other":{"keep":True}})
+    app.click("Manage", left=70, right=438)
+    app.press_button("Network: Matrix")
+    def controls(device):
+        return json.loads(device.accessible_controls())
+    until("personal servers in the picker", lambda: "Remove other.test" in controls(app))
+    assert "Remove configured.test" not in controls(app) and "Remove chatrix.test" not in controls(app)
+    field = app.see("Directory", left=70, right=438)
+    def add(address):
+        app.xdo("mousemove", "--window", app.window, int(field["left"]) + 4, int(field["top"]) + 5, "click", 1)
+        app.xdo("key", "ctrl+a")
+        app.xdo("type", address)
+        app.press_button("Add directory server")
+    add("blocked.test")
+    app.see("denied", left=70, right=438)
+    assert "blocked.test" not in account_data(server, session, event)["room_directory_servers"]
+    add(UNAVAILABLE)
+    app.see("unavailable", left=70, right=438)
+    assert UNAVAILABLE not in account_data(server, session, event)["room_directory_servers"]
+    add(REMOTE)
+    expected = {f"Plot {i:02}" for i in range(30)} | {"Botanical exchange", "Seed bank"}
+    def both_pages():
+        app.press_button("More results")
+        until("all rooms from both federated pages", lambda: expected.issubset(controls(app)))
+    both_pages()
+    app.press_button("Network: " + REMOTE)
+    until("personal server can be removed", lambda: "Remove " + REMOTE in controls(app))
+    app.press_button("Network: " + REMOTE)
+    until("room from the federated directory", lambda: "Botanical exchange" in controls(app))
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("DirectoryDraft", left=440)
+    app.click("Manage", left=70, right=438)
+    app.press_button("Search public rooms")
+    both_pages()
+    app.press_button("Seed bank")
+    until("knock appears among pending requests", lambda: "Withdraw request" in controls(app))
+    assert app.selected() == original
+    app.press_button("Botanical exchange")
+    until("joined the remote room via the directory server", lambda: app.selected() == remote_room)
+    app.send("WelcomeFromChatrix")
+    app.see("WelcomeFromChatrix", left=440)
+    peer = open_element("--directory-servers")
+    assert peer.wait(timeout=90) == 0
+    until("removed on the server", lambda: REMOTE not in account_data(server, session, event)["room_directory_servers"])
+    app.click("Manage", left=70, right=438)
+    app.press_button("Network: Matrix")
+    until("fallback directory and remaining server", lambda: "Remove other.test" in controls(app))
+    assert "Remove " + REMOTE not in controls(app)
+    settings = account_data(server, session, event)
+    assert settings["other"] == {"keep":True} and "other.test" in settings["room_directory_servers"]
+    app.press_button("Back to rooms")
+    app.click("All", right=68)
+    app.click("Encrypted", left=70, right=438)
+    app.see("DirectoryDraft", left=440)
+    assert app.selected() == original
+    print("PASS: the remote directory was validated, selected again after restart and used to join its room. A second device removed the server and kept the other settings. The workshop draft survived.", flush=True)
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1] == "configure":
+        configure()
+    else:
+        print(seed())

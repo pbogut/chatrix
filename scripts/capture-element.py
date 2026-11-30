@@ -378,6 +378,10 @@ def capture(root, output, mode):
                         from session_record_journey import element
                         element(page, server, session)
                         return
+                    if mode == "--directory-servers":
+                        from directory_servers_journey import element
+                        element(page)
+                        return
                     if mode == "--redactions":
                         from redaction_journey import element
                         element(page)

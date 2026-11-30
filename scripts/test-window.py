@@ -152,6 +152,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
+                or sys.argv[1:] == ["--directory-servers"]
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -427,6 +428,11 @@ with ExitStack() as cleanup:
         config = root / "bob" / "config"
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"features": {"feature_notification_settings2": True}}))
+    if sys.argv[1:] == ["--directory-servers"]:
+        config = root / "alice" / "config"
+        config.mkdir(parents=True)
+        (config / "config.json").write_text(json.dumps({"room_directory": {
+            "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
     if sys.argv[1:] == ["--oauth"]:
         from oauth_journey import run
@@ -739,7 +745,7 @@ with ExitStack() as cleanup:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
-    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"]):
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -755,6 +761,9 @@ with ExitStack() as cleanup:
         elif sys.argv[1:] == ["--session-records"]:
             from session_record_journey import chatrix
             chatrix(alice, until, open_element, SERVER)
+        elif sys.argv[1:] == ["--directory-servers"]:
+            from directory_servers_journey import run
+            run(alice, SERVER, until, open_element)
         elif sys.argv[1:] == ["--redactions"]:
             from redaction_journey import chatrix
             chatrix(alice, until, open_element, SERVER)

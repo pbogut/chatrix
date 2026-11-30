@@ -99,6 +99,7 @@ impl Sidebar {
 }
 
 pub struct AccountPreferences {
+    pub directory_servers: Vec<String>,
     pub record_client_info: Option<bool>,
     pub theme: Option<crate::appearance::Theme>,
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
@@ -139,6 +140,8 @@ impl AccountPreferences {
         let all_rooms = read("Spaces.allRoomsInHome").as_bool();
         Self {
             record_client_info: read("deviceClientInformationOptIn").as_bool(),
+            directory_servers: content.get("room_directory_servers").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
             sidebar: Sidebar {
                 home: spaces
                     .get("home-space")
