@@ -2740,6 +2740,7 @@ with ExitStack() as cleanup:
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == (
             f"Chatrix version: {versions['chatrix']}\nMatrix crypto version: {versions['matrix-sdk-crypto']}")
         alice.see("Homeserver")
+        assert not any(w["text"] == "Identity" for w in alice.words())
         assert not any(w["text"] == "Legal" for w in alice.words())
         alice.click("Reveal", buttons=True)
         alice.click("clipboard", buttons=True)
@@ -2756,7 +2757,11 @@ with ExitStack() as cleanup:
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         links = [{"text": t, "url": SERVER + "/" + t} for t in ["Terms", "Policy"]]
-        (alice.config / "config.json").write_text(json.dumps({"help_url": SERVER + "/faq", "help_key_storage_url": SERVER + "/recovery", "terms_and_conditions_links": links}))
+        identity_server = "https://contacts.example.org"
+        (alice.config / "config.json").write_text(json.dumps({
+            "help_url": SERVER + "/faq", "help_key_storage_url": SERVER + "/recovery", "terms_and_conditions_links": links,
+            "default_server_config": {"m.homeserver": {"base_url": SERVER}, "m.identity_server": {"base_url": identity_server}}
+        }))
         bin_dir = root / "bin"
         bin_dir.mkdir()
         opener = bin_dir / "xdg-open"
@@ -2767,7 +2772,24 @@ with ExitStack() as cleanup:
         alice.start()
         alice.click("Settings")
         alice.click("About")
-        for name, url in [("documentation", SERVER + "/faq"), *[(v["text"], v["url"]) for v in links]]:
+        alice.see(identity_server)
+        def identity_preference(value):
+            path = "/_matrix/client/v3/user/%40alice%3Achatrix.test/account_data/m.identity_server"
+            with urlopen(Request(SERVER + path, method="PUT", data=json.dumps({"base_url": value}).encode(),
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})):
+                pass
+            def reopened():
+                alice.click("Back")
+                alice.click("About")
+                alice.see("Homeserver")
+                words = [w["text"] for w in alice.words()]
+                return value in words if value else "Identity" not in words
+            until("synced identity server preference", reopened)
+        identity_preference("https://directory.example.org")
+        identity_preference(None)
+        for name, url in [("documentation", SERVER + "/faq"),
+                          ("Mozilla", "https://github.com/matrix-org/twemoji-colr"),
+                          ("artwork", "https://github.com/twitter/twemoji#license"), *[(v["text"], v["url"]) for v in links]]:
             alice.click(name)
             until("dispatched " + name, lambda: opened.exists() and url in opened.read_text().splitlines())
         alice.click("Back")

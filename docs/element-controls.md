@@ -380,8 +380,8 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 | Copy versions | App and crypto versions | Clipboard on this device | Paste both lines and compare them to the installed app and crypto implementation. |
 | Check for updates | Idle, checking and result | Platform supports self-update | Test a current and an outdated build using the configured update source. |
 | Legal links | One link per configured text and URL | Deployment terms list present | Set two distinct entries; open each and check both destinations. Remove the list and reopen settings. |
-| Credits | Cover photo, photographer, image licence, emoji font, artwork, authors and licences | Shipped assets | Check each attribution opens the named source or licence for the asset actually shipped. |
-| Homeserver / identity server | Read-only endpoints | Identity server shown only when configured | Compare with the signed-in account and repeat without an identity server. |
+| Credits | Font and artwork credits | Shipped assets | `--about` opens the Twemoji Mozilla source and the Twemoji artwork licence. Chatrix does not ship Element's cover photo. |
+| Homeserver / identity server | Read-only endpoints | `m.identity_server` account data overrides `default_server_config` for the signed-in homeserver; an explicit null opts out | `--about` starts without an identity server, restarts with one configured, then displays the URL chosen by another session. Opting out hides the row. |
 | Reveal / copy access token | Initially concealed | Signed-in session, app-owned dialog | `--about` reveals and copies the token, calls `whoami` and verifies both account and device. Reopening the page conceals it. |
 | Clear cache and reload | Confirm or cancel on this device | Timeline cache; staged attachments must be sent or removed first | `--cache` restarts offline with the same draft and personal room list. The cleared message returns and decrypts on the same device after reconnect. |
 

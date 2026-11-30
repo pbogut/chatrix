@@ -1722,10 +1722,21 @@ impl Actor {
                 return Ok(json!(client.access_token().context("signed out")?));
             }
             Command::About => {
+                use matrix_sdk::ruma::events::identity_server::IdentityServerEventContent;
+                let identity = client.account().account_data::<IdentityServerEventContent>().await?
+                    .map(|raw| raw.deserialize()).transpose()?.map(|content| content.base_url)
+                    .unwrap_or_default();
+                let identity_url = if identity.is_undefined() {
+                    self.deployment.default_server_config.as_ref()
+                        .and_then(|config| config.identity_for(client.homeserver().as_str())).map(str::to_owned)
+                } else {
+                    identity.into_option()
+                };
                 return Ok(json!({
                     "version":env!("CARGO_PKG_VERSION"),
                     "crypto":matrix_sdk::encryption::VERSION,
                     "homeserver":client.homeserver().to_string(),
+                    "identityServer":identity_url,
                     "help":self.deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme"),
                     "legal":self.deployment.terms_and_conditions_links,
                     "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|s| !s.is_empty()),

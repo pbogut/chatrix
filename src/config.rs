@@ -15,6 +15,7 @@ pub const API: &str = include_str!("../defaults/chatrix.d.ts");
 pub struct Deployment {
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
+    pub default_server_config: Option<ServerConfig>,
     default_theme: Option<String>,
     pub setting_defaults: SettingDefaults,
     pub help_url: Option<String>,
@@ -27,6 +28,25 @@ pub struct Deployment {
 pub struct HelpLink {
     pub text: String,
     pub url: String,
+}
+
+#[derive(Deserialize)]
+pub struct ServerConfig {
+    #[serde(rename = "m.homeserver")]
+    homeserver: matrix_sdk::ruma::api::client::discovery::discover_homeserver::HomeserverInfo,
+    #[serde(rename = "m.identity_server")]
+    identity:
+        Option<matrix_sdk::ruma::api::client::discovery::discover_homeserver::IdentityServerInfo>,
+}
+
+impl ServerConfig {
+    pub fn identity_for(&self, homeserver: &str) -> Option<&str> {
+        if self.homeserver.base_url.trim_end_matches('/') == homeserver.trim_end_matches('/') {
+            self.identity.as_ref().map(|id| id.base_url.as_str())
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Clone, Default, Deserialize)]

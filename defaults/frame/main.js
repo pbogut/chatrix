@@ -673,6 +673,7 @@ export default class Account extends View {
           cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
         }))
         .child(div().child("Homeserver")).child(label(a.homeserver))
+        .when(!!a.identityServer, el => el.child(div().child("Identity server")).child(label(a.identityServer)))
         .child(button("clear-cache", "Clear timeline cache and reload", cx => {
           this.clearTimelines = true; this.info = ""; this.error = ""; cx.notify();
         }))
