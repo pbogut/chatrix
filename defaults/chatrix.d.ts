@@ -16,7 +16,7 @@ declare module "chatrix" {
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; imageSizeInherited: boolean; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
-    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "brand" | "critical" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
+    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "messageHighlight" | "accent" | "brand" | "critical" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
   export interface RoomAccess {
@@ -36,6 +36,8 @@ declare module "chatrix" {
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
     encryptionChange: "enabled" | "changed" | "unsupported" | null;
     selfJoin: boolean;
+    /** The receiving user's push rules marked this message for highlighting. */
+    highlighted: boolean;
     hiddenByPolicy: boolean;
     location: [number, number] | null;
     eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;

@@ -458,8 +458,10 @@ export default class Timeline extends View {
         .filter(Boolean).join(" · ");
       const stateNotice = r.stateEventType && layout !== "irc";
       const encryption = !!r.encryptionChange && layout !== "irc";
+      const highlighted = r.highlighted && r.id !== this.highlight;
       const body = v_flex().min_w(0).max_w_full()
-          .when(bubble, el => el.bg(r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
+          .when(!bubble && highlighted, el => el.flex_1())
+          .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && !!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
             .when(!!preview, el => el.child(r.sticker ? div().tooltip(r.body).accessibility_label(r.body)
               .child(picture(preview, r.dimensions, large)) : picture(preview, r.dimensions, large)))
@@ -468,7 +470,9 @@ export default class Timeline extends View {
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
             .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta))
               .when(showTime, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(timeLabel(r.timestamp, twelveHour)))))
-            .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start().when(r.emote, el => el.child("* " + name))
+            .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
+             .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
+             .when(r.emote, el => el.child("* " + name))
              .child(stateNotice ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                .child((showTime ? timeLabel(r.timestamp, twelveHour) + " · " : "") +
                  (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))

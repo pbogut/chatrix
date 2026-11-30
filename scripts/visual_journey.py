@@ -24,6 +24,9 @@ def capture_element(page, shot):
             if theme == "dark" and width == 1120 and view == "home":
                 item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
                 expect(item.get_by_test_id("notification-decoration")).to_contain_text("1")
+            if view == "dm":
+                line = page.locator(".mx_EventTile_highlight").filter(has_text="Welcome").locator(".mx_EventTile_line").first
+                expect(line).to_have_css("background-color", "rgb(37, 39, 31)" if theme == "dark" else "rgb(255, 248, 224)")
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -60,6 +63,11 @@ def capture_chatrix(app, output, until):
         for width in WIDTHS:
             app.xdo("windowsize", "--sync", app.window, width, HEIGHT)
             app.see(marker, left=440 if width == 1120 else 80)
+            if view == "dm":
+                message = app.see("Welcome", left=440 if width == 1120 else 80)
+                area = f"300x24+{message['left']}+{int(message['top']) - 3}"
+                color = (37, 39, 31) if theme == "dark" else (255, 248, 224)
+                until("received mention highlighted in the conversation", lambda: app.color_area(color, area) > 1200)
             if width == 1120 and view == "home":
                 dm = app.see("DM", left=70, right=410)
                 badge_area = f"52x28+377+{int(dm['top']) - 6}"

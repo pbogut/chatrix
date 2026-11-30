@@ -137,6 +137,7 @@ pub struct Row {
     pub sender: String,
     pub body: String,
     pub formatted_body: Option<String>,
+    pub highlighted: bool,
     pub emote: bool,
     pub sticker: bool,
     pub status: String,
@@ -2536,6 +2537,7 @@ fn row(
         }
         row.body = if let Some(msg) = e.content().as_message() {
             row.message = true;
+            row.highlighted = !row.own && e.is_highlighted();
             row.emote = matches!(msg.msgtype(), MessageType::Emote(_));
             row.attachment = crate::media::Download::from_message(msg.msgtype());
             row.edited = msg.is_edited();

@@ -52,7 +52,7 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `--keyboard` runs Ctrl+K, the DM name, Enter, `/whois @bob:chatrix.test` and Escape in Element Desktop and Chatrix. Both return to typing in the DM. Chatrix repeats the journey with a hot-reloaded personal room list and keeps the workshop draft.
 
-`--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show an unread mention and a count of one on Home. Opening the DM clears its badge. The selected room has a separate edge marker in both light and dark themes.
+`--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show an unread mention and a count of one on Home. Opening the DM clears its badge and shows the mentioned message on a highlighted background. The test checks the message color in both themes at both widths. The selected room has a separate edge marker in the list.
 
 ### 3. Avatars, room images and editable contacts
 

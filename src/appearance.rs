@@ -131,6 +131,14 @@ impl CustomTheme {
                 palette[slot] = color.into();
             }
         }
+        if let Some(color) = self
+            .colors
+            .get("timeline-highlights-color")
+            .and_then(Value::as_str)
+            .filter(|v| is_hex(v))
+        {
+            palette["messageHighlight"] = color.into();
+        }
     }
 }
 
@@ -214,6 +222,7 @@ impl Appearance {
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
         colors["rail"] = colors["panel"].clone();
+        colors["messageHighlight"] = if dark { "#25271f" } else { "#fff8e0" }.into();
         colors["critical"] = if dark { "#ff5b65" } else { "#bd0713" }.into();
         colors["brand"] = if dark {
             "#129a78".into()
