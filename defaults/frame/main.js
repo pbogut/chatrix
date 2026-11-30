@@ -319,6 +319,10 @@ export default class Account extends View {
         .child(label("These preferences apply to your Matrix account."))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
         .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour))
+        .child(button("show-receipts", `Show read receipts: ${p.showReadReceipts ? "on" : "off"}`,
+          cx => this.run(cx, "accountPreference", "hideReadReceipts", String(p.showReadReceipts))))
+        .when(!p.readReceiptsInherited, el => el.child(button("inherit-receipts", "Restore default receipt visibility",
+          cx => this.run(cx, "accountPreference", "hideReadReceipts", ""))))
         .when(!p.timestampsInherited, el => el.child(button("reset-timestamps", "Restore default timestamp visibility",
           cx => this.run(cx, "accountPreference", "alwaysShowTimestamps", ""))))
         .when(!p.twelveHourInherited, el => el.child(button("reset-clock", "Restore default clock format",

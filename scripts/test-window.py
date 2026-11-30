@@ -686,6 +686,46 @@ with ExitStack() as cleanup:
         assert alice.selected() == ROOM
         print("PASS: changed the space avatar and name, cancelled leaving, kept one space's child and left another space with its selected room", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--receipts"]:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        room_api = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="")
+        def request(desktop, url, data=None):
+            headers = {"Authorization": "Bearer " + desktop.session()["session"]["access_token"], "Content-Type": "application/json"}
+            with urlopen(Request(url, data=data, headers=headers)) as response:
+                return json.load(response)
+        def seen():
+            text = alice.see("Marigold", left=440)
+            y = int(text["top"]) + int(text["height"])
+            # Bob's cyan avatar is 16px high on the receipt. Restrict the
+            # sample to the line under the message, excluding the members panel.
+            return alice.color_area((42, 191, 206), f"355x29+440+{y}") > 62
+        alice.send("Marigold")
+        bob.see("Marigold")
+        event = next(e["event_id"] for e in request(bob, room_api + "/messages?dir=b&limit=10")["chunk"]
+                     if e["type"] == "m.room.encrypted" and e["sender"] == "@alice:chatrix.test")
+        request(bob, room_api + "/receipt/m.read/" + quote(event, safe=""), b"{}")
+        try:
+            until("Bob's read receipt rendered under Marigold", seen)
+        finally:
+            alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "receipt.png"))
+        alice.click("Settings")
+        alice.click("Preferences")
+        alice.click("receipts", buttons=True)
+        alice.click("chat")
+        until("hidden receipt", lambda: not seen())
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Marigold")
+        assert not seen()
+        alice.click("Settings")
+        alice.click("Preferences")
+        alice.click("visibility", buttons=True)
+        alice.click("chat")
+        until("reset shows the existing receipt", seen)
+        print("PASS: Bob's read receipt appeared on Alice's encrypted timeline; hiding persisted after restart and resetting showed it again.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

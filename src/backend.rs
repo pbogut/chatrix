@@ -116,6 +116,7 @@ pub struct Row {
     pub reply_to: Option<String>,
     pub thread_root: Option<String>,
     pub reactions: std::collections::BTreeMap<String, usize>,
+    pub read_by: Vec<String>,
 }
 
 #[derive(Default)]
@@ -1117,7 +1118,14 @@ impl Actor {
             !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
             "not a joined chat room"
         );
-        let timeline = Arc::new(room.timeline().await?);
+        let timeline = Arc::new(
+            room.timeline_builder()
+                .track_read_marker_and_receipts(
+                    matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
+                )
+                .build()
+                .await?,
+        );
         let people = members(&room, &self.handle.media).await?;
         let draft = room
             .load_composer_draft(None)
@@ -1395,6 +1403,12 @@ fn row(item: &TimelineItem, media: &crate::media::Media) -> Row {
     if let Some(e) = item.as_event() {
         row.sender = e.sender().to_string();
         row.own = e.is_own();
+        row.read_by = e
+            .read_receipts()
+            .keys()
+            .filter(|id| id.as_str() != e.sender().as_str())
+            .map(ToString::to_string)
+            .collect();
         row.event_id = e.event_id().map(ToString::to_string);
         row.reactions = e
             .reactions()

@@ -39,6 +39,8 @@ pub struct SettingDefaults {
     pub timestamps: bool,
     #[serde(rename = "showTwelveHourTimestamps")]
     pub twelve_hour: bool,
+    #[serde(rename = "hideReadReceipts")]
+    pub hide_receipts: bool,
 }
 
 #[derive(Default, Deserialize)]

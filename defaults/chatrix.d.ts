@@ -5,6 +5,7 @@ declare module "chatrix" {
     theme: "system" | "light" | "dark"; dark: boolean; compact: boolean; fontDelta: number; font: string;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
+    showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
   }
@@ -19,7 +20,9 @@ declare module "chatrix" {
     unread: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; status: string;
-    eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number> }
+    eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
+    /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
+    readBy: string[] }
   /** Asset name for gpui-kit image(), or null until loaded. Updates the view when ready. */
   export function thumbnail(ref: MediaRef, avatarSize?: number): string | null;
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };

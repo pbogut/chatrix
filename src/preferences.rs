@@ -66,6 +66,7 @@ pub struct AccountPreferences {
     pub markdown: Option<bool>,
     pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
+    pub hide_receipts: Option<bool>,
     pub dont_send_typing: bool,
 }
 
@@ -99,6 +100,7 @@ impl AccountPreferences {
                 .as_bool()
                 .unwrap_or(false),
             hide_typing: !read("showTypingNotifications").as_bool().unwrap_or(true),
+            hide_receipts: read("hideReadReceipts").as_bool(),
         }
     }
 
@@ -119,6 +121,7 @@ impl AccountPreferences {
                 | "alwaysShowTimestamps"
                 | "showTwelveHourTimestamps"
                 | "showTypingNotifications"
+                | "hideReadReceipts"
                 | "dontSendTypingNotifications",
                 "",
             ) => None,
@@ -134,6 +137,7 @@ impl AccountPreferences {
                 | "Spaces.allRoomsInHome"
                 | "alwaysShowTimestamps"
                 | "showTypingNotifications"
+                | "hideReadReceipts"
                 | "dontSendTypingNotifications"
                 | "showTwelveHourTimestamps",
                 value,

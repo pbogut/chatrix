@@ -1,6 +1,6 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
-import { rooms, selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
+import { rooms, members, selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored } from "chatrix";
 import { avatar } from "./avatar.js";
 
@@ -120,7 +120,8 @@ export default class Timeline extends View {
   }
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
-    const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour } = presentation();
+    const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour, showReadReceipts } = presentation();
+    let roomMembers;
     if (room !== this.room) { this.firstIndex = 0; this.target = null; }
     else if (first !== this.first && this.anchor) {
       const index = timelineIndex(this.anchor);
@@ -155,7 +156,19 @@ export default class Timeline extends View {
              .scrollable(false).text_size(15 + fontDelta).text_color(colors.text)
              : div().text_size(15 + fontDelta).child(r.body))
           .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
-          .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)));
+          .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
+          .when(showReadReceipts && r.readBy.length > 0, el => {
+            roomMembers ??= new Map(members().map(m => [m.id, m]));
+            const readers = r.readBy.slice(0, 3).map(id => {
+              const member = roomMembers.get(id);
+              return { id, name: contactLabel(id) || member?.name || id, avatar: member?.avatar };
+            });
+            const more = r.readBy.length - readers.length;
+            return el.child(h_flex().items_center().gap(3)
+              .children(readers.map(m => avatar(m.avatar, m.name, m.id, 16)))
+              .child(div().text_size(11 + fontDelta).text_color(colors.muted)
+                .child("Seen by " + readers.map(m => m.name).join(", ") + (more ? ` and ${more} more` : ""))));
+          });
       const size = compact ? 22 : 30;
       return h_flex().id(r.id).items_start().gap(compact ? 6 : 10).px(16).py(compact || grouped ? 1 : 5)
         .when(bubble && r.own, el => el.justify_end())
