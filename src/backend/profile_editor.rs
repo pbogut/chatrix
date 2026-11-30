@@ -69,9 +69,12 @@ impl Actor {
                     ProfileEdit::Read => {
                         let p = account.fetch_user_profile().await?;
                         let caps = client.homeserver_capabilities();
+                        let management = client.oauth().cached_server_metadata().await.ok()
+                            .and_then(|metadata| metadata.account_management_uri);
                         return Ok(
                             json!({"name":p.get_static::<DisplayName>()?.unwrap_or_default(),
                             "avatar":self.handle.media.avatar(p.get_static::<AvatarUrl>()?),
+                            "manageAccount":management,
                             "canName":caps.can_change_displayname().await?, "canAvatar":caps.can_change_avatar().await?,
                             "canChangePassword":caps.can_change_password().await?}),
                         );

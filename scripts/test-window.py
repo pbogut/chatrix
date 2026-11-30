@@ -398,6 +398,10 @@ with ExitStack() as cleanup:
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"features": {"feature_notification_settings2": True}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--managed-account"]:
+        from managed_account_journey import run
+        run(alice, root, cleanup, stop, until, SERVER)
+        sys.exit(0)
     if sys.argv[1:] == ["--avatars"]:
         alice.login()
         alice.click("DM", left=70, right=438)

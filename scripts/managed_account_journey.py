@@ -1,0 +1,80 @@
+"""Open the account provider and a specific device from a disposable session."""
+import json
+import socket
+import subprocess
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import urlopen
+
+
+def run(alice, root, cleanup, stop, until, server):
+    # Keep real Matrix login, sync and device IDs. Only the OAuth metadata
+    # endpoint differs from a stock Synapse instance.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    issuer = "https://accounts.chatrix.test"
+    management = issuer + "/account?lang=en"
+    metadata = {
+        "issuer": issuer, "authorization_endpoint": issuer + "/authorize",
+        "token_endpoint": issuer + "/token", "revocation_endpoint": issuer + "/revoke",
+        "response_types_supported": ["code"], "grant_types_supported": ["authorization_code", "refresh_token"],
+        "code_challenge_methods_supported": ["S256"], "account_management_uri": management,
+        "account_management_actions_supported": ["org.matrix.session_view"],
+    }
+    config = root / "nginx.conf"
+    config.write_text(f"""
+daemon off;
+pid {root}/nginx.pid;
+error_log stderr;
+events {{}}
+http {{
+    log_format route '$request_method $uri $status';
+    access_log stderr route;
+    client_body_temp_path {root}/body;
+    proxy_temp_path {root}/proxy;
+    server {{
+        listen 127.0.0.1:{port};
+        location ~ /auth_metadata$ {{ default_type application/json; return 200 '{json.dumps(metadata)}'; }}
+        location / {{ proxy_pass {server}; }}
+    }}
+}}
+""")
+    proxy = subprocess.Popen(["nginx", "-p", str(root), "-c", str(config)])
+    cleanup.callback(stop, proxy)
+    proxy_url = f"http://127.0.0.1:{port}"
+    def ready():
+        assert proxy.poll() is None, "metadata proxy stopped"
+        try:
+            with urlopen(proxy_url + "/_matrix/client/v1/auth_metadata") as response:
+                return json.load(response) == metadata
+        except OSError:
+            return False
+    until("homeserver with OAuth metadata", ready)
+    opener = root / "xdg-open"
+    opener.write_text('#!/bin/sh\necho "$1" >> "$CHATRIX_OPENED_URLS"\n')
+    opener.chmod(0o700)
+    opened = root / "urls"
+    alice.env.update(PATH=str(root) + ":" + alice.env["PATH"], CHATRIX_OPENED_URLS=str(opened))
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.login(server=proxy_url)
+    device = alice.session()["session"]["device_id"]
+    alice.type_message("Oriole")
+    alice.xdo("key", "ctrl+comma")
+    alice.see("pairing")
+    alice.click("profile", buttons=True)
+    alice.see("username", buttons=True)
+    alice.click("Manage", buttons=True)
+    until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management])
+    alice.click("Back", buttons=True)
+    alice.click("Sessions", buttons=True)
+    alice.click("details", buttons=True)
+    alice.click("Manage", buttons=True)
+    url = urlsplit(until("device management URL", lambda: len(lines := opened.read_text().splitlines()) == 2 and lines[-1]))
+    assert url.netloc == "accounts.chatrix.test" and url.path == "/account"
+    assert parse_qs(url.query) == {"lang": ["en"], "action": ["org.matrix.session_view"], "device_id": [device]}
+    alice.click("Back", buttons=True)
+    alice.click("chat", buttons=True)
+    alice.see("Oriole", left=440)
+    print("PASS: My profile opened the advertised account URL. Sessions opened the current device with the provider's action and kept the room draft.", flush=True)

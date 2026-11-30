@@ -738,7 +738,9 @@ export default class Account extends View {
           .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
             this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
           }))
-          .when(this.expanded === d.id, el => el.child(label(d.id))
+           .when(this.expanded === d.id, el => el.child(label(d.id))
+             .when(!!d.manageSession, row => row.child(button("manage-" + d.id, "Manage session",
+               cx => cx.open_url(d.manageSession))))
             .when(d.notifications != null, row => row.child(button("notify-" + d.id, `Session notifications: ${d.notifications ? "on" : "off"}`,
               cx => this.run(cx, "sessionNotifications", d.id, !d.notifications))))
             .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`)))
@@ -1281,6 +1283,7 @@ export default class Account extends View {
          .child(h_flex().gap(8).items_center().child(label(this.editor.id || s.user))
            .when(this.editor.target === "account", el => el.child(button("copy-username", "Copy username",
              cx => cx.write_to_clipboard(s.user)).py(0))))
+         .when(!!f.manageAccount, el => el.child(button("manage-account", "Manage account", cx => cx.open_url(f.manageAccount))))
          .when(this.editor.target === "room" && !f.space, el => el.child(previewControls(this.editor.id)))
         .when(!!current && (!f.space || this.draft === null), el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))

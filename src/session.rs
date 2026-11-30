@@ -266,9 +266,11 @@ impl Account {
         Ok(())
     }
     pub async fn devices(&self) -> Result<serde_json::Value> {
+        use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AccountManagementActionData;
         let user = self.client.user_id().context("signed out")?;
         let keys = self.client.encryption().get_user_devices(user).await?;
         let mut devices = self.client.devices().await?.devices;
+        let metadata = self.client.oauth().cached_server_metadata().await.ok();
         devices.sort_by(|a, b| {
             b.last_seen_ts
                 .cmp(&a.last_seen_ts)
@@ -286,6 +288,8 @@ impl Account {
             }
             rows.push(serde_json::json!({
             "id":d.device_id, "name":d.display_name, "ip":d.last_seen_ip,
+            "manageSession":metadata.as_ref().and_then(|m| m.account_management_url_with_action(
+                AccountManagementActionData::DeviceView((&*d.device_id).into()))),
             "lastSeen":d.last_seen_ts, "current":self.client.device_id() == Some(&d.device_id),
             "verified":keys.get(&d.device_id).is_some_and(|k| k.is_verified_with_cross_signing()),
             "notifications":crate::desktop::device_enabled(&self.client, d.device_id.as_str()).await?,
