@@ -1,5 +1,5 @@
 use crate::config::write_file;
-use anyhow::{Result, bail, ensure};
+use anyhow::{bail, ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use unicode_segmentation::UnicodeSegmentation;
@@ -94,6 +94,8 @@ impl Appearance {
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
             "showReadReceipts":!account.hide_receipts.unwrap_or(defaults.hide_receipts),"readReceiptsInherited":account.hide_receipts.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
+            "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
+            "insertTrailingColon":account.insert_trailing_colon.or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
             "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
             "ctrlFForSearch":account.ctrl_f_for_search.unwrap_or(defaults.ctrl_f_for_search),

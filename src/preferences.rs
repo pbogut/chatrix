@@ -84,6 +84,8 @@ pub struct AccountPreferences {
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
     pub markdown: Option<bool>,
+    pub dont_suggest_emoji: Option<bool>,
+    pub insert_trailing_colon: Option<bool>,
     pub ctrl_enter_to_send: Option<bool>,
     pub ctrl_f_for_search: Option<bool>,
     pub twelve_hour: Option<bool>,
@@ -118,6 +120,8 @@ impl AccountPreferences {
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
             timestamps: read("alwaysShowTimestamps").as_bool(),
             markdown: read("MessageComposerInput.useMarkdown").as_bool(),
+            dont_suggest_emoji: read("MessageComposerInput.dontSuggestEmoji").as_bool(),
+            insert_trailing_colon: read("MessageComposerInput.insertTrailingColon").as_bool(),
             ctrl_enter_to_send: read("MessageComposerInput.ctrlEnterToSend").as_bool(),
             ctrl_f_for_search: read("ctrlFForSearch").as_bool(),
             twelve_hour: read("showTwelveHourTimestamps").as_bool(),
@@ -144,6 +148,8 @@ impl AccountPreferences {
             (
                 "Images.size"
                 | "MessageComposerInput.useMarkdown"
+                | "MessageComposerInput.dontSuggestEmoji"
+                | "MessageComposerInput.insertTrailingColon"
                 | "MessageComposerInput.ctrlEnterToSend"
                 | "ctrlFForSearch"
                 | "alwaysShowTimestamps"
@@ -161,6 +167,8 @@ impl AccountPreferences {
             (
                 "home-space"
                 | "MessageComposerInput.useMarkdown"
+                | "MessageComposerInput.dontSuggestEmoji"
+                | "MessageComposerInput.insertTrailingColon"
                 | "MessageComposerInput.ctrlEnterToSend"
                 | "ctrlFForSearch"
                 | "orphans-space"

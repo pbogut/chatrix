@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Popup } from "gpui-base";
-import { contactLabel, members, mentionMarkup, mentionSpans } from "chatrix";
+import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export class MentionCompletion {
@@ -26,20 +26,30 @@ export class MentionCompletion {
   query() {
     const text = this.input.value(), {start, end} = this.input.selected_range();
     if (this.dismissed === text || start !== end) return null;
-    const match = /(?:^|\s)@([^\s@()[\]<>]*)$/.exec(text.slice(0, end));
-    if (!match || (end < text.length && !/\s/.test(text[end]))) return null;
-    return {term:match[1].toLowerCase(), start:end - match[1].length - 1, end};
+    if (end < text.length && !/\s/.test(text[end])) return null;
+    const before = text.slice(0, end);
+    const member = /(?:^|\s)(@[^\s@()[\]<>]*)$/.exec(before);
+    const match = member || /(?:^|\s)(:[+\w-]{2,}:?)$/.exec(before);
+    if (!match || (!member && !presentation().suggestEmoji)) return null;
+    return {emoji:!member, term:match[1].slice(1).toLowerCase(), start:end - match[1].length, end};
   }
   choices(query) {
     if (!query) return [];
+    if (query.emoji) return emojiSuggestions(query.term);
     return members().filter(m => [m.name, m.id.slice(1), contactLabel(m.id)]
       .some(value => value && value.toLowerCase().includes(query.term))).slice(0, 8);
   }
-  choose(user) {
+  choose(choice) {
     const query = this.query();
-    if (!query || !user) return false;
-    this.input.replace_range_with_token({start:query.start, end:query.end},
-      {id:user.id, text:mentionMarkup(user.id), label:user.id});
+    if (!query || !choice || query.emoji !== !!choice.emoji) return false;
+    const range = {start:query.start, end:query.end};
+    if (choice.emoji) {
+      this.input.set_selected_range(range);
+      this.input.replace(choice.emoji);
+    } else {
+      this.input.replace_range_with_token(range, {id:choice.id, text:mentionMarkup(choice.id), label:choice.id});
+      if (range.start === 0 && presentation().insertTrailingColon) this.input.replace(":");
+    }
     if (this.input.selected_range().end === this.input.value().length) this.input.replace(" ");
     this.input.focus();
     return true;
@@ -70,10 +80,13 @@ export class MentionCompletion {
     return wrapper.child(Popup.new("mention-completion", editor.w_full()).anchor("bottom_left").w_full()
       .when(choices.length > 0, el => el.content(v_flex().p(6).w(250).rounded(6).bg(colors.panel).text_color(colors.text)
         .children(choices.map((m, i) => {
-          const name = contactLabel(m.id) || m.name || m.id;
-          return h_flex().id(m.id).items_center().gap(6).p(4).rounded(5).cursor_pointer()
+          const name = m.emoji ? m.name : contactLabel(m.id) || m.name || m.id;
+          const row = h_flex().id(m.emoji || m.id).items_center().gap(6).p(4).rounded(5).cursor_pointer()
             .bg(i === this.highlight ? colors.selected : colors.panel).hover(row => row.bg(colors.field))
-            .accessibility_label("Mention " + name + " " + m.id).on_click((_, cx) => { this.choose(m); cx.notify(); })
+            .on_click((_, cx) => { this.choose(m); cx.notify(); });
+          if (m.emoji) return row.accessibility_label("Insert " + name).child(m.emoji)
+            .child(div().truncate().child(m.shortcode ? ":" + m.shortcode + ":" : name));
+          return row.accessibility_label("Mention " + name + " " + m.id)
             .child(avatar(m.avatar, name, m.id, 24)).child(v_flex().min_w(0).child(div().truncate().child(name))
               .child(div().truncate().text_size(12).text_color(colors.muted).child(m.id)));
         })))));

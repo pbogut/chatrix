@@ -1118,6 +1118,39 @@ with ExitStack() as cleanup:
                 alice.click(button, buttons=True)
                 alice.xdo("mousemove", "--window", alice.window, 550, 320, "click", "--repeat", 18, 4)
                 alice.click("chat", buttons=True)
+            def complete_sunflower(app, prefix):
+                app.type_message(prefix + " :sunflower")
+                app.xdo("key", "Tab")
+                app.xdo("type", "blooms")
+                app.xdo("key", "Return")
+                until("selected emoji arrived as Unicode", lambda: received(prefix + " 🌻 blooms"))
+            complete_sunflower(alice, "Garden")
+            send_setting("Emoji")
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.send("Literal :sunflower")
+            until("suggestions stayed off after restart", lambda: received("Literal :sunflower"))
+            send_setting("inherited")
+            complete_sunflower(alice, "Orchard")
+            print("PASS: Tab inserted a Unicode emoji. Disabling suggestions kept the shortcode literal after restart; reset restored completion.", flush=True)
+            def initial_mention(word, separator):
+                alice.type_message("@bo")
+                alice.xdo("key", "Tab")
+                alice.xdo("type", word)
+                alice.xdo("key", "Return")
+                body = "@bob:chatrix.test" + separator + word
+                event = until("peer received " + body, lambda: received(body))
+                assert event["m.mentions"] == {"user_ids":["@bob:chatrix.test"]}
+            initial_mention("Heather", ": ")
+            send_setting("colon")
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            initial_mention("Hazel", " ")
+            send_setting("punctuation")
+            initial_mention("Alder", ": ")
+            print("PASS: leading mentions added a colon, an account override survived restart, and reset restored the punctuation without changing the notified user.", flush=True)
             send_setting("Require")
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
@@ -2731,12 +2764,13 @@ with ExitStack() as cleanup:
         sys.exit(0)
     element_media = sys.argv[1:] == ["--element-media"]
     element_messages = sys.argv[1:] == ["--element-messages"]
+    element_composer = sys.argv[1:] == ["--element-composer"]
     element_appearance = sys.argv[1:] == ["--element-appearance"]
     element_sidebar = sys.argv[1:] == ["--element-sidebar"]
     element_notifications = sys.argv[1:] == ["--element-notifications"]
     element_previews = sys.argv[1:] == ["--element-previews"]
     element_mjolnir = sys.argv[1:] == ["--element-mjolnir"]
-    if element_media or element_messages or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir:
+    if element_media or element_messages or element_composer or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir:
         if element_mjolnir:
             from mjolnir_journey import create_personal, remove_personal
             create_personal(alice, SERVER)
@@ -2771,6 +2805,28 @@ with ExitStack() as cleanup:
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")],
                                 env=dict(os.environ, CHATRIX_TEST_ROOM=alice.selected()) if element_mjolnir else None)
         cleanup.callback(stop, peer)
+        if element_composer:
+            alice.xdo("key", "ctrl+comma")
+            alice.click("Preferences", buttons=True)
+            alice.xdo("mousemove", "--window", alice.window, 540, 590, "click", "--repeat", 18, 5)
+            alice.see("inherited", buttons=True)
+            alice.xdo("mousemove", "--window", alice.window, 540, 320, "click", "--repeat", 18, 4)
+            alice.click("chat", buttons=True)
+            alice.send("Garden :sunflower")
+            alice.see("Garden", left=440)
+            assert any("sunflower" in w["text"] for w in alice.words() if int(w["left"]) >= 440 and int(w["top"]) < 630)
+            alice.xdo("key", "ctrl+comma")
+            alice.click("Preferences", buttons=True)
+            alice.xdo("mousemove", "--window", alice.window, 540, 590, "click", "--repeat", 18, 5)
+            alice.click("inherited", buttons=True)
+            alice.xdo("mousemove", "--window", alice.window, 540, 320, "click", "--repeat", 18, 4)
+            alice.click("chat", buttons=True)
+            alice.type_message("Orchard :sunflower")
+            alice.xdo("key", "Tab")
+            alice.xdo("type", "blooms")
+            alice.xdo("key", "Return")
+            assert peer.wait(timeout=60) == 0
+            sys.exit(0)
         if element_mjolnir:
             remove_personal(alice, until)
             assert peer.wait(timeout=45) == 0

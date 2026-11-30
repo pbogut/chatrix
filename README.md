@@ -52,6 +52,8 @@ Right-click a timeline message to reply, start a thread, react or copy its link.
 
 Choose **Attach** in the thread to reply there with a file or picture. The room composer keeps its own attachment and caption. Ctrl+Shift+U, or Cmd+Shift+U on macOS, opens the picker for the composer you're typing in.
 
+Type `:sunflower` in a room or thread and press Tab to insert 🌻. Use the arrow keys to choose another match or Escape to keep the shortcode. Under **Preferences > Composer**, you can turn off emoji suggestions or change whether a mention at the start of a message adds a colon.
+
 Open **Room info > Files** to browse attachments or load older ones. Choose a file there, or right-click its timeline message and choose **Download**, to save the decrypted original.
 
 In **Preferences > Moderation and safety**, choose whether to show other people's media everywhere, only in private rooms, or nowhere. Your own pictures stay visible. **Room settings > General** lets you override that choice for a single room. Both choices follow your account.

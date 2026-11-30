@@ -47,6 +47,10 @@ pub struct SettingDefaults {
     pub message_previews: bool,
     #[serde(rename = "MessageComposerInput.useMarkdown")]
     pub markdown: Option<bool>,
+    #[serde(rename = "MessageComposerInput.dontSuggestEmoji")]
+    pub dont_suggest_emoji: bool,
+    #[serde(rename = "MessageComposerInput.insertTrailingColon")]
+    pub insert_trailing_colon: Option<bool>,
     #[serde(rename = "MessageComposerInput.ctrlEnterToSend")]
     pub ctrl_enter_to_send: bool,
     #[serde(rename = "ctrlFForSearch")]

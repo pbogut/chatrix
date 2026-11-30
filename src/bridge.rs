@@ -18,6 +18,29 @@ fn host(value: Value) -> HostValue {
     }
 }
 
+fn emoji_suggestions(query: &str) -> Value {
+    let query = query.trim().trim_matches(':').to_lowercase();
+    if query.is_empty() {
+        return json!([]);
+    }
+    let mut matches: Vec<_> = emojis::iter()
+        .filter_map(|emoji| {
+            let rank = emoji.shortcodes().filter_map(|code| {
+                let offset = code.find(&query)?;
+                Some((usize::from(code != query), offset, code.len()))
+            }).min().or_else(|| {
+                let offset = emoji.name().to_lowercase().find(&query)?;
+                Some((2, offset, emoji.name().len()))
+            })?;
+            Some((rank, emoji))
+        })
+        .collect();
+    matches.sort_by_key(|(rank, _)| *rank);
+    Value::Array(matches.into_iter().take(8).map(|(_, emoji)| {
+        json!({"emoji":emoji.as_str(), "name":emoji.name(), "shortcode":emoji.shortcode()})
+    }).collect())
+}
+
 fn attachment_target(
     args: &HostArguments,
     thread_index: usize,
@@ -560,6 +583,7 @@ pub fn chat(
             Ok(crate::mentions::markup(&id).into())
         })
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
+        .function("emojiSuggestions", |args| Ok(host(emoji_suggestions(args.string(0)?))))
         .async_function("sendText", move |args| {
             let request = Command::Send {
                 room: args.string(0)?.into(),

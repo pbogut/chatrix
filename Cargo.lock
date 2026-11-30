@@ -1394,6 +1394,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "chrono",
+ "emojis",
  "futures-util",
  "getrandom 0.4.3",
  "gpui-base",

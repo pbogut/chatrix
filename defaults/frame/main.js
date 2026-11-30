@@ -741,6 +741,13 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "ctrlFForSearch", ""))))
         .child(div().font_semibold().child("Composer"))
         .child(toggle("MessageComposerInput.useMarkdown", "Enable Markdown", p.markdown))
+        .child(button("suggest-emoji", `Enable Emoji suggestions while typing: ${p.suggestEmoji ? "on" : "off"}`,
+          cx => this.run(cx, "accountPreference", "MessageComposerInput.dontSuggestEmoji", String(p.suggestEmoji))))
+        .when(!p.suggestEmojiInherited, el => el.child(button("reset-emoji", "Use inherited emoji suggestions",
+          cx => this.run(cx, "accountPreference", "MessageComposerInput.dontSuggestEmoji", ""))))
+        .child(toggle("MessageComposerInput.insertTrailingColon", "Insert a colon after mentions at the start of a message", p.insertTrailingColon))
+        .when(!p.trailingColonInherited, el => el.child(button("reset-mention-punctuation", "Restore default mention punctuation",
+          cx => this.run(cx, "accountPreference", "MessageComposerInput.insertTrailingColon", ""))))
         .child(toggle("MessageComposerInput.ctrlEnterToSend", "Require Ctrl/Cmd + Enter to send", p.ctrlEnterToSend))
         .when(!p.ctrlEnterInherited, el => el.child(button("reset-send-key", "Restore default send shortcut",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.ctrlEnterToSend", ""))))

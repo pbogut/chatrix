@@ -8,6 +8,8 @@ declare module "chatrix" {
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
+    suggestEmoji: boolean; suggestEmojiInherited: boolean;
+    insertTrailingColon: boolean; trailingColonInherited: boolean;
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
@@ -145,6 +147,8 @@ declare module "chatrix" {
   export function mentionMarkup(userId: string): string;
   /** UTF-16 offsets of explicit user links outside code in the draft. */
   export function mentionSpans(text: string): {start:number, end:number, user:string}[];
+  /** Look up Unicode emoji by name or shortcode. Returns up to eight matches. */
+  export function emojiSuggestions(query: string): {emoji:string, name:string, shortcode:string | null}[];
   /** Message actions take the stable timeline row ID, including for local echoes. */
   export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function voteInPoll(roomId: string, row: string, answers: string[]): Promise<void>;

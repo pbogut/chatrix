@@ -277,6 +277,25 @@ def capture(root, output, mode):
                     if mode == "--appearance":
                         compare_preferences(page, root, output)
                         return
+                    if mode == "--composer":
+                        page.get_by_role("button", name="User menu").first.click()
+                        page.get_by_role("menuitem", name="All settings", exact=True).click()
+                        dialog = page.locator(".mx_UserSettingsDialog")
+                        dialog.get_by_text("Preferences", exact=True).first.click()
+                        suggestions = dialog.get_by_role("switch", name="Enable Emoji suggestions while typing")
+                        expect(suggestions).to_be_checked()
+                        dialog.get_by_text("Enable Emoji suggestions while typing", exact=True).click()
+                        expect(suggestions).not_to_be_checked()
+                        page.keyboard.press("Escape")
+                        room = page.locator(".mx_RoomView_body")
+                        room.get_by_text("Garden :sunflower", exact=True).wait_for(timeout=90000)
+                        room.get_by_text("Orchard 🌻 blooms", exact=True).wait_for(timeout=90000)
+                        page.get_by_role("button", name="User menu").first.click()
+                        page.get_by_role("menuitem", name="All settings", exact=True).click()
+                        dialog.get_by_text("Preferences", exact=True).first.click()
+                        expect(suggestions).to_be_checked()
+                        print("PASS: Element read the restored emoji suggestion preference from Chatrix.", flush=True)
+                        return
                     if mode == "--previews":
                         page.get_by_role("button", name="User menu").first.click()
                         page.get_by_role("menuitem", name="All settings", exact=True).click()
