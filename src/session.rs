@@ -76,24 +76,50 @@ impl BrowserCallback {
 
 pub type BrowserLogin = tokio::task::JoinHandle<Result<BrowserCallback>>;
 
+pub enum BrowserFlow {
+    Open(String, BrowserLogin),
+    PasswordRegistration(String),
+}
+
 impl NewSession {
     pub async fn browser_login(
         data: &Path,
         server: &str,
         user: &str,
-    ) -> Result<(String, BrowserLogin)> {
+        register: bool,
+    ) -> Result<BrowserFlow> {
         use matrix_sdk::{
             authentication::oauth::registration::{
                 ApplicationType, ClientMetadata, Localized, OAuthGrantType,
             },
-            ruma::api::client::session::get_login_types::v3::LoginType,
+            ruma::api::client::{
+                discovery::get_authorization_server_metadata::v1::Prompt,
+                session::get_login_types::v3::LoginType,
+            },
             ruma::serde::Raw,
             utils::{UrlOrQuery, local_server::LocalServerBuilder},
         };
         let session = Self::prepare(data, server, user).await?;
         let oauth = session.client.oauth();
         let dynamic_registration = match oauth.cached_server_metadata().await {
-            Ok(metadata) => metadata.registration_endpoint.is_some(),
+            Ok(metadata) => {
+                if register {
+                    ensure!(
+                        metadata.prompt_values_supported.contains(&Prompt::Create),
+                        "this provider does not offer account creation"
+                    );
+                    ensure!(
+                        metadata.registration_endpoint.is_some(),
+                        "this provider does not offer dynamic client registration"
+                    );
+                }
+                metadata.registration_endpoint.is_some()
+            }
+            Err(error) if register && error.is_not_supported() => {
+                return Ok(BrowserFlow::PasswordRegistration(
+                    session.client.homeserver().to_string(),
+                ));
+            }
             Err(error) if error.is_not_supported() => false,
             Err(error) => return Err(error.into()),
         };
@@ -114,11 +140,13 @@ impl NewSession {
             );
             metadata.client_name = Some(Localized::new("Chatrix".to_owned(), []));
             let mut login = oauth.login(redirect, None, Some(Raw::new(&metadata)?.into()), None);
-            if let Ok(id) = UserId::parse(user.trim()) {
+            if register {
+                login = login.prompt(vec![Prompt::Create]);
+            } else if let Ok(id) = UserId::parse(user.trim()) {
                 login = login.user_id_hint(&id);
             }
             let auth = login.build().await?;
-            return Ok((
+            return Ok(BrowserFlow::Open(
                 auth.url.to_string(),
                 tokio::spawn(async move {
                     Ok(BrowserCallback {
@@ -159,7 +187,7 @@ impl NewSession {
                 login: BrowserResponse::Matrix(login),
             })
         };
-        Ok((url, tokio::spawn(finish)))
+        Ok(BrowserFlow::Open(url, tokio::spawn(finish)))
     }
 
     pub async fn prepare(data: &Path, server: &str, user: &str) -> Result<Self> {

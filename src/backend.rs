@@ -353,7 +353,7 @@ pub enum Command {
     EditProfile(EditTarget, ProfileEdit),
     People(People),
     Login(String, String, String),
-    BrowserLogin(String, String),
+    BrowserLogin { server: String, user: String, register: bool },
     CancelBrowserLogin,
     PasswordReset(PasswordReset),
     Register(Register),
@@ -1276,10 +1276,12 @@ impl Actor {
             self.browser_login.is_none(),
             "finish or cancel browser sign-in first"
         );
-        if let Command::BrowserLogin(server, user) = c {
+        if let Command::BrowserLogin { server, user, register } = c {
             ensure!(self.account.is_none(), "already signed in");
-            let (url, login) =
-                crate::session::NewSession::browser_login(&self.data, &server, &user).await?;
+            let (url, login) = match crate::session::NewSession::browser_login(&self.data, &server, &user, register).await? {
+                crate::session::BrowserFlow::Open(url, login) => (url, login),
+                crate::session::BrowserFlow::PasswordRegistration(server) => return Ok(json!({"homeserver":server})),
+            };
             self.registration = None;
             self.password_reset = None;
             self.browser_login = Some(login);
@@ -2023,7 +2025,7 @@ impl Actor {
                 }
             }
             Command::Login(..)
-            | Command::BrowserLogin(..)
+            | Command::BrowserLogin { .. }
             | Command::CancelBrowserLogin
             | Command::PasswordReset(_)
             | Command::Register(_) => unreachable!(),

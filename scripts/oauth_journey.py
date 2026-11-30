@@ -41,6 +41,7 @@ def provider(root, cleanup, server, until):
     config["database"]["uri"] = "postgresql://postgres:disposable@127.0.0.1/postgres"
     config["matrix"].update(homeserver="chatrix.test", endpoint="http://127.0.0.1:8008", secret="disposable-mas-fixture")
     config["experimental"] = {"access_token_ttl": 15}
+    config["account"] = {"password_registration_enabled": True, "password_registration_email_required": False}
     path = root / "provider.json"
     path.write_text(json.dumps(config))
     mas = start("--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{path}:/provider.json:ro",
@@ -77,9 +78,9 @@ def run(app, root, cleanup, server, until):
     app.click("Homeserver", 28)
     app.xdo("type", server)
 
-    def authorize():
+    def authorize(action="Sign in with browser"):
         opened.unlink(missing_ok=True)
-        app.press_button("Sign in with browser")
+        app.press_button(action)
         url = until("provider authorization URL", lambda: opened.exists() and opened.read_text().strip())
         assert url.startswith(issuer + "/")
         params = parse_qs(urlsplit(url).query)
@@ -164,3 +165,33 @@ def run(app, root, cleanup, server, until):
         assert error.code == 400 and json.load(error)["error"] == "invalid_grant"
     print("PASS: cancelled native OAuth, authorized Chatrix in MAS, renewed an expired session after restart, "
           "sent the restored draft encrypted and signed out.", flush=True)
+    app.press_button("Create account")
+    app.click("Homeserver", 28)
+    app.xdo("key", "ctrl+a")
+    app.xdo("type", server)
+    url, params = authorize("Continue")
+    assert params["prompt"] == ["create"]
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"),
+                                            args=["--ignore-certificate-errors-spki-list=" + pin])
+        page = browser.new_page()
+        page.goto(url)
+        page.locator("input[name=username]").fill("anemone")
+        for field in ("password", "password_confirm"):
+            page.locator(f"input[name={field}]").fill("Violet-treeline-80-Cedars")
+        page.get_by_text("This username is available", exact=True).wait_for()
+        page.get_by_text("Passwords match!", exact=True).wait_for()
+        page.get_by_role("button", name="Continue", exact=True).click()
+        page.locator("input[name=password_confirm]").wait_for(state="detached")
+        if page.locator("input[name=display_name]").count():
+            page.get_by_role("button", name="Skip", exact=True).click()
+        page.get_by_role("button", name="Continue", exact=True).click()
+        page.get_by_text("The authorization step is complete.", exact=False).wait_for()
+        browser.close()
+    until("new OAuth device saved", lambda: (app.data / "session.json").exists())
+    created = app.session()
+    assert created["oauth_client_id"] == params["client_id"][0]
+    with urlopen(Request(whoami.full_url, headers={"Authorization": "Bearer " + created["session"]["access_token"]})) as response:
+        identity = json.load(response)
+    assert identity["user_id"] == "@anemone:chatrix.test" and identity["device_id"] == created["session"]["device_id"]
+    print("PASS: Create account opened the provider's registration form and returned to Chatrix as the new Matrix user.", flush=True)

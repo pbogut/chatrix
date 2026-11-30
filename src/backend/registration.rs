@@ -42,6 +42,7 @@ impl Registration {
         request.username = Some(localpart);
         request.password = Some(password);
         request.initial_device_display_name = Some("Chatrix".into());
+        request.refresh_token = true;
         Ok(Self {
             session,
             request,

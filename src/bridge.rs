@@ -945,7 +945,9 @@ pub fn account(
             let arg = |i| args.string(i).map(str::to_owned);
             let cmd = match args.string(0)? {
                 "login" => Command::Login(arg(1)?, arg(2)?, arg(3)?),
-                "browserLogin" => Command::BrowserLogin(arg(1)?, arg(2)?),
+                action @ ("browserLogin" | "prepareRegistration") => Command::BrowserLogin {
+                    server: arg(1)?, user: arg(2)?, register: action == "prepareRegistration",
+                },
                 "cancelBrowserLogin" => Command::CancelBrowserLogin,
                 "register" => Command::Register(crate::backend::Register::Start {server:arg(1)?, name:arg(2)?, password:arg(3)?}),
                 "continueRegistration" => Command::Register(crate::backend::Register::Continue(arg(1)?)),

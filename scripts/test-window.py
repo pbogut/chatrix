@@ -476,7 +476,10 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] in (["--registration"], ["--registration-token"]):
         alice.click("Create", buttons=True)
-        for field, value in [("Homeserver", SERVER), ("Username", "orchid"), ("Password", "Fig-flower-39"), ("Repeat", "Fig-flower-39")]:
+        alice.click("Homeserver", 28)
+        alice.xdo("type", SERVER)
+        alice.click("Continue", buttons=True)
+        for field, value in [("Username", "orchid"), ("Password", "Fig-flower-39"), ("Repeat", "Fig-flower-39")]:
             alice.click(field, 28)
             alice.xdo("type", value)
         alice.click("Register", buttons=True)

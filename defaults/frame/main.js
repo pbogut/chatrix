@@ -148,6 +148,10 @@ export default class Account extends View {
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin") cx.open_url(result);
+        if (action === "prepareRegistration") {
+          if (result.homeserver) this.passwordRegistration = result.homeserver;
+          else cx.open_url(result);
+        }
         if (action === "enableRecovery" || action === "changeRecoveryKey") {
           this.recoveryKey = stageRecoveryKey(false); this.rotate = false;
           this.info = "Recovery key saved";
@@ -226,7 +230,7 @@ export default class Account extends View {
           if (!result) closeSettings();
         }
         if (action === "cancelRegistration") {
-          this.registrationPage = false; this.registrationChallenge = null; this.repeatPassword.set_value("");
+          this.registrationPage = false; this.passwordRegistration = false; this.registrationChallenge = null; this.repeatPassword.set_value("");
         }
         if (action === "requestPasswordReset") this.resetEmail = result;
         if (action === "finishPasswordReset" || action === "cancelPasswordReset") {
@@ -304,14 +308,17 @@ export default class Account extends View {
     } else if (!s.user && this.registrationPage) {
       content.child(div().font_semibold().child("Create account"));
       const challenge = this.registrationChallenge;
-      if (!challenge) {
-        content.child(field("Homeserver", this.server)).child(field("Username", this.user))
+      if (!this.passwordRegistration) {
+        content.child(field("Homeserver", this.server))
+          .child(button("check-registration", "Continue", cx => this.run(cx, "prepareRegistration", this.server.value(), this.user.value())));
+      } else if (!challenge) {
+        content.child(label("Homeserver: " + this.passwordRegistration)).child(field("Username", this.user))
           .child(field("Password", this.password)).child(field("Repeat password", this.repeatPassword))
           .child(button("register", "Register", cx => {
             if (!this.password.value() || this.password.value() !== this.repeatPassword.value()) {
               this.error = "Enter the same password twice"; cx.notify(); return;
             }
-            this.run(cx, "register", this.server.value(), this.user.value(), this.password.value());
+            this.run(cx, "register", this.passwordRegistration, this.user.value(), this.password.value());
             this.repeatPassword.set_value("");
           }));
       } else {
