@@ -151,6 +151,30 @@ def grouped_notifications(alice, bob, api, until, second_device):
     bob.see("level", buttons=True)
     assert restored == rules()
     print("PASS: turning off the notifications beta on one device survived restart. A second device on the same account kept grouped settings. Reset restored the deployment choice without changing account rules.", flush=True)
+    bob.click("Activity", buttons=True)
+    def invite(name):
+        room = api(alice, "createRoom", "POST", {"name": name, "invite": ["@bob:chatrix.test"]})["room_id"]
+        path = "rooms/" + quote(room, safe="") + "/messages?dir=b&limit=20"
+        event = next(e["event_id"] for e in api(alice, path)["chunk"]
+                     if e.get("state_key") == "@bob:chatrix.test" and e["type"] == "m.room.member")
+        return room, event
+    bob.run("dunstctl", "close-all")
+    bob.click("Invitations", buttons=True)
+    until("muted invitations", lambda: not rules()[".m.rule.invite_for_me"]["enabled"])
+    quiet_room, quiet_event = invite("Alder")
+    until("quiet invite received", lambda: quiet_room in api(bob, "sync?timeout=0")["rooms"].get("invite", {}))
+    assert int(bob.run("dunstctl", "count", "displayed").stdout) == 0
+    bob.click("Invitations", buttons=True)
+    until("enabled invitations", lambda: rules()[".m.rule.invite_for_me"]["enabled"])
+    loud_room, loud_event = invite("Hazel")
+    notified(loud_event)
+    until("native invitation banner", lambda: int(bob.run("dunstctl", "count", "displayed").stdout) == 1)
+    bob.run("dunstctl", "action")
+    bob.see("Hazel", left=70, right=438)
+    bob.click("Accept", left=70, right=438)
+    bob.see("Hazel", left=440)
+    assert bob.selected() == loud_room and quiet_event not in feed()
+    print("PASS: a muted invitation stayed out of the desktop and account feed. Activating the enabled invitation's banner opened that invitation; Accept joined its room.", flush=True)
 
 
 def room_activity(alice, bob, api, until):

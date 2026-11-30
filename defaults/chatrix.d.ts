@@ -31,7 +31,7 @@ declare module "chatrix" {
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
-  export type RoomListPage = "rooms" | "directory" | "createSpace";
+  export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string};
   export function roomListPage(): RoomListPage;
   export function showRoomListPage(page: RoomListPage): void;
   export function connection(): "" | "syncing" | "online" | "offline";

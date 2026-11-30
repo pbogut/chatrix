@@ -163,7 +163,7 @@ With read-receipt sharing disabled, the receiver then chooses **Mark all as read
 | My display name | Off, On, Noisy | Account, `.m.rule.contains_display_name` when offered by the server | Send a legacy message containing the receiver's display name; compare an unrelated name. |
 | `@room` | Off, On, Noisy | Account; room mention rules and sender permission | Try the same room mention from a moderator and ordinary member. |
 | Keywords / add / remove | Off, On, Noisy; empty keyword list initially | Account, content rules | Add two keywords, remove one, check delivery for both and preserve rules from another client. |
-| Invitations | Off, On, Noisy | Account, `.m.rule.invite_for_me` | Invite the receiver to a fresh room; cancel and retry under another setting. |
+| Invitations | Off, On, Noisy | Account, `.m.rule.invite_for_me` | `--event-notifications` checks all three account rules. `--grouped-notifications` checks a muted invitation and an enabled one. Activating the banner opens the specific invitation; Accept opens the joined room. |
 | Incoming calls | Off, On, Noisy | Account, `.m.rule.call` | Compare a call invite with a text message; check ringing separately. |
 | Bot notices | Off, On, Noisy | Account, `.m.rule.suppress_notices` | Compare `m.notice` and `m.text` events from the same sender. |
 | Room upgrades | Off, On, Noisy | Account, `.m.rule.tombstone` | Upgrade the room and check the receiver's notification. |

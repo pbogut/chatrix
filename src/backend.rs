@@ -60,13 +60,14 @@ use tokio::{
     task::JoinHandle,
 };
 
-#[derive(Clone, Copy, Default, Serialize, serde::Deserialize)]
+#[derive(Clone, Default, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RoomListPage {
     #[default]
     Rooms,
     Directory,
     CreateSpace,
+    Invitation(String),
 }
 
 #[derive(Clone, PartialEq, Serialize)]

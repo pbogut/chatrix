@@ -41,7 +41,7 @@ export default class Rooms extends View {
   join(cx, id) {
     this.run(cx, async () => { await joinRoom(id); showRoomListPage("rooms"); });
   }
-  directory(root, colors) {
+  directory(root, colors, invitation) {
     const button = (id, title, act) => div().id(id).p(5).rounded(5).bg(colors.field)
       .hover(el => el.bg(colors.selected)).cursor_pointer().on_click((_, cx) => act(cx)).child(title);
     const value = () => this.query.value().trim();
@@ -51,6 +51,17 @@ export default class Rooms extends View {
         if (this.confirm !== id) { this.confirm = id; cx.notify(); return; }
         this.run(cx, async () => { await action(id); this.confirm = null; });
       });
+    const entry = r => v_flex().id(r.id).gap(2).child(div().child(r.name))
+      .when(r.membership === "invited", d => d.child(button("accept-" + r.id, "Accept", cx => this.join(cx, r.id))))
+      .child(r.membership === "left" ? confirm(r.id, "Forget", forgetRoom)
+        : confirm(r.id, r.membership === "invited" ? "Decline" : "Withdraw request", leaveRoom));
+    if (invitation) {
+      const room = other.find(r => r.id === invitation && r.membership === "invited");
+      return root.gap(8).child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
+        .child(div().font_semibold().child("Room invitation"))
+        .child(room ? entry(room) : "This invitation is no longer pending.")
+        .when(!!this.notice, el => el.child(this.notice));
+    }
     return root.child(v_flex().id("directory-scroll").size_full().overflow_y_scrollbar().gap(6)
       .child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
       .child(Input.new(this.query).w_full().h(36).p(5).bg(colors.field))
@@ -73,10 +84,7 @@ export default class Rooms extends View {
         await createRoom(value(), !!this.public, this.encrypted); showRoomListPage("rooms");
       })))
       .when(other.length > 0, el => el.child(div().font_semibold().child("Invitations and past rooms"))
-        .children(other.map(r => v_flex().id(r.id).gap(2).child(div().child(r.name))
-          .when(r.membership === "invited", d => d.child(button("accept-" + r.id, "Accept", cx => this.join(cx, r.id))))
-          .child(r.membership === "left" ? confirm(r.id, "Forget", forgetRoom)
-            : confirm(r.id, r.membership === "invited" ? "Decline" : "Withdraw request", leaveRoom)))))
+        .children(other.map(entry)))
       .when(!!selectedRoom(), el => el.child(div().font_semibold().child("Current room"))
         .child(div().child(rooms().find(r => r.id === selectedRoom())?.name ?? selectedRoom()))
         .child(confirm(selectedRoom(), "Leave room", leaveRoom)))
@@ -174,6 +182,7 @@ export default class Rooms extends View {
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const page = roomListPage();
     if (page === "directory") return this.directory(root, colors);
+    if (page.invitation) return this.directory(root, colors, page.invitation);
     if (page === "rooms" && this.contents && space?.id === this.contents) return this.spaceContents(root, space, joined, colors);
     this.contents = null;
     const invites = otherRooms().filter(r => r.membership === "invited").length;

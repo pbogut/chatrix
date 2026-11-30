@@ -39,7 +39,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 |---|---|
 | `rooms()`, `selectedSpace()`, `selectSpace(id)`, `sidebar()` | Read joined spaces, their child rooms and the account's sidebar choices. An empty ID selects **All**. `home-space` selects Home, `orphans-space` selects rooms outside a space, and `video-rooms-space` selects call rooms when the group is enabled. |
 | `selectedRoom()`, `selectRoom(id)` | Read or change the selected room in this window. |
-| `roomListPage()`, `showRoomListPage(page)` | Request the rooms, directory or create-space page in the room list. A replacement rail can open the same form as the shipped rail. |
+| `roomListPage()`, `showRoomListPage(page)` | Open the rooms, directory or create-space page, or pass `{invitation: roomId}` for one invitation. Activating an invitation banner opens that page in the current room-list mod. |
 | `hasRoomPanel()`, `roomPanel()`, `showRoomPanel(page)`, `closeRoomPanel()` | Check whether the layout has a room-details slot. Open room info or the people list there. Closing it restores focus to the control that was active before it opened. |
 | `connection()`, `setFavourite(id, enabled)`, `setLowPriority(id, enabled)`, `markUnread(id, unread)` | Read sync status, set a room tag or change its read marker. `rooms()` includes unread and mention counts, tags, and the latest message preview and timestamp. |
 | `timelineLength()`, `timelineItem(index)`, `timelineIndex(id)` | Read the open room's rows, including decrypted text, stable row IDs, and pending or failed send status. `body` is the plain fallback. `formattedBody`, when present, contains SDK-sanitized Matrix HTML for `TextView.html`. Read individual rows when a lazy list draws them. |

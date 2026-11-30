@@ -274,8 +274,32 @@ pub fn collect(sync: &SyncResponse, user: &str, previews: bool) -> Vec<Notice> {
             if !item.actions.iter().any(|a| a.should_notify()) {
                 continue;
             }
-            let RawAnySyncOrStrippedTimelineEvent::Sync(raw) = &item.event else {
-                continue;
+            let raw = match &item.event {
+                RawAnySyncOrStrippedTimelineEvent::Sync(raw) => raw,
+                RawAnySyncOrStrippedTimelineEvent::Stripped(raw) => {
+                    if raw.get_field::<String>("type").ok().flatten().as_deref()
+                        != Some("m.room.member")
+                        || raw
+                            .get_field::<String>("state_key")
+                            .ok()
+                            .flatten()
+                            .as_deref()
+                            != Some(user)
+                        || !raw
+                            .get_field::<Value>("content")
+                            .ok()
+                            .flatten()
+                            .is_some_and(|v| v["membership"] == "invite")
+                    {
+                        continue;
+                    }
+                    notices.push(Notice {
+                        room: room.to_string(),
+                        body: "You were invited to a room".into(),
+                        sound: item.actions.iter().any(|a| a.sound().is_some()),
+                    });
+                    continue;
+                }
             };
             if raw.get_field::<String>("sender").ok().flatten().as_deref() == Some(user) {
                 continue;

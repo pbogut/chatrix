@@ -86,6 +86,13 @@ impl ChatWindow {
                 .iter()
                 .find(|r| r.id == notice.room)
                 .map(|r| r.name.as_str())
+                .or_else(|| {
+                    state
+                        .other_rooms
+                        .iter()
+                        .find(|r| r.id == notice.room)
+                        .map(|r| r.name.as_str())
+                })
                 .unwrap_or("Chatrix");
             let body = if state.desktop_settings.show_body {
                 notice.body
@@ -149,14 +156,23 @@ impl ChatWindow {
                 return;
             };
             let state = for_notification.state.read().unwrap();
-            if state.user != user
-                || state.device != device
-                || !state.rooms.iter().any(|r| r.id == room)
-            {
+            if state.user != user || state.device != device {
+                return;
+            }
+            let invited = state
+                .other_rooms
+                .iter()
+                .any(|r| r.id == room && r.membership == "invited");
+            if !invited && !state.rooms.iter().any(|r| r.id == room) {
                 return;
             }
             drop(state);
-            for_notification.dispatch(crate::backend::Command::SelectRoom(room));
+            if invited {
+                for_notification
+                    .show_room_list_page(crate::backend::RoomListPage::Invitation(room));
+            } else {
+                for_notification.dispatch(crate::backend::Command::SelectRoom(room));
+            }
             let _ = chat.try_send(bridge::FramePage::Chat);
             let _ = handle.update(cx, |_, window, _| window.activate_window());
         });

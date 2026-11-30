@@ -364,8 +364,13 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
             Ok(async move { execute(backend, command).await })
         })
         .function("showRoomListPage", move |args| {
-            let page = serde_json::from_value(json!(args.string(0)?))
-                .map_err(|_| HostError::new("unknown room list page"))?;
+            let page =
+                if let Some(id) = args.value(0)?.get("invitation").and_then(HostValue::as_str) {
+                    crate::backend::RoomListPage::Invitation(id.into())
+                } else {
+                    serde_json::from_value(json!(args.string(0)?))
+                        .map_err(|_| HostError::new("unknown room list page"))?
+                };
             room_list.show_room_list_page(page);
             Ok(HostValue::Null)
         })
