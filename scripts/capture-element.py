@@ -127,6 +127,10 @@ def exchange_messages(page, output):
     composer.fill("Maple")
     composer.press("Enter")
     room.locator("strong").filter(has_text="Present").first.wait_for(timeout=60000)
+    room.locator("em").filter(has_text="Willow").first.wait_for(timeout=60000)
+    plain = room.locator(".mx_EventTile").filter(has_text="PlainOak")
+    plain.get_by_text("PlainOak", exact=True).first.wait_for(timeout=60000)
+    assert plain.locator("em").count() == 0
     room.get_by_text("**Literal**", exact=True).wait_for(timeout=90000)
     print("PASS: Chatrix rendered Element HTML and Element received bold Markdown and literal asterisks", flush=True)
     original = room.locator(".mx_EventTile").filter(has_text="Maple")

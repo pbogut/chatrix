@@ -2,11 +2,15 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, Popup } from "gpui-base";
 import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
+import { toggleEmphasis } from "./format.js";
 
 export class MentionCompletion {
   constructor(input, cx) {
     this.input = input;
     this.highlight = 0;
+    cx.bind_keys(["b", "i"].map(key => ({
+      keystroke:"secondary-" + key, action:"emphasis-" + key, context:"ChatrixMarkdown",
+    })));
     cx.bind_keys(["escape", "up", "down", "tab"].map(key => ({
       keystroke:key, action:"mention-" + key, context:"ChatrixMention > Input",
     })));
@@ -80,7 +84,7 @@ export class MentionCompletion {
         .on_action("mention-down", (_, cx) => move(1, cx))
         .on_action("mention-tab", (_, cx) => { this.choose(choices[this.highlight]); cx.notify(); });
     }
-    return wrapper.child(Popup.new("mention-completion", editor.w_full()).anchor("bottom_left").w_full()
+    wrapper.child(Popup.new("mention-completion", editor.w_full()).anchor("bottom_left").w_full()
       .when(choices.length > 0, el => el.content(v_flex().p(6).w(250).rounded(6).bg(colors.panel).text_color(colors.text)
         .children(choices.map((m, i) => {
           const name = m.emoji ? m.name : contactLabel(m.id) || m.name || m.id;
@@ -92,6 +96,10 @@ export class MentionCompletion {
           return row.accessibility_label("Mention " + name + " " + m.id)
             .child(avatar(m.avatar, name, m.id, 24)).child(v_flex().min_w(0).child(div().truncate().child(name))
               .child(div().truncate().text_size(12).text_color(colors.muted).child(m.id)));
-        })))));
+         })))));
+    if (!enabled || !presentation().markdown) return wrapper;
+    return div().flex_1().min_w(0).key_context("ChatrixMarkdown")
+      .on_action("emphasis-b", () => toggleEmphasis(this.input, "**"))
+      .on_action("emphasis-i", () => toggleEmphasis(this.input, "*")).child(wrapper);
   }
 }

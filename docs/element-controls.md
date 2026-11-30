@@ -245,8 +245,8 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Upload a file | Ctrl+Shift+U on Linux and Windows, Cmd+Shift+U on macOS | Focused room or thread composer | `--attachments` types a caption, cancels the chooser, reopens it and sends with Enter. The recipient saves a byte-for-byte copy in the encrypted room. `--threads` uses the same shortcut in a thread and checks the attachment's `m.thread` relation. The room keeps its staged file and text. |
 | Send message | Enter, or Mod+Enter with the send shortcut enabled | Room or thread composer | `--threads` sends the restored thread draft with Ctrl+Enter. |
 | New line | Shift+Enter, or Enter with the send shortcut enabled | Composer | `--threads` checks that the received message contains both lines. |
-| Toggle bold | Mod+B | Composer selection | Select one word, toggle and send; inspect the formatted word on the peer. |
-| Toggle italics | Mod+I | Composer selection | Select a word, toggle twice, then send and check that it is plain. |
+| Toggle bold | Mod+B | Markdown composer | `--element-messages` selects a word, toggles bold and sends it. Element renders the word in `strong`. |
+| Toggle italics | Mod+I | Markdown composer | `--element-messages` formats the word at the caret. Element renders it in `em`; toggling italics twice on the next selection sends plain text. |
 | Toggle quote | Mod+Shift+`>` | Composer | Quote one paragraph and inspect its blockquote on the peer. |
 | Toggle link | Mod+Shift+L | Composer | Link selected words; check their destination on the peer. |
 | Toggle code | Mod+E | Composer | Format code containing asterisks; the peer should see literal asterisks. |
