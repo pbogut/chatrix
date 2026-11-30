@@ -181,14 +181,16 @@ pub fn chat(
                     let query = args.string(0)?.trim().to_lowercase();
                     let matches = s.rows.iter().rev()
                         .filter(|r| !query.is_empty() && r.event_id.is_some() && (r.message || r.poll.is_some())
+                            && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())
                             && r.body.to_lowercase().contains(&query))
                         .map(|r| json!({"id":r.id, "sender":r.sender, "name":r.name, "body":r.body, "timestamp":r.timestamp}))
                         .collect::<Vec<_>>();
                     json!({"items": matches, "atStart":s.history_at_start})
                 }
                 "roomListPage" => json!(s.room_list_page),
-                "pinnedMessages" => json!(s.pinned_rows),
-                "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()).collect::<Vec<_>>(),
+                "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
+                "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
+                    && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>(),
                     "atStart":s.history_at_start}),
                 "mediaPreviewVisible" => {
                     let room = args.string(0)?;
@@ -199,7 +201,7 @@ pub fn chat(
                 "mediaPreviewOverride" => json!(s.media_event_overrides.get(args.string(0)?)),
                 "roomThreads" => json!(s.threads),
                 "threadActivity" => json!(s.thread_activity),
-                "threadConversation" => json!(s.conversation),
+                "threadConversation" => json!(s.conversation.as_ref().map(|c| c.display(&s))),
                 "hasRoomPanel" => json!(s.has_room_panel),
                 "profile" => json!(s.profile),
                 "contacts" => json!(s.contacts),
@@ -229,7 +231,7 @@ pub fn chat(
                     let id = args.string(0)?;
                     json!(s.rows.iter().position(|row| row.id == id))
                 }
-                _ => json!(s.rows.get(args.integer(0)? as usize)),
+                _ => json!(s.rows.get(args.integer(0)? as usize).map(|r| s.display_row(r))),
             }))
         });
     }
@@ -411,6 +413,7 @@ pub fn chat(
             "openThread",
             Command::OpenThread as fn(String, String) -> Command,
         ),
+        ("revealPolicyMessage", Command::RevealPolicyMessage),
         ("loadEarlierReplies", Command::EarlierReplies),
     ] {
         let backend = backend.clone();
@@ -736,6 +739,7 @@ pub fn account(
                 "keyboardSettings":keyboard, "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),
+                "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),
                 "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),

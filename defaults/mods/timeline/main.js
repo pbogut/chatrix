@@ -2,7 +2,7 @@ import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
-  mediaPreviewOverride, setMediaPreview, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -276,6 +276,9 @@ export default class Timeline extends View {
       if (!r) return div();
       if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12 + fontDelta).text_color(colors.muted).child(r.body);
       const name = contactLabel(r.sender) || r.name || r.sender;
+      if (r.hiddenByPolicy) return v_flex().id(r.id).px(16).py(5).cursor_pointer()
+        .child(div().text_color(colors.muted).child(name + " · " + r.body))
+        .child(div().text_color(colors.accent).child("Reveal message"));
       const previous = index > 0 ? timelineItem(index - 1) : null;
       const grouped = layout === "group" && r.message && previous?.message && r.sender === previous.sender
         && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp < 300000;
@@ -346,7 +349,13 @@ export default class Timeline extends View {
             }))
            .on_item_click((id, cx) => {
               const i = timelineIndex(id), item = i === null ? null : timelineItem(i);
-              if (item?.poll && item.eventId && !item.poll.ended) {
+               if (item?.hiddenByPolicy && item.eventId) {
+                 cx.spawn(async cx => {
+                   try { await revealPolicyMessage(room, item.eventId); }
+                   catch (e) { this.navError = String(e); }
+                   cx.notify();
+                 });
+               } else if (item?.poll && item.eventId && !item.poll.ended) {
                 this.target = id; this.mode = "Vote"; this.error = "";
                 this.choices = new Set(item.poll.answers.filter(a => a.selected).map(a => a.id));
                 cx.notify();
@@ -355,7 +364,7 @@ export default class Timeline extends View {
             .on_item_secondary_click((key, _, cx) => {
               if (this.busy) return;
               const i = timelineIndex(key);
-              if (i !== null && timelineItem(i)?.sender) {
+               if (i !== null && timelineItem(i)?.sender && !timelineItem(i).hiddenByPolicy) {
                 this.target = key; this.mode = ""; this.error = ""; cx.notify();
               }
             }))

@@ -25,6 +25,7 @@ declare module "chatrix" {
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emote: boolean; status: string;
+    hiddenByPolicy: boolean;
     eventId: string | null; attachment: {name: string} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
@@ -84,6 +85,8 @@ declare module "chatrix" {
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];
+  /** Reveal a policy-hidden event on this device and keep the rule in effect for other messages. */
+  export function revealPolicyMessage(roomId: string, eventId: string): Promise<void>;
   export interface ThreadSummary { root: string; sender: string; body: string; latest: string | null; count: number }
   export function roomThreads(): {items: ThreadSummary[]; more: boolean; loading: boolean; error: string};
   /** Rooms with unread threads, sorted by notification level then by most recent reply. */

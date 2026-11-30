@@ -489,7 +489,12 @@ export default class Account extends View {
           button("bridge-lab", "Bridge information: " + (s.bridgeState ? "on" : "off"),
             cx => this.run(cx, "appearance", "feature_bridge_state", String(!s.bridgeState))))
         .when(!s.bridgeStateLocked && !s.bridgeStateInherited, el => el.child(button("reset-bridge-lab", "Reset bridge information",
-          cx => this.run(cx, "appearance", "feature_bridge_state", ""))));
+          cx => this.run(cx, "appearance", "feature_bridge_state", ""))))
+        .child(s.mjolnirLocked ? label("New ways to ignore people: " + (s.mjolnir ? "on" : "off") + " (set by deployment)") :
+          button("mjolnir-lab", "New ways to ignore people: " + (s.mjolnir ? "on" : "off"), cx =>
+            this.run(cx, "appearance", "feature_mjolnir", String(!s.mjolnir))))
+        .when(!s.mjolnirLocked && !s.mjolnirInherited, el => el.child(button("reset-mjolnir", "Reset moderation feature",
+          cx => this.run(cx, "appearance", "feature_mjolnir", ""))));
     } else if (this.mediaSafetyPage) {
       content.child(button("back-media", this.security ? "Back to Security & Privacy" : "Back to Preferences", cx => { this.mediaSafetyPage = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))

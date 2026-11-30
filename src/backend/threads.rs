@@ -21,6 +21,13 @@ pub struct Conversation {
     pub(super) draft: super::drafts::TextDraft,
 }
 
+impl Conversation {
+    pub fn display(&self, state: &super::State) -> serde_json::Value {
+        serde_json::json!({"root":self.root, "rows":self.rows.iter().map(|r| state.display_row(r)).collect::<Vec<_>>(),
+            "atStart":self.at_start, "draft":self.draft.text, "draftError":self.draft.error})
+    }
+}
+
 impl Actor {
     pub(super) async fn open_thread(&mut self, room: &str, root: &str) -> Result<()> {
         ensure!(

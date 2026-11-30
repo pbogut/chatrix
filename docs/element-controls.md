@@ -294,7 +294,7 @@ Sources: [Encryption tab][encryption] and its [key storage, recovery and advance
 
 ## User settings > Mjolnir
 
-Element calls this tab **Ignored users** when the **New ways to ignore people** Labs feature is on. These checks are open in Chatrix. Sources: [settings tab][mjolnir], [list subscriptions and rule matching][mjolnir-lists], and [message rendering][mjolnir-render].
+Element calls this tab **Ignored users** when the **New ways to ignore people** Labs feature is on. `scripts/test-synapse --mjolnir` checks live user and server rules from a subscribed room, revealing just one message across a restart, and restoring messages after the publisher removes a rule or the user resets Labs. Sources: [settings tab][mjolnir], [list subscriptions and rule matching][mjolnir-lists], and [message rendering][mjolnir-render].
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|

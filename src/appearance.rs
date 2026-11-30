@@ -59,6 +59,8 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub bridge_state: Option<bool>,
+    #[serde(rename = "feature_mjolnir", skip_serializing_if = "Option::is_none")]
+    pub mjolnir: Option<bool>,
     #[serde(rename = "feature_hidebold", skip_serializing_if = "Option::is_none")]
     pub hide_bold: Option<bool>,
     #[serde(
@@ -123,6 +125,13 @@ impl Appearance {
                 } else {
                     Some(value.parse()?)
                 }
+            }
+            "feature_mjolnir" => {
+                next.mjolnir = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
             }
             "Notifications.showbold" => {
                 next.hide_bold = if value.is_empty() {

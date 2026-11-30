@@ -958,7 +958,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--commands"], ["--threads"], ["--thread-activity"], ["--polls"], ["--links"], ["--room-calls"], ["--bridges"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--commands"], ["--threads"], ["--thread-activity"], ["--polls"], ["--links"], ["--room-calls"], ["--bridges"], ["--mjolnir"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -981,6 +981,10 @@ with ExitStack() as cleanup:
         if sys.argv[1:] == ["--bridges"]:
             from bridge_journey import bridges
             bridges(alice, bob, api, ROOM)
+            sys.exit(0)
+        if sys.argv[1:] == ["--mjolnir"]:
+            from mjolnir_journey import policies
+            policies(alice, bob, api, until)
             sys.exit(0)
         if sys.argv[1:] == ["--thread-activity"]:
             from notification_journeys import thread_activity

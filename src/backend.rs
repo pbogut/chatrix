@@ -8,6 +8,7 @@ mod leaving;
 mod media_policy;
 mod membership;
 mod messages;
+mod mjolnir;
 mod navigation;
 mod notifications;
 pub(crate) use notifications::{
@@ -121,6 +122,7 @@ pub struct Member {
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
+    pub hidden_by_policy: bool,
     pub id: String,
     pub sender: String,
     pub body: String,
@@ -150,6 +152,9 @@ pub struct Row {
 pub struct State {
     pub grouped_notifications_default: bool,
     pub bridge_state_config: Option<bool>,
+    pub mjolnir_config: Option<bool>,
+    pub policy_lists: mjolnir::Lists,
+    policy_reveals: mjolnir::Reveals,
     pub push_rules_revision: u64,
     pub push_rules: Option<matrix_sdk::ruma::push::Ruleset>,
     pub desktop_settings: crate::desktop::NotificationSettings,
@@ -218,6 +223,11 @@ pub enum RoomPanel {
 }
 
 impl State {
+    pub fn mjolnir_enabled(&self) -> bool {
+        self.mjolnir_config
+            .or(self.appearance.mjolnir)
+            .unwrap_or(false)
+    }
     pub fn bridge_state_enabled(&self) -> bool {
         self.bridge_state_config
             .or(self.appearance.bridge_state)
@@ -367,6 +377,7 @@ pub enum Command {
     EncryptionStatus,
     InviteAvatars(String),
     BlockInvites(bool),
+    RevealPolicyMessage(String, String),
     MediaPreviews(String, String),
     SetKeyStorage(bool),
     ChangeRecoveryKey(Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>),
@@ -749,6 +760,7 @@ impl Actor {
         let contacts = people::labels(&account.directory);
         let appearance = crate::appearance::Appearance::load(&account.directory);
         let media_overrides = media_policy::event_overrides(&client).await;
+        let reveals = mjolnir::reveals(&client).await;
         let desktop = crate::desktop::NotificationSettings::load(&account.directory);
         let notification_type = crate::desktop::event_type(&device);
         let stored_rules = client
@@ -768,6 +780,7 @@ impl Actor {
                 .feature_enabled("feature_notification_settings2");
             s.setting_defaults = self.deployment.setting_defaults.clone();
             s.bridge_state_config = self.deployment.feature_override("feature_bridge_state");
+            s.mjolnir_config = self.deployment.feature_override("feature_mjolnir");
             s.typing_sender = Some(typing_tx);
             s.device = device.clone();
             s.connection = "syncing";
@@ -786,6 +799,10 @@ impl Actor {
             match media_overrides {
                 Ok(overrides) => s.media_event_overrides = overrides,
                 Err(e) => s.notice = format!("Could not read media preview choices: {e}"),
+            }
+            match reveals {
+                Ok(reveals) => s.policy_reveals = reveals,
+                Err(e) => s.notice = format!("Reading moderation choices: {e}"),
             }
             match desktop {
                 Ok(settings) => s.desktop_settings = settings,
@@ -1023,7 +1040,11 @@ impl Actor {
                             || r.account_data.iter().any(|event| {
                                 matches!(
                                     event.get_field::<String>("type").ok().flatten().as_deref(),
-                                    Some("m.direct" | media_policy::EVENT)
+                                    Some(
+                                        "m.direct"
+                                            | media_policy::EVENT
+                                            | crate::preferences::EVENT
+                                    )
                                 )
                             })
                             || !r.rooms.left.is_empty()
@@ -1240,13 +1261,16 @@ impl Actor {
             Command::Room(action) => return self.manage_room(action).await,
             Command::Appearance(key, value) => {
                 ensure!(
-                    key != "feature_bridge_state"
+                    !matches!(key.as_str(), "feature_bridge_state" | "feature_mjolnir")
                         || self.deployment.feature_override(&key).is_none(),
-                    "bridge information is controlled by the deployment"
+                    "this feature is controlled by the deployment"
                 );
                 let settings =
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
                 self.handle.edit(|s| s.appearance = settings);
+                if key == "feature_mjolnir" {
+                    self.synced(true).await?;
+                }
             }
             Command::AccountPreference(key, value) => {
                 ensure!(
@@ -1649,6 +1673,7 @@ impl Actor {
                 media_policy::set_previews(client, &room, &value).await?
             }
             Command::BlockInvites(block) => invite_policy::change(client, block).await?,
+            Command::RevealPolicyMessage(room, event) => self.reveal_message(room, event).await?,
             Command::ChangeRecoveryKey(key) => {
                 use matrix_sdk::encryption::recovery::RecoveryState;
                 let recovery = client.encryption().recovery();
@@ -2041,6 +2066,12 @@ impl Actor {
             }
             rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
             let other_rooms = self.other_rooms(hide_invite_avatars).await?;
+            let mjolnir_enabled = self.handle.state.read().unwrap().mjolnir_enabled();
+            let policies = if mjolnir_enabled {
+                mjolnir::Lists::read(client).await?
+            } else {
+                Default::default()
+            };
             let current = self.handle.state.read().unwrap().selection.room.clone();
             let target = rooms
                 .iter()
@@ -2056,6 +2087,7 @@ impl Actor {
                 s.rooms = rooms;
                 s.other_rooms = other_rooms;
                 s.hide_invite_avatars = hide_invite_avatars;
+                s.policy_lists = policies;
                 s.account_media_previews = account_media_previews;
                 s.room_state_revision += 1;
             });
