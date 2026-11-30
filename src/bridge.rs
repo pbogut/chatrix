@@ -472,6 +472,8 @@ pub fn account(
                 "ignoredUsers":s.ignored_users,
                 "roomStateRevision":s.room_state_revision,
                 "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),
+                "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
+                "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults)}),

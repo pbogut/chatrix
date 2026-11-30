@@ -30,6 +30,10 @@ pub struct HelpLink {
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingDefaults {
+    #[serde(rename = "UIFeature.advancedSettings")]
+    pub advanced_settings: Option<bool>,
+    #[serde(rename = "UIFeature.roomHistorySettings")]
+    pub room_history_settings: Option<bool>,
     #[serde(rename = "RoomList.showMessagePreview")]
     pub message_previews: bool,
     #[serde(rename = "MessageComposerInput.useMarkdown")]

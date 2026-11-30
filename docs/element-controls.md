@@ -17,7 +17,7 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 |---|---|---|---|
 | Who can join | Current `m.room.join_rules`; invitation only, public or members of selected spaces. Ask to join requires a supported room version and the `feature_ask_to_join` switch. | Room or space state; editing requires permission to send the join rule. The space picker is available in room versions supporting Element's restricted-room baseline. | Cancel making an encrypted room public, then confirm and check the member's view. The peer knocks on the space, then joins after it becomes public. |
 | Space members > Apply selection / Cancel | Choose one or more spaces. With none selected, applying restores invitation-only access. | `m.room.join_rules.allow`; existing unknown rooms are shown by ID. | `--room-settings` attempts to join the same restricted room before and after joining an allowed space: the first request fails, the second succeeds. Clear the selection and check the join rule again. |
-| Who can read history | Current `m.room.history_visibility`; shared by default. Choices depend on encryption, join rule and whether this is a space. | Room or space state; separate history visibility permission. | Select history since invitation in the encrypted room; check the member sees `invited`. Select world-readable history for the space. |
+| Who can read history | Current `m.room.history_visibility`; shared by default. Choices depend on encryption, join rule and whether this is a space. | Room or space state; separate history visibility permission. `UIFeature.roomHistorySettings` controls the room setting. | `--room-settings` changes history, then restarts with the room control disabled. The space's world-readable setting stays visible. |
 | Advanced > Guest access | Allowed or forbidden; reflects `m.room.guest_access`. | Public room or space; requires permission to change guest access. | Toggle in the space. The peer reads the resulting `can_join` state after joining. |
 | Publish in the room directory | Listed or unlisted on this homeserver. | Separate from the join rule. Server publication rules apply; listing spaces requires server support. | Publish a public space and find its ID by name using another account's directory search. Unpublish and repeat the search. |
 | Create or delete a local address | `#name:server`; a bare name uses the signed-in user's server. | This homeserver's alias directory. Server policy and alias ownership determine who can delete. | `--addresses` resolves the new name from another account, checks a member's rejected deletion, cancels the owner's deletion, then removes the name. |
@@ -40,6 +40,8 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 | Approve / Deny | Invite the requester or reject the knock | Invite and kick permissions are checked independently | `--requests` denies the first knock, approves the next and joins as the requester using the resulting invitation. |
 
 ## Room and space settings > Advanced
+
+Both dialogs show Advanced by default. `--room-settings` restarts with `setting_defaults["UIFeature.advancedSettings"]` set to false and checks that both tabs disappear.
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|

@@ -882,6 +882,29 @@ with ExitStack() as cleanup:
         print("PASS: room and space panels opened their General settings; moderator topic reached the member's read-only page, draft and room retained", flush=True)
         print("PASS: history and join rules synced to the member; public-room confirmation cancelled, peer knocked then joined the space and saw its guest policy", flush=True)
         print("PASS: the restricted room rejected the outsider and admitted the same user after joining the allowed space; clearing the list restored invitation-only access", flush=True)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {
+            "UIFeature.advancedSettings": False, "UIFeature.roomHistorySettings": False}}))
+        alice.start()
+        alice.see("Unsaved", left=440)
+        alice.click("info", left=440)
+        alice.click("settings", left=800)
+        alice.see("General")
+        def absent(word):
+            return all(w["text"].casefold() != word for w in alice.words(True, enlarged=True))
+        assert absent("advanced")
+        alice.click("Privacy")
+        alice.see("invite")
+        assert absent("history") and absent("since")
+        alice.click("chat")
+        alice.click("contents", left=70, right=438)
+        alice.click("settings", left=70, right=438)
+        alice.see("General")
+        assert absent("advanced")
+        alice.click("Visibility")
+        alice.see("world_readable")
+        print("PASS: deployment disabled both Advanced tabs and room history controls; space history remained available.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--invites"]:
         headers = {"Content-Type": "application/json"}

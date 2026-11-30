@@ -566,16 +566,18 @@ export default class Account extends View {
               cx.notify();
             }) : label(text));
           })
-          .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule)))
-          .child(label("Who can read history · " + access.history));
-        if (!space && (access.join !== "public" || access.encrypted || ["joined","invited"].includes(access.history))) {
-          content.child(option("history", "invited", "Since invitation", ["joined","invited"].includes(access.history), access.canHistory));
+          .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule)));
+        if (space || s.roomHistorySettings) {
+          content.child(label("Who can read history · " + access.history));
+          if (!space && (access.join !== "public" || access.encrypted || ["joined","invited"].includes(access.history))) {
+            content.child(option("history", "invited", "Since invitation", ["joined","invited"].includes(access.history), access.canHistory));
+          }
+          content.child(option("history", "shared", "All members", access.history === "shared", access.canHistory))
+            .when(space || access.history === "world_readable" || (access.join === "public" && access.encrypted === false),
+              el => el.child(option("history", "world_readable", "Anyone, including guests", access.history === "world_readable", access.canHistory)));
         }
-        content.child(option("history", "shared", "All members", access.history === "shared", access.canHistory))
-          .when(space && access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
+        content.when(space && access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
             .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))
-          .when(space || access.history === "world_readable" || (access.join === "public" && access.encrypted === false),
-            el => el.child(option("history", "world_readable", "Anyone, including guests", access.history === "world_readable", access.canHistory)))
           .when(access.join === "public", el => el.child(button("advanced", this.advancedAccess ? "Hide advanced" : "Show advanced",
             cx => { this.advancedAccess = !this.advancedAccess; cx.notify(); }))
             .when(this.advancedAccess, d => {
@@ -594,11 +596,11 @@ export default class Account extends View {
         if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
        })).when(this.editor.target === "room", el => el.child(button("back-chat", "Back to chat", () => closeSettings())))
          .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
-         .when(this.editor.target === "room", el => el.child(h_flex().flex_wrap().gap(5).child(button("advanced", "Advanced", cx => {
+         .when(this.editor.target === "room", el => el.child(h_flex().flex_wrap().gap(5).when(s.advancedSettings, d => d.child(button("advanced", "Advanced", cx => {
            if (this.busy) return;
            this.version = null; this.versionPage = true; this.confirmUpgrade = false;
            this.run(cx, "roomVersion", this.editor.id, "read", "");
-         })).child(button("roles", "Roles & Permissions", cx => {
+         }))).child(button("roles", "Roles & Permissions", cx => {
            if (this.busy) return;
            this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleQuery.set_value("");
            this.run(cx, "memberRoles", this.editor.id);
