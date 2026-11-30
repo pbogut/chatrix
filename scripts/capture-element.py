@@ -265,6 +265,7 @@ def capture(root, output, mode):
         "default_server_config": {"m.homeserver": {"base_url": server, "server_name": "chatrix.test"}},
         "force_verification": False, "default_theme": "dark", "disable_guests": True,
         "show_labs_settings": True, "setting_defaults": {"analyticsOptIn": False},
+        **({"posthog":{"project_api_key":"fixture", "api_host":server}} if mode == "--session-records" else {}),
         "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir"},
     }))
     env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
@@ -372,6 +373,10 @@ def capture(root, output, mode):
                     if mode == "--space-people":
                         from space_people_journey import element
                         element(page)
+                        return
+                    if mode == "--session-records":
+                        from session_record_journey import element
+                        element(page, server, session)
                         return
                     if mode == "--keyboard":
                         later = page.get_by_role("button", name="Later", exact=True)

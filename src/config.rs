@@ -21,8 +21,22 @@ pub struct Deployment {
     pub help_url: Option<String>,
     pub help_key_storage_url: Option<String>,
     pub bug_report_endpoint_url: Option<String>,
+    pub posthog: Option<PosthogConfig>,
     pub update_feed_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct PosthogConfig {
+    project_api_key: String,
+    api_host: String,
+}
+
+impl PosthogConfig {
+    pub fn enabled(&self) -> bool {
+        !self.project_api_key.is_empty() && !self.api_host.is_empty()
+    }
 }
 
 #[derive(Deserialize, Serialize)]

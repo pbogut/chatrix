@@ -149,7 +149,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"])
+                or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"], ["--session-records"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -308,6 +308,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def open_settings(self):
         self.see("Settings", right=68)
         self.xdo("key", "ctrl+comma")
+        self.see("Appearance", buttons=True)
 
     def login(self, user=None, server=SERVER):
         self.click("Homeserver", 30)
@@ -738,11 +739,11 @@ with ExitStack() as cleanup:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
-    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--space-people"]):
-        def open_element(mode="--sections"):
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--space-people"], ["--session-records"]):
+        def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
-                                     "scripts/capture-element.py", mode])
+                                     "scripts/capture-element.py", mode], env=dict(os.environ, **env))
             cleanup.callback(stop, peer)
             return peer
         if sys.argv[1:] == ["--sections"]:
@@ -751,6 +752,9 @@ with ExitStack() as cleanup:
         elif sys.argv[1:] == ["--space-people"]:
             from space_people_journey import chatrix
             chatrix(alice, until, open_element)
+        elif sys.argv[1:] == ["--session-records"]:
+            from session_record_journey import chatrix
+            chatrix(alice, until, open_element, SERVER)
         else:
             from recent_search_journey import chatrix
             chatrix(alice, until, open_element)
@@ -3654,6 +3658,9 @@ with ExitStack() as cleanup:
         with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(login).encode(),
                              {"Content-Type":"application/json"})) as response:
             archived = json.load(response)
+        from session_record_journey import account_data
+        account_data(SERVER, laptop.session()["session"], "io.element.matrix_client_information." + archived["device_id"],
+                     {"name":"Hawthorn", "version":"7.2.1", "url":"garden.example"})
         subprocess.run(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
             "import sqlite3,sys,time; db=sqlite3.connect('/data/homeserver.db'); "
             "assert db.execute('UPDATE devices SET last_seen=? WHERE user_id=? AND device_id=?',"
@@ -3663,6 +3670,13 @@ with ExitStack() as cleanup:
         laptop.press_button("View all inactive sessions (1)")
         laptop.see("Archive")
         assert "Device details for Desk" not in json.loads(laptop.accessible_controls())
+        laptop.press_button("Device details for Archive")
+        from identity_journey import scroll_settings
+        scroll_settings(laptop, True)
+        for field in ("Hawthorn", "7.2.1", "garden.example"):
+            laptop.see(field)
+        laptop.press_button("Hide details for Archive")
+        scroll_settings(laptop, False)
         laptop.press_button("Select all shown")
         laptop.press_button("About inactive sessions")
         laptop.see("days")

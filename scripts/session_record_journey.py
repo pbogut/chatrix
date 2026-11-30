@@ -1,0 +1,103 @@
+"""Verify per-device client information follows the account's recording choice."""
+import json
+import os
+import re
+import time
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+
+def account_data(server, session, event, content=None):
+    path = "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/" + quote(event, safe="")
+    request = Request(server + path, headers={"Authorization":"Bearer " + session["access_token"],
+                      "Content-Type":"application/json"}, method="GET" if content is None else "PUT",
+                      data=None if content is None else json.dumps(content).encode())
+    try:
+        with urlopen(request, timeout=10) as response:
+            return json.load(response)
+    except HTTPError as error:
+        if content is None and error.code == 404:
+            return {}
+        raise
+
+
+def element(page, server, session):
+    from playwright.sync_api import expect
+
+    chatrix_id = os.environ["CHATRIX_RECORD_DEVICE"]
+    record = "io.element.matrix_client_information." + chatrix_id
+    page.get_by_role("button", name="User menu").first.click()
+    page.get_by_role("menuitem", name="All settings", exact=True).click()
+    dialog = page.locator(".mx_UserSettingsDialog")
+    privacy = dialog.get_by_text("Security & Privacy", exact=True).first
+    privacy.click()
+    label = re.compile("Record the client name")
+    toggle = dialog.get_by_role("switch", name=label)
+    expect(toggle).not_to_be_checked()
+    dialog.get_by_text(label).click()
+    expect(toggle).to_be_checked()
+    for _ in range(100):
+        if account_data(server, session, record).get("name") == "Chatrix":
+            break
+        time.sleep(.2)
+    dialog.get_by_text("Sessions", exact=True).first.click()
+    device = dialog.locator(".mx_FilteredDeviceList_list > li").filter(has_text=chatrix_id)
+    device.get_by_role("button", name=re.compile("details", re.I)).click()
+    app = device.get_by_role("table").filter(has_text="Application")
+    expect(app).to_contain_text("Chatrix")
+    expect(app).to_contain_text(account_data(server, session, record)["version"])
+    expect(app).not_to_contain_text("URL")
+    page.screenshot(path=os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], f"element-session-{chatrix_id}.png"))
+    privacy.click()
+    expect(toggle).not_to_be_checked(timeout=90000)
+    print("PASS: Element read Chatrix's application name and version and received the opt-out.", flush=True)
+
+
+def chatrix(alice, until, open_element, server):
+    session = alice.session()["session"]
+    record = "io.element.matrix_client_information." + session["device_id"]
+    setting = "im.vector.web.settings"
+    def privacy():
+        alice.open_settings()
+        alice.press_button("Security & Privacy")
+    def restart():
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("RecordDraft", left=440)
+    alice.type_message("RecordDraft", left=440)
+    privacy()
+    assert "Record session application details: off" not in json.loads(alice.accessible_controls())
+    assert not account_data(server, session, record)
+    alice.press_button("Back to chat")
+    account_data(server, session, record, {"other":"keep"})
+    (alice.config / "config.json").write_text(json.dumps({"posthog":{"project_api_key":"fixture", "api_host":server}}))
+    restart()
+    privacy()
+    peer = open_element("--session-records", CHATRIX_RECORD_DEVICE=session["device_id"])
+    until("Element enabled session recording", lambda: "Record session application details: on" in json.loads(alice.accessible_controls()), timeout=90)
+    until("this session published limited application details", lambda:
+          (r := account_data(server, session, record)).get("name") == "Chatrix" and set(r) == {"name","version","other"})
+    alice.press_button("Back to chat")
+    restart()
+    privacy()
+    # Element must have opened the session card before its information disappears.
+    screenshot = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], f"element-session-{session['device_id']}.png")
+    def inspected():
+        assert peer.poll() is None, "Element exited before reading the session"
+        return os.path.isfile(screenshot)
+    until("Element inspected application details", inspected, timeout=90)
+    before = account_data(server, session, setting)
+    assert before["deviceClientInformationOptIn"] is True
+    before["other"] = {"keep":True}
+    account_data(server, session, setting, before)
+    del before["deviceClientInformationOptIn"]
+    alice.press_button("Use default session recording")
+    until("session application details removed", lambda: account_data(server, session, record) == {"other":"keep"})
+    after = account_data(server, session, setting)
+    assert "deviceClientInformationOptIn" not in after and before.items() <= after.items(), after
+    assert peer.wait(timeout=60) == 0
+    alice.press_button("Back to chat")
+    alice.see("RecordDraft", left=440)
+    print("PASS: recording followed account consent across restart. Reset cleared only the client's own fields and kept the draft.", flush=True)

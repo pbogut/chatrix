@@ -178,6 +178,7 @@ type Rows = imbl::Vector<Arc<Row>>;
 
 #[derive(Default)]
 pub struct State {
+    pub analytics_available: bool,
     pub window_settings: crate::desktop::WindowSettings,
     pub restart_requested: bool,
     pub trusted_recipients_only: bool,
@@ -948,6 +949,7 @@ impl Actor {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
             s.selection = saved;
             s.trusted_recipients_only = account.trusted_recipients_only;
+            s.analytics_available = self.deployment.posthog.as_ref().is_some_and(|p| p.enabled());
             s.persistent_search = account.persistent_search;
             s.search_storage_error.clone_from(&account.search_error);
             s.push_rules = stored_rules.map(|content| content.global);
@@ -1065,6 +1067,8 @@ impl Actor {
             let resuming = has_token && !needs_summaries;
             let mut stream = Box::pin(client.sync_stream(settings).await);
             let mut first = true;
+            let mut retry_client_info = None;
+            let client_info_event = crate::session::client_information::event_type(&device);
             let mut updates = client.room_info_notable_update_receiver();
             loop {
                 let response = tokio::select! {
@@ -1262,11 +1266,24 @@ impl Actor {
                         if own_changed {
                             let _ = tx.send(Event::OwnProfile(device.clone()));
                         }
-                        if r.account_data.iter().any(|event| {
+                        let preferences_changed = r.account_data.iter().any(|event| {
                             event.get_field::<String>("type").ok().flatten().as_deref()
                                 == Some(crate::preferences::EVENT)
-                        }) {
+                        });
+                        if preferences_changed {
                             let _ = tx.send(Event::AccountPreferences(device.clone()));
+                        }
+                        let info_changed = r.account_data.iter().any(|e| {
+                            e.get_field::<String>("type").ok().flatten().as_ref() == Some(&client_info_event)
+                        });
+                        if first || preferences_changed || info_changed || retry_client_info.is_some_and(|at| std::time::Instant::now() >= at) {
+                            retry_client_info = match crate::session::client_information::update(&client).await {
+                                Ok(()) => None,
+                                Err(e) => {
+                                    activity_handle.edit(|s| s.notice = format!("Updating session details: {e}"));
+                                    Some(std::time::Instant::now() + Duration::from_secs(60))
+                                }
+                            };
                         }
                         // Message and typing updates do not invalidate space membership or
                         // room summaries. The open timeline has its own SDK subscription.

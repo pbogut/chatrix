@@ -96,6 +96,7 @@ impl Sidebar {
 }
 
 pub struct AccountPreferences {
+    pub record_client_info: Option<bool>,
     pub theme: Option<crate::appearance::Theme>,
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
     pub sidebar: Sidebar,
@@ -133,6 +134,7 @@ impl AccountPreferences {
         let spaces = read("Spaces.enabledMetaSpaces");
         let all_rooms = read("Spaces.allRoomsInHome").as_bool();
         Self {
+            record_client_info: read("deviceClientInformationOptIn").as_bool(),
             sidebar: Sidebar {
                 home: spaces
                     .get("home-space")
@@ -203,6 +205,7 @@ impl AccountPreferences {
         let next = match (key, value) {
             (
                 "Images.size"
+                | "deviceClientInformationOptIn"
                 | "RoomList.showSections"
                 | "MessageComposerInput.autoReplaceEmoji"
                 | "MessageComposerInput.surroundWith"
@@ -227,6 +230,7 @@ impl AccountPreferences {
             ("Spaces.allRoomsInHome", "") => None,
             (
                 "home-space"
+                | "deviceClientInformationOptIn"
                 | "RoomList.showSections"
                 | "MessageComposerInput.autoReplaceEmoji"
                 | "MessageComposerInput.surroundWith"

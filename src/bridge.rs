@@ -1020,6 +1020,7 @@ pub fn account(
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),
                 "policyLists":(args.string(1).ok() == Some("policies")).then_some(&s.policy_lists),
                 "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
+                "analyticsAvailable":s.analytics_available, "recordClientInfo":s.preferences.record_client_info,
                 "identityServer":s.identity_server,
                 "allowDeactivation":s.setting_defaults.deactivate.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),

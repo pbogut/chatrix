@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::write_file;
 
+pub(crate) mod client_information;
 mod search;
 mod tokens;
 
@@ -385,8 +386,15 @@ impl Account {
             {
                 continue;
             }
+            let event_type = client_information::event_type(d.device_id.as_str());
+            let info = self.client.account()
+                .account_data_raw(event_type.as_str().into()).await?
+                .map(|raw| raw.deserialize_as_unchecked::<serde_json::Value>())
+                .transpose()?
+                .unwrap_or_default();
             rows.push(serde_json::json!({
             "id":d.device_id, "name":d.display_name, "ip":d.last_seen_ip,
+            "appName":info["name"].as_str(), "appVersion":info["version"].as_str(), "appUrl":info["url"].as_str(),
             "manageSession":metadata.as_ref().and_then(|m| m.account_management_url_with_action(
                 AccountManagementActionData::DeviceView((&*d.device_id).into()))),
             "lastSeen":d.last_seen_ts, "current":self.client.device_id() == Some(&d.device_id),

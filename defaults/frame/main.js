@@ -771,6 +771,12 @@ export default class Account extends View {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Security & Privacy"))
+        .when(s.analyticsAvailable, el => el.child(div().font_semibold().child("Sessions"))
+          .child(button("record-client-info", "Record session application details: " + (s.recordClientInfo ? "on" : "off"),
+            cx => this.run(cx, "accountPreference", "deviceClientInformationOptIn", String(!s.recordClientInfo))))
+          .child(label("Show the client name, version and web address, when available, in your session manager."))
+          .when(s.recordClientInfo != null, row => row.child(button("reset-client-info", "Use default session recording",
+            cx => this.run(cx, "accountPreference", "deviceClientInformationOptIn", "")))))
         .when(s.thirdPartyId, el => el.child(button("discovery", "Discovery", cx => {
           this.discoveryPage = true; this.disconnectServer = null; cx.notify();
         })))
@@ -925,7 +931,10 @@ export default class Account extends View {
                cx => cx.open_url(d.manageSession))))
             .when(d.current, row => row.child(signOut()))
             .when(d.notifications != null, row => row.child(button("notify-" + d.id, `Session notifications: ${d.notifications ? "on" : "off"}`,
-              cx => this.run(cx, "sessionNotifications", d.id, !d.notifications))))
+               cx => this.run(cx, "sessionNotifications", d.id, !d.notifications))))
+             .when(!!d.appName, row => row.child(label("Application: " + d.appName)))
+             .when(!!d.appVersion, row => row.child(label("Version: " + d.appVersion)))
+             .when(!!d.appUrl, row => row.child(label("URL: " + d.appUrl)))
             .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`)))
           .when(this.sessionEdit === d.id, el => el.child(field("Session name", this.sessionName))
             .child(button("save-" + d.id, "Save name", cx => this.run(cx, "renameSession", d.id, this.sessionName.value())))
