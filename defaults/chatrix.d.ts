@@ -13,6 +13,7 @@ declare module "chatrix" {
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
     bigEmoji: boolean; bigEmojiInherited: boolean;
+    showNsfwPublicRooms: boolean; nsfwPublicRoomsInherited: boolean;
     insertTrailingColon: boolean; trailingColonInherited: boolean;
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;

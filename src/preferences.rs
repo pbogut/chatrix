@@ -84,6 +84,7 @@ pub struct AccountPreferences {
     pub theme: Option<crate::appearance::Theme>,
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
     pub sidebar: Sidebar,
+    pub show_nsfw_public_rooms: Option<bool>,
     pub image_size: Option<ImageSize>,
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
@@ -125,6 +126,7 @@ impl AccountPreferences {
             },
             image_size: serde_json::from_value(read("Images.size")).ok(),
             theme: serde_json::from_value(read("theme")).ok(),
+            show_nsfw_public_rooms: read("SpotlightSearch.showNsfwPublicRooms").as_bool(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
                 .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
@@ -167,6 +169,7 @@ impl AccountPreferences {
                 | "alwaysShowTimestamps"
                 | "showTwelveHourTimestamps"
                 | "showTypingNotifications"
+                | "SpotlightSearch.showNsfwPublicRooms"
                 | "hideReadReceipts"
                 | "sendReadReceipts"
                 | "dontSendTypingNotifications",
@@ -191,6 +194,7 @@ impl AccountPreferences {
                 | "showTypingNotifications"
                 | "hideReadReceipts"
                 | "sendReadReceipts"
+                | "SpotlightSearch.showNsfwPublicRooms"
                 | "dontSendTypingNotifications"
                 | "showTwelveHourTimestamps",
                 value,

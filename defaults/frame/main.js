@@ -984,6 +984,10 @@ export default class Account extends View {
         .when(!p.messagePreviewsInherited, el => el.child(button("reset-previews", "Use default preview setting",
           cx => this.run(cx, "appearance", "RoomList.showMessagePreview", ""))))
         .map(homeRoomControls)
+        .child(div().font_semibold().child("Room directory"))
+        .child(toggle("SpotlightSearch.showNsfwPublicRooms", "Show NSFW content", p.showNsfwPublicRooms))
+        .when(!p.nsfwPublicRoomsInherited, el => el.child(button("reset-directory-filter", "Restore default directory filter",
+          cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
         .child(div().font_semibold().child("Timeline preferences"))
         .child(label("These preferences apply to your Matrix account."))
         .child(button("big-emoji", `Enable big emoji in chat: ${p.bigEmoji ? "on" : "off"}`,

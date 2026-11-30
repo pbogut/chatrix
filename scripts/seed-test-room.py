@@ -81,6 +81,9 @@ if sys.argv[5:] == ["--roles"]:
 api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(room, safe=""),
     {"via": [a["user_id"].split(":", 1)[1]]}, tokens[0])
 outside = api("POST", "createRoom", {"name": "Outside space"}, tokens[0])["room_id"]
+if sys.argv[5:] == ["--element-directory"]:
+    for name, topic in [("Garden Fern", "Botany"), ("Garden NSfW", "Test room"), ("Garden Moss", "Test: nsFW")]:
+        api("POST", "createRoom", {"name":name, "topic":topic, "visibility":"public", "preset":"public_chat"}, tokens[1])
 if sys.argv[5:] == ["--keyboard"]:
     api("POST", "createRoom", {"name":"Meadow"}, tokens[0])
 api("PUT", "rooms/" + quote(outside, safe="") + "/send/m.room.message/swatch",

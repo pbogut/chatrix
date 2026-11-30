@@ -283,6 +283,8 @@ impl Appearance {
             "ctrlFForSearch":account.ctrl_f_for_search.unwrap_or(defaults.ctrl_f_for_search),
             "searchShortcutInherited":account.ctrl_f_for_search.is_none(),
             "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
+            "showNsfwPublicRooms":account.show_nsfw_public_rooms.unwrap_or(defaults.show_nsfw_public_rooms),
+            "nsfwPublicRoomsInherited":account.show_nsfw_public_rooms.is_none(),
             "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map_or(defaults.show_room_activity, |hidden| !hidden),
             "roomActivityInherited":self.hide_bold.is_none(),
             "threadNotificationsOnly":self.thread_notifications_only.or(defaults.thread_notifications_only).unwrap_or(true),

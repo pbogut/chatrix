@@ -71,7 +71,7 @@ export default class Rooms extends View {
     this.run(cx, async () => { await joinRoom(id); showRoomListPage("rooms"); });
   }
   directory(root, colors, invitation) {
-    const button = (id, title, act) => div().id(id).p(5).rounded(5).bg(colors.field)
+    const button = (id, title, act) => Button.new(id).accessibility_label(title).justify_start().p(5).rounded(5).bg(colors.field)
       .hover(el => el.bg(colors.selected)).cursor_pointer().on_click((_, cx) => act(cx)).child(title);
     const value = () => this.query.value().trim();
     const other = otherRooms();
@@ -92,6 +92,9 @@ export default class Rooms extends View {
         .child(room ? entry(room) : "This invitation is no longer pending.")
         .when(!!this.notice, el => el.child(this.notice));
     }
+    const { showNsfwPublicRooms } = presentation();
+    const results = (this.page?.rooms ?? []).filter(room => showNsfwPublicRooms ||
+      ![room.name, room.topic].some(value => value?.toLowerCase().includes("nsfw")));
     return root.child(v_flex().id("directory-scroll").size_full().overflow_y_scrollbar().gap(6)
       .child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
       .child(Input.new(this.query).w_full().h(36).p(5).bg(colors.field))
@@ -102,8 +105,8 @@ export default class Rooms extends View {
       .child(button("knock", "Request to join", cx => this.run(cx, async () => {
         await knockRoom(value(), ""); this.notice = "Join requested";
       })))
-      .when(!!this.page, el => el.child(div().font_semibold().child(this.page.rooms.length ? "Public rooms" : "No matching rooms"))
-        .children(this.page.rooms.map(r => button("found-" + r.id, r.name || r.alias || r.id, cx => {
+      .when(!!this.page, el => el.child(div().font_semibold().child(results.length ? "Public rooms" : "No matching rooms"))
+        .children(results.map(r => button("found-" + r.id, r.name || r.alias || r.id, cx => {
           if (r.joinRule === "knock" || r.joinRule === "knock_restricted") {
             this.run(cx, async () => { await knockRoom(r.id, ""); this.notice = "Join requested"; });
           } else this.join(cx, r.id);

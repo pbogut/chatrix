@@ -73,6 +73,8 @@ pub struct SettingDefaults {
     pub message_previews: bool,
     #[serde(rename = "Spaces.allRoomsInHome")]
     pub all_rooms_in_home: bool,
+    #[serde(rename = "SpotlightSearch.showNsfwPublicRooms")]
+    pub show_nsfw_public_rooms: bool,
     #[serde(rename = "TextualBody.disableBigEmoji")]
     pub disable_big_emoji: bool,
     #[serde(rename = "MessageComposerInput.useMarkdown")]

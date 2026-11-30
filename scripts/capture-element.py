@@ -421,6 +421,37 @@ def capture(root, output, mode):
                     if mode == "--appearance":
                         compare_preferences(page, root, output)
                         return
+                    if mode == "--directory":
+                        def explore(show_labelled):
+                            page.evaluate("location.hash = '/home'")
+                            page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").click()
+                            dialog = page.locator(".mx_SpotlightDialog")
+                            dialog.get_by_role("textbox", name="Search").fill("Garden")
+                            expect(dialog.get_by_text("Garden Fern", exact=True)).to_be_visible()
+                            for name in ("Garden Moss", "Garden NSfW"):
+                                expect(dialog.get_by_text(name, exact=True)).to_have_count(int(show_labelled))
+                            page.keyboard.press("Escape")
+                        explore(False)
+                        page.get_by_role("button", name="User menu").first.click()
+                        page.get_by_role("menuitem", name="All settings", exact=True).click()
+                        dialog = page.locator(".mx_UserSettingsDialog")
+                        dialog.get_by_text("Preferences", exact=True).first.click()
+                        dialog.get_by_text("Show NSFW content", exact=True).click()
+                        expect(dialog.get_by_role("switch", name="Show NSFW content")).to_be_checked()
+                        page.keyboard.press("Escape")
+                        explore(True)
+                        setting = Request(server + "/_matrix/client/v3/user/" + session["user_id"] + "/account_data/im.vector.web.settings",
+                                          headers={"Authorization": "Bearer " + session["access_token"]})
+                        deadline = time.monotonic() + 90
+                        while time.monotonic() < deadline:
+                            with urlopen(setting) as response:
+                                if "SpotlightSearch.showNsfwPublicRooms" not in json.load(response):
+                                    break
+                            time.sleep(.25)
+                        else:
+                            raise AssertionError("directory override still present after reset")
+                        explore(False)
+                        return
                     if mode == "--composer":
                         page.get_by_role("button", name="User menu").first.click()
                         page.get_by_role("menuitem", name="All settings", exact=True).click()

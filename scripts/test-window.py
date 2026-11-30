@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
+        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -3605,7 +3605,18 @@ with ExitStack() as cleanup:
     element_notifications = sys.argv[1:] == ["--element-notifications"]
     element_previews = sys.argv[1:] == ["--element-previews"]
     element_mjolnir = sys.argv[1:] == ["--element-mjolnir"]
-    if element_media or element_messages or element_composer or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir or element_emoji:
+    element_directory = sys.argv[1:] == ["--element-directory"]
+    if element_media or element_messages or element_composer or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir or element_emoji or element_directory:
+        if element_directory:
+            alice.click("Close", left=800)
+            def directory():
+                alice.click("Manage", left=70, right=438)
+                alice.press_button("Search public rooms")
+                alice.see("Fern", left=70, right=438, buttons=True)
+            def directory_names():
+                return {n for n in json.loads(alice.accessible_controls()) if n.startswith("Garden ")}
+            directory()
+            assert directory_names() == {"Garden Fern"}
         if element_emoji:
             alice.click("Close", left=800)
             alice.click("DM", left=70, right=438)
@@ -3651,6 +3662,23 @@ with ExitStack() as cleanup:
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")],
                                  env=dict(os.environ, CHATRIX_TEST_ROOM=alice.selected()) if element_mjolnir or element_emoji else None)
         cleanup.callback(stop, peer)
+        if element_directory:
+            expected = {"Garden Fern", "Garden NSfW", "Garden Moss"}
+            until("name and topic results appeared in the open directory", lambda: directory_names() == expected, timeout=90)
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.see("Encrypted", left=440)
+            directory()
+            assert directory_names() == expected
+            alice.xdo("key", "ctrl+comma")
+            alice.press_button("Preferences")
+            alice.press_button("Restore default directory filter")
+            alice.press_button("Back to chat")
+            until("restored public directory filter", lambda: directory_names() == {"Garden Fern"})
+            assert peer.wait(timeout=50) == 0
+            print("PASS: both clients filtered public room names and topics. The change reached the open list, survived restart and reset from Preferences.", flush=True)
+            sys.exit(0)
         if element_emoji:
             until("Element disabled big emoji in Chatrix", lambda: 5 < petals() < large_petals // 2, timeout=90)
             alice.xdo("key", "alt+F4")
