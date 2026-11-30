@@ -109,10 +109,14 @@ def compare_sidebar(page, output):
     dialog.get_by_text("Sidebar", exact=True).first.click()
     all_rooms = dialog.get_by_role("checkbox", name=re.compile("Show all rooms"))
     outside = dialog.get_by_role("checkbox", name=re.compile("Rooms outside of a space"))
+    video = dialog.get_by_role("checkbox", name=re.compile("Video rooms and conferences", re.I))
     assert not all_rooms.is_checked() and not outside.is_checked()
+    assert not video.is_checked()
     all_rooms.check()
+    video.check()
     expect(outside).to_be_checked(timeout=90000)
     expect(all_rooms).not_to_be_checked(timeout=30000)
+    expect(video).not_to_be_checked(timeout=90000)
     page.screenshot(path=str(output / "element-sidebar.png"))
     print("PASS: Element received both sidebar changes from Chatrix", flush=True)
 
@@ -132,6 +136,7 @@ def capture(root, output, mode):
         "default_server_config": {"m.homeserver": {"base_url": server, "server_name": "chatrix.test"}},
         "force_verification": False, "default_theme": "dark", "disable_guests": True,
         "show_labs_settings": True, "setting_defaults": {"analyticsOptIn": False},
+        "features": {"feature_video_rooms": mode == "--sidebar"},
     }))
     env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
                XDG_DATA_HOME=str(root / "data"), XDG_CACHE_HOME=str(root / "cache"))

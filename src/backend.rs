@@ -53,6 +53,8 @@ pub struct Room {
     pub avatar: Option<String>,
     pub topic: String,
     pub direct: bool,
+    #[serde(rename = "callRoom")]
+    pub call_room: bool,
     #[serde(rename = "pinnedEvents")]
     pub pinned_events: Vec<String>,
     #[serde(rename = "canPin")]
@@ -185,6 +187,7 @@ pub struct Backend {
 impl Backend {
     pub fn start(
         data: PathBuf,
+        deployment: crate::config::Deployment,
         rt: &tokio::runtime::Handle,
     ) -> (Self, async_channel::Receiver<()>) {
         let (tx, rx) = mpsc::unbounded_channel();
@@ -197,6 +200,7 @@ impl Backend {
         };
         let actor = Actor {
             handle: handle.clone(),
+            deployment,
             data,
             account: None,
             sync: None,
@@ -255,6 +259,7 @@ impl Drop for ActiveRoom {
     }
 }
 struct Actor {
+    deployment: crate::config::Deployment,
     handle: Backend,
     data: PathBuf,
     account: Option<Arc<Account>>,
@@ -330,10 +335,19 @@ impl Actor {
         self.set_preferences(prefs);
         Ok(())
     }
-    fn set_preferences(&self, prefs: crate::preferences::AccountPreferences) {
+    fn set_preferences(&self, mut prefs: crate::preferences::AccountPreferences) {
+        prefs.sidebar.video_rooms_available = self.deployment.video_rooms();
+        prefs.sidebar.guest_calls = self
+            .deployment
+            .element_call
+            .guest_spa_url
+            .as_ref()
+            .is_some_and(|u| !u.is_empty());
         self.handle.edit(|s| {
-            if matches!(s.selection.space.as_str(), "home-space" | "orphans-space")
-                && !prefs.sidebar.includes_space(&s.selection.space)
+            if matches!(
+                s.selection.space.as_str(),
+                "home-space" | "orphans-space" | "video-rooms-space"
+            ) && !prefs.sidebar.includes_space(&s.selection.space)
             {
                 s.selection.space = if prefs.sidebar.home {
                     "home-space".into()
@@ -562,6 +576,10 @@ impl Actor {
                 self.handle.edit(|s| s.appearance = settings);
             }
             Command::AccountPreference(key, value) => {
+                ensure!(
+                    key != "video-rooms-space" || self.deployment.video_rooms(),
+                    "video rooms are disabled"
+                );
                 let prefs =
                     crate::preferences::AccountPreferences::change(client, &key, &value).await?;
                 self.set_preferences(prefs);
@@ -972,6 +990,9 @@ impl Actor {
                     can_redact_own: power.user_can_redact_own_event(room.own_user_id()),
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
                     direct,
+                    call_room: room
+                        .room_type()
+                        .is_some_and(|t| t.as_str() == "org.matrix.msc3417.call"),
                     avatar: self.handle.media.avatar(avatar),
                     topic: room.topic().unwrap_or_default(),
                     id: room.room_id().to_string(),

@@ -84,6 +84,7 @@ export default class Rooms extends View {
     const inSpace = r => {
       if (group === "home-space") return allRoomsInHome || r.direct || !parents.has(r.id);
       if (group === "orphans-space") return !r.direct && !parents.has(r.id);
+      if (group === "video-rooms-space") return r.callRoom;
       return !space || space.children.includes(r.id);
     };
     const text = this.find.value().trim().toLowerCase();
@@ -129,7 +130,7 @@ export default class Rooms extends View {
     };
     return root.child(h_flex().items_center().gap(4).py(12)
       .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
-        : group === "orphans-space" ? "Rooms outside of a space" : "All rooms")))
+        : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
         .on_click((_, cx) => { this.manage = true; this.confirm = null; cx.notify(); })
         .child(invites ? `Manage (${invites})` : "Manage")))

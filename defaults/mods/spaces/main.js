@@ -9,6 +9,7 @@ export default class Spaces extends View {
     const spaces = [];
     if (prefs.home) spaces.push({id: "home-space", name: prefs.allRoomsInHome ? "All chats" : "Home"});
     if (prefs.orphans) spaces.push({id: "orphans-space", name: "Other"});
+    if (prefs.videoRoomsAvailable && prefs.videoRooms) spaces.push({id: "video-rooms-space", name: "Video"});
     if (!prefs.home || !prefs.allRoomsInHome || selectedSpace() === "") spaces.push({id: "", name: "All"});
     spaces.push(...rooms().filter(r => r.space));
     const { colors, fontDelta } = presentation();

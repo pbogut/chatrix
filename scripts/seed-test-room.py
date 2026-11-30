@@ -6,7 +6,7 @@ import zlib
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
-server, alice, bob, password = sys.argv[1:]
+server, alice, bob, password = sys.argv[1:5]
 assert urlparse(server).hostname in ("127.0.0.1", "localhost")
 
 
@@ -68,6 +68,10 @@ for own, peer, token in [(a, b, tokens[0]), (b, a, tokens[1])]:
 api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/mention",
     {"msgtype": "m.text", "body": "Welcome " + a["user_id"], "m.mentions": {"user_ids": [a["user_id"]]}}, tokens[1])
 api("POST", "createRoom", {"name": "Workshop invitation", "invite": [a["user_id"]]}, tokens[1])
+if sys.argv[5:] == ["--element-sidebar"]:
+    api("POST", "createRoom", {"name": "Studio", "creation_content": {"type": "org.matrix.msc3417.call"}}, tokens[0])
+    api("PUT", "user/" + quote(a["user_id"], safe="") + "/account_data/im.vector.web.settings",
+        {"Spaces.enabledMetaSpaces": {"home-space": False, "custom-space": True}, "unrelated": "keep"}, tokens[0])
 for token in tokens:
     api("POST", "logout", {}, token)
 print(room)

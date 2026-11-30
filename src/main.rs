@@ -29,7 +29,8 @@ fn main() -> Result<()> {
         .context("another Chatrix instance is using this data directory")?;
     config::install(&home)?;
     let rt = tokio::runtime::Runtime::new()?;
-    let (backend, changed) = backend::Backend::start(data, rt.handle());
+    let (backend, changed) =
+        backend::Backend::start(data, config::Deployment::load(&home)?, rt.handle());
     gpui_platform::application()
         .with_assets(media::Assets {
             app: herdr_shell::AppAssets::new(home.clone()),

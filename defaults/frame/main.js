@@ -154,7 +154,9 @@ export default class Account extends View {
         .child(div().font_semibold().child("Spaces to show"))
         .child(prefs.home ? label("Home: on") : toggle("home-space", "Home", false))
         .when(prefs.home, el => el.child(toggle("Spaces.allRoomsInHome", "Show all rooms in Home", prefs.allRoomsInHome)))
-        .child(toggle("orphans-space", "Rooms outside of a space", prefs.orphans));
+        .child(toggle("orphans-space", "Rooms outside of a space", prefs.orphans))
+        .when(prefs.videoRoomsAvailable, el => el.child(toggle("video-rooms-space", "Video rooms and conferences", prefs.videoRooms))
+          .child(label(prefs.guestCalls ? "Show call rooms together. Guests can join through the configured call service." : "Show call rooms together.")));
     } else if (this.preferences) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, checked ? "" : "true"));

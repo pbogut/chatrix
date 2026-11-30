@@ -9,6 +9,38 @@ use std::{
 
 pub const DEFAULT_LAYOUT: &str = include_str!("../defaults/layout.json");
 pub const API: &str = include_str!("../defaults/chatrix.d.ts");
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Deployment {
+    pub features: BTreeMap<String, serde_json::Value>,
+    pub element_call: ElementCall,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct ElementCall {
+    pub guest_spa_url: Option<String>,
+}
+
+impl Deployment {
+    pub fn load(home: &Path) -> Result<Self> {
+        let path = home.join("config.json");
+        match fs::read(&path) {
+            Ok(bytes) => {
+                serde_json::from_slice(&bytes).with_context(|| format!("read {}", path.display()))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn video_rooms(&self) -> bool {
+        self.features
+            .get("feature_video_rooms")
+            .is_some_and(|v| v == true || v == "enable")
+    }
+}
 pub const MODS: &[(&str, &str)] = &[
     ("rooms", include_str!("../defaults/mods/rooms/main.js")),
     ("spaces", include_str!("../defaults/mods/spaces/main.js")),

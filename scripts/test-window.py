@@ -317,6 +317,19 @@ with ExitStack() as cleanup:
         if element_sidebar:
             def sidebar_names():
                 return {r["text"] for r in alice.words() if 68 <= int(r["left"]) < 440}
+            alice.click("Settings")
+            alice.click("Sidebar")
+            assert "Video" not in {r["text"] for r in alice.words()}
+            alice.click("Home")
+            alice.see("Show")
+            alice.click("chat")
+            alice.click("Home")
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            deployment = alice.config / "config.json"
+            deployment.write_text(json.dumps({"features": {"feature_video_rooms": True}}))
+            alice.start()
+            alice.see("Studio")
             assert {"Outside", "DM"} <= sidebar_names() and "Encrypted" not in sidebar_names()
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -324,10 +337,19 @@ with ExitStack() as cleanup:
         cleanup.callback(stop, peer)
         if element_sidebar:
             until("Home shows the space room after an Element save", lambda: "Encrypted" in sidebar_names(), timeout=90)
+            alice.click("Video")
+            until("only call rooms in Video", lambda: "Studio" in sidebar_names() and
+                  {"Outside", "Encrypted", "DM"}.isdisjoint(sidebar_names()))
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            until("selected Video group restored", lambda: "Studio" in sidebar_names() and
+                  {"Outside", "Encrypted", "DM"}.isdisjoint(sidebar_names()))
             alice.click("Settings")
             alice.click("Sidebar")
             alice.click("all")
             alice.click("outside")
+            alice.click("conferences")
             alice.click("chat")
             alice.click("Other")
             until("outside rooms exclude DMs and space children", lambda: "Outside" in sidebar_names()
@@ -341,7 +363,14 @@ with ExitStack() as cleanup:
             until("Home shows DMs and rooms outside spaces", lambda: {"Outside", "DM"} <= sidebar_names()
                   and "Encrypted" not in sidebar_names())
             assert peer.wait(timeout=45) == 0
-            print("PASS: Home and outside-room membership followed the account settings across restart", flush=True)
+            session = alice.session()["session"]
+            url = SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"
+            with urlopen(Request(url, headers={"Authorization": "Bearer " + session["access_token"]})) as response:
+                settings = json.load(response)
+            assert settings["unrelated"] == "keep"
+            assert settings["Spaces.enabledMetaSpaces"] == {"home-space": True, "custom-space": True,
+                                                            "orphans-space": True, "video-rooms-space": False}
+            print("PASS: all Sidebar controls, call-room filtering, prerequisite visibility, restart and unrelated settings", flush=True)
             sys.exit(0)
         if element_appearance:
             fern = (72, 135, 102)

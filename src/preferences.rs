@@ -28,6 +28,9 @@ pub struct Sidebar {
     pub home: bool,
     pub all_rooms_in_home: bool,
     pub orphans: bool,
+    pub video_rooms: bool,
+    pub video_rooms_available: bool,
+    pub guest_calls: bool,
 }
 
 impl Default for Sidebar {
@@ -36,6 +39,9 @@ impl Default for Sidebar {
             home: true,
             all_rooms_in_home: false,
             orphans: false,
+            video_rooms: false,
+            video_rooms_available: false,
+            guest_calls: false,
         }
     }
 }
@@ -45,6 +51,7 @@ impl Sidebar {
         match id {
             "home-space" => self.home,
             "orphans-space" => self.orphans,
+            "video-rooms-space" => self.video_rooms && self.video_rooms_available,
             _ => false,
         }
     }
@@ -74,6 +81,11 @@ impl AccountPreferences {
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
                 all_rooms_in_home: read("Spaces.allRoomsInHome").as_bool().unwrap_or(false),
+                video_rooms: spaces
+                    .get("video-rooms-space")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                ..Default::default()
             },
             image_size: serde_json::from_value(read("Images.size")).unwrap_or_default(),
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
@@ -103,6 +115,7 @@ impl AccountPreferences {
             (
                 "home-space"
                 | "orphans-space"
+                | "video-rooms-space"
                 | "Spaces.allRoomsInHome"
                 | "alwaysShowTimestamps"
                 | "showTwelveHourTimestamps",
@@ -120,7 +133,7 @@ impl AccountPreferences {
             .transpose()
             .context("invalid Element settings")?
             .unwrap_or_default();
-        if matches!(key, "home-space" | "orphans-space") {
+        if matches!(key, "home-space" | "orphans-space" | "video-rooms-space") {
             let spaces = data
                 .entry("Spaces.enabledMetaSpaces")
                 .or_insert_with(|| json!({"home-space":true}))

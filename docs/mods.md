@@ -35,7 +35,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 
 | Exports | What a chat mod can do |
 |---|---|
-| `rooms()`, `selectedSpace()`, `selectSpace(id)`, `sidebar()` | Read joined spaces, their child rooms and the account's sidebar choices. An empty space ID selects **All**. `home-space` selects Home and `orphans-space` selects rooms outside a space. |
+| `rooms()`, `selectedSpace()`, `selectSpace(id)`, `sidebar()` | Read joined spaces, their child rooms and the account's sidebar choices. An empty ID selects **All**. `home-space` selects Home, `orphans-space` selects rooms outside a space, and `video-rooms-space` selects call rooms when the group is enabled. |
 | `selectedRoom()`, `selectRoom(id)` | Read or change the selected room in this window. |
 | `hasRoomPanel()`, `roomPanel()`, `showRoomPanel(page)`, `closeRoomPanel()` | Check whether the layout has a room-details slot. Open room info or the people list there. Closing it restores focus to the control that was active before it opened. |
 | `connection()`, `setFavourite(id, enabled)`, `setLowPriority(id, enabled)`, `markUnread(id, unread)` | Read sync status, set a room tag or change its read marker. `rooms()` includes unread and mention counts, tags, and the latest message preview and timestamp. |

@@ -8,7 +8,7 @@ declare module "chatrix" {
   }
   export function presentation(): Presentation;
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; canRedactOwn: boolean; canRedactOthers: boolean;
-    unread: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean }
+    unread: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; status: string;
     eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number> }
@@ -17,7 +17,7 @@ declare module "chatrix" {
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
   export function connection(): "" | "syncing" | "online" | "offline";
-  export function sidebar(): { home: boolean; allRoomsInHome: boolean; orphans: boolean };
+  export function sidebar(): { home: boolean; allRoomsInHome: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean };
   export interface OtherRoom { id: string; name: string; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
   export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
   export function otherRooms(): OtherRoom[];

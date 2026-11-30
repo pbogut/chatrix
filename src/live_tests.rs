@@ -23,7 +23,11 @@ async fn wait(b: &Backend, what: &str, check: impl Fn(&State) -> bool) -> Result
 }
 
 async fn login(dir: &Path, name: &str, server: &str, room: &str) -> Result<Backend> {
-    let (b, _) = Backend::start(dir.to_owned(), &tokio::runtime::Handle::current());
+    let (b, _) = Backend::start(
+        dir.to_owned(),
+        Default::default(),
+        &tokio::runtime::Handle::current(),
+    );
     wait(&b, "account worker", |s| s.ready).await?;
     b.request(Command::Login(server.into(), name.into(), PASSWORD.into()))
         .await?;

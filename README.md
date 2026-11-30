@@ -49,6 +49,6 @@ The first command runs local tests. The other commands provision disposable Syna
 
 In **Account > Appearance**, theme, font and message layout apply to this device. Timeline image size follows the Matrix account across devices. **Preferences** controls timestamps and the 12-hour clock. `scripts/test-synapse --element-appearance` changes image size in Element, measures the rendered picture in Chatrix, then restores the default from Chatrix and checks Element again.
 
-**Account > Sidebar** controls whether Home includes rooms in spaces and whether the rail shows a separate group for rooms outside spaces. Home includes DMs. The outside group excludes them. `scripts/test-synapse --element-sidebar` checks these settings in both clients.
+**Account > Sidebar** controls whether Home includes rooms in spaces and whether the rail shows a separate group for rooms outside spaces. Home includes DMs. The outside group excludes them. Set `{"features":{"feature_video_rooms":true}}` in `config.json` beside `layout.json` and restart to offer a third group for joined call rooms. `scripts/test-synapse --element-sidebar` checks all four controls against Element Desktop and verifies that saving them preserves other account settings.
 
 See [todo.md](todo.md) for the implementation checklist and [the Herdr source record](licenses/herdr/ORIGIN.md) for the pinned runtime and license notices.

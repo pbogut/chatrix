@@ -79,7 +79,7 @@ User settings, one checkbox per Element tab:
 - [ ] **Notifications:** desktop, sound and email delivery; push rules, keywords, mentions, DMs, encrypted messages, per-room overrides and notification testing. Check both a delivered and a suppressed notification.
 - [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
 - [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
-- [ ] **Sidebar:** Home, space filters and sidebar options. Verify where DMs and rooms outside spaces appear for each choice.
+- [x] **Sidebar:** Home, space filters and sidebar options. `scripts/test-synapse --element-sidebar` re-enables Home, changes the all-rooms and outside-space controls, and filters the conditional video group. It checks DM, ordinary room, space child and call room membership, restart, and account-data preservation against Element Desktop.
 - [ ] **Voice & Video:** microphone, speaker and camera selection, permissions, preview, voice processing and connection fallback. Device changes must affect a call.
 - [ ] **Security & Privacy:** ignored users, invite and media policies, integration permissions, analytics consent, encrypted search index and its removal.
 - [ ] **Encryption:** trust and verification, recovery setup/use/reset, backup status, key export/import and device dehydration where supported. Confirm recovery with other sessions offline.
