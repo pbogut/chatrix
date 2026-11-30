@@ -69,6 +69,28 @@ Source: [Sidebar tab][sidebar]. Element writes both settings to `im.vector.web.s
 | Rooms outside of a space | Off by default | Account | `--element-sidebar` enables the group in Chatrix, checks the Element checkbox and reopens Chatrix. The group must contain the ungrouped room and exclude both the DM and the space child. |
 | Video rooms and conferences | Off by default | Account; requires the video rooms feature. A configured guest call service changes the description. | `--element-sidebar` checks the control is absent without the prerequisite, then enables the group in Element. Only the joined call room appears in Chatrix, including after restart. Disable in Chatrix and check the Element checkbox and unrelated account settings. |
 
+## User settings > Help & About
+
+Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinations come from the deployment unless noted.
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Submit debug logs | Opens a dialog | Configured bug report endpoint | Open and cancel. Check the test endpoint received no report. |
+| Issue URL / additional context | Empty unless the caller supplies context | Per report; omitted for local-only download | Try sending both empty, then fill one. Inspect the issue link and text in the submitted test report. |
+| Download logs | Save a local archive | Report dialog; primary action in local-only mode | Use the native save flow and open the archive. No report should reach a collector. |
+| Send logs / cancel | Send one report; show progress | Remote collector configured | Use a disposable collector. Exercise acceptance and a rejected report, including a policy link when provided. |
+| Report a Matrix security issue | External link | Reporting section | Open the Matrix security disclosure policy in the system browser. |
+| FAQ | External link | Configured help URL | Check the destination and return to the same settings page. |
+| Copy versions | App and crypto versions | Clipboard on this device | Paste both lines and compare them to the installed app and crypto implementation. |
+| Check for updates | Idle, checking and result | Platform supports self-update | Test a current and an outdated build using the configured update source. |
+| Legal links | One link per configured text and URL | Deployment terms list present | Set two distinct entries; open each and check both destinations. Remove the list and reopen settings. |
+| Credits | Cover photo, photographer, image licence, emoji font, artwork, authors and licences | Shipped assets | Check each attribution opens the named source or licence for the asset actually shipped. |
+| Homeserver / identity server | Read-only endpoints | Identity server shown only when configured | Compare with the signed-in account and repeat without an identity server. |
+| Reveal / copy access token | Initially concealed | Signed-in session, app-owned dialog | Reveal on a disposable device, copy and call `whoami`. Reopen the page and verify it starts concealed. |
+| Clear cache and reload | Action on this device | Platform supports reload | Resync a room from the server. Verify session identity, decryption and locally configured panels still work. |
+
+[help]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/HelpUserSettingsTab.tsx
+[report]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/BugReportDialog.tsx
 [appearance]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/AppearanceUserSettingsTab.tsx
 [theme]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/ThemeChoicePanel.tsx
 [layout]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/LayoutSwitcher.tsx
