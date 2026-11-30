@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Duration};
 
 use anyhow::{Result, bail, ensure};
 use matrix_sdk::{
@@ -61,6 +61,8 @@ pub struct NotificationSettings {
     pub enabled: bool,
     #[serde(rename = "notificationBodyEnabled")]
     pub show_body: bool,
+    #[serde(rename = "audioNotificationsEnabled")]
+    pub sound: bool,
 }
 
 impl Default for NotificationSettings {
@@ -68,6 +70,7 @@ impl Default for NotificationSettings {
         Self {
             enabled: false,
             show_body: true,
+            sound: true,
         }
     }
 }
@@ -86,6 +89,7 @@ impl NotificationSettings {
         match key {
             "notificationsEnabled" => settings.enabled = value,
             "notificationBodyEnabled" => settings.show_body = value,
+            "audioNotificationsEnabled" => settings.sound = value,
             _ => bail!("unknown desktop notification setting"),
         }
         crate::config::write_file(
@@ -99,6 +103,25 @@ impl NotificationSettings {
 pub struct Notice {
     pub room: String,
     pub body: String,
+    pub sound: bool,
+}
+
+pub fn play_default_sound() -> Result<()> {
+    use rodio::{OutputStreamBuilder, Sink, Source, source::SineWave};
+    let mut output = OutputStreamBuilder::open_default_stream()?;
+    output.log_on_drop(false);
+    let sink = Sink::connect_new(output.mixer());
+    let duration = Duration::from_millis(220);
+    let tone = SineWave::new(740.0)
+        .take_duration(duration)
+        .fade_in(Duration::from_millis(8))
+        .fade_out(duration)
+        .amplify(0.16);
+    sink.append(tone);
+    // Let the last samples reach the device before releasing the stream.
+    sink.append(rodio::source::Zero::new(1, 48000).take_duration(Duration::from_millis(100)));
+    sink.sleep_until_end();
+    Ok(())
 }
 
 pub fn collect(sync: &SyncResponse, user: &str, previews: bool) -> Vec<Notice> {
@@ -135,6 +158,7 @@ pub fn collect(sync: &SyncResponse, user: &str, previews: bool) -> Vec<Notice> {
             notices.push(Notice {
                 room: room.to_string(),
                 body,
+                sound: item.actions.iter().any(|a| a.sound().is_some()),
             });
         }
     }

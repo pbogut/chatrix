@@ -43,6 +43,7 @@ impl SystemNotificationState {
         builder
             .summary(&notification.title)
             .body(&notification.body)
+            .hint(notify_rust::Hint::SuppressSound(true))
             .action(DEFAULT_ACTION, DEFAULT_ACTION);
         let mut action_ids = HashMap::new();
         for (index, action) in notification.actions.iter().enumerate() {

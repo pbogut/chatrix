@@ -10,7 +10,7 @@ With a recent stable Rust toolchain and the native build dependencies for GPUI i
 cargo run --locked
 ```
 
-On Linux the build needs a C/C++ toolchain, CMake, pkg-config, fontconfig, OpenSSL, X11/XCB, Wayland, and xkbcommon development files. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
+On Linux the build needs a C/C++ toolchain, CMake, pkg-config, ALSA, fontconfig, OpenSSL, X11/XCB, Wayland, and xkbcommon development files. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
 
 Enter your Matrix ID and password. Chatrix looks up the homeserver for the domain in your ID. You can also enter a server name or URL; a username without a domain defaults to matrix.org. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
 
@@ -23,6 +23,8 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 **Account settings > Encryption** shows the session fingerprint, whether a backup exists on the homeserver, and whether this device is backing up its keys. **Change recovery key** replaces the account's recovery key. Keep the replacement before closing settings.
 
 **Room settings > Notifications** lets you mute a room, notify only for mentions and keywords, notify for all messages, or inherit your account rules. In **Account settings > Notifications**, you can silence the whole account or enable desktop alerts on this device. Turn off **Message preview** to keep the message text out of desktop notifications. Clicking an alert opens the room.
+
+**Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.
 
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.
 

@@ -133,6 +133,8 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 
 The same test opens the receiving device's details from another session. Silencing that device stops its desktop alerts while the other session stays enabled and the notification still appears in the account feed. Re-enabling the receiver restores its next alert.
 
+For the sound check, the test routes the receiver's ALSA output to a WAV file. A noisy mention produces the 740 Hz tone with desktop banners disabled. After sound is turned off and the client restarts, the next mention displays a banner without opening the audio output.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Enable notifications for this account | Normally on; inverse of `.m.rule.master.enabled` | Account push rule | Disable and send a mention. Re-enable and send another. Compare event IDs in the account's notifications. |

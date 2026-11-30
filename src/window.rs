@@ -42,6 +42,7 @@ pub struct ChatWindow {
     focus_before_press: Option<FocusHandle>,
     drag: Option<PanelDrag>,
     narrow: bool,
+    last_notification_sound: Option<std::time::Instant>,
     frame_tx: async_channel::Sender<bridge::FramePage>,
     picker: async_channel::Sender<bridge::FilePicker>,
     key_picker: async_channel::Sender<bridge::KeyFilePicker>,
@@ -53,16 +54,33 @@ pub struct ChatWindow {
     tasks: Vec<Task<()>>,
 }
 impl ChatWindow {
-    fn deliver_notifications(&self, window: &Window, cx: &App) {
+    fn deliver_notifications(&mut self, window: &Window, cx: &App) {
         let mut state = self.backend.state.write().unwrap();
         for notice in std::mem::take(&mut state.desktop_notices) {
-            if !state.desktop_settings.enabled
-                || state.device_notifications_enabled != Some(true)
+            if state.device_notifications_enabled != Some(true)
                 || (window.is_window_active()
                     && self.frame.is_none()
                     && state.selection.room == notice.room
                     && (!self.narrow || !state.narrow_navigation))
             {
+                continue;
+            }
+            if state.desktop_settings.sound
+                && notice.sound
+                && self
+                    .last_notification_sound
+                    .is_none_or(|t| t.elapsed().as_secs() >= 1)
+            {
+                self.last_notification_sound = Some(std::time::Instant::now());
+                cx.background_executor()
+                    .spawn(async {
+                        if let Err(error) = crate::desktop::play_default_sound() {
+                            eprintln!("Could not play notification sound: {error}");
+                        }
+                    })
+                    .detach();
+            }
+            if !state.desktop_settings.enabled {
                 continue;
             }
             let title = state
@@ -182,6 +200,7 @@ impl ChatWindow {
             focus_before_press: None,
             drag: None,
             narrow: false,
+            last_notification_sound: None,
             frame_tx,
             picker,
             key_picker,

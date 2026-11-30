@@ -53,6 +53,17 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
+        # Keep fixture sounds off the developer's speakers. Capture the samples
+        # for the receiving desktop in the notification journey.
+        audio = root / f"{name}-alsa.conf"
+        self.audio_capture = root / f"{name}-notification.wav"
+        if name == "bob" and sys.argv[1:] == ["--room-notifications"]:
+            audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{self.audio_capture}" format "wav" }}
+pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
+''')
+        else:
+            audio.write_text("pcm.!default { type null }\n")
+        self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
         if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"], ["--spaces"]):
             # Activate the GTK file chooser on this test display and private bus.
@@ -859,8 +870,7 @@ with ExitStack() as cleanup:
         bob.click("Notifications", buttons=True)
         bob.click("preview", buttons=True)
         settings_file = bob.data / bob.session()["store"] / "notifications.json"
-        until("preview disabled on this device", lambda: json.loads(settings_file.read_text()) ==
-              {"notificationsEnabled":True,"notificationBodyEnabled":False})
+        until("preview disabled on this device", lambda: not json.loads(settings_file.read_text())["notificationBodyEnabled"])
         bob.xdo("key", "alt+F4")
         assert bob.app.wait(timeout=15) == 0
         bob.start()
@@ -905,6 +915,41 @@ with ExitStack() as cleanup:
         bob.see("Suppressed", left=440)
         assert count() == 0 and "Suppressed" not in archive()
         print("PASS: a native desktop notification opened its DM. Viewing the room suppressed duplicates. Hidden previews survived restart and turning off desktop notifications stopped delivery.", flush=True)
+        bob.click("Encrypted", left=70, right=438)
+        bob.see("workshop", left=440)
+        bob.audio_capture.unlink(missing_ok=True)
+        send("SoundOnly", True)
+        def heard_chime():
+            import array, wave
+            if not bob.audio_capture.exists():
+                return False
+            try:
+                with wave.open(str(bob.audio_capture)) as wav:
+                    assert wav.getsampwidth() == 2 and wav.getnchannels() == 1
+                    samples = array.array("h", wav.readframes(wav.getnframes()))
+                    peaks = [i for i in range(1, len(samples)) if samples[i-1] < 0 <= samples[i]]
+                    cycles = sum(abs(b - a - wav.getframerate()/740) < 2 for a,b in zip(peaks,peaks[1:]))
+                    return cycles > 80 and max(samples) > 200
+            except (EOFError, wave.Error):
+                return False
+        until("noisy mention produced the chime on the audio output", heard_chime)
+        assert count() == 0
+        bob.xdo("key", "ctrl+comma")
+        bob.click("Notifications", buttons=True)
+        bob.click("Audible", buttons=True)
+        bob.click("Desktop", buttons=True)
+        bob.xdo("key", "alt+F4")
+        assert bob.app.wait(timeout=15) == 0
+        bob.start()
+        bob.see("workshop", left=440)
+        bob.audio_capture.unlink(missing_ok=True)
+        send("BannerOnly", True)
+        until("desktop alert with sound disabled", lambda: count() > 0)
+        archive()
+        bob.click("DM", left=70, right=438)
+        bob.see("BannerOnly", left=440)
+        assert not bob.audio_capture.exists()
+        print("PASS: recorded the notification tone with banners off, then disabled sound, restarted, and received a silent banner.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)

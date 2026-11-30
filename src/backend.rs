@@ -712,7 +712,7 @@ impl Actor {
                         if (!first || resuming) && !r.notifications.is_empty() {
                             activity_handle.edit(|s| {
                                 if s.device == device
-                                    && s.desktop_settings.enabled
+                                    && (s.desktop_settings.enabled || s.desktop_settings.sound)
                                     && s.device_notifications_enabled == Some(true)
                                 {
                                     s.desktop_notices.extend(crate::desktop::collect(

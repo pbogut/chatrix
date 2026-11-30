@@ -235,6 +235,8 @@ export default class Account extends View {
         .when(this.notificationsEnabled && s.deviceNotificationsEnabled, el => el
           .child(button("desktop-notifications", `Desktop notifications: ${s.desktopNotifications.notificationsEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationsEnabled", !s.desktopNotifications.notificationsEnabled)))
+          .child(button("audible-notifications", `Audible notifications: ${s.desktopNotifications.audioNotificationsEnabled ? "on" : "off"}`,
+            cx => this.run(cx, "desktopNotifications", "audioNotificationsEnabled", !s.desktopNotifications.audioNotificationsEnabled)))
           .child(button("notification-preview", `Message preview: ${s.desktopNotifications.notificationBodyEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationBodyEnabled", !s.desktopNotifications.notificationBodyEnabled))))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
