@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Input, InputState, Link, Popover, h_flex, v_flex } from "gpui-base";
-import { openVoiceRecorder, shareLocationPin } from "chatrix";
+import { openVoiceRecorder, openLocationShare, shareLocationPin } from "chatrix";
 
 export function mapLink(row, colors) {
   const [lat, lon] = row.location;
@@ -50,6 +50,9 @@ export class ShareMenu {
         form.coords = InputState.new({placeholder: "Latitude, longitude"});
         form.label = InputState.new({placeholder: "Optional description"});
         cx.notify();
+      })).child(button("Current location", cx => {
+        this.form = null; cx.notify();
+        if (thread) openLocationShare(room, thread); else openLocationShare(room);
       }));
     }
     return Popover.new("share-menu").anchor("bottom_left").open(!!form)

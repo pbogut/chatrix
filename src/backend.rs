@@ -350,8 +350,9 @@ pub enum Command {
         answers: Vec<String>,
         hidden: bool,
     },
-    SharePin {
+    ShareLocation {
         target: crate::media::AttachmentTarget,
+        asset: matrix_sdk::ruma::events::location::AssetType,
         latitude: f64,
         longitude: f64,
         description: String,
@@ -1449,8 +1450,9 @@ impl Actor {
                     .send(poll.into())
                     .await?;
             }
-            Command::SharePin {
+            Command::ShareLocation {
                 target,
+                asset,
                 latitude,
                 longitude,
                 description,
@@ -1469,7 +1471,7 @@ impl Actor {
                         uri,
                         (!description.is_empty()).then(|| description.to_owned()),
                         None,
-                        Some(matrix_sdk::ruma::events::location::AssetType::Pin),
+                        Some(asset),
                         None,
                     )
                     .await?;

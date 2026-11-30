@@ -81,7 +81,7 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `--video` sends a captioned MP4 in the encrypted workshop. The sender sees its first frame before sending and the recipient sees the decrypted preview before opening mpv. The recipient pauses on blue and seeks to yellow. Switching to the DM closes the video window. `--element-media` checks the poster and plays a five-second 480 × 270 WebM sent from Chatrix in Element Desktop.
 
-`--location` posts a labelled pin in an encrypted room. It rejects an invalid latitude, checks the recipient's OpenStreetMap URL and keeps the sender's draft. `--threads` checks the coordinates and thread relation on an unlabelled pin. Sharing the device's current location remains open.
+`--location` posts a labelled pin in an encrypted room. It rejects an invalid latitude, checks the recipient's OpenStreetMap URL and keeps the sender's draft. `--threads` checks the coordinates and thread relation on an unlabelled pin. The Linux location journey uses a private D-Bus portal with known coordinates. It denies a request, checks that cancelling a pending lookup disconnects, discards a reviewed position, then posts a fresh fix to the encrypted room. Native device-location providers on other platforms remain open.
 
 - [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 

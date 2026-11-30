@@ -10,6 +10,7 @@ use herdr_shell::{
     policy::{self, Policy},
 };
 use notify::Watcher as _;
+mod location;
 mod microphone;
 mod recorder;
 use std::{cell::Cell, collections::BTreeMap, fs, path::PathBuf, rc::Rc};
@@ -45,7 +46,7 @@ pub struct ChatWindow {
     frame_runtime: Rc<ShellRuntime>,
     frame_dir: tempfile::TempDir,
     frame: Option<Entity<ShellRoot>>,
-    recorder: Option<Entity<recorder::Recorder>>,
+    share_view: Option<AnyView>,
     device: String,
     frame_page: bridge::FramePage,
     pending_link: Option<String>,
@@ -74,7 +75,7 @@ impl ChatWindow {
             if state.device_notifications_enabled != Some(true)
                 || (window.is_window_active()
                     && self.frame.is_none()
-                    && self.recorder.is_none()
+                    && self.share_view.is_none()
                     && notice.room.as_ref() == Some(&state.selection.room)
                     && (!self.narrow || !state.narrow_navigation))
             {
@@ -229,7 +230,7 @@ impl ChatWindow {
             frame_runtime,
             frame_dir,
             frame: None,
-            recorder: None,
+            share_view: None,
             device: String::new(),
             frame_page: bridge::FramePage::Chat,
             pending_link: None,
@@ -379,7 +380,7 @@ impl ChatWindow {
             while let Ok(page) = frame_rx.recv().await {
                 if this
                     .update_in(cx, |this, window, cx| {
-                        if (this.frame.is_none() && this.recorder.is_none())
+                        if (this.frame.is_none() && this.share_view.is_none())
                             || matches!(page, bridge::FramePage::Chat)
                         {
                             this.frame_page = page;
@@ -421,6 +422,7 @@ impl ChatWindow {
             self.panels.clear();
             self.profile_panel = None;
             self.frame = None;
+            self.share_view = None;
             self.frame_page = bridge::FramePage::Chat;
             self.device = device;
             self.runtime = ShellRuntime::replace_default(cx)?;
@@ -442,34 +444,54 @@ impl ChatWindow {
                 ));
             }
         }
-        if let bridge::FramePage::Voice(target) = &self.frame_page {
+        if let bridge::FramePage::Voice(target) | bridge::FramePage::Location(target) =
+            &self.frame_page
+        {
             let state = self.backend.state.read().unwrap();
             if target.is_open(&state)
                 && let Some(session) = self.backend.media.session_id()
             {
-                if self.recorder.is_none() {
+                let voice = matches!(self.frame_page, bridge::FramePage::Voice(_));
+                if self.share_view.is_none() {
                     let name = state
                         .rooms
                         .iter()
                         .find(|r| r.id == target.room)
                         .map_or(&target.room, |r| &r.name);
-                    self.recorder = Some(cx.new(|_| {
-                        recorder::Recorder::new(
-                            target.clone(),
-                            name.clone(),
-                            session,
-                            self.backend.media.clone(),
-                            self.frame_tx.clone(),
-                        )
-                    }));
+                    self.share_view = Some(if voice {
+                        cx.new(|_| {
+                            recorder::Recorder::new(
+                                target.clone(),
+                                name.clone(),
+                                session,
+                                self.backend.media.clone(),
+                                self.frame_tx.clone(),
+                            )
+                        })
+                        .into()
+                    } else {
+                        cx.new(|_| {
+                            location::LocationShare::new(
+                                target.clone(),
+                                name.clone(),
+                                self.backend.clone(),
+                                self.frame_tx.clone(),
+                            )
+                        })
+                        .into()
+                    });
                     window.blur(cx);
                 }
-                window.set_window_title("Chatrix · Voice message");
+                window.set_window_title(if voice {
+                    "Chatrix · Voice message"
+                } else {
+                    "Chatrix · Current location"
+                });
                 return Ok(());
             }
             self.frame_page = bridge::FramePage::Chat;
         }
-        self.recorder = None;
+        self.share_view = None;
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title("Chatrix · Account");
             if self.frame.is_none() {
@@ -922,14 +944,14 @@ impl Render for ChatWindow {
         let details = state.room_panel.is_some();
         let requested = state.verification["phase"] == "requested";
         drop(state);
-        if let Some(recorder) = &self.recorder {
+        if let Some(view) = &self.share_view {
             return div()
                 .size_full()
                 .font_family(font)
                 .text_size(px(base_size))
                 .bg(rgb(if dark { 0x101317 } else { 0xffffff }))
                 .text_color(rgb(if dark { 0xecedef } else { 0x17191c }))
-                .child(recorder.clone());
+                .child(view.clone());
         }
         let frame_tx = self.frame_tx.clone();
         div()

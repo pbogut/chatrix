@@ -49,6 +49,7 @@ declare module "chatrix" {
   export function playVideo(roomId: string, eventId: string): Promise<void>;
   /** Open the app's microphone recorder. The user reviews and attaches the recording to this composer. */
   export function openVoiceRecorder(roomId: string, threadRoot?: string): void;
+  export function openLocationShare(roomId: string, threadRoot?: string): void;
   /** Send a static WGS84 map pin in a room or thread. Does not request the device's location. */
   export function shareLocationPin(roomId: string, latitude: number, longitude: number, description: string, threadRoot?: string): Promise<void>;
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };

@@ -67,6 +67,7 @@ pub enum FramePage {
     Keyboard,
     Room(String),
     Voice(AttachmentTarget),
+    Location(AttachmentTarget),
 }
 
 pub fn chat(
@@ -88,6 +89,7 @@ pub fn chat(
     let video = backend.clone();
     let playback = media.clone();
     let recorder = frame.clone();
+    let location = frame.clone();
     let discard = media.clone();
     let drafts = backend.clone();
     let typing = backend.clone();
@@ -119,6 +121,11 @@ pub fn chat(
         .function("audioPlayback", move |_| Ok(host(playback.audio_playback())))
         .function("openVoiceRecorder", move |args| {
             recorder.try_send(FramePage::Voice(attachment_target(args, 1)?))
+                .map_err(|_| HostError::new("window closed"))?;
+            Ok(HostValue::Null)
+        })
+        .function("openLocationShare", move |args| {
+            location.try_send(FramePage::Location(attachment_target(args, 1)?))
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
@@ -557,8 +564,9 @@ pub fn chat(
             Ok(async move { execute(backend, command).await })
         })
         .async_function("shareLocationPin", move |args| {
-            let command = Command::SharePin {
+            let command = Command::ShareLocation {
                 target: attachment_target(args, 4)?,
+                asset: matrix_sdk::ruma::events::location::AssetType::Pin,
                 latitude: args.number(1)?,
                 longitude: args.number(2)?,
                 description: args.string(3)?.into(),

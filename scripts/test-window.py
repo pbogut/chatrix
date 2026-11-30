@@ -148,6 +148,10 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+        if name == "alice" and sys.argv[1:] == ["--location"]:
+            portal = subprocess.Popen(["/usr/bin/python3", "scripts/location-portal.py", str(root)], env=self.env)
+            cleanup.callback(stop, portal)
+            until("private location portal", lambda: (root / "location-events").exists())
         if name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"]):
             dunst_config = root / "dunstrc"
             dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
@@ -3151,7 +3155,7 @@ with ExitStack() as cleanup:
         alice.xdo("type", "95, -0.127")
         alice.click("Post", buttons=True)
         alice.see("range")
-        alice.click("95", left=440)
+        alice.click("Optional", dy=-40, left=440)
         alice.xdo("key", "ctrl+a")
         alice.xdo("type", "51.507, -0.127")
         alice.click("Optional")
@@ -3167,6 +3171,41 @@ with ExitStack() as cleanup:
         assert url == "https://www.openstreetmap.org/?mlat=51.507&mlon=-0.127#map=16/51.507/-0.127", url
         alice.see("WorkshopDraft", left=440)
         print("PASS: Chatrix rejected a latitude outside ±90, delivered a labelled encrypted pin, and opened the peer's map at the chosen coordinates. Sharing kept the room draft.", flush=True)
+        mode, events = root / "location-mode", root / "location-events"
+        def open_location():
+            alice.click("Share", left=440)
+            alice.click("Current", buttons=True)
+            alice.see("Locate")
+        def has_fix(desktop):
+            text = " ".join(r["text"] for r in desktop.words())
+            return "48.125" in text and "11.625" in text
+        open_location()
+        alice.click("Cancel")
+        assert events.read_text().splitlines() == ["ready"]
+        mode.write_text("wait")
+        open_location()
+        alice.click("Locate")
+        until("location requested", lambda: "start wait" in events.read_text())
+        alice.click("Cancel")
+        until("portal released after cancelling lookup", lambda: "disconnect" in events.read_text())
+        mode.write_text("deny")
+        open_location()
+        alice.click("Locate")
+        alice.see("permission")
+        mode.write_text("allow")
+        alice.click("Locate")
+        until("location ready for review", lambda: has_fix(alice))
+        assert events.read_text().count("close") == 2
+        alice.click("Cancel")
+        alice.see("WorkshopDraft", left=440)
+        assert not has_fix(bob)
+        open_location()
+        alice.click("Locate")
+        until("fresh location ready for review", lambda: has_fix(alice))
+        alice.click("Post")
+        until("reviewed location in the recipient's room", lambda: has_fix(bob))
+        alice.see("WorkshopDraft", left=440)
+        print("PASS: the device location form requested permission only after Locate. It handled denial, ignored a different session's coordinates, closed the location session before review, and sent the reviewed location to the encrypted room.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--video"]:
         sample = root / "Harbour.mp4"

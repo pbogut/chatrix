@@ -66,6 +66,8 @@ Choose **Share > Voice message** in a room or thread, then **Start recording** t
 
 Choose **Share > Location pin** to enter latitude and longitude with an optional description. **Post pin** sends the location to the room or thread. **Open map** opens those coordinates in OpenStreetMap.
 
+On Linux, choose **Share > Current location**, then **Locate me** to request a position from the desktop location portal. Review the coordinates and destination before choosing **Post location**. Cancel discards the position. This shares a single location.
+
 In **Preferences > Moderation and safety**, choose whether to show other people's media everywhere, only in private rooms, or nowhere. Your own pictures stay visible. **Room settings > General** lets you override that choice for a single room. Both choices follow your account.
 
 Turn on **Labs > New ways to ignore people** to open **Ignored users** in settings. Add Matrix user or server patterns to your personal list, or subscribe to someone else's list by room ID or alias. Following a shared list joins its room; unsubscribing leaves it. Click **Reveal message** to show one matching message on this device.
