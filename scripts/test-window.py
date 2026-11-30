@@ -1884,10 +1884,46 @@ with ExitStack() as cleanup:
                             "password": "chatrix-test-password"})
         headers["Authorization"] = "Bearer " + bob["access_token"]
         invitee = alice.session()["session"]["user_id"]
-        targets = [api("createRoom", {"name": name, "invite": [invitee]})["room_id"] for name in ("Aster", "Sage")]
+        avatar = api("rooms/" + quote(ROOM, safe="") + "/state/m.room.avatar/")["url"]
+        targets = [api("createRoom", {"name": name, "invite": [invitee], "initial_state":[
+            {"type":"m.room.avatar", "state_key":"", "content":{"url":avatar}}]})["room_id"] for name in ("Aster", "Sage")]
         space = api("createRoom", {"name": "Nursery", "creation_content": {"type": "m.space"}, "invite": [invitee]})["room_id"]
         def membership(room):
             return api("rooms/" + quote(room, safe="") + "/state/m.room.member/" + quote(invitee, safe=""))["membership"]
+        account_url = SERVER + "/_matrix/client/v3/user/" + quote(invitee, safe="") + "/account_data/io.element.msc4278.media_preview_config"
+        own = {"Content-Type":"application/json", "Authorization":"Bearer " + alice.session()["session"]["access_token"]}
+        def preview_data(update=None):
+            req = Request(account_url, None if update is None else json.dumps(update).encode(), own,
+                          method="GET" if update is None else "PUT")
+            with urlopen(req) as response:
+                return json.load(response)
+        baseline = {"media_previews":"private", "org.example.keep":7}
+        preview_data(baseline)
+        alice.click("Invitations", left=70, right=438)
+        alice.click("Aster", left=70, right=438)
+        alice.see("Decline")
+        def avatar_pixels():
+            return alice.color_area((237,74,163), "372x715+68+22")
+        until("invitation thumbnail", lambda: avatar_pixels() > 400)
+        alice.xdo("key", "ctrl+comma")
+        alice.click("Privacy")
+        alice.click("Hide", buttons=True)
+        until("account hides invitation pictures", lambda: preview_data() == {**baseline, "invite_avatars":"off"})
+        alice.click("chat")
+        alice.see("Aster", left=70, right=438)
+        until("invitation now uses a fallback", lambda: avatar_pixels() == 0)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.click("Invitations", left=70, right=438)
+        alice.click("Aster", left=70, right=438)
+        alice.see("Decline")
+        assert avatar_pixels() == 0
+        preview_data({**baseline, "invite_avatars":"on"})
+        until("remote account change restored invitation picture", lambda: avatar_pixels() > 400)
+        assert membership(targets[0]) == "invite"
+        alice.click("Back", left=70, right=438)
+        print("PASS: selecting an invitation displayed its room image. Hiding invitation avatars synced to the account and survived restart. A remote setting change restored the image without joining.", flush=True)
         alice.click("Settings")
         alice.click("Privacy")
         alice.see("(3)")

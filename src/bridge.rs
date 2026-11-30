@@ -703,6 +703,7 @@ pub fn account(
                 },
                 "deviceNotificationsEnabled":s.device_notifications_enabled,
                 "ignoredUsers":s.ignored_users,
+                "hideInviteAvatars":s.hide_invite_avatars,
                 "roomStateRevision":s.room_state_revision,
                 "hasUnreadRooms":s.rooms.iter().any(|r| !r.space && r.activity.is_unread()),
                 "pushRulesRevision":s.push_rules_revision,
@@ -811,6 +812,7 @@ pub fn account(
                 "confirm" => Command::Confirm(arg(1)?),
                 "cancel" => Command::Cancel(arg(1)?),
                 "recover" => Command::Recover(arg(1)?),
+                "inviteAvatars" => Command::InviteAvatars(arg(1)?),
                 "enableRecovery" | "changeRecoveryKey" => {
                     let key = recovery_key.borrow();
                     let key = key.as_ref().ok_or_else(|| HostError::new("generate a recovery key first"))?;

@@ -483,6 +483,8 @@ export default class Account extends View {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Security & Privacy"))
+        .child(button("invite-avatars", s.hideInviteAvatars ? "Show invitation avatars" : "Hide invitation avatars",
+          cx => this.run(cx, "inviteAvatars", s.hideInviteAvatars ? "on" : "off")))
         .child(div().child("Ignored users"))
         .when(!s.ignoredUsers.length, el => el.child(label("You are not ignoring anyone.")))
         .children(s.ignoredUsers.map(id => h_flex().gap(8).items_center()

@@ -265,6 +265,7 @@ Source: [Security & Privacy tab][security]. The advanced section includes ignore
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Ignored users / Unignore | Empty until a user is ignored; one action per Matrix ID | Account, `m.ignored_user_list` | `--privacy` ignores a sender from their profile, checks that a new message is hidden, restarts, then unignores on a second device and receives the sender's next message. |
+| Hide avatars in room invites | Show by default; hide or show | Account, `invite_avatars` in `io.element.msc4278.media_preview_config` | `--invites` opens an invitation without joining, hides its picture, and checks the fallback after restart. Changing the account setting from another client restores the picture. Saving preserves the media preview choice. |
 | Accept all room invites | Shows number of pending invitations | Account membership, requires at least one invited room; excludes spaces | `--invites` accepts invitations to two rooms and checks the memberships from the inviter. The space invitation stays pending and the current chat stays open. |
 | Reject all room invites | Same invitation set as Accept all | Account membership | `--invites` rejects the two rooms before re-inviting the user. The inviter sees both leave. The user can still accept the space invitation separately. |
 

@@ -238,7 +238,7 @@ impl Actor {
             receipts.private_read_receipt(event)
         }
     }
-    pub(super) async fn other_rooms(&self) -> Result<Vec<OtherRoom>> {
+    pub(super) async fn other_rooms(&self, hide_invite_avatars: bool) -> Result<Vec<OtherRoom>> {
         let client = &self.account.as_ref().context("sign in first")?.client;
         let mut rooms = Vec::new();
         for room in client.rooms() {
@@ -252,7 +252,11 @@ impl Actor {
                 id: room.room_id().to_string(),
                 name: room.display_name().await?.to_string(),
                 space: room.is_space(),
-                avatar: self.handle.media.avatar(room.avatar_url()),
+                avatar: if membership == "invited" && hide_invite_avatars {
+                    None
+                } else {
+                    self.handle.media.avatar(room.avatar_url())
+                },
                 membership,
             });
         }

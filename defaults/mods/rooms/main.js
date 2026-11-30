@@ -62,7 +62,8 @@ export default class Rooms extends View {
         if (this.confirm !== id) { this.confirm = id; cx.notify(); return; }
         this.run(cx, async () => { await action(id); this.confirm = null; });
       });
-    const entry = r => v_flex().id(r.id).gap(2).child(div().child(r.name))
+    const entry = r => v_flex().id(r.id).gap(2).child(h_flex().items_center().gap(6)
+      .child(avatar(r.avatar, r.name, r.id, 32, r.space)).child(div().child(r.name)))
       .when(r.membership === "invited", d => d.child(button("accept-" + r.id, "Accept", cx => this.join(cx, r.id))))
       .child(r.membership === "left" ? confirm(r.id, "Forget", forgetRoom)
         : confirm(r.id, r.membership === "invited" ? "Decline" : "Withdraw request", leaveRoom));
@@ -186,10 +187,13 @@ export default class Rooms extends View {
         default: return true;
       }
     };
-    const visible = joined.filter(r => !r.space && inSpace(r)
-      && matches(r) && (!text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text)))
-      .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(a.lowPriority) - Number(b.lowPriority)
-        || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
+    const nameMatches = r => !text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text);
+    const invitations = otherRooms().filter(r => r.membership === "invited" && inSpace(r));
+    const viewingInvites = this.filter === "Invitations";
+    const visible = viewingInvites ? invitations.filter(nameMatches) :
+      joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r))
+        .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(a.lowPriority) - Number(b.lowPriority)
+          || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.text)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const chip = (label, selected, act) => div().id(label).px(7).py(3).rounded(10)
@@ -239,7 +243,7 @@ export default class Rooms extends View {
       const badge = r.mentions ? `@${r.mentions}` : r.notificationCount ? String(r.notificationCount) : showUnread(r) ? "●" : "";
       return h_flex().id(r.id).items_center().gap(8).cursor_pointer().p(compact ? 3 : 6).rounded(6)
         .bg(r.id === selected ? colors.selected : colors.panel).hover(el => el.bg(colors.selected))
-        .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32))
+        .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32, r.space))
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().when(showUnread(r), el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
@@ -260,7 +264,8 @@ export default class Rooms extends View {
       .child(Input.new(this.find).w_full().h(32).px(8).rounded(6).bg(colors.field))
       .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child("Loading rooms…")))
       .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child("Offline")))
-      .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions","Favourites"].map(
+      .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions","Favourites",
+        ...(invitations.length || viewingInvites ? ["Invitations"] : [])].map(
         name => chip(name, this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }))))
       .when(!!target, el => el.child(v_flex().p(5).gap(3)
         .child(div().font_semibold().child(target.name))
@@ -273,8 +278,15 @@ export default class Rooms extends View {
       .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))
       .child(div().relative().flex_1().min_h(0)
         .child(list(id, visible.length, i => visible[i].id, row).size_full()
-          .on_item_click((id, cx) => { this.contextRoom = null; selectRoom(id); cx.notify(); })
-          .on_item_secondary_click((id, _, cx) => { this.contextRoom = id; this.notice = ""; cx.notify(); }))
+          .on_item_click((id, cx) => {
+            this.contextRoom = null;
+            if (viewingInvites) { this.confirm = null; showRoomListPage({invitation:id}); }
+            else selectRoom(id);
+            cx.notify();
+          })
+          .on_item_secondary_click((id, _, cx) => {
+            if (!viewingInvites) { this.contextRoom = id; this.notice = ""; cx.notify(); }
+          }))
         .child(Scrollbar.vertical(id).absolute().inset_0()));
   }
 }

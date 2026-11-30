@@ -4,6 +4,7 @@ mod drafts;
 mod email;
 pub use email::{EmailEdit, PasswordReset};
 mod leaving;
+mod media_policy;
 mod membership;
 mod messages;
 mod navigation;
@@ -165,6 +166,7 @@ pub struct State {
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
     pub ignored_users: Vec<String>,
+    pub hide_invite_avatars: bool,
     pub profile: Option<Profile>,
     pub rooms: Vec<Room>,
     pub other_rooms: Vec<OtherRoom>,
@@ -353,6 +355,7 @@ pub enum Command {
         Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>,
     ),
     EncryptionStatus,
+    InviteAvatars(String),
     SetKeyStorage(bool),
     ChangeRecoveryKey(Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>),
 }
@@ -980,8 +983,10 @@ impl Actor {
                         // room summaries. The open timeline has its own SDK subscription.
                         let changed = first
                             || r.account_data.iter().any(|event| {
-                                event.get_field::<String>("type").ok().flatten().as_deref()
-                                    == Some("m.direct")
+                                matches!(
+                                    event.get_field::<String>("type").ok().flatten().as_deref(),
+                                    Some("m.direct" | media_policy::EVENT)
+                                )
                             })
                             || !r.rooms.left.is_empty()
                             || !r.rooms.invited.is_empty()
@@ -1599,6 +1604,9 @@ impl Actor {
                     "recovery": format!("{:?}", encryption.recovery().state()),
                 }));
             }
+            Command::InviteAvatars(value) => {
+                media_policy::set_invite_avatars(client, &value).await?
+            }
             Command::ChangeRecoveryKey(key) => {
                 use matrix_sdk::encryption::recovery::RecoveryState;
                 let recovery = client.encryption().recovery();
@@ -1984,7 +1992,8 @@ impl Actor {
                 });
             }
             rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-            let other_rooms = self.other_rooms().await?;
+            let hide_invite_avatars = media_policy::hide_invite_avatars(client).await?;
+            let other_rooms = self.other_rooms(hide_invite_avatars).await?;
             let current = self.handle.state.read().unwrap().selection.room.clone();
             let target = rooms
                 .iter()
@@ -1999,6 +2008,7 @@ impl Actor {
                 }
                 s.rooms = rooms;
                 s.other_rooms = other_rooms;
+                s.hide_invite_avatars = hide_invite_avatars;
                 s.room_state_revision += 1;
             });
             if let Some(id) = target {
