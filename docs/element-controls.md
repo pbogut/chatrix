@@ -206,6 +206,7 @@ Source: [Preferences tab][preferences]. Other controls in this tab still need ac
 | Show timestamps in 12 hour format | Off by default | Preferences writes the account value above the deployment default | `--timestamps` checks the rendered time with a 12-hour deployment default, an explicit 24-hour override, then a reset. |
 | Enable Markdown | On by default | Preferences writes the account value above the deployment default | `--element-messages` sends `**Present**` from Chatrix and finds bold text in Element. It disables Markdown, restarts Chatrix and checks that Element displays the asterisks around the next message. |
 | Require Ctrl/Cmd + Enter to send | Off by default; Shift+Enter inserts a line | Preferences writes `MessageComposerInput.ctrlEnterToSend` to account data; reset inherits the deployment choice | `--commands` receives a two-line message. With the setting on after restart, Enter inserts a line and Ctrl+Enter sends both. Reset restores plain Enter to send. |
+| Use Ctrl/Cmd+F to search the timeline | Off by default | `ctrlFForSearch` account override; reset inherits the deployment choice | `--search` enables the shortcut, restarts, and searches from the focused composer without a mouse. Escape returns typing to the draft. Reset leaves Ctrl+F available to the focused control. |
 
 ## User settings > Sidebar > Spaces to show
 

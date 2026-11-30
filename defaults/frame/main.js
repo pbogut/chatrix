@@ -615,6 +615,9 @@ export default class Account extends View {
         .when(s.privateReceiptsSupported === false, el => el.child(label("This homeserver only supports public read receipts.")))
         .child(button("show-typing", `Show typing notifications: ${s.showTyping ? "on" : "off"}`,
           cx => this.run(cx, "accountPreference", "showTypingNotifications", s.showTyping ? "false" : "")))
+        .child(toggle("ctrlFForSearch", "Use " + s.shortcutModifier + "+F to search the timeline", p.ctrlFForSearch))
+        .when(!p.searchShortcutInherited, el => el.child(button("inherit-search-shortcut", "Restore default search shortcut",
+          cx => this.run(cx, "accountPreference", "ctrlFForSearch", ""))))
         .child(div().font_semibold().child("Composer"))
         .child(toggle("MessageComposerInput.useMarkdown", "Enable Markdown", p.markdown))
         .child(toggle("MessageComposerInput.ctrlEnterToSend", "Require Ctrl/Cmd + Enter to send", p.ctrlEnterToSend))
@@ -630,6 +633,7 @@ export default class Account extends View {
         .child(label("Open settings: " + modifier + "+,"))
         .child(label("Show keyboard shortcuts: " + modifier + "+/"))
         .child(label("Toggle room details: " + modifier + "+."))
+        .when(p.ctrlFForSearch, el => el.child(label("Search the room: " + modifier + "+F")))
         .child(label("Send message: " + (p.ctrlEnterToSend ? modifier + "+Enter" : "Enter")))
         .child(label("New line: " + (p.ctrlEnterToSend ? "Enter" : "Shift+Enter")));
     } else if (this.keyFiles) {

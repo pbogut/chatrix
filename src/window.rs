@@ -14,7 +14,12 @@ use std::{cell::Cell, collections::BTreeMap, fs, path::PathBuf, rc::Rc};
 
 actions!(
     chatrix,
-    [AccountSettings, KeyboardSettings, ToggleRoomPanel]
+    [
+        AccountSettings,
+        KeyboardSettings,
+        ToggleRoomPanel,
+        FocusRoomSearch
+    ]
 );
 
 struct Panel {
@@ -43,6 +48,7 @@ pub struct ChatWindow {
     details_open: bool,
     previous_panels: BTreeMap<String, crate::backend::RoomPanel>,
     focus_before_details: Option<FocusHandle>,
+    focus_before_search: Option<FocusHandle>,
     focus_before_press: Option<FocusHandle>,
     drag: Option<PanelDrag>,
     narrow: bool,
@@ -185,6 +191,7 @@ impl ChatWindow {
             KeyBinding::new("secondary-,", AccountSettings, None),
             KeyBinding::new("secondary-/", KeyboardSettings, None),
             KeyBinding::new("secondary-.", ToggleRoomPanel, None),
+            KeyBinding::new("secondary-f", FocusRoomSearch, None),
         ]);
         App::on_action(cx, move |_: &AccountSettings, _| {
             let _ = account.try_send(bridge::FramePage::Account);
@@ -221,6 +228,7 @@ impl ChatWindow {
             details_open: false,
             previous_panels: BTreeMap::new(),
             focus_before_details: None,
+            focus_before_search: None,
             focus_before_press: None,
             drag: None,
             narrow: false,
@@ -376,6 +384,7 @@ impl ChatWindow {
         let device = self.backend.state.read().unwrap().device.clone();
         if self.device != device {
             self.drag = None;
+            self.focus_before_search = None;
             self.previous_panels.clear();
             self.panels.clear();
             self.profile_panel = None;
@@ -433,7 +442,17 @@ impl ChatWindow {
                 .insert(state.selection.room.clone(), page);
         }
         let details_open = state.room_panel.is_some();
+        let searching = state.room_search_request.is_some();
         drop(state);
+        if searching && self.focus_before_search.is_none() {
+            self.focus_before_search = window.focused(cx);
+        } else if !searching
+            && let Some(focus) = self.focus_before_search.take()
+            && self.frame.is_none()
+            && !self.device.is_empty()
+        {
+            window.focus(&focus, cx);
+        }
         if details_open != self.details_open {
             if details_open {
                 self.focus_before_details = self
@@ -620,6 +639,22 @@ impl ChatWindow {
         .when(node.id == "chat", |el| {
             el.on_drop(cx.listener(Self::drop_attachment))
         })
+        .when(
+            node.id == "timeline"
+                && self
+                    .backend
+                    .state
+                    .read()
+                    .unwrap()
+                    .room_search_request
+                    .is_some(),
+            |el| {
+                el.capture_action(cx.listener(|this, _: &gpui_base::input::Escape, _, cx| {
+                    cx.stop_propagation();
+                    this.backend.show_room_search(false);
+                }))
+            },
+        )
         .when(node.id == "composer", |el| {
             el.capture_action(cx.listener(Self::paste_attachment))
         })
@@ -810,6 +845,19 @@ impl Render for ChatWindow {
         drop(state);
         let frame_tx = self.frame_tx.clone();
         div()
+            .capture_action(cx.listener(|this, _: &FocusRoomSearch, _, cx| {
+                let s = this.backend.state.read().unwrap();
+                if this.frame.is_none()
+                    && !s.selection.room.is_empty()
+                    && s.preferences
+                        .ctrl_f_for_search
+                        .unwrap_or(s.setting_defaults.ctrl_f_for_search)
+                {
+                    drop(s);
+                    cx.stop_propagation();
+                    this.backend.show_room_search(true);
+                }
+            }))
             .on_action(cx.listener(|this, _: &KeyboardSettings, _, _| {
                 if !this.device.is_empty() && this.frame.is_none() {
                     let _ = this.frame_tx.try_send(bridge::FramePage::Keyboard);

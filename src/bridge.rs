@@ -145,6 +145,7 @@ pub fn chat(
         "avatarFallback",
         "roomPanel",
         "roomSearchOpen",
+        "roomSearchRequest",
         "searchRoomHistory",
         "roomListPage",
         "pinnedMessages",
@@ -171,7 +172,8 @@ pub fn chat(
                     s.appearance.dark(s.system_dark),
                 ),
                 "roomPanel" => json!(s.room_panel),
-                "roomSearchOpen" => json!(s.room_search_open),
+                "roomSearchOpen" => json!(s.room_search_request.is_some()),
+                "roomSearchRequest" => json!(s.room_search_request),
                 "searchRoomHistory" => {
                     let query = args.string(0)?.trim().to_lowercase();
                     let matches = s.rows.iter().rev()

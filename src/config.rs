@@ -48,6 +48,8 @@ pub struct SettingDefaults {
     pub markdown: Option<bool>,
     #[serde(rename = "MessageComposerInput.ctrlEnterToSend")]
     pub ctrl_enter_to_send: bool,
+    #[serde(rename = "ctrlFForSearch")]
+    pub ctrl_f_for_search: bool,
     pub layout: crate::preferences::MessageLayout,
     #[serde(rename = "alwaysShowTimestamps")]
     pub timestamps: bool,

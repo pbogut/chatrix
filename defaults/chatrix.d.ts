@@ -8,6 +8,7 @@ declare module "chatrix" {
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
+    ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
@@ -113,6 +114,8 @@ declare module "chatrix" {
   export function searchRoomHistory(query: string): { items: Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">[]; atStart: boolean };
   export function loadEarlierHistory(roomId: string): Promise<void>;
   export function roomSearchOpen(): boolean;
+  /** Null when closed. Changes when the window asks the search input to take focus. */
+  export function roomSearchRequest(): number | null;
   export function showRoomSearch(open: boolean): void;
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */

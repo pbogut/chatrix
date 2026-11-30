@@ -2,7 +2,7 @@ import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment,
-  roomSearchOpen, showRoomSearch, searchRoomHistory, loadEarlierHistory } from "chatrix";
+  roomSearchRequest, showRoomSearch, searchRoomHistory, loadEarlierHistory } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -204,7 +204,10 @@ export default class Timeline extends View {
     this.first = first;
     this.anchorIndex = Math.floor(count / 2);
     this.anchor = timelineItem(this.anchorIndex)?.id;
-    if (roomSearchOpen()) return this.searchResults(room, colors, fontDelta);
+    const request = roomSearchRequest();
+    if (request !== null && request !== this.lastSearchRequest) this.query.focus();
+    this.lastSearchRequest = request;
+    if (request !== null) return this.searchResults(room, colors, fontDelta);
     const scrollTo = this.reveal ? timelineIndex(this.reveal) : null;
     this.reveal = null;
     const id = "messages-" + room;
