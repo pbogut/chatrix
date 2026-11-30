@@ -30,6 +30,7 @@ pub struct RoomAccess {
     can_join_rule: bool,
     can_history: bool,
     can_guests: bool,
+    can_enable_encryption: bool,
 }
 
 impl RoomAccess {
@@ -63,6 +64,7 @@ impl RoomAccess {
             can_join_rule: can_edit(StateEventType::RoomJoinRules),
             can_history: can_edit(StateEventType::RoomHistoryVisibility),
             can_guests: can_edit(StateEventType::RoomGuestAccess),
+            can_enable_encryption: !room.is_space() && can_edit(StateEventType::RoomEncryption),
         }
     }
 
@@ -75,6 +77,14 @@ impl RoomAccess {
         let access = Self::read(room, &room.power_levels_or_default().await, deployment);
         let settings = room.privacy_settings();
         match key {
+            "read" => room.request_encryption_state().await?,
+            "encryption" => {
+                ensure!(
+                    value == "enable" && access.can_enable_encryption,
+                    "your role cannot enable encryption in this room"
+                );
+                room.enable_encryption().await?;
+            }
             "join" | "restricted" => {
                 ensure!(access.can_join_rule, "your role cannot change who can join");
                 let rule = match (key, value) {

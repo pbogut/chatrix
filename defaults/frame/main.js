@@ -127,6 +127,7 @@ export default class Account extends View {
           this.unban = null;
         }
         if (action === "roomAccess" && args[1] === "restricted") this.allowed = null;
+        if (action === "roomAccess" && args[1] === "encryption") this.confirmEncryption = null;
         if (action === "roomVersion") {
           this.version = result; this.confirmUpgrade = false;
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
@@ -534,7 +535,17 @@ export default class Account extends View {
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child(space ? "Visibility" : "Security & Privacy"));
       if (!access) content.child(label("You are no longer in this room."));
-      else if (this.allowed) {
+      else if (this.confirmEncryption) {
+        const publicRoom = this.confirmEncryption === "public";
+        content.child(label(publicRoom ? "Anyone can join this public room and receive keys for new messages."
+          : "Encryption is permanent. Earlier messages will stay unencrypted."))
+          .child(button("confirm-encryption", publicRoom ? "Continue" : "Confirm encryption", cx => {
+            if (this.busy) return;
+            if (publicRoom) { this.confirmEncryption = "enable"; cx.notify(); }
+            else set(cx, "encryption", "enable");
+          }))
+          .child(button("cancel-encryption", "Cancel", cx => { if (!this.busy) { this.confirmEncryption = null; cx.notify(); } }));
+      } else if (this.allowed) {
         const choices = new Map(joinedSpaces().filter(r => r.id !== id).map(r => [r.id, r.name]));
         for (const room of access.allowedSpaces) if (!choices.has(room)) choices.set(room, room);
         const q = this.roleQuery.value().trim().toLowerCase();
@@ -554,7 +565,11 @@ export default class Account extends View {
         .child(button("confirm-public", "Make public", cx => { this.confirmPublic = false; set(cx, "join", "public"); }))
         .child(button("cancel", "Cancel", cx => { this.confirmPublic = false; cx.notify(); }));
       else {
-        content.child(label("Who can join · " + access.join))
+        content.when(!space, el => el.child(access.encrypted === false && access.canEnableEncryption
+          ? button("enable-encryption", "Enable encryption", cx => {
+            this.confirmEncryption = access.join === "public" ? "public" : "enable"; cx.notify();
+          }) : label(access.encrypted === null ? "Checking encryption status…" : access.encrypted ? "Encryption enabled" : "Encryption disabled")))
+          .child(label("Who can join · " + access.join))
           .child(option("join", "invite", "Invitation only", access.join === "invite", access.canJoinRule))
           .child(option("join", "public", "Anyone can join", access.join === "public", access.canJoinRule))
           .when(access.restrictedSupported || access.join === "restricted", el => {
@@ -605,7 +620,9 @@ export default class Account extends View {
            this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleQuery.set_value("");
            this.run(cx, "memberRoles", this.editor.id);
          })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
-           this.accessPage = true; this.allowed = null; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();
+           this.accessPage = true; this.allowed = null; this.confirmEncryption = null; this.advancedAccess = false; this.error = ""; this.info = "";
+           if (!f.space && roomAccess(this.editor.id)?.encrypted == null) this.run(cx, "roomAccess", this.editor.id, "read", "");
+           else cx.notify();
          })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
            .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
