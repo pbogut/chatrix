@@ -265,9 +265,9 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Select room | Enter | Focused room-list item | Move focus to another row, then open it. |
 | Collapse / expand section | Left / Right | Room-list section | Collapse and reopen it, then move into its first room. |
 | Next / previous room-list item | Down / Up | Focus in room list | Move the highlight without opening the item until Enter. |
-| Toggle user menu | Mod+backtick | Main window | Open and close the account menu from a draft. |
+| Toggle user menu | Mod+backtick | Main window | `--keyboard` opens and closes the menu in both clients. In Chatrix, typing continues in the same draft. |
 | Toggle right panel | Mod+period | Open room with a details panel | `--layout` reopens People and restores typing to the draft on close. |
-| Toggle spaces panel | Mod+Shift+D | Main window | Hide and restore the rail without changing rooms. |
+| Toggle spaces panel | Mod+Shift+D | Main window | `--keyboard` expands and collapses the rail in both apps without changing rooms. In Element the fixture measures 69 and 182 px. Chatrix shows the account name and creation label in its expanded rail and returns the width to chat on collapse. |
 | Show shortcuts | Mod+slash | Main window | `--layout` opens Keyboard from the composer. |
 | Home view | Ctrl+Alt+H, Ctrl+Shift+H on macOS | Main window | `--reference` opens Home from the composer, visits the directory and a DM, restarts on Home and returns to the original room draft. It also creates a private encrypted group from Home. |
 | Find room | Mod+K | Main window | `--layout` opens the picker from a draft. Escape restores typing after an empty search; Enter opens a matching room and a second search returns to the original draft. |

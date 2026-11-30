@@ -839,6 +839,8 @@ export default class Account extends View {
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Keyboard shortcuts"))
         .child(label("Open settings: " + modifier + "+,"))
+        .child(label("Account menu: " + modifier + "+`"))
+        .child(label("Expand or collapse spaces: " + modifier + "+Shift+D"))
         .child(label("Show keyboard shortcuts: " + modifier + "+/"))
         .child(label("Switch to a space by its position in the rail: " + modifier + "+1 to 9"))
         .child(label("Jump to room: " + modifier + "+K"))

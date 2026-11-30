@@ -1,8 +1,8 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, Popover } from "gpui-base";
+import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, myProfile, openProfile,
-  showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
+  accountMenuOpen, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
   threadMenu(colors, roomMap, notificationsOnly) {
@@ -31,26 +31,32 @@ export default class Spaces extends View {
     const spaces = spaceOrder().map(id => roomMap.get(id) || {id, name:names[id]});
     const { colors, fontDelta, threadNotificationsOnly } = presentation();
     const me = myProfile();
+    const expanded = spaceRailExpanded(), toggleLabel = expanded ? "Collapse spaces" : "Expand spaces";
     const item = (id, title, action) => div().id(id).cursor_pointer().rounded(6).p(6)
-      .hover(el => el.bg(colors.selected)).on_click((_, cx) => { this.menu = false; cx.notify(); action(cx); }).child(title);
+      .hover(el => el.bg(colors.selected)).on_click((_, cx) => { showAccountMenu(false); action(cx); }).child(title);
     return v_flex().size_full().bg(colors.rail).border_r(1).border_color(colors.border)
        .p(8).gap(8).text_color(colors.text).text_size(16 + fontDelta)
-       .child(Popover.new("user-menu").open(!!this.menu)
-         .on_open_change((open, cx) => { this.menu = open; cx.notify(); })
-         .trigger(div().id("account").cursor_pointer().tooltip("Account menu").accessibility_label("Account menu")
-           .child(avatar(me?.avatar, me?.name || "Account", me?.id || "Account", 36)))
+        .child(h_flex().items_center().justify_between().child(Popover.new("user-menu").open(accountMenuOpen())
+          .on_open_change(open => showAccountMenu(open))
+          .trigger(h_flex().id("account").items_center().gap(8).cursor_pointer().tooltip("Account menu").accessibility_label("Account menu")
+            .child(avatar(me?.avatar, me?.name || "Account", me?.id || "Account", 36))
+            .when(expanded, el => el.child(div().truncate().child(me?.name || "Account"))))
          .content(v_flex().w(220).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
            .child(div().font_semibold().child(me?.name || "Account"))
            .when(!!me, el => el.child(div().text_size(12).child(me.id))
              .child(item("profile", "My profile", cx => cx.spawn(async () => { await openProfile(me.id); }))))
             .child(item("home-page", "Welcome home", () => openHome()))
-            .child(item("all-settings", "All settings", () => openSettings()))))
+             .child(item("all-settings", "All settings", () => openSettings()))))
+          .child(Button.new("expand-spaces").accessibility_label(toggleLabel).tooltip(toggleLabel)
+            .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
+            .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
-         .children(spaces.map(s => div().id("space-" + s.id).px(2).py(6).rounded(8).cursor_pointer().text_size(12 + fontDelta)
+          .children(spaces.map(s => (expanded ? h_flex().items_center().gap(8) : div())
+             .id("space-" + s.id).px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
             .bg(s.id === selectedSpace() ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
              .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name))))
-      .child(div().id("add-space").cursor_pointer().text_size(12).accessibility_label("Create space")
-        .on_click(() => showRoomListPage("createSpace")).child("Add"))
+       .child(div().id("add-space").cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta).accessibility_label("Create space")
+         .on_click(() => showRoomListPage("createSpace")).child(expanded ? "Create a space" : "Add"))
        .when(hasRoomPanel(), el => el.child(this.threadMenu(colors, roomMap, threadNotificationsOnly)))
       .child(div().id("settings").cursor_pointer().text_size(12).on_click(() => openSettings()).child("Settings"));
   }

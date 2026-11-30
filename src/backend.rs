@@ -187,6 +187,8 @@ pub struct State {
     pub narrow_navigation: bool,
     pub room_list_page: RoomListPage,
     pub room_switcher_open: bool,
+    pub account_menu_open: bool,
+    pub space_rail_expanded: bool,
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
     pub pinned_rows: Rows,
@@ -533,6 +535,12 @@ impl Backend {
     }
     pub fn show_room_switcher(&self, open: bool) {
         self.edit(|s| s.room_switcher_open = open && !s.device.is_empty());
+    }
+    pub fn show_account_menu(&self, open: bool) {
+        self.edit(|s| s.account_menu_open = open && !s.device.is_empty());
+    }
+    pub fn expand_space_rail(&self, expanded: bool) {
+        self.edit(|s| s.space_rail_expanded = expanded && !s.device.is_empty());
     }
     pub fn show_room_list_page(&self, page: RoomListPage) {
         self.edit(|s| {

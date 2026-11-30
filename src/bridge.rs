@@ -222,6 +222,8 @@ pub fn chat(
         "presentation",
         "connection",
         "sidebar",
+        "accountMenuOpen",
+        "spaceRailExpanded",
         "myProfile",
         "avatarFallback",
         "roomPanel",
@@ -248,6 +250,8 @@ pub fn chat(
                 }
                 "connection" => json!(s.connection),
                 "sidebar" => json!(s.preferences.sidebar),
+                "accountMenuOpen" => json!(s.account_menu_open),
+                "spaceRailExpanded" => json!(s.space_rail_expanded),
                 "myProfile" => json!(s.identity),
                 "avatarFallback" => crate::appearance::avatar_fallback(
                     args.string(0)?,
@@ -552,7 +556,17 @@ pub fn chat(
     }
     let room_search = backend.clone();
     let switcher = backend.clone();
+    let account_menu = backend.clone();
+    let rail = backend.clone();
     module
+        .function("expandSpaceRail", move |args| {
+            rail.expand_space_rail(args.boolean(0)?);
+            Ok(HostValue::Null)
+        })
+        .function("showAccountMenu", move |args| {
+            account_menu.show_account_menu(args.boolean(0)?);
+            Ok(HostValue::Null)
+        })
         .function("showRoomSwitcher", move |args| {
             switcher.show_room_switcher(args.boolean(0)?);
             Ok(HostValue::Null)

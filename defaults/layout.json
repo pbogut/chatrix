@@ -1,6 +1,6 @@
 {
   "id": "root", "type": "row", "children": [
-    {"id":"spaces","type":"block","size":{"px":68},"content":{"mod":"spaces"}},
+    {"id":"spaces","type":"block","size":{"px":68,"expandedRailPx":182},"content":{"mod":"spaces"}},
     {"id":"rooms","type":"block","size":{"px":372},"resize":{"min":200,"max":372},"content":{"mod":"rooms"}},
     {"id":"room-view","type":"row","children":[
       {"id":"chat","type":"column","children":[

@@ -292,8 +292,17 @@ pub enum VisibleWhen {
 #[derive(Clone, Copy, Deserialize)]
 #[serde(untagged)]
 pub enum Size {
-    Px { px: f32 },
-    Weight { weight: f32 },
+    #[serde(rename_all = "camelCase")]
+    SpaceRail {
+        px: f32,
+        expanded_rail_px: f32,
+    },
+    Px {
+        px: f32,
+    },
+    Weight {
+        weight: f32,
+    },
 }
 
 #[derive(Clone, Deserialize)]
@@ -325,6 +334,17 @@ impl Node {
         shipped: bool,
         found: &mut BTreeMap<String, PathBuf>,
     ) -> Result<()> {
+        if let Some(Size::SpaceRail {
+            px,
+            expanded_rail_px,
+        }) = self.size
+        {
+            ensure!(
+                px > 0. && expanded_rail_px >= px,
+                "invalid rail widths for {}",
+                self.id
+            );
+        }
         if let Some(range) = self.resize {
             ensure!(
                 matches!(self.size, Some(Size::Px { px }) if px >= range.min && px <= range.max)

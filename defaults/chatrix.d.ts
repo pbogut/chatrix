@@ -123,6 +123,10 @@ declare module "chatrix" {
   export function selectedSpace(): string;
   export function spaceOrder(): string[];
   export function showRoomSwitcher(open: boolean): void;
+  export function accountMenuOpen(): boolean;
+  export function showAccountMenu(open: boolean): void;
+  export function spaceRailExpanded(): boolean;
+  export function expandSpaceRail(expanded: boolean): void;
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
   export function members(): Member[];

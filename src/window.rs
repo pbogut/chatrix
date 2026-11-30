@@ -22,6 +22,8 @@ actions!(
         KeyboardSettings,
         ToggleRoomPanel,
         ToggleRoomSwitcher,
+        ToggleAccountMenu,
+        ToggleSpaceRail,
         OpenHome,
         FocusRoomSearch
     ]
@@ -210,6 +212,8 @@ impl ChatWindow {
             KeyBinding::new("secondary-.", ToggleRoomPanel, None),
             KeyBinding::new("secondary-f", FocusRoomSearch, None),
             KeyBinding::new("secondary-k", ToggleRoomSwitcher, None),
+            KeyBinding::new("secondary-`", ToggleAccountMenu, None),
+            KeyBinding::new("secondary-shift-d", ToggleSpaceRail, None),
             KeyBinding::new(
                 if cfg!(target_os = "macos") { "ctrl-shift-h" } else { "ctrl-alt-h" },
                 OpenHome, None,
@@ -220,6 +224,24 @@ impl ChatWindow {
         )));
         App::on_action(cx, move |_: &AccountSettings, _| {
             let _ = account.try_send(bridge::FramePage::Account);
+        });
+        let chat_window = cx.weak_entity();
+        App::on_action(cx, move |_: &ToggleSpaceRail, cx| {
+            let _ = chat_window.read_with(cx, |this, _| {
+                if this.frame.is_none() && this.share_view.is_none() && !this.device.is_empty() {
+                    let expanded = this.backend.state.read().unwrap().space_rail_expanded;
+                    this.backend.expand_space_rail(!expanded);
+                }
+            });
+        });
+        let chat_window = cx.weak_entity();
+        App::on_action(cx, move |_: &ToggleAccountMenu, cx| {
+            let _ = chat_window.read_with(cx, |this, _| {
+                if this.frame.is_none() && this.share_view.is_none() && !this.device.is_empty() {
+                    let open = this.backend.state.read().unwrap().account_menu_open;
+                    this.backend.show_account_menu(!open);
+                }
+            });
         });
         let chat_window = cx.weak_entity();
         App::on_action(cx, move |_: &OpenHome, cx| {
@@ -531,6 +553,7 @@ impl ChatWindow {
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title("Chatrix · Account");
             if self.frame.is_none() {
+                self.backend.show_account_menu(false);
                 policy::set_default(
                     Policy::new()
                         .with_capabilities(herdr_shell::Capabilities::new().clipboard_write(true))
@@ -842,6 +865,10 @@ impl ChatWindow {
                 .occlude();
         }
         match node.size {
+            Some(Size::SpaceRail { px: width, expanded_rail_px }) => {
+                let expanded = self.backend.state.read().unwrap().space_rail_expanded;
+                element.w(px(if expanded { expanded_rail_px } else { width })).flex_none()
+            }
             Some(Size::Px { px: n }) if in_column => element.h(px(n)).flex_none(),
             Some(Size::Px { px: width }) if node.resize.is_some() => {
                 let range = node.resize.unwrap();

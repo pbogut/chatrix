@@ -334,7 +334,22 @@ def capture(root, output, mode):
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
                     if mode == "--keyboard":
-                        page.locator(".mx_MessageComposer [contenteditable=true]").first.focus()
+                        composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
+                        composer.focus()
+                        rail = page.locator("nav.mx_SpacePanel")
+                        collapsed = rail.bounding_box()["width"]
+                        page.keyboard.press("Control+Shift+d")
+                        expect(rail).not_to_have_class(re.compile(r"\bcollapsed\b"))
+                        expanded = rail.bounding_box()["width"]
+                        assert expanded > collapsed
+                        page.keyboard.press("Control+Shift+d")
+                        expect(rail).to_have_class(re.compile(r"\bcollapsed\b"))
+                        print(f"Element spaces rail widths: {collapsed} collapsed, {expanded} expanded", flush=True)
+                        page.keyboard.press("Control+Backquote")
+                        all_settings = page.get_by_role("menuitem", name="All settings", exact=True)
+                        expect(all_settings).to_be_visible()
+                        page.keyboard.press("Control+Backquote")
+                        expect(all_settings).to_be_hidden()
                         page.keyboard.press("Control+k")
                         spotlight = page.locator(".mx_SpotlightDialog")
                         expect(spotlight.get_by_role("textbox")).to_be_focused()
