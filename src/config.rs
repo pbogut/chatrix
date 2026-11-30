@@ -32,6 +32,8 @@ pub struct HelpLink {
 pub struct SettingDefaults {
     #[serde(rename = "RoomList.showMessagePreview")]
     pub message_previews: bool,
+    #[serde(rename = "MessageComposerInput.useMarkdown")]
+    pub markdown: Option<bool>,
     pub layout: crate::preferences::MessageLayout,
     #[serde(rename = "alwaysShowTimestamps")]
     pub timestamps: bool,

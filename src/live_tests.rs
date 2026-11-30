@@ -276,8 +276,12 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
     .await?;
     bob.request(Command::Room(RoomAction::Join(created.clone())))
         .await?;
-    bob.request(Command::Send(created.clone(), "Joined Orchard".into()))
-        .await?;
+    bob.request(Command::Send(
+        created.clone(),
+        "Joined Orchard".into(),
+        false,
+    ))
+    .await?;
     wait(alice, "new encrypted room message", |s| {
         s.rows.iter().any(|r| r.body == "Joined Orchard")
     })
@@ -391,13 +395,14 @@ async fn live_matrix() -> Result<()> {
     let a = format!("Alice to Bob {suffix}");
     let b = format!("Bob to Alice {suffix}");
     alice
-        .request(Command::Send(room.clone(), a.clone()))
+        .request(Command::Send(room.clone(), a.clone(), false))
         .await?;
     wait(&bob, "Bob decrypted Alice's message", |s| {
         s.rows.iter().any(|r| r.body == a)
     })
     .await?;
-    bob.request(Command::Send(room.clone(), b.clone())).await?;
+    bob.request(Command::Send(room.clone(), b.clone(), false))
+        .await?;
     wait(&alice, "Alice decrypted Bob's reply", |s| {
         s.rows.iter().any(|r| r.body == b)
     })
@@ -576,7 +581,7 @@ async fn live_matrix() -> Result<()> {
 async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Result<()> {
     use crate::backend::MessageAction;
     alice
-        .request(Command::Send(room.into(), "First wording".into()))
+        .request(Command::Send(room.into(), "First wording".into(), false))
         .await?;
     let mut targets = Vec::new();
     for backend in [alice, bob] {
@@ -605,12 +610,18 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
         action,
     };
     ensure!(
-        bob.request(action(b, MessageAction::Edit("Someone else's edit".into())))
-            .await
-            .is_err()
+        bob.request(action(
+            b,
+            MessageAction::Edit("Someone else's edit".into(), false)
+        ))
+        .await
+        .is_err()
     );
     alice
-        .request(action(a, MessageAction::Edit("Revised wording".into())))
+        .request(action(
+            a,
+            MessageAction::Edit("Revised wording".into(), false),
+        ))
         .await?;
     wait(bob, "edit updated original row", |s| {
         s.rows
@@ -634,7 +645,7 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
             .any(|r| r.id == a.id && r.reactions.is_empty())
     })
     .await?;
-    bob.request(action(b, MessageAction::Reply("In response".into())))
+    bob.request(action(b, MessageAction::Reply("In response".into(), false)))
         .await?;
     wait(alice, "reply relation", |s| {
         s.rows
@@ -680,8 +691,11 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
         link.as_str()
             .is_some_and(|url| url.starts_with("https://matrix.to/#/"))
     );
-    bob.request(action(b, MessageAction::Thread("Thread answer".into())))
-        .await?;
+    bob.request(action(
+        b,
+        MessageAction::Thread("Thread answer".into(), false),
+    ))
+    .await?;
     alice
         .request(action(a, MessageAction::Remove("Superseded".into())))
         .await?;
@@ -736,7 +750,7 @@ async fn check_room_flags(
         .request(Command::Room(RoomAction::MarkUnread(room.into(), false)))
         .await?;
     wait(paired, "read marker cleared", |s| !field(s, "markedUnread")).await?;
-    bob.request(Command::Send(room.into(), "Sidebar preview".into()))
+    bob.request(Command::Send(room.into(), "Sidebar preview".into(), false))
         .await?;
     wait(alice, "decrypted preview", |s| {
         s.rooms

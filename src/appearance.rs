@@ -78,6 +78,7 @@ impl Appearance {
             "layout":layout,"layoutInherited":self.layout.is_none(),"imageSize":account.image_size,
             "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
+            "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
             "fontDelta":self.font_delta,"font":self.font_family(),"colors":colors})
     }

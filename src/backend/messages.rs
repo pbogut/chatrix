@@ -13,16 +13,28 @@ use matrix_sdk_ui::timeline::SendTarget;
 use serde_json::{Value, json};
 
 pub enum MessageAction {
-    Reply(String),
-    Thread(String),
+    Reply(String, bool),
+    Thread(String, bool),
     Forward(String),
-    Edit(String),
+    Edit(String, bool),
     React(String),
     Remove(String),
     Report(String),
     Permalink,
     Retry,
     Cancel,
+}
+
+pub(super) fn text_content(
+    body: &str,
+    markdown: bool,
+) -> Result<RoomMessageEventContentWithoutRelation> {
+    ensure!(!body.trim().is_empty(), "enter a message");
+    Ok(if markdown {
+        RoomMessageEventContentWithoutRelation::text_markdown(body)
+    } else {
+        RoomMessageEventContentWithoutRelation::text_plain(body)
+    })
 }
 
 impl Actor {
@@ -83,10 +95,6 @@ impl Actor {
                 .map(ToOwned::to_owned)
                 .context("message has not been sent yet")
         };
-        let text = |body: String| -> Result<_> {
-            ensure!(!body.trim().is_empty(), "enter a message");
-            Ok(RoomMessageEventContentWithoutRelation::text_plain(body))
-        };
         match action {
             MessageAction::Forward(destination) => {
                 use matrix_sdk::ruma::{
@@ -120,19 +128,24 @@ impl Actor {
                 content.mentions = Some(Default::default());
                 target.send_queue().send(content.into()).await?;
             }
-            MessageAction::Reply(body) => {
-                timeline.send_reply(text(body)?, event_id()?).await?;
+            MessageAction::Reply(body, markdown) => {
+                timeline
+                    .send_reply(text_content(&body, markdown)?, event_id()?)
+                    .await?;
             }
-            MessageAction::Thread(body) => {
+            MessageAction::Thread(body, markdown) => {
                 let reply = Reply {
                     event_id: event_id()?,
                     enforce_thread: EnforceThread::Threaded(ReplyWithinThread::No),
                     add_mentions: AddMentions::No,
                 };
-                let message = timeline.room().make_reply_event(text(body)?, reply).await?;
+                let message = timeline
+                    .room()
+                    .make_reply_event(text_content(&body, markdown)?, reply)
+                    .await?;
                 timeline.send(message.into()).await?;
             }
-            MessageAction::Edit(body) => {
+            MessageAction::Edit(body, markdown) => {
                 ensure!(
                     event.is_editable()
                         && event
@@ -142,7 +155,10 @@ impl Actor {
                     "only your text messages can be edited here"
                 );
                 timeline
-                    .edit(&id, EditedContent::RoomMessage(text(body)?))
+                    .edit(
+                        &id,
+                        EditedContent::RoomMessage(text_content(&body, markdown)?),
+                    )
                     .await?;
             }
             MessageAction::React(key) => {

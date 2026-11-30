@@ -36,8 +36,10 @@ export default class Timeline extends View {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        const result = ["Retry", "Cancel", "Copy link"].includes(mode)
-          ? await action(room, target) : await action(room, target, value);
+        const args = [room, target];
+        if (!["Retry", "Cancel", "Copy link"].includes(mode)) args.push(value);
+        if (["Reply", "Thread", "Edit"].includes(mode)) args.push(presentation().markdown);
+        const result = await action(...args);
         if (mode === "Copy link") cx.write_to_clipboard(result);
         if (mode === "Report") {
           this.mode = "Reported";

@@ -69,6 +69,7 @@ Source: [Preferences tab][preferences]. Other controls in this tab still need ac
 | Show message previews | Off by default | Device overrides the `RoomList.showMessagePreview` deployment default | `--previews` sends a new encrypted message and checks the sidebar text on two devices of one account. It restarts, sets a different deployment default and resets the override. |
 | Always show message timestamps | Off by default | Preferences writes the account value above the deployment default | `--timestamps` shows the time on two open Modern timelines, then restores the default and checks both. IRC always has a time column. |
 | Show timestamps in 12 hour format | Off by default | Preferences writes the account value above the deployment default | `--timestamps` checks the rendered time with a 12-hour deployment default, an explicit 24-hour override, then a reset. |
+| Enable Markdown | On by default | Preferences writes the account value above the deployment default | `--element-messages` sends `**Present**` from Chatrix and finds bold text in Element. It disables Markdown, restarts Chatrix and checks that Element displays the asterisks around the next message. |
 
 ## User settings > Sidebar > Spaces to show
 

@@ -24,7 +24,7 @@ export default class Composer extends View {
     cx.spawn(async cx => {
       try {
         if (file) await sendAttachment(room, file.id, body);
-        else await sendText(room, body);
+        else await sendText(room, body, presentation().markdown);
         if (this.room === room && this.input.value() === body) this.input.set_value("");
       } catch (error) { this.error = String(error); }
       this.busy = false;

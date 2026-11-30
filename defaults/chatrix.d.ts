@@ -5,7 +5,7 @@ declare module "chatrix" {
     theme: "system" | "light" | "dark"; dark: boolean; compact: boolean; fontDelta: number; font: string;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
-    layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean;
+    layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
   }
   export function presentation(): Presentation;
@@ -84,12 +84,12 @@ declare module "chatrix" {
   export function timelineItem(index: number): Row | null;
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
-  export function sendText(roomId: string, body: string): Promise<void>;
+  export function sendText(roomId: string, body: string, markdown?: boolean): Promise<void>;
   /** Message actions take the stable timeline row ID, including for local echoes. */
-  export function replyTo(roomId: string, row: string, body: string): Promise<void>;
-  export function replyInThread(roomId: string, row: string, body: string): Promise<void>;
+  export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
+  export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function forwardMessage(roomId: string, row: string, destinationRoomId: string): Promise<void>;
-  export function editText(roomId: string, row: string, body: string): Promise<void>;
+  export function editText(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function toggleReaction(roomId: string, row: string, key: string): Promise<boolean>;
   export function redactMessage(roomId: string, row: string, reason: string): Promise<void>;
   export function reportMessage(roomId: string, row: string, reason: string): Promise<void>;

@@ -63,6 +63,7 @@ pub struct AccountPreferences {
     pub image_size: ImageSize,
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
+    pub markdown: Option<bool>,
     pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
     pub dont_send_typing: bool,
@@ -92,6 +93,7 @@ impl AccountPreferences {
             image_size: serde_json::from_value(read("Images.size")).unwrap_or_default(),
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
             timestamps: read("alwaysShowTimestamps").as_bool(),
+            markdown: read("MessageComposerInput.useMarkdown").as_bool(),
             twelve_hour: read("showTwelveHourTimestamps").as_bool(),
             dont_send_typing: read("dontSendTypingNotifications")
                 .as_bool()
@@ -113,6 +115,7 @@ impl AccountPreferences {
         let next = match (key, value) {
             (
                 "Images.size"
+                | "MessageComposerInput.useMarkdown"
                 | "alwaysShowTimestamps"
                 | "showTwelveHourTimestamps"
                 | "showTypingNotifications"
@@ -125,6 +128,7 @@ impl AccountPreferences {
             ("Spaces.allRoomsInHome", "") => None,
             (
                 "home-space"
+                | "MessageComposerInput.useMarkdown"
                 | "orphans-space"
                 | "video-rooms-space"
                 | "Spaces.allRoomsInHome"

@@ -187,7 +187,7 @@ pub enum Command {
     Logout,
     SelectRoom(String),
     SelectSpace(String),
-    Send(String, String),
+    Send(String, String, bool),
     SaveDraft {
         device: String,
         room: String,
@@ -836,14 +836,13 @@ impl Actor {
                 }
                 result?;
             }
-            Command::Send(id, body) => {
-                ensure!(!body.trim().is_empty(), "message is empty");
+            Command::Send(id, body, markdown) => {
+                let content =
+                    RoomMessageEventContent::from(messages::text_content(&body, markdown)?);
                 if self.active.is_none() && self.handle.state.read().unwrap().selection.room == id {
                     self.select(&id).await?;
                 }
-                self.timeline(&id)?
-                    .send(RoomMessageEventContent::text_plain(&body).into())
-                    .await?;
+                self.timeline(&id)?.send(content.into()).await?;
                 self.clear_sent_draft(&id, &body).await;
             }
             Command::Earlier(id) => {

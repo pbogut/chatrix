@@ -252,10 +252,17 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
             let action = match name {
-                "replyTo" => MessageAction::Reply(args.string(2)?.into()),
-                "replyInThread" => MessageAction::Thread(args.string(2)?.into()),
+                "replyTo" => {
+                    MessageAction::Reply(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?)
+                }
+                "replyInThread" => MessageAction::Thread(
+                    args.string(2)?.into(),
+                    args.len() > 3 && args.boolean(3)?,
+                ),
                 "forwardMessage" => MessageAction::Forward(args.string(2)?.into()),
-                "editText" => MessageAction::Edit(args.string(2)?.into()),
+                "editText" => {
+                    MessageAction::Edit(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?)
+                }
                 "toggleReaction" => MessageAction::React(args.string(2)?.into()),
                 "redactMessage" => MessageAction::Remove(args.string(2)?.into()),
                 "reportMessage" => MessageAction::Report(args.string(2)?.into()),
@@ -341,7 +348,11 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
             })
         })
         .async_function("sendText", move |args| {
-            let request = Command::Send(args.string(0)?.into(), args.string(1)?.into());
+            let request = Command::Send(
+                args.string(0)?.into(),
+                args.string(1)?.into(),
+                args.len() > 2 && args.boolean(2)?,
+            );
             let backend = backend.clone();
             Ok(async move { execute(backend, request).await })
         })

@@ -974,7 +974,15 @@ with ExitStack() as cleanup:
         if element_messages:
             alice.see("Goldenrod", left=440)
             alice.see("Maple")
-            alice.send("Present")
+            alice.send("**Present**")
+            alice.click("Settings")
+            alice.click("Preferences")
+            alice.click("Markdown")
+            alice.click("chat")
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.send("**Literal**")
             row = alice.see("Birch", left=440)
             alice.see("Edited")
             assert not any(r["text"] == "Maple" for r in alice.words())
