@@ -418,19 +418,16 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
             })
         })
         .async_function("sendText", move |args| {
-            let request = if args.len() > 3 {
-                Command::SendThreadText {
-                    room: args.string(0)?.into(),
-                    root: args.string(3)?.into(),
-                    body: args.string(1)?.into(),
-                    markdown: args.boolean(2)?,
-                }
-            } else {
-                Command::Send(
-                    args.string(0)?.into(),
-                    args.string(1)?.into(),
-                    args.len() > 2 && args.boolean(2)?,
-                )
+            let request = Command::Send {
+                room: args.string(0)?.into(),
+                body: args.string(1)?.into(),
+                markdown: args.len() > 2 && args.boolean(2)?,
+                root: args
+                    .get(3)
+                    .filter(|v| !v.is_null())
+                    .map(|_| args.string(3).map(str::to_owned))
+                    .transpose()?,
+                commands: args.len() > 4 && args.boolean(4)?,
             };
             let backend = backend.clone();
             Ok(async move { execute(backend, request).await })

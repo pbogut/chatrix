@@ -21,7 +21,7 @@ declare module "chatrix" {
     canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
-  export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; status: string;
+  export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emote: boolean; status: string;
     eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
@@ -105,7 +105,7 @@ declare module "chatrix" {
   export function timelineItem(index: number): Row | null;
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
-  export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string): Promise<void>;
+  export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string | null, interpretCommands?: boolean): Promise<void>;
   /** Message actions take the stable timeline row ID, including for local echoes. */
   export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function voteInPoll(roomId: string, row: string, answers: string[]): Promise<void>;

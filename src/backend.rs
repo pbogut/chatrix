@@ -114,6 +114,7 @@ pub struct Row {
     pub sender: String,
     pub body: String,
     pub formatted_body: Option<String>,
+    pub emote: bool,
     pub status: String,
     pub name: String,
     pub avatar: Option<String>,
@@ -235,11 +236,12 @@ pub enum Command {
     MoreThreads(String),
     OpenThread(String, String),
     EarlierReplies(String, String),
-    SendThreadText {
+    Send {
         room: String,
-        root: String,
+        root: Option<String>,
         body: String,
         markdown: bool,
+        commands: bool,
     },
     SetPin(String, String, bool),
     AccountPreference(String, String),
@@ -260,7 +262,6 @@ pub enum Command {
     Logout,
     SelectRoom(String),
     SelectSpace(String),
-    Send(String, String, bool),
     CreatePoll {
         room: String,
         question: String,
@@ -1109,22 +1110,33 @@ impl Actor {
             }
             Command::OpenThread(room, root) => self.open_thread(&room, &root).await?,
             Command::EarlierReplies(room, root) => self.earlier_replies(&room, &root).await?,
-            Command::SendThreadText {
+            Command::Send {
                 room,
                 root,
                 body,
                 markdown,
+                commands,
             } => {
-                let thread = self.open_thread_timeline(&room, &root)?;
-                let content =
-                    RoomMessageEventContent::from(messages::text_content(&body, markdown)?);
-                thread.send(content.into()).await?;
-                self.clear_sent_draft(
-                    &room,
-                    &body,
-                    Some(&*matrix_sdk::ruma::EventId::parse(root)?),
-                )
-                .await;
+                let content = if commands {
+                    messages::composer_content(&body, markdown)?
+                } else {
+                    messages::text_content(&body, markdown)?
+                };
+                let timeline = if let Some(root) = &root {
+                    self.open_thread_timeline(&room, root)?
+                } else {
+                    if self.active.is_none()
+                        && self.handle.state.read().unwrap().selection.room == room
+                    {
+                        self.select(&room).await?;
+                    }
+                    self.timeline(&room)?
+                };
+                timeline
+                    .send(RoomMessageEventContent::from(content).into())
+                    .await?;
+                let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
+                self.clear_sent_draft(&room, &body, root.as_deref()).await;
             }
             Command::Message { room, row, action } => {
                 return self.message_action(&room, &row, action).await;
@@ -1197,15 +1209,6 @@ impl Actor {
                 body,
                 thread,
             } => self.save_draft(&device, &room, thread, body).await?,
-            Command::Send(id, body, markdown) => {
-                let content =
-                    RoomMessageEventContent::from(messages::text_content(&body, markdown)?);
-                if self.active.is_none() && self.handle.state.read().unwrap().selection.room == id {
-                    self.select(&id).await?;
-                }
-                self.timeline(&id)?.send(content.into()).await?;
-                self.clear_sent_draft(&id, &body, None).await;
-            }
             Command::CreatePoll {
                 room,
                 question,
@@ -1937,6 +1940,7 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
         }
         row.body = if let Some(msg) = e.content().as_message() {
             row.message = true;
+            row.emote = matches!(msg.msgtype(), MessageType::Emote(_));
             row.edited = msg.is_edited();
             row.editable = e.is_editable() && matches!(msg.msgtype(), MessageType::Text(_));
             // The SDK sanitizes the HTML and removes reply fallbacks when it

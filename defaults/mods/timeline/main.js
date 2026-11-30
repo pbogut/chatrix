@@ -177,9 +177,10 @@ export default class Timeline extends View {
           .when(!!preview, el => el.child(picture(preview, r.dimensions, large)))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
-           .child(r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
+           .child(h_flex().gap(4).items_start().when(r.emote, el => el.child("* " + name))
+             .child(r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
              .scrollable(false).text_size(15 + fontDelta).text_color(colors.text)
-             : div().text_size(15 + fontDelta).child(r.body))
+             : div().min_w(0).text_size(15 + fontDelta).child(r.body)))
            .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
            .when(!!r.poll, el => el.children(r.poll.answers.map(a =>
              div().text_size(14 + fontDelta).child((a.selected ? "✓ " : "") + a.text + (a.votes == null ? "" : ` · ${a.votes}`))))

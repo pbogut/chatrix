@@ -39,6 +39,48 @@ pub(super) fn text_content(
     })
 }
 
+pub(super) fn composer_content(
+    body: &str,
+    markdown: bool,
+) -> Result<RoomMessageEventContentWithoutRelation> {
+    use RoomMessageEventContentWithoutRelation as Content;
+    let Some(command) = body.trim_start().strip_prefix('/') else {
+        return text_content(body, markdown);
+    };
+    if command.starts_with('/') {
+        return text_content(command, markdown);
+    }
+    let (name, arg) = command
+        .split_once(char::is_whitespace)
+        .unwrap_or((command, ""));
+    let arg = arg.trim_start();
+    match name {
+        "plain" => text_content(arg, false),
+        "me" => {
+            ensure!(!arg.is_empty(), "enter an action after /me");
+            Ok(if markdown {
+                Content::emote_markdown(arg)
+            } else {
+                Content::emote_plain(arg)
+            })
+        }
+        "shrug" | "tableflip" | "unflip" | "lenny" => {
+            let prefix = match name {
+                "shrug" => r"¯\_(ツ)_/¯",
+                "tableflip" => "(╯°□°）╯︵ ┻━┻",
+                "unflip" => "┬──┬ ノ( ゜-゜ノ)",
+                _ => "( ͡° ͜ʖ ͡°)",
+            };
+            Ok(Content::text_plain(if arg.is_empty() {
+                prefix.into()
+            } else {
+                format!("{prefix} {arg}")
+            }))
+        }
+        _ => anyhow::bail!("Unknown command /{name}. Start with // to send a literal slash."),
+    }
+}
+
 impl Actor {
     pub(super) async fn set_pin(&self, room_id: &str, event_id: &str, pin: bool) -> Result<()> {
         use matrix_sdk::ruma::{

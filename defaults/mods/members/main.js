@@ -30,7 +30,7 @@ export default class Members extends View {
   }
   sendReply(cx) {
     const body = this.reply.value(), room = this.replyRoom, thread = this.replyRoot;
-    if (thread && room && body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread));
+    if (thread && room && body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread, true));
   }
   run(cx, action) {
     if (this.busy) return;
@@ -66,7 +66,8 @@ export default class Members extends View {
           return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
               .child(div().text_color(colors.accent).child(name)))
-            .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().child(row.body))
+            .child(h_flex().gap(4).items_start().when(row.emote, el => el.child("* " + name))
+              .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().min_w(0).child(row.body)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true}).flex_1().min_h(0)
           .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {

@@ -4,6 +4,16 @@ use std::{path::Path, time::Duration};
 
 const PASSWORD: &str = "chatrix-test-password";
 
+fn plain_text(room: &str, body: &str) -> Command {
+    Command::Send {
+        room: room.into(),
+        body: body.into(),
+        root: None,
+        markdown: false,
+        commands: false,
+    }
+}
+
 async fn wait(b: &Backend, what: &str, check: impl Fn(&State) -> bool) -> Result<()> {
     for _ in 0..800 {
         if check(&b.state.read().unwrap()) {
@@ -276,12 +286,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
     .await?;
     bob.request(Command::Room(RoomAction::Join(created.clone())))
         .await?;
-    bob.request(Command::Send(
-        created.clone(),
-        "Joined Orchard".into(),
-        false,
-    ))
-    .await?;
+    bob.request(plain_text(&created, "Joined Orchard")).await?;
     wait(alice, "new encrypted room message", |s| {
         s.rows.iter().any(|r| r.body == "Joined Orchard")
     })
@@ -394,15 +399,12 @@ async fn live_matrix() -> Result<()> {
     let suffix = matrix_sdk::ruma::TransactionId::new().to_string();
     let a = format!("Alice to Bob {suffix}");
     let b = format!("Bob to Alice {suffix}");
-    alice
-        .request(Command::Send(room.clone(), a.clone(), false))
-        .await?;
+    alice.request(plain_text(&room, &a)).await?;
     wait(&bob, "Bob decrypted Alice's message", |s| {
         s.rows.iter().any(|r| r.body == a)
     })
     .await?;
-    bob.request(Command::Send(room.clone(), b.clone(), false))
-        .await?;
+    bob.request(plain_text(&room, &b)).await?;
     wait(&alice, "Alice decrypted Bob's reply", |s| {
         s.rows.iter().any(|r| r.body == b)
     })
@@ -580,9 +582,7 @@ async fn live_matrix() -> Result<()> {
 
 async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Result<()> {
     use crate::backend::MessageAction;
-    alice
-        .request(Command::Send(room.into(), "First wording".into(), false))
-        .await?;
+    alice.request(plain_text(room, "First wording")).await?;
     let mut targets = Vec::new();
     for backend in [alice, bob] {
         wait(backend, "original event", |s| {
@@ -750,8 +750,7 @@ async fn check_room_flags(
         .request(Command::Room(RoomAction::MarkUnread(room.into(), false)))
         .await?;
     wait(paired, "read marker cleared", |s| !field(s, "markedUnread")).await?;
-    bob.request(Command::Send(room.into(), "Sidebar preview".into(), false))
-        .await?;
+    bob.request(plain_text(room, "Sidebar preview")).await?;
     wait(alice, "decrypted preview", |s| {
         s.rooms
             .iter()

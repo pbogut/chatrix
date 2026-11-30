@@ -828,7 +828,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--threads"], ["--thread-activity"], ["--polls"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--commands"], ["--threads"], ["--thread-activity"], ["--polls"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -845,6 +845,33 @@ with ExitStack() as cleanup:
             other = Desktop("other", root, cleanup)
             other.login("bob")
             thread_activity(alice, bob, other, api, until)
+            sys.exit(0)
+        if sys.argv[1:] == ["--commands"]:
+            for app in (alice, bob):
+                app.click("DM", left=70, right=438)
+                app.see("DM", left=440)
+            history = "rooms/" + quote(alice.selected(), safe="") + "/messages?dir=b&limit=20"
+            def received(text):
+                return next((event["content"] for event in api(bob, history)["chunk"]
+                             if event["content"].get("body") == text), None)
+            for typed, body, kind in [
+                ("/me waves", "waves", "m.emote"),
+                ("/plain **Clover**", "**Clover**", "m.text"),
+                ("/shrug perhaps", "¯\\_(ツ)_/¯ perhaps", "m.text"),
+                ("//lenny", "/lenny", "m.text"),
+            ]:
+                alice.send(typed)
+                sent = until(body + " received", lambda: received(body))
+                assert sent["msgtype"] == kind and "formatted_body" not in sent
+            bob.see("waves", left=440)
+            alice.send("/nonexistent KeepDraft")
+            alice.see("Unknown", left=440)
+            assert received("/nonexistent KeepDraft") is None
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.see("KeepDraft", left=440)
+            print("PASS: the peer received an emote, literal Markdown, a shrug and an escaped slash. An unknown command stayed in the draft across restart.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--threads"]:
             bob.click("DM", left=70, right=438)
