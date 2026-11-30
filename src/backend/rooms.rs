@@ -173,6 +173,10 @@ pub enum RoomAction {
     },
     Knock(String, String),
     Leave(String),
+    LeaveFromSettings {
+        room: String,
+        children: Option<Vec<String>>,
+    },
     Forget(String),
 }
 
@@ -594,6 +598,9 @@ impl Actor {
                     .context("room not found")?
                     .leave()
                     .await?
+            }
+            RoomAction::LeaveFromSettings { room, children } => {
+                return self.leave_from_settings(room, children).await;
             }
             RoomAction::Forget(id) => {
                 client

@@ -54,7 +54,7 @@ class Desktop:
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"]):
+        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"], ["--spaces"]):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
@@ -622,6 +622,53 @@ with ExitStack() as cleanup:
         until("unlinked subspace rooms disappear from parent", lambda: (p := positions()).get("Outside") and "Encrypted" not in p)
         assert alice.selected() == ROOM
         print("PASS: linked a suggested room and subspace, changed their order and removed the inverse relationship", flush=True)
+        def space_settings():
+            alice.click("contents", left=70, right=438)
+            alice.click("settings", left=70, right=438)
+            alice.see("General")
+        def leave_dialog():
+            alice.xdo("mousemove", "--window", alice.window, 560, 580, "click", "--repeat", 12, 5)
+            alice.click("Leave", buttons=True)
+            alice.see("Confirm", buttons=True)
+        def joined():
+            with urlopen(Request(SERVER + "/_matrix/client/v3/joined_rooms", headers=headers)) as response:
+                return set(json.load(response)["joined_rooms"])
+        with urlopen(Request(SERVER + "/_matrix/client/v3/rooms/" + quote(before, safe="") + "/state", headers=headers)) as response:
+            outside = next(e["state_key"] for e in json.load(response) if e["type"] == "m.space.child" and e["content"].get("via"))
+        space_settings()
+        sample = root / "plum.png"
+        subprocess.run(["convert", "-size", "48x48", "xc:#9d4671", str(sample)], check=True)
+        alice.click("Choose", buttons=True)
+        alice.pick_file(sample)
+        until("space image preview", lambda: alice.swatch((157, 70, 113)))
+        alice.click("Save", buttons=True)
+        alice.see("Remove", buttons=True)
+        assert state(before, "m.room.avatar")["url"]
+        alice.click("Display", 27)
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", "Lupin")
+        alice.click("Save", buttons=True)
+        until("space renamed", lambda: state(before, "m.room.name").get("name") == "Lupin")
+        alice.click("chat")
+        until("new space image in rail", lambda: alice.color_area((157, 70, 113), "68x740+0+0") > 250)
+        alice.click("Fern", right=70)
+        space_settings()
+        leave_dialog()
+        alice.click("Cancel")
+        assert private in joined()
+        leave_dialog()
+        alice.click("Confirm")
+        until("left Fern and kept encrypted child", lambda: private not in (ids := joined()) and ROOM in ids)
+        alice.click("Lupin", right=70)
+        space_settings()
+        leave_dialog()
+        alice.click("Choose")
+        alice.click("Outside")
+        alice.click("Confirm")
+        until("left Lupin and its selected child", lambda: not ({outside, before} & (ids := joined())) and ROOM in ids)
+        until("left space deselected", lambda: selected_space() == "")
+        assert alice.selected() == ROOM
+        print("PASS: changed the space avatar and name, cancelled leaving, kept one space's child and left another space with its selected room", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)

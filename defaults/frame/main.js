@@ -132,6 +132,8 @@ export default class Account extends View {
           this.roleUser = null; this.confirmRole = null;
         }
         if (action === "visitRoom") closeSettings();
+        if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
+        if (action === "leaveSelection") closeSettings();
         if (action === "roomAddresses") {
           this.aliases = result;
           this.address.set_value("");
@@ -351,6 +353,20 @@ export default class Account extends View {
           }
           this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
         }));
+    } else if (this.leave && this.editor) {
+      const entry = this.leave, checked = this.leaveChildren;
+      const toggle = (cx, id) => { if (!this.busy) { if (!checked.delete(id)) checked.add(id); cx.notify(); } };
+      content.child(div().font_semibold().child("Leave " + entry.name + "?"))
+        .when(!entry.public, el => el.child(label("You may need an invitation to rejoin.")))
+        .when(entry.onlyAdmin.some(id => id === entry.id || checked.has(id)), el => el.child(label("You are the only highest-ranking member in at least one of these rooms.")))
+        .when(entry.children.length > 0, el => el.child(label("Child rooms and spaces to leave: " + checked.size))
+          .child(h_flex().gap(5)
+            .child(button("none", "None", cx => { checked.clear(); this.pickChildren = false; cx.notify(); }))
+            .child(button("all", "All", cx => { this.leaveChildren = new Set(entry.children.map(r => r.id)); this.pickChildren = false; cx.notify(); }))
+            .child(button("specific", "Choose rooms", cx => { this.pickChildren = true; cx.notify(); }))))
+        .child(h_flex().gap(5).child(button("confirm-leave", "Confirm leave", cx => this.run(cx, "leaveSelection", entry.id, ...checked)))
+          .child(button("cancel", "Cancel", cx => { if (!this.busy) { this.leave = null; this.error = ""; cx.notify(); } })))
+        .when(this.pickChildren, el => el.children(entry.children.map(r => button("leave-" + r.id, (checked.has(r.id) ? "✓ " : "") + r.name, cx => toggle(cx,r.id)))));
     } else if (this.membership && this.editor) {
       const page = this.membership, room = this.editor.id;
       if (page.revision !== s.roomStateRevision && !page.loading && !this.busy) {
@@ -591,6 +607,8 @@ export default class Account extends View {
         .when(f.canTopic, el => el.child(field("Room topic", this.topic))
           .child(button("save-topic", "Save topic", cx => this.update(cx, "topic", this.topic.value()))))
         .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
+        .when(this.editor.target === "room", el => el.child(button("leave", f.space ? "Leave space" : "Leave room",
+          cx => this.run(cx, "leaveOptions", this.editor.id))))
         .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {
           this.passwordPage = true; this.error = ""; this.info = ""; cx.notify();
         })));

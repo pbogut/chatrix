@@ -496,6 +496,9 @@ pub fn account(
                 "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
                 "roomVersion" => Command::Room(RoomAction::Version {room:arg(1)?, action:arg(2)?,target:arg(3)?}),
                 "visitRoom" => Command::Room(RoomAction::Join(arg(1)?)),
+                "leaveOptions" | "leaveSelection" => Command::Room(RoomAction::LeaveFromSettings {
+                    room:arg(1)?,children:if args.string(0)? == "leaveSelection" { Some((2..args.len()).map(arg).collect::<Result<_,_>>()?) } else { None },
+                }),
                 "roomAccess" => Command::Room(RoomAction::Access {room:arg(1)?,key:arg(2)?,value:arg(3)?}),
                 "directoryVisibility" => Command::Room(RoomAction::DirectoryVisibility {
                     room: arg(1)?, published: if args.len() > 2 { Some(args.boolean(2)?) } else { None },
