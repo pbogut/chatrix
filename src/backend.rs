@@ -245,6 +245,19 @@ pub enum RoomPanel {
 }
 
 impl State {
+    pub fn space_order(&self) -> Vec<&str> {
+        let sidebar = &self.preferences.sidebar;
+        let mut order: Vec<_> = ["home-space", "orphans-space", "video-rooms-space"]
+            .into_iter()
+            .filter(|id| sidebar.includes_space(id))
+            .collect();
+        if !sidebar.home || !sidebar.all_rooms_in_home || self.selection.space.is_empty() {
+            order.push("");
+        }
+        order.extend(self.rooms.iter().filter(|r| r.space).map(|r| r.id.as_str()));
+        order
+    }
+
     pub fn mjolnir_enabled(&self) -> bool {
         self.mjolnir_config
             .or(self.appearance.mjolnir)

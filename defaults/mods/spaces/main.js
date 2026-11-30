@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { rooms, selectedSpace, selectSpace, selectRoom, openSettings, presentation, sidebar, myProfile, openProfile,
+import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings, presentation, sidebar, myProfile, openProfile,
   showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
@@ -26,12 +26,9 @@ export default class Spaces extends View {
   }
   render() {
     const prefs = sidebar();
-    const spaces = [];
-    if (prefs.home) spaces.push({id: "home-space", name: prefs.allRoomsInHome ? "All chats" : "Home"});
-    if (prefs.orphans) spaces.push({id: "orphans-space", name: "Other"});
-    if (prefs.videoRoomsAvailable && prefs.videoRooms) spaces.push({id: "video-rooms-space", name: "Video"});
-    if (!prefs.home || !prefs.allRoomsInHome || selectedSpace() === "") spaces.push({id: "", name: "All"});
-    spaces.push(...rooms().filter(r => r.space));
+    const roomMap = new Map(rooms().map(r => [r.id, r]));
+    const names = {"home-space": prefs.allRoomsInHome ? "All chats" : "Home", "orphans-space": "Other", "video-rooms-space": "Video", "": "All"};
+    const spaces = spaceOrder().map(id => roomMap.get(id) || {id, name:names[id]});
     const { colors, fontDelta, threadNotificationsOnly } = presentation();
     const me = myProfile();
     const item = (id, title, action) => div().id(id).cursor_pointer().rounded(6).p(6)
@@ -53,7 +50,7 @@ export default class Spaces extends View {
              .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name))))
       .child(div().id("add-space").cursor_pointer().text_size(12).accessibility_label("Create space")
         .on_click(() => showRoomListPage("createSpace")).child("Add"))
-      .when(hasRoomPanel(), el => el.child(this.threadMenu(colors, new Map(rooms().map(r => [r.id, r])), threadNotificationsOnly)))
+       .when(hasRoomPanel(), el => el.child(this.threadMenu(colors, roomMap, threadNotificationsOnly)))
       .child(div().id("settings").cursor_pointer().text_size(12).on_click(() => openSettings()).child("Settings"));
   }
 }

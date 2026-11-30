@@ -211,6 +211,7 @@ pub fn chat(
         "composerDraft",
         "composerDraftError",
         "selectedSpace",
+        "spaceOrder",
         "timelineLength",
         "timelineIndex",
         "timelineNavigation",
@@ -304,6 +305,7 @@ pub fn chat(
                         .unwrap_or_default()
                 ),
                 "selectedSpace" => json!(s.selection.space),
+                "spaceOrder" => json!(s.space_order()),
                 "timelineLength" => json!(s.rows.len()),
                 "timelineNavigation" => json!(s.navigation),
                 "timelineIndex" => {

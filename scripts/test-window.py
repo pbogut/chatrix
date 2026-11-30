@@ -864,14 +864,30 @@ with ExitStack() as cleanup:
             url = SERVER + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/state/" + event
             with urlopen(Request(url, headers=headers)) as response:
                 return json.load(response)
+        alice.type_message("Seedling")
+        alice.xdo("key", "ctrl+3")
+        alice.see("contents", left=70, right=440)
+        lab = selected_space()
+        assert lab.startswith("!")
+        alice.xdo("key", "ctrl+9")
+        alice.xdo("type", "s")
+        alice.see("Seedlings", left=440)
+        assert selected_space() == lab
+        alice.xdo("key", "ctrl+2")
+        until("All from the composer", lambda: selected_space() == "")
+        alice.xdo("key", "ctrl+1")
+        until("Home from the composer", lambda: selected_space() == "home-space")
+        assert alice.selected() == ROOM
+        alice.xdo("key", "ctrl+a", "BackSpace")
+        print("PASS: number shortcuts switched the spaces rail from the composer, kept its draft and ignored a missing ninth space.", flush=True)
         alice.xdo("mousemove", "--window", alice.window, 437, 360, "click", "--repeat", 2, 1)
-        alice.click("Add")
+        alice.click("Add", right=68)
         alice.click("Cancel")
         alice.xdo("mousemove", "--window", alice.window, 74, 360, "click", 1)
         before = selected_space()
         for name, public in [("Fern", False), ("Iris", True)]:
             alice.xdo("mousemove", "--window", alice.window, 500, 400)
-            alice.click("Add")
+            alice.click("Add", right=68)
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-create-space-form.png"))
             # Timeline state events can also contain "name".
             input_name = until("space name field", lambda: next((r for r in alice.words()

@@ -31,6 +31,10 @@ struct Panel {
     _watch: Watcher,
 }
 
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = chatrix, no_json)]
+struct SelectSpaceNumber(usize);
+
 struct PanelDrag {
     id: String,
     start: Pixels,
@@ -200,6 +204,9 @@ impl ChatWindow {
             KeyBinding::new("secondary-.", ToggleRoomPanel, None),
             KeyBinding::new("secondary-f", FocusRoomSearch, None),
         ]);
+        cx.bind_keys((1..=9).map(|number| KeyBinding::new(
+            &format!("secondary-{number}"), SelectSpaceNumber(number), None,
+        )));
         App::on_action(cx, move |_: &AccountSettings, _| {
             let _ = account.try_send(bridge::FramePage::Account);
         });
@@ -955,6 +962,16 @@ impl Render for ChatWindow {
         }
         let frame_tx = self.frame_tx.clone();
         div()
+            .capture_action(cx.listener(|this, action: &SelectSpaceNumber, _, cx| {
+                if this.frame.is_some() || this.device.is_empty() {
+                    return;
+                }
+                let state = this.backend.state.read().unwrap();
+                if let Some(id) = state.space_order().get(action.0 - 1) {
+                    this.backend.dispatch(crate::backend::Command::SelectSpace((*id).to_owned()));
+                }
+                cx.stop_propagation();
+            }))
             .capture_action(cx.listener(|this, _: &FocusRoomSearch, _, cx| {
                 let s = this.backend.state.read().unwrap();
                 if this.frame.is_none()
