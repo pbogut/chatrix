@@ -9,6 +9,7 @@ actions!(
         MinimizeWindow,
         CloseWindow,
         QuitApplication,
+        OpenHelp,
         ApplicationMenu
     ]
 );
@@ -25,6 +26,7 @@ pub(super) fn install(cx: &mut App) {
     window_command::<ToggleFullScreen>(cx, |_, window, _| window.toggle_fullscreen());
     window_command::<MinimizeWindow>(cx, |_, window, _| window.minimize_window());
     window_command::<CloseWindow>(cx, |_, window, _| window.remove_window());
+    window_command::<OpenHelp>(cx, |this, _, cx| cx.open_url(&this.backend.help_url));
     window_command::<QuitApplication>(cx, |this, window, cx| {
         if !this
             .backend
@@ -64,6 +66,7 @@ pub(super) fn install(cx: &mut App) {
     ]);
     let preferences = MenuItem::action("Preferences", AccountSettings);
     let fullscreen = MenuItem::action("Toggle Full Screen", ToggleFullScreen);
+    let help = Menu::new("Help").items([MenuItem::action("Chatrix Help", OpenHelp)]);
     let quit = MenuItem::action("Quit Chatrix", QuitApplication);
     let window = Menu::new("Window").items([
         MenuItem::action("Minimize", MinimizeWindow),
@@ -75,6 +78,7 @@ pub(super) fn install(cx: &mut App) {
             edit,
             Menu::new("View").items([fullscreen]),
             window,
+            help,
         ]);
     } else {
         cx.set_menus([
@@ -82,6 +86,7 @@ pub(super) fn install(cx: &mut App) {
             edit,
             Menu::new("View").items([preferences, fullscreen]),
             window,
+            help,
         ]);
         cx.bind_keys([
             KeyBinding::new("alt", ApplicationMenu, None),

@@ -491,6 +491,7 @@ pub enum Command {
 #[derive(Clone)]
 pub struct Backend {
     pub media: crate::media::Media,
+    pub help_url: Arc<str>,
     pub collector: Option<crate::diagnostics::Collector>,
     pub update_feed: Option<crate::updates::ReleaseFeed>,
     pub state: Arc<RwLock<State>>,
@@ -507,6 +508,7 @@ impl Backend {
         let (wake, changed) = async_channel::bounded(1);
         let handle = Self {
             media: crate::media::Media::new(rt.clone(), wake.clone()),
+            help_url: deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme").into(),
             collector: crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt),
             update_feed: crate::updates::ReleaseFeed::configured(deployment.update_feed_url.as_deref(), rt),
             tx,
@@ -1949,7 +1951,7 @@ impl Actor {
                     "canCheckUpdates":self.handle.update_feed.is_some(),
                     "crypto":matrix_sdk::encryption::VERSION,
                     "homeserver":client.homeserver().to_string(),
-                    "help":self.deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme"),
+                    "help":self.handle.help_url.as_ref(),
                     "legal":self.deployment.terms_and_conditions_links,
                     "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|s| !s.is_empty()),
                     "reportEndpoint":self.deployment.bug_report_endpoint_url,

@@ -485,11 +485,15 @@ def capture(root, output, mode):
                         page.wait_for_function("h => innerHeight < h", arg=height)
                         # The native menu sits above Electron's web contents.
                         shot = output / "element-native-menu.png"
-                        subprocess.run(["import", "-window", window, str(shot)], check=True)
-                        png = subprocess.check_output(["magick", str(shot), "-crop", "500x28+0+0", "-resize", "200%", "png:-"])
-                        labels = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"],
-                            input=png, capture_output=True, check=True).stdout.decode()
-                        assert all(name in labels for name in ("File", "Edit", "View", "Window")), labels
+                        deadline = time.monotonic() + 10
+                        while True:
+                            subprocess.run(["import", "-window", window, str(shot)], check=True)
+                            png = subprocess.check_output(["magick", str(shot), "-crop", "500x28+0+0", "-resize", "200%", "png:-"])
+                            labels = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"],
+                                input=png, capture_output=True, check=True).stdout.decode()
+                            if all(name in labels for name in ("File", "Edit", "View", "Window", "Help")):
+                                break
+                            assert time.monotonic() < deadline, labels
                         dialog.get_by_text(label, exact=True).click()
                         expect(pinned).not_to_be_checked()
                         page.wait_for_function("h => innerHeight === h", arg=height)

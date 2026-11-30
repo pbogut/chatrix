@@ -69,7 +69,7 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
-        if name == "bob" and sys.argv[1:] == ["--location"]:
+        if (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"])):
             opener = root / "xdg-open"
             opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_OPENED_URL"\n')
             opener.chmod(0o700)
@@ -772,6 +772,11 @@ with ExitStack() as cleanup:
         def clip():
             return alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
         alice.type_message("Maple Leaves", left=440)
+        opened_url = Path(alice.env["CHATRIX_OPENED_URL"])
+        menu("Help")
+        pick("Chatrix Help")
+        until("default documentation opened", lambda: opened_url.exists()
+              and opened_url.read_text().strip() == "https://github.com/pbogut/chatrix#readme")
         alice.xdo("key", "F10")
         alice.see("Quit", right=300)
         alice.xdo("key", "Right")
@@ -809,8 +814,14 @@ with ExitStack() as cleanup:
         menu("Window", pinned=True)
         pick("Close")
         assert alice.app.wait(timeout=15) == 0
+        help_url = SERVER + "/support"
+        (alice.config / "config.json").write_text(json.dumps({"help_url":help_url}))
         alice.start()
         alice.see("Leaves", left=440)
+        menu("Help", pinned=True)
+        pick("Chatrix Help")
+        until("configured help opened", lambda: opened_url.read_text().strip() == help_url)
+        print("PASS: Help opened the default guide and the deployment's support URL after restart.", flush=True)
         menu("File", pinned=True)
         pick("Quit Chatrix")
         alice.press_button("Cancel")
