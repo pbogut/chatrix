@@ -113,6 +113,10 @@ pub enum RoomAction {
         room: String,
         change: Option<(String, i64)>,
     },
+    Permissions {
+        room: String,
+        change: Option<(String, i64)>,
+    },
     Version {
         room: String,
         action: String,
@@ -189,6 +193,12 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::Permissions { room, change } => {
+                let room = client
+                    .get_room(&RoomId::parse(room)?)
+                    .context("room not found")?;
+                return super::roles::permissions(&room, change).await;
+            }
             RoomAction::MemberRoles { room, change } => {
                 let room = client
                     .get_room(&RoomId::parse(room)?)

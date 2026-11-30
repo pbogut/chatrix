@@ -3,7 +3,7 @@ use matrix_sdk::{
     Room, RoomMemberships, RoomState,
     ruma::{
         Int, UserId,
-        api::client::state::get_state_event_for_key,
+        api::{client::state::get_state_event_for_key, error::ErrorKind},
         events::{
             StateEventType,
             room::power_levels::{RoomPowerLevels, RoomPowerLevelsEventContent, UserPowerLevel},
@@ -20,25 +20,26 @@ fn number(level: UserPowerLevel) -> Option<Int> {
     }
 }
 
-pub(super) async fn member_roles(room: &Room, change: Option<(String, i64)>) -> Result<Value> {
+async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)> {
     ensure!(
         room.state() == RoomState::Joined,
         "join the room to view its roles"
     );
-    let own = room.own_user_id();
     let request = get_state_event_for_key::v3::Request::new(
         room.room_id().to_owned(),
         StateEventType::RoomPowerLevels,
         String::new(),
     );
-    let mut content: Value = room
-        .client()
-        .send(request)
-        .await?
-        .into_content()
-        .deserialize_as_unchecked()?;
+    let content: Value = match room.client().send(request).await {
+        Ok(r) => r.into_content().deserialize_as_unchecked()?,
+        Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => {
+            let initial = room.power_levels_or_default().await;
+            serde_json::to_value(RoomPowerLevelsEventContent::try_from(initial)?)?
+        }
+        Err(e) => return Err(e.into()),
+    };
     let event: RoomPowerLevelsEventContent = serde_json::from_value(content.clone())?;
-    let mut levels = RoomPowerLevels::new(
+    let levels = RoomPowerLevels::new(
         event.into(),
         &room
             .clone_info()
@@ -46,6 +47,12 @@ pub(super) async fn member_roles(room: &Room, change: Option<(String, i64)>) -> 
             .authorization,
         room.creators().unwrap_or_default(),
     );
+    Ok((content, levels))
+}
+
+pub(super) async fn member_roles(room: &Room, change: Option<(String, i64)>) -> Result<Value> {
+    let (mut content, mut levels) = read_levels(room).await?;
+    let own = room.own_user_id();
     let current = levels.for_user(own);
     if let Some((id, value)) = change {
         let target = UserId::parse(id)?;
@@ -93,5 +100,104 @@ pub(super) async fn member_roles(room: &Room, change: Option<(String, i64)>) -> 
             })
         })
         .collect::<Vec<_>>();
-    Ok(json!({"users":users, "defaultLevel":levels.users_default, "maximum":number(current)}))
+    Ok(
+        json!({"users":users, "defaultLevel":levels.users_default, "maximum":number(levels.for_user(own))}),
+    )
+}
+
+fn thresholds(room: &Room, levels: &RoomPowerLevels) -> BTreeMap<String, Int> {
+    let mut fields = BTreeMap::new();
+    for (key, value) in [
+        ("users_default", levels.users_default),
+        ("state_default", levels.state_default),
+        ("invite", levels.invite),
+        ("kick", levels.kick),
+        ("ban", levels.ban),
+    ] {
+        fields.insert(key.into(), value);
+    }
+    let mut events = levels.events.clone();
+    let common = [
+        "m.room.avatar",
+        "m.room.canonical_alias",
+        "m.room.name",
+        "m.room.topic",
+        "m.room.power_levels",
+    ];
+    let room_state = [
+        "m.room.history_visibility",
+        "m.room.tombstone",
+        "m.room.server_acl",
+        "m.room.pinned_events",
+        "org.matrix.msc3401.call",
+        "org.matrix.msc3401.call.member",
+        "im.vector.modular.widgets",
+        "m.room.encryption",
+    ];
+    for key in common {
+        events.entry(key.into()).or_insert(levels.state_default);
+    }
+    if room.is_space() {
+        events
+            .entry("m.space.child".into())
+            .or_insert(levels.state_default);
+        for key in room_state
+            .into_iter()
+            .chain(["m.reaction", "m.room.redaction"])
+        {
+            events.remove(&matrix_sdk::ruma::events::TimelineEventType::from(key));
+        }
+    } else {
+        fields.insert("events_default".into(), levels.events_default);
+        fields.insert("redact".into(), levels.redact);
+        fields.insert("notifications.room".into(), levels.notifications.room);
+        events.remove(&matrix_sdk::ruma::events::TimelineEventType::SpaceChild);
+        for key in room_state {
+            events
+                .entry(key.into())
+                .or_insert_with(|| levels.for_state(key.into()));
+        }
+        if room.encryption_state().is_encrypted() {
+            events.remove(&matrix_sdk::ruma::events::TimelineEventType::RoomEncryption);
+        }
+        for key in ["m.reaction", "m.room.redaction"] {
+            events.entry(key.into()).or_insert(levels.events_default);
+        }
+    }
+    for (kind, value) in events {
+        fields.insert(format!("event/{kind}"), value);
+    }
+    fields
+}
+
+pub(super) async fn permissions(room: &Room, change: Option<(String, i64)>) -> Result<Value> {
+    let (mut raw, mut levels) = read_levels(room).await?;
+    let user = room.own_user_id();
+    if let Some((key, n)) = change {
+        let value = Int::try_from(n)?;
+        let fields = thresholds(room, &levels);
+        let old = fields.get(&key).context("unknown permission")?;
+        let own = levels.for_user(user);
+        ensure!(
+            levels.user_can_send_state(user, StateEventType::RoomPowerLevels)
+                && own >= *old
+                && own >= value,
+            "your role cannot set this permission"
+        );
+        if let Some(kind) = key.strip_prefix("event/") {
+            raw["events"][kind] = json!(value);
+        } else if key == "notifications.room" {
+            raw["notifications"]["room"] = json!(value);
+        } else {
+            raw[&key] = json!(value);
+        }
+        room.send_state_event_raw("m.room.power_levels", "", &raw)
+            .await?;
+        // Editing a default can change several inherited event thresholds.
+        levels = read_levels(room).await?.1;
+    }
+    Ok(
+        json!({"fields":thresholds(room, &levels), "editable":levels.user_can_send_state(user, StateEventType::RoomPowerLevels),
+        "maximum":number(levels.for_user(user)), "defaultLevel":levels.users_default}),
+    )
 }

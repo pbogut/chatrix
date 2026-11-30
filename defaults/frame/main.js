@@ -2,6 +2,17 @@ import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
 import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomKeys, roomAccess } from "account";
 
+const permissionNames = {
+  users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
+  invite: "Invite people", kick: "Kick people", ban: "Ban people", redact: "Remove other people's messages",
+  "notifications.room": "Notify the whole room", "m.room.avatar": "Change picture", "m.room.name": "Change name",
+  "m.room.topic": "Change topic", "m.room.canonical_alias": "Publish addresses", "m.space.child": "Manage space contents",
+  "m.room.history_visibility": "Change history visibility", "m.room.power_levels": "Change permissions",
+  "m.room.tombstone": "Upgrade room", "m.room.server_acl": "Change server access", "m.room.pinned_events": "Pin messages",
+  "m.room.encryption": "Enable encryption", "m.reaction": "Send reactions", "m.room.redaction": "Remove own messages",
+  "org.matrix.msc3401.call": "Start calls", "org.matrix.msc3401.call.member": "Join calls", "im.vector.modular.widgets": "Manage widgets",
+};
+
 export default class Account extends View {
   init(_props, cx) {
     this.server = InputState.new({placeholder: "Optional server name or URL"});
@@ -11,7 +22,7 @@ export default class Account extends View {
     this.displayName = InputState.new({placeholder: "Display name"});
     this.topic = InputState.new({placeholder: "Room topic"});
     this.address = InputState.new({placeholder: "#name:server"});
-    this.roleQuery = InputState.new({placeholder: "Find a member"});
+    this.roleQuery = InputState.new({placeholder: "Filter by name"});
     this.roleQuery.on("change", (_, cx) => cx.notify());
     this.level = InputState.new({placeholder: "Power level"});
     this.font = InputState.new({placeholder: "Noto Sans"});
@@ -104,8 +115,10 @@ export default class Account extends View {
           this.version = result; this.confirmUpgrade = false;
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
         }
-        if (action === "memberRoles") {
-          this.roles = result; this.roleUser = null; this.confirmRole = null;
+        if (action === "memberRoles" || action === "permissions") {
+          if (action === "permissions") this.permissions = result;
+          else { this.roles = result; this.permissions = null; }
+          this.roleUser = null; this.confirmRole = null;
         }
         if (action === "visitRoom") closeSettings();
         if (action === "roomAddresses") {
@@ -328,7 +341,8 @@ export default class Account extends View {
           this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
         }));
     } else if (this.rolesPage && this.editor) {
-      const roles = this.roles;
+      const roles = this.permissions || this.roles;
+      const action = this.permissions ? "permissions" : "memberRoles";
       const choose = (cx, member, level) => {
         const n = Number(level);
         if (!String(level).trim() || !Number.isSafeInteger(n) || (roles.maximum !== null && n > roles.maximum)) {
@@ -343,25 +357,31 @@ export default class Account extends View {
         .child(div().font_semibold().child("Roles & Permissions"));
       if (this.confirmRole) {
         const {member, level} = this.confirmRole;
-        content.child(label(`Change ${member.id} to ${title(level)} (${level})?`))
+        content.child(label(`Change ${this.permissions ? member.name : member.id} to ${title(level)} (${level})?`))
           .when(member.id === s.user || level === roles.maximum, el => el.child(label("You may not be able to undo this change.")))
-          .child(button("confirm-role", "Confirm change", cx => this.run(cx, "memberRoles", this.editor.id, member.id, level)))
+          .child(button("confirm-role", "Confirm change", cx => this.run(cx, action, this.editor.id, member.id, level)))
           .child(button("cancel-role", "Cancel", cx => { if (!this.busy) { this.confirmRole = null; cx.notify(); } }));
       } else if (roles && this.roleUser) {
         const m = this.roleUser;
-        content.child(label(m.id)).child(label("Current role: " + title(m.level)))
+        content.child(label(this.permissions ? m.name : m.id)).child(label("Current level: " + title(m.level) + " " + m.level))
           .child(h_flex().gap(5).children([...new Set([roles.defaultLevel, 50, 100])].filter(n => roles.maximum === null || n <= roles.maximum)
             .map(n => button("level-" + n, title(n), cx => choose(cx, m, n)))))
           .child(field("Custom level", this.level))
           .child(button("apply-level", "Use custom level", cx => choose(cx, m, this.level.value())))
-          .child(button("back-roles", "Back to members", cx => { this.roleUser = null; this.error = ""; cx.notify(); }));
+          .child(button("back-roles", this.permissions ? "Back to permissions" : "Back to members", cx => { this.roleUser = null; this.error = ""; cx.notify(); }));
       } else if (roles) {
         const q = this.roleQuery.value().trim().toLowerCase();
-        const matches = roles.users.filter(m => (m.id + " " + m.name).toLowerCase().includes(q));
-        content.child(button("roles-refresh", "Refresh roles", cx => this.run(cx, "memberRoles", this.editor.id)))
-          .child(field("Find member", this.roleQuery))
+        const entries = this.permissions ? Object.entries(roles.fields).map(([id, level]) => {
+          const key = id.replace(/^event\//, "");
+          return {id, name: permissionNames[key] || key, level, editable:roles.editable && (roles.maximum === null || roles.maximum >= level)};
+        }) : roles.users;
+        const matches = entries.filter(m => (m.id + " " + m.name).toLowerCase().includes(q));
+        content.child(button("toggle-permissions", this.permissions ? "Member roles" : "Permission levels", cx => {
+          this.roleQuery.set_value(""); this.run(cx, this.permissions ? "memberRoles" : "permissions", this.editor.id);
+        })).child(button("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id)))
+          .child(field(this.permissions ? "Find permission" : "Find member", this.roleQuery))
           .children(matches.slice(0, 50).map(m => {
-            const text = `${m.name} · ${m.id} · ${title(m.level)}${m.level === null ? "" : " " + m.level}`;
+            const text = `${m.name}${this.permissions ? "" : " · " + m.id} · ${title(m.level)}${m.level === null ? "" : " " + m.level}`;
             return m.editable ? button("member-" + m.id, text, cx => { this.roleUser = m; this.level.set_value(String(m.level)); cx.notify(); }) : label(text);
           })).when(matches.length > 50, el => el.child(label("Type more of a name to narrow the list.")));
       }
@@ -479,7 +499,7 @@ export default class Account extends View {
            this.run(cx, "roomVersion", this.editor.id, "read", "");
          })).child(button("roles", "Roles & Permissions", cx => {
            if (this.busy) return;
-           this.roles = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleQuery.set_value("");
+           this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleQuery.set_value("");
            this.run(cx, "memberRoles", this.editor.id);
          })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
            this.accessPage = true; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();

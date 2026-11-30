@@ -21,6 +21,7 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Member role | Member (the room default), Moderator (50), Administrator (100), or a custom integer. Room-version 12 creators keep their immutable creator role. | `m.room.power_levels.users`; changes require permission to edit the target and cannot grant more power than the editor has. | `--roles` cancels a promotion, promotes a member who changes the room topic, then demotes them and checks the same request is denied. A promoted space member unlinks a child. Unrelated power-level fields survive the changes. |
+| Permission levels | Member, Moderator, Administrator or custom. Each action initially shows its explicit level or the applicable default. | Room or space power levels. The editor cannot change a threshold above their own level. Room-only permissions are omitted for spaces; encrypted rooms omit the permission to enable encryption. | `--roles` lets an ordinary member change the topic by lowering that event's threshold, then restores the moderator threshold. The member's own level and unrelated state fields are preserved. |
 
 ## Room and space settings > Advanced
 

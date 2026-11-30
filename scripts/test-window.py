@@ -346,6 +346,20 @@ with ExitStack() as cleanup:
             raise AssertionError("demoted member could still edit the topic")
         except HTTPError as e:
             assert e.code == 403
+        alice.click("Permission", buttons=True)
+        alice.click("Find", 26)
+        alice.xdo("type", "topic")
+        def set_permission(label):
+            alice.click("Change", buttons=True)
+            alice.see("Custom")
+            alice.click(label, buttons=True)
+            alice.click("Confirm", buttons=True)
+        set_permission("Member")
+        until("topic permission changed independently", lambda: state(bob, ROOM, "m.room.power_levels")["events"].get("m.room.topic") == 0)
+        state(bob, ROOM, "m.room.topic", {"topic": "Lilac"})
+        set_permission("Moderator")
+        until("topic permission restored", lambda: state(bob, ROOM, "m.room.power_levels")["events"].get("m.room.topic") == 50)
+        assert state(alice, ROOM, "m.room.power_levels")["com.example.setting"] == {"keep": True}
         alice.click("chat")
         alice.click("Lab", right=70)
         space = json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]

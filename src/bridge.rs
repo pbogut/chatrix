@@ -485,6 +485,7 @@ pub fn account(
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "roomAddresses" => Command::Room(RoomAction::Addresses {room:arg(1)?,action:arg(2)?,address:arg(3)?}),
                 "memberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
+                "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
                 "roomVersion" => Command::Room(RoomAction::Version {room:arg(1)?, action:arg(2)?,target:arg(3)?}),
                 "visitRoom" => Command::Room(RoomAction::Join(arg(1)?)),
                 "roomAccess" => Command::Room(RoomAction::Access {room:arg(1)?,key:arg(2)?,value:arg(3)?}),
