@@ -109,6 +109,15 @@ pub enum RoomAction {
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
+    DirectoryVisibility {
+        room: String,
+        published: Option<bool>,
+    },
+    Access {
+        room: String,
+        key: String,
+        value: String,
+    },
     Create {
         name: String,
         public: bool,
@@ -166,6 +175,66 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::DirectoryVisibility { room, published } => {
+                use matrix_sdk::ruma::{
+                    api::MatrixVersion, events::StateEventType, room::JoinRule,
+                };
+                let room = client
+                    .get_room(&RoomId::parse(room)?)
+                    .context("room not found")?;
+                ensure!(
+                    room.state() == RoomState::Joined,
+                    "join the room to inspect its directory entry"
+                );
+                if room.is_space() {
+                    let support = client.supported_versions().await?;
+                    ensure!(
+                        room.is_public() == Some(true)
+                            && (support.versions.iter().any(|v| *v >= MatrixVersion::V1_4)
+                                || support
+                                    .features
+                                    .iter()
+                                    .any(|f| f.as_str() == "org.matrix.msc3827.stable")),
+                        "this space cannot be published here"
+                    );
+                }
+                let settings = room.privacy_settings();
+                let can_publish = room
+                    .power_levels_or_default()
+                    .await
+                    .user_can_send_state(room.own_user_id(), StateEventType::RoomCanonicalAlias);
+                let publishable = room
+                    .join_rule()
+                    .is_some_and(|rule| rule != JoinRule::Invite);
+                if let Some(publish) = published {
+                    ensure!(
+                        can_publish && (!publish || publishable),
+                        "your role or the join rule prevents publication"
+                    );
+                    settings
+                        .update_room_visibility(if publish {
+                            Visibility::Public
+                        } else {
+                            Visibility::Private
+                        })
+                        .await?;
+                }
+                let listed = settings.get_room_visibility().await? == Visibility::Public;
+                return Ok(
+                    json!({"published":listed, "canChange": can_publish && (publishable || listed)}),
+                );
+            }
+            RoomAction::Access { room, key, value } => {
+                let room = client
+                    .get_room(&RoomId::parse(room)?)
+                    .context("room not found")?;
+                ensure!(
+                    room.state() == RoomState::Joined,
+                    "join the room to change its settings"
+                );
+                super::room_access::RoomAccess::change(&room, &key, &value, &self.deployment)
+                    .await?;
+            }
             RoomAction::SetSpaceChild {
                 parent,
                 child,

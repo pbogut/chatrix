@@ -2,6 +2,17 @@
 
 Baseline: Element Desktop 1.12.25. The [registry](element-settings.md) gives the storage levels for each key. The scope below is where the dialog writes. A test describes what to observe; a script name identifies an automated check.
 
+## Room and space access
+
+Element 1.12.25 exposes room access under **Security & Privacy** and space access under **Visibility**. The homeserver stores these choices. `scripts/test-synapse --room-settings` opens both settings pages from the chat UI and checks what a second user can see or do.
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Who can join | Current `m.room.join_rules`; invitation only or public. Ask to join requires a supported room version and the `feature_ask_to_join` switch. | Room or space state; editing requires permission to send the join rule. Restricted membership by parent space remains open. | Cancel making an encrypted room public, then confirm and check the member's view. The peer knocks on the space, then joins after it becomes public. |
+| Who can read history | Current `m.room.history_visibility`; shared by default. Choices depend on encryption, join rule and whether this is a space. | Room or space state; separate history visibility permission. | Select history since invitation in the encrypted room; check the member sees `invited`. Select world-readable history for the space. |
+| Advanced > Guest access | Allowed or forbidden; reflects `m.room.guest_access`. | Public room or space; requires permission to change guest access. | Toggle in the space. The peer reads the resulting `can_join` state after joining. |
+| Publish in the room directory | Listed or unlisted on this homeserver. | Separate from the join rule. Server publication rules apply; listing spaces requires server support. | Publish a public space and find its ID by name using another account's directory search. Unpublish and repeat the search. |
+
 ## User settings > Account
 
 Sources: [Account tab][account], [global profile][profile], [email and phone editor][threepid], [password editor][password] and [deactivation dialog][deactivate]. All profile and credential changes below belong to the Matrix account.

@@ -143,7 +143,7 @@ impl Actor {
             match edit {
                 ProfileEdit::Read => {
                     return Ok(
-                        json!({"name":room.name().unwrap_or_default(), "topic":room.topic().unwrap_or_default(),
+                        json!({"name":room.name().unwrap_or_default(), "topic":room.topic().unwrap_or_default(), "space":room.is_space(),
                     "avatar":self.handle.media.avatar(room.avatar_url()), "canName":can_name, "canTopic":can_topic, "canAvatar":can_avatar}),
                     );
                 }

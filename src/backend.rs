@@ -2,6 +2,7 @@ mod messages;
 mod people;
 pub use messages::MessageAction;
 mod profile_editor;
+mod room_access;
 mod rooms;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
@@ -55,6 +56,7 @@ pub enum RoomListPage {
 pub struct Room {
     #[serde(flatten)]
     pub activity: rooms::Activity,
+    pub access: room_access::RoomAccess,
     pub id: String,
     pub name: String,
     pub space: bool,
@@ -423,7 +425,8 @@ impl Actor {
         Ok(())
     }
     fn set_preferences(&self, mut prefs: crate::preferences::AccountPreferences) {
-        prefs.sidebar.video_rooms_available = self.deployment.video_rooms();
+        prefs.sidebar.video_rooms_available =
+            self.deployment.feature_enabled("feature_video_rooms");
         prefs.sidebar.guest_calls = self
             .deployment
             .element_call
@@ -749,7 +752,8 @@ impl Actor {
             }
             Command::AccountPreference(key, value) => {
                 ensure!(
-                    key != "video-rooms-space" || self.deployment.video_rooms(),
+                    key != "video-rooms-space"
+                        || self.deployment.feature_enabled("feature_video_rooms"),
                     "video rooms are disabled"
                 );
                 let prefs =
@@ -1274,6 +1278,7 @@ impl Actor {
                 }
                 let power = room.power_levels_or_default().await;
                 rooms.push(Room {
+                    access: room_access::RoomAccess::read(&room, &power, &self.deployment),
                     pinned_events: room
                         .pinned_event_ids()
                         .unwrap_or_default()

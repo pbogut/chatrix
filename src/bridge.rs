@@ -432,7 +432,13 @@ pub fn account(
     let media = backend.media.clone();
     let backend = backend.clone();
     let keys = backend.clone();
+    let room_settings = state.clone();
     HostModule::new("account")
+        .function("roomAccess", move |args| {
+            let id = args.string(0)?;
+            let state = room_settings.read().unwrap();
+            Ok(host(json!(state.rooms.iter().find(|r| r.id == id).map(|r| &r.access))))
+        })
         .async_function("transferRoomKeys", move |a| {
             let export = a.boolean(0)?;
             let passphrase = a.string(1)?.to_owned();
@@ -477,6 +483,10 @@ pub fn account(
                 "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
+                "roomAccess" => Command::Room(RoomAction::Access {room:arg(1)?,key:arg(2)?,value:arg(3)?}),
+                "directoryVisibility" => Command::Room(RoomAction::DirectoryVisibility {
+                    room: arg(1)?, published: if args.len() > 2 { Some(args.boolean(2)?) } else { None },
+                }),
                 "devices" => Command::Devices,
                 "listSessions" => Command::ListSessions,
                 "unignore" => Command::People(People::Ignore(arg(1)?, false)),

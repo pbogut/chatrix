@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomKeys } from "account";
+import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomKeys, roomAccess } from "account";
 
 export default class Account extends View {
   init(_props, cx) {
@@ -74,6 +74,12 @@ export default class Account extends View {
       this.key.set_value(""); this.repeatPassword.set_value(""); this.busy = false; cx.notify();
     });
   }
+  openDirectory(cx) {
+    if (this.busy) return;
+    this.directoryEntry = null;
+    this.addressesPage = true;
+    this.run(cx, "directoryVisibility", this.editor.id);
+  }
   run(cx, action, ...args) {
     if (this.busy) return;
     this.error = ""; this.info = ""; this.busy = true; cx.notify();
@@ -84,6 +90,7 @@ export default class Account extends View {
           this.recoveryKey = result; this.rotate = false;
         }
         if (action === "encryptionStatus") this.encryptionStatus = result;
+        if (action === "directoryVisibility") this.directoryEntry = result;
         if (["recover", "enableRecovery", "changeRecoveryKey"].includes(action)) {
           this.encryptionStatus = await perform("encryptionStatus");
         }
@@ -298,6 +305,57 @@ export default class Account extends View {
           }
           this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
         }));
+    } else if (this.addressesPage && this.editor) {
+      const entry = this.directoryEntry;
+      content.child(button("back", this.fields.space ? "Back to Visibility" : "Back to General", cx => {
+        if (!this.busy) { this.addressesPage = false; this.error = ""; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Room directory"))
+        .when(!!entry, el => el.child(label(entry.published ? "Listed in the public directory" : "Not listed in the public directory"))
+          .when(entry.canChange, d => d.child(button("publish", entry.published ? "Unpublish" : "Publish", cx =>
+            this.run(cx, "directoryVisibility", this.editor.id, !entry.published)))))
+        .child(button("refresh", "Refresh listing", cx => this.run(cx, "directoryVisibility", this.editor.id)));
+    } else if (this.accessPage && this.editor) {
+      const id = this.editor.id, space = this.fields.space, access = roomAccess(id);
+      const set = (cx, key, value) => this.run(cx, "roomAccess", id, key, String(value));
+      const option = (key, value, title, selected, editable) => {
+        const text = (selected ? "✓ " : "") + title;
+        if (!editable || selected) return label(text);
+        return button(key + "-" + value, text, cx => {
+          if (this.busy) return;
+          if (key === "join" && value === "public" && !space && access.encrypted !== false) {
+            this.confirmPublic = true; cx.notify(); return;
+          }
+          set(cx, key, value);
+        });
+      };
+      content.child(button("back-general", "Back to General", cx => { this.accessPage = false; this.confirmPublic = false; this.info = ""; this.error = ""; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child(space ? "Visibility" : "Security & Privacy"));
+      if (!access) content.child(label("You are no longer in this room."));
+      else if (this.confirmPublic) content.child(label("Anyone will be able to join this encrypted room."))
+        .child(button("confirm-public", "Make public", cx => { this.confirmPublic = false; set(cx, "join", "public"); }))
+        .child(button("cancel", "Cancel", cx => { this.confirmPublic = false; cx.notify(); }));
+      else {
+        content.child(label("Who can join · " + access.join))
+          .child(option("join", "invite", "Invitation only", access.join === "invite", access.canJoinRule))
+          .child(option("join", "public", "Anyone can join", access.join === "public", access.canJoinRule))
+          .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule)))
+          .child(label("Who can read history · " + access.history));
+        if (!space && (access.join !== "public" || access.encrypted || ["joined","invited"].includes(access.history))) {
+          content.child(option("history", "invited", "Since invitation", ["joined","invited"].includes(access.history), access.canHistory));
+        }
+        content.child(option("history", "shared", "All members", access.history === "shared", access.canHistory))
+          .when(space && access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx))))
+          .when(space || access.history === "world_readable" || (access.join === "public" && access.encrypted === false),
+            el => el.child(option("history", "world_readable", "Anyone, including guests", access.history === "world_readable", access.canHistory)))
+          .when(access.join === "public", el => el.child(button("advanced", this.advancedAccess ? "Hide advanced" : "Show advanced",
+            cx => { this.advancedAccess = !this.advancedAccess; cx.notify(); }))
+            .when(this.advancedAccess, d => {
+              const text = `Guest access: ${access.guests ? "allowed" : "forbidden"}`;
+              return d.child(access.canGuests ? button("guests", text, cx => set(cx, "guests", !access.guests)) : label(text));
+            }));
+      }
     } else if (this.editor) {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
@@ -305,6 +363,9 @@ export default class Account extends View {
         if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
        })).when(this.editor.target === "room", el => el.child(button("back-chat", "Back to chat", () => closeSettings())))
          .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
+         .when(this.editor.target === "room", el => el.child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
+           this.accessPage = true; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();
+         })).when(!f.space, d => d.child(button("directory", "Room directory", cx => this.openDirectory(cx)))))
         .child(label(this.editor.id || s.user))
         .when(!!current, el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))

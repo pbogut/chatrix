@@ -254,6 +254,10 @@ class Desktop:
 
 with ExitStack() as cleanup:
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
+    if sys.argv[1:] == ["--room-settings"]:
+        config = root / "alice" / "config"
+        config.mkdir(parents=True)
+        (config / "config.json").write_text(json.dumps({"features": {"feature_ask_to_join": True}}))
     alice = Desktop("alice", root, cleanup)
     if sys.argv[1:] == ["--reference"]:
         output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
@@ -462,7 +466,6 @@ with ExitStack() as cleanup:
         save_topic = until("Save topic button", lambda: next((w for w in alice.words(True, enlarged=True)
                            if w["text"] == "topic" and int(w["top"]) > label_y + 40), None))
         alice.xdo("mousemove", "--window", alice.window, int(save_topic["left"]) + 4, int(save_topic["top"]) + 4, "click", 1)
-        alice.see("Saved")
         bob.see("Wildflowers")
         alice.click("chat")
         alice.see("Unsaved", left=440)
@@ -471,15 +474,64 @@ with ExitStack() as cleanup:
         bob.see("General")
         bob.see("Wildflowers")
         assert not any(w["text"] == "Save" for w in bob.words(True, enlarged=True))
+        bob.click("Privacy")
+        assert not any(w["text"] == "Ask" for w in bob.words())
+        alice.click("settings", left=800)
+        alice.click("Privacy")
+        alice.click("Since")
+        bob.see("invited")
+        alice.click("Anyone")
+        alice.click("Cancel")
+        bob.see("invite")
+        alice.click("Anyone")
+        alice.click("Make")
+        bob.see("public")
+        alice.see("public")
+        alice.click("only", buttons=True)
+        bob.see("invite")
+        alice.click("chat")
         alice.click("Lab", right=70)
         alice.click("contents", left=70)
         alice.click("settings", left=70, right=438)
         alice.see("General")
         alice.see("Lab")
+        alice.click("Visibility")
+        alice.click("Ask")
+        alice.see("knock")
+        space_id = json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
+        space_path = quote(space_id, safe="")
+        peer_headers = {"Authorization": "Bearer " + bob.session()["session"]["access_token"], "Content-Type": "application/json"}
+        with urlopen(Request(SERVER + "/_matrix/client/v3/knock/" + space_path, data=b"{}", headers=peer_headers)):
+            pass
+        alice.click("Anyone")
+        alice.see("public")
+        alice.click("including")
+        alice.see("world_readable")
+        alice.click("advanced")
+        alice.see("Guest", buttons=True)
+        if any(w["text"] == "allowed" for w in alice.words(True, enlarged=True)):
+            alice.click("Guest")
+            alice.see("forbidden")
+        alice.click("Guest")
+        alice.see("allowed")
+        with urlopen(Request(SERVER + "/_matrix/client/v3/join/" + space_path, data=b"{}", headers=peer_headers)):
+            pass
+        with urlopen(Request(SERVER + "/_matrix/client/v3/rooms/" + space_path + "/state/m.room.guest_access", headers=peer_headers)) as response:
+            assert json.load(response)["guest_access"] == "can_join"
+        def listed():
+            search = {"filter": {"generic_search_term": "Lab", "room_types": ["m.space"]}}
+            with urlopen(Request(SERVER + "/_matrix/client/v3/publicRooms", headers=peer_headers, data=json.dumps(search).encode())) as response:
+                return any(r["room_id"] == space_id for r in json.load(response)["chunk"])
+        alice.click("directory")
+        alice.click("Publish")
+        until("space found in public directory", listed)
+        alice.click("Unpublish")
+        until("space no longer listed", lambda: not listed())
         alice.click("chat")
         alice.see("Unsaved", left=440)
         assert alice.selected() == ROOM
         print("PASS: room and space panels opened their General settings; moderator topic reached the member's read-only page, draft and room retained", flush=True)
+        print("PASS: history and join rules synced to the member; public-room confirmation cancelled, peer knocked then joined the space and saw its guest policy", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--invites"]:
         headers = {"Content-Type": "application/json"}

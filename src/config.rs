@@ -59,9 +59,9 @@ impl Deployment {
         }
     }
 
-    pub fn video_rooms(&self) -> bool {
+    pub fn feature_enabled(&self, key: &str) -> bool {
         self.features
-            .get("feature_video_rooms")
+            .get(key)
             .is_some_and(|v| v == true || v == "enable")
     }
 }
