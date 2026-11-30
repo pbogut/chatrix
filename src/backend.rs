@@ -283,6 +283,7 @@ pub enum Command {
     Devices,
     ListSessions,
     About,
+    RevealAccessToken,
     AccountNotifications(String),
     MessageNotificationMode(String, String),
     NotificationKeyword(String, String),
@@ -1415,6 +1416,9 @@ impl Actor {
                 return Ok(
                     json!({"editable":editable, "addresses":account.email_addresses().await?, "pending":self.pending_email.as_ref().map(email::PendingEmail::details)}),
                 );
+            }
+            Command::RevealAccessToken => {
+                return Ok(json!(client.access_token().context("signed out")?));
             }
             Command::About => {
                 return Ok(json!({

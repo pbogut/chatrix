@@ -1994,6 +1994,18 @@ with ExitStack() as cleanup:
             f"Chatrix version: {versions['chatrix']}\nMatrix crypto version: {versions['matrix-sdk-crypto']}")
         alice.see("Homeserver")
         assert not any(w["text"] == "Legal" for w in alice.words())
+        alice.click("Reveal", buttons=True)
+        alice.click("clipboard", buttons=True)
+        token = alice.run("xclip", "-selection", "clipboard", "-o").stdout
+        with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",
+                             headers={"Authorization": "Bearer " + token})) as response:
+            identity = json.load(response)
+        assert identity["user_id"] == "@alice:chatrix.test" and identity["device_id"] == alice.session()["session"]["device_id"]
+        alice.click("Back", buttons=True)
+        alice.click("About", buttons=True)
+        alice.see("Reveal", buttons=True)
+        assert not any(w["text"] == "clipboard" for w in alice.words(True, enlarged=True))
+        print("PASS: explicitly revealed and copied the current session token. Synapse identified the device and reopening Help concealed the token.", flush=True)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         links = [{"text": t, "url": SERVER + "/" + t} for t in ["Terms", "Policy"]]

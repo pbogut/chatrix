@@ -666,6 +666,7 @@ pub fn account(
                     rooms: (1..args.len()).map(arg).collect::<Result<_, _>>()?,
                 }),
                 "about" => Command::About,
+                "revealAccessToken" => Command::RevealAccessToken,
                 "accountNotifications" => Command::AccountNotifications(arg(1)?),
                 "messageNotificationMode" => Command::MessageNotificationMode(arg(1)?, arg(2)?),
                 "notificationKeyword" => Command::NotificationKeyword(arg(1)?, arg(2)?),

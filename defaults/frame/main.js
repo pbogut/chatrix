@@ -198,6 +198,7 @@ export default class Account extends View {
           for (const id of this.selectedDevices) if (!others.has(id)) this.selectedDevices.delete(id);
         }
         if (action === "about") this.about = result;
+        if (action === "revealAccessToken" && this.about) this.about.token = result;
         if (action === "endSessions" || action === "renameSession") {
           this.sessionEdit = null; this.endDevices = false; this.selectedDevices.clear();
           this.sessions = await perform("listSessions");
@@ -495,6 +496,15 @@ export default class Account extends View {
           cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
         }))
         .child(div().child("Homeserver")).child(label(a.homeserver))
+        .child(button("reveal-token", a.token ? "Hide access token" : "Reveal access token", cx => {
+          if (a.token) { delete a.token; this.info = ""; cx.notify(); }
+          else this.run(cx, "revealAccessToken");
+        }))
+        .when(!!a.token, el => el.child(label("This token grants access to your account."))
+          .child(div().text_size(13 + p.fontDelta).child(a.token))
+          .child(button("copy-token", "Copy token to clipboard", cx => {
+            cx.write_to_clipboard(a.token); this.info = "Token copied"; cx.notify();
+          })))
         .child(link("help", "Help and documentation", a.help))
         .when(a.reporting, el => el.child(link("security", "Report a Matrix security issue", "https://matrix.org/security-disclosure-policy/")))
         .when(a.legal.length > 0, el => el.child(div().child("Legal"))
