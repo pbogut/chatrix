@@ -1,3 +1,4 @@
+mod aliases;
 mod messages;
 mod people;
 pub use messages::MessageAction;

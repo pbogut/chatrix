@@ -12,6 +12,9 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 | Who can read history | Current `m.room.history_visibility`; shared by default. Choices depend on encryption, join rule and whether this is a space. | Room or space state; separate history visibility permission. | Select history since invitation in the encrypted room; check the member sees `invited`. Select world-readable history for the space. |
 | Advanced > Guest access | Allowed or forbidden; reflects `m.room.guest_access`. | Public room or space; requires permission to change guest access. | Toggle in the space. The peer reads the resulting `can_join` state after joining. |
 | Publish in the room directory | Listed or unlisted on this homeserver. | Separate from the join rule. Server publication rules apply; listing spaces requires server support. | Publish a public space and find its ID by name using another account's directory search. Unpublish and repeat the search. |
+| Create or delete a local address | `#name:server`; a bare name uses the signed-in user's server. | This homeserver's alias directory. Server policy and alias ownership determine who can delete. | `--addresses` resolves the new name from another account, checks a member's rejected deletion, cancels the owner's deletion, then removes the name. |
+| Set or clear the main address | One resolving address or none. The first local address becomes the main address if the creator can publish it. | `m.room.canonical_alias`, requires state permission. | Set and clear the main address and read the state from another account. Clearing it keeps its local directory entry. |
+| Add or unlist an alternative address | Zero or more aliases resolving to the same room. | `m.room.canonical_alias.alt_aliases`, same permission. | `--addresses` advertises a local alias, changes the main address independently, unlists the alternative and checks that it still resolves. |
 
 ## User settings > Account
 

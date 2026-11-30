@@ -10,6 +10,7 @@ export default class Account extends View {
     this.key = InputState.new({placeholder: "Recovery key"});
     this.displayName = InputState.new({placeholder: "Display name"});
     this.topic = InputState.new({placeholder: "Room topic"});
+    this.address = InputState.new({placeholder: "#name:server"});
     this.font = InputState.new({placeholder: "Noto Sans"});
     this.sessionName = InputState.new({placeholder: "Session name"});
     this.selectedDevices = new Set();
@@ -77,8 +78,13 @@ export default class Account extends View {
   openDirectory(cx) {
     if (this.busy) return;
     this.directoryEntry = null;
-    this.addressesPage = true;
+    this.directoryPage = true;
     this.run(cx, "directoryVisibility", this.editor.id);
+  }
+  openAliases(cx) {
+    if (this.busy) return;
+    this.aliases = null; this.aliasPage = true; this.deleteAlias = null;
+    this.run(cx, "roomAddresses", this.editor.id, "read", "");
   }
   run(cx, action, ...args) {
     if (this.busy) return;
@@ -91,6 +97,11 @@ export default class Account extends View {
         }
         if (action === "encryptionStatus") this.encryptionStatus = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
+        if (action === "roomAddresses") {
+          this.aliases = result;
+          this.address.set_value("");
+          this.deleteAlias = null;
+        }
         if (["recover", "enableRecovery", "changeRecoveryKey"].includes(action)) {
           this.encryptionStatus = await perform("encryptionStatus");
         }
@@ -305,10 +316,38 @@ export default class Account extends View {
           }
           this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
         }));
-    } else if (this.addressesPage && this.editor) {
+    } else if (this.aliasPage && this.editor) {
+      const a = this.aliases;
+      const change = (cx, action, address = "") => this.run(cx, "roomAddresses", this.editor.id, action, address);
+      content.child(button("back", this.fields.space ? "Back to Visibility" : "Back to General", cx => {
+        if (!this.busy) { this.aliasPage = false; this.error = ""; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Room addresses"))
+        .child(button("refresh-addresses", "Refresh addresses", cx => change(cx, "read")));
+      if (a) {
+        content.child(label("Main address: " + (a.main || "None")))
+          .when(a.main && a.canPublish, el => el.child(button("clear-main", "Clear main address", cx => change(cx, "clear"))))
+          .child(field("Enter address", this.address))
+          .child(h_flex().gap(6).child(button("new-local", "Create local address", cx => change(cx, "add", this.address.value())))
+            .when(a.canPublish, el => el.child(button("publish-alias", "Add alternative", cx => change(cx, "advertise", this.address.value())))));
+        const known = new Set([...a.local, ...a.alternatives]);
+        for (const alias of known) {
+          const alternative = a.alternatives.includes(alias), local = a.local.includes(alias);
+          content.child(label(alias + (alternative ? " · alternative" : "")))
+            .child(h_flex().gap(5)
+              .when(a.canPublish && a.main !== alias, el => el.child(button("main-" + alias, "Set as main", cx => change(cx, "main", alias))))
+              .when(a.canPublish && alternative, el => el.child(button("unlist-" + alias, "Unlist alternative", cx => change(cx, "unlist", alias))))
+              .when(local && this.deleteAlias !== alias, el => el.child(button("delete-" + alias, "Delete local address", cx => {
+                this.deleteAlias = alias; cx.notify();
+              })))
+              .when(this.deleteAlias === alias, el => el.child(button("confirm-delete", "Confirm deletion", cx => change(cx, "delete", alias)))
+                .child(button("cancel-delete", "Cancel", cx => { this.deleteAlias = null; cx.notify(); }))));
+        }
+      }
+    } else if (this.directoryPage && this.editor) {
       const entry = this.directoryEntry;
       content.child(button("back", this.fields.space ? "Back to Visibility" : "Back to General", cx => {
-        if (!this.busy) { this.addressesPage = false; this.error = ""; cx.notify(); }
+        if (!this.busy) { this.directoryPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room directory"))
         .when(!!entry, el => el.child(label(entry.published ? "Listed in the public directory" : "Not listed in the public directory"))
@@ -346,7 +385,8 @@ export default class Account extends View {
           content.child(option("history", "invited", "Since invitation", ["joined","invited"].includes(access.history), access.canHistory));
         }
         content.child(option("history", "shared", "All members", access.history === "shared", access.canHistory))
-          .when(space && access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx))))
+          .when(space && access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
+            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))
           .when(space || access.history === "world_readable" || (access.join === "public" && access.encrypted === false),
             el => el.child(option("history", "world_readable", "Anyone, including guests", access.history === "world_readable", access.canHistory)))
           .when(access.join === "public", el => el.child(button("advanced", this.advancedAccess ? "Hide advanced" : "Show advanced",
@@ -365,7 +405,8 @@ export default class Account extends View {
          .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
          .when(this.editor.target === "room", el => el.child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
            this.accessPage = true; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();
-         })).when(!f.space, d => d.child(button("directory", "Room directory", cx => this.openDirectory(cx)))))
+         })).when(!f.space, d => d.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
+           .child(button("addresses", "Room addresses", cx => this.openAliases(cx)))))
         .child(label(this.editor.id || s.user))
         .when(!!current, el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))

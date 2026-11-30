@@ -312,6 +312,60 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--addresses"]:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        headers = {"Authorization": "Bearer " + bob.session()["session"]["access_token"]}
+        alias = "#meadow:chatrix.test"
+        def get(path):
+            try:
+                with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, headers=headers)) as response:
+                    return json.load(response)
+            except HTTPError as e:
+                if e.code != 404:
+                    raise
+                return {}
+        def published():
+            return get("rooms/" + quote(ROOM, safe="") + "/state/m.room.canonical_alias")
+        def resolve():
+            return get("directory/room/" + quote(alias, safe="")).get("room_id")
+        for desktop in [alice, bob]:
+            desktop.click("Info", left=800)
+            desktop.click("settings", left=800)
+            desktop.click("addresses")
+            desktop.see("Create", buttons=True)
+        alice.click("Enter", 27)
+        alice.xdo("type", "meadow")
+        alice.click("Create", buttons=True)
+        until("alias resolves for the peer", lambda: resolve() == ROOM)
+        until("first address published as main", lambda: published().get("alias") == alias)
+        bob.click("Refresh")
+        bob.see("Delete", buttons=True)
+        assert not any(w["text"].lower() == "clear" for w in bob.words(True))
+        bob.click("Delete", buttons=True)
+        bob.click("Confirm", buttons=True)
+        bob.see("permission")
+        assert resolve() == ROOM
+        alice.click("Enter", 27)
+        alice.xdo("type", alias)
+        alice.click("alternative", buttons=True)
+        until("alternative published", lambda: alias in published().get("alt_aliases", []))
+        alice.click("Clear", buttons=True)
+        until("clearing main preserved alternative", lambda: (state := published()).get("alias") is None and alias in state.get("alt_aliases", []))
+        alice.click("Set", buttons=True)
+        until("main restored", lambda: published().get("alias") == alias)
+        alice.click("Unlist", buttons=True)
+        until("unlisted address still resolves", lambda: alias not in published().get("alt_aliases", []) and resolve() == ROOM)
+        alice.click("Delete", buttons=True)
+        alice.click("Cancel", buttons=True)
+        assert resolve() == ROOM
+        alice.click("Delete", buttons=True)
+        alice.click("Confirm", buttons=True)
+        until("deleted address no longer resolves", lambda: not resolve() and published().get("alias") != alias)
+        alice.click("chat")
+        assert alice.selected() == ROOM
+        print("PASS: a peer resolved the local address, saw independent main and alternative changes and could not delete it; the owner cancelled then deleted it", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--spaces"]:
         session = alice.session()["session"]
         headers = {"Authorization": "Bearer " + session["access_token"]}

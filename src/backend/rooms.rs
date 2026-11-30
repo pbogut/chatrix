@@ -109,6 +109,11 @@ pub enum RoomAction {
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
+    Addresses {
+        room: String,
+        action: String,
+        address: String,
+    },
     DirectoryVisibility {
         room: String,
         published: Option<bool>,
@@ -175,6 +180,16 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::Addresses {
+                room,
+                action,
+                address,
+            } => {
+                let room = client
+                    .get_room(&RoomId::parse(room)?)
+                    .context("room not found")?;
+                return super::aliases::addresses(&room, &action, &address).await;
+            }
             RoomAction::DirectoryVisibility { room, published } => {
                 use matrix_sdk::ruma::{
                     api::MatrixVersion, events::StateEventType, room::JoinRule,
