@@ -217,7 +217,11 @@ class Desktop:
 
     def member_text_x(self):
         layout = json.loads((self.config / "layout.json").read_text())
-        width = next(n["size"]["px"] for n in layout["children"] if n["id"] == "members")
+        def nodes(node):
+            yield node
+            for child in node.get("children", []):
+                yield from nodes(child)
+        width = next(n["size"]["px"] for n in nodes(layout) if n["id"] == "members")
         return 1120 - width + 46
 
     def pick_file(self, path, save=False):
@@ -791,10 +795,27 @@ with ExitStack() as cleanup:
         alice.xdo("mousemove", "--window", alice.window, 332, 360)
         alice.xdo("mouseup", 1)
         until("drag narrowed sidebar", lambda: 340 < history_x() < 360)
+        alice.click("People", left=440)
+        def members_x():
+            return int(alice.see("Members", left=700)["left"])
+        assert 808 <= members_x() <= 820
+        alice.xdo("mousemove", "--window", alice.window, 802, 360, "mousedown", 1,
+                  "mousemove", "--window", alice.window, 650, 360, "mouseup", 1)
+        # The details panel stops halfway across the room view (1120 - 335).
+        until("right panel stopped at half of room view", lambda: 735 <= members_x() <= 746)
+        alice.click("Close", left=710)
+        alice.click("People", left=440)
+        until("right panel width retained on reopen", lambda: 735 <= members_x() <= 746)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
         until("resized sidebar restored", lambda: 340 < history_x() < 360)
+        alice.click("People", left=440)
+        until("right panel width restored after restart", lambda: 735 <= members_x() <= 746)
+        alice.xdo("mousemove", "--window", alice.window, 730, 360, "mousedown", 1,
+                  "mousemove", "--window", alice.window, 860, 360, "mouseup", 1)
+        until("right panel minimum width", lambda: 808 <= members_x() <= 820)
+        alice.click("Close", left=800)
         alice.xdo("mousemove", "--window", alice.window, 332, 360, "click", "--repeat", 2, 1)
         until("double click collapsed sidebar", lambda: 90 < history_x() < 110)
         alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
@@ -1246,7 +1267,8 @@ with ExitStack() as cleanup:
     layout_path = alice.config / "layout.json"
     layout = json.loads(layout_path.read_text())
     layout["children"][1]["content"]["mod"] = "my-rooms"
-    layout["children"].pop()  # omit the optional members panel
+    room_view = next(n for n in layout["children"] if n["id"] == "room-view")
+    room_view["children"].pop()  # omit the optional members panel
     layout_path.write_text(json.dumps(layout))
     alice.see("Personal")
     assert not any(r["text"] == "Members" for r in alice.words())
@@ -1286,7 +1308,7 @@ with ExitStack() as cleanup:
     bob.see("Unsent")
     until("failed local echo with the homeserver rejection", lambda: any(
         "FORBIDDEN" in r["text"] or "403" in r["text"] for r in bob.words()))
-    layout["children"].append({"id":"members","type":"block","size":{"px":190},"content":{"mod":"members"}})
+    room_view["children"].append({"id":"members","type":"block","size":{"px":190},"content":{"mod":"members"}})
     layout_path.write_text(json.dumps(layout))
     alice.see("Members")
     alice.open_member("Juniper")

@@ -10,7 +10,7 @@ use herdr_shell::{
     policy::{self, Policy},
 };
 use notify::Watcher as _;
-use std::{collections::BTreeMap, fs, path::PathBuf, rc::Rc};
+use std::{cell::Cell, collections::BTreeMap, fs, path::PathBuf, rc::Rc};
 
 actions!(chatrix, [AccountSettings]);
 
@@ -26,6 +26,7 @@ struct PanelDrag {
     initial: PanelWidth,
     current: PanelWidth,
     range: Resize,
+    from_right: bool,
 }
 pub struct ChatWindow {
     backend: Backend,
@@ -400,22 +401,41 @@ impl ChatWindow {
             _watch: watch,
         })
     }
-    fn node(&self, node: &Node, in_column: bool, details: bool, cx: &Context<Self>) -> Div {
+    fn node(
+        &self,
+        node: &Node,
+        in_column: bool,
+        details: bool,
+        row_width: Option<Rc<Cell<f32>>>,
+        cx: &Context<Self>,
+    ) -> Div {
         let element = match &node.kind {
             Kind::Block { .. } => div().when_some(self.panels.get(&node.id), |el, panel| {
                 el.child(panel.root.clone())
             }),
-            Kind::Row { children } => div().flex().flex_row().children(
-                children
+            Kind::Row { children } => {
+                let measured = children
                     .iter()
-                    .filter(|n| n.when.is_none() || details)
-                    .map(|n| self.node(n, false, details, cx)),
-            ),
+                    .any(|n| n.when.is_some() && n.resize.is_some())
+                    .then(|| Rc::new(Cell::new(0.)));
+                div()
+                    .flex()
+                    .flex_row()
+                    .children(
+                        children
+                            .iter()
+                            .filter(|n| n.when.is_none() || details)
+                            .map(|n| self.node(n, false, details, measured.clone(), cx)),
+                    )
+                    .when_some(measured, |el, width| {
+                        el.on_paint(move |bounds, _, _| width.set(bounds.size.width.into()))
+                    })
+            }
             Kind::Column { children } => div().flex().flex_col().children(
                 children
                     .iter()
                     .filter(|n| n.when.is_none() || details)
-                    .map(|n| self.node(n, true, details, cx)),
+                    .map(|n| self.node(n, true, details, None, cx)),
             ),
         }
         .min_w_0()
@@ -444,6 +464,7 @@ impl ChatWindow {
             Some(Size::Px { px: n }) if in_column => element.h(px(n)).flex_none(),
             Some(Size::Px { px: width }) if node.resize.is_some() => {
                 let range = node.resize.unwrap();
+                let from_right = node.when.is_some();
                 let id = node.id.clone();
                 let state = self.backend.state.read().unwrap();
                 let mut size = state
@@ -456,7 +477,9 @@ impl ChatWindow {
                         collapsed: false,
                     });
                 size.width = size.width.clamp(range.min, range.max);
-                if self.narrow {
+                if from_right {
+                    size.collapsed = false;
+                } else if self.narrow {
                     size.collapsed = !state.narrow_navigation;
                 } else if id == "rooms"
                     && !matches!(state.room_list_page, crate::backend::RoomListPage::Rooms)
@@ -469,7 +492,13 @@ impl ChatWindow {
                 let handle = div()
                     .id(SharedString::from(format!("resize-{id}")))
                     .absolute()
-                    .right_0()
+                    .map(|el| {
+                        if from_right {
+                            el.left_0()
+                        } else {
+                            el.right_0()
+                        }
+                    })
                     .top_0()
                     .bottom_0()
                     .w(px(if size.collapsed { 16. } else { 6. }))
@@ -483,7 +512,7 @@ impl ChatWindow {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            if event.click_count == 2 && !size.collapsed {
+                            if !from_right && event.click_count == 2 && !size.collapsed {
                                 this.finish_resize(
                                     id.clone(),
                                     PanelWidth {
@@ -492,12 +521,19 @@ impl ChatWindow {
                                     },
                                 );
                             } else {
+                                let mut range = range;
+                                let mut initial = size;
+                                if from_right && let Some(width) = &row_width {
+                                    range.max = (width.get() / 2.).clamp(range.min, range.max);
+                                    initial.width = initial.width.min(range.max);
+                                }
                                 this.drag = Some(PanelDrag {
                                     id: id.clone(),
                                     range,
                                     start: event.position.x,
-                                    initial: size,
-                                    current: size,
+                                    initial,
+                                    current: initial,
+                                    from_right,
                                 });
                             }
                             cx.stop_propagation();
@@ -512,6 +548,9 @@ impl ChatWindow {
                 panel
                     .relative()
                     .w(px(if size.collapsed { 16. } else { size.width }))
+                    .when(from_right, |el| {
+                        el.min_w(px(range.min)).max_w(relative(0.5))
+                    })
                     .flex_none()
                     .child(handle)
             }
@@ -540,14 +579,17 @@ impl ChatWindow {
         if delta.abs() < 2. {
             return;
         }
-        let size = if drag.initial.collapsed {
+        let size = if drag.from_right {
+            drag.initial.width - delta
+        } else if drag.initial.collapsed {
             delta + 16.
         } else {
             drag.initial.width + delta
         };
+        let collapsed = !drag.from_right && size < drag.range.min / 2.;
         drag.current = PanelWidth {
-            collapsed: size < drag.range.min / 2.,
-            width: if size < drag.range.min / 2. {
+            collapsed,
+            width: if collapsed {
                 drag.initial.width
             } else {
                 size.round().clamp(drag.range.min, drag.range.max)
@@ -618,7 +660,7 @@ impl Render for ChatWindow {
                             ),
                         )
                     })
-                    .child(self.node(&self.layout, true, details, cx).relative())
+                    .child(self.node(&self.layout, true, details, None, cx).relative())
                     .when_some(self.profile_panel.as_ref(), |root, panel| {
                         root.child(
                             div()
