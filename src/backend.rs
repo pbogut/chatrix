@@ -181,6 +181,15 @@ pub enum RoomPanel {
 }
 
 impl State {
+    pub fn desktop_banners_enabled(&self) -> bool {
+        self.desktop_settings.enabled.unwrap_or_else(|| {
+            self.push_rules
+                .as_ref()
+                .and_then(|rules| rules.override_.get(".m.rule.master"))
+                .is_some_and(|rule| !rule.enabled || rule.actions.iter().any(|a| a.should_notify()))
+        })
+    }
+
     pub fn send_public_receipts(&self) -> bool {
         self.private_receipts_supported == Some(false)
             || self
@@ -240,7 +249,7 @@ pub enum Command {
     MessageNotificationMode(String, String),
     NotificationTargets(Option<(String, bool)>),
     EmailAddresses(EmailEdit),
-    DesktopNotifications(String, bool),
+    DesktopNotifications(String, Option<bool>),
     SessionNotifications(String, bool),
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
@@ -735,7 +744,7 @@ impl Actor {
                         if (!first || resuming) && !r.notifications.is_empty() {
                             activity_handle.edit(|s| {
                                 if s.device == device
-                                    && (s.desktop_settings.enabled || s.desktop_settings.sound)
+                                    && (s.desktop_banners_enabled() || s.desktop_settings.sound)
                                     && s.device_notifications_enabled == Some(true)
                                 {
                                     s.desktop_notices.extend(crate::desktop::collect(

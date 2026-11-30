@@ -475,7 +475,12 @@ pub fn account(
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "sendReadReceipts":s.send_public_receipts(),"privateReceiptsSupported":s.private_receipts_supported,
                 "sendReceiptsInherited":s.preferences.send_receipts.is_none(),
-                "desktopNotifications":s.desktop_settings,
+                "desktopNotifications":{
+                    "notificationsEnabled":s.desktop_banners_enabled(),
+                    "overridden":s.desktop_settings.enabled.is_some(),
+                    "notificationBodyEnabled":s.desktop_settings.show_body,
+                    "audioNotificationsEnabled":s.desktop_settings.sound,
+                },
                 "deviceNotificationsEnabled":s.device_notifications_enabled,
                 "ignoredUsers":s.ignored_users,
                 "roomStateRevision":s.room_state_revision,
@@ -546,7 +551,7 @@ pub fn account(
                     "cancel" => EmailEdit::Cancel,
                     _ => return Err(HostError::new("unknown email action")),
                 }),
-                "desktopNotifications" => Command::DesktopNotifications(arg(1)?, args.boolean(2)?),
+                "desktopNotifications" => Command::DesktopNotifications(arg(1)?, if args.len() > 2 { Some(args.boolean(2)?) } else { None }),
                 "sessionNotifications" => Command::SessionNotifications(arg(1)?, args.boolean(2)?),
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(

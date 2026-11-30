@@ -57,8 +57,11 @@ pub async fn set_device_enabled(
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(default)]
 pub struct NotificationSettings {
-    #[serde(rename = "notificationsEnabled")]
-    pub enabled: bool,
+    #[serde(
+        rename = "notificationsEnabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub enabled: Option<bool>,
     #[serde(rename = "notificationBodyEnabled")]
     pub show_body: bool,
     #[serde(rename = "audioNotificationsEnabled")]
@@ -68,7 +71,7 @@ pub struct NotificationSettings {
 impl Default for NotificationSettings {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: None,
             show_body: true,
             sound: true,
         }
@@ -84,12 +87,12 @@ impl NotificationSettings {
         }
     }
 
-    pub fn change(directory: &Path, key: &str, value: bool) -> Result<Self> {
+    pub fn change(directory: &Path, key: &str, value: Option<bool>) -> Result<Self> {
         let mut settings = Self::load(directory)?;
         match key {
             "notificationsEnabled" => settings.enabled = value,
-            "notificationBodyEnabled" => settings.show_body = value,
-            "audioNotificationsEnabled" => settings.sound = value,
+            "notificationBodyEnabled" => settings.show_body = value.unwrap_or(true),
+            "audioNotificationsEnabled" => settings.sound = value.unwrap_or(true),
             _ => bail!("unknown desktop notification setting"),
         }
         crate::config::write_file(

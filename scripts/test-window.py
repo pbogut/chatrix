@@ -95,10 +95,17 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    env=self.env, stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if name == "bob" and sys.argv[1:] == ["--room-notifications"]:
-            bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1"], stdout=subprocess.PIPE, text=True)
+        else:
+            # Desktop alerts default to on. Keep them on this private display.
+            config = root / f"{name}-bus.conf"
+            config.write_text('<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen>'
+                              '<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>'
+                              '<allow own="*"/></policy></busconfig>')
+            bus = subprocess.Popen(["dbus-daemon", "--config-file=" + str(config), "--nofork", "--print-address=1"], env=self.env,
+                                   stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+        if name == "bob" and sys.argv[1:] == ["--room-notifications"]:
             dunst_config = root / "dunstrc"
             dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
             daemon = subprocess.Popen(["dunst", "-config", str(dunst_config)], env=self.env, stderr=subprocess.DEVNULL)
@@ -1100,12 +1107,13 @@ with ExitStack() as cleanup:
         until("new mention delivered", lambda: restored in notices())
         assert blocked not in notices()
         print("PASS: disabling the account master switch suppressed a mention; enabling it in account settings restored delivery.", flush=True)
-        bob.click("Desktop", buttons=True)
+        bob.see("Desktop", buttons=True)
         bob.click("chat")
         bob.click("Encrypted", left=70, right=438)
         until("different timeline selected", lambda: bob.selected() == ROOM)
         def count():
             return int(bob.run("dunstctl", "count", "displayed").stdout.strip())
+        bob.run("dunstctl", "close-all")
         send("Cornflower", True)
         until("desktop displayed a notification", lambda: count() > 0)
         bob.run("dunstctl", "action")
@@ -1123,6 +1131,7 @@ with ExitStack() as cleanup:
         bob.click("preview", buttons=True)
         settings_file = bob.data / bob.session()["store"] / "notifications.json"
         until("preview disabled on this device", lambda: not json.loads(settings_file.read_text())["notificationBodyEnabled"])
+        assert "notificationsEnabled" not in json.loads(settings_file.read_text())
         bob.xdo("key", "alt+F4")
         assert bob.app.wait(timeout=15) == 0
         bob.start()
@@ -1189,7 +1198,8 @@ with ExitStack() as cleanup:
         bob.xdo("key", "ctrl+comma")
         bob.click("Notifications", buttons=True)
         bob.click("Audible", buttons=True)
-        bob.click("Desktop", buttons=True)
+        bob.click("default", buttons=True)
+        until("reset banner override", lambda: "notificationsEnabled" not in json.loads(settings_file.read_text()))
         bob.xdo("key", "alt+F4")
         assert bob.app.wait(timeout=15) == 0
         bob.start()

@@ -80,7 +80,7 @@ impl ChatWindow {
                     })
                     .detach();
             }
-            if !state.desktop_settings.enabled {
+            if !state.desktop_banners_enabled() {
                 continue;
             }
             let title = state
