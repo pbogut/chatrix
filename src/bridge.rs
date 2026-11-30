@@ -1013,6 +1013,11 @@ pub fn account(
                 "notificationTargets" => Command::NotificationTargets(if args.len() > 1 { Some((arg(1)?, args.boolean(2)?)) } else { None }),
                 "disconnectIdentityServer" => Command::SetIdentityServer { expected: Some(arg(1)?), review: None },
                 "reviewIdentityServer" => Command::ReviewIdentityServer(arg(1)?),
+                "addressSharingStatus" => Command::AddressSharingStatus(
+                    serde_json::from_str(args.string(1)?).map_err(|e| HostError::new(e.to_string()))?),
+                "unshareAddress" => Command::UnshareAddress {
+                    server: arg(1)?, medium: args.string(2)?.into(), address: arg(3)?,
+                },
                 "connectIdentityServer" => Command::SetIdentityServer { expected: Some(arg(1)?).filter(|u| !u.is_empty()),
                     review: Some(serde_json::from_str(args.string(2)?).map_err(|e| HostError::new(e.to_string()))?) },
                 kind @ ("emailAddresses" | "phoneNumbers") => {

@@ -51,10 +51,7 @@ pub(super) async fn save_identity_server(
         .map(|raw| raw.deserialize_as_unchecked())
         .transpose()?
         .unwrap_or_default();
-    let current = match content.get("base_url") {
-        Some(value) => value.as_str().map(str::to_owned),
-        None => default_identity_server(client, deployment).await,
-    };
+    let current = current_identity_server(client, deployment, content.get("base_url")).await;
     ensure!(
         current.as_deref() == expected,
         "the identity server changed; review the current server"
@@ -67,6 +64,35 @@ pub(super) async fn save_identity_server(
         )
         .await?;
     Ok(())
+}
+
+async fn current_identity_server(
+    client: &Client,
+    deployment: Option<&ServerConfig>,
+    value: Option<&Value>,
+) -> Option<String> {
+    match value {
+        Some(value) => value.as_str().map(str::to_owned),
+        None => default_identity_server(client, deployment).await,
+    }
+}
+
+pub(super) async fn fetch_identity_server(
+    client: &Client,
+    deployment: Option<&ServerConfig>,
+) -> Result<Option<String>> {
+    let preference: Option<Value> = client
+        .account()
+        .fetch_account_data("m.identity_server".into())
+        .await?
+        .map(|raw| raw.deserialize_as_unchecked())
+        .transpose()?;
+    Ok(current_identity_server(
+        client,
+        deployment,
+        preference.as_ref().and_then(|p| p.get("base_url")),
+    )
+    .await)
 }
 
 pub enum IdentifierEdit {

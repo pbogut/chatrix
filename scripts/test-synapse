@@ -133,7 +133,7 @@ if [[ ${1:-} == --message-notifications || ${1:-} == --grouped-notifications ]];
     docker exec "$container" register_new_matrix_user --no-admin -u charlie -p chatrix-test-password \
         -c /data/homeserver.yaml http://localhost:8008
 fi
-if [[ ${1:-} == --notification-email || ${1:-} == --registration-token || ${1:-} == --avatars ]]; then
+if [[ ${1:-} == --notification-email || ${1:-} == --registration-token || ${1:-} == --avatars || ${1:-} == --discovery ]]; then
     docker exec "$container" register_new_matrix_user --admin -u fixture_admin -p chatrix-test-password \
         -c /data/homeserver.yaml http://localhost:8008
 fi

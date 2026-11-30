@@ -34,10 +34,14 @@ if sys.argv[5:] == ["--registration-token"]:
                          headers={"Authorization":"Bearer " + admin, "Content-Type":"application/json"})) as response:
         assert json.load(response)["token"] == "orchard"
     api("POST", "logout", {}, admin)
-if sys.argv[5:] == ["--notification-email"]:
+if sys.argv[5:] in (["--notification-email"], ["--discovery"]):
     admin = login("fixture_admin")["access_token"]
     addresses = [{"medium":"email","address":f"{name}@chatrix.test"} for name in ["first", "second"]]
-    with urlopen(Request(server + "/_synapse/admin/v2/users/" + quote(b["user_id"], safe=""),
+    account = b
+    if sys.argv[5:] == ["--discovery"]:
+        addresses.append({"medium":"msisdn", "address":"447700900101"})
+        account = a
+    with urlopen(Request(server + "/_synapse/admin/v2/users/" + quote(account["user_id"], safe=""),
                          json.dumps({"threepids":addresses}).encode(), method="PUT",
                          headers={"Authorization":"Bearer " + admin,"Content-Type":"application/json"})) as response:
         assert response.status == 200

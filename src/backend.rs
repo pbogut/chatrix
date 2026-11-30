@@ -407,6 +407,8 @@ pub enum Command {
     NotificationTargets(Option<(String, bool)>),
     AccountIdentifiers(matrix_sdk::ruma::thirdparty::Medium, IdentifierEdit),
     ReviewIdentityServer(String),
+    AddressSharingStatus(DirectoryReview),
+    UnshareAddress { server: String, medium: matrix_sdk::ruma::thirdparty::Medium, address: String },
     SetIdentityServer { expected: Option<String>, review: Option<DirectoryReview> },
     DesktopNotifications(String, Option<bool>),
     TestNotification,
@@ -1816,6 +1818,18 @@ impl Actor {
             Command::ReviewIdentityServer(url) => {
                 ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
                 return Ok(serde_json::to_value(identity_directory::review(&url).await?)?);
+            }
+            Command::AddressSharingStatus(review) => {
+                ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
+                let current = third_party_ids::fetch_identity_server(client, self.deployment.default_server_config.as_ref()).await?
+                    .context("no identity server connected")?;
+                return identity_directory::sharing_status(client, &current, &review).await;
+            }
+            Command::UnshareAddress { server, medium, address } => {
+                ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
+                let current = third_party_ids::fetch_identity_server(client, self.deployment.default_server_config.as_ref()).await?
+                    .context("no identity server connected")?;
+                identity_directory::unshare(client, &current, &server, medium, address).await?;
             }
             Command::SetIdentityServer { expected, review } => {
                 ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");

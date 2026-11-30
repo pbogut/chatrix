@@ -127,9 +127,30 @@ pub(super) async fn review(address: &str) -> Result<DirectoryReview> {
     Directory::new(address)?.review().await
 }
 
+pub(super) async fn unshare(
+    client: &Client,
+    current: &str,
+    expected: &str,
+    medium: matrix_sdk::ruma::thirdparty::Medium,
+    address: String,
+) -> Result<()> {
+    use matrix_sdk::ruma::api::client::account::{
+        ThirdPartyIdRemovalStatus, unbind_3pid::v3::Request,
+    };
+    ensure!(current == expected, "the current identity server changed");
+    let directory = Directory::new(current)?;
+    let mut request = Request::new(medium, address);
+    request.id_server = Some(directory.url.trim_start_matches("https://").to_owned());
+    ensure!(
+        client.send(request).await?.id_server_unbind_result == ThirdPartyIdRemovalStatus::Success,
+        "the directory did not confirm removal; this address may still be shared"
+    );
+    Ok(())
+}
+
 /// The review and policy links contain no credentials. Authenticate only
 /// after confirmation, and keep both OpenID and directory tokens in Rust.
-pub(super) async fn authorize(client: &Client, reviewed: &DirectoryReview) -> Result<()> {
+pub(super) async fn authorize(client: &Client, reviewed: &DirectoryReview) -> Result<String> {
     let directory = Directory::new(&reviewed.url)?;
     ensure!(
         &directory.review().await? == reviewed,
@@ -195,5 +216,63 @@ pub(super) async fn authorize(client: &Client, reviewed: &DirectoryReview) -> Re
             )
             .await?;
     }
-    Ok(())
+    Ok(token.to_owned())
+}
+
+pub(super) async fn sharing_status(
+    client: &Client,
+    current: &str,
+    reviewed: &DirectoryReview,
+) -> Result<Value> {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use sha2::{Digest, Sha256};
+    let directory = Directory::new(current)?;
+    ensure!(
+        directory.url == reviewed.url,
+        "the current identity server changed"
+    );
+    let ids = client.account().get_3pids().await?.threepids;
+    if ids.is_empty() {
+        return Ok(json!([]));
+    }
+    let token = authorize(client, reviewed).await?;
+    let details = read_json(
+        directory
+            .http
+            .get(directory.endpoint("/hash_details"))
+            .bearer_auth(&token),
+    )
+    .await?;
+    let pepper = details["lookup_pepper"]
+        .as_str()
+        .filter(|p| !p.is_empty())
+        .context("directory did not provide a lookup pepper")?;
+    ensure!(
+        details["algorithms"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|s| s == "sha256")),
+        "this directory does not support hashed address lookups"
+    );
+    let hashes: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            let input = format!("{} {} {pepper}", id.address.to_lowercase(), id.medium);
+            URL_SAFE_NO_PAD.encode(Sha256::digest(input))
+        })
+        .collect();
+    let lookup = read_json(
+        directory
+            .http
+            .post(directory.endpoint("/lookup"))
+            .bearer_auth(&token)
+            .json(&json!({"algorithm":"sha256", "pepper":pepper, "addresses":hashes})),
+    )
+    .await?;
+    let mappings = lookup["mappings"]
+        .as_object()
+        .context("invalid address lookup response")?;
+    let user = client.user_id().context("signed out")?.as_str();
+    Ok(ids.iter().zip(hashes).map(|(id, hash)| json!({
+        "medium":id.medium, "address":id.address, "shared":mappings.get(&hash).and_then(Value::as_str) == Some(user)
+    })).collect())
 }

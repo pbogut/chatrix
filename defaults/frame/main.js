@@ -169,10 +169,19 @@ export default class Account extends View {
           }
         }
         if (action === "offlineDevice") this.offlineDevice = result;
-        if (action === "disconnectIdentityServer") this.disconnectServer = null;
-        if (action === "reviewIdentityServer") this.directoryReview = {result, previous:args[1] || null};
+        if (action === "disconnectIdentityServer") { this.disconnectServer = null; this.addressStatus = null; }
+        if (action === "reviewIdentityServer") this.directoryReview = {result, previous:args[1] || null, lookup:args[2]};
+        if (action === "addressSharingStatus") {
+          this.addressStatus = {url:this.directoryReview.previous, entries:result};
+          this.directoryReview = null;
+        }
+        if (action === "unshareAddress") {
+          const entry = this.addressStatus?.entries.find(e => e.medium === args[1] && e.address === args[2]);
+          if (entry && this.addressStatus.url === args[0]) entry.shared = false;
+          this.unshare = null; this.info = "Address no longer shared";
+        }
         if (action === "connectIdentityServer") {
-          this.directoryReview = null; this.directoryAddress.set_value("");
+          this.directoryReview = null; this.addressStatus = null; this.directoryAddress.set_value("");
           this.info = "Identity server connected";
         }
         if (action === "directoryVisibility") this.directoryEntry = result;
@@ -657,23 +666,30 @@ export default class Account extends View {
       content.child(button("back-security", "Back to Security & Privacy", cx => {
         if (!this.busy) {
           this.discoveryPage = false; this.disconnectServer = null; this.directoryReview = null; this.directoryAddress.set_value("");
-          this.error = ""; this.info = ""; cx.notify();
+          this.unshare = null; this.addressStatus = null; this.error = ""; this.info = ""; cx.notify();
         }
       })).child(div().font_semibold().child("Discovery"))
         .child(label(url || "No identity server connected"));
       const review = this.directoryReview;
       if (review && review.previous === url) {
         const server = review.result;
-        content.child(div().font_semibold().child("Use " + server.url + "?"))
-          .child(label("Connecting shares your Matrix ID with this server. It does not share any email addresses or phone numbers."))
+        content.child(div().font_semibold().child((review.lookup ? "Check address sharing at " : "Use ") + server.url + "?"))
+          .child(label(review.lookup ? "This shares your Matrix ID and looks up hashes of the email addresses and phone numbers on your account. It does not publish them."
+            : "Connecting shares your Matrix ID with this server. It does not share any email addresses or phone numbers."))
           .when(!!url && url !== server.url, el => el.child(label("Addresses shared with " + url + " may remain discoverable there.")))
           .when(!server.terms.length, el => el.child(label("This identity server publishes no terms of service.")))
           .children(server.terms.map((term, i) => button("policy-" + i, term.name + " · " + term.version, cx => cx.open_url(term.url))))
-          .child(button("connect", server.terms.length ? "Agree and connect" : "Connect without terms",
-            cx => this.run(cx, "connectIdentityServer", url || "", JSON.stringify(server))))
+          .child(review.lookup ? button("check-sharing", "Agree and check sharing", cx => this.run(cx, "addressSharingStatus", JSON.stringify(server)))
+            : button("connect", server.terms.length ? "Agree and connect" : "Connect without terms",
+              cx => this.run(cx, "connectIdentityServer", url || "", JSON.stringify(server))))
           .child(button("cancel-connect", "Cancel", cx => {
             if (!this.busy) { this.directoryReview = null; this.error = ""; cx.notify(); }
           }));
+      } else if (url && this.unshare?.url === url) {
+        const {medium, address} = this.unshare;
+        content.child(label(`Stop sharing ${address} with ${url}? It will stay on your Matrix account.`))
+          .child(button("confirm-unshare", "Confirm stop sharing", cx => this.run(cx, "unshareAddress", url, medium, address)))
+          .child(button("cancel-unshare", "Cancel", cx => { if (!this.busy) { this.unshare = null; cx.notify(); } }));
       } else if (url && this.disconnectServer === url) {
         content.child(label("Disconnecting stops this account from using this identity server. Email addresses and phone numbers you already shared may still be discoverable there."))
           .child(button("confirm-disconnect", "Confirm disconnect", cx => this.run(cx, "disconnectIdentityServer", url)))
@@ -681,6 +697,18 @@ export default class Account extends View {
             if (!this.busy) { this.disconnectServer = null; cx.notify(); }
           }));
       } else {
+        if (url) {
+          content.child(button("review-sharing", "Check address sharing", cx => this.run(cx, "reviewIdentityServer", url, url, true)));
+          if (this.addressStatus?.url === url) {
+            const entries = this.addressStatus.entries;
+            if (!entries.length) content.child(label("No email addresses or phone numbers on this account."));
+            for (const entry of entries) {
+              content.child(label(`${entry.address}: ${entry.shared ? "Shared" : "Not shared"}`));
+              if (entry.shared) content.child(button("unshare-" + entry.address, "Stop sharing " + entry.address,
+                cx => { if (!this.busy) { this.unshare = {...entry, url}; this.info = ""; this.error = ""; cx.notify(); } }));
+            }
+          }
+        }
         content.child(field("Identity server address", this.directoryAddress))
           .child(button("check-directory", "Check server", cx => this.run(cx, "reviewIdentityServer", this.directoryAddress.value(), url || "")))
           .when(!!url, el => el.child(button("disconnect", "Disconnect identity server", cx => {
