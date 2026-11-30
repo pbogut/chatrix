@@ -496,7 +496,10 @@ export default class Account extends View {
         .child(div().font_semibold().child("Moderation and safety"))
         .child(button("invite-avatars", s.hideInviteAvatars ? "Show invitation avatars" : "Hide invitation avatars",
           cx => this.run(cx, "inviteAvatars", s.hideInviteAvatars ? "on" : "off")))
-        .child(previewControls(""));
+        .child(previewControls(""))
+        .child(s.invitesBlocked == null ? label("Invitation controls are unavailable on this homeserver.") :
+          button("block-invites", s.invitesBlocked ? "Allow new invitations" : "Block new invitations",
+            cx => this.run(cx, "blockInvites", !s.invitesBlocked)));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))

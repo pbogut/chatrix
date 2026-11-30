@@ -719,6 +719,7 @@ pub fn account(
                 "deviceNotificationsEnabled":s.device_notifications_enabled,
                 "ignoredUsers":s.ignored_users,
                 "hideInviteAvatars":s.hide_invite_avatars,
+                "invitesBlocked":s.invites_blocked,
                 "accountMediaPreviews":s.account_media_previews,
                 "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.as_ref()),
                 "roomStateRevision":s.room_state_revision,
@@ -830,6 +831,7 @@ pub fn account(
                 "cancel" => Command::Cancel(arg(1)?),
                 "recover" => Command::Recover(arg(1)?),
                 "inviteAvatars" => Command::InviteAvatars(arg(1)?),
+                "blockInvites" => Command::BlockInvites(args.boolean(1)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
                 "enableRecovery" | "changeRecoveryKey" => {
                     let key = recovery_key.borrow();

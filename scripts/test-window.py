@@ -1931,6 +1931,38 @@ with ExitStack() as cleanup:
         alice.click("Reject")
         until("bulk rejection", lambda: all(membership(r) == "leave" for r in targets))
         assert membership(space) == "invite"
+        alice.click("Moderation")
+        with urlopen(SERVER + "/_matrix/client/versions") as response:
+            versions = json.load(response)
+        features = versions.get("unstable_features", {})
+        can_block = any(v.startswith("v1.") and int(v[3:]) >= 18 for v in versions["versions"]) or any(
+            features.get(key) for key in ("org.matrix.msc4380.stable", "org.matrix.msc4155"))
+        if can_block:
+            alice.click("Block")
+            alice.see("Allow")
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.see("Send", left=440)
+            alice.xdo("key", "ctrl+comma")
+            alice.click("Privacy")
+            alice.click("Moderation")
+            alice.see("Allow")
+            try:
+                api("rooms/" + quote(targets[0], safe="") + "/invite", {"user_id": invitee})
+            except HTTPError as error:
+                assert error.code == 403 and json.load(error)["errcode"] == "M_INVITE_BLOCKED"
+            else:
+                raise AssertionError("Homeserver accepted an invitation while blocking was enabled")
+            assert membership(targets[0]) == "leave" and membership(space) == "invite"
+            alice.click("Allow")
+            alice.see("Block")
+            print("PASS: invitation blocking survived restart and Synapse refused the inviter. A pending space invitation stayed intact.", flush=True)
+        else:
+            alice.see("unavailable")
+            assert not any(r["text"] == "Block" for r in alice.words())
+            print("PASS: the older homeserver offers no invitation blocking control.", flush=True)
+        alice.click("Privacy")
         for room in targets:
             api("rooms/" + quote(room, safe="") + "/invite", {"user_id": invitee})
         alice.see("(2)")

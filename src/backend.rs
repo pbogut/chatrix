@@ -3,6 +3,7 @@ mod bridges;
 mod drafts;
 mod email;
 pub use email::{EmailEdit, PasswordReset};
+mod invite_policy;
 mod leaving;
 mod media_policy;
 mod membership;
@@ -172,6 +173,7 @@ pub struct State {
     pub contacts: std::collections::BTreeMap<String, String>,
     pub ignored_users: Vec<String>,
     pub hide_invite_avatars: bool,
+    pub invites_blocked: Option<bool>,
     pub media_event_overrides: std::collections::BTreeMap<String, bool>,
     pub account_media_previews:
         Option<matrix_sdk::ruma::events::media_preview_config::MediaPreviews>,
@@ -364,6 +366,7 @@ pub enum Command {
     ),
     EncryptionStatus,
     InviteAvatars(String),
+    BlockInvites(bool),
     MediaPreviews(String, String),
     SetKeyStorage(bool),
     ChangeRecoveryKey(Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>),
@@ -965,6 +968,27 @@ impl Actor {
                             activity_handle.edit(|s| {
                                 if s.device == device {
                                     s.private_receipts_supported = Some(private);
+                                }
+                            });
+                        }
+                        if first
+                            || r.account_data.iter().any(|event| {
+                                matches!(
+                                    event.get_field::<String>("type").ok().flatten().as_deref(),
+                                    Some(invite_policy::STABLE | invite_policy::LEGACY)
+                                )
+                            })
+                        {
+                            let policy = invite_policy::blocked(&client).await;
+                            activity_handle.edit(|s| {
+                                if s.device != device {
+                                    return;
+                                }
+                                match policy {
+                                    Ok(blocked) => s.invites_blocked = blocked,
+                                    Err(e) => {
+                                        s.notice = format!("Reading invitation controls: {e}")
+                                    }
                                 }
                             });
                         }
@@ -1624,6 +1648,7 @@ impl Actor {
             Command::MediaPreviews(room, value) => {
                 media_policy::set_previews(client, &room, &value).await?
             }
+            Command::BlockInvites(block) => invite_policy::change(client, block).await?,
             Command::ChangeRecoveryKey(key) => {
                 use matrix_sdk::encryption::recovery::RecoveryState;
                 let recovery = client.encryption().recovery();
