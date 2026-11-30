@@ -433,7 +433,12 @@ pub fn account(
     let backend = backend.clone();
     let keys = backend.clone();
     let room_settings = state.clone();
+    let space_choices = state.clone();
     HostModule::new("account")
+        .function("joinedSpaces", move |_| {
+            let state = space_choices.read().unwrap();
+            Ok(host(json!(state.rooms.iter().filter(|r| r.space).map(|r| json!({"id":r.id,"name":r.name})).collect::<Vec<_>>())))
+        })
         .function("roomAccess", move |args| {
             let id = args.string(0)?;
             let state = room_settings.read().unwrap();

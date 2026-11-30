@@ -1,6 +1,10 @@
 use anyhow::{Result, bail, ensure};
+use matrix_sdk::ruma::{
+    OwnedRoomId, RoomVersionId,
+    room::{AllowRule, JoinRuleSummary, Restricted},
+};
 use matrix_sdk::{
-    Room,
+    Room, RoomState,
     ruma::events::{
         StateEventType,
         room::{
@@ -21,6 +25,8 @@ pub struct RoomAccess {
     guests: bool,
     encrypted: Option<bool>,
     knock_supported: bool,
+    restricted_supported: bool,
+    allowed_spaces: Vec<OwnedRoomId>,
     can_join_rule: bool,
     can_history: bool,
     can_guests: bool,
@@ -34,16 +40,26 @@ impl RoomAccess {
     ) -> Self {
         let can_edit = |event| power.user_can_send_state(room.own_user_id(), event);
         let encryption = room.encryption_state();
+        let rule = room.join_rule().unwrap_or(JoinRule::Invite);
+        let version = room.version();
+        let rules = version.as_ref().and_then(|v| v.rules());
         Self {
-            join: room.join_rule().unwrap_or(JoinRule::Invite).as_str().into(),
+            join: rule.as_str().into(),
+            allowed_spaces: match JoinRuleSummary::from(rule) {
+                JoinRuleSummary::Restricted(r) | JoinRuleSummary::KnockRestricted(r) => {
+                    r.allowed_room_ids
+                }
+                _ => Vec::new(),
+            },
+            restricted_supported: version != Some(RoomVersionId::V8)
+                && rules
+                    .as_ref()
+                    .is_some_and(|r| r.authorization.restricted_join_rule),
             history: room.history_visibility_or_default(),
             guests: room.guest_access() == GuestAccess::CanJoin,
             encrypted: (!encryption.is_unknown()).then(|| encryption.is_encrypted()),
             knock_supported: deployment.feature_enabled("feature_ask_to_join")
-                && room
-                    .version()
-                    .and_then(|v| v.rules())
-                    .is_some_and(|r| r.authorization.knocking),
+                && rules.is_some_and(|r| r.authorization.knocking),
             can_join_rule: can_edit(StateEventType::RoomJoinRules),
             can_history: can_edit(StateEventType::RoomHistoryVisibility),
             can_guests: can_edit(StateEventType::RoomGuestAccess),
@@ -59,12 +75,39 @@ impl RoomAccess {
         let access = Self::read(room, &room.power_levels_or_default().await, deployment);
         let settings = room.privacy_settings();
         match key {
-            "join" => {
+            "join" | "restricted" => {
                 ensure!(access.can_join_rule, "your role cannot change who can join");
-                let rule = match value {
-                    "public" => JoinRule::Public,
-                    "invite" => JoinRule::Invite,
-                    "knock" if access.knock_supported => JoinRule::Knock,
+                let rule = match (key, value) {
+                    ("join", "public") => JoinRule::Public,
+                    ("join", "invite") => JoinRule::Invite,
+                    ("join", "knock") if access.knock_supported => JoinRule::Knock,
+                    ("restricted", ids)
+                        if access.restricted_supported || access.join == "restricted" =>
+                    {
+                        let selected: std::collections::BTreeSet<OwnedRoomId> =
+                            serde_json::from_str(ids)?;
+                        let client = room.client();
+                        for id in &selected {
+                            ensure!(
+                                access.allowed_spaces.contains(id)
+                                    || (id != room.room_id()
+                                        && client.get_room(id).is_some_and(
+                                            |s| s.is_space() && s.state() == RoomState::Joined
+                                        )),
+                                "choose a joined space"
+                            );
+                        }
+                        if selected.is_empty() {
+                            JoinRule::Invite
+                        } else {
+                            JoinRule::Restricted(Restricted::new(
+                                selected
+                                    .into_iter()
+                                    .map(AllowRule::room_membership)
+                                    .collect(),
+                            ))
+                        }
+                    }
                     _ => bail!("unsupported join rule"),
                 };
                 if !room.is_space()

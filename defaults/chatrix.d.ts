@@ -11,7 +11,7 @@ declare module "chatrix" {
   export function presentation(): Presentation;
   export interface RoomAccess {
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
-    canJoinRule: boolean; canHistory: boolean; canGuests: boolean;
+    restrictedSupported: boolean; allowedSpaces: string[]; canJoinRule: boolean; canHistory: boolean; canGuests: boolean;
   }
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; dmPartner: string | null; canRedactOwn: boolean; canRedactOthers: boolean;
     access: RoomAccess;

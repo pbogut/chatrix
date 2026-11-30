@@ -706,8 +706,33 @@ with ExitStack() as cleanup:
         alice.click("chat")
         alice.see("Unsaved", left=440)
         assert alice.selected() == ROOM
+        alice.click("settings", left=800)
+        alice.click("Privacy")
+        alice.click("members", buttons=True)
+        alice.click("Apply")
+        alice.see("restricted")
+        room_path = quote(ROOM, safe="")
+        def peer_post(path):
+            with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, data=b"{}", headers=peer_headers)) as response:
+                return json.load(response)
+        peer_post("rooms/" + space_path + "/leave")
+        peer_post("rooms/" + room_path + "/leave")
+        try:
+            peer_post("join/" + room_path)
+            raise AssertionError("a nonmember of the allowed space joined without an invite")
+        except HTTPError as e:
+            assert e.code == 403
+        peer_post("join/" + space_path)
+        assert peer_post("join/" + room_path)["room_id"] == ROOM
+        alice.click("members", buttons=True)
+        alice.click("Lab", buttons=True)
+        alice.click("Apply")
+        alice.see("invite")
+        alice.click("chat")
+        alice.see("Unsaved", left=440)
         print("PASS: room and space panels opened their General settings; moderator topic reached the member's read-only page, draft and room retained", flush=True)
         print("PASS: history and join rules synced to the member; public-room confirmation cancelled, peer knocked then joined the space and saw its guest policy", flush=True)
+        print("PASS: the restricted room rejected the outsider and admitted the same user after joining the allowed space; clearing the list restored invitation-only access", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--invites"]:
         headers = {"Content-Type": "application/json"}

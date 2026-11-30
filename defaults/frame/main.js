@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomKeys, roomAccess } from "account";
+import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomKeys, roomAccess, joinedSpaces } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -111,6 +111,7 @@ export default class Account extends View {
         }
         if (action === "encryptionStatus") this.encryptionStatus = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
+        if (action === "roomAccess" && args[1] === "restricted") this.allowed = null;
         if (action === "roomVersion") {
           this.version = result; this.confirmUpgrade = false;
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
@@ -462,13 +463,38 @@ export default class Account extends View {
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child(space ? "Visibility" : "Security & Privacy"));
       if (!access) content.child(label("You are no longer in this room."));
-      else if (this.confirmPublic) content.child(label("Anyone will be able to join this encrypted room."))
+      else if (this.allowed) {
+        const choices = new Map(joinedSpaces().filter(r => r.id !== id).map(r => [r.id, r.name]));
+        for (const room of access.allowedSpaces) if (!choices.has(room)) choices.set(room, room);
+        const q = this.roleQuery.value().trim().toLowerCase();
+        content.child(label("Members of any selected space can join without an invitation."))
+          .child(field("Find space", this.roleQuery))
+          .child(h_flex().gap(5)
+            .child(button("apply-spaces", "Apply selection", cx => set(cx, "restricted", JSON.stringify([...this.allowed]))))
+            .child(button("cancel-spaces", "Cancel", cx => { if (!this.busy) { this.allowed = null; cx.notify(); } })))
+          .when(!this.allowed.size, el => el.child(label("With no spaces selected, joining requires an invitation.")))
+          .children([...choices].filter(([rid, name]) => (name + rid).toLowerCase().includes(q)).map(([rid, name]) =>
+            button("allow-" + rid, `${this.allowed.has(rid) ? "✓ " : ""}${name}`, cx => {
+              if (this.busy) return;
+              if (!this.allowed.delete(rid)) this.allowed.add(rid);
+              cx.notify();
+            })));
+      } else if (this.confirmPublic) content.child(label("Anyone will be able to join this encrypted room."))
         .child(button("confirm-public", "Make public", cx => { this.confirmPublic = false; set(cx, "join", "public"); }))
         .child(button("cancel", "Cancel", cx => { this.confirmPublic = false; cx.notify(); }));
       else {
         content.child(label("Who can join · " + access.join))
           .child(option("join", "invite", "Invitation only", access.join === "invite", access.canJoinRule))
           .child(option("join", "public", "Anyone can join", access.join === "public", access.canJoinRule))
+          .when(access.restrictedSupported || access.join === "restricted", el => {
+            const spaces = joinedSpaces(), names = access.allowedSpaces.map(id => spaces.find(r => r.id === id)?.name ?? id);
+            const text = "Space members" + (names.length ? ": " + names.join(", ") : "");
+            return el.child(access.canJoinRule ? button("allow-spaces", text, cx => {
+              this.roleQuery.set_value("");
+              this.allowed = new Set(access.allowedSpaces.length || !spaces.some(r => r.id === s.space && r.id !== id) ? access.allowedSpaces : [s.space]);
+              cx.notify();
+            }) : label(text));
+          })
           .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule)))
           .child(label("Who can read history · " + access.history));
         if (!space && (access.join !== "public" || access.encrypted || ["joined","invited"].includes(access.history))) {
@@ -502,7 +528,7 @@ export default class Account extends View {
            this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleQuery.set_value("");
            this.run(cx, "memberRoles", this.editor.id);
          })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
-           this.accessPage = true; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();
+           this.accessPage = true; this.allowed = null; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();
          })).when(!f.space, d => d.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
         .child(label(this.editor.id || s.user))
