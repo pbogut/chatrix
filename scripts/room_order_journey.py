@@ -116,6 +116,10 @@ def element_sections(page, server, session):
     larch = page.get_by_role("row", name="Open room Larch")
     heading = larch.locator('xpath=preceding::*[@role="row" and @aria-level="1"][1]')
     expect(heading).to_contain_text("Grove", timeout=60000)
+    headers = page.locator('[aria-level="1"][role="row"]')
+    expect(headers.filter(has_text="Chats").first).to_be_visible()
+    names = headers.all_text_contents()
+    assert next(i for i, name in enumerate(names) if "Chats" in name) < next(i for i, name in enumerate(names) if "Grove" in name), names
     previous_url = page.url
     larch.click()
     page.wait_for_url(lambda url: url != previous_url and "#/room/" in url)
@@ -225,6 +229,11 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Remove section")
     alice.press_button("Confirm removal")
     until("removing section kept Maple", lambda: "Edit section Copse" not in controls() and "Maple" in trees())
+    alice.press_button("Room Options")
+    alice.press_button("Reorder sections")
+    alice.press_button("Move Grove down")
+    until("Grove follows Chats", lambda: "Move Grove up" in controls() and "Move Grove down" not in controls())
+    alice.press_button("Done reordering sections")
     def move_larch(section):
         row = alice.see("Larch", left=74, right=438)
         alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)

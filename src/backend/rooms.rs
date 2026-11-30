@@ -117,6 +117,7 @@ pub struct SpaceLink {
 pub enum RoomAction {
     CreateSection { name: String, space: String },
     EditSection { tag: String, name: Option<String> },
+    ReorderSection { source: String, target: String },
     MoveToSection { room: String, tag: String },
     Favourite(String, bool),
     LowPriority(String, bool),
@@ -281,6 +282,10 @@ impl Actor {
             }
             RoomAction::EditSection { tag, name } => {
                 self.set_preferences(crate::sections::edit(client, &tag, name.as_deref()).await?);
+                return Ok(Value::Null);
+            }
+            RoomAction::ReorderSection { source, target } => {
+                self.set_preferences(crate::sections::reorder(client, &source, &target).await?);
                 return Ok(Value::Null);
             }
             RoomAction::Permalink(id) => {

@@ -170,6 +170,30 @@ pub async fn edit(client: &Client, tag: &str, name: Option<&str>) -> Result<Acco
     Ok(AccountPreferences::from_content(&settings))
 }
 
+pub async fn reorder(client: &Client, source: &str, target: &str) -> Result<AccountPreferences> {
+    let mut settings = server_settings(client).await?;
+    let mut order: Vec<_> = ordered(&settings)
+        .into_iter()
+        .filter(|section| section.tag == "chats" || section.space_id.is_some())
+        .map(|section| section.tag)
+        .collect();
+    let index = |tag: &str| {
+        order
+            .iter()
+            .position(|s| s == tag)
+            .context("section cannot be moved")
+    };
+    let from = index(source)?;
+    let to = index(target)?;
+    if from != to {
+        let tag = order.remove(from);
+        order.insert(to, tag);
+        settings.insert(ORDER.into(), json!(order));
+        save_settings(client, &settings).await?;
+    }
+    Ok(AccountPreferences::from_content(&settings))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
-import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, moveRoomToSection } from "chatrix";
+import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -102,6 +102,9 @@ export default class Rooms extends View {
           this.sectionName.set_value("");
           this.sectionForm = {space:selectedSpace()};
           this.sectionName.focus();
+        })))
+        .when(sections.filter(section => section.custom || section.tag === "chats").length > 1, el => el.child(option("reorder-sections", "Reorder sections", false, () => {
+          this.reordering = {space:selectedSpace()};
         })))
         .when(sections.length > 0, el => el.child(option("toggle-sections",
           allCollapsed ? "Expand all sections" : "Collapse all sections", false, () => {
@@ -321,6 +324,24 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
+    if (this.reordering) {
+      const movable = sections.filter(section => section.custom || section.tag === "chats");
+      if (showSections && this.reordering.space === group && page === "rooms" && movable.length > 1) {
+        const move = (section, neighbour, direction) => Button.new(direction + section.tag)
+          .accessibility_label("Move " + section.title + " " + direction).disabled(!!this.busy)
+          .p(4).cursor_pointer().on_click((_, cx) => this.run(cx, () => reorderRoomListSection(section.tag, neighbour.tag)))
+          .child(direction === "up" ? "↑" : "↓");
+        return root.child(v_flex().id("reorder-sections-scroll").size_full().overflow_y_scrollbar().gap(4)
+          .child(div().font_semibold().child("Reorder sections"))
+          .children(movable.map((section, i) => h_flex().id(section.tag).items_center().gap(4)
+            .child(div().flex_1().truncate().child(section.title))
+            .when(i > 0, el => el.child(move(section, movable[i - 1], "up")))
+            .when(i + 1 < movable.length, el => el.child(move(section, movable[i + 1], "down")))))
+          .child(chip("Done", false, cx => { this.reordering = null; cx.notify(); }, "Done reordering sections"))
+          .when(!!this.notice, el => el.child(this.notice)));
+      }
+      this.reordering = null;
+    }
     if (this.sectionForm) {
       const {space, tag, remove} = this.sectionForm;
       const section = tag && sections.find(s => s.tag === tag);

@@ -79,6 +79,8 @@ declare module "chatrix" {
   export function renameRoomListSection(tag: string, name: string): Promise<void>;
   /** Remove a custom heading without leaving its rooms. */
   export function removeRoomListSection(tag: string): Promise<void>;
+  /** Move a custom section or Chats to the position of another unpinned section. */
+  export function reorderRoomListSection(sourceTag: string, targetTag: string): Promise<void>;
   /** Move a joined room to a section, or back to "chats". Preserves unrelated tags. */
   export function moveRoomToSection(roomId: string, tag: string): Promise<void>;
   export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string}
