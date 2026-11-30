@@ -11,6 +11,21 @@ function timeLabel(timestamp, twelveHour) {
     : `${String(hours).padStart(2, "0")}:${minutes}`;
 }
 
+function divider(row, colors, fontDelta) {
+  let text = row.body;
+  if (row.divider === "date") {
+    const date = new Date(row.timestamp).toDateString(), now = new Date();
+    if (date === now.toDateString()) text = "Today";
+    else {
+      now.setDate(now.getDate() - 1);
+      if (date === now.toDateString()) text = "Yesterday";
+    }
+  }
+  const line = () => div().h(1).flex_1().bg(row.divider === "read" ? colors.accent : colors.border);
+  return h_flex().id(row.id).items_center().px(18).py(5).gap(16)
+    .child(line()).child(div().text_size(13 + fontDelta).child(text)).child(line());
+}
+
 function picture(asset, dimensions, large) {
   const [width, height] = dimensions || [0, 0];
   const maxWidth = large ? 800 : height > width ? 183 : 324, maxHeight = large ? 600 : 324;
@@ -274,6 +289,7 @@ export default class Timeline extends View {
     const row = index => {
       const r = timelineItem(index);
       if (!r) return div();
+      if (r.divider) return divider(r, colors, fontDelta);
       if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12 + fontDelta).text_color(colors.muted).child(r.body);
       const name = contactLabel(r.sender) || r.name || r.sender;
       if (r.hiddenByPolicy) return v_flex().id(r.id).px(16).py(5).cursor_pointer()
@@ -289,15 +305,19 @@ export default class Timeline extends View {
       const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;
       const heading = [grouped ? null : name, showTime ? timeLabel(r.timestamp, twelveHour) : null, r.status]
         .filter(Boolean).join(" · ");
+      const stateNotice = r.stateEventType && layout !== "irc";
       const body = v_flex().min_w(0).max_w_full()
           .when(bubble, el => el.bg(r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
-          .when(!!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
+          .when(!stateNotice && !!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
            .when(!!preview, el => el.child(picture(preview, r.dimensions, large)))
            .when(media && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
            .child(h_flex().gap(4).items_start().when(r.emote, el => el.child("* " + name))
-             .child(r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
+             .child(stateNotice ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
+               .child((showTime ? timeLabel(r.timestamp, twelveHour) + " · " : "") +
+                 (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))
+               : r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
              .scrollable(false).text_size(15 + fontDelta).text_color(colors.text)
              : div().min_w(0).text_size(15 + fontDelta).child(r.body)))
            .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
@@ -319,8 +339,8 @@ export default class Timeline extends View {
               .child(div().text_size(11 + fontDelta).text_color(colors.muted)
                 .child("Seen by " + readers.map(m => m.name).join(", ") + (more ? ` and ${more} more` : ""))));
           });
-      const size = compact ? 22 : 30;
-      return h_flex().id(r.id).items_start().gap(compact ? 6 : 10).px(16).py(compact || grouped ? 1 : 5)
+      const size = stateNotice ? 16 : compact ? 22 : 30;
+      return h_flex().id(r.id).items_start().gap(stateNotice || compact ? 6 : 10).px(16).py(stateNotice || compact || grouped ? 1 : 5)
         .when(r.id === this.highlight, el => el.bg(colors.selected))
         .when(bubble && r.own, el => el.justify_end())
         .when(layout === "irc", el => el.child(div().w(130).text_size(12 + fontDelta).text_color(colors.accent).child(heading)))

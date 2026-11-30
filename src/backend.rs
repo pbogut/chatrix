@@ -124,6 +124,8 @@ pub struct Member {
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
+    pub divider: Option<&'static str>,
+    pub state_event_type: Option<String>,
     pub hidden_by_policy: bool,
     pub id: String,
     pub sender: String,
@@ -2286,6 +2288,15 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
         ..Default::default()
     };
     if let Some(e) = item.as_event() {
+        use matrix_sdk_ui::timeline::TimelineItemContent;
+        if matches!(
+            e.content(),
+            TimelineItemContent::MembershipChange(_)
+                | TimelineItemContent::ProfileChange(_)
+                | TimelineItemContent::OtherState(_)
+        ) {
+            row.state_event_type = e.content().event_type_str();
+        }
         row.sender = e.sender().to_string();
         row.own = e.is_own();
         row.read_by = e
@@ -2361,7 +2372,7 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
         } else if e.content().is_redacted() {
             "Message removed".into()
         } else {
-            use matrix_sdk_ui::timeline::{MembershipChange, TimelineItemContent};
+            use matrix_sdk_ui::timeline::MembershipChange;
             match e.content() {
                 TimelineItemContent::MembershipChange(m) => {
                     let action = match m.change() {
@@ -2382,6 +2393,9 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
                     Some("m.room.name") => "Changed the room name".into(),
                     Some("m.room.join_rules") => "Changed who can join".into(),
                     Some("m.room.history_visibility") => "Changed who can read room history".into(),
+                    Some("m.room.guest_access") => "Changed guest access".into(),
+                    Some("m.room.avatar") => "Changed the room image".into(),
+                    Some("m.room.topic") => "Changed the room topic".into(),
                     Some(kind) => format!("Room event: {kind}"),
                     None => "Room event".into(),
                 },
@@ -2395,6 +2409,8 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
     } else {
         row.body = match item.as_virtual() {
             Some(matrix_sdk_ui::timeline::VirtualTimelineItem::DateDivider(ts)) => {
+                row.divider = Some("date");
+                row.timestamp = Some(ts.0.into());
                 chrono::DateTime::from_timestamp_millis(u64::from(ts.0) as i64)
                     .map(|t| {
                         t.with_timezone(&chrono::Local)
@@ -2404,6 +2420,7 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
                     .unwrap_or_default()
             }
             Some(matrix_sdk_ui::timeline::VirtualTimelineItem::ReadMarker) => {
+                row.divider = Some("read");
                 "Read up to here".into()
             }
             _ => "Start of conversation".into(),
