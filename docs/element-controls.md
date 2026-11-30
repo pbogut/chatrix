@@ -285,6 +285,42 @@ Desktop-only Preferences use the [pinned desktop settings handlers](https://gith
 | General / Always show window menu bar | Off by default | Linux and Windows | Toggle with the main window open; restart and inspect the menu bar. |
 | General / Warn before quitting | On by default | Desktop | Request quit, cancel, then confirm. Repeat with the warning off. |
 
+## Desktop menus
+
+The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/vectormenu.ts) and [tray menu](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/tray.ts) are separate from the Keyboard tab. These are commands; none writes a Matrix setting. The checks below are pending for the native menus.
+
+| Menu / command | Platform and target | What to check |
+|---|---|---|
+| File > Quit; app menu > Quit on macOS | Application | Cancel the quit warning, continue typing, then quit and reopen on the same device. |
+| Edit > Undo | Focused editor with an edit | Undo typing in a reply and check the reply target survives. |
+| Edit > Redo | Focused editor with an undone edit | Restore the same text and selection. |
+| Edit > Cut | Editable selection | Cut part of a draft. Paste into another field and compare both fields. |
+| Edit > Copy | Selected text | Copy a selection without modifying the original. |
+| Edit > Paste | Focused editor and clipboard | Paste text at the caret; in the composer also check an image from the clipboard. |
+| Edit > Paste and Match Style | Focused editor and styled clipboard text | Paste styled text, send and check whether the destination's formatting was used. |
+| Edit > Delete | Focused editor | Delete the selected words. Check the clipboard still contains its previous text. |
+| Edit > Select All | Focused editor | Replace the selection in a settings field; the room draft should survive. |
+| Edit > Speech > Start Speaking | macOS, selected text | Listen for that selection using the OS speech service. |
+| Edit > Speech > Stop Speaking | macOS, speech in progress | Stop a long selection before it finishes. |
+| View > Zoom In | Current window | Enlarge both the room list and composer. Repeat with the numeric keypad shortcut. |
+| View > Zoom Out | Current window | Reduce the same controls by one step; compare with the keypad shortcut. |
+| View > Actual Size | Current window | Reset to the original widths with the menu and with Mod+Num0; the chat font preference should survive. |
+| View > Preferences; app menu > Preferences on macOS | Current window | Open account settings from a room draft, dismiss and send the draft. |
+| View > Toggle Full Screen | Current window | Enter and leave full screen. Check the window manager's state and the restored bounds. |
+| View > Toggle Developer Tools | Desktop developer tools | Open and close the inspector without restarting sync or sending the draft. |
+| Window > Minimize | Current window | Minimize, restore from the window manager and check the current conversation. |
+| Window > Close | Current window; affected by the tray preference | Close with the tray enabled and disabled. Compare process lifetime. |
+| Window > Zoom | macOS | Maximize and restore the window; compare its bounds. |
+| Window > Bring All to Front | macOS, application windows | Move another app in front, then bring the Chatrix windows forward. |
+| App menu > About | macOS | Compare the displayed app name and version with the installed build. |
+| App menu > Services | macOS, services provided by the OS | Select text and invoke a service that accepts the selection. |
+| App menu > Hide | macOS | Hide the app and restore the same window through the Dock. |
+| App menu > Hide Others | macOS, another app visible | The chat stays visible while the other app hides. |
+| App menu > Unhide | macOS, hidden apps | Restore the hidden apps. |
+| Help > Element Help | Deployment `help_url` | Capture the URL opened by the system browser and compare it with the configured help URL. |
+| Tray > Show/Hide | Linux or Windows, tray enabled | Hide and restore the window, then continue typing the same draft. |
+| Tray > Quit | Linux or Windows, tray enabled | Quit from the tray and check that the process exits. |
+
 ## User settings > Keyboard
 
 Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/KeyboardUserSettingsTab.tsx) lists shortcuts. It does not edit or store key bindings. The [action list](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcuts.ts) supplies the defaults. [Display rules](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcutUtils.ts) account for the OS, desktop client and composer settings. `Mod` below means Ctrl on Linux and Windows, Cmd on macOS. Rows without a named journey describe checks still to run.

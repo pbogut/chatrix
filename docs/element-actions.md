@@ -45,7 +45,7 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Right panel → Extensions / widget menu | Add, open, approve/revoke capabilities or remove widget | Widget service, configured integration and sufficient power | 4, 5. Deny then allow the requested capability; verify the difference. |
 | Account settings → Encryption / Sessions | Pair, verify, recover, manage backup or import/export keys | Keys, second device or recovery credentials | 5. Recover old history with the other sessions offline. |
 | Room / space settings → General / Advanced | Manage aliases, publishing, access, version/upgrade and predecessor | Administrator; published directory for visibility checks | 4, 5. Resolve the alias and follow the replacement room from another account. |
-| Desktop menus / tray | Open preferences, use edit/clipboard actions, zoom, reload, manage windows, invoke help, quit | OS and configured tray/window options | 5. Drive the native action while the composer has focus, then check window/session state. |
+| Desktop menus / tray | Open preferences, use edit/clipboard actions, zoom, manage windows, invoke help, quit | OS and configured tray/window options | 5. See the [per-command desktop checklist](element-controls.md#desktop-menus). |
 | Keyboard shortcuts | Composer editing/autocomplete, room/space movement, timeline navigation, panels, search, calls and help | Appropriate focused panel; OS-dependent modifiers | 2, 5. Drive every applicable [binding][keys] via the window system, including while typing. |
 
 [commands]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/slash-commands/SlashCommands.tsx
