@@ -449,6 +449,39 @@ with ExitStack() as cleanup:
         until("outgoing notices restored after restart", lambda: indicator(bob))
         print("PASS: typing is visible on the peer only; incoming and outgoing switches suppress it", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--invites"]:
+        headers = {"Content-Type": "application/json"}
+        def api(path, data=None):
+            with urlopen(Request(SERVER + "/_matrix/client/v3/" + path,
+                                 None if data is None else json.dumps(data).encode(), headers)) as response:
+                return json.load(response)
+        bob = api("login", {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob"},
+                            "password": "chatrix-test-password"})
+        headers["Authorization"] = "Bearer " + bob["access_token"]
+        invitee = alice.session()["session"]["user_id"]
+        targets = [api("createRoom", {"name": name, "invite": [invitee]})["room_id"] for name in ("Aster", "Sage")]
+        space = api("createRoom", {"name": "Nursery", "creation_content": {"type": "m.space"}, "invite": [invitee]})["room_id"]
+        def membership(room):
+            return api("rooms/" + quote(room, safe="") + "/state/m.room.member/" + quote(invitee, safe=""))["membership"]
+        alice.click("Settings")
+        alice.click("Privacy")
+        alice.see("(3)")
+        alice.click("Reject")
+        until("bulk rejection", lambda: all(membership(r) == "leave" for r in targets))
+        assert membership(space) == "invite"
+        for room in targets:
+            api("rooms/" + quote(room, safe="") + "/invite", {"user_id": invitee})
+        alice.see("(2)")
+        alice.click("Accept")
+        until("bulk acceptance", lambda: all(membership(r) == "join" for r in targets))
+        assert membership(space) == "invite"
+        alice.click("chat")
+        assert alice.selected() == ROOM
+        alice.click("Manage")
+        alice.click("Accept")
+        until("separate space invitation accepted", lambda: membership(space) == "join")
+        print("PASS: bulk rejection and acceptance changed room memberships, kept the chat open and left space invitations pending", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--privacy"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

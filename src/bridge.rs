@@ -432,6 +432,7 @@ pub fn account(
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "ignoredUsers":s.ignored_users,
+                "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults)}),
             ))
@@ -451,6 +452,10 @@ pub fn account(
                 "devices" => Command::Devices,
                 "listSessions" => Command::ListSessions,
                 "unignore" => Command::People(People::Ignore(arg(1)?, false)),
+                "acceptInvites" | "rejectInvites" => Command::Room(RoomAction::RoomInvitations {
+                    accept: args.string(0)? == "acceptInvites",
+                    rooms: (1..args.len()).map(arg).collect::<Result<_, _>>()?,
+                }),
                 "about" => Command::About,
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(

@@ -94,6 +94,7 @@ impl Activity {
 pub struct OtherRoom {
     pub id: String,
     pub name: String,
+    pub space: bool,
     pub avatar: Option<String>,
     pub membership: &'static str,
 }
@@ -129,6 +130,10 @@ pub enum RoomAction {
         next: String,
     },
     Join(String),
+    RoomInvitations {
+        accept: bool,
+        rooms: Vec<String>,
+    },
     Knock(String, String),
     Leave(String),
     Forget(String),
@@ -148,6 +153,7 @@ impl Actor {
             rooms.push(OtherRoom {
                 id: room.room_id().to_string(),
                 name: room.display_name().await?.to_string(),
+                space: room.is_space(),
                 avatar: self.handle.media.avatar(room.avatar_url()),
                 membership,
             });
@@ -399,6 +405,33 @@ impl Actor {
                     .await?;
                 self.open_joined(&room).await?;
                 return Ok(json!(room.room_id()));
+            }
+            RoomAction::RoomInvitations { accept, rooms } => {
+                let mut failures = Vec::new();
+                for id in rooms {
+                    let id = RoomId::parse(id)?;
+                    let Some(room) = client.get_room(&id) else {
+                        continue;
+                    };
+                    if room.state() != RoomState::Invited || room.is_space() {
+                        continue;
+                    }
+                    let result = if accept {
+                        room.join().await
+                    } else {
+                        room.leave().await
+                    };
+                    if let Err(error) = result {
+                        failures.push(format!("{id}: {error}"));
+                    }
+                }
+                if !failures.is_empty() {
+                    self.synced(true).await?;
+                    anyhow::bail!(
+                        "Could not update these invitations: {}",
+                        failures.join("; ")
+                    );
+                }
             }
             RoomAction::Knock(id, reason) => {
                 client

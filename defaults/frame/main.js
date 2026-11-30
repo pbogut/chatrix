@@ -151,7 +151,10 @@ export default class Account extends View {
         .when(!s.ignoredUsers.length, el => el.child(label("You are not ignoring anyone.")))
         .children(s.ignoredUsers.map(id => h_flex().gap(8).items_center()
           .child(div().flex_1().child(id))
-          .child(button("unignore-" + id, "Unignore", cx => this.run(cx, "unignore", id)))));
+          .child(button("unignore-" + id, "Unignore", cx => this.run(cx, "unignore", id)))))
+        .when(s.roomInvites.length > 0, el => el.child(div().font_semibold().child("Room invitations"))
+          .child(button("accept-invites", `Accept all room invites (${s.roomInvites.length})`, cx => this.run(cx, "acceptInvites", ...s.roomInvites)))
+          .child(button("reject-invites", `Reject all room invites (${s.roomInvites.length})`, cx => this.run(cx, "rejectInvites", ...s.roomInvites))));
     } else if (this.about) {
       const a = this.about;
       const app = `Chatrix version: ${a.version}`, crypto = `Matrix crypto version: ${a.crypto}`;

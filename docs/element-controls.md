@@ -107,8 +107,8 @@ Source: [Security & Privacy tab][security]. The advanced section includes ignore
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Ignored users / Unignore | Empty until a user is ignored; one action per Matrix ID | Account, `m.ignored_user_list` | `--privacy` ignores a sender from their profile, checks that a new message is hidden, restarts, then unignores on a second device and receives the sender's next message. |
-| Accept all room invites | Shows number of pending invitations | Account membership, requires at least one invited room; excludes spaces | Invite the user to two rooms and a space. Accept all, check both room memberships from the inviter and confirm the space is still pending. |
-| Reject all room invites | Same invitation set as Accept all | Account membership | Repeat with rejection, check both rooms leave the invitation list, then accept the separate space invite. |
+| Accept all room invites | Shows number of pending invitations | Account membership, requires at least one invited room; excludes spaces | `--invites` accepts invitations to two rooms and checks the memberships from the inviter. The space invitation stays pending and the current chat stays open. |
+| Reject all room invites | Same invitation set as Accept all | Account membership | `--invites` rejects the two rooms before re-inviting the user. The inviter sees both leave. The user can still accept the space invitation separately. |
 
 ## User settings > Encryption
 
