@@ -91,6 +91,7 @@ pub struct AccountPreferences {
     pub markdown: Option<bool>,
     pub dont_suggest_emoji: Option<bool>,
     pub disable_big_emoji: Option<bool>,
+    pub auto_replace_emoji: Option<bool>,
     pub insert_trailing_colon: Option<bool>,
     pub ctrl_enter_to_send: Option<bool>,
     pub ctrl_f_for_search: Option<bool>,
@@ -125,8 +126,8 @@ impl AccountPreferences {
                 ..Default::default()
             },
             image_size: serde_json::from_value(read("Images.size")).ok(),
-            theme: serde_json::from_value(read("theme")).ok(),
             show_nsfw_public_rooms: read("SpotlightSearch.showNsfwPublicRooms").as_bool(),
+            theme: serde_json::from_value(read("theme")).ok(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
                 .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
@@ -134,6 +135,7 @@ impl AccountPreferences {
             markdown: read("MessageComposerInput.useMarkdown").as_bool(),
             dont_suggest_emoji: read("MessageComposerInput.dontSuggestEmoji").as_bool(),
             disable_big_emoji: read("TextualBody.disableBigEmoji").as_bool(),
+            auto_replace_emoji: read("MessageComposerInput.autoReplaceEmoji").as_bool(),
             insert_trailing_colon: read("MessageComposerInput.insertTrailingColon").as_bool(),
             ctrl_enter_to_send: read("MessageComposerInput.ctrlEnterToSend").as_bool(),
             ctrl_f_for_search: read("ctrlFForSearch").as_bool(),
@@ -160,16 +162,17 @@ impl AccountPreferences {
         let next = match (key, value) {
             (
                 "Images.size"
+                | "MessageComposerInput.autoReplaceEmoji"
                 | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
                 | "MessageComposerInput.dontSuggestEmoji"
                 | "MessageComposerInput.insertTrailingColon"
                 | "MessageComposerInput.ctrlEnterToSend"
                 | "ctrlFForSearch"
+                | "SpotlightSearch.showNsfwPublicRooms"
                 | "alwaysShowTimestamps"
                 | "showTwelveHourTimestamps"
                 | "showTypingNotifications"
-                | "SpotlightSearch.showNsfwPublicRooms"
                 | "hideReadReceipts"
                 | "sendReadReceipts"
                 | "dontSendTypingNotifications",
@@ -181,6 +184,7 @@ impl AccountPreferences {
             ("Spaces.allRoomsInHome", "") => None,
             (
                 "home-space"
+                | "MessageComposerInput.autoReplaceEmoji"
                 | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
                 | "MessageComposerInput.dontSuggestEmoji"
@@ -190,11 +194,11 @@ impl AccountPreferences {
                 | "orphans-space"
                 | "video-rooms-space"
                 | "Spaces.allRoomsInHome"
+                | "SpotlightSearch.showNsfwPublicRooms"
                 | "alwaysShowTimestamps"
                 | "showTypingNotifications"
                 | "hideReadReceipts"
                 | "sendReadReceipts"
-                | "SpotlightSearch.showNsfwPublicRooms"
                 | "dontSendTypingNotifications"
                 | "showTwelveHourTimestamps",
                 value,

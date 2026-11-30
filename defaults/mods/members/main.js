@@ -5,6 +5,7 @@ import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { audioPlayback, toggleAudio, roomLink, showRoomSearch } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
+import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
@@ -47,8 +48,12 @@ export default class Members extends View {
     });
   }
   sendReply(cx) {
-    const body = this.reply.value(), room = this.replyRoom, thread = this.replyRoot;
-    if (!room || !thread) return;
+    const room = this.replyRoom, thread = this.replyRoot;
+    if (!room || !thread || this.busy) return;
+    if (presentation().autoReplaceEmoji && replaceEmoticon(this.reply, true)) {
+      setComposerDraft(room, this.reply.value(), thread);
+    }
+    const body = this.reply.value();
     const file = attachment(room, thread);
     if (file) this.run(cx, () => sendAttachment(room, file.id, body, true, thread));
     else if (body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread, true, true));

@@ -77,6 +77,8 @@ pub struct SettingDefaults {
     pub show_nsfw_public_rooms: bool,
     #[serde(rename = "TextualBody.disableBigEmoji")]
     pub disable_big_emoji: bool,
+    #[serde(rename = "MessageComposerInput.autoReplaceEmoji")]
+    pub auto_replace_emoji: bool,
     #[serde(rename = "MessageComposerInput.useMarkdown")]
     pub markdown: Option<bool>,
     #[serde(rename = "MessageComposerInput.dontSuggestEmoji")]
@@ -193,6 +195,10 @@ pub fn install(home: &Path) -> Result<()> {
             include_str!("../defaults/shared/avatar.js"),
         )?;
         if matches!(*name, "composer" | "members") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("emoticons.js"),
+                include_str!("../defaults/shared/emoticons.js"),
+            )?;
             install_shipped(
                 &home.join("shipped/mods").join(name).join("format.js"),
                 include_str!("../defaults/shared/format.js"),

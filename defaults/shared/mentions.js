@@ -3,6 +3,7 @@ import { h_flex, v_flex, Popup } from "gpui-base";
 import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, presentation, selectedRoom, recallComposerDraft } from "chatrix";
 import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
+import { replaceEmoticon } from "./emoticons.js";
 
 const markdownKeys = {
   b:"bold", i:"italics", e:"code", "shift-l":"link", ">":"quote", "shift->":"quote",
@@ -22,9 +23,16 @@ export class MentionCompletion {
     cx.bind_keys(["escape", "up", "down", "tab"].map(key => ({
       keystroke:key, action:"mention-" + key, context:"ChatrixMention > Input",
     })));
-    input.on("change", (_, cx) => { this.dismissed = null; this.highlight = 0; cx.notify(); });
+    input.on("change", (_, cx) => {
+      if (input.value() !== this.restoredText) {
+        this.restoredText = null;
+        if (presentation().autoReplaceEmoji) replaceEmoticon(input, false);
+      }
+      this.dismissed = null; this.highlight = 0; cx.notify();
+    });
   }
   restore(text, cx) {
+    this.restoredText = text;
     const tokens = mentionSpans(text).map(({start, end, user}) => ({
       range: {start, end}, token: {id:user, text:text.slice(start, end), label:user},
     }));

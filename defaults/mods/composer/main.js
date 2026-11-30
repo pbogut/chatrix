@@ -1,5 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { MentionCompletion } from "./mentions.js";
+import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu } from "./share.js";
 import { Button, h_flex, v_flex, InputState, Input, TextareaState, Textarea, Popover } from "gpui-base";
 import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel, createPoll } from "chatrix";
@@ -27,9 +28,14 @@ export default class Composer extends View {
     });
   }
   send(cx) {
-    const room = selectedRoom(), body = this.input.value();
+    const room = selectedRoom();
+    if (!room || room !== this.room || this.busy) return;
+    if (presentation().autoReplaceEmoji && replaceEmoticon(this.input, true)) {
+      setComposerDraft(room, this.input.value());
+    }
+    const body = this.input.value();
     const file = attachment(room);
-    if (!room || room !== this.room || (!body.trim() && !file) || this.busy) return;
+    if (!body.trim() && !file) return;
     this.busy = true;
     this.error = "";
     cx.spawn(async cx => {
