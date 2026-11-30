@@ -19,6 +19,8 @@ anyhow = "1"
 chrono = "0.4"
 async-channel = "2"
 futures-util = "0.3"
+getrandom = { version = "0.4", features = ["std"] }
+hex = "0.4"
 imbl = "7"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 gpui = { package = "gpui-pre", version = "=0.3.8" }
@@ -43,6 +45,8 @@ wildmatch = "2"
 zeroize = "1"
 
 [patch.crates-io]
+matrix-sdk = { path = "vendor/matrix-sdk" }
+matrix-sdk-search = { path = "vendor/matrix-sdk-search" }
 gpui-pre = { path = "vendor/gpui-pre" }
 gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu" }
 gpui-pre-apple = { path = "vendor/gpui-pre-apple" }

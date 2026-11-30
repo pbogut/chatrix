@@ -578,6 +578,13 @@ export default class Account extends View {
         .child(s.invitesBlocked == null ? label("Invitation controls are unavailable on this homeserver.") :
           button("block-invites", s.invitesBlocked ? "Allow new invitations" : "Block new invitations",
             cx => this.run(cx, "blockInvites", !s.invitesBlocked)));
+    } else if (this.security && this.confirmSearchStorage) {
+      const remove = s.persistentSearch || !!s.searchStorageError;
+      content.child(div().font_semibold().child(remove ? "Remove the encrypted search index?" : "Save a search index on this device?"))
+        .child(label(remove ? "Chatrix will restart and delete the index. Your messages and room keys stay on this device."
+          : "Chatrix will restart and index saved messages, then download up to three months of history for local search."))
+        .child(button("apply-search-storage", "Apply and restart", cx => this.run(cx, "searchStorage", !remove)))
+        .child(button("cancel-search-storage", "Cancel", cx => { if (!this.busy) { this.confirmSearchStorage = false; cx.notify(); } }));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -585,6 +592,11 @@ export default class Account extends View {
         .when(!!this.offlineDevice, el => el.child(div().font_semibold().child("Secure backup"))
           .child(label("Offline device receiving room keys: " + this.offlineDevice)))
         .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); }))
+        .child(div().font_semibold().child("Message search"))
+        .when(!!s.searchStorageError, el => el.child(label("Search storage unavailable: " + s.searchStorageError)))
+        .child(button("search-storage", s.persistentSearch || s.searchStorageError ? "Remove encrypted index" : "Enable encrypted index", cx => {
+          this.confirmSearchStorage = true; cx.notify();
+        }))
         .child(div().child("Ignored users"))
         .when(!s.ignoredUsers.length, el => el.child(label("You are not ignoring anyone.")))
         .children(s.ignoredUsers.map(id => h_flex().gap(8).items_center()

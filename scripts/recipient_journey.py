@@ -1,6 +1,3 @@
-import os
-import signal
-
 from identity_journey import enable_recovery, open_settings, scroll_settings, verify_peers
 
 
@@ -10,30 +7,6 @@ def recipients(alice, desktop, room, until):
         app.click("Encryption", buttons=True)
         scroll_settings(app, True)
         app.click("Never", buttons=True)
-
-    def apply(app):
-        old_pid = app.xdo("getwindowpid", app.window).stdout.strip()
-        app.click("Apply", buttons=True)
-        if app.app is not None:
-            assert app.app.wait(timeout=15) == 0
-            app.app = None
-
-        def replacement():
-            for window in app.run("xdotool", "search", "--onlyvisible", "--class", "^chatrix$", check=False).stdout.split():
-                pid = app.run("xdotool", "getwindowpid", window, check=False).stdout.strip()
-                if pid.isdigit() and pid != old_pid:
-                    return window, int(pid)
-
-        app.window, pid = until("restarted Chatrix window", replacement)
-        handle = os.pidfd_open(pid)
-        app.cleanup.callback(os.close, handle)
-        def close():
-            try:
-                signal.pidfd_send_signal(handle, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-        app.cleanup.callback(close)
-        app.xdo("windowactivate", "--sync", app.window)
 
     bob = desktop("bob")
     bob.login()
@@ -55,7 +28,7 @@ def recipients(alice, desktop, room, until):
     alice.click("Cancel", buttons=True)
     scroll_settings(alice, True)
     alice.click("Never", buttons=True)
-    apply(alice)
+    alice.apply_and_restart()
     alice.see("Cardamom", left=440)
     assert alice.selected() == room and alice.session()["session"]["device_id"] == device
     alice.click("Send", left=440)
@@ -67,7 +40,7 @@ def recipients(alice, desktop, room, until):
     other.see("Saffron", left=440)
     open_policy(alice)
     alice.see("Unverified")
-    apply(alice)
+    alice.apply_and_restart()
     alice.see("Saffron", left=440)
     alice.send("Tarragon")
     for app in (bob, other):

@@ -10,6 +10,7 @@ import os
 import re
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -147,6 +148,30 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
 
     def xdo(self, *args):
         return self.run("xdotool", *map(str, args))
+
+    def apply_and_restart(self):
+        old_pid = self.xdo("getwindowpid", self.window).stdout.strip()
+        self.click("Apply", buttons=True)
+        if self.app is not None:
+            assert self.app.wait(timeout=15) == 0
+            self.app = None
+
+        def replacement():
+            for window in self.run("xdotool", "search", "--onlyvisible", "--class", "^chatrix$", check=False).stdout.split():
+                pid = self.run("xdotool", "getwindowpid", window, check=False).stdout.strip()
+                if pid.isdigit() and pid != old_pid:
+                    return window, int(pid)
+
+        self.window, pid = until("restarted Chatrix window", replacement)
+        handle = os.pidfd_open(pid)
+        self.cleanup.callback(os.close, handle)
+        def close():
+            try:
+                signal.pidfd_send_signal(handle, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        self.cleanup.callback(close)
+        self.xdo("windowactivate", "--sync", self.window)
 
     def words(self, buttons=False, member_list=False, enlarged=False):
         if self.app is not None:
@@ -399,6 +424,10 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--search-index"]:
+        from search_index_journey import check_index
+        check_index(alice, Desktop("bob", root, cleanup), until)
+        sys.exit(0)
     if sys.argv[1:] == ["--search"]:
         def search(query):
             alice.click("Search", left=440)

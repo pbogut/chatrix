@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::write_file;
 
+mod search;
+
 #[derive(Serialize, Deserialize)]
 struct SavedSession {
     server: String,
@@ -26,6 +28,8 @@ pub struct Account {
     pub client: Client,
     pub directory: PathBuf,
     pub trusted_recipients_only: bool,
+    pub persistent_search: bool,
+    pub search_error: Option<String>,
     data: PathBuf,
 }
 
@@ -145,12 +149,18 @@ impl NewSession {
             client: self.client,
             directory: self.directory.keep(),
             trusted_recipients_only: false,
+            persistent_search: false,
+            search_error: None,
             data: data.to_owned(),
         }))
     }
 }
 
 impl Account {
+    pub fn change_search_storage(&self, enabled: bool) -> Result<()> {
+        search::configure(&self.directory, enabled)
+    }
+
     // The SDK selects recipients when building the client. Pause queued sends
     // before committing the new policy and resume them on the restored client.
     pub async fn change_trusted_recipients(&self, enabled: bool) -> Result<()> {
@@ -339,12 +349,24 @@ impl Account {
                 matrix_sdk_crypto::CollectStrategy::OnlyTrustedDevices,
             );
         }
+        let (persistent_search, search_error) = match search::restore(&directory) {
+            Ok(Some(store)) => {
+                builder = builder
+                    .search_index_store(store)
+                    .with_enable_automatic_back_pagination(true);
+                (true, None)
+            }
+            Ok(None) => (false, None),
+            Err(error) => (false, Some(format!("{error:#}"))),
+        };
         let client = build(builder, &directory, &saved.passphrase).await?;
         client.restore_session(saved.session).await?;
         Ok(Some(Arc::new(Self {
             client,
             directory,
             trusted_recipients_only,
+            persistent_search,
+            search_error,
             data: data.to_owned(),
         })))
     }

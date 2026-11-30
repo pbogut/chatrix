@@ -1395,10 +1395,12 @@ dependencies = [
  "async-channel",
  "chrono",
  "futures-util",
+ "getrandom 0.4.3",
  "gpui-base",
  "gpui-pre",
  "gpui-pre-platform",
  "herdr-shell",
+ "hex",
  "image",
  "imbl",
  "matrix-sdk",
@@ -5964,8 +5966,6 @@ dependencies = [
 [[package]]
 name = "matrix-sdk"
 version = "0.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c85e754bb692451d5bbd9658d8a1901d3b9095db0cde5093f51873ea2b3a0b9"
 dependencies = [
  "anymap3",
  "as_variant",
@@ -6146,11 +6146,10 @@ dependencies = [
 [[package]]
 name = "matrix-sdk-search"
 version = "0.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b36ece7848637d7b1a9138c53e953491997958450d9b8ca5514817973e96ab1"
 dependencies = [
  "aes 0.9.4",
  "ctr",
+ "hex",
  "hkdf 0.13.0",
  "hmac 0.13.0",
  "once_cell",

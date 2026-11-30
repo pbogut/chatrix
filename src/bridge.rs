@@ -718,6 +718,7 @@ pub fn account(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
+                "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "sendReadReceipts":s.send_public_receipts(),"privateReceiptsSupported":s.private_receipts_supported,
                 "sendReceiptsInherited":s.preferences.send_receipts.is_none(),
@@ -859,6 +860,7 @@ pub fn account(
                 }
                 "encryptionStatus" => Command::EncryptionStatus,
                 "trustedRecipientsOnly" => Command::TrustedRecipientsOnly(args.boolean(1)?),
+                "searchStorage" => Command::SearchStorage(args.boolean(1)?),
                 "offlineDevice" => Command::OfflineDevice,
                 "resetIdentity" => Command::ResetIdentity(if args.len() > 1 { Some(arg(1)?) } else { None }),
                 "openPollHistory" => Command::OpenPollHistory(arg(1)?),

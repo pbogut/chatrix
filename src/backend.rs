@@ -154,6 +154,8 @@ pub struct Row {
 pub struct State {
     pub restart_requested: bool,
     pub trusted_recipients_only: bool,
+    pub persistent_search: bool,
+    pub search_storage_error: Option<String>,
     dehydration_envelope: Option<Value>,
     dehydration_error: String,
     pub grouped_notifications_default: bool,
@@ -384,6 +386,7 @@ pub enum Command {
     ),
     EncryptionStatus,
     TrustedRecipientsOnly(bool),
+    SearchStorage(bool),
     OfflineDevice,
     ResetIdentity(Option<String>),
     InviteAvatars(String),
@@ -426,6 +429,7 @@ impl Backend {
             data,
             account: None,
             sync: None,
+            search_backfill: None,
             active: None,
             pins: None,
             poll_history: None,
@@ -549,6 +553,7 @@ struct Actor {
     data: PathBuf,
     account: Option<Arc<Account>>,
     sync: Option<JoinHandle<()>>,
+    search_backfill: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
     poll_history: Option<ActiveRoom>,
@@ -793,6 +798,8 @@ impl Actor {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
             s.selection = saved;
             s.trusted_recipients_only = account.trusted_recipients_only;
+            s.persistent_search = account.persistent_search;
+            s.search_storage_error.clone_from(&account.search_error);
             s.push_rules = stored_rules.map(|content| content.global);
             s.grouped_notifications_default = self
                 .deployment
@@ -828,6 +835,18 @@ impl Actor {
                 Err(e) => s.notice = format!("Could not read notification settings: {e}"),
             }
         });
+        if account.persistent_search
+            && let Some(cache) = client.event_cache()
+        {
+            let cache = cache.clone();
+            self.search_backfill = Some(tokio::spawn(async move {
+                cache
+                    .run_search_backfill(
+                        matrix_sdk::event_cache::SearchBackfillStrategy::Foreground,
+                    )
+                    .await;
+            }));
+        }
         self.account = Some(account);
         if let Err(error) = self.load_preferences().await {
             self.handle
@@ -1130,7 +1149,7 @@ impl Actor {
     async fn command(&mut self, c: Command) -> Result<Value> {
         ensure!(
             !self.handle.state.read().unwrap().restart_requested,
-            "restart Chatrix to apply the encryption setting"
+            "restart Chatrix to apply this device setting"
         );
         if matches!(c, Command::CancelBrowserLogin) {
             if let Some(login) = self.browser_login.take() {
@@ -1329,6 +1348,10 @@ impl Actor {
             Command::People(action) => return self.people(action).await,
             Command::Logout => {
                 account.logout().await?;
+                if let Some(task) = self.search_backfill.take() {
+                    task.abort();
+                    let _ = task.await;
+                }
                 if let Some(task) = self.sync.take() {
                     task.abort();
                     let _ = task.await;
@@ -1740,6 +1763,12 @@ impl Actor {
             Command::TrustedRecipientsOnly(enabled) => {
                 if enabled != account.trusted_recipients_only {
                     account.change_trusted_recipients(enabled).await?;
+                    self.handle.edit(|s| s.restart_requested = true);
+                }
+            }
+            Command::SearchStorage(enabled) => {
+                if enabled != account.persistent_search || account.search_error.is_some() {
+                    account.change_search_storage(enabled)?;
                     self.handle.edit(|s| s.restart_requested = true);
                 }
             }
