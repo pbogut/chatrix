@@ -220,7 +220,8 @@ def room_activity(alice, bob, api, until):
     print("PASS: changing room list activity revealed a quiet unread room, persisted across restart and reset without hiding a subsequent mention", flush=True)
 
 
-def thread_activity(alice, bob, api, until):
+def thread_activity(alice, bob, other, api, until):
+    import json
     def room(name):
         room_id = api(alice, "createRoom", "POST", {"name":name, "invite":["@bob:chatrix.test"]})["room_id"]
         api(bob, "join/" + quote(room_id, safe=""), "POST", {})
@@ -268,6 +269,8 @@ def thread_activity(alice, bob, api, until):
     setting("centre")
     bob.click("Threads", right=68)
     bob.see("SilentGarden", right=400)
+    other.click("Threads", right=68)
+    other.see("notifications", right=400)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
@@ -280,6 +283,21 @@ def thread_activity(alice, bob, api, until):
     bob.see("notifications", right=400)
     assert silence not in {n["event"]["event_id"] for n in api(bob, "notifications?limit=30")["notifications"]}
     print("PASS: disabling the thread filter showed quiet activity without creating a notification. The device choice survived restart; reset hid the unread quiet thread again.", flush=True)
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    (bob.config / "config.json").write_text(json.dumps({"setting_defaults":{"Notifications.tac_only_notifications":False}}))
+    bob.start()
+    bob.see("Settings", right=68)
+    def centre(word):
+        bob.click("Threads", right=68)
+        bob.see(word, right=400)
+        bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
+    centre("SilentGarden")
+    setting("centre")
+    centre("notifications")
+    setting("filter")
+    centre("SilentGarden")
+    print("PASS: a second device kept the quiet room hidden. With a deployment that includes quiet threads, an explicit device filter hid the room; reset showed it again.", flush=True)
 
 
 def room_sound(alice, bob, api, until, root):

@@ -838,7 +838,9 @@ with ExitStack() as cleanup:
             sys.exit(0)
         if sys.argv[1:] == ["--thread-activity"]:
             from notification_journeys import thread_activity
-            thread_activity(alice, bob, api, until)
+            other = Desktop("other", root, cleanup)
+            other.login("bob")
+            thread_activity(alice, bob, other, api, until)
             sys.exit(0)
         if sys.argv[1:] == ["--threads"]:
             bob.click("DM", left=70, right=438)
