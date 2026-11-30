@@ -349,6 +349,8 @@ def capture(root, output, mode):
                         element_sections(page)
                         return
                     if mode == "--keyboard":
+                        later = page.get_by_role("button", name="Later", exact=True)
+                        page.add_locator_handler(later, lambda: later.click())
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
                         composer.focus()
                         rail = page.locator("nav.mx_SpacePanel")

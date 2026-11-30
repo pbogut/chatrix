@@ -3162,6 +3162,7 @@ with ExitStack() as cleanup:
                 found = [name for name in rows if name in names]
                 return found if len(found) == len(names) and set(found) == names else None
             displayed = until("rooms and invitation in list order", order)
+            print(f"Chatrix keyboard room order: {displayed}", flush=True)
             index = displayed.index("Encrypted")
             alice.type_message("")
             for delta in [1] * len(displayed) + [-1] * len(displayed):
@@ -3170,6 +3171,8 @@ with ExitStack() as cleanup:
                 if displayed[index] == "Invitation":
                     alice.see("Decline", left=70, right=438, buttons=True)
                 else:
+                    until("returned from invitation to " + displayed[index],
+                          lambda: "Filter by People" in json.loads(alice.accessible_controls()))
                     alice.see(displayed[index], left=440, right=795)
             alice.see("Cedar", left=440)
             return displayed
