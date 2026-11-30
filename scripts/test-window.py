@@ -54,10 +54,11 @@ class Desktop:
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"]):
+        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"]):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
+            self.env["HOME"] = str(desktop)
             runtime = desktop / "run"
             runtime.mkdir(parents=True, mode=0o700)
             portal = desktop / "config/xdg-desktop-portal"
@@ -70,7 +71,9 @@ class Desktop:
                 chooser = desktop / "config/xdg-desktop-portal-termfilechooser"
                 chooser.mkdir()
                 wrapper = chooser / "choose-file"
-                wrapper.write_text('#!/bin/sh\nexec yad --file --title="Open File" > "$5"\n')
+                wrapper.write_text('#!/bin/sh\nif [ "$3" = 1 ]; then\n'
+                                   '  exec kdialog --getsavefilename "$4" > "$5"\nfi\n'
+                                   'exec yad --file --title="Open File" > "$5"\n')
                 wrapper.chmod(0o700)
                 (chooser / "config").write_text(f"[filechooser]\ncmd={wrapper}\n")
             (portal / "portals.conf").write_text(f"[preferred]\ndefault=gtk\norg.freedesktop.impl.portal.FileChooser={backend}\n")
@@ -104,7 +107,7 @@ class Desktop:
     def xdo(self, *args):
         return self.run("xdotool", *map(str, args))
 
-    def words(self, buttons=False, member_list=False):
+    def words(self, buttons=False, member_list=False, enlarged=False):
         assert self.app.poll() is None, f"{self.name}: Chatrix exited {self.app.returncode}"
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env, timeout=8)
         if member_list:
@@ -112,13 +115,19 @@ class Desktop:
             image = subprocess.run(["convert", "png:-", "-crop", f"{1120-x}x650+{x}+90", "+repage",
                                     "-resize", "200%", "png:-"], input=image, capture_output=True, check=True).stdout
         if buttons:
-            background = [] if member_list else ["-fill", "black", "-draw", "color 0,0 floodfill"]
+            background = [] if member_list or enlarged else ["-fill", "black", "-draw", "color 0,0 floodfill"]
+            scale = ["-resize", "200%"] if enlarged else []
             image = subprocess.run(["convert", "png:-", *background, "-colorspace", "gray", "-threshold", "55%",
-                                    "-negate", "-depth", "8", "PNG24:-"], input=image, capture_output=True, check=True).stdout
+                                    "-negate", *scale, "-depth", "8", "PNG24:-"], input=image, capture_output=True, check=True).stdout
         result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "6" if member_list else "11", "tsv"], input=image,
                                 capture_output=True, check=True)
-        return [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t",
-                                             quoting=csv.QUOTE_NONE) if row["text"]]
+        rows = [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t",
+                                              quoting=csv.QUOTE_NONE) if row["text"]]
+        if enlarged:
+            for row in rows:
+                for metric in ("left", "top", "width", "height"):
+                    row[metric] = str(int(row[metric]) // 2)
+        return rows
 
     def color_area(self, color):
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env)
@@ -131,8 +140,8 @@ class Desktop:
 
     def see(self, word, buttons=False, left=0):
         def locate():
-            for contrast in (buttons, not buttons):
-                for row in self.words(contrast):
+            for contrast, enlarged in ((buttons, False), (not buttons, False), (True, True)):
+                for row in self.words(contrast, enlarged=enlarged):
                     if int(row["left"]) >= left and row["text"].casefold().strip("#.,:…") == word.casefold():
                         return row
         try:
@@ -201,7 +210,7 @@ class Desktop:
         width = next(n["size"]["px"] for n in layout["children"] if n["id"] == "members")
         return 1120 - width + 46
 
-    def pick_file(self, path):
+    def pick_file(self, path, save=False):
         def dialog():
             active = self.xdo("getactivewindow").stdout.strip()
             if active and active != self.window:
@@ -213,20 +222,24 @@ class Desktop:
                             if '"' in line), flush=True)
             raise AssertionError("Chooser failed; window shows: " + " ".join(r["text"] for r in self.words()))
         self.xdo("windowactivate", "--sync", picker)
-        if self.yad:
+        if self.yad and not save:
             geometry = dict(line.split("=", 1) for line in
                             self.xdo("getwindowgeometry", "--shell", picker).stdout.splitlines())
             # YAD embeds a GtkFileChooserWidget. Focus the file list before
             # opening the location entry, then accept using the dialog button.
             width, height = int(geometry["WIDTH"]), int(geometry["HEIGHT"])
             self.xdo("mousemove", "--window", picker, width // 2, height // 3, "click", 1)
-        self.xdo("key", "ctrl+l")
+        self.xdo("key", "ctrl+l", "ctrl+a")
         self.xdo("type", str(path))
-        if self.yad:
+        if self.yad and not save:
             self.xdo("mousemove", "--window", picker, width - 54, height - 24, "click", 1)
         else:
             self.xdo("key", "Return")
-        until("file chooser closed", lambda: self.xdo("getactivewindow").stdout.strip() == self.window)
+        try:
+            until("file chooser closed", lambda: self.xdo("getactivewindow").stdout.strip() == self.window)
+        except AssertionError:
+            self.run("import", "-window", "root", str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "file-chooser-failure.png"))
+            raise
 
 
 with ExitStack() as cleanup:
@@ -284,6 +297,49 @@ with ExitStack() as cleanup:
         alice.xdo("windowsize", alice.window, 1120, 740)
         until("wide window kept the last manual width", lambda: 340 < history_x() < 360)
         print("PASS: dragged, restored, collapsed and reopened the sidebar; selected a room in a narrow window", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--keys"]:
+        path = root / "workshop-keys.txt"
+        phrase = "Glacier-whistle-paprika-42"
+        def open_keys(desktop, mode):
+            desktop.click("Settings")
+            desktop.xdo("mousemove", "--window", desktop.window, 540, 590, "click", "--repeat", 18, 5)
+            desktop.click(mode)
+            desktop.see("passphrase")
+        def fill_file_phrase(desktop, phrase):
+            desktop.click("File", 27)
+            desktop.xdo("type", phrase)
+        alice.send("Pomegranate")
+        alice.see("Pomegranate", left=440)
+        open_keys(alice, "Export")
+        fill_file_phrase(alice, phrase)
+        alice.click("Repeat", 27)
+        alice.xdo("type", phrase)
+        alice.click("destination")
+        alice.pick_file(path, save=True)
+        alice.see("exported")
+        until("SDK wrote an encrypted export", lambda: path.is_file() and path.read_text().startswith("-----BEGIN MEGOLM SESSION DATA-----"))
+        assert "session_key" not in path.read_text() and phrase not in path.read_text()
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        laptop = Desktop("laptop", root, cleanup)
+        laptop.login("alice")
+        laptop.see("decryption", left=440)
+        open_keys(laptop, "Import")
+        fill_file_phrase(laptop, "wrong-file-passphrase")
+        laptop.click("Choose")
+        laptop.pick_file(path)
+        until("invalid export passphrase", lambda: any(r["text"].lower().strip(":.") in
+              {"mac", "invalid", "decrypt", "decryption"} for r in laptop.words()))
+        fill_file_phrase(laptop, phrase)
+        laptop.click("Choose")
+        laptop.pick_file(path)
+        laptop.see("Imported")
+        laptop.click("Back")
+        laptop.xdo("mousemove", "--window", laptop.window, 540, 360, "click", "--repeat", 18, 4)
+        laptop.click("chat")
+        laptop.see("Pomegranate", left=440)
+        print("PASS: exported encrypted room keys through the native picker; fresh device decrypted history after import", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--account"]:
         def login_with(password):

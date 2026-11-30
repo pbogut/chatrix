@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, thumbnail } from "account";
+import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomKeys } from "account";
 
 export default class Account extends View {
   init() {
@@ -56,6 +56,20 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try { this.draft = (await chooseAvatar()) || this.draft; } catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
+    });
+  }
+  transfer(cx, exporting) {
+    if (this.busy) return;
+    const passphrase = this.key.value();
+    if (!passphrase || (exporting && passphrase !== this.repeatPassword.value())) {
+      this.error = exporting ? "Enter the same file passphrase twice" : "Enter the file passphrase";
+      cx.notify(); return;
+    }
+    this.busy = true; this.error = ""; this.info = ""; cx.notify();
+    cx.spawn(async cx => {
+      try { this.info = await transferRoomKeys(exporting, passphrase) || "Cancelled"; }
+      catch (err) { this.error = String(err.message ?? err); }
+      this.key.set_value(""); this.repeatPassword.set_value(""); this.busy = false; cx.notify();
     });
   }
   run(cx, action, ...args) {
@@ -173,6 +187,18 @@ export default class Account extends View {
         .child(label("These preferences apply to your Matrix account."))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
         .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour));
+    } else if (this.keyFiles) {
+      const exporting = this.keyFiles === "export";
+      const title = exporting ? "Export room keys" : "Import room keys";
+      content.child(button("back-settings", "Back to settings", cx => {
+        if (this.busy) return;
+        this.keyFiles = ""; this.key.set_value(""); this.repeatPassword.set_value("");
+        this.error = ""; this.info = ""; cx.notify();
+      })).child(div().font_semibold().child(title))
+        .child(label(exporting ? "Protect the exported room keys with a passphrase." : "Use the passphrase chosen when the keys were exported."))
+        .child(field("File passphrase", this.key))
+        .when(exporting, el => el.child(field("Repeat passphrase", this.repeatPassword)))
+        .child(button("key-file", exporting ? "Choose destination" : "Choose file", cx => this.transfer(cx, exporting)));
     } else if (this.passwordPage) {
       content.child(button("back-profile", "Back to profile", cx => {
         if (this.busy) return;
@@ -242,6 +268,11 @@ export default class Account extends View {
         .child(button("backup", "Enable recovery", cx => this.run(cx, "enableRecovery", this.password.value())));
       content.child(field("Recover from an existing backup", this.key))
         .child(button("recover", "Recover keys", cx => this.run(cx, "recover", this.key.value())))
+        .children(["export", "import"].map(mode => button(mode, mode === "export" ? "Export room keys" : "Import room keys", cx => {
+          if (this.busy) return;
+          this.keyFiles = mode; this.key.set_value(""); this.repeatPassword.set_value("");
+          this.error = ""; this.info = ""; cx.notify();
+        })))
         .child(button("logout", this.confirmLogout ? "Confirm sign out of this device" : "Sign out", cx => {
           if (this.confirmLogout) this.run(cx, "logout"); else { this.confirmLogout = true; cx.notify(); }
         }));

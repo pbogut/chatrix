@@ -281,11 +281,37 @@ async fn pick_file(
     Ok(host(json!(value)))
 }
 
-pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) -> HostModule {
+pub struct KeyFilePicker {
+    pub export: bool,
+    pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<std::path::PathBuf>>>,
+}
+
+pub fn account(
+    backend: &Backend,
+    frame: Sender<bool>,
+    picker: Sender<FilePicker>,
+    key_picker: Sender<KeyFilePicker>,
+) -> HostModule {
     let state = backend.state.clone();
     let media = backend.media.clone();
     let backend = backend.clone();
+    let keys = backend.clone();
     HostModule::new("account")
+        .async_function("transferRoomKeys", move |a| {
+            let export = a.boolean(0)?;
+            let passphrase = a.string(1)?.to_owned();
+            let backend = keys.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let (reply, rx) = tokio::sync::oneshot::channel();
+            key_picker.try_send(KeyFilePicker { export, reply }).map_err(|_| HostError::new("file chooser busy"))?;
+            Ok(async move {
+                let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
+                match path {
+                    None => Ok(HostValue::Null),
+                    Some(path) => execute(backend, Command::RoomKeys {session, path, passphrase, export}).await,
+                }
+            })
+        })
         .function("thumbnail", move |a| {
             Ok(host(json!(media.thumbnail(a.string(0)?))))
         })

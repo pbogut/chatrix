@@ -169,6 +169,12 @@ pub enum Command {
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
     ChangePassword(String, String),
+    RoomKeys {
+        session: String,
+        path: PathBuf,
+        passphrase: String,
+        export: bool,
+    },
     Pair(String),
     VerifyContact(String),
     Accept(String),
@@ -563,6 +569,20 @@ impl Actor {
             }
             Command::SetPin(room, event, pin) => self.set_pin(&room, &event, pin).await?,
             Command::ChangePassword(current, new) => account.change_password(current, new).await?,
+            Command::RoomKeys {
+                session,
+                path,
+                passphrase,
+                export,
+            } => {
+                ensure!(
+                    self.handle.media.session_id().as_ref() == Some(&session),
+                    "account changed"
+                );
+                return Ok(json!(
+                    account.transfer_room_keys(path, passphrase, export).await?
+                ));
+            }
             Command::ShowRoomPanel(page) => {
                 self.handle
                     .edit(|s| s.room_panel = page.filter(|_| s.has_room_panel));

@@ -43,6 +43,7 @@ pub struct ChatWindow {
     narrow: bool,
     frame_tx: async_channel::Sender<bool>,
     picker: async_channel::Sender<bridge::FilePicker>,
+    key_picker: async_channel::Sender<bridge::KeyFilePicker>,
     layout: Node,
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
@@ -87,6 +88,7 @@ impl ChatWindow {
             let _ = account.try_send(true);
         });
         let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
+        let (key_picker, keys_rx) = async_channel::bounded::<bridge::KeyFilePicker>(1);
         let (layouts, layout_rx) = async_channel::bounded(1);
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -121,6 +123,7 @@ impl ChatWindow {
             narrow: false,
             frame_tx,
             picker,
+            key_picker,
             runtime,
             layout: serde_json::from_str(config::DEFAULT_LAYOUT)?,
             panels: BTreeMap::new(),
@@ -130,6 +133,33 @@ impl ChatWindow {
             tasks: vec![],
         };
         view.update_frame(window, cx)?;
+        view.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            while let Ok(request) = keys_rx.recv().await {
+                let result = async {
+                    if request.export {
+                        let receiver = this.update(cx, |_, cx| {
+                            cx.prompt_for_new_path(
+                                &std::env::home_dir().unwrap_or_default(),
+                                Some("element-keys.txt"),
+                            )
+                        })?;
+                        receiver.await?
+                    } else {
+                        let receiver = this.update(cx, |_, cx| {
+                            cx.prompt_for_paths(PathPromptOptions {
+                                files: true,
+                                directories: false,
+                                multiple: false,
+                                prompt: Some("Import room keys".into()),
+                            })
+                        })?;
+                        Ok(receiver.await??.and_then(|mut paths| paths.pop()))
+                    }
+                }
+                .await;
+                let _ = request.reply.send(result);
+            }
+        }));
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
             while let Ok(request) = pick_rx.recv().await {
                 let result = async {
@@ -268,6 +298,7 @@ impl ChatWindow {
                             &self.backend,
                             self.frame_tx.clone(),
                             self.picker.clone(),
+                            self.key_picker.clone(),
                         ))?,
                 );
                 let result = self

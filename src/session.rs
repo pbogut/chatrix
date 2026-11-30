@@ -29,6 +29,32 @@ pub struct Account {
 }
 
 impl Account {
+    pub async fn transfer_room_keys(
+        &self,
+        path: PathBuf,
+        passphrase: String,
+        export: bool,
+    ) -> Result<String> {
+        ensure!(!passphrase.is_empty(), "enter the file passphrase");
+        let encryption = self.client.encryption();
+        if export {
+            let parent = path.parent().context("no destination directory")?;
+            let file = tempfile::NamedTempFile::new_in(parent)?;
+            encryption
+                .export_room_keys(file.path().to_owned(), &passphrase, |_| true)
+                .await?;
+            file.as_file().sync_all()?;
+            file.persist(path)?;
+            Ok("Room keys exported".into())
+        } else {
+            ensure!(fs::metadata(&path)?.is_file(), "select a regular file");
+            let result = encryption.import_room_keys(path, &passphrase).await?;
+            Ok(format!(
+                "Imported {} of {} room keys",
+                result.imported_count, result.total_count
+            ))
+        }
+    }
     pub async fn change_password(&self, current: String, new: String) -> Result<()> {
         use matrix_sdk::ruma::api::client::account::change_password::v3::Request;
         ensure!(
