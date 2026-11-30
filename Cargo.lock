@@ -1415,6 +1415,7 @@ dependencies = [
  "tracing-subscriber",
  "unicode-segmentation",
  "wildmatch",
+ "zeroize",
 ]
 
 [[package]]

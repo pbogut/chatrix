@@ -847,9 +847,10 @@ pub fn account(
                         return Err(HostError::new("The recovery key does not match. Enter the key you saved."));
                     }
                     if args.string(0)? == "enableRecovery" { Command::EnableRecovery(arg(2)?, Box::new(key.clone())) }
-                    else { Command::ChangeRecoveryKey(Box::new(key.clone())) }
+                    else { Command::ChangeRecoveryKey(Box::new(key.clone()), arg(2)?) }
                 }
                 "encryptionStatus" => Command::EncryptionStatus,
+                "offlineDevice" => Command::OfflineDevice,
                 "openPollHistory" => Command::OpenPollHistory(arg(1)?),
                 "bridgeCards" => Command::Room(RoomAction::Bridges(arg(1)?)),
                 "showBridgeUser" => Command::People(People::Open(arg(1)?)),

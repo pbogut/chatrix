@@ -2299,7 +2299,8 @@ with ExitStack() as cleanup:
         assert alice.selected() == ROOM
         print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
         sys.exit(0)
-    if sys.argv[1:] == ["--rotate"]:
+    if sys.argv[1:] in (["--rotate"], ["--dehydration"]):
+        dehydration = sys.argv[1:] == ["--dehydration"]
         alice.send("Coriander")
         alice.see("Coriander", left=440)
         alice.click("Settings")
@@ -2315,7 +2316,7 @@ with ExitStack() as cleanup:
         data_path = "user/%40alice%3Achatrix.test/account_data/"
         def default_key():
             return (account_api(data_path + "m.secret_storage.default_key") or {}).get("key")
-        def save_key(previous):
+        def save_key(previous, current=None):
             alice.click("Copy")
             value = alice.run("xclip", "-selection", "clipboard", "-o").stdout
             assert len(value.replace(" ", "")) >= 48
@@ -2330,20 +2331,62 @@ with ExitStack() as cleanup:
             if previous is None:
                 alice.click("password", 28)
                 alice.xdo("type", "chatrix-test-password")
+            elif current is not None:
+                alice.click("Current", 28)
+                alice.xdo("type", current)
             alice.click("Use", buttons=True)
             until("new recovery key stored", lambda: default_key() and default_key() != previous)
             return value
         original = save_key(None)
         alice.see("active")
+        if dehydration:
+            alice.see("Offline")
         first_id = default_key()
         alice.click("Change")
         alice.click("Cancel")
         assert default_key() == first_id
         alice.click("Change")
-        replacement = save_key(first_id)
+        replacement = save_key(first_id, original if dehydration else None)
         assert replacement != original
         print("PASS: setup and rotation rejected a mismatched key without changing secret storage. Cancelling preserved the old key; confirming the copied key changed it.", flush=True)
         backup = account_api("room_keys/version")
+        if dehydration:
+            alice.see("Offline")
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            bob = Desktop("bob", root, cleanup)
+            bob.login()
+            bob.send("Chamomile")
+            bob.see("Chamomile", left=440)
+            path = "rooms/" + quote(ROOM, safe="") + "/messages?dir=b&limit=5"
+            latest = until("Bob's ciphertext on the server", lambda: next((e for e in account_api(path)["chunk"]
+                if e["sender"].startswith("@bob:") and e["type"] == "m.room.encrypted"), None))
+            session_id = latest["content"]["session_id"]
+            assert account_api("room_keys/keys/" + quote(ROOM, safe="") + "/" + quote(session_id, safe="")
+                               + "?version=" + backup["version"]) is None
+            bob.xdo("key", "alt+F4")
+            assert bob.app.wait(timeout=15) == 0
+            original_device = alice
+            alice = Desktop("laptop", root, cleanup)
+            alice.login("alice")
+            alice.see("decryption", left=440)
+            alice.click("Settings")
+            alice.click("Encryption")
+            alice.click("existing", 28)
+            alice.xdo("type", replacement)
+            alice.click("keys", buttons=True)
+            alice.see("complete")
+            alice.click("Back", buttons=True)
+            alice.click("chat")
+            alice.see("Chamomile", left=440)
+            assert original_device.app.poll() == 0 and bob.app.poll() == 0
+            alice.xdo("key", "ctrl+comma")
+            alice.click("Privacy", buttons=True)
+            alice.see("Offline")
+            alice.click("Back", buttons=True)
+            alice.click("Encryption", buttons=True)
+            alice.see("active")
+            print("PASS: a fresh device recovered Chamomile while both chat devices were offline. Its Megolm session was absent from backup.", flush=True)
         alice.click("Delete", buttons=True)
         alice.click("Cancel", buttons=True)
         assert account_api("room_keys/version")["version"] == backup["version"]
@@ -2352,6 +2395,14 @@ with ExitStack() as cleanup:
         alice.see("Allow", buttons=True)
         assert account_api("room_keys/version") is None and default_key() is None
         assert account_api(data_path + "m.key_backup") == {"enabled":False}
+        if dehydration:
+            assert account_api(data_path + "org.matrix.msc3814") == {"encrypted":{}}
+            try:
+                with urlopen(Request(SERVER + "/_matrix/client/unstable/org.matrix.msc3814.v1/dehydrated_device",
+                                     headers={"Authorization":"Bearer " + alice.session()["session"]["access_token"]})):
+                    raise AssertionError("dehydrated device survived deletion")
+            except HTTPError as error:
+                assert error.code == 404 and json.load(error)["errcode"] == "M_NOT_FOUND"
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()

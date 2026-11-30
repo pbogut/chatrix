@@ -467,7 +467,7 @@ async fn live_matrix() -> Result<()> {
             .is_some_and(|key| !key.is_empty())
     );
     let recovery_key = alice
-        .request(Command::ChangeRecoveryKey(Box::default()))
+        .request(Command::ChangeRecoveryKey(Box::default(), old_key.clone()))
         .await?
         .as_str()
         .context("no replacement key")?

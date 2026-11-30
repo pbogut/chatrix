@@ -242,7 +242,15 @@ impl Account {
                 .then(a.device_id.cmp(&b.device_id))
         });
         let mut rows = Vec::with_capacity(devices.len());
+        let single_offline = keys.devices().filter(|d| d.is_dehydrated()).count() == 1;
         for d in devices {
+            if single_offline
+                && keys
+                    .get(&d.device_id)
+                    .is_some_and(|k| k.is_dehydrated() && k.is_verified_with_cross_signing())
+            {
+                continue;
+            }
             rows.push(serde_json::json!({
             "id":d.device_id, "name":d.display_name, "ip":d.last_seen_ip,
             "lastSeen":d.last_seen_ts, "current":self.client.device_id() == Some(&d.device_id),

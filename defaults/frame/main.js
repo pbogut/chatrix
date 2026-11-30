@@ -136,6 +136,7 @@ export default class Account extends View {
           this.info = "Recovery key saved";
         }
         if (action === "encryptionStatus") this.encryptionStatus = result;
+        if (action === "offlineDevice") this.offlineDevice = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
@@ -555,6 +556,8 @@ export default class Account extends View {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Security & Privacy"))
+        .when(!!this.offlineDevice, el => el.child(div().font_semibold().child("Secure backup"))
+          .child(label("Offline device receiving room keys: " + this.offlineDevice)))
         .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); }))
         .child(div().child("Ignored users"))
         .when(!s.ignoredUsers.length, el => el.child(label("You are not ignoring anyone.")))
@@ -1187,6 +1190,7 @@ export default class Account extends View {
         .child(div().font_semibold().child(this.confirmRecoveryKey ? "Confirm recovery key" : "Save recovery key"));
       if (this.confirmRecoveryKey) {
         content.child(field("Enter the key you saved", this.key))
+          .when(this.rotate && !!this.encryptionStatus?.offlineDevice, el => el.child(field("Current recovery key", this.password)))
           .when(!this.rotate, el => el.child(field("Account password", this.password)))
           .child(button("confirm-key", "Use saved key", cx => this.run(cx, this.rotate ? "changeRecoveryKey" : "enableRecovery", this.key.value(), this.password.value())));
       } else {
@@ -1205,7 +1209,7 @@ export default class Account extends View {
       };
       content.child(button("back-storage", "Back to Encryption", cancel))
         .child(div().font_semibold().child("Delete key storage?"))
-        .child(label("This removes the active backup and recovery secrets from your homeserver. New devices will no longer recover your messages with the old recovery key. Your current device keeps its room keys."))
+        .child(label("This removes the active backup, offline device and recovery secrets from your homeserver. New devices will no longer recover your messages with the old recovery key. Your current device keeps its room keys."))
         .child(button("delete-storage", "Confirm deletion", cx => this.run(cx, "keyStorage", false)))
         .child(button("cancel-storage", "Cancel", cancel));
     } else if (this.encryption) {
@@ -1217,6 +1221,8 @@ export default class Account extends View {
       })).child(div().font_semibold().child("Encryption"))
         .child(label(`Session ID: ${s.device}`))
         .when(!!status?.fingerprint, el => el.child(label(`Session key: ${status.fingerprint}`)))
+        .when(!!status?.offlineDevice, el => el.child(label("Offline device receiving room keys: " + status.offlineDevice)))
+        .when(!!status?.offlineError, el => el.child(label(status.offlineError)))
         .when(!!status, el => el.child(label(status.backedUp
           ? (status.uploading ? "Key backup active on this device" : "Server backup available; this device is not backing up")
           : "No key backup on the homeserver")).child(label("Recovery: " + status.recovery)))
@@ -1254,7 +1260,9 @@ export default class Account extends View {
         .child(button("sidebar", "Sidebar", cx => { this.sidebar = true; cx.notify(); }))
         .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
         .child(button("encryption", "Encryption", cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
-        .child(button("security", "Security & Privacy", cx => { this.security = true; cx.notify(); }))
+        .child(button("security", "Security & Privacy", cx => {
+          this.security = true; this.offlineDevice = null; this.run(cx, "offlineDevice");
+        }))
         .when(s.mjolnir, el => el.child(button("policy-lists", "Ignored users", cx => { this.policyPage = true; this.viewPolicy = null; cx.notify(); })))
         .child(button("notifications", "Notifications", cx => this.openNotifications(cx)))
         .child(h_flex().gap(8).child(button("about", "Help & About", cx => this.run(cx, "about")))

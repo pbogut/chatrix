@@ -272,6 +272,7 @@ Source: [Security & Privacy tab][security]. The advanced section includes ignore
 | Ignored users / Unignore | Empty until a user is ignored; one action per Matrix ID | Account, `m.ignored_user_list` | `--privacy` ignores a sender from their profile, checks that a new message is hidden, restarts, then unignores on a second device and receives the sender's next message. |
 | Accept all room invites | Shows number of pending invitations | Account membership, requires at least one invited room; excludes spaces | `--invites` accepts invitations to two rooms and checks the memberships from the inviter. The space invitation stays pending and the current chat stays open. |
 | Reject all room invites | Same invitation set as Accept all | Account membership | `--invites` rejects the two rooms before re-inviting the user. The inviter sees both leave. The user can still accept the space invitation separately. |
+| Secure backup / offline device | Read-only device ID | Account; homeserver supports MSC3814 and has an offline device | `--dehydration` checks the ID is visible after a fresh device recovers a message whose key was absent from backup. |
 
 ## User settings > Encryption
 

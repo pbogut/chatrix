@@ -28,6 +28,8 @@ Use **My profile > Email addresses** to add a verified address or remove one. On
 
 **Account settings > Encryption** shows the session fingerprint, whether a backup exists on the homeserver, and whether this device is backing up its keys. During recovery setup or rotation, copy the new key somewhere private, then enter it to confirm. Cancelling keeps the current key. **Delete key storage** asks before deleting the server backup and recovery secrets. Room keys already on this device remain available.
 
+On homeservers that support MSC3814, setting up recovery also creates an offline device to receive room keys while you're signed out of chat. Recovering with your key collects those messages. Changing the key asks for the current key first. Confirming **Delete key storage** also removes the offline device.
+
 **Room settings > Notifications** lets you mute a room, notify only for mentions and keywords, notify for all messages, or inherit your account rules. In **Account settings > Notifications**, you can silence the whole account or enable desktop alerts on this device. Turn off **Message preview** to keep the message text out of desktop notifications. Clicking an alert opens the room.
 
 **Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.

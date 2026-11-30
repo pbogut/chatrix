@@ -1,5 +1,6 @@
 mod aliases;
 mod bridges;
+mod dehydration;
 mod drafts;
 mod email;
 pub use email::{EmailEdit, PasswordReset};
@@ -150,6 +151,8 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    dehydration_envelope: Option<Value>,
+    dehydration_error: String,
     pub grouped_notifications_default: bool,
     pub bridge_state_config: Option<bool>,
     pub mjolnir_config: Option<bool>,
@@ -375,6 +378,7 @@ pub enum Command {
         Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>,
     ),
     EncryptionStatus,
+    OfflineDevice,
     InviteAvatars(String),
     BlockInvites(bool),
     RevealPolicyMessage(String, String),
@@ -382,7 +386,10 @@ pub enum Command {
     EditPersonalRule(String, bool),
     MediaPreviews(String, String),
     SetKeyStorage(bool),
-    ChangeRecoveryKey(Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>),
+    ChangeRecoveryKey(
+        Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>,
+        String,
+    ),
 }
 
 #[derive(Clone)]
@@ -904,6 +911,22 @@ impl Actor {
                 };
                 let event = match response {
                     Ok(r) => {
+                        for event in &r.account_data {
+                            if event.get_field::<String>("type").ok().flatten().as_deref()
+                                == Some(dehydration::SECRET)
+                            {
+                                let envelope = event.get_field::<Value>("content").ok().flatten();
+                                activity_handle.edit(|s| {
+                                    if s.device == device
+                                        && s.dehydration_envelope.is_some()
+                                        && envelope != s.dehydration_envelope
+                                    {
+                                        client.encryption().dehydrated_devices().stop();
+                                        s.dehydration_envelope = None;
+                                    }
+                                });
+                            }
+                        }
                         if first {
                             let _ = client
                                 .state_store()
@@ -1410,8 +1433,9 @@ impl Actor {
                     .await?;
                 self.handle.edit(|s| {
                     s.devices = devices
-                        .keys()
-                        .map(ToString::to_string)
+                        .devices()
+                        .filter(|d| !d.is_dehydrated())
+                        .map(|d| d.device_id().to_string())
                         .filter(|id| *id != s.device)
                         .collect()
                 });
@@ -1648,20 +1672,52 @@ impl Actor {
                 self.update_verification().await?;
             }
             Command::EnableRecovery(password, key) => {
-                return Ok(json!(account.enable_recovery(password, &key).await?));
+                let offline = dehydration::OfflineDevice::fetch(client).await?;
+                ensure!(
+                    offline.id().is_none(),
+                    "recover the existing offline device before setting up a new key"
+                );
+                let saved = account.enable_recovery(password, &key).await?;
+                if !matches!(offline, dehydration::OfflineDevice::Unsupported) {
+                    self.start_offline_device(client, &saved).await;
+                }
+                return Ok(json!(saved));
             }
             Command::SetKeyStorage(enable) => {
                 let recovery = client.encryption().recovery();
                 if enable {
+                    use matrix_sdk::encryption::backups::futures::SteadyStateError;
+                    let encryption = client.encryption();
+                    encryption.wait_for_e2ee_initialization_tasks().await;
+                    let backups = encryption.backups();
+                    if backups.are_enabled().await && !backups.fetch_exists_on_server().await? {
+                        // A restored client can still have an upload for the deleted version.
+                        // Let its response disable the old backup before we create a new one.
+                        match backups.wait_for_steady_state().await {
+                            Ok(()) | Err(SteadyStateError::BackupDisabled) => {}
+                            Err(error) => return Err(error.into()),
+                        }
+                    }
                     recovery.enable_backup().await?;
                 } else {
+                    dehydration::remove(client).await?;
                     recovery.disable().await?;
+                    self.handle.edit(|s| {
+                        s.dehydration_envelope = None;
+                        s.dehydration_error.clear();
+                    });
                 }
+            }
+            Command::OfflineDevice => {
+                return Ok(json!(dehydration::OfflineDevice::fetch(client).await?.id()));
             }
             Command::EncryptionStatus => {
                 let encryption = client.encryption();
                 let backups = encryption.backups();
+                let offline = dehydration::OfflineDevice::fetch(client).await;
                 return Ok(json!({
+                    "offlineDevice":offline.as_ref().ok().and_then(|d| d.id()),
+                    "offlineError":offline.err().map(|e| e.to_string()).unwrap_or_else(|| self.handle.state.read().unwrap().dehydration_error.clone()),
                     "fingerprint": encryption.ed25519_key().await,
                     "backedUp": backups.fetch_exists_on_server().await?,
                     "uploading": backups.are_enabled().await,
@@ -1680,17 +1736,28 @@ impl Actor {
                 self.subscribe_policy(address, subscribe).await?
             }
             Command::EditPersonalRule(value, add) => self.edit_personal_rule(value, add).await?,
-            Command::ChangeRecoveryKey(key) => {
+            Command::ChangeRecoveryKey(key, current) => {
                 use matrix_sdk::encryption::recovery::RecoveryState;
                 let recovery = client.encryption().recovery();
                 ensure!(
                     recovery.state() == RecoveryState::Enabled,
                     "recover this device before changing the recovery key"
                 );
-                return Ok(json!(recovery.reset_key().with_key(&key).await?));
+                let offline = dehydration::OfflineDevice::fetch(client).await?;
+                offline.drain(client, current.trim()).await?;
+                let saved = recovery.reset_key().with_key(&key).await?;
+                if !matches!(offline, dehydration::OfflineDevice::Unsupported) {
+                    self.start_offline_device(client, &saved).await;
+                }
+                return Ok(json!(saved));
             }
             Command::Recover(key) => {
                 client.encryption().recovery().recover(key.trim()).await?;
+                let offline = dehydration::OfflineDevice::fetch(client).await?;
+                offline.drain(client, key.trim()).await?;
+                if !matches!(offline, dehydration::OfflineDevice::Unsupported) {
+                    self.start_offline_device(client, key.trim()).await;
+                }
             }
             Command::Login(..)
             | Command::BrowserLogin(..)
