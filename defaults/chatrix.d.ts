@@ -161,6 +161,8 @@ declare module "chatrix" {
   export function spaceOrder(): string[];
   export function showRoomSwitcher(open: boolean): void;
   export function recentRoomSearches(): string[];
+  /** Rooms visited on this account, newest first. Includes the current room if visited. */
+  export function recentlyViewedRooms(): string[];
   /** Open a room and add it to the account's recent searches. */
   export function selectRoomSearchResult(id: string): void;
   export function clearRecentRoomSearches(): Promise<void>;

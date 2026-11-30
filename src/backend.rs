@@ -1,4 +1,5 @@
 mod aliases;
+mod breadcrumbs;
 mod bridges;
 mod dehydration;
 mod drafts;
@@ -211,6 +212,7 @@ pub struct State {
     pub appearance: crate::appearance::Appearance,
     pub setting_defaults: crate::config::SettingDefaults,
     pub preferences: crate::preferences::AccountPreferences,
+    pub recently_viewed: Vec<String>,
     pub system_dark: bool,
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
@@ -928,6 +930,7 @@ impl Actor {
                 ..Default::default()
             });
         let contacts = people::labels(&account.directory);
+        let recently_viewed = breadcrumbs::cached(&client).await;
         let appearance = crate::appearance::Appearance::load(&account.directory);
         let media_overrides = media_policy::event_overrides(&client).await;
         let reveals = mjolnir::reveals(&client).await;
@@ -968,6 +971,10 @@ impl Actor {
             match appearance {
                 Ok(settings) => s.appearance = settings,
                 Err(e) => s.notice = format!("Could not read appearance settings: {e}"),
+            }
+            match recently_viewed {
+                Ok(rooms) => s.recently_viewed = rooms,
+                Err(e) => s.notice = format!("Reading recently viewed rooms: {e}"),
             }
             match media_overrides {
                 Ok(overrides) => s.media_event_overrides = overrides,
@@ -1105,6 +1112,16 @@ impl Actor {
                             let kind = event.get_field::<String>("type").ok().flatten();
                             if kind.as_deref() == Some("m.identity_server") {
                                 let _ = tx.send(Event::IdentityServer(device.clone()));
+                            } else if matches!(kind.as_deref(), Some(breadcrumbs::EVENT | breadcrumbs::LEGACY)) {
+                                let rooms = breadcrumbs::cached(&client).await;
+                                activity_handle.edit(|s| {
+                                    if s.device == device {
+                                        match rooms {
+                                            Ok(rooms) => s.recently_viewed = rooms,
+                                            Err(e) => s.notice = format!("Reading recently viewed rooms: {e}"),
+                                        }
+                                    }
+                                });
                             } else if kind.as_deref() == Some(dehydration::SECRET) {
                                 let envelope = event.get_field::<Value>("content").ok().flatten();
                                 activity_handle.edit(|s| {

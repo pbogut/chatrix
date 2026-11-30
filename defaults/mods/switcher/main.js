@@ -1,6 +1,6 @@
 import { View, div, list } from "gpui-kit";
 import { Button, Input, InputState, h_flex, v_flex } from "gpui-base";
-import { rooms, selectedRoom, selectRoom, recentRoomSearches, selectRoomSearchResult, clearRecentRoomSearches, showRoomSwitcher, presentation } from "chatrix";
+import { rooms, selectedRoom, selectRoom, recentRoomSearches, recentlyViewedRooms, selectRoomSearchResult, clearRecentRoomSearches, showRoomSwitcher, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export default class Switcher extends View {
@@ -21,17 +21,18 @@ export default class Switcher extends View {
     const available = rooms().filter(r => !r.space && [r.name, r.id, r.canonicalAlias, r.dmPartner]
       .some(value => value && value.toLowerCase().includes(query)))
       .sort((a, b) => Number(a.id === current) - Number(b.id === current) || b.timestamp - a.timestamp);
-    if (query) return {rows:available, recentCount:0};
+    if (query) return {rows:available, recentCount:0, viewed:[]};
     const recent = recentRoomSearches();
     const matches = recent.map(id => available.find(r => r.id === id)).filter(Boolean);
-    return {rows:matches.concat(available.filter(r => !recent.includes(r.id))), recentCount:matches.length};
+    const viewed = recentlyViewedRooms().filter(id => id !== current).map(id => available.find(r => r.id === id)).filter(Boolean);
+    return {rows:matches.concat(available.filter(r => !recent.includes(r.id))), recentCount:matches.length, viewed};
   }
   choose(id, recent) {
     if (recent || this.input.value().trim()) selectRoomSearchResult(id);
     else selectRoom(id);
   }
   render() {
-    const {colors, fontDelta} = presentation(), {rows, recentCount} = this.results();
+    const {colors, fontDelta} = presentation(), {rows, recentCount, viewed} = this.results();
     this.index = Math.max(0, Math.min(this.index, rows.length - 1));
     if (!this.opened) { this.opened = true; this.input.focus(); }
     const move = (offset, cx) => {
@@ -45,6 +46,12 @@ export default class Switcher extends View {
       .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Jump to room"))
         .child(Button.new("close").accessibility_label("Close room switcher").child("Close").on_click(() => showRoomSwitcher(false))))
       .child(Input.new(this.input).accessibility_label("Find a room").h(36).px(6).rounded(5).bg(colors.field))
+      .when(viewed.length > 0, el => el.child(div().font_semibold().child("Recently viewed"))
+        .child(h_flex().id("recently-viewed").w_full().h(48).gap(6).overflow_x_scrollbar()
+          .children(viewed.map(r => Button.new("viewed-" + r.id).min_w(36).rounded(6).p(4)
+            .accessibility_label("Recently viewed: " + r.name).tooltip(r.name).cursor_pointer()
+            .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+            .on_click(() => selectRoom(r.id)).child(avatar(r.avatar, r.name, r.dmPartner || r.id, 28))))))
       .when(!!recentCount, el => el.child(h_flex().items_center()
         .child(div().flex_1().font_semibold().child("Recent searches"))
         .child(Button.new("clear-recent").accessibility_label("Clear recent searches").disabled(!!this.clearing)

@@ -133,6 +133,9 @@ for i in range(65):
         api("PUT", "rooms/" + quote(outside, safe="") + "/state/m.room.pinned_events",
             {"pinned":[sent["event_id"]]}, tokens[0])
 dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invite": [b["user_id"]]}, tokens[0])["room_id"]
+if sys.argv[5:] == ["--recent-searches"]:
+    api("PUT", "user/" + quote(a["user_id"], safe="") + "/account_data/im.vector.riot.breadcrumb_rooms",
+        {"rooms":[dm, room]}, tokens[0])
 api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
 if sys.argv[5:] == ["--element-emoji"]:
     prefix = "rooms/" + quote(dm, safe="") + "/send/m.room.message/"

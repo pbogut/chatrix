@@ -38,6 +38,11 @@ def chatrix(alice, until, open_element):
         return outside is not None and dm is not None and outside < dm
 
     alice.type_message("RecentDraft", left=440)
+    open_picker()
+    def viewed():
+        return [s for s in json.loads(alice.accessible_controls()) if s.startswith("Recently viewed: ")]
+    until("recently viewed rooms from the legacy list, excluding open workshop", lambda: viewed() == ["Recently viewed: Workshop DM"])
+    alice.xdo("key", "Escape")
     assert open_element("--recent-searches").wait(timeout=100) == 0
     open_picker()
     until("recent searches in Element's order", outside_first)
@@ -47,11 +52,16 @@ def chatrix(alice, until, open_element):
     alice.see("RecentDraft", left=440)
     open_picker()
     until("restored recent search order", outside_first)
+    assert viewed() == ["Recently viewed: Outside space", "Recently viewed: Workshop DM"]
     alice.press_button("Open recent result Workshop DM")
     alice.see("DM", left=440)
     assert open_element("--recent-search-readback").wait(timeout=100) == 0
     open_picker()
     until("Element cleared the history in Chatrix", lambda: "Clear recent searches" not in json.loads(alice.accessible_controls()))
+    alice.press_button("Recently viewed: Encrypted workshop")
+    alice.see("RecentDraft", left=440)
+    open_picker()
+    assert "Clear recent searches" not in json.loads(alice.accessible_controls())
     alice.xdo("type", "Encrypted workshop")
     alice.xdo("key", "Return")
     alice.see("RecentDraft", left=440)
