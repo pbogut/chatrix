@@ -3418,7 +3418,7 @@ with ExitStack() as cleanup:
     alice.xdo("type", " preserved")
     alice.xdo("key", "Return")
     bob.see("preserved")
-    alice.click("People", left=440)
+    alice.click("People", left=1000)
     print("PASS: room info closed with the composer draft and keyboard focus intact", flush=True)
     alice.open_member("bob")
     alice.click("Private", 31)
@@ -3480,7 +3480,7 @@ with ExitStack() as cleanup:
     assert "Newest" not in {r["text"] for r in alice.words() if 440 <= int(r["left"]) < 930}
     def reached_start():
         alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 2, 4)
-        return any(r["text"] == "Created" for r in alice.words())
+        return any(r["text"].lower() == "created" for r in alice.words() if int(r["left"]) >= 440)
     try:
         until("start of room history", reached_start)
     except AssertionError:
