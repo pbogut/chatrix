@@ -11,10 +11,10 @@ Atspi.init()
 desktop = Atspi.get_desktop(0)
 pid = int(sys.argv[1])
 buttons = {}
+role = Atspi.Role.MENU_ITEM if sys.argv[2:3] == ["--menu-item"] else Atspi.Role.PUSH_BUTTON
 
 
 def visit(node):
-    role = Atspi.Role.MENU_ITEM if sys.argv[2:3] == ["--menu-item"] else Atspi.Role.PUSH_BUTTON
     if node.get_role() == role:
         buttons[node.get_name()] = node
     for i in range(node.get_child_count()):
@@ -24,7 +24,7 @@ def visit(node):
                 visit(child)
             except GLib.Error as error:
                 # The window can replace a subtree while AT-SPI is reading it.
-                if not error.message.startswith("/org/a11y/atspi/accessible/"):
+                if not error.message.startswith(("/org/a11y/atspi/accessible/", "Unknown object '/org/a11y/atspi/accessible/")):
                     raise
 
 
