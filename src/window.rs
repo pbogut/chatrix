@@ -60,16 +60,17 @@ impl ChatWindow {
             if state.device_notifications_enabled != Some(true)
                 || (window.is_window_active()
                     && self.frame.is_none()
-                    && state.selection.room == notice.room
+                    && notice.room.as_ref() == Some(&state.selection.room)
                     && (!self.narrow || !state.narrow_navigation))
             {
                 continue;
             }
             if state.desktop_settings.sound
                 && notice.sound
-                && self
-                    .last_notification_sound
-                    .is_none_or(|t| t.elapsed().as_secs() >= 1)
+                && (notice.room.is_none()
+                    || self
+                        .last_notification_sound
+                        .is_none_or(|t| t.elapsed().as_secs() >= 1))
             {
                 self.last_notification_sound = Some(std::time::Instant::now());
                 self.backend
@@ -84,17 +85,17 @@ impl ChatWindow {
             let title = state
                 .rooms
                 .iter()
-                .find(|r| r.id == notice.room)
+                .find(|r| Some(&r.id) == notice.room.as_ref())
                 .map(|r| r.name.as_str())
                 .or_else(|| {
                     state
                         .other_rooms
                         .iter()
-                        .find(|r| r.id == notice.room)
+                        .find(|r| Some(&r.id) == notice.room.as_ref())
                         .map(|r| r.name.as_str())
                 })
                 .unwrap_or("Chatrix");
-            let body = if state.desktop_settings.show_body {
+            let body = if notice.room.is_none() || state.desktop_settings.show_body {
                 notice.body
             } else {
                 "New room activity".into()

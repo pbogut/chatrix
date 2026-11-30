@@ -112,7 +112,8 @@ impl NotificationSettings {
 }
 
 pub struct Notice {
-    pub room: String,
+    /// Device tests have no room and do not navigate on activation.
+    pub room: Option<String>,
     pub body: String,
     pub sound: bool,
 }
@@ -224,12 +225,15 @@ async fn upload_sound(client: &Client, path: std::path::PathBuf) -> Result<Value
     Ok(serde_json::json!({"name":name,"type":mime.essence_str(),"size":size,"url":uri}))
 }
 
-pub async fn sound_bytes(client: &Client, room: &RoomId) -> Result<Option<Vec<u8>>> {
+pub async fn sound_bytes(client: &Client, room: Option<&RoomId>) -> Result<Option<Vec<u8>>> {
     use matrix_sdk::{
         media::{MediaFormat, MediaRequestParameters},
         ruma::events::room::MediaSource,
     };
-    let sound = room_sound(client, room).await?;
+    let sound = match room {
+        Some(room) => room_sound(client, room).await?,
+        None => effective_sound(client, None).await?,
+    };
     let Some(url) = sound.as_ref().and_then(|s| s["url"].as_str()) else {
         return Ok(None);
     };
@@ -294,7 +298,7 @@ pub fn collect(sync: &SyncResponse, user: &str, previews: bool) -> Vec<Notice> {
                         continue;
                     }
                     notices.push(Notice {
-                        room: room.to_string(),
+                        room: Some(room.to_string()),
                         body: "You were invited to a room".into(),
                         sound: item.actions.iter().any(|a| a.sound().is_some()),
                     });
@@ -323,7 +327,7 @@ pub fn collect(sync: &SyncResponse, user: &str, previews: bool) -> Vec<Notice> {
                 _ => "New room activity".into(),
             };
             notices.push(Notice {
-                room: room.to_string(),
+                room: Some(room.to_string()),
                 body,
                 sound: item.actions.iter().any(|a| a.sound().is_some()),
             });

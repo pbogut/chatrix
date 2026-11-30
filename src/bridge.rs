@@ -638,6 +638,7 @@ pub fn account(
                     Command::Room(RoomAction::Sound(room, edit))
                 }
                 "markAllRead" => Command::Room(RoomAction::MarkAllRead),
+                "testNotification" => Command::TestNotification,
                 "membershipDecision" => Command::Room(RoomAction::MembershipDecision {room:arg(1)?, user:arg(2)?, event:arg(3)?, action:arg(4)?}),
                 "roomAddresses" => Command::Room(RoomAction::Addresses {room:arg(1)?,action:arg(2)?,address:arg(3)?}),
                 "memberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),

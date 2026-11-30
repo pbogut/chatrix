@@ -135,6 +135,7 @@ export default class Account extends View {
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
         if (action === "accountNotifications") this.notificationsEnabled = result;
+        if (action === "testNotification") this.info = result;
         if (action === "notificationTargets") this.notificationTargets = result;
         if (["notificationKeyword", "groupedNotification"].includes(action) && args[0] === "add") this.keyword.set_value("");
         if (action === "emailAddresses") {
@@ -451,7 +452,8 @@ export default class Account extends View {
           cx => this.run(cx, "appearance", "Notifications.tac_only_notifications", String(!p.threadNotificationsOnly))))
         .when(!p.threadActivityInherited, el => el.child(button("thread-filter-default", "Reset thread filter",
           cx => this.run(cx, "appearance", "Notifications.tac_only_notifications", ""))))
-        .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
+        .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")))
+        .child(button("test-notification", "Test notification on this device", cx => this.run(cx, "testNotification")));
     } else if (this.labs) {
       content.child(button("back-settings", "Back to settings", cx => { this.labs = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))

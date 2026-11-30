@@ -285,9 +285,10 @@ pub enum Command {
     NotificationTargets(Option<(String, bool)>),
     EmailAddresses(EmailEdit),
     DesktopNotifications(String, Option<bool>),
+    TestNotification,
     PlayNotificationSound {
         device: String,
-        room: String,
+        room: Option<String>,
     },
     SessionNotifications(String, bool),
     RenameSession(String, String),
@@ -1225,15 +1226,53 @@ impl Actor {
                     crate::desktop::NotificationSettings::change(&account.directory, &key, value)?;
                 self.handle.edit(|s| s.desktop_settings = settings);
             }
+            Command::TestNotification => {
+                let (banners, sound) = {
+                    let state = self.handle.state.read().unwrap();
+                    ensure!(
+                        state.device_notifications_enabled == Some(true),
+                        "notifications are off for this session"
+                    );
+                    let rules = state
+                        .push_rules
+                        .as_ref()
+                        .context("waiting for notification rules")?;
+                    ensure!(
+                        !rules
+                            .override_
+                            .get(".m.rule.master")
+                            .is_some_and(|r| r.enabled),
+                        "account notifications are off"
+                    );
+                    (
+                        state.desktop_banners_enabled(),
+                        state.desktop_settings.sound,
+                    )
+                };
+                let channels = match (banners, sound) {
+                    (true, true) => "a desktop banner and sound",
+                    (true, false) => "a desktop banner",
+                    (false, true) => "sound",
+                    (false, false) => bail!("desktop banners and sound are both off"),
+                };
+                self.handle.edit(|s| {
+                    s.desktop_notices.push(crate::desktop::Notice {
+                        room: None,
+                        body: "Test notification".into(),
+                        sound,
+                    })
+                });
+                return Ok(json!(format!("Requested {channels} on this device.")));
+            }
             Command::PlayNotificationSound { device, room } => {
                 if !self.matches(&device) {
                     return Ok(Value::Null);
                 }
                 let state = self.handle.state.clone();
-                let room = RoomId::parse(room)?;
+                let room = room.map(RoomId::parse).transpose()?;
                 let client = client.clone();
                 tokio::spawn(async move {
-                    let bytes = crate::desktop::sound_bytes(&client, &room)
+                    let bytes = crate::desktop::sound_bytes(&client, room.as_deref())
                         .await
                         .unwrap_or_else(|e| {
                             eprintln!("Could not load room notification sound: {e}");
