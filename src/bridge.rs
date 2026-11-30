@@ -349,7 +349,18 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
     let panels = backend.clone();
     let room_list = backend.clone();
     let pins = backend.clone();
+    let poll_backend = backend.clone();
     module
+        .async_function("createPoll", move |args| {
+            let command = Command::CreatePoll {
+                room: args.string(0)?.into(),
+                question: args.string(1)?.into(),
+                answers: string_array(args.value(2)?)?,
+                hidden: args.boolean(3)?,
+            };
+            let backend = poll_backend.clone();
+            Ok(async move { execute(backend, command).await })
+        })
         .function("showRoomListPage", move |args| {
             let page = serde_json::from_value(json!(args.string(0)?))
                 .map_err(|_| HostError::new("unknown room list page"))?;

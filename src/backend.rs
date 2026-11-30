@@ -256,6 +256,12 @@ pub enum Command {
     SelectRoom(String),
     SelectSpace(String),
     Send(String, String, bool),
+    CreatePoll {
+        room: String,
+        question: String,
+        answers: Vec<String>,
+        hidden: bool,
+    },
     SaveDraft {
         device: String,
         room: String,
@@ -1146,6 +1152,15 @@ impl Actor {
                 }
                 self.timeline(&id)?.send(content.into()).await?;
                 self.clear_sent_draft(&id, &body, None).await;
+            }
+            Command::CreatePoll {
+                room,
+                question,
+                answers,
+                hidden,
+            } => {
+                let poll = polls::start(question, answers, hidden)?;
+                self.timeline(&room)?.send(poll.into()).await?;
             }
             Command::Earlier(id) => {
                 self.timeline(&id)?.paginate_backwards(40).await?;

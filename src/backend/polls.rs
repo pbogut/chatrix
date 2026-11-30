@@ -1,7 +1,14 @@
-use anyhow::{Result, ensure};
+use anyhow::{ensure, Result};
 use matrix_sdk::ruma::{
+    events::poll::{
+        start::PollKind,
+        unstable_response::UnstablePollResponseEventContent,
+        unstable_start::{
+            NewUnstablePollStartEventContent, UnstablePollAnswer, UnstablePollStartContentBlock,
+            UnstablePollStartEventContent,
+        },
+    },
     OwnedEventId, UserId,
-    events::poll::{start::PollKind, unstable_response::UnstablePollResponseEventContent},
 };
 use matrix_sdk_ui::timeline::PollResult;
 use serde::Serialize;
@@ -60,6 +67,42 @@ impl Poll {
             max_selections: results.max_selections,
         }
     }
+}
+
+pub(super) fn start(
+    question: String,
+    options: Vec<String>,
+    hidden: bool,
+) -> Result<UnstablePollStartEventContent> {
+    let question = question.trim();
+    ensure!(
+        !question.is_empty() && question.encode_utf16().count() <= 340,
+        "enter a question of at most 340 characters"
+    );
+    let mut answers = Vec::new();
+    let mut fallback = question.to_owned();
+    for text in options.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        ensure!(
+            text.encode_utf16().count() <= 340,
+            "limit each answer to 340 characters"
+        );
+        let number = (answers.len() + 1).to_string();
+        fallback.push_str(&format!("\n{number}. {text}"));
+        answers.push(UnstablePollAnswer::new(number, text));
+    }
+    ensure!(
+        (2..=20).contains(&answers.len()),
+        "enter between two and twenty answers"
+    );
+    let mut poll = UnstablePollStartContentBlock::new(question, answers.try_into()?);
+    poll.kind = if hidden {
+        PollKind::Undisclosed
+    } else {
+        PollKind::Disclosed
+    };
+    Ok(UnstablePollStartEventContent::New(
+        NewUnstablePollStartEventContent::plain_text(fallback, poll),
+    ))
 }
 
 pub(super) fn response(

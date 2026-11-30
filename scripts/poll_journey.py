@@ -35,11 +35,27 @@ def polls(alice, bob, api, until):
     vote(disclosed, "Harvest", "Apple", "a")
     bob.see("voter", left=440)
     vote(disclosed, "Harvest", "Pear", "p")
-    hidden = start("Supper", "undisclosed")
+    bob.click("Poll", left=440)
+    bob.click("Post", buttons=True)
+    bob.see("question", buttons=True)
+    for placeholder, value in [("Question", "Supper"), ("First", "Apple"), ("Second", "Pear")]:
+        bob.click(placeholder, left=440)
+        bob.xdo("type", value)
+    bob.click("type", buttons=True)
+    bob.see("hidden", buttons=True)
+    bob.click("Post", buttons=True)
+    def posted():
+        events = api(alice, f"rooms/{dm}/messages?dir=b&limit=12")["chunk"]
+        return next((e for e in events if e["type"] == poll_type+"start" and e["sender"] == "@bob:chatrix.test"), None)
+    created = until("created poll reached the other account", posted)
+    content = created["content"][poll_type+"start"]
+    assert content["kind"] == poll_type+"undisclosed" and content["question"][text_key] == "Supper"
+    assert [answer[text_key] for answer in content["answers"]] == ["Apple", "Pear"]
+    hidden = created["event_id"]
     bob.see("hidden", left=440)
-    vote(hidden, "Supper", "Apple", "a")
+    vote(hidden, "Supper", "Apple", content["answers"][0]["id"])
     bob.see("hidden", left=440)
-    event(alice, "end", "end", {text_key:"Closed", poll_type+"end":{},
+    event(bob, "end", "end", {text_key:"Closed", poll_type+"end":{},
                                 "m.relates_to":{"rel_type":"m.reference","event_id":hidden}})
     bob.see("ended", left=440)
     bob.xdo("key", "alt+F4")
