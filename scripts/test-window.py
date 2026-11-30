@@ -3157,6 +3157,8 @@ with ExitStack() as cleanup:
         other = login_with(old)
         alice.click("Settings")
         alice.click("profile")
+        alice.click("username", buttons=True)
+        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == other["user_id"]
         alice.click("Change")
         def fill(label, value):
             alice.click(label, 28)

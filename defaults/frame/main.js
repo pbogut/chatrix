@@ -1278,7 +1278,9 @@ export default class Account extends View {
            })))
            .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
-         .child(label(this.editor.id || s.user))
+         .child(h_flex().gap(8).items_center().child(label(this.editor.id || s.user))
+           .when(this.editor.target === "account", el => el.child(button("copy-username", "Copy username",
+             cx => cx.write_to_clipboard(s.user)).py(0))))
          .when(this.editor.target === "room" && !f.space, el => el.child(previewControls(this.editor.id)))
         .when(!!current && (!f.space || this.draft === null), el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
