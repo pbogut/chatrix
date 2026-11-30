@@ -149,7 +149,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--recent-searches"], ["--space-people"])
+                or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -303,7 +303,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def click(self, word, dy=0, buttons=False, left=0, right=None):
         row = self.see(word, buttons, left, right)
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
-                 int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
+                  int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
+
+    def open_settings(self):
+        self.see("Settings", right=68)
+        self.xdo("key", "ctrl+comma")
 
     def login(self, user=None, server=SERVER):
         self.click("Homeserver", 30)
@@ -318,7 +322,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.see("Members")
         # Use the same fixed theme for screenshots, regardless of the desktop
         # portal's reported system appearance. Exercise both choices in the UI.
-        self.click("Settings")
+        self.open_settings()
         self.click("Appearance")
         self.click("Match")
         self.click("Light")
@@ -326,7 +330,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         if sys.argv[1:] == ["--reference"]:
             self.click("chat")
             until("Alice's light fallback avatar", lambda: self.color_area((241, 239, 255), "68x54+0+0") > 500)
-            self.click("Settings")
+            self.open_settings()
             self.click("Appearance")
         self.click("Dark")
         until("dark window background", lambda: self.corner() == "101317")
@@ -544,12 +548,12 @@ with ExitStack() as cleanup:
                                  headers={"Authorization":"Bearer " + alice.session()["session"]["access_token"]})) as response:
                 return json.load(response)
         assert whoami()["user_id"] == "@orchid:chatrix.test"
-        alice.click("Settings")
+        alice.open_settings()
         alice.see("pairing")
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        alice.click("Settings")
+        alice.open_settings()
         alice.see("pairing")
         assert whoami()["device_id"] == saved["device_id"]
         print("PASS: created the Matrix account from a signed-out window and restored its device after restart", flush=True)
@@ -631,7 +635,7 @@ with ExitStack() as cleanup:
         alice.open_member("bob")
         shot("profile")
         alice.click("Close")
-        alice.click("Settings")
+        alice.open_settings()
         alice.see("pairing")
         shot("settings")
         alice.click("chat")
@@ -677,7 +681,7 @@ with ExitStack() as cleanup:
         saved = alice.session()
         assert requests == ["/.well-known/matrix/client"] and saved["server"].rstrip("/") == SERVER
         def discovered_identity():
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("About")
             alice.see("https://directory.example.org")
             alice.click("Back")
@@ -701,7 +705,7 @@ with ExitStack() as cleanup:
             with urlopen(Request(endpoint, headers=headers)) as response:
                 return json.load(response)
         def open_discovery():
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Privacy", buttons=True)
             alice.click("Discovery", buttons=True)
         open_discovery()
@@ -1440,7 +1444,7 @@ with ExitStack() as cleanup:
             until("Bob's read receipt rendered under Marigold", seen)
         finally:
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "receipt.png"))
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("Preferences")
         alice.click("receipts", buttons=True)
         alice.click("chat")
@@ -1450,13 +1454,13 @@ with ExitStack() as cleanup:
         alice.start()
         alice.see("Marigold")
         assert not seen()
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("Preferences")
         alice.click("visibility", buttons=True)
         alice.click("chat")
         until("reset shows the existing receipt", seen)
         print("PASS: Bob's read receipt appeared on Alice's encrypted timeline; hiding persisted after restart and resetting showed it again.", flush=True)
-        bob.click("Settings")
+        bob.open_settings()
         bob.click("Preferences")
         bob.click("public", buttons=True)
         bob.see("sharing", buttons=True)
@@ -1473,7 +1477,7 @@ with ExitStack() as cleanup:
         assert bob.app.wait(timeout=15) == 0
         bob.start()
         bob.see("Coriander")
-        bob.click("Settings")
+        bob.open_settings()
         bob.click("Preferences")
         bob.click("sharing", buttons=True)
         bob.click("chat")
@@ -1730,7 +1734,7 @@ with ExitStack() as cleanup:
             bob.click("Close", left=800)
             bob.see("UnsentDraft", left=440)
             print("PASS: Enter inserted a line in the thread draft. After restart, Ctrl+Enter sent both lines in the original thread and preserved the room draft.", flush=True)
-            bob.click("Settings")
+            bob.open_settings()
             bob.click("Preferences")
             bob.press_button("Send public receipts: on")
             until("private receipts selected", lambda: "Send public receipts: off" in json.loads(bob.accessible_controls()))
@@ -2366,7 +2370,7 @@ with ExitStack() as cleanup:
             text = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"], input=image, capture_output=True, check=True)
             return "typing" in text.stdout.decode().lower()
         def toggle(desktop, title):
-            desktop.click("Settings")
+            desktop.open_settings()
             desktop.click("Preferences")
             def typing_switch():
                 words = desktop.words(True, enlarged=True)
@@ -2394,7 +2398,7 @@ with ExitStack() as cleanup:
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("Preferences")
         send_top = int(alice.see("Send")["top"])
         until("outgoing typing preference restored", lambda: any(
@@ -2636,7 +2640,7 @@ with ExitStack() as cleanup:
         assert membership(targets[0]) == "invite"
         alice.click("Back", left=70, right=438)
         print("PASS: selecting an invitation displayed its room image. Hiding invitation avatars synced to the account and survived restart. A remote setting change restored the image without joining.", flush=True)
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("Privacy")
         alice.see("(3)")
         alice.click("Reject")
@@ -2692,7 +2696,7 @@ with ExitStack() as cleanup:
         bob.login()
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice")
-        laptop.click("Settings")
+        laptop.open_settings()
         laptop.click("Privacy")
         laptop.see("anyone")
         bob.send("Campion")
@@ -2709,7 +2713,7 @@ with ExitStack() as cleanup:
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("Privacy")
         alice.see("Unignore")
         laptop.click("Unignore")
@@ -2826,7 +2830,7 @@ with ExitStack() as cleanup:
         def sidebar_has(desktop, word):
             return any(r["text"] == word and 68 < int(r["left"]) < 435 for r in desktop.words())
         def preview_setting(desktop, word):
-            desktop.click("Settings")
+            desktop.open_settings()
             desktop.click("Preferences")
             desktop.click(word)
             desktop.click("chat")
@@ -2879,7 +2883,7 @@ with ExitStack() as cleanup:
             return {w["text"].lower() for w in device.words() if 440 < int(w["left"]) < 810
                     and re.fullmatch(r"\d{1,2}:\d{2}(?:am|pm)?", w["text"], re.I)}
         def setting(device, page, control):
-            device.click("Settings")
+            device.open_settings()
             device.click(page)
             device.click(control)
             device.click("chat")
@@ -2940,8 +2944,21 @@ with ExitStack() as cleanup:
         check_fonts(alice, Desktop("laptop", root, cleanup), until)
         sys.exit(0)
     if sys.argv[1:] == ["--themes"]:
+        def quick_theme(current, choice):
+            alice.press_button("Quick settings")
+            alice.press_button("Theme: " + current)
+            alice.press_button(choice)
+        alice.type_message("QuickDraft", left=440)
+        quick_theme("Dark", "Light")
+        until("quick settings repainted the rail", lambda: alice.corner() == "ffffff")
+        alice.see("QuickDraft", left=440)
+        alice.click("Settings", right=68)
+        alice.press_button("All settings")
+        alice.press_button("Appearance")
+        alice.press_button("✓ Light")
+        alice.press_button("Back to chat")
         def appearance():
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Appearance")
         def scheme(value):
             alice.run("gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop",
@@ -2957,10 +2974,8 @@ with ExitStack() as cleanup:
         alice.click("High")
         alice.click("chat")
         until("contrast palette in chat", high_contrast)
-        appearance()
-        alice.click("Match")
-        alice.click("chat")
-        until("system light theme on the spaces rail", lambda: alice.corner() == "f7f8fa")
+        quick_theme("Light", "Match system theme")
+        until("system light theme on the spaces rail", lambda: alice.corner() == "ffffff")
         scheme(1)
         until("desktop switched to dark with the chat open", lambda: alice.corner() == "101317")
         restart()
@@ -2975,7 +2990,7 @@ with ExitStack() as cleanup:
         appearance()
         alice.click("Inherit")
         alice.click("chat")
-        until("default light theme on the spaces rail", lambda: alice.corner() == "f7f8fa")
+        until("default light theme on the spaces rail", lambda: alice.corner() == "ffffff")
         session = alice.session()["session"]
         url = SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"
         def account_theme(value):
@@ -2997,15 +3012,14 @@ with ExitStack() as cleanup:
         account_theme({"unrelated": "keep"})
         until("deployment contrast theme after account reset", high_contrast)
         print("PASS: chat followed the live desktop color scheme, restored its high-contrast choice, and inherited the account, deployment and built-in themes after reset.", flush=True)
-        appearance()
-        alice.click("Fern")
-        alice.click("chat")
+        quick_theme("Light", "Fern")
         def fern_colors():
             return (alice.corner() == "21483b" and alice.color_area((25,56,49), "360x680+70+36") > 120000
                     and alice.color_area((18,43,34), "338x560+450+70") > 70000)
         until("custom rail, room list and timeline colors", fern_colors)
         restart()
         until("saved Fern palette", fern_colors)
+        alice.see("QuickDraft", left=440)
         # The synced theme list replaces the deployment list. Fern is no
         # longer available, so the account's theme takes effect.
         plum = {"name":"Plum", "is_dark":True, "compound":{
@@ -3277,7 +3291,7 @@ with ExitStack() as cleanup:
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from threading import Thread
         versions = {p["name"]: p["version"] for p in tomllib.loads(Path("Cargo.lock").read_text())["package"]}
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("About")
         alice.click("Copy")
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == (
@@ -3331,7 +3345,7 @@ with ExitStack() as cleanup:
         opened = root / "opened"
         alice.env.update(PATH=str(bin_dir) + ":" + alice.env["PATH"], CHATRIX_OPENED_URLS=str(opened))
         alice.start()
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("About")
         alice.see(identity_server)
         assert not checks
@@ -3380,7 +3394,7 @@ with ExitStack() as cleanup:
         dehydration = sys.argv[1:] == ["--dehydration"]
         alice.send("Coriander")
         alice.see("Coriander", left=440)
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("Encryption")
         alice.click("Enable")
         def account_api(path):
@@ -3451,7 +3465,7 @@ with ExitStack() as cleanup:
             alice = Desktop("laptop", root, cleanup)
             alice.login("alice")
             alice.see("decryption", left=440)
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Encryption")
             alice.click("existing", 28)
             alice.xdo("type", replacement)
@@ -3488,7 +3502,7 @@ with ExitStack() as cleanup:
         assert alice.app.wait(timeout=15) == 0
         alice.start()
         alice.see("Coriander", left=440)
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("Encryption")
         alice.click("Allow", buttons=True)
         alice.see("active")
@@ -3503,7 +3517,7 @@ with ExitStack() as cleanup:
         path = root / "workshop-keys.txt"
         phrase = "Glacier-whistle-paprika-42"
         def open_keys(desktop, mode):
-            desktop.click("Settings")
+            desktop.open_settings()
             desktop.click("Encryption")
             desktop.click(mode)
             desktop.see("passphrase")
@@ -3553,7 +3567,7 @@ with ExitStack() as cleanup:
         old = "chatrix-test-password"
         new = "Lavender-Solstice-58"
         other = login_with(old)
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("profile")
         alice.click("username", buttons=True)
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == other["user_id"]
@@ -3602,7 +3616,7 @@ with ExitStack() as cleanup:
                 app.click(button, buttons=True)
                 until("copied " + button, lambda: app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == value)
             return device, expected
-        alice.click("Settings")
+        alice.open_settings()
         alice.click("Encryption", buttons=True)
         first_id, first_key = check_session_details(alice)
         alice.click("Back", buttons=True)
@@ -3616,7 +3630,7 @@ with ExitStack() as cleanup:
         alice.see("Desk")
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice")
-        laptop.click("Settings")
+        laptop.open_settings()
         laptop.click("Encryption", buttons=True)
         second_id, second_key = check_session_details(laptop)
         assert first_id != second_id and first_key != second_key
@@ -3776,7 +3790,7 @@ with ExitStack() as cleanup:
         if element_sidebar:
             def sidebar_names():
                 return {r["text"].strip().casefold() for r in alice.words() if 68 <= int(r["left"]) < 440}
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Sidebar")
             assert "Video" not in {r["text"] for r in alice.words()}
             alice.click("Home")
@@ -4084,14 +4098,14 @@ with ExitStack() as cleanup:
             alice.send("Measured")
             until("larger image after changing Element settings", lambda: alice.color_area(fern) > 130000)
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-large-image.png"))
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Appearance")
             alice.click("Default")
             alice.click("chat")
             until("image returned to normal", lambda: 55000 < alice.color_area(fern) < 69000)
             bubble_color = (48, 52, 58)
             normal = alice.color_area(bubble_color)
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Appearance")
             alice.click("Bubbles")
             alice.click("chat")
@@ -4100,12 +4114,12 @@ with ExitStack() as cleanup:
             assert alice.app.wait(timeout=15) == 0
             alice.start()
             until("bubble layout restored", lambda: alice.color_area(bubble_color) > normal + 1000)
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Appearance")
             alice.click("IRC")
             alice.click("chat")
             until("IRC time column", lambda: any(re.match(r"\d{1,2}:\d{2}$", r["text"]) for r in alice.words()))
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Appearance")
             alice.click("Modern")
             alice.click("chat")
@@ -4132,7 +4146,7 @@ with ExitStack() as cleanup:
             alice.xdo("key", "ctrl+i", "ctrl+End", "Return")
             alice.type_message("PlainOak")
             alice.xdo("key", "ctrl+a", "ctrl+i", "ctrl+i", "Return")
-            alice.click("Settings")
+            alice.open_settings()
             alice.click("Preferences")
             alice.click("Markdown")
             alice.click("chat")
@@ -4634,7 +4648,7 @@ with ExitStack() as cleanup:
         pass
     until("live member removal", lambda: not any(r["text"].lower() == "bob" for r in alice.words(True, True)))
     print("PASS: server-rejected send marked failed; leaving the room updated the live members panel", flush=True)
-    bob.click("Settings")
+    bob.open_settings()
     bob.see("settings")
     bob.xdo("mousemove", "--window", bob.window, 560, 600, "click", "--repeat", 8, 5)
     bob.click("out", buttons=True)

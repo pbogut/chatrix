@@ -30,11 +30,11 @@ def run(app, server, erase, until):
             assert app.app.wait(timeout=15) == 0
             app.start()
             if not enabled:
-                app.click("Settings")
+                app.open_settings()
                 app.click("profile", buttons=True)
                 app.see("Change", buttons=True)
                 assert not any(w["text"].casefold() == "deactivate" for w in app.words(True, enlarged=True))
-    app.click("Settings")
+    app.open_settings()
     app.click("profile", buttons=True)
     app.click("Deactivate", buttons=True)
     app.click("Cancel", buttons=True)

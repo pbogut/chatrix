@@ -1,10 +1,46 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { setDeviceTheme } from "chatrix";
 import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
+  quickSettings({colors, theme, customThemes}) {
+    const themes = [["system", "Match system theme"], ["light", "Light"], ["dark", "Dark"],
+      ...customThemes.map(name => ["custom-" + name, name])];
+    const selected = theme === "light-high-contrast" ? "light" : theme;
+    const title = "Theme: " + themes.find(([id]) => id === selected)[1];
+    const button = (id, label) => Button.new(id).accessibility_label(label).justify_start().p(6)
+      .rounded(6).cursor_pointer().hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected));
+    return Popover.new("quick-settings").anchor("bottom_left").open(!!this.quickOpen)
+      .on_open_change((open, cx) => {
+        this.quickOpen = open; this.themeList = false; this.themeError = ""; cx.notify();
+      })
+      .trigger(Button.new("settings").accessibility_label("Quick settings").tooltip("Quick settings")
+        .cursor_pointer().text_size(12).on_click((event, cx) => {
+          if (event.source !== "mouse") {
+            this.quickOpen = !this.quickOpen; this.themeList = false; this.themeError = ""; cx.notify();
+          }
+        }).child("Settings"))
+      .content(v_flex().w(230).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
+        .child(div().font_semibold().child("Quick settings"))
+        .child(button("quick-all-settings", "All settings").on_click((_, cx) => {
+          this.quickOpen = false; cx.notify(); openSettings();
+        }).child("All settings"))
+        .child(button("quick-theme", title).on_click((_, cx) => { this.themeList = !this.themeList; cx.notify(); }).child(title))
+        .when(this.themeList, el => el.child(v_flex().id("theme-options").max_h(280).overflow_y_scrollbar()
+          .children(themes.map(([id, name]) => button(id, name).disabled(!!this.savingTheme).on_click((_, cx) => {
+            if (this.savingTheme) return;
+            this.savingTheme = true; cx.notify();
+            cx.spawn(async cx => {
+              try { await setDeviceTheme(id); this.quickOpen = false; }
+              catch (error) { this.themeError = String(error); }
+              this.savingTheme = false; cx.notify();
+            });
+          }).child((id === selected ? "✓ " : "") + name)))))
+        .when(!!this.themeError, el => el.child(this.themeError)));
+  }
   homeContext(trigger, showAll, colors) {
     const label = "Show all rooms in Home: " + (showAll ? "on" : "off");
     return Popover.new("home-options").mouse_button("right").open(!!this.homeOptions)
@@ -47,7 +83,8 @@ export default class Spaces extends View {
     const roomMap = new Map(rooms().map(r => [r.id, r]));
     const names = {"home-space": prefs.allRoomsInHome ? "All chats" : "Home", "orphans-space": "Other", "video-rooms-space": "Video", "": "All"};
     const spaces = spaceOrder().map(id => roomMap.get(id) || {id, name:names[id]});
-    const { colors, fontDelta, threadNotificationsOnly } = presentation();
+    const appearance = presentation();
+    const { colors, fontDelta, threadNotificationsOnly } = appearance;
     const me = myProfile();
     const expanded = spaceRailExpanded(), toggleLabel = expanded ? "Collapse spaces" : "Expand spaces";
     const item = (id, title, action) => div().id(id).cursor_pointer().rounded(6).p(6)
@@ -79,6 +116,6 @@ export default class Spaces extends View {
        .child(div().id("add-space").cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta).accessibility_label("Create space")
          .on_click(() => showRoomListPage("createSpace")).child(expanded ? "Create a space" : "Add"))
        .when(hasRoomPanel(), el => el.child(this.threadMenu(colors, roomMap, threadNotificationsOnly)))
-      .child(div().id("settings").cursor_pointer().text_size(12).on_click(() => openSettings()).child("Settings"));
+      .child(this.quickSettings(appearance));
   }
 }

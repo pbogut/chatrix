@@ -97,8 +97,20 @@ pub fn chat(
     let previews = backend.clone();
     let sorting = backend.clone();
     let home = backend.clone();
+    let themes = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("setDeviceTheme", move |args| {
+            let backend = themes.clone();
+            let (key, value) = match args.string(0)? {
+                "system" => ("use_system_theme", "true"),
+                value @ ("light" | "dark" | "light-high-contrast") => ("theme", value),
+                value if value.strip_prefix("custom-").is_some_and(|name| !name.is_empty()) => ("theme", value),
+                _ => return Err(HostError::new("choose a built-in or configured theme")),
+            };
+            let command = Command::Appearance(key.into(), value.into());
+            Ok(async move { execute(backend, command).await })
+        })
         .async_function("setAllRoomsInHome", move |args| {
             let backend = home.clone();
             let value = if args.is_empty() { String::new() } else { args.boolean(0)?.to_string() };

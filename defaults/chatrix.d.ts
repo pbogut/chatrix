@@ -26,6 +26,7 @@ declare module "chatrix" {
     colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "messageHighlight" | "accent" | "brand" | "critical" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
+  export function setDeviceTheme(theme: Presentation["theme"]): Promise<void>;
   /** Override the room list preview setting on this device. */
   export function setRoomListMessagePreviews(show: boolean): Promise<void>;
   export function setRoomListSort(order: RoomListSort): Promise<void>;

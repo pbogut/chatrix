@@ -26,6 +26,8 @@ Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H
 
 In **Settings > Appearance**, choose a text size to preview it and apply it to the open room. **Show advanced** lets you use an installed font family or switch between bundled and system emoji. These choices stay on this device.
 
+Click **Settings** at the bottom of the spaces rail to change the theme without leaving your draft. Choose **All settings** there to open the full settings window.
+
 On Linux, press Alt or F10 to open the application menu. Use the arrow keys to choose a command or Escape to return to the draft. **Preferences > Window** can keep the menu bar visible and change whether quitting asks for confirmation.
 
 To offer a color palette, put an Element `custom_themes` list in `config.json` under `setting_defaults`. Set `default_theme` to `custom-` followed by its name. Chatrix reads hex colors for the rail, room list, timeline, text and controls, including Compound color tokens. A palette can refer to another hex token it defines. Web stylesheets and downloadable theme fonts are unsupported.

@@ -340,6 +340,23 @@ def capture(root, output, mode):
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
+                    if mode == "--themes":
+                        composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
+                        composer.fill("QuickDraft")
+                        quick = page.get_by_role("button", name="Quick settings", exact=True)
+                        quick.click()
+                        picker = page.locator(".mx_QuickThemeSwitcher")
+                        picker.get_by_text("Dark", exact=True).click()
+                        picker.get_by_role("option", name="Light", exact=True).click()
+                        expect(picker).to_be_hidden()
+                        expect(composer).to_contain_text("QuickDraft")
+                        quick.click()
+                        page.get_by_role("button", name="All settings", exact=True).click()
+                        dialog = page.locator(".mx_UserSettingsDialog")
+                        dialog.get_by_text("Appearance", exact=True).first.click()
+                        expect(dialog.get_by_role("radio", name="Light", exact=True)).to_be_checked()
+                        print("PASS: Element's quick theme choice reached Appearance and kept the workshop draft.", flush=True)
+                        return
                     if mode == "--room-order":
                         from room_order_journey import element
                         element(page)
