@@ -789,6 +789,10 @@ with ExitStack() as cleanup:
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == alice.session()["session"]["user_id"]
         alice.press_button("Back to settings")
         alice.press_button("Preferences")
+        # The composer controls are below the viewport. AT-SPI addresses the
+        # node directly; activating it must not click whatever is at its bounds.
+        alice.press_button("Require Ctrl/Cmd + Enter to send: off")
+        until("offscreen composer button activated", lambda: "Require Ctrl/Cmd + Enter to send: on" in json.loads(alice.accessible_controls()))
         alice.press_button("View shortcuts")
         alice.see("shortcuts")
         alice.press_button("Back to chat")

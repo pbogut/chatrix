@@ -2325,6 +2325,35 @@ impl Interactivity {
     ) -> R {
         self.content_size = content_size;
 
+        // A screen reader can activate a button below the scroll viewport.
+        // A pointer click at its bounds would hit a different control or miss.
+        if window.is_a11y_active()
+            && self.override_role == Some(accesskit::Role::Button)
+            && !self.click_listeners.is_empty()
+            && !self
+                .a11y_action_listeners
+                .iter()
+                .any(|(action, _)| *action == accesskit::Action::Click)
+        {
+            let listeners = self.click_listeners.clone();
+            let focus = self.tracked_focus_handle.clone();
+            self.a11y_action_listeners.push((
+                accesskit::Action::Click,
+                Box::new(move |_, window, cx| {
+                    if let Some(focus) = &focus {
+                        window.focus(focus, cx);
+                    }
+                    let event = ClickEvent::Keyboard(KeyboardClickEvent {
+                        button: KeyboardButton::Enter,
+                        bounds,
+                    });
+                    for listener in &listeners {
+                        listener(&event, window, cx);
+                    }
+                }),
+            ));
+        }
+
         #[cfg(any(feature = "inspector", debug_assertions))]
         window.with_inspector_state(
             _inspector_id,
