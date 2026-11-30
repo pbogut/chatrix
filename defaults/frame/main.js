@@ -88,7 +88,11 @@ export default class Account extends View {
         if (action === "recover") this.info = "Recovery complete.";
         if (action === "login") closeSettings();
         if (action === "changePassword") this.info = "Password changed";
-        if (action === "listSessions") this.sessions = result;
+        if (action === "listSessions") {
+          this.sessions = result;
+          const others = new Set(result.filter(d => !d.current).map(d => d.id));
+          for (const id of this.selectedDevices) if (!others.has(id)) this.selectedDevices.delete(id);
+        }
         if (action === "about") this.about = result;
         if (action === "endSessions" || action === "renameSession") {
           this.sessionEdit = null; this.endDevices = false; this.selectedDevices.clear();
@@ -158,21 +162,37 @@ export default class Account extends View {
           .children(a.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
     } else if (this.sessionPage) {
       const selected = this.selectedDevices;
+      const devices = this.sessions ?? [];
+      const filter = this.sessionFilter || "All";
+      const others = devices.filter(d => !d.current && (filter === "All" ||
+        (filter === "Inactive" ? d.lastSeen && d.lastSeen < Date.now() - 90 * 86400000 : d.verified === (filter === "Verified"))));
+      const clearSelection = () => { selected.clear(); this.endDevices = false; this.password.set_value(""); };
       const leaveSessions = () => {
         this.sessionPage = false; this.endDevices = false; this.sessionEdit = null;
-        selected.clear(); this.password.set_value("");
+        this.sessionFilter = "All"; this.expanded = null; clearSelection();
       };
       content.child(button("back-settings", "Back to settings", cx => { leaveSessions(); cx.notify(); }))
         .child(div().font_semibold().child("Sessions"))
-        .child(button("refresh-sessions", "Refresh sessions", cx => this.run(cx, "listSessions")));
-      for (const d of this.sessions ?? []) {
+        .child(button("refresh-sessions", "Refresh sessions", cx => this.run(cx, "listSessions")))
+        .child(label("Show other sessions"))
+        .child(h_flex().flex_wrap().gap(5).children(["All", "Verified", "Unverified", "Inactive"].map(name =>
+          button("filter-" + name, (filter === name ? "✓ " : "") + name, cx => {
+            if (this.busy) return;
+            this.sessionFilter = name; this.sessionEdit = null; clearSelection(); cx.notify();
+          }))));
+      for (const d of [...devices.filter(d => d.current), ...others]) {
         content.child(v_flex().p(8).rounded(6).bg(c.field).gap(4)
           .child(div().font_semibold().child(d.name || d.id))
-          .child(label(`${d.current ? "Current session · " : ""}${d.id} · ${d.verified ? "Verified" : "Unverified"}`))
-          .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`))
+          .child(label(`${d.current ? "Current session · " : ""}${d.verified ? "Verified" : "Unverified"}`))
+          .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
+            this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
+          }))
+          .when(this.expanded === d.id, el => el.child(label(d.id))
+            .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`)))
           .when(this.sessionEdit === d.id, el => el.child(field("Session name", this.sessionName))
-            .child(button("save-" + d.id, "Save name", cx => this.run(cx, "renameSession", d.id, this.sessionName.value()))))
-          .when(this.sessionEdit !== d.id, el => el.child(button("rename-" + d.id, "Rename", cx => {
+            .child(button("save-" + d.id, "Save name", cx => this.run(cx, "renameSession", d.id, this.sessionName.value())))
+            .child(button("cancel-name", "Cancel rename", cx => { this.sessionEdit = null; cx.notify(); })))
+          .when(this.expanded === d.id && this.sessionEdit !== d.id, el => el.child(button("rename-" + d.id, "Rename", cx => {
             this.sessionEdit = d.id; this.sessionName.set_value(d.name || ""); cx.notify();
           })))
           .when(!d.current, el => el.child(h_flex().gap(8)
@@ -180,9 +200,18 @@ export default class Account extends View {
               if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
               this.endDevices = false; cx.notify();
             }))
-            .child(button("verify-" + d.id, "Verify", cx => { leaveSessions(); this.run(cx, "pair", d.id); })))));
+            .when(!d.verified, row => row.child(button("verify-" + d.id, "Verify", cx => { leaveSessions(); this.run(cx, "pair", d.id); }))))));
       }
+      if (!others.length && this.sessions) content.child(label("No matching sessions"));
+      if (others.length > 0 && selected.size < others.length) content.child(button("select-all", "Select all shown", cx => {
+        if (this.busy) return;
+        for (const d of others) selected.add(d.id);
+        this.endDevices = false; cx.notify();
+      }));
       if (selected.size) {
+        content.child(button("clear-selection", "Cancel selection", cx => {
+          if (!this.busy) { clearSelection(); cx.notify(); }
+        }));
         if (this.endDevices) content.child(field("Account password if required", this.password))
           .child(label("Sign out: " + Array.from(selected).join(", ")))
           .child(button("end-sessions", "Confirm sign out", cx => this.run(cx, "endSessions", this.password.value(), ...selected)));
