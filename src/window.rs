@@ -35,13 +35,13 @@ pub struct ChatWindow {
     frame_dir: tempfile::TempDir,
     frame: Option<Entity<ShellRoot>>,
     device: String,
-    show_settings: bool,
+    frame_page: bridge::FramePage,
     details_open: bool,
     focus_before_details: Option<FocusHandle>,
     focus_before_press: Option<FocusHandle>,
     drag: Option<PanelDrag>,
     narrow: bool,
-    frame_tx: async_channel::Sender<bool>,
+    frame_tx: async_channel::Sender<bridge::FramePage>,
     picker: async_channel::Sender<bridge::FilePicker>,
     key_picker: async_channel::Sender<bridge::KeyFilePicker>,
     layout: Node,
@@ -85,7 +85,7 @@ impl ChatWindow {
         let account = frame_tx.clone();
         cx.bind_keys([KeyBinding::new("secondary-,", AccountSettings, None)]);
         App::on_action(cx, move |_: &AccountSettings, _| {
-            let _ = account.try_send(true);
+            let _ = account.try_send(bridge::FramePage::Account);
         });
         let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
         let (key_picker, keys_rx) = async_channel::bounded::<bridge::KeyFilePicker>(1);
@@ -115,7 +115,7 @@ impl ChatWindow {
             frame_dir,
             frame: None,
             device: String::new(),
-            show_settings: false,
+            frame_page: bridge::FramePage::Chat,
             details_open: false,
             focus_before_details: None,
             focus_before_press: None,
@@ -239,10 +239,12 @@ impl ChatWindow {
             }
         }));
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
-            while let Ok(open) = frame_rx.recv().await {
+            while let Ok(page) = frame_rx.recv().await {
                 if this
                     .update_in(cx, |this, window, cx| {
-                        this.show_settings = open;
+                        if this.frame.is_none() || matches!(page, bridge::FramePage::Chat) {
+                            this.frame_page = page;
+                        }
                         if let Err(e) = this.update_frame(window, cx) {
                             this.error = e.to_string();
                         }
@@ -278,7 +280,7 @@ impl ChatWindow {
             self.panels.clear();
             self.profile_panel = None;
             self.frame = None;
-            self.show_settings = false;
+            self.frame_page = bridge::FramePage::Chat;
             self.device = device;
             self.runtime = ShellRuntime::replace_default(cx)?;
             if !self.device.is_empty() {
@@ -288,7 +290,7 @@ impl ChatWindow {
                 }
             }
         }
-        if self.device.is_empty() || self.show_settings {
+        if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title("Chatrix · Account");
             if self.frame.is_none() {
                 policy::set_default(
@@ -297,6 +299,10 @@ impl ChatWindow {
                         .with_host_module(bridge::account(
                             &self.backend,
                             self.frame_tx.clone(),
+                            match &self.frame_page {
+                                bridge::FramePage::Room(id) => Some(id.clone()),
+                                _ => None,
+                            },
                             self.picker.clone(),
                             self.key_picker.clone(),
                         ))?,
@@ -606,7 +612,7 @@ impl Render for ChatWindow {
                                     .id("account")
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |_, _, _, _| {
-                                        let _ = frame_tx.try_send(true);
+                                        let _ = frame_tx.try_send(bridge::FramePage::Account);
                                     }))
                                     .child("Device verification requested · Account"),
                             ),

@@ -2,7 +2,7 @@ import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
-  createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace } from "chatrix";
+  createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
 export default class Rooms extends View {
   init() {
@@ -107,6 +107,7 @@ export default class Rooms extends View {
     return root.child(v_flex().id("space-contents").size_full().overflow_y_scrollbar().gap(6)
       .child(button("back", "Back to rooms", cx => { this.contents = null; cx.notify(); }))
       .child(div().font_semibold().child(space.name + " contents"))
+      .when(!this.child, el => el.child(button("space-settings", "Space settings", () => openRoomSettings(space.id))))
       .when(!!this.child && space.canManageChildren, el => el.child(div().child(title(this.child)))
         .child(button("suggested", this.suggested ? "Suggested: on" : "Suggested: off", cx => { this.suggested = !this.suggested; cx.notify(); }))
         .child(Input.new(this.order).h(34).px(6).bg(colors.field))

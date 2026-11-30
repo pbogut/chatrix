@@ -3,7 +3,7 @@ import { Input, InputState, v_flex, h_flex } from "gpui-base";
 import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomKeys } from "account";
 
 export default class Account extends View {
-  init() {
+  init(_props, cx) {
     this.server = InputState.new({placeholder: "Optional server name or URL"});
     this.user = InputState.new({placeholder: "@name:matrix.org"});
     this.password = InputState.new({placeholder: "Account password"});
@@ -20,6 +20,8 @@ export default class Account extends View {
     this.repeatPassword.set_masked(true);
     this.key.set_masked(true);
     this.password.on("submit", (_, cx) => { if (!details().user) this.login(cx); });
+    const room = details().settingsRoom;
+    if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings");
   }
   login(cx) {
     this.run(cx, "login", this.server.value(), this.user.value(), this.password.value());
@@ -113,7 +115,7 @@ export default class Account extends View {
     const button = (id, title, action) => div().id(id).rounded(6).p(7).bg(c.button).text_color(c.buttonText).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
-       .child(div().text_size(23 + p.fontDelta).font_semibold().child(s.user ? "Account settings" : "Sign in to Chatrix"));
+       .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
     else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)));
@@ -301,7 +303,8 @@ export default class Account extends View {
       const preview = this.draft && thumbnail(this.draft);
       content.child(button("back-settings", "Back to settings", cx => {
         if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
-      })).child(div().font_semibold().child(this.editor.title))
+       })).when(this.editor.target === "room", el => el.child(button("back-chat", "Back to chat", () => closeSettings())))
+         .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
         .child(label(this.editor.id || s.user))
         .when(!!current, el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))

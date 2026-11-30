@@ -16,7 +16,15 @@ fn host(value: Value) -> HostValue {
     }
 }
 
-pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) -> HostModule {
+#[derive(Default)]
+pub enum FramePage {
+    #[default]
+    Chat,
+    Account,
+    Room(String),
+}
+
+pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePicker>) -> HostModule {
     let declarations = crate::config::API
         .trim()
         .strip_prefix("declare module \"chatrix\" {")
@@ -294,6 +302,8 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
     let contacts_backend = backend.clone();
     let upload_backend = backend.clone();
     let verification_frame = frame.clone();
+    let settings_frame = frame.clone();
+    let settings_rooms = backend.state.clone();
     let panels = backend.clone();
     let room_list = backend.clone();
     let pins = backend.clone();
@@ -342,7 +352,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
             Ok(async move {
                 execute(backend, Command::VerifyContact(id)).await?;
                 frame
-                    .try_send(true)
+                    .try_send(FramePage::Account)
                     .map_err(|_| HostError::new("account window closed"))?;
                 Ok(HostValue::Null)
             })
@@ -356,8 +366,24 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
             let backend = backend.clone();
             Ok(async move { execute(backend, request).await })
         })
+        .function("openRoomSettings", move |args| {
+            let id = args.string(0)?;
+            if !settings_rooms
+                .read()
+                .unwrap()
+                .rooms
+                .iter()
+                .any(|r| r.id == id)
+            {
+                return Err(HostError::new("choose a joined room or space"));
+            }
+            settings_frame
+                .try_send(FramePage::Room(id.into()))
+                .map_err(|_| HostError::new("window closed"))?;
+            Ok(HostValue::Null)
+        })
         .function("openSettings", move |_| {
-            let _ = frame.try_send(true);
+            let _ = frame.try_send(FramePage::Account);
             Ok(HostValue::Null)
         })
 }
@@ -397,7 +423,8 @@ pub struct KeyFilePicker {
 
 pub fn account(
     backend: &Backend,
-    frame: Sender<bool>,
+    frame: Sender<FramePage>,
+    initial_room: Option<String>,
     picker: Sender<FilePicker>,
     key_picker: Sender<KeyFilePicker>,
 ) -> HostModule {
@@ -432,13 +459,14 @@ pub fn account(
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "ignoredUsers":s.ignored_users,
+                "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults)}),
             ))
         })
         .function("closeSettings", move |_| {
-            let _ = frame.try_send(false);
+            let _ = frame.try_send(FramePage::Chat);
             Ok(HostValue::Null)
         })
         .async_function("perform", move |args: &HostArguments| {

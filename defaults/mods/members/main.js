@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
-  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned } from "chatrix";
+  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -61,7 +61,8 @@ export default class Members extends View {
           });
         }))
         .child(button("people", `People · ${people.length}`, () => showRoomPanel("people")))
-        .child(button("pins", `Pinned messages · ${room.pinnedEvents.length}`, () => showRoomPanel("pins")))
+         .child(button("pins", `Pinned messages · ${room.pinnedEvents.length}`, () => showRoomPanel("pins")))
+         .child(button("room-settings", "Room settings", () => openRoomSettings(room.id)))
         .child(div().text_size(12).child(this.error || ""));
     }
     const query = this.search.value().trim().toLowerCase();
