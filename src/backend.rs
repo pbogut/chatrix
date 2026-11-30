@@ -93,6 +93,7 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub narrow_navigation: bool,
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
     pub pinned_rows: imbl::Vector<Row>,
@@ -135,6 +136,7 @@ enum Event {
     AccountPreferences(String),
 }
 pub enum Command {
+    PanelWidth(String, crate::config::PanelWidth),
     ShowRoomPanel(Option<RoomPanel>),
     SetPin(String, String, bool),
     AccountPreference(String, String),
@@ -217,6 +219,9 @@ impl Backend {
         if self.state.read().unwrap().system_dark != dark {
             self.edit(|s| s.system_dark = dark);
         }
+    }
+    pub fn narrow_navigation(&self, open: bool) {
+        self.edit(|s| s.narrow_navigation = open);
     }
     pub fn show_room_panel(&self, page: Option<RoomPanel>) {
         self.dispatch(Command::ShowRoomPanel(page));
@@ -380,8 +385,8 @@ impl Actor {
             .ok()
             .and_then(|v| serde_json::from_slice(&v).ok())
             .unwrap_or_else(|| Selection {
-                room: String::new(),
                 space: "home-space".into(),
+                ..Default::default()
             });
         let contacts = people::labels(&account.directory);
         let appearance = crate::appearance::Appearance::load(&account.directory);
@@ -512,6 +517,12 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match c {
+            Command::PanelWidth(id, width) => {
+                self.handle.edit(|s| {
+                    s.selection.widths.insert(id, width);
+                });
+                self.save_selection()?;
+            }
             Command::SetPin(room, event, pin) => self.set_pin(&room, &event, pin).await?,
             Command::ShowRoomPanel(page) => {
                 self.handle
@@ -554,7 +565,10 @@ impl Actor {
                 });
                 std::fs::remove_dir_all(&account.directory)?;
             }
-            Command::SelectRoom(id) => self.select(&id).await?,
+            Command::SelectRoom(id) => {
+                self.select(&id).await?;
+                self.handle.narrow_navigation(false);
+            }
             Command::SelectSpace(id) => {
                 {
                     let s = self.handle.state.read().unwrap();
@@ -565,7 +579,10 @@ impl Actor {
                         "unknown space"
                     );
                 }
-                self.handle.edit(|s| s.selection.space = id);
+                self.handle.edit(|s| {
+                    s.selection.space = id;
+                    s.narrow_navigation = true;
+                });
                 self.save_selection()?;
             }
             Command::Send(id, body) => {

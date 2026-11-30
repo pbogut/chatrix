@@ -27,6 +27,8 @@ The app watches `layout.json`. You can keep named copies beside it and copy one 
 
 Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Startup refreshes the shipped files and API declarations. Personal mods and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
 
+A horizontal panel with a fixed pixel width can set `"resize":{"min":200,"max":372}`. Drag its right edge to resize. Double-click the edge to collapse the panel and click the collapsed handle to restore its width. Chatrix saves the width and collapsed state with this device's room selection. At 768 px or narrower, the room list collapses automatically. Select a space or click the handle to open it; selecting a room closes it again. Widening the window restores the manual setting.
+
 ## The mod API
 
 A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.

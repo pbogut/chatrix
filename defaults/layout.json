@@ -1,7 +1,7 @@
 {
   "id": "root", "type": "row", "children": [
     {"id":"spaces","type":"block","size":{"px":68},"content":{"mod":"spaces"}},
-    {"id":"rooms","type":"block","size":{"px":372},"content":{"mod":"rooms"}},
+    {"id":"rooms","type":"block","size":{"px":372},"resize":{"min":200,"max":372},"content":{"mod":"rooms"}},
     {"id":"chat","type":"column","children":[
       {"id":"header","type":"block","size":{"px":64},"content":{"mod":"header"}},
       {"id":"timeline","type":"block","content":{"mod":"timeline"}},

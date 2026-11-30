@@ -93,8 +93,21 @@ pub struct Node {
     pub id: String,
     pub size: Option<Size>,
     pub when: Option<VisibleWhen>,
+    pub resize: Option<Resize>,
     #[serde(flatten)]
     pub kind: Kind,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+pub struct Resize {
+    pub min: f32,
+    pub max: f32,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct PanelWidth {
+    pub width: f32,
+    pub collapsed: bool,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -139,6 +152,14 @@ impl Node {
         shipped: bool,
         found: &mut BTreeMap<String, PathBuf>,
     ) -> Result<()> {
+        if let Some(range) = self.resize {
+            ensure!(
+                matches!(self.size, Some(Size::Px { px }) if px >= range.min && px <= range.max)
+                    && range.min > 0.0,
+                "invalid resize range for {}",
+                self.id
+            );
+        }
         match &self.kind {
             Kind::Row { children } | Kind::Column { children } => {
                 for child in children {
@@ -177,6 +198,7 @@ impl Node {
 pub struct Selection {
     pub room: String,
     pub space: String,
+    pub widths: BTreeMap<String, PanelWidth>,
 }
 
 #[cfg(test)]
