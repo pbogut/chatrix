@@ -393,7 +393,51 @@ async fn live_matrix() -> Result<()> {
     compare_and_confirm(&bob, &alice).await?;
     println!("PASS: two different accounts verified each other through their DM");
 
-    for client in [&paired, &alice, &bob] {
+    let paired_id = paired.state.read().unwrap().device.clone();
+    alice
+        .request(Command::RenameSession(paired_id.clone(), "Laptop".into()))
+        .await?;
+    let sessions = paired.request(Command::ListSessions).await?;
+    ensure!(
+        sessions
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["current"] == true && d["name"] == "Laptop")
+    );
+    ensure!(
+        paired
+            .request(Command::EndSessions(
+                vec![paired_id.clone()],
+                PASSWORD.into()
+            ))
+            .await
+            .is_err()
+    );
+    alice
+        .request(Command::EndSessions(
+            vec![paired_id.clone()],
+            PASSWORD.into(),
+        ))
+        .await?;
+    ensure!(
+        alice
+            .request(Command::ListSessions)
+            .await?
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| d["id"] != paired_id)
+    );
+    wait(&paired, "revoked device returned to sign in", |s| {
+        s.user.is_empty()
+    })
+    .await?;
+    ensure!(!tmp.path().join("paired/session.json").exists());
+    println!(
+        "PASS: remote session renamed and revoked, current device protected; revoked client cleared local credentials"
+    );
+    for client in [&alice, &bob] {
         client.request(Command::Logout).await?;
     }
     let recovered = login(&tmp.path().join("recovered"), "alice", &server, &room).await?;

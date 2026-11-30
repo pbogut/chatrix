@@ -146,11 +146,11 @@ class Desktop:
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
                  int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
 
-    def login(self):
+    def login(self, user=None):
         self.click("Homeserver", 30)
         self.xdo("type", SERVER)
         self.click("Matrix", 30)
-        self.xdo("type", self.name)
+        self.xdo("type", user or self.name)
         self.click("Password", 30)
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
@@ -241,6 +241,31 @@ with ExitStack() as cleanup:
         print("Captured Chatrix room, profile and settings:", output, flush=True)
         sys.exit(0)
     alice.login()
+    if sys.argv[1:] == ["--sessions"]:
+        alice.click("Account")
+        alice.click("Sessions")
+        alice.click("Rename")
+        alice.click("name", 28)
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", "Desk")
+        alice.click("Save")
+        alice.see("Desk")
+        laptop = Desktop("laptop", root, cleanup)
+        laptop.login("alice")
+        laptop.click("Account")
+        laptop.click("Sessions")
+        laptop.see("Desk")
+        laptop.click("Select")
+        laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 8, 5)
+        laptop.click("selected")
+        laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 8, 5)
+        laptop.click("password", 30)
+        laptop.xdo("type", "chatrix-test-password")
+        laptop.click("Confirm")
+        alice.see("Homeserver")
+        assert not (alice.data / "session.json").exists() and (laptop.data / "session.json").is_file()
+        print("PASS: renamed a session in its window and signed it out from another device", flush=True)
+        sys.exit(0)
     element_media = sys.argv[1:] == ["--element-media"]
     element_messages = sys.argv[1:] == ["--element-messages"]
     element_appearance = sys.argv[1:] == ["--element-appearance"]
@@ -448,6 +473,7 @@ with ExitStack() as cleanup:
     print("PASS: server-rejected send marked failed; leaving the room updated the live members panel", flush=True)
     bob.click("Account")
     bob.see("settings")
+    bob.xdo("mousemove", "--window", bob.window, 560, 600, "click", "--repeat", 8, 5)
     bob.click("out", buttons=True)
     bob.click("Confirm", buttons=True)
     bob.see("Homeserver")

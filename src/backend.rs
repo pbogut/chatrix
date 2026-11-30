@@ -113,6 +113,7 @@ enum Event {
     Synced(String, bool),
     Incoming(String, VerificationRequest),
     SyncError(String, String),
+    Revoked(String),
     AccountPreferences(String),
 }
 pub enum Command {
@@ -138,6 +139,9 @@ pub enum Command {
     },
     Earlier(String),
     Devices,
+    ListSessions,
+    RenameSession(String, String),
+    EndSessions(Vec<String>, String),
     Pair(String),
     VerifyContact(String),
     Accept(String),
@@ -245,6 +249,9 @@ impl Actor {
                 }
                 Event::AccountPreferences(device) if self.matches(&device) => {
                     self.load_preferences().await
+                }
+                Event::Revoked(device) if self.matches(&device) => {
+                    self.command(Command::Logout).await.map(drop)
                 }
                 Event::Incoming(device, request) if self.matches(&device) => {
                     if self
@@ -393,6 +400,15 @@ impl Actor {
                         first = false;
                         Event::Synced(device.clone(), changed)
                     }
+                    Err(e)
+                        if matches!(
+                            e.client_api_error_kind(),
+                            Some(matrix_sdk::ruma::api::error::ErrorKind::UnknownToken(info)) if !info.soft_logout
+                        ) =>
+                    {
+                        let _ = tx.send(Event::Revoked(device.clone()));
+                        break;
+                    }
                     Err(e) => {
                         tokio::time::sleep(Duration::from_secs(2)).await;
                         Event::SyncError(device.clone(), format!("Sync: {e}"))
@@ -522,6 +538,14 @@ impl Actor {
                         .collect()
                 });
             }
+            Command::ListSessions => return account.devices().await,
+            Command::RenameSession(id, name) => {
+                ensure!(!name.trim().is_empty(), "enter a session name");
+                client
+                    .rename_device(id.as_str().into(), name.trim())
+                    .await?;
+            }
+            Command::EndSessions(ids, pass) => account.remove_devices(ids, pass).await?,
             Command::Pair(_) | Command::VerifyContact(_) => {
                 ensure!(
                     self.verification

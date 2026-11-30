@@ -5,7 +5,11 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use matrix_sdk::{Client, authentication::matrix::MatrixSession, ruma::api::client::uiaa};
+use matrix_sdk::{
+    Client,
+    authentication::matrix::MatrixSession,
+    ruma::{OwnedDeviceId, api::client::uiaa},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::config::write_file;
@@ -25,6 +29,54 @@ pub struct Account {
 }
 
 impl Account {
+    pub async fn devices(&self) -> Result<serde_json::Value> {
+        let user = self.client.user_id().context("signed out")?;
+        let keys = self.client.encryption().get_user_devices(user).await?;
+        let mut devices = self.client.devices().await?.devices;
+        devices.sort_by(|a, b| {
+            b.last_seen_ts
+                .cmp(&a.last_seen_ts)
+                .then(a.device_id.cmp(&b.device_id))
+        });
+        Ok(devices.iter().map(|d| serde_json::json!({
+            "id":d.device_id, "name":d.display_name, "ip":d.last_seen_ip,
+            "lastSeen":d.last_seen_ts, "current":self.client.device_id() == Some(&d.device_id),
+            "verified":keys.get(&d.device_id).is_some_and(|k| k.is_verified_with_cross_signing()),
+        })).collect())
+    }
+
+    pub async fn remove_devices(&self, ids: Vec<String>, password: String) -> Result<()> {
+        ensure!(!ids.is_empty(), "select a session");
+        let ids: Vec<OwnedDeviceId> = ids.into_iter().map(Into::into).collect();
+        ensure!(
+            ids.iter()
+                .all(|id| Some(id.as_ref()) != self.client.device_id()),
+            "use Sign out to end the current session"
+        );
+        if let Err(error) = self.client.delete_devices(&ids, None).await {
+            let Some(info) = error.as_uiaa_response() else {
+                return Err(error.into());
+            };
+            ensure!(
+                info.flows.iter().any(|flow| flow
+                    .stages
+                    .iter()
+                    .all(|stage| stage == &uiaa::AuthType::Password
+                        || info.completed.contains(stage))),
+                "this server requires another authentication method to sign out devices"
+            );
+            let user = self.client.user_id().context("signed out")?;
+            let mut auth = uiaa::Password::new(
+                uiaa::UserIdentifier::Matrix(uiaa::MatrixUserIdentifier::new(user.to_string())),
+                password,
+            );
+            auth.session.clone_from(&info.session);
+            self.client
+                .delete_devices(&ids, Some(uiaa::AuthData::Password(auth)))
+                .await?;
+        }
+        Ok(())
+    }
     pub async fn restore(data: &Path) -> Result<Option<Arc<Self>>> {
         let file = data.join("session.json");
         let bytes = match fs::read(file) {

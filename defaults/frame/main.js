@@ -11,6 +11,8 @@ export default class Account extends View {
     this.displayName = InputState.new({placeholder: "Display name"});
     this.topic = InputState.new({placeholder: "Room topic"});
     this.font = InputState.new({placeholder: "Noto Sans"});
+    this.sessionName = InputState.new({placeholder: "Session name"});
+    this.selectedDevices = new Set();
     this.password.set_masked(true);
     this.key.set_masked(true);
     this.password.on("submit", (_, cx) => { if (!details().user) this.login(cx); });
@@ -61,6 +63,11 @@ export default class Account extends View {
         if (action === "enableRecovery") this.recoveryKey = result;
         if (action === "recover") this.info = "Recovery complete.";
         if (action === "login") closeSettings();
+        if (action === "listSessions") this.sessions = result;
+        if (action === "endSessions" || action === "renameSession") {
+          this.sessionEdit = null; this.endDevices = false; this.selectedDevices.clear();
+          this.sessions = await perform("listSessions");
+        }
       } catch (err) { this.error = String(err.message ?? err); }
       this.password.set_value(""); this.key.set_value(""); this.busy = false; cx.notify();
     });
@@ -104,6 +111,40 @@ export default class Account extends View {
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
+    } else if (this.sessionPage) {
+      const selected = this.selectedDevices;
+      const leaveSessions = () => {
+        this.sessionPage = false; this.endDevices = false; this.sessionEdit = null;
+        selected.clear(); this.password.set_value("");
+      };
+      content.child(button("back-settings", "Back to settings", cx => { leaveSessions(); cx.notify(); }))
+        .child(div().font_semibold().child("Sessions"))
+        .child(button("refresh-sessions", "Refresh sessions", cx => this.run(cx, "listSessions")));
+      for (const d of this.sessions ?? []) {
+        content.child(v_flex().p(8).rounded(6).bg(c.field).gap(4)
+          .child(div().font_semibold().child(d.name || d.id))
+          .child(label(`${d.current ? "Current session · " : ""}${d.id} · ${d.verified ? "Verified" : "Unverified"}`))
+          .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`))
+          .when(this.sessionEdit === d.id, el => el.child(field("Session name", this.sessionName))
+            .child(button("save-" + d.id, "Save name", cx => this.run(cx, "renameSession", d.id, this.sessionName.value()))))
+          .when(this.sessionEdit !== d.id, el => el.child(button("rename-" + d.id, "Rename", cx => {
+            this.sessionEdit = d.id; this.sessionName.set_value(d.name || ""); cx.notify();
+          })))
+          .when(!d.current, el => el.child(h_flex().gap(8)
+            .child(button("select-" + d.id, selected.has(d.id) ? "Deselect" : "Select", cx => {
+              if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
+              this.endDevices = false; cx.notify();
+            }))
+            .child(button("verify-" + d.id, "Verify", cx => { leaveSessions(); this.run(cx, "pair", d.id); })))));
+      }
+      if (selected.size) {
+        if (this.endDevices) content.child(field("Account password if required", this.password))
+          .child(label("Sign out: " + Array.from(selected).join(", ")))
+          .child(button("end-sessions", "Confirm sign out", cx => this.run(cx, "endSessions", this.password.value(), ...selected)));
+        else content.child(button("review-sessions", `Sign out selected sessions (${selected.size})`, cx => {
+          this.endDevices = true; cx.notify();
+        }));
+      }
     } else if (this.preferences) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, checked ? "" : "true"));
@@ -139,6 +180,7 @@ export default class Account extends View {
           this.appearance = true; this.font.set_value(p.font); cx.notify();
         }))
         .child(button("preferences", "Preferences", cx => { this.preferences = true; cx.notify(); }))
+        .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
         .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
           .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))

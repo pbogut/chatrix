@@ -269,6 +269,12 @@ pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "devices" => Command::Devices,
+                "listSessions" => Command::ListSessions,
+                "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
+                "endSessions" => Command::EndSessions(
+                    (2..args.len()).map(arg).collect::<Result<_, _>>()?,
+                    arg(1)?,
+                ),
                 "pair" => Command::Pair(arg(1)?),
                 "accept" => Command::Accept(arg(1)?),
                 "confirm" => Command::Confirm(arg(1)?),
