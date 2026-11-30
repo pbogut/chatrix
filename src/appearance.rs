@@ -1,6 +1,8 @@
 use crate::config::write_file;
 use anyhow::{bail, ensure, Result};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::Path;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -36,7 +38,7 @@ pub fn avatar_fallback(id: &str, name: &str, dark: bool) -> serde_json::Value {
     serde_json::json!({"initial":initial, "foreground":foreground, "background":background})
 }
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     #[default]
@@ -45,6 +47,104 @@ pub enum Theme {
     Dark,
     #[serde(rename = "light-high-contrast")]
     HighContrast,
+    #[serde(untagged)]
+    Custom(String),
+}
+
+#[derive(Clone, Deserialize)]
+pub struct CustomTheme {
+    pub name: String,
+    #[serde(default)]
+    is_dark: bool,
+    #[serde(default)]
+    colors: BTreeMap<String, Value>,
+    #[serde(default)]
+    compound: BTreeMap<String, Value>,
+}
+
+impl CustomTheme {
+    fn apply(&self, palette: &mut Value) {
+        // Compound tokens take priority over the older Element color names.
+        for (slot, legacy, token) in [
+            (
+                "background",
+                "timeline-background-color",
+                "--cpd-color-bg-canvas-default",
+            ),
+            (
+                "panel",
+                "roomlist-background-color",
+                "--cpd-color-bg-canvas-default",
+            ),
+            ("rail", "sidebar-color", "--cpd-color-bg-canvas-default"),
+            ("text", "timeline-text-color", "--cpd-color-text-primary"),
+            (
+                "muted",
+                "timeline-text-secondary-color",
+                "--cpd-color-text-secondary",
+            ),
+            (
+                "listText",
+                "roomlist-text-color",
+                "--cpd-color-text-primary",
+            ),
+            (
+                "listMuted",
+                "roomlist-text-secondary-color",
+                "--cpd-color-text-secondary",
+            ),
+            (
+                "border",
+                "roomlist-separator-color",
+                "--cpd-color-border-disabled",
+            ),
+            (
+                "selected",
+                "roomlist-highlights-color",
+                "--cpd-color-bg-subtle-secondary",
+            ),
+            (
+                "field",
+                "timeline-highlights-color",
+                "--cpd-color-bg-subtle-primary",
+            ),
+            ("accent", "accent-color", "--cpd-color-text-action-accent"),
+            (
+                "button",
+                "primary-color",
+                "--cpd-color-bg-action-primary-rest",
+            ),
+        ] {
+            let color = self
+                .compound
+                .get(token)
+                .and_then(Value::as_str)
+                .and_then(|v| {
+                    v.strip_prefix("var(")
+                        .and_then(|s| s.strip_suffix(')'))
+                        .map_or(Some(v), |key| self.compound.get(key.trim())?.as_str())
+                })
+                .filter(|v| is_hex(v))
+                .or_else(|| self.colors.get(legacy)?.as_str().filter(|v| is_hex(v)));
+            if let Some(color) = color {
+                palette[slot] = color.into();
+            }
+        }
+    }
+}
+
+fn is_hex(value: &str) -> bool {
+    value.strip_prefix('#').is_some_and(|hex| {
+        matches!(hex.len(), 3 | 6 | 8) && hex.bytes().all(|c| c.is_ascii_hexdigit())
+    })
+}
+
+impl Theme {
+    fn custom<'a>(&self, themes: &'a [CustomTheme]) -> Option<&'a CustomTheme> {
+        let Self::Custom(id) = self else { return None };
+        let name = id.strip_prefix("custom-")?;
+        themes.iter().find(|theme| theme.name == name)
+    }
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -84,17 +184,24 @@ impl Appearance {
     ) -> serde_json::Value {
         let selected = self.selected_theme(account, defaults);
         let theme = if self.follows_system() {
-            Theme::System
+            &Theme::System
         } else {
-            selected
+            &selected
         };
-        let dark = theme == Theme::Dark || (theme == Theme::System && system_dark);
-        let colors = if dark {
+        let themes = account
+            .custom_themes
+            .as_deref()
+            .unwrap_or(&defaults.custom_themes);
+        let custom = theme.custom(themes);
+        let dark = matches!(theme, Theme::Dark)
+            || (*theme == Theme::System && system_dark)
+            || custom.is_some_and(|t| t.is_dark);
+        let mut colors = if dark {
             serde_json::json!({"background":"#101317","panel":"#101317","text":"#ecedef",
                 "muted":"#a3aab2","border":"#383c42","field":"#202329","selected":"#30343a",
                 "accent":"#66dbc2","button":"#215c50","buttonText":"#ffffff",
                 "infoBadge":"#001e6f","infoText":"#7aacf4","successBadge":"#002e1b","successText":"#1fc090"})
-        } else if theme == Theme::HighContrast {
+        } else if *theme == Theme::HighContrast {
             serde_json::json!({"background":"#ffffff","panel":"#f7f9fa","text":"#1a1c21",
                 "muted":"#474a51","border":"#6c737e","field":"#f0f2f5","selected":"#d7dce3",
                 "accent":"#00553d","button":"#1a1c21","buttonText":"#ffffff",
@@ -105,8 +212,17 @@ impl Appearance {
                 "accent":"#007660","button":"#006b56","buttonText":"#ffffff",
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
+        colors["rail"] = colors["panel"].clone();
+        colors["listText"] = colors["text"].clone();
+        colors["listMuted"] = colors["muted"].clone();
+        if let Some(custom) = custom {
+            custom.apply(&mut colors);
+        }
+        let mut names: Vec<_> = themes.iter().map(|t| &t.name).collect();
+        names.sort();
+        names.dedup();
         let layout = self.layout.or(account.layout).unwrap_or(defaults.layout);
-        serde_json::json!({"theme":theme,"preferredTheme":selected,"themeInherited":self.theme == Theme::System,
+        serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme == Theme::System,
             "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),"imageSize":account.image_size,
             "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
@@ -237,19 +353,26 @@ impl Appearance {
         account: &crate::preferences::AccountPreferences,
         defaults: &crate::config::SettingDefaults,
     ) -> Theme {
-        if self.theme != Theme::System {
-            return self.theme;
-        }
-        account
+        let deployment = defaults
             .theme
-            .or_else(|| {
-                defaults
-                    .theme
-                    .as_deref()
-                    .and_then(|id| serde_json::from_value(id.into()).ok())
-            })
-            .filter(|theme| *theme != Theme::System)
-            .unwrap_or(Theme::Light)
+            .as_deref()
+            .and_then(|id| serde_json::from_value(id.into()).ok());
+        let themes = account
+            .custom_themes
+            .as_deref()
+            .unwrap_or(&defaults.custom_themes);
+        [
+            Some(&self.theme),
+            account.theme.as_ref(),
+            deployment.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|t| {
+            **t != Theme::System && (!matches!(t, Theme::Custom(_)) || t.custom(themes).is_some())
+        })
+        .cloned()
+        .unwrap_or(Theme::Light)
     }
 
     pub fn dark(
@@ -261,7 +384,16 @@ impl Appearance {
         if self.follows_system() {
             system_dark
         } else {
-            self.selected_theme(account, defaults) == Theme::Dark
+            let theme = self.selected_theme(account, defaults);
+            theme == Theme::Dark
+                || theme
+                    .custom(
+                        account
+                            .custom_themes
+                            .as_deref()
+                            .unwrap_or(&defaults.custom_themes),
+                    )
+                    .is_some_and(|t| t.is_dark)
         }
     }
 

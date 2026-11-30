@@ -33,6 +33,7 @@ pub struct HelpLink {
 #[serde(default)]
 pub struct SettingDefaults {
     pub theme: Option<String>,
+    pub custom_themes: Vec<crate::appearance::CustomTheme>,
     #[serde(rename = "Notifications.tac_only_notifications")]
     pub thread_notifications_only: Option<bool>,
     #[serde(rename = "feature_hidebold")]

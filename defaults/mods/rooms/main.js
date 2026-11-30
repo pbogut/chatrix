@@ -191,7 +191,7 @@ export default class Rooms extends View {
         .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(a.lowPriority) - Number(b.lowPriority)
           || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
     if (!this.filter) visible.push(...invitations.filter(nameMatches));
-    const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.text)
+    const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.listText)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const chip = (label, selected, act) => div().id(label).px(7).py(3).rounded(10)
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
@@ -253,7 +253,7 @@ export default class Rooms extends View {
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().when(invited || showUnread(r), el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
-            .text_color(colors.muted).child(r.preview))))
+            .text_color(colors.listMuted).child(r.preview))))
         .when(!!badge, el => el.child(div().text_size(12 + fontDelta).text_color(colors.accent).child(badge)));
     };
     return root.child(h_flex().items_center().gap(4).py(12)

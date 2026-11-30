@@ -33,7 +33,7 @@ export default class Spaces extends View {
     const me = myProfile();
     const item = (id, title, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.selected)).on_click((_, cx) => { this.menu = false; cx.notify(); action(cx); }).child(title);
-    return v_flex().size_full().bg(colors.panel).border_r(1).border_color(colors.border)
+    return v_flex().size_full().bg(colors.rail).border_r(1).border_color(colors.border)
        .p(8).gap(8).text_color(colors.text).text_size(16 + fontDelta)
        .child(Popover.new("user-menu").open(!!this.menu)
          .on_open_change((open, cx) => { this.menu = open; cx.notify(); })
@@ -46,7 +46,7 @@ export default class Spaces extends View {
            .child(item("all-settings", "All settings", () => openSettings()))))
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
          .children(spaces.map(s => div().id("space-" + s.id).px(2).py(6).rounded(8).cursor_pointer().text_size(12 + fontDelta)
-           .bg(s.id === selectedSpace() ? colors.selected : colors.panel).hover(el => el.bg(colors.field))
+            .bg(s.id === selectedSpace() ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
              .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name))))
       .child(div().id("add-space").cursor_pointer().text_size(12).accessibility_label("Create space")
         .on_click(() => showRoomListPage("createSpace")).child("Add"))

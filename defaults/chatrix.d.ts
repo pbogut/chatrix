@@ -2,7 +2,8 @@ declare module "chatrix" {
   /** Session-scoped reference to Matrix media, not a URL or filesystem path. */
   export type MediaRef = string;
   export interface Presentation {
-    theme: "system" | "light" | "dark" | "light-high-contrast"; preferredTheme: "light" | "dark" | "light-high-contrast";
+    theme: "system" | "light" | "dark" | "light-high-contrast" | `custom-${string}`;
+    preferredTheme: "light" | "dark" | "light-high-contrast" | `custom-${string}`; customThemes: string[];
     themeInherited: boolean; dark: boolean; compact: boolean; fontDelta: number; font: string;
     useSystemFont: boolean; systemFont: string; useBundledEmojiFont: boolean;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
@@ -15,7 +16,7 @@ declare module "chatrix" {
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
-    colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
+    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
   export interface RoomAccess {

@@ -2541,14 +2541,44 @@ with ExitStack() as cleanup:
         until("account theme above deployment", lambda: alice.corner() == "101317")
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
+        fern = {"name":"Fern", "is_dark":True, "colors":{
+            "sidebar-color":"#21483b", "roomlist-background-color":"#193831",
+            "timeline-background-color":"#122b22", "timeline-text-color":"#e8f5df"}}
         (alice.config / "config.json").write_text(json.dumps({
-            "default_theme": "light-high-contrast", "setting_defaults": {"theme": "light"}}))
+            "default_theme": "light-high-contrast", "setting_defaults": {"theme":"light", "custom_themes":[fern]}}))
         alice.start()
         alice.see("Encrypted", left=440)
         until("account override restored", lambda: alice.corner() == "101317")
         account_theme({"unrelated": "keep"})
         until("deployment contrast theme after account reset", high_contrast)
         print("PASS: chat followed the live desktop color scheme, restored its high-contrast choice, and inherited the account, deployment and built-in themes after reset.", flush=True)
+        appearance()
+        alice.click("Fern")
+        alice.click("chat")
+        def fern_colors():
+            return (alice.corner() == "21483b" and alice.color_area((25,56,49), "360x680+70+36") > 120000
+                    and alice.color_area((18,43,34), "338x560+450+70") > 70000)
+        until("custom rail, room list and timeline colors", fern_colors)
+        restart()
+        until("saved Fern palette", fern_colors)
+        # The synced theme list replaces the deployment list. Fern is no
+        # longer available, so the account's theme takes effect.
+        plum = {"name":"Plum", "is_dark":True, "compound":{
+            "--cpd-color-bg-canvas-default":"var(--cpd-color-plum)", "--cpd-color-plum":"#372142"}}
+        account_theme({"theme":"custom-Plum", "custom_themes":[plum], "unrelated":"keep"})
+        until("synced Compound palette replaced unavailable Fern", lambda: alice.corner() == "372142")
+        appearance()
+        alice.see("Plum")
+        alice.click("Dark")
+        alice.click("chat")
+        until("explicit dark overrides synced palette", lambda: alice.corner() == "101317")
+        appearance()
+        alice.click("Inherit")
+        alice.click("chat")
+        until("reset restores synced Plum", lambda: alice.corner() == "372142")
+        account_theme({"unrelated":"keep"})
+        until("removed account palette reveals deployment default", high_contrast)
+        print("PASS: selected a configured palette, measured rail, room list and timeline colors after restart, then inherited and reset a synced Compound palette.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--layout"]:
         alice.xdo("mousemove", "--window", alice.window, 28, 24, "click", 1)

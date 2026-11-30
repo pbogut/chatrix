@@ -334,7 +334,8 @@ export default class Account extends View {
         .child(label("Theme"))
         .child(button("system-theme", `Match system theme: ${p.theme === "system" ? "on" : "off"}`, cx => set(cx, "use_system_theme", p.theme !== "system")))
         .when(p.theme !== "system", el => el.child(h_flex().flex_wrap().gap(8).children(
-          [["Light", "light"], ["Dark", "dark"], ["High contrast", "light-high-contrast"]].map(([name, value]) =>
+          [["Light", "light"], ["Dark", "dark"], ["High contrast", "light-high-contrast"],
+            ...p.customThemes.map(name => [name, "custom-" + name])].map(([name, value]) =>
             button(value, (p.preferredTheme === value ? "✓ " : "") + name, cx => set(cx, "theme", value)))))
           .when(!p.themeInherited, el => el.child(button("inherit-theme", "Inherit theme", cx => set(cx, "theme", "")))))
         .child(label("Message layout"))

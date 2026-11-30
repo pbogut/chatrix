@@ -80,6 +80,7 @@ impl Sidebar {
 #[derive(Default)]
 pub struct AccountPreferences {
     pub theme: Option<crate::appearance::Theme>,
+    pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
     pub sidebar: Sidebar,
     pub image_size: ImageSize,
     pub layout: Option<MessageLayout>,
@@ -119,6 +120,8 @@ impl AccountPreferences {
             },
             image_size: serde_json::from_value(read("Images.size")).unwrap_or_default(),
             theme: serde_json::from_value(read("theme")).ok(),
+            custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
+                .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
             timestamps: read("alwaysShowTimestamps").as_bool(),
             markdown: read("MessageComposerInput.useMarkdown").as_bool(),
