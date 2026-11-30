@@ -21,6 +21,8 @@ In `$home/layout.json`, find the block with `"id": "rooms"`. Change only its `co
 
 Save the layout. With **All** selected, the panel now says **My rooms**. Click a room in your replacement: the header, timeline, composer and member list follow it. Further edits to `main.js` reload on save. A syntax error in a running mod keeps the last working view and prints the error in Chatrix's terminal; fix the file and save again. Switch `content.mod` back to `rooms` to undo the replacement.
 
+The window sends `previous-room` and `next-room` actions to the root element of the `rooms` block for Alt+Up and Alt+Down. Adding Shift sends `previous-unread-room` or `next-unread-room`. Handle them with `.on_action(name, handler)` and select from the rows in your mod's current order. The shortcut works while the composer has focus.
+
 ## Layout files
 
 The app watches `layout.json`. You can keep named copies beside it and copy one over `layout.json` to activate it. Rows lay out their `children` horizontally; columns lay them out vertically. A `block` has an `id` and a `content.mod` name. IDs identify panel instances, so use a different ID for each block. A size of `{"px": 220}` fixes that dimension. `{"weight": 1}` shares the remaining space. The default members block has `"when":"roomDetails"`: it takes space only while a room panel is open. Remove `when` to keep members visible, or remove the block to omit the panel.

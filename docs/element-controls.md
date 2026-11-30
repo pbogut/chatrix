@@ -319,8 +319,8 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Show shortcuts | Mod+slash | Main window | `--layout` opens Keyboard from the composer. |
 | Home view | Ctrl+Alt+H, Ctrl+Shift+H on macOS | Main window | `--reference` opens Home from the composer, visits the directory and a DM, restarts on Home and returns to the original room draft. It also creates a private encrypted group from Home. |
 | Find room | Mod+K | Main window | `--layout` opens the picker from a draft. Escape restores typing after an empty search; Enter opens a matching room and a second search returns to the original draft. |
-| Next / previous room | Alt+Down / Alt+Up | Main window | Switch from a draft twice and check room order and draft isolation. |
-| Next / previous unread room | Alt+Shift+Down / Alt+Shift+Up | Main window | Seed two unread rooms with a read room between them and skip the read room. |
+| Next / previous room | Alt+Down / Alt+Up | Main window | `--keyboard` wraps both ways through three filtered rooms and repeats in reverse order with a personal mod. A filter that hides the active room leaves the draft focused. |
+| Next / previous unread room | Alt+Shift+Down / Alt+Shift+Up | Main window | `--keyboard` marks Meadow unread. Both directions reach it from the workshop, skipping read rooms in the personal list. |
 | Open user settings | Cmd+comma | Desktop; listed by Element on macOS | `--layout` checks Chatrix's Ctrl+comma equivalent on Linux. |
 | Switch to space by number | Mod+1 through Mod+9 | Desktop | `--spaces` selects Lab, All and Home from the composer. An unassigned ninth shortcut leaves the space unchanged; typing continues in the original room draft. |
 | Back / forward | Alt+Left / Alt+Right; Cmd+[ / Cmd+] on macOS | Desktop navigation history | Visit a room and a space, retrace both, and follow a new branch. |

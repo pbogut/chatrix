@@ -39,6 +39,10 @@ struct Panel {
 #[action(namespace = chatrix, no_json)]
 struct SelectSpaceNumber(usize);
 
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = chatrix, no_json)]
+struct NavigateRoomList(&'static str);
+
 struct PanelDrag {
     id: String,
     start: Pixels,
@@ -207,6 +211,10 @@ impl ChatWindow {
             let _ = handle.update(cx, |_, window, _| window.activate_window());
         });
         cx.bind_keys([
+            KeyBinding::new("alt-up", NavigateRoomList("previous-room"), None),
+            KeyBinding::new("alt-down", NavigateRoomList("next-room"), None),
+            KeyBinding::new("alt-shift-up", NavigateRoomList("previous-unread-room"), None),
+            KeyBinding::new("alt-shift-down", NavigateRoomList("next-unread-room"), None),
             KeyBinding::new("secondary-,", AccountSettings, None),
             KeyBinding::new("secondary-/", KeyboardSettings, None),
             KeyBinding::new("secondary-.", ToggleRoomPanel, None),
@@ -1043,6 +1051,15 @@ impl Render for ChatWindow {
         }
         let frame_tx = self.frame_tx.clone();
         div()
+            .capture_action(cx.listener(|this, action: &NavigateRoomList, window, cx| {
+                if this.frame.is_none() && this.profile_panel.is_none() && this.switcher_panel.is_none()
+                    && !this.device.is_empty()
+                    && let Some(panel) = this.panels.get("rooms")
+                    && ShellRoot::dispatch_root_action(&panel.root, action.0, window, cx)
+                {
+                    cx.stop_propagation();
+                }
+            }))
             .capture_action(cx.listener(|this, _: &ToggleRoomSwitcher, _, cx| {
                 if this.frame.is_none() && !this.device.is_empty() {
                     this.backend.show_room_switcher(this.switcher_panel.is_none());

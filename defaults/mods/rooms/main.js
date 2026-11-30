@@ -209,7 +209,7 @@ export default class Rooms extends View {
     if (!this.filter) visible.push(...invitations.filter(nameMatches));
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.listText)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
-    const chip = (label, selected, act) => div().id(label).px(7).py(3).rounded(10)
+    const chip = (label, selected, act, control) => (control ? Button.new(label).accessibility_label(control) : div().id(label)).px(7).py(3).rounded(10)
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
@@ -221,7 +221,27 @@ export default class Rooms extends View {
       this.invite = null;
     }
     if (page === "directory") return this.directory(root, colors);
-    if (page.invitation) return this.directory(root, colors, page.invitation);
+    const navigate = (direction, unreadOnly) => {
+      const current = page.invitation || selectedRoom();
+      const choices = unreadOnly ? visible.filter(r => r.id === current || invitedIds.has(r.id) || showUnread(r)) : visible;
+      const index = choices.findIndex(r => r.id === current);
+      if (index === -1 || choices.length < 2) return;
+      const next = choices[(index + choices.length + direction) % choices.length];
+      this.revealRoom = next.id;
+      this.contextRoom = null;
+      if (invitedIds.has(next.id)) {
+        this.confirm = null;
+        showRoomListPage({invitation: next.id});
+      } else {
+        if (page.invitation) showRoomListPage("rooms");
+        selectRoom(next.id);
+      }
+    };
+    const navigation = el => el.on_action("previous-room", () => navigate(-1, false))
+      .on_action("next-room", () => navigate(1, false))
+      .on_action("previous-unread-room", () => navigate(-1, true))
+      .on_action("next-unread-room", () => navigate(1, true));
+    if (page.invitation) return this.directory(navigation(root), colors, page.invitation);
     if (page.linkedRoom) {
       const room = page.linkedRoom.room;
       return root.gap(8).child(div().font_semibold().child("Join linked room?"))
@@ -258,6 +278,7 @@ export default class Rooms extends View {
     }));
     const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
     const selected = selectedRoom();
+    const revealIndex = this.revealRoom === selected ? visible.findIndex(r => r.id === selected) : -1;
     const row = i => {
       const r = visible[i];
       const invited = invitedIds.has(r.id);
@@ -286,7 +307,7 @@ export default class Rooms extends View {
         .when(active, el => el.child(div().absolute().left(0).top(i && !compact ? 9 : 5)
           .bottom(i < visible.length - 1 && !compact ? 9 : 5).w(4).rounded(2).bg(colors.brand)));
     };
-    return root.child(h_flex().items_center().gap(4).py(12)
+    return navigation(root).child(h_flex().items_center().gap(4).py(12)
       .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
         : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
@@ -306,7 +327,7 @@ export default class Rooms extends View {
       .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child("Offline")))
       .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions","Favourites",
         ...(invitations.length || viewingInvites ? ["Invitations"] : [])].map(
-        name => chip(name, this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }))))
+         name => chip(name, this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }, "Filter by " + name))))
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
       .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
         .child(div().font_semibold().child(target.name))
@@ -326,7 +347,7 @@ export default class Rooms extends View {
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
       .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))
       .child(div().relative().flex_1().min_h(0).mx(-12)
-        .child(list(id, visible.length, i => visible[i].id, row).size_full()
+        .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex}).size_full()
           .on_item_click((id, cx) => {
             this.contextRoom = null;
             if (invitedIds.has(id)) { this.confirm = null; showRoomListPage({invitation:id}); }

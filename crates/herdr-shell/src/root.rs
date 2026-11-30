@@ -300,6 +300,19 @@ impl ShellRoot {
         &self.content
     }
 
+    /// Deliver a named action to a mounted script's root element, preserving
+    /// focus in another panel. A script without a matching handler declines it.
+    pub fn dispatch_root_action(root: &Entity<Self>, name: &str, window: &mut Window, cx: &mut App) -> bool {
+        let Some(view) = root.read(cx).application.as_ref().map(|app| app.view.clone()) else {
+            return false;
+        };
+        let Some(callback) = view.update(cx, |view, cx| view.root_action(name, window, cx)) else {
+            return false;
+        };
+        view.read(cx).runtime().dispatch_action(callback, name, window, cx);
+        true
+    }
+
     pub(crate) fn application(&self) -> Option<&MountedApplication> {
         self.application.as_ref()
     }

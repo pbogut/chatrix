@@ -192,6 +192,34 @@ impl ScriptView {
         self.current.as_ref()
     }
 
+    pub(crate) fn root_action(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::spec::CallbackId> {
+        if self.retired {
+            return None;
+        }
+        if self.is_dirty() {
+            self.rebuild(window, cx);
+        }
+        let snapshot = self.snapshot()?;
+        snapshot
+            .arena()
+            .node(snapshot.root())?
+            .ops()
+            .iter()
+            .find_map(|op| match op {
+                crate::spec::SpecOp::ActionCallback(action, callback)
+                    if action.as_ref() == name =>
+                {
+                    Some(*callback)
+                }
+                _ => None,
+            })
+    }
+
     /// Whether the next GPUI render will enter the VM.
     /// The authority this view's script runs under.
     pub fn policy(&self) -> Rc<Policy> {

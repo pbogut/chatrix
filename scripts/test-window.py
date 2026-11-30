@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--oauth"])
+        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--keyboard"], ["--oauth"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -179,7 +179,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             daemon = subprocess.Popen(["dunst", "-config", str(dunst_config)], env=self.env, stderr=subprocess.DEVNULL)
             cleanup.callback(stop, daemon)
         wm_args = ["openbox", "--sm-disable"]
-        if sys.argv[1:] in (["--drafts"], ["--threads"]):
+        if sys.argv[1:] in (["--drafts"], ["--threads"], ["--keyboard"]):
             # Openbox normally takes Ctrl+Alt+Up/Down for workspace switching.
             config = root / "composer-openbox.xml"
             config.write_text('<openbox_config><keyboard><keybind key="A-F4"><action name="Close"/>'
@@ -3002,13 +3002,52 @@ with ExitStack() as cleanup:
             jump("Encrypted")
             alice.see("Cedar", left=440)
         visit_contact()
+        alice.click("All", right=68)
+        alice.press_button("Filter by Rooms")
+        def visit_neighbours():
+            names = {"Encrypted", "Outside", "Meadow"}
+            def order():
+                words = sorted(alice.words(), key=lambda word: int(word["top"]))
+                rows = [word["text"].strip().capitalize() for word in words if 74 <= int(word["left"]) < 438]
+                found = [name for name in rows if name in names]
+                return found if len(found) == 3 and set(found) == names else None
+            displayed = until("three rooms in list order", order)
+            index = displayed.index("Encrypted")
+            alice.type_message("")
+            for delta in (1, 1, 1, -1, -1, -1):
+                index = (index + delta) % len(displayed)
+                alice.xdo("key", "alt+Down" if delta == 1 else "alt+Up")
+                alice.see(displayed[index], left=440, right=795)
+            alice.see("Cedar", left=440)
+            return displayed
+        shipped_order = visit_neighbours()
+        alice.press_button("Filter by People")
+        alice.type_message("")
+        alice.xdo("key", "alt+Down")
+        alice.xdo("type", "wood")
+        alice.see("Cedarwood", left=440)
+        alice.xdo("key", "BackSpace", "BackSpace", "BackSpace", "BackSpace")
+        assert alice.selected() == ROOM
         folder = alice.config / "mods/personal-rooms"
         shutil.copytree(alice.config / "shipped/mods/rooms", folder)
         source = folder / "main.js"
-        source.write_text(source.read_text().replace('"Jump"', '"Orchard"'))
+        source.write_text(source.read_text().replace('"Jump"', '"Orchard"').replace(
+            "const root = v_flex()", "visible.reverse(); const root = v_flex()"))
         layout = alice.config / "layout.json"
         layout.write_text(layout.read_text().replace('"mod":"rooms"', '"mod":"personal-rooms"'))
         alice.see("Orchard", left=68, right=440)
+        alice.press_button("Filter by Rooms")
+        assert visit_neighbours() == list(reversed(shipped_order))
+        # Element ran first and read the DM. Mark a specific room unread here.
+        for direction in ("Down", "Up"):
+            row = alice.see("Meadow", left=74, right=438)
+            alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+            alice.click("unread", left=70, right=438, buttons=True)
+            alice.type_message("")
+            alice.xdo("key", "alt+shift+" + direction)
+            alice.see("Meadow", left=440)
+            jump("Encrypted")
+            alice.see("Cedar", left=440)
         visit_contact()
         print("PASS: the same keyboard journey opened Bob's contact in Chatrix. Escape restored the DM composer, the first draft stayed in its room, and the journey worked again with a hot-reloaded personal room list.", flush=True)
         sys.exit(0)

@@ -1024,6 +1024,8 @@ export default class Account extends View {
         .child(label("Show keyboard shortcuts: " + modifier + "+/"))
         .child(label("Switch to a space by its position in the rail: " + modifier + "+1 to 9"))
         .child(label("Jump to room: " + modifier + "+K"))
+        .child(label("Previous or next room: Alt+Up or Alt+Down"))
+        .child(label("Previous or next unread room: Alt+Shift+Up or Alt+Shift+Down"))
         .child(label("Toggle room details: " + modifier + "+."))
         .child(label("Home: " + (modifier === "Cmd" ? "Ctrl+Shift+H" : "Ctrl+Alt+H")))
         .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
