@@ -413,9 +413,13 @@ with ExitStack() as cleanup:
         alice.see("Today", left=440)
         alice.see("joined", left=440)
         shot("room")
-        alice.click("info", left=800)
+        alice.click("Encrypted", left=440)
         alice.see("Pinned", left=800)
         shot("details")
+        alice.xdo("mousemove", "--window", alice.window, 475, 32, "click", 1)
+        alice.see("General", buttons=True)
+        alice.click("chat", buttons=True)
+        alice.see("Pinned", left=800)
         alice.click("People", left=800)
         alice.open_member("bob")
         shot("profile")
@@ -2377,6 +2381,28 @@ with ExitStack() as cleanup:
         alice.xdo("windowsize", alice.window, 1120, 740)
         until("wide window kept the last manual width", lambda: 340 < history_x() < 360)
         print("PASS: dragged, restored, collapsed and reopened the sidebar; selected a room in a narrow window", flush=True)
+        outside = alice.selected()
+        alice.see("Newest", left=335)
+        alice.click("Load", left=335)
+        alice.type_message("Bookmark")
+        alice.xdo("mousemove", "--window", alice.window, 610, 380, "click", "--repeat", 6, 4)
+        def anchors():
+            return {w["text"]: int(w["top"]) for w in alice.words()
+                    if int(w["left"]) > 335 and re.fullmatch(r"Archive\d{2}", w["text"])}
+        positions = until("archive messages above the live tail", lambda: anchors() if not any(
+            w["text"] == "Newest" and int(w["left"]) > 335 for w in alice.words()) else None)
+        anchor = min(positions, key=lambda name: abs(positions[name] - 380))
+        def same_position():
+            return abs(anchors().get(anchor, -1000) - positions[anchor]) <= 2
+        alice.click("Outside", left=335)
+        alice.see("Pinned", left=730)
+        until("opening details kept the visible message", same_position)
+        alice.click("Close", left=730)
+        until("closing details kept the visible message", same_position)
+        alice.xdo("type", "Here")
+        alice.see("BookmarkHere", left=335)
+        assert alice.selected() == outside
+        print("PASS: opening room info from the header and closing it kept the same archive message at the same height and restored typing to the draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--about"]:
         import tomllib

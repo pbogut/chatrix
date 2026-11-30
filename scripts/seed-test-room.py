@@ -81,6 +81,8 @@ api("PUT", "rooms/" + quote(outside, safe="") + "/send/m.room.message/swatch",
     {"msgtype": "m.image", "body": "Workshop swatch", "url": room_image}, tokens[0])
 for i in range(65):
     body = "Beginning" if i == 0 else "Newest" if i == 64 else f"Archive entry {i}"
+    if sys.argv[5:] == ["--layout"] and 0 < i < 64:
+        body = f"Archive{i:02}"
     sent = api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
         {"msgtype": "m.text", "body": body}, tokens[0])
     if i == 0 and sys.argv[5:] == ["--search"]:
