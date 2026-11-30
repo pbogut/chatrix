@@ -1632,14 +1632,12 @@ impl Actor {
             !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
             "not a joined chat room"
         );
-        let timeline = Arc::new(
-            room.timeline_builder()
-                .track_read_marker_and_receipts(
-                    matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
-                )
-                .build()
-                .await?,
+        let builder = room.timeline_builder().track_read_marker_and_receipts(
+            matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
         );
+        // Building a cached timeline loads thread replies. Poll it outside the
+        // room-management call stack, which may already be several SDK calls deep.
+        let timeline = Arc::new(tokio::spawn(builder.build()).await??);
         let people = members(&room, &self.handle.media).await?;
         let draft = drafts::TextDraft::load(&room, None).await?;
         self.active = None;
