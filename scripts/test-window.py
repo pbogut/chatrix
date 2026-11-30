@@ -312,6 +312,52 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--requests"]:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        room = "rooms/" + quote(ROOM, safe="")
+        user = "@bob:chatrix.test"
+        def api(desktop, method, path, data=None):
+            headers = {"Authorization": "Bearer " + desktop.session()["session"]["access_token"], "Content-Type": "application/json"}
+            with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, headers=headers, method=method,
+                                 data=None if data is None else json.dumps(data).encode())) as response:
+                return json.load(response)
+        def membership():
+            return api(alice, "GET", room + "/state/m.room.member/" + quote(user, safe=""))["membership"]
+        api(alice, "PUT", room + "/state/m.room.join_rules", {"join_rule": "knock"})
+        api(bob, "POST", room + "/leave", {})
+        alice.click("Info", left=800)
+        alice.click("settings", left=800)
+        alice.click("People")
+        alice.see("pending")
+        knock = "knock/" + quote(ROOM, safe="")
+        api(bob, "POST", knock, {"reason": "Please allow me to join the workshop. " * 4 + "Dandelion"})
+        alice.see("workshop")
+        alice.click("more")
+        alice.see("Dandelion")
+        alice.click("Deny")
+        until("denial reached the peer", lambda: membership() == "leave")
+        api(bob, "POST", knock, {"reason": "Bluebells"})
+        alice.see("Bluebells")
+        alice.click("Approve")
+        until("peer invited", lambda: membership() == "invite")
+        api(bob, "POST", "join/" + quote(ROOM, safe=""), {})
+        alice.click("General")
+        alice.click("Roles")
+        alice.click("Banned")
+        alice.see("No")
+        api(alice, "POST", room + "/ban", {"user_id": user, "reason": "Snowdrops"})
+        alice.see("Snowdrops")
+        alice.click("Unban", buttons=True)
+        alice.click("Cancel", buttons=True)
+        assert membership() == "ban"
+        alice.click("Unban", buttons=True)
+        alice.click("Confirm", buttons=True)
+        until("ban removed", lambda: membership() == "leave")
+        alice.see("No")
+        api(bob, "POST", knock, {"reason": "Ready again"})
+        print("PASS: a live join request showed its full reason; denial and approval changed peer membership. The ban list showed the moderator's reason and unbanning restored knocking.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--roles"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

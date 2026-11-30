@@ -109,6 +109,16 @@ pub enum RoomAction {
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
+    MembershipList {
+        room: String,
+        banned: bool,
+    },
+    MembershipDecision {
+        room: String,
+        user: String,
+        event: String,
+        action: String,
+    },
     MemberRoles {
         room: String,
         change: Option<(String, i64)>,
@@ -193,6 +203,23 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::MembershipList { room, banned } => {
+                let room = client
+                    .get_room(&RoomId::parse(room)?)
+                    .context("room not found")?;
+                return super::membership::review(&room, banned, &self.handle.media).await;
+            }
+            RoomAction::MembershipDecision {
+                room,
+                user,
+                event,
+                action,
+            } => {
+                let room = client
+                    .get_room(&RoomId::parse(room)?)
+                    .context("room not found")?;
+                super::membership::decide(&room, &user, &event, &action).await?;
+            }
             RoomAction::Permissions { room, change } => {
                 let room = client
                     .get_room(&RoomId::parse(room)?)

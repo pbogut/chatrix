@@ -100,6 +100,11 @@ export default class Account extends View {
     this.aliases = null; this.aliasPage = true; this.deleteAlias = null;
     this.run(cx, "roomAddresses", this.editor.id, "read", "");
   }
+  openMembership(cx, banned) {
+    if (this.busy) return;
+    this.membership = { banned, rows:[], revision:null, loading:false };
+    this.expandedReason = null; this.unban = null; this.error = ""; cx.notify();
+  }
   run(cx, action, ...args) {
     if (this.busy) return;
     this.error = ""; this.info = ""; this.busy = true; cx.notify();
@@ -111,6 +116,11 @@ export default class Account extends View {
         }
         if (action === "encryptionStatus") this.encryptionStatus = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
+        if (action === "membershipDecision" && this.membership) {
+          this.membership.rows = this.membership.rows.filter(r => r.event !== args[2]);
+          this.membership.revision = null;
+          this.unban = null;
+        }
         if (action === "roomAccess" && args[1] === "restricted") this.allowed = null;
         if (action === "roomVersion") {
           this.version = result; this.confirmUpgrade = false;
@@ -149,7 +159,7 @@ export default class Account extends View {
       cx.notify();
     });
   }
-  render() {
+  render(cx) {
     const s = details(), v = s.verification ?? {};
     const p = s.presentation, c = p.colors;
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
@@ -341,6 +351,41 @@ export default class Account extends View {
           }
           this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
         }));
+    } else if (this.membership && this.editor) {
+      const page = this.membership, room = this.editor.id;
+      if (page.revision !== s.roomStateRevision && !page.loading && !this.busy) {
+        page.revision = s.roomStateRevision; page.loading = true;
+        cx.spawn(async cx => {
+          try { page.rows = await perform("membershipList", room, page.banned); }
+          catch (e) { if (this.membership === page) this.error = String(e); }
+          finally { page.loading = false; cx.notify(); }
+        });
+      }
+      const act = (cx, m, action) => this.run(cx, "membershipDecision", room, m.id, m.event, action);
+      content.child(button("back", page.banned ? "Back to roles" : "Back to General", cx => {
+        if (!this.busy) { this.membership = null; this.error = ""; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child(page.banned ? "Banned members" : "People · Join requests"))
+        .child(button("refresh", "Refresh", cx => { page.revision = null; cx.notify(); }))
+        .when(!page.loading && !page.rows.length, el => el.child(label(page.banned ? "No banned members" : "No pending requests")));
+      for (const m of page.rows) {
+        const photo = m.avatar && thumbnail(m.avatar);
+        const long = m.reason?.length > 120, expanded = this.expandedReason === m.event;
+        content.child(h_flex().gap(5).items_center().when(!!photo, el => el.child(image(photo).w(42).h(42).rounded(21)))
+          .child(div().child(`${m.name} · ${m.id}`)))
+          .when(!!m.timestamp, el => el.child(label(new Date(m.timestamp).toLocaleString())))
+          .when(page.banned, el => el.child(label("Banned by " + m.sender)))
+          .when(!!m.reason, el => el.child(label(long && !expanded ? m.reason.slice(0, 120) + "…" : m.reason)))
+          .when(long, el => el.child(button("reason-" + m.id, expanded ? "See less" : "See more", cx => {
+            this.expandedReason = expanded ? null : m.event; cx.notify();
+          })))
+          .child(h_flex().gap(5)
+            .when(m.approve, el => el.child(button("approve-" + m.id, "Approve", cx => act(cx, m, "approve"))))
+            .when(m.deny, el => el.child(button("deny-" + m.id, "Deny", cx => act(cx, m, "deny"))))
+            .when(m.unban && this.unban !== m.event, el => el.child(button("unban-" + m.id, "Unban", cx => { this.unban = m.event; cx.notify(); })))
+            .when(m.unban && this.unban === m.event, el => el.child(button("confirm-unban", "Confirm unban", cx => act(cx, m, "unban")))
+              .child(button("cancel-unban", "Cancel", cx => { this.unban = null; cx.notify(); }))));
+      }
     } else if (this.rolesPage && this.editor) {
       const roles = this.permissions || this.roles;
       const action = this.permissions ? "permissions" : "memberRoles";
@@ -379,7 +424,8 @@ export default class Account extends View {
         const matches = entries.filter(m => (m.id + " " + m.name).toLowerCase().includes(q));
         content.child(button("toggle-permissions", this.permissions ? "Member roles" : "Permission levels", cx => {
           this.roleQuery.set_value(""); this.run(cx, this.permissions ? "memberRoles" : "permissions", this.editor.id);
-        })).child(button("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id)))
+        })).when(!this.permissions, el => el.child(button("bans", "Banned members", cx => this.openMembership(cx, true))))
+          .child(button("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id)))
           .child(field(this.permissions ? "Find permission" : "Find member", this.roleQuery))
           .children(matches.slice(0, 50).map(m => {
             const text = `${m.name}${this.permissions ? "" : " · " + m.id} · ${title(m.level)}${m.level === null ? "" : " " + m.level}`;
@@ -529,7 +575,8 @@ export default class Account extends View {
            this.run(cx, "memberRoles", this.editor.id);
          })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
            this.accessPage = true; this.allowed = null; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();
-         })).when(!f.space, d => d.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
+         })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
+           .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
         .child(label(this.editor.id || s.user))
         .when(!!current, el => el.child(image(current).w(72).h(72)))

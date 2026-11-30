@@ -23,6 +23,14 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 |---|---|---|---|
 | Member role | Member (the room default), Moderator (50), Administrator (100), or a custom integer. Room-version 12 creators keep their immutable creator role. | `m.room.power_levels.users`; changes require permission to edit the target and cannot grant more power than the editor has. | `--roles` cancels a promotion, promotes a member who changes the room topic, then demotes them and checks the same request is denied. A promoted space member unlinks a child. Unrelated power-level fields survive the changes. |
 | Permission levels | Member, Moderator, Administrator or custom. Each action initially shows its explicit level or the applicable default. | Room or space power levels. The editor cannot change a threshold above their own level. Room-only permissions are omitted for spaces; encrypted rooms omit the permission to enable encryption. | `--roles` lets an ordinary member change the topic by lowering that event's threshold, then restores the moderator threshold. The member's own level and unrelated state fields are preserved. |
+| Banned members / Unban | Name, ID, moderator and reason for each current ban | Room or space membership; unban requires sufficient ban and kick power over the target | `--requests` receives a new ban while the list is open, cancels unbanning, then confirms. The former member can request access again. |
+
+## Room settings > People
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Join requests / See more / See less | Pending knocks show the person's ID, name, time and reason. Long reasons start truncated. | Room membership; expansion is local to the dialog | `--requests` receives a new knock without reopening the page and expands a reason longer than 120 characters. |
+| Approve / Deny | Invite the requester or reject the knock | Invite and kick permissions are checked independently | `--requests` denies the first knock, approves the next and joins as the requester using the resulting invitation. |
 
 ## Room and space settings > Advanced
 

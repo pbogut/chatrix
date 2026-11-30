@@ -1,4 +1,5 @@
 mod aliases;
+mod membership;
 mod messages;
 mod people;
 pub use messages::MessageAction;
@@ -118,6 +119,7 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub room_state_revision: u64,
     pub narrow_navigation: bool,
     pub room_list_page: RoomListPage,
     pub room_panel: Option<RoomPanel>,
@@ -1334,6 +1336,7 @@ impl Actor {
                 }
                 s.rooms = rooms;
                 s.other_rooms = other_rooms;
+                s.room_state_revision += 1;
             });
             if let Some(id) = target {
                 if self.timeline(&id).is_ok() {
