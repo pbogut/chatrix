@@ -233,7 +233,24 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Reorder sections")
     alice.press_button("Move Grove down")
     until("Grove follows Chats", lambda: "Move Grove up" in controls() and "Move Grove down" not in controls())
+    alice.press_button("Move Grove up")
+    until("Grove precedes Chats again", lambda: "Move Grove down" in controls() and "Move Grove up" not in controls())
     alice.press_button("Done reordering sections")
+    def header_center(name):
+        bounds = alice.accessible_controls("--bounds", "Collapse " + name).strip()
+        if bounds:
+            x, y, w, h = json.loads(bounds)
+            return (x + w // 2, y + h // 2)
+    gx, gy = until("Grove drag source", lambda: header_center("Grove"))
+    tx, ty = until("Chats drop target", lambda: header_center("Chats"))
+    assert gy < ty
+    alice.xdo("mousemove", "--window", alice.window, gx, gy, "mousedown", 1,
+              "mousemove", "--window", alice.window, gx, gy + 8,
+              "mousemove", "--window", alice.window, tx, ty, "mouseup", 1)
+    def grove_follows_chats():
+        grove, chats = header_center("Grove"), header_center("Chats")
+        return grove and chats and grove[1] > chats[1]
+    until("dragged Grove below Chats without collapsing it", grove_follows_chats)
     def move_larch(section):
         row = alice.see("Larch", left=74, right=438)
         alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)

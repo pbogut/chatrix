@@ -55,8 +55,8 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Axis, Bounds, Context, ElementId, Empty, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement as _, Pixels, Refineable as _, Render, SharedString,
+    AnyElement, App, AppContext as _, Axis, Bounds, Context, ElementId, Empty, EntityId,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Refineable as _, Render, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled as _, Window, canvas, div,
 };
 use gpui_base::{VirtualListScrollHandle, h_virtual_list, v_virtual_list};
@@ -148,6 +148,7 @@ pub(in crate::materialize) fn virtual_list(
     let handlers = ItemHandlers {
         click: behavior.on_item_click,
         secondary_click: behavior.on_item_secondary_click,
+        reorder: None,
         visible: None,
     };
     let describe = move |_: &mut VirtualItems,
@@ -288,11 +289,15 @@ pub(in crate::materialize) struct ItemHandlers {
     /// `on_item_secondary_click`: the key and the press, on a right press.
     pub(in crate::materialize) secondary_click: Option<CallbackId>,
     pub(super) visible: Option<VisibleItem>,
+    pub(super) reorder: Option<(EntityId, Rc<crate::spec::ListReorder>)>,
 }
 
 impl ItemHandlers {
     fn is_empty(&self) -> bool {
-        self.click.is_none() && self.secondary_click.is_none() && self.visible.is_none()
+        self.click.is_none()
+            && self.secondary_click.is_none()
+            && self.visible.is_none()
+            && self.reorder.is_none()
     }
 }
 
@@ -301,6 +306,25 @@ pub(super) struct VisibleItem {
     pub callback: CallbackId,
     pub pending: Rc<RefCell<Option<String>>>,
     pub last: Rc<RefCell<Option<String>>>,
+}
+
+#[derive(Clone)]
+struct DraggedRow {
+    list: EntityId,
+    key: String,
+    label: SharedString,
+}
+
+impl Render for DraggedRow {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = gpui_base::Theme::global(cx).tokens.colors;
+        div()
+            .px_2().py_1().rounded_md()
+            .bg(colors.surface)
+            .text_color(colors.surface_foreground)
+            .border_1().border_color(colors.border)
+            .child(self.label.clone())
+    }
 }
 
 /// Wraps one row in the hit box that reports its stable domain key.
@@ -332,6 +356,29 @@ fn clickable(
             "gpui-shell-virtual-item:{key}"
         ))))
         .size_full();
+    if let Some((list, reorder)) = &handlers.reorder
+        && let Some(label) = reorder.labels.get(&key)
+    {
+        let list = *list;
+        let drag = DraggedRow {
+            list,
+            key: key.clone(),
+            label: label.clone().into(),
+        };
+        let target = key.clone();
+        let callback = reorder.callback;
+        let runtime = Rc::downgrade(runtime);
+        row = row
+            .on_drag(drag, |item, _, _, cx| cx.new(|_| item.clone()))
+            .can_drop(move |drag, _, _| {
+                drag.downcast_ref::<DraggedRow>().is_some_and(|r| r.list == list)
+            })
+            .on_drop(move |source: &DraggedRow, window, cx| {
+                if source.list == list && source.key != target && let Some(runtime) = runtime.upgrade() {
+                    runtime.dispatch_item_reorder(callback, &source.key, &target, window, cx);
+                }
+            });
+    }
     if let Some(visible) = handlers.visible.clone() {
         let runtime = Rc::downgrade(runtime);
         let key = key.clone();

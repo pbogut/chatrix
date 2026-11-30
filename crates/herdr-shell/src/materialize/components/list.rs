@@ -89,6 +89,10 @@ pub(in crate::materialize) fn list(
     let mut handlers = ItemHandlers {
         click: behavior.on_item_click,
         secondary_click: behavior.on_item_secondary_click,
+        reorder: spec.reorder.as_ref().map(|reorder| {
+            let list = window.use_keyed_state((identity.clone(), "reorder"), cx, |_, _| ());
+            (list.entity_id(), reorder.clone())
+        }),
         visible: None,
     };
     let item_count = spec.item_count();

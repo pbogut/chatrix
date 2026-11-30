@@ -439,6 +439,11 @@ export default class Rooms extends View {
     const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
     const selected = selectedRoom();
     const revealIndex = this.revealRoom === selected ? visible.findIndex(r => r.id === selected) : -1;
+    const movable = sections.filter(section => section.custom || section.tag === "chats");
+    const reorder = movable.length > 1 ? {
+      labels: Object.fromEntries(movable.map(section => [section.id, section.title])),
+      onDrop: (source, target, cx) => this.run(cx, () => reorderRoomListSection(source.slice(8), target.slice(8))),
+    } : undefined;
     const row = i => {
       const r = visible[i];
       if (r.key) {
@@ -521,7 +526,7 @@ export default class Rooms extends View {
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
       .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))
       .child(div().relative().flex_1().min_h(0).mx(-12)
-        .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex}).size_full()
+        .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex, reorder}).size_full()
           .on_item_click((id, cx) => {
             if (id.startsWith("edit:")) {
               const section = sections.find(s => s.tag === id.slice(5));

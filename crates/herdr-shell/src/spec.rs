@@ -608,6 +608,13 @@ pub struct ListSpec {
     pub follow_tail: bool,
     pub first_index: i32,
     pub scroll_to: Option<usize>,
+    pub(crate) reorder: Option<Rc<ListReorder>>,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) struct ListReorder {
+    pub labels: std::collections::BTreeMap<String, String>,
+    pub callback: CallbackId,
 }
 
 impl ListSpec {
@@ -630,6 +637,7 @@ impl ListSpec {
             follow_tail,
             first_index,
             scroll_to,
+            reorder: None,
         }
     }
 

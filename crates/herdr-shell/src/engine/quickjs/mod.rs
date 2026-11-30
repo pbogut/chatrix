@@ -3832,6 +3832,19 @@ impl ShellRuntime {
         });
     }
 
+    pub(crate) fn dispatch_item_reorder(
+        self: &Rc<Self>,
+        id: CallbackId,
+        source: &str,
+        target: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.dispatch_item(id, "item reorder", window, cx, |_, handler, context| {
+            handler.call::<_, ()>((source, target, context))
+        });
+    }
+
     /// Delivers a secondary press on a virtual list row: the row's key, then
     /// the press exactly as `on_mouse_down` would report it, with
     /// `local_position` measured from the row's own box.
@@ -6057,7 +6070,7 @@ globalThis.__gpui = (() => {
     const scrollTo = options.scrollTo ?? null;
     if (scrollTo !== null && (name !== "list" || !Number.isSafeInteger(scrollTo) || scrollTo < 0 || scrollTo >= item_count))
       throw new TypeError("scrollTo must name an item in the measured list");
-    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo}));
+    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, reorder: options.reorder}));
   };
 
   const finiteNonNegative = (value, name) => {
@@ -9377,15 +9390,16 @@ fn register_item_callbacks(
     get_key: ItemKeyResolver,
     render: ItemRenderer,
 ) -> (CallbackId, CallbackId) {
-    let entry = |value| {
-        store.callbacks.borrow_mut().push(CallbackEntry {
-            value,
-            view: scope::current_view().map(|view| view.downgrade()),
-            application: scope::current_application_generation(),
-            registered_in: scope::current_generation(),
-        })
-    };
-    (entry(get_key.0), entry(render.0))
+    (list_callback(store, get_key.0), list_callback(store, render.0))
+}
+
+fn list_callback(store: &ShellRuntime, value: Persistent<Function<'static>>) -> CallbackId {
+    store.callbacks.borrow_mut().push(CallbackEntry {
+        value,
+        view: scope::current_view().map(|view| view.downgrade()),
+        application: scope::current_application_generation(),
+        registered_in: scope::current_generation(),
+    })
 }
 
 /// `v_virtual_list` and `h_virtual_list`.
@@ -9508,13 +9522,23 @@ fn list_constructor(
                 let follow_tail = options.get("followTail")?;
                 let first_index = options.get("firstIndex")?;
                 let scroll_to = options.get("scrollTo")?;
-
+                let reorder = options.get::<_, Option<Object>>("reorder")?
+                    .map(|options| -> JsResult<_> {
+                        let labels: Object = options.get("labels")?;
+                        let labels = labels.props::<String, String>().collect::<JsResult<_>>()?;
+                        let handler: entity_api::Handler = options.get("onDrop")?;
+                        Ok(Rc::new(crate::spec::ListReorder {
+                            labels,
+                            callback: list_callback(&store, handler.0),
+                        }))
+                    })
+                    .transpose()?;
                 let (get_key, callback) = register_item_callbacks(&store, get_key, render);
-                Ok(
-                    store.push_node(Component::List(Rc::new(crate::spec::ListSpec::new(
-                        id, kind, count, get_key, callback, follow_tail, first_index, scroll_to,
-                    )))),
-                )
+                let mut spec = crate::spec::ListSpec::new(
+                    id, kind, count, get_key, callback, follow_tail, first_index, scroll_to,
+                );
+                spec.reorder = reorder;
+                Ok(store.push_node(Component::List(Rc::new(spec))))
             },
         ),
     )
