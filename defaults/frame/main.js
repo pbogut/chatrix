@@ -135,7 +135,18 @@ export default class Account extends View {
           this.recoveryKey = stageRecoveryKey(false); this.rotate = false;
           this.info = "Recovery key saved";
         }
-        if (action === "encryptionStatus") this.encryptionStatus = result;
+        if (action === "encryptionStatus") {
+          this.encryptionStatus = result;
+          this.resetChallenge = result.resetChallenge;
+        }
+        if (action === "resetIdentity") {
+          this.resetChallenge = result;
+          if (!result) {
+            this.identityWarning = null; this.recoveryFailed = false;
+            this.encryptionStatus = await perform("encryptionStatus");
+            this.info = "Identity reset. Set up recovery and verify your other sessions again.";
+          }
+        }
         if (action === "offlineDevice") this.offlineDevice = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
@@ -184,7 +195,7 @@ export default class Account extends View {
         if (["recover", "enableRecovery", "changeRecoveryKey", "keyStorage"].includes(action)) {
           this.encryptionStatus = await perform("encryptionStatus");
         }
-        if (action === "recover") this.info = "Recovery complete.";
+        if (action === "recover") { this.info = "Recovery complete."; this.recoveryFailed = false; }
         if (action === "login") closeSettings();
         if (action === "register" || action === "continueRegistration") {
           this.registrationChallenge = result;
@@ -211,7 +222,10 @@ export default class Account extends View {
           this.sessionEdit = null; this.endDevices = false; this.selectedDevices.clear();
           this.sessions = await perform("listSessions");
         }
-      } catch (err) { this.error = String(err.message ?? err); }
+      } catch (err) {
+        this.error = String(err.message ?? err);
+        if (action === "recover") this.recoveryFailed = true;
+      }
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
       if (action === "changePassword") { this.newPassword.set_value(""); this.repeatPassword.set_value(""); }
       cx.notify();
@@ -1215,10 +1229,35 @@ export default class Account extends View {
         if (this.busy) return;
         this.confirmRecoveryKey = false; back(cx);
       }));
+    } else if (this.encryption && (this.identityWarning || this.resetChallenge)) {
+      const challenge = this.resetChallenge;
+      const warning = {
+        compromised: "If someone has your recovery key, reset your identity and secure your account.",
+        forgot: "Try another verified session before resetting a forgotten recovery key.",
+        failed: "If you cannot recover your keys, you can start again with a new identity.",
+        unverified: "If none of your sessions can verify you, you can start again with a new identity.",
+      };
+      content.child(div().font_semibold().child(challenge ? "Authenticate your identity reset" : "Reset cryptographic identity?"));
+      if (challenge) {
+        content.child(label("The old backup has been removed. Finish authentication to publish your new identity."))
+          .when(challenge.password, el => el.child(field("Account password", this.password)))
+          .when(!!challenge.url, el => el.child(button("approve-reset", "Open authentication page", cx => cx.open_url(challenge.url))))
+          .child(button("finish-identity", "Finish identity reset", cx => this.run(cx, "resetIdentity", this.password.value())));
+      } else {
+        content.child(label(warning[this.identityWarning]))
+          .child(label("Continuing deletes your server key backup and offline device before the homeserver asks for authentication. Keep this window open until the reset finishes."))
+          .child(label("Your current session keeps its messages. New devices will lose access to old history unless you export the room keys first. Contacts and other sessions will need to verify you again."))
+          .child(button("continue-identity", "Continue with reset", cx => this.run(cx, "resetIdentity")))
+          .child(button("cancel-identity", "Cancel", cx => {
+            if (!this.busy) { this.identityWarning = null; this.error = ""; cx.notify(); }
+          }));
+      }
     } else if (this.encryption && this.verifySession) {
       content.child(button("back-encryption", "Back to Encryption", cx => {
         this.verifySession = false; this.run(cx, "encryptionStatus");
-      })).child(pairing());
+      })).child(pairing()).child(button("unable-to-verify", "I can't verify this session", cx => {
+        this.identityWarning = "unverified"; cx.notify();
+      }));
     } else if (this.encryption && this.deleteStorage) {
       const cancel = cx => {
         if (!this.busy) { this.deleteStorage = false; this.error = ""; cx.notify(); }
@@ -1264,11 +1303,20 @@ export default class Account extends View {
       }
       content.child(field("Recover from an existing backup", this.key))
         .child(button("recover", "Recover keys", cx => this.run(cx, "recover", this.key.value())))
+        .when(status?.recovery === "Incomplete" || status?.recovery === "Enabled", el => el.child(button("forgot-key", "Forgot recovery key?", cx => {
+          this.identityWarning = "forgot"; this.key.set_value(""); cx.notify();
+        })))
+        .when(this.recoveryFailed, el => el.child(button("unable-to-recover", "I can't recover my keys", cx => {
+          this.identityWarning = "failed"; this.error = ""; cx.notify();
+        })))
         .children(["export", "import"].map(mode => button(mode, mode === "export" ? "Export room keys" : "Import room keys", cx => {
           if (this.busy) return;
           this.keyFiles = mode; this.key.set_value(""); this.repeatPassword.set_value("");
           this.error = ""; this.info = ""; cx.notify();
-        })));
+        })))
+        .child(button("reset-identity", "Reset cryptographic identity", cx => {
+          if (!this.busy) { this.identityWarning = "compromised"; this.error = ""; this.info = ""; cx.notify(); }
+        }));
     } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
         .child(button("back", "Back to chat", () => closeSettings()))

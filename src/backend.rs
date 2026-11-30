@@ -4,6 +4,7 @@ mod dehydration;
 mod drafts;
 mod email;
 pub use email::{EmailEdit, PasswordReset};
+mod identity;
 mod invite_policy;
 mod leaving;
 mod media_policy;
@@ -379,6 +380,7 @@ pub enum Command {
     ),
     EncryptionStatus,
     OfflineDevice,
+    ResetIdentity(Option<String>),
     InviteAvatars(String),
     BlockInvites(bool),
     RevealPolicyMessage(String, String),
@@ -425,6 +427,7 @@ impl Backend {
             thread_list: None,
             thread_timeline: None,
             verification: None,
+            identity_reset: None,
             pending_email: None,
             password_reset: None,
             registration: None,
@@ -547,6 +550,7 @@ struct Actor {
     thread_list: Option<threads::ThreadList>,
     thread_timeline: Option<ActiveRoom>,
     verification: Option<VerificationRequest>,
+    identity_reset: Option<matrix_sdk::encryption::recovery::IdentityResetHandle>,
     pending_email: Option<email::PendingEmail>,
     password_reset: Option<(matrix_sdk::Client, email::PendingEmail)>,
     registration: Option<registration::Registration>,
@@ -1323,6 +1327,7 @@ impl Actor {
                 self.handle.media.clear();
                 self.verification = None;
                 self.pending_email = None;
+                self.identity_reset = None;
                 self.account = None;
                 self.handle.edit(|s| {
                     *s = State {
@@ -1711,11 +1716,13 @@ impl Actor {
             Command::OfflineDevice => {
                 return Ok(json!(dehydration::OfflineDevice::fetch(client).await?.id()));
             }
+            Command::ResetIdentity(response) => return self.reset_identity(client, response).await,
             Command::EncryptionStatus => {
                 let encryption = client.encryption();
                 let backups = encryption.backups();
                 let offline = dehydration::OfflineDevice::fetch(client).await;
                 return Ok(json!({
+                    "resetChallenge":self.identity_reset.as_ref().map(|h| identity::challenge(client, h)).transpose()?,
                     "offlineDevice":offline.as_ref().ok().and_then(|d| d.id()),
                     "keyStorageHelp":self.deployment.help_key_storage_url.as_deref().unwrap_or("https://element.io/help#encryption5"),
                     "offlineError":offline.err().map(|e| e.to_string()).unwrap_or_else(|| self.handle.state.read().unwrap().dehydration_error.clone()),

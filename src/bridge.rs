@@ -851,6 +851,7 @@ pub fn account(
                 }
                 "encryptionStatus" => Command::EncryptionStatus,
                 "offlineDevice" => Command::OfflineDevice,
+                "resetIdentity" => Command::ResetIdentity(if args.len() > 1 { Some(arg(1)?) } else { None }),
                 "openPollHistory" => Command::OpenPollHistory(arg(1)?),
                 "bridgeCards" => Command::Room(RoomAction::Bridges(arg(1)?)),
                 "showBridgeUser" => Command::People(People::Open(arg(1)?)),

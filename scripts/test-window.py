@@ -2303,7 +2303,7 @@ with ExitStack() as cleanup:
         assert alice.selected() == ROOM
         print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--rotate"], ["--dehydration"]):
+    if sys.argv[1:] in (["--rotate"], ["--dehydration"], ["--identity"]):
         dehydration = sys.argv[1:] == ["--dehydration"]
         alice.send("Coriander")
         alice.see("Coriander", left=440)
@@ -2343,6 +2343,10 @@ with ExitStack() as cleanup:
             return value
         original = save_key(None)
         alice.see("active")
+        if sys.argv[1:] == ["--identity"]:
+            from identity_journey import reset_identity
+            reset_identity(alice, account_api, default_key, original, SERVER, ROOM, until)
+            sys.exit(0)
         if dehydration:
             alice.see("Offline")
         first_id = default_key()
