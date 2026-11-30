@@ -29,6 +29,7 @@ declare module "chatrix" {
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emote: boolean; status: string;
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
     hiddenByPolicy: boolean;
+    location: [number, number] | null;
     eventId: string | null; attachment: {name: string; audio:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
@@ -42,6 +43,8 @@ declare module "chatrix" {
   export function toggleAudio(roomId: string, eventId: string): void;
   /** Open the app's microphone recorder. The user reviews and attaches the recording to this composer. */
   export function openVoiceRecorder(roomId: string, threadRoot?: string): void;
+  /** Send a static WGS84 map pin in a room or thread. Does not request the device's location. */
+  export function shareLocationPin(roomId: string, latitude: number, longitude: number, description: string, threadRoot?: string): Promise<void>;
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];

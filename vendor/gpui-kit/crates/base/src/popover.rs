@@ -17,8 +17,16 @@ const CONTEXT: &str = "Popover";
 pub(crate) fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", Cancel, Some(CONTEXT)),
-        KeyBinding::new("enter", Confirm { secondary: false }, Some(CONTEXT)),
-        KeyBinding::new("space", Confirm { secondary: false }, Some(CONTEXT)),
+        KeyBinding::new(
+            "enter",
+            Confirm { secondary: false },
+            Some("Popover && !Input"),
+        ),
+        KeyBinding::new(
+            "space",
+            Confirm { secondary: false },
+            Some("Popover && !Input"),
+        ),
     ]);
 }
 

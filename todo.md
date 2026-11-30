@@ -79,6 +79,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `--audio` plays an encrypted WAV attachment on the receiving device, records its 625 Hz tone, pauses and resumes playback, and switches rooms while paused. `--element-media` records a voice message through Element's composer and checks the 810 Hz microphone tone at Chatrix's audio output. In the other direction, Chatrix cancels a recording, records again, listens before sending, and Element plays the 725 Hz tone from the encrypted voice message.
 
+`--location` posts a labelled pin in an encrypted room. It rejects an invalid latitude, checks the recipient's OpenStreetMap URL and keeps the sender's draft. `--threads` checks the coordinates and thread relation on an unlabelled pin. Sharing the device's current location remains open.
+
 - [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 
 ### 5. Implement Element settings for this release

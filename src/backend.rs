@@ -140,6 +140,7 @@ pub struct Row {
     pub large_image: Option<String>,
     pub attachment: Option<crate::media::Download>,
     pub dimensions: Option<(u64, u64)>,
+    pub location: Option<(f64, f64)>,
     pub timestamp: Option<u64>,
     pub event_id: Option<String>,
     pub editable: bool,
@@ -342,6 +343,12 @@ pub enum Command {
         question: String,
         answers: Vec<String>,
         hidden: bool,
+    },
+    SharePin {
+        target: crate::media::AttachmentTarget,
+        latitude: f64,
+        longitude: f64,
+        description: String,
     },
     SaveDraft {
         device: String,
@@ -1435,6 +1442,31 @@ impl Actor {
                     .send(poll.into())
                     .await?;
             }
+            Command::SharePin {
+                target,
+                latitude,
+                longitude,
+                description,
+            } => {
+                let uri = geo_uri::GeoUri::try_from((latitude, longitude))?.to_string();
+                let description = description.trim();
+                let body = if description.is_empty() {
+                    format!("Location: {uri}")
+                } else {
+                    format!("{description}: {uri}")
+                };
+                self.composer_timeline(&target.room, target.thread.as_ref().map(|id| id.as_str()))
+                    .await?
+                    .send_location(
+                        body,
+                        uri,
+                        (!description.is_empty()).then(|| description.to_owned()),
+                        None,
+                        Some(matrix_sdk::ruma::events::location::AssetType::Pin),
+                        None,
+                    )
+                    .await?;
+            }
             Command::Earlier(id) => {
                 let at_start = self.timeline(&id)?.paginate_backwards(40).await?;
                 self.handle.edit(|s| s.history_at_start = at_start);
@@ -2381,7 +2413,20 @@ fn row(
             if let MessageType::Image(content) = msg.msgtype() {
                 row.set_image(media, content.source.clone(), content.info.as_deref());
             }
-            msg.body().to_owned()
+            if let MessageType::Location(content) = msg.msgtype() {
+                row.location = geo_uri::GeoUri::parse(content.geo_uri())
+                    .ok()
+                    .map(|uri| (uri.latitude(), uri.longitude()));
+                content
+                    .location
+                    .as_ref()
+                    .and_then(|location| location.description.as_deref())
+                    .filter(|label| !label.is_empty())
+                    .unwrap_or_else(|| msg.body())
+                    .to_owned()
+            } else {
+                msg.body().to_owned()
+            }
         } else if let Some(sticker) = e.content().as_sticker() {
             let content = sticker.content();
             row.message = true;

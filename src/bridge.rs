@@ -505,6 +505,7 @@ pub fn chat(
     let room_list = backend.clone();
     let pins = backend.clone();
     let poll_backend = backend.clone();
+    let pins_to_share = backend.clone();
     for name in [
         "loadEarlierHistory",
         "loadEarlierFiles",
@@ -540,6 +541,16 @@ pub fn chat(
             };
             let backend = poll_backend.clone();
             Ok(async move { execute(backend, command).await })
+        })
+        .async_function("shareLocationPin", move |args| {
+            let command = Command::SharePin {
+                target: attachment_target(args, 4)?,
+                latitude: args.number(1)?,
+                longitude: args.number(2)?,
+                description: args.string(3)?.into(),
+            };
+            let backend = pins_to_share.clone();
+            Ok(async move {execute(backend, command).await})
         })
         .function("showRoomListPage", move |args| {
             let page =

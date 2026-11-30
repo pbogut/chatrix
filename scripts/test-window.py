@@ -69,6 +69,11 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
+        if name == "bob" and sys.argv[1:] == ["--location"]:
+            opener = root / "xdg-open"
+            opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_OPENED_URL"\n')
+            opener.chmod(0o700)
+            self.env.update(PATH=str(root) + ":" + self.env["PATH"], CHATRIX_OPENED_URL=str(root / "opened-map"))
         # Keep fixture sounds off the developer's speakers. Capture the samples
         # for the receiving desktop in the notification journey.
         audio = root / f"{name}-alsa.conf"
@@ -1341,7 +1346,8 @@ with ExitStack() as cleanup:
             bob.see("Ledger", left=440, right=800)
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: a thread image arrived with its caption and thread relation. Removing and sending thread attachments left the room file and caption intact.", flush=True)
-            bob.click("Voice", left=800)
+            bob.click("Share", left=800)
+            bob.click("Voice", buttons=True)
             bob.see("Thread")
             bob.click("Start")
             until("thread microphone samples", lambda: any(re.fullmatch(r"0:0[1-9]", w["text"]) for w in bob.words()))
@@ -1359,6 +1365,20 @@ with ExitStack() as cleanup:
             bob.see("Ledger", left=440, right=800)
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: the thread recording had Opus audio, a duration, a waveform, and the original thread root. The room kept its staged file and text.", flush=True)
+            bob.click("Share", left=800)
+            bob.click("Location", buttons=True)
+            bob.click("Latitude")
+            bob.xdo("type", "12.25, -45.5")
+            bob.click("Post", buttons=True)
+            def thread_pin():
+                page = api(alice, "rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=10")
+                return next((e["content"] for e in page["chunk"] if e["content"].get("msgtype") == "m.location"), None)
+            pin = until("pin in the thread", thread_pin)
+            assert pin["geo_uri"] == "geo:12.25,-45.5", pin
+            assert pin["m.relates_to"]["event_id"] == tree and pin["m.relates_to"]["rel_type"] == "m.thread"
+            bob.see("map", left=800)
+            bob.see("UnsentDraft", left=440, right=800)
+            print("PASS: a location pin appeared in the original thread with its coordinates and thread relation.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules
@@ -3083,6 +3103,33 @@ with ExitStack() as cleanup:
     else:
         bob = Desktop("bob", root, cleanup)
         bob.login()
+    if sys.argv[1:] == ["--location"]:
+        alice.click("Close", left=800)
+        bob.click("Close", left=800)
+        alice.type_message("WorkshopDraft")
+        alice.click("Share", left=440)
+        alice.click("Location", buttons=True)
+        alice.click("Latitude", left=440)
+        alice.xdo("type", "95, -0.127")
+        alice.click("Post", buttons=True)
+        alice.see("range")
+        alice.click("95", left=440)
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", "51.507, -0.127")
+        alice.click("Optional")
+        alice.xdo("type", "Sundial")
+        alice.click("Post", buttons=True)
+        bob.see("Sundial", left=440)
+        opened = root / "opened-map"
+        assert not opened.exists()
+        bob.see("map", left=440)
+        bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-received-pin.png"))
+        bob.click("map", left=440)
+        url = until("pin opened in the map handler", lambda: opened.exists() and opened.read_text().strip())
+        assert url == "https://www.openstreetmap.org/?mlat=51.507&mlon=-0.127#map=16/51.507/-0.127", url
+        alice.see("WorkshopDraft", left=440)
+        print("PASS: Chatrix rejected a latitude outside ±90, delivered a labelled encrypted pin, and opened the peer's map at the chosen coordinates. Sharing kept the room draft.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--audio"]:
         from notification_journeys import recorded_tone
         sample = root / "Chime.wav"
@@ -3164,9 +3211,12 @@ with ExitStack() as cleanup:
             until("heard Element's microphone tone", lambda: recorded_tone(alice.audio_capture, 810))
             alice.send("Heard")
             def open_recorder():
-                attach = alice.see("Attach", left=440)
-                voice = next(w for w in alice.words() if w["text"] == "Voice" and abs(int(w["top"]) - int(attach["top"])) < 8)
-                alice.xdo("mousemove", "--window", alice.window, int(voice["left"]) + 5, int(voice["top"]) + 5, "click", 1)
+                alice.click("Share", left=440)
+                location = alice.see("Location", buttons=True)
+                voice = next(w for w in alice.words(True, enlarged=True) if w["text"] == "Voice"
+                             and abs(int(w["left"]) - int(location["left"])) < 12
+                             and 0 < int(location["top"]) - int(w["top"]) < 48)
+                alice.xdo("mousemove", "--window", alice.window, int(voice["left"]) + 4, int(voice["top"]) + 4, "click", 1)
                 alice.see("microphone")
             open_recorder()
             alice.click("Start")

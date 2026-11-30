@@ -4,14 +4,16 @@ import { avatar } from "./avatar.js";
 import { audioControl } from "./audio.js";
 import { audioPlayback, toggleAudio } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
+import { ShareMenu, mapLink } from "./share.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent, revealPolicyMessage,
-  attachment, chooseAttachment, sendAttachment, discardAttachment, openVoiceRecorder } from "chatrix";
+  attachment, chooseAttachment, sendAttachment, discardAttachment } from "chatrix";
 
 export default class Members extends View {
   init(_, cx) {
+    this.shareMenu = new ShareMenu();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.mentions = new MentionCompletion(this.reply, cx);
@@ -112,6 +114,7 @@ export default class Members extends View {
                .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().min_w(0).child(row.body)))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
               .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
+              .when(!!row.location, el => el.child(mapLink(row, colors)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true}).flex_1().min_h(0)
           .on_item_click((key, cx) => {
@@ -133,7 +136,7 @@ export default class Members extends View {
             }))))
           .child(h_flex().items_center().gap(4)
             .child(button("attach-thread-file", "Attach", choose))
-            .when(!file, el => el.child(button("thread-voice", "Voice", () => openVoiceRecorder(room.id, thread.root))))
+            .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
           .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));

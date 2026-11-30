@@ -1,0 +1,60 @@
+import { div } from "gpui-kit";
+import { Input, InputState, Link, Popover, h_flex, v_flex } from "gpui-base";
+import { openVoiceRecorder, shareLocationPin } from "chatrix";
+
+export function mapLink(row, colors) {
+  const [lat, lon] = row.location;
+  return Link.new("map-" + row.id).text_color(colors.accent)
+    .href(`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`)
+    .accessibility_label(`Open ${lat}, ${lon} in OpenStreetMap`).child(`Open map · ${lat}, ${lon}`);
+}
+
+export class ShareMenu {
+  render(room, thread, colors) {
+    if (this.room !== room || this.thread !== thread) {
+      this.room = room; this.thread = thread; this.form = null;
+    }
+    const form = this.form;
+    const button = (label, action) => div().id(label).cursor_pointer().px(6).py(4).rounded(5).bg(colors.button)
+      .text_color(colors.buttonText).accessibility_label(label).child(label).on_click((_, cx) => action(cx));
+    const content = v_flex().w(260).max_w_full().gap(6).p(8).bg(colors.panel).text_color(colors.text);
+    if (form?.pin) {
+      const field = state => Input.new(state).w_full().h(34).px(6).bg(colors.field);
+      content.child(div().font_semibold().child("Share location pin"))
+        .child(field(form.coords)).child(field(form.label))
+        .when(!!form.error, el => el.child(form.error))
+        .child(h_flex().gap(6).child(button("Cancel", cx => { this.form = null; cx.notify(); }))
+          .child(button("Post pin", cx => {
+            if (form.sending) return;
+            const parts = form.coords.value().split(",").map(s => s.trim());
+            if (parts.length !== 2 || parts.some(s => !s || !Number.isFinite(Number(s)))) {
+              form.error = "Enter latitude and longitude, separated by a comma."; cx.notify(); return;
+            }
+            form.sending = true; form.error = ""; cx.notify();
+            cx.spawn(async cx => {
+              try {
+                const args = [room, Number(parts[0]), Number(parts[1]), form.label.value()];
+                if (thread) args.push(thread);
+                await shareLocationPin(...args);
+                if (this.form === form) this.form = null;
+              } catch (e) { form.error = String(e.message || e); }
+              form.sending = false; cx.notify();
+            });
+          })));
+    } else if (form) {
+      content.child(button("Voice message", cx => {
+        this.form = null; cx.notify();
+        if (thread) openVoiceRecorder(room, thread); else openVoiceRecorder(room);
+      })).child(button("Location pin", cx => {
+        form.pin = true;
+        form.coords = InputState.new({placeholder: "Latitude, longitude"});
+        form.label = InputState.new({placeholder: "Optional description"});
+        cx.notify();
+      }));
+    }
+    return Popover.new("share-menu").anchor("bottom_left").open(!!form)
+      .on_open_change((open, cx) => { this.form = open ? {} : null; cx.notify(); })
+      .trigger(div().id("share").p(5).cursor_pointer().accessibility_label("Share media or location").child("Share"))
+      .content(content);
+  }
+}
