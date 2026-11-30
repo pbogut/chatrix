@@ -117,8 +117,9 @@ class Desktop:
         if buttons:
             background = [] if member_list or enlarged else ["-fill", "black", "-draw", "color 0,0 floodfill"]
             scale = ["-resize", "200%"] if enlarged else []
-            image = subprocess.run(["convert", "png:-", *background, "-colorspace", "gray", "-threshold", "55%",
-                                    "-negate", *scale, "-depth", "8", "PNG24:-"], input=image, capture_output=True, check=True).stdout
+            image = subprocess.run(["convert", "png:-", *background, *scale, "-colorspace", "gray",
+                                    "-threshold", "65%" if enlarged else "55%", "-negate", "-depth", "8", "PNG24:-"],
+                                   input=image, capture_output=True, check=True).stdout
         result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "6" if member_list else "11", "tsv"], input=image,
                                 capture_output=True, check=True)
         rows = [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t",
@@ -760,6 +761,59 @@ with ExitStack() as cleanup:
         until("restored public receipt reached the homeserver", lambda: receipt_positions().get("m.read") == event)
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--room-notifications"]:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        def api(desktop, path, method="GET", data=None):
+            headers = {"Authorization": "Bearer " + desktop.session()["session"]["access_token"], "Content-Type": "application/json"}
+            with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, method=method, headers=headers,
+                                 data=json.dumps(data).encode() if data is not None else None)) as response:
+                return json.load(response)
+        bob.click("DM", left=70, right=438)
+        dm = until("opened DM", lambda: (r := bob.selected()) != ROOM and r)
+        path = quote(dm, safe="")
+        push = "pushrules/global/"
+        custom = {"conditions": [{"kind":"event_match","key":"room_id","pattern":dm},
+                                 {"kind":"event_match","key":"type","pattern":"test.special"}], "actions":[]}
+        api(bob, push + "override/special", "PUT", custom)
+        def open_notifications():
+            bob.click("Info", left=440)
+            bob.click("settings", left=800)
+            bob.see("General")
+            bob.click("Notifications", buttons=True)
+        def send(text, mention=False):
+            content = {"msgtype":"m.text", "body":text,
+                       "m.mentions":{"user_ids":["@bob:chatrix.test"]} if mention else {}}
+            return api(alice, "rooms/" + path + "/send/m.room.message/" + text, "PUT", content)["event_id"]
+        def notices():
+            return {n["event"]["event_id"] for n in api(bob, "notifications?limit=40")["notifications"]}
+        open_notifications()
+        bob.click("Mute", buttons=True)
+        until("mute override", lambda: any(r["rule_id"] == dm for r in api(bob, "pushrules/")["global"]["override"]))
+        muted = send("Silent", True)
+        bob.xdo("key", "alt+F4")
+        assert bob.app.wait(timeout=15) == 0
+        bob.start()
+        bob.see("Silent", left=440)
+        open_notifications()
+        bob.see("Mute")
+        bob.click("Mentions", buttons=True)
+        until("mentions room rule", lambda: any(r["rule_id"] == dm and not r["actions"] for r in api(bob, "pushrules/")["global"]["room"]))
+        ordinary = send("Ordinary")
+        mention = send("Mentioned", True)
+        until("mention reached notification list", lambda: mention in notices())
+        assert not {muted, ordinary} & notices()
+        bob.click("All", buttons=True)
+        until("all messages use sound", lambda: any(r["rule_id"] == dm and {"set_tweak":"sound","value":"default"} in r["actions"]
+                                                    for r in api(bob, "pushrules/")["global"]["room"]))
+        loud = send("Audible")
+        until("ordinary message reached notification list", lambda: loud in notices())
+        bob.click("Default", buttons=True)
+        until("room rule removed", lambda: all(r["rule_id"] != dm for r in api(bob, "pushrules/")["global"]["room"]))
+        assert api(bob, push + "override/special")["conditions"] == custom["conditions"]
+        assert not any(r["rule_id"] == dm for r in api(alice, "pushrules/")["global"]["room"])
+        print("PASS: a room member muted even mentions, restarted, enabled mentions only, received all messages, then restored defaults without changing another rule.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)

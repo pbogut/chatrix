@@ -2,6 +2,7 @@ mod aliases;
 mod leaving;
 mod membership;
 mod messages;
+mod notifications;
 mod people;
 pub use messages::MessageAction;
 mod profile_editor;

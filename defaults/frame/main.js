@@ -121,6 +121,7 @@ export default class Account extends View {
         }
         if (action === "encryptionStatus") this.encryptionStatus = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
+        if (action === "roomNotifications") this.notificationMode = result;
         if (action === "membershipDecision" && this.membership) {
           this.membership.rows = this.membership.rows.filter(r => r.event !== args[2]);
           this.membership.revision = null;
@@ -463,6 +464,16 @@ export default class Account extends View {
             return m.editable ? button("member-" + m.id, text, cx => { this.roleUser = m; this.level.set_value(String(m.level)); cx.notify(); }) : label(text);
           })).when(matches.length > 50, el => el.child(label("Type more of a name to narrow the list.")));
       }
+    } else if (this.roomNotifications && this.editor) {
+      const modes = {default:"Default", all:"All messages", mentions:"Mentions & keywords", mute:"Mute"};
+      content.child(button("back-general", "Back to General", cx => {
+        if (!this.busy) { this.roomNotifications = false; this.error = ""; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Room notifications"))
+        .child(label("Current setting: " + (modes[this.notificationMode] || (this.notificationMode ? "Custom rule" : "Loading…"))))
+        .children(Object.entries(modes).map(([mode, title]) => button("notifications-" + mode, title,
+          cx => this.run(cx, "roomNotifications", this.editor.id, mode))))
+        .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
     } else if (this.versionPage && this.editor) {
       const v = this.version;
       content.child(button("back-general", "Back to General", cx => {
@@ -629,6 +640,10 @@ export default class Account extends View {
            if (!f.space && roomAccess(this.editor.id)?.encrypted == null) this.run(cx, "roomAccess", this.editor.id, "read", "");
            else cx.notify();
          })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
+           .child(button("room-notifications", "Notifications", cx => {
+             if (this.busy) return;
+             this.notificationMode = null; this.roomNotifications = true; this.run(cx, "roomNotifications", this.editor.id, "read");
+           }))
            .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
         .child(label(this.editor.id || s.user))

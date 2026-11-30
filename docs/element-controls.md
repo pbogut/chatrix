@@ -40,6 +40,22 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 | Join requests / See more / See less | Pending knocks show the person's ID, name, time and reason. Long reasons start truncated. | Room membership; expansion is local to the dialog | `--requests` receives a new knock without reopening the page and expands a reason longer than 120 characters. |
 | Approve / Deny | Invite the requester or reject the knock | Invite and kick permissions are checked independently | `--requests` denies the first knock, approves the next and joins as the requester using the resulting invitation. |
 
+## Room settings > Notifications
+
+The [room notification tab](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/NotificationSettingsTab.tsx) changes the signed-in user's settings. No moderator permission is required.
+
+`--room-notifications` exercises the four notification levels in a DM. It compares event IDs in the recipient's Matrix notifications feed and checks that a custom conditional rule for the same room survives reset.
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Default | Inherit account rules, the initial setting | Remove the room notification rule and room-wide mute override | Reopen after resetting. Check unrelated conditional rules and the other user's rules. |
+| All messages | Notify with the default sound | `room` push rule | Send an ordinary message; check the notification contains its event ID and a sound tweak. |
+| Mentions & keywords | Suppress ordinary room messages | `room` push rule below mention and content rules | Send ordinary and mentioned messages and compare the resulting notifications. |
+| Mute | Suppress mentions as well as ordinary messages | `override` push rule for this room | Restart, send a mention and verify it is absent from the receiver's notifications. |
+| Notification settings link | Open the account notification page | Available beside Default and Mentions & keywords | Change an account rule, return to this room and check inherited behavior. |
+| Browse / Save sound | Choose an audio file, then upload it | `notificationSound` in room account data | Check the file name after reopening and hear it for a notification in this room. |
+| Reset sound | Return to default | Requires a custom sound | Reset, restart and compare this room's sound with a second room. |
+
 ## Room and space settings > Advanced
 
 Both dialogs show Advanced by default. `--room-settings` restarts with `setting_defaults["UIFeature.advancedSettings"]` set to false and checks that both tabs disappear.

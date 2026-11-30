@@ -110,6 +110,7 @@ pub enum RoomAction {
     LowPriority(String, bool),
     MarkUnread(String, bool),
     ReadThrough(String, String),
+    NotificationMode(String, String),
     MembershipList {
         room: String,
         banned: bool,
@@ -216,6 +217,18 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::NotificationMode(id, mode) => {
+                let room = RoomId::parse(id)?;
+                ensure!(
+                    client
+                        .get_room(&room)
+                        .is_some_and(|r| !r.is_space() && r.state() == RoomState::Joined),
+                    "join the room first"
+                );
+                return Ok(json!(
+                    super::notifications::room_mode(client, &room, &mode).await?
+                ));
+            }
             RoomAction::MembershipList { room, banned } => {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
