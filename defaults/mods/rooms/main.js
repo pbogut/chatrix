@@ -27,6 +27,7 @@ export default class Rooms extends View {
     this.query.on("change", (_, cx) => { this.page = null; cx.notify(); });
     this.encrypted = true;
     this.filter = "";
+    this.collapsed = new Set();
     this.find = InputState.new({placeholder: "Search rooms"});
     this.find.on("change", (_, cx) => cx.notify());
     this.childSearch = InputState.new({placeholder: "Find a room or subspace"});
@@ -61,8 +62,9 @@ export default class Rooms extends View {
       .child(Button.new("back").accessibility_label("Back to room menu").p(4).cursor_pointer()
         .on_click((_, cx) => { this.notificationRoom = null; cx.notify(); }).child("Back"));
   }
-  roomOptions(colors, previews, sort) {
+  roomOptions(colors, previews, sort, sections) {
     const previewLabel = "Show message previews: " + (previews ? "on" : "off");
+    const allCollapsed = sections.length && sections.every(section => this.collapsed.has(section.key));
     const option = (id, title, active, action) => Button.new(id).accessibility_label(title)
       .justify_start().rounded(4).p(4).hover(el => el.bg(colors.selected)).cursor_pointer()
       .disabled(!!this.busy).on_click((_, cx) => this.run(cx, async () => {
@@ -82,6 +84,13 @@ export default class Rooms extends View {
           ([order, title]) => option(order, title, sort === order, () => setRoomListSort(order))))
         .child(div().font_semibold().child("Appearance"))
         .child(option("toggle-previews", previewLabel, previews, () => setRoomListMessagePreviews(!previews)))
+        .when(sections.length > 0, el => el.child(option("toggle-sections",
+          allCollapsed ? "Expand all sections" : "Collapse all sections", false, () => {
+            for (const section of sections) {
+              if (allCollapsed) this.collapsed.delete(section.key);
+              else this.collapsed.add(section.key);
+            }
+          })))
         .when(!!this.notice, el => el.child(this.notice)));
   }
   search(cx, more) {
@@ -212,7 +221,12 @@ export default class Rooms extends View {
   }
   render() {
     const joined = rooms();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort } = presentation();
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections } = presentation();
+    if (showSections !== this.showSections) {
+      this.filter = "";
+      this.collapsed.clear();
+      this.showSections = showSections;
+    }
     const group = selectedSpace(), space = joined.find(r => r.id === group);
     const { allRoomsInHome } = sidebar();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
@@ -234,6 +248,7 @@ export default class Rooms extends View {
         case "Rooms": return !r.direct;
         case "Mentions": return r.mentions > 0;
         case "Favourites": return r.favourite;
+        case "Low priority": return r.lowPriority;
         default: return true;
       }
     };
@@ -241,11 +256,11 @@ export default class Rooms extends View {
     const invitations = otherRooms().filter(r => r.membership === "invited" && inSpace(r));
     const invitedIds = new Set(invitations.map(r => r.id));
     const viewingInvites = this.filter === "Invitations";
-    const visible = viewingInvites ? invitations.filter(nameMatches) :
+    const sorted = viewingInvites ? invitations.filter(nameMatches) :
       joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r));
-    if (!viewingInvites) visible.push(...invitations.filter(r => nameMatches(r) &&
+    if (!viewingInvites) sorted.push(...invitations.filter(r => nameMatches(r) &&
       (!this.filter || this.filter === "Unreads" || matches(r))));
-    visible.sort((a, b) => {
+    sorted.sort((a, b) => {
       if (roomListSort !== "Alphabetic") {
         const rank = roomRank(a, roomListSort, showRoomActivity) - roomRank(b, roomListSort, showRoomActivity);
         const recency = (b.timestamp || 0) - (a.timestamp || 0);
@@ -253,6 +268,23 @@ export default class Rooms extends View {
       }
       return a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id);
     });
+    const sections = [];
+    let visible = sorted;
+    if (showSections && sorted.some(r => r.favourite || r.lowPriority)) {
+      const buckets = {"Favourites": [], "Chats": [], "Low priority": []};
+      for (const room of sorted) {
+        buckets[room.favourite ? "Favourites" : room.lowPriority ? "Low priority" : "Chats"].push(room);
+      }
+      visible = [];
+      for (const [title, items] of Object.entries(buckets)) {
+        if (!items.length) continue;
+        const key = group + "/" + title;
+        const header = {id: "section:" + title, key, title, unread: items.some(r => showUnread(r) || invitedIds.has(r.id))};
+        sections.push(header);
+        visible.push(header);
+        if (!this.collapsed.has(key)) visible.push(...items);
+      }
+    }
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.listText)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const chip = (label, selected, act, control) => (control ? Button.new(label).accessibility_label(control) : div().id(label)).px(7).py(3).rounded(10)
@@ -269,7 +301,7 @@ export default class Rooms extends View {
     if (page === "directory") return this.directory(root, colors);
     const navigate = (direction, unreadOnly) => {
       const current = page.invitation || selectedRoom();
-      const choices = unreadOnly ? visible.filter(r => r.id === current || invitedIds.has(r.id) || showUnread(r)) : visible;
+      const choices = visible.filter(r => !r.key && (!unreadOnly || r.id === current || invitedIds.has(r.id) || showUnread(r)));
       const index = choices.findIndex(r => r.id === current);
       if (index === -1 || choices.length < 2) return;
       const next = choices[(index + choices.length + direction) % choices.length];
@@ -327,6 +359,12 @@ export default class Rooms extends View {
     const revealIndex = this.revealRoom === selected ? visible.findIndex(r => r.id === selected) : -1;
     const row = i => {
       const r = visible[i];
+      if (r.key) {
+        const collapsed = this.collapsed.has(r.key);
+        return Button.new(r.id).item_action(r.id).w_full().justify_start().px(16).py(5).cursor_pointer()
+          .accessibility_label((collapsed ? "Expand " : "Collapse ") + r.title)
+          .hover(el => el.bg(colors.field)).child((collapsed ? "▸ " : "▾ ") + r.title + (collapsed && r.unread ? " •" : ""));
+      }
       const invited = invitedIds.has(r.id);
       const active = r.id === selected, bold = invited || showUnread(r);
       const count = Math.max(r.mentions || 0, r.notificationCount || 0);
@@ -356,7 +394,7 @@ export default class Rooms extends View {
     return navigation(root).child(h_flex().items_center().gap(4).py(12)
       .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
         : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
-      .child(this.roomOptions(colors, messagePreviews, roomListSort))
+      .child(this.roomOptions(colors, messagePreviews, roomListSort, sections))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
          .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
        .child(invites ? `Manage (${invites})` : "Manage")))
@@ -372,7 +410,8 @@ export default class Rooms extends View {
           .on_click(() => showRoomSwitcher(true)).child("Jump")))
       .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child("Loading rooms…")))
       .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child("Offline")))
-      .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions","Favourites",
+      .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions",
+        ...(showSections ? [] : ["Favourites", "Low priority"]),
         ...(invitations.length || viewingInvites ? ["Invitations"] : [])].map(
          name => chip(name, this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }, "Filter by " + name))))
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
@@ -396,12 +435,20 @@ export default class Rooms extends View {
       .child(div().relative().flex_1().min_h(0).mx(-12)
         .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex}).size_full()
           .on_item_click((id, cx) => {
+            const section = sections.find(s => s.id === id);
+            if (section) {
+              if (this.collapsed.has(section.key)) this.collapsed.delete(section.key);
+              else this.collapsed.add(section.key);
+              cx.notify();
+              return;
+            }
             this.contextRoom = null;
             if (invitedIds.has(id)) { this.confirm = null; showRoomListPage({invitation:id}); }
             else selectRoom(id);
             cx.notify();
           })
           .on_item_secondary_click((id, _, cx) => {
+            if (id.startsWith("section:")) return;
             if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.notice = ""; cx.notify(); }
           }))
         .child(Scrollbar.vertical(id).absolute().inset_0()));

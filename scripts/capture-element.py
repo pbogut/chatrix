@@ -344,6 +344,10 @@ def capture(root, output, mode):
                         from room_order_journey import element
                         element(page)
                         return
+                    if mode == "--sections":
+                        from room_order_journey import element_sections
+                        element_sections(page)
+                        return
                     if mode == "--keyboard":
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
                         composer.focus()

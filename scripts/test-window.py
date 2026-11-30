@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
+        if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -732,6 +732,16 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--room-order"]:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
+        sys.exit(0)
+    if sys.argv[1:] == ["--sections"]:
+        from room_order_journey import chatrix_sections
+        def open_element():
+            peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
+                                     os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
+                                     "scripts/capture-element.py", "--sections"])
+            cleanup.callback(stop, peer)
+            return peer
+        chatrix_sections(alice, until, open_element)
         sys.exit(0)
     if sys.argv[1:] == ["--desktop-menus"]:
         def pick(name):
@@ -4459,13 +4469,13 @@ with ExitStack() as cleanup:
     row = alice.see("Outside")
     alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
     alice.click("Favourite")
-    alice.click("Favourites")
     def room_names():
         return {r["text"] for r in alice.words() if 68 <= int(r["left"]) < 440}
-    until("only the favourite room is shown", lambda: "Outside" in room_names() and "Encrypted" not in room_names())
     alice.click("Favourites")
-    until("room list restored", lambda: "Encrypted" in room_names())
-    print("PASS: room context menu and Favourites filter changed the displayed rooms", flush=True)
+    until("favourites collapsed", lambda: "Outside" not in room_names() and "Encrypted" in room_names())
+    alice.click("Favourites")
+    until("favourite room restored", lambda: "Outside" in room_names())
+    print("PASS: favouriting a room moved it into the collapsible Favourites section", flush=True)
     container = os.environ.get("CHATRIX_TEST_CONTAINER")
     if container:
         subprocess.run(["docker", "pause", container], check=True, stdout=subprocess.DEVNULL)

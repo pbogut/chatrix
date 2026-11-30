@@ -1,4 +1,9 @@
 """Compare the three device-local room orders using the same seeded activity."""
+import json
+import os
+import re
+from pathlib import Path
+
 RECENT = ["Maple", "Willow", "Larch"]
 UNREAD = ["Willow", "Maple", "Larch"]
 ALPHABETIC = ["Larch", "Maple", "Willow"]
@@ -58,3 +63,91 @@ def chatrix(alice, until, new_device):
     sort("Latest activity")
     check(alice, RECENT)
     print("PASS: all three orders matched Element. A-Z survived restart and affected Alt+Down; a second device kept Latest activity.", flush=True)
+
+
+def element_sections(page):
+    from playwright.sync_api import expect
+
+    page.get_by_role("treeitem", name="Home").get_by_role("button", name="Home", exact=True).click()
+    header = page.get_by_role("button", name=re.compile("Favourites", re.I)).first
+    expect(header).to_have_attribute("aria-expanded", "true")
+    header.click()
+    expect(page.get_by_test_id("room-name").filter(has_text="Willow")).to_have_count(0)
+    header.click()
+    expect(page.get_by_test_id("room-name").filter(has_text="Willow")).to_be_visible()
+    def settings():
+        page.get_by_role("button", name="User menu").first.click()
+        page.get_by_role("menuitem", name="All settings", exact=True).click()
+        dialog = page.locator(".mx_UserSettingsDialog")
+        dialog.get_by_text("Preferences", exact=True).first.click()
+        return dialog
+    dialog = settings()
+    expect(dialog.get_by_role("switch", name="Show sections")).to_be_checked()
+    dialog.get_by_text("Show sections", exact=True).click()
+    expect(dialog.get_by_role("switch", name="Show sections")).not_to_be_checked()
+    page.keyboard.press("Escape")
+    expect(header).to_have_count(0)
+    expect(page.get_by_test_id("room-name").filter(has_text="Willow")).to_be_visible()
+    expect(header).to_have_attribute("aria-expanded", "true", timeout=90000)
+    expect(settings().get_by_role("switch", name="Show sections")).to_be_checked()
+    print("PASS: Element received the restored account choice and grouped the tagged rooms again.", flush=True)
+
+
+def chatrix_sections(alice, until, open_element):
+    def controls():
+        return json.loads(alice.accessible_controls())
+    def trees():
+        return [row["text"] for row in sorted(alice.words(region=(126, 435)), key=lambda r: int(r["top"]))
+                if row["text"] in RECENT]
+    def prefs():
+        alice.xdo("key", "ctrl+comma")
+        alice.press_button("Preferences")
+
+    alice.click("All", right=68)
+    alice.type_message("SectionDraft", left=440)
+    try:
+        until("grouped favourite, ordinary and low-priority rooms", lambda: trees() == ["Willow", "Maple", "Larch"])
+    except AssertionError:
+        alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "section-order.png"))
+        raise AssertionError(f"room order: {trees()}; accessible buttons: {controls()}")
+    alice.press_button("Collapse Favourites")
+    until("hidden favourite", lambda: trees() == ["Maple", "Larch"])
+    alice.click("Lab", right=68)
+    until("lone Chats section is flat", lambda: "Collapse Chats" not in controls())
+    alice.click("All", right=68)
+    alice.press_button("Expand Favourites")
+    alice.press_button("Room Options")
+    alice.press_button("Collapse all sections")
+    until("all rows collapsed", lambda: not trees())
+    alice.press_button("Room Options")
+    alice.press_button("Expand all sections")
+    until("all rows restored", lambda: len(trees()) == 3)
+    peer = open_element()
+    alice.press_button("Filter by Favourites")
+    until("favourites filter with sections off", lambda: trees() == ["Willow"])
+    alice.press_button("Filter by Low priority")
+    until("low priority filter", lambda: trees() == ["Larch"])
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("SectionDraft", left=440)
+    until("restored flat list", lambda: "Filter by Favourites" in controls() and len(trees()) == 3)
+    prefs()
+    alice.press_button("Use default room sections")
+    alice.press_button("Back to chat")
+    until("account reset regrouped rooms", lambda: trees() == ["Willow", "Maple", "Larch"])
+    assert peer.wait(timeout=45) == 0
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{"RoomList.showSections":False}}))
+    alice.start()
+    until("deployment default flattened sections", lambda: "Filter by Low priority" in controls())
+    prefs()
+    alice.press_button("Show sections: off")
+    alice.press_button("Back to chat")
+    until("account choice above deployment", lambda: "Collapse Favourites" in controls())
+    prefs()
+    alice.press_button("Use default room sections")
+    alice.press_button("Back to chat")
+    until("reset inherited deployment choice", lambda: "Filter by Favourites" in controls())
+    print("PASS: section headers, filters and bulk collapse matched the account preference across restart and kept the draft.", flush=True)

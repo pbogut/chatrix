@@ -85,6 +85,7 @@ pub struct AccountPreferences {
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
     pub sidebar: Sidebar,
     pub show_nsfw_public_rooms: Option<bool>,
+    pub show_sections: Option<bool>,
     pub image_size: Option<ImageSize>,
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
@@ -127,6 +128,7 @@ impl AccountPreferences {
             },
             image_size: serde_json::from_value(read("Images.size")).ok(),
             show_nsfw_public_rooms: read("SpotlightSearch.showNsfwPublicRooms").as_bool(),
+            show_sections: read("RoomList.showSections").as_bool(),
             theme: serde_json::from_value(read("theme")).ok(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
                 .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),
@@ -162,6 +164,7 @@ impl AccountPreferences {
         let next = match (key, value) {
             (
                 "Images.size"
+                | "RoomList.showSections"
                 | "MessageComposerInput.autoReplaceEmoji"
                 | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
@@ -184,6 +187,7 @@ impl AccountPreferences {
             ("Spaces.allRoomsInHome", "") => None,
             (
                 "home-space"
+                | "RoomList.showSections"
                 | "MessageComposerInput.autoReplaceEmoji"
                 | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"

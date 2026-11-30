@@ -71,6 +71,8 @@ pub struct SettingDefaults {
     pub room_history_settings: Option<bool>,
     #[serde(rename = "RoomList.showMessagePreview")]
     pub message_previews: bool,
+    #[serde(rename = "RoomList.showSections")]
+    pub show_sections: Option<bool>,
     #[serde(rename = "Spaces.allRoomsInHome")]
     pub all_rooms_in_home: bool,
     #[serde(rename = "SpotlightSearch.showNsfwPublicRooms")]
