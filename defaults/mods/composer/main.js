@@ -5,6 +5,7 @@ import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, send
 
 export default class Composer extends View {
   init(_, cx) {
+    cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);
     this.input = TextareaState.new({placeholder: "Write a message…"});
     this.mentions = new MentionCompletion(this.input, cx);
     this.input.set_submit_on_enter(true);
@@ -109,6 +110,7 @@ export default class Composer extends View {
     const people = typing.length ? members() : [];
     const names = typing.map(id => contactLabel(id) ?? people.find(member => member.id === id)?.name ?? id);
     return v_flex().size_full().bg(colors.background).text_color(colors.text).p(8).text_size(16 + fontDelta)
+      .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
         .when(!!preview, row => row.child(image(preview).w(26).h(26)))
         .child(div().text_size(12).child(file.name))

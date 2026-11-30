@@ -2965,10 +2965,14 @@ with ExitStack() as cleanup:
             download("Ochre", sample)
             document = root / "Seedling.txt"
             document.write_text("Download the original file, including its trailing newline.\n")
-            alice.click("Attach")
+            alice.type_message("Nettle")
+            alice.xdo("key", "ctrl+shift+u")
+            alice.pick_file(None)
+            alice.see("Nettle", left=440)
+            alice.xdo("key", "ctrl+shift+u")
             alice.pick_file(document)
             alice.see("Seedling.txt", left=440)
-            alice.send("Nettle")
+            alice.xdo("key", "Return")
             download("Nettle", document)
             print("PASS: cancelled and then saved both an encrypted image and a captioned file on the receiver. Both downloads matched the sender's original bytes.", flush=True)
             bob.click("Info", left=800)
@@ -2994,7 +2998,8 @@ with ExitStack() as cleanup:
             alice.see("swatch", left=800)
             print("PASS: Files listed decrypted attachments, received a new file live, cleared on room switch and found an older image beyond 65 messages.", flush=True)
             alice.click("Encrypted", left=70, right=438)
-            alice.see("Encrypted", left=440)
+            until("encrypted room restored", lambda: alice.selected() == ROOM)
+            alice.see("Hawthorn", left=440, right=800)
             def drop():
                 process = subprocess.Popen(["/usr/bin/python3", __file__, "--drag-source", str(sample)], env=alice.env)
                 try:
