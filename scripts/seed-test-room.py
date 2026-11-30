@@ -120,6 +120,12 @@ if sys.argv[5:] in (["--message-notifications"], ["--grouped-notifications"]):
     api("POST", "logout", {}, third["access_token"])
 api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/mention",
     {"msgtype": "m.text", "body": "Welcome " + a["user_id"], "m.mentions": {"user_ids": [a["user_id"]]}}, tokens[1])
+if sys.argv[5:] == ["--element-media"]:
+    api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.sticker/flower",
+        {"body": "Hibiscus", "url": upload_swatch(tokens[1], (204, 66, 113)),
+         "info": {"mimetype": "image/png", "w": 64, "h": 64}}, tokens[1])
+    api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(dm, safe="")
+        + "/account_data/io.element.msc4278.media_preview_config", {"media_previews": "off"}, tokens[0])
 api("POST", "createRoom", {"name": "Workshop invitation", "invite": [a["user_id"]]}, tokens[1])
 if sys.argv[5:] == ["--element-sidebar"]:
     api("POST", "createRoom", {"name": "Studio", "creation_content": {"type": "org.matrix.msc3417.call"}}, tokens[0])

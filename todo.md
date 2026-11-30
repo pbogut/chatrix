@@ -75,6 +75,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `--attachments` also covers dropped and pasted files, image paste, downloads and older files in the gallery. `--search` finds a peer's encrypted message with Synapse paused and jumps to an older event among 65 messages in another room. It also pages through homeserver results and opens a match without losing either draft. `--search-index` enables persistent indexing after receiving a message, stops Synapse, restarts Chatrix in another room and finds the message there. Removing the index keeps the draft and encrypted history.
 
+`--element-media` also receives a sticker in a DM with previews disabled. Chatrix shows its description until the user reveals it. Forwarding it to the encrypted room displays the same sticker in Element. Choosing new stickers from an integration remains open.
+
 - [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 
 ### 5. Implement Element settings for this release

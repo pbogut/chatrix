@@ -142,19 +142,21 @@ impl Actor {
         };
         match action {
             MessageAction::MediaPreview(visible) => {
-                let event = event_id()?;
+                let id = event_id()?;
                 ensure!(
-                    self.handle
-                        .state
-                        .read()
-                        .unwrap()
-                        .download(room, event.as_str())
-                        .is_some(),
+                    event.content().is_sticker()
+                        || self
+                            .handle
+                            .state
+                            .read()
+                            .unwrap()
+                            .download(room, id.as_str())
+                            .is_some(),
                     "this message has no attachment"
                 );
                 let overrides = super::media_policy::set_event_override(
                     &timeline.room().client(),
-                    event.as_str(),
+                    id.as_str(),
                     visible,
                 )
                 .await?;
@@ -171,13 +173,27 @@ impl Actor {
             MessageAction::Forward(destination) => {
                 use matrix_sdk::ruma::{
                     RoomId,
-                    events::{MessageLikeEventType, room::message::RoomMessageEventContent},
+                    events::{
+                        AnyMessageLikeEventContent, MessageLikeEventContent,
+                        room::message::RoomMessageEventContent,
+                    },
                 };
                 event_id()?;
-                let message = event
-                    .content()
-                    .as_message()
-                    .context("this event cannot be forwarded")?;
+                // Copy the current content without source-room relations or notifications.
+                let content: AnyMessageLikeEventContent =
+                    if let Some(sticker) = event.content().as_sticker() {
+                        let mut content = sticker.content().clone();
+                        content.relates_to = None;
+                        content.into()
+                    } else {
+                        let message = event
+                            .content()
+                            .as_message()
+                            .context("this event cannot be forwarded")?;
+                        let mut content = RoomMessageEventContent::new(message.msgtype().clone());
+                        content.mentions = Some(Default::default());
+                        content.into()
+                    };
                 let target = timeline
                     .room()
                     .client()
@@ -188,17 +204,13 @@ impl Actor {
                     "choose a joined chat room"
                 );
                 ensure!(
-                    target.power_levels().await?.user_can_send_message(
-                        target.own_user_id(),
-                        MessageLikeEventType::RoomMessage
-                    ),
+                    target
+                        .power_levels()
+                        .await?
+                        .user_can_send_message(target.own_user_id(), content.event_type()),
                     "your role cannot send to this room"
                 );
-                // The SDK timeline has already applied edits and removed reply fallbacks.
-                // Relations and notifications from the source room do not belong in the destination.
-                let mut content = RoomMessageEventContent::new(message.msgtype().clone());
-                content.mentions = Some(Default::default());
-                target.send_queue().send(content.into()).await?;
+                target.send_queue().send(content).await?;
             }
             MessageAction::Reply(body, markdown) => {
                 timeline

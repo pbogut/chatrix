@@ -50,6 +50,19 @@ def exchange_image(page, root, output):
     }""", timeout=90000)
     page.screenshot(path=str(output / "element-received-ochre.png"))
     print("PASS: Element displayed Chatrix's decrypted ochre image", flush=True)
+    sticker = page.locator(".mx_MStickerBody_wrapper")
+    expect(sticker).to_be_visible(timeout=90000)
+    # A sticker can use a cross-origin media URL. Sample its displayed pixels.
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        shot = sticker.screenshot(path=output / "element-received-hibiscus.png")
+        pixels = subprocess.run(["convert", "png:-", "-depth", "8", "rgb:-"], input=shot,
+                                capture_output=True, check=True).stdout
+        if pixels.count(bytes((204, 66, 113))) >= 250:
+            break
+    else:
+        raise AssertionError("Element did not display the forwarded hibiscus sticker")
+    print("PASS: Element rendered the sticker forwarded from Chatrix into the encrypted room.", flush=True)
 
 
 def exchange_messages(page, output):

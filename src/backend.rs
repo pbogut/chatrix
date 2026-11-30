@@ -132,6 +132,7 @@ pub struct Row {
     pub body: String,
     pub formatted_body: Option<String>,
     pub emote: bool,
+    pub sticker: bool,
     pub status: String,
     pub name: String,
     pub avatar: Option<String>,
@@ -2282,6 +2283,22 @@ async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result
     result.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(result)
 }
+impl Row {
+    fn set_image(
+        &mut self,
+        media: &crate::media::Media,
+        source: matrix_sdk::ruma::events::room::MediaSource,
+        info: Option<&matrix_sdk::ruma::events::room::ImageInfo>,
+    ) {
+        let thumbnail = info
+            .and_then(|i| i.thumbnail_source.clone())
+            .unwrap_or_else(|| source.clone());
+        self.image = media.register(thumbnail, 360);
+        self.large_image = media.register(source, 800);
+        self.dimensions = info.and_then(|i| Some((i.width?.into(), i.height?.into())));
+    }
+}
+
 fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma::UserId) -> Row {
     let mut row = Row {
         id: item.unique_id().0.clone(),
@@ -2345,22 +2362,16 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
                         && !f.body.trim().is_empty()
                 })
                 .map(|f| f.body.clone());
-            if let matrix_sdk::ruma::events::room::message::MessageType::Image(content) =
-                msg.msgtype()
-            {
-                let source = content
-                    .info
-                    .as_ref()
-                    .and_then(|i| i.thumbnail_source.clone())
-                    .unwrap_or_else(|| content.source.clone());
-                row.image = media.register(source, 360);
-                row.large_image = media.register(content.source.clone(), 800);
-                row.dimensions = content
-                    .info
-                    .as_ref()
-                    .and_then(|i| Some((i.width?.into(), i.height?.into())));
+            if let MessageType::Image(content) = msg.msgtype() {
+                row.set_image(media, content.source.clone(), content.info.as_deref());
             }
             msg.body().to_owned()
+        } else if let Some(sticker) = e.content().as_sticker() {
+            let content = sticker.content();
+            row.message = true;
+            row.sticker = true;
+            row.set_image(media, content.source.clone().into(), Some(&content.info));
+            content.body.clone()
         } else if let Some(poll) = e.content().as_poll() {
             let results = poll.results();
             let question = results.question.clone();

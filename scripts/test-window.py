@@ -2995,6 +2995,27 @@ with ExitStack() as cleanup:
         until("selected picture preview", lambda: alice.swatch((183, 93, 41)))
         alice.send("Ochre")
         if element_media:
+            alice.click("DM", left=70, right=438)
+            alice.click("Close", left=800)
+            alice.see("Hibiscus", left=440)
+            assert not alice.swatch((204, 66, 113))
+            def sticker_menu():
+                label = alice.see("Hibiscus", left=440)
+                alice.xdo("mousemove", "--window", alice.window, int(label["left"]) + 5, int(label["top"]) + 4, "click", 3)
+                return any(w["text"] == "Forward" for w in alice.words(True))
+            until("sticker actions", sticker_menu)
+            alice.click("Show", left=440)
+            until("sticker loaded after enabling the preview", lambda: alice.swatch((204, 66, 113)))
+            # Hit the rendered sticker, whose description is now a tooltip.
+            pixels = subprocess.check_output(["import", "-window", alice.window, "-depth", "8", "rgb:-"], env=alice.env)
+            index = pixels.index(bytes((204, 66, 113)) * 4) // 3
+            y, x = divmod(index, 1120)
+            alice.xdo("mousemove", "--window", alice.window, x + 3, y + 3, "click", 3)
+            alice.click("Forward", left=440)
+            alice.click("destination", left=440)
+            alice.xdo("type", "Encrypted workshop")
+            alice.click("here", left=440)
+            alice.see("Queued", left=440)
             assert peer.wait(timeout=100) == 0
         else:
             bob.see("Ochre")
