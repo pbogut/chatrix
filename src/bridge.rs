@@ -75,6 +75,7 @@ pub fn chat(
     frame: Sender<FramePage>,
     picker: Sender<FilePicker>,
     native_files: Sender<NativeFilePicker>,
+    invite_prompts: Sender<InvitePrompt>,
 ) -> HostModule {
     let declarations = crate::config::API
         .trim()
@@ -103,6 +104,24 @@ pub fn chat(
     let themes = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("invitePerson", {
+            let backend = backend.clone();
+            move |args| {
+                let backend = backend.clone();
+                let prompts = invite_prompts.clone();
+                let user = args.string(0)?.to_owned();
+                let room = args.string(1)?.to_owned();
+                let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+                Ok(async move {
+                    let result = execute(backend.clone(), Command::People(People::Invite(user.clone(), room.clone()))).await?;
+                    let HostValue::Str(message) = result else { return Ok(result) };
+                    let (reply, answer) = tokio::sync::oneshot::channel();
+                    prompts.try_send(InvitePrompt { message, reply }).map_err(|_| HostError::new("another invitation is pending"))?;
+                    let never_warn = answer.await.ok().flatten().ok_or_else(|| HostError::new("Invitation cancelled"))?;
+                    execute(backend, Command::People(People::ConfirmInvite { user, room, session, never_warn })).await
+                })
+            }
+        })
         .async_function("dismissSectionsAnnouncement", move |_| {
             let backend = section_announcement.clone();
             Ok(async move { execute(backend, Command::Room(RoomAction::DismissSectionsAnnouncement)).await })
@@ -408,7 +427,6 @@ pub fn chat(
         "searchPeople",
         "setContactLabel",
         "startDM",
-        "invitePerson",
         "moderationActions",
         "moderatePerson",
         "setIgnored",
@@ -421,7 +439,6 @@ pub fn chat(
                 "searchPeople" => People::Search(id),
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),
                 "startDM" => People::Message(id),
-                "invitePerson" => People::Invite(id, args.string(1)?.into()),
                 "moderationActions" | "moderatePerson" => People::Moderate {
                     room: args.string(1)?.into(),
                     user: id,
@@ -851,6 +868,12 @@ async fn execute(backend: Backend, command: Command) -> Result<HostValue, HostEr
         .map_err(|e| HostError::new(format!("{e:#}")))
 }
 
+pub struct InvitePrompt {
+    pub message: String,
+    /// None cancels; true also turns off future warnings on the account.
+    pub reply: tokio::sync::oneshot::Sender<Option<bool>>,
+}
+
 pub struct FilePicker {
     pub target: Option<AttachmentTarget>,
     pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<String>>>,
@@ -1027,6 +1050,9 @@ pub fn account(
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"),
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
+                "warnUnknownInvite":s.prompt_before_invite(),
+                "inviteWarningInherited":s.preferences.prompt_before_invite.is_none(),
+                "inviteWarningDeviceOverride":s.appearance.prompt_before_invite.is_some(),
                 "sendReadReceipts":s.send_public_receipts(),"privateReceiptsSupported":s.private_receipts_supported,
                 "sendReceiptsInherited":s.preferences.send_receipts.is_none(),
                 "desktopNotifications":{

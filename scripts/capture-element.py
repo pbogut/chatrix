@@ -391,6 +391,10 @@ def capture(root, output, mode):
                         from directory_servers_journey import element
                         element(page)
                         return
+                    if mode == "--invite-warning":
+                        from invite_warning_journey import element
+                        element(page)
+                        return
                     if mode == "--redactions":
                         from redaction_journey import element
                         element(page)

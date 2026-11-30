@@ -988,6 +988,13 @@ export default class Account extends View {
         .child(h_flex().gap(6).child(button("back-chat", "Back to chat", () => closeSettings()))
           .child(button("view-shortcuts", "View shortcuts", cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
           .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); })))
+        .child(div().font_semibold().child("General"))
+        .when(!s.inviteWarningDeviceOverride, el => el.child(toggle("promptBeforeInviteUnknownUsers", "Prompt before inviting unknown users", s.warnUnknownInvite))
+          .when(!s.inviteWarningInherited, d => d.child(button("reset-invite-warning", "Use default invitation warning",
+            cx => this.run(cx, "accountPreference", "promptBeforeInviteUnknownUsers", "")))))
+        .when(s.inviteWarningDeviceOverride, el => el.child(label("Prompt before inviting unknown users on this device: " + (s.warnUnknownInvite ? "on" : "off")))
+          .child(button("inherit-invite-warning", "Use account invitation warning",
+            cx => this.run(cx, "appearance", "promptBeforeInviteUnknownUsers", ""))))
         .child(div().font_semibold().child("Window"))
         .when(s.hasWindowMenuBar, el => el.child(button("window-menu-bar", "Always show the window menu bar: " + (s.windowSettings.alwaysShowMenuBar ? "on" : "off"),
           cx => this.run(cx, "windowPreference", "alwaysShowMenuBar", !s.windowSettings.alwaysShowMenuBar))))

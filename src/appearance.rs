@@ -192,6 +192,11 @@ impl Theme {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
+    #[serde(
+        rename = "promptBeforeInviteUnknownUsers",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub prompt_before_invite: Option<bool>,
     pub timeline: crate::preferences::TimelineVisibility,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub room_timelines: std::collections::BTreeMap<String, crate::preferences::TimelineVisibility>,
@@ -389,6 +394,13 @@ impl Appearance {
             }
             "RoomList.preferredSorting" => {
                 next.room_list_sort = serde_json::from_value(value.into())?
+            }
+            "promptBeforeInviteUnknownUsers" => {
+                next.prompt_before_invite = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
             }
             "RoomList.showSections" => {
                 next.show_sections = if value.is_empty() {

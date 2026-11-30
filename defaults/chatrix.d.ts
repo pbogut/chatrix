@@ -203,6 +203,7 @@ declare module "chatrix" {
   export function startDM(userId: string): Promise<void>;
   /** Send a Matrix verification request; SAS comparison and confirmation stay in the account screen. */
   export function verifyContact(userId: string): Promise<void>;
+  /** Resolves after sending. If the profile is unknown the app asks before inviting, unless warnings are disabled. */
   export function invitePerson(userId: string, roomId: string): Promise<void>;
   export type ModerationAction = "kick" | "ban" | "unban";
   export function moderationActions(userId: string, roomId: string): Promise<ModerationAction[]>;

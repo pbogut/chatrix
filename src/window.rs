@@ -77,6 +77,7 @@ pub struct ChatWindow {
     frame_tx: async_channel::Sender<bridge::FramePage>,
     picker: async_channel::Sender<bridge::FilePicker>,
     native_files: async_channel::Sender<bridge::NativeFilePicker>,
+    invite_prompts: async_channel::Sender<bridge::InvitePrompt>,
     layout: Node,
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
@@ -265,6 +266,7 @@ impl ChatWindow {
         });
         let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
         let (native_files, dialogs) = async_channel::bounded::<bridge::NativeFilePicker>(1);
+        let (invite_prompts, invites) = async_channel::bounded::<bridge::InvitePrompt>(1);
         let (layouts, layout_rx) = async_channel::bounded(1);
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -308,6 +310,7 @@ impl ChatWindow {
             frame_tx,
             picker,
             native_files,
+            invite_prompts,
             runtime,
             layout: serde_json::from_str(config::DEFAULT_LAYOUT)?,
             panels: BTreeMap::new(),
@@ -335,6 +338,24 @@ impl ChatWindow {
                 {
                     break;
                 }
+            }
+        }));
+        view.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            while let Ok(request) = invites.recv().await {
+                let answer = this.update_in(cx, |_, window, cx| {
+                    window.prompt(
+                        PromptLevel::Warning, "Unable to find profile", Some(&request.message),
+                        &[PromptButton::cancel("Close"), PromptButton::new("Invite anyway"),
+                          PromptButton::new("Invite anyway and never warn me again")], cx,
+                    )
+                });
+                let Ok(answer) = answer else { break };
+                let choice = match answer.await {
+                    Ok(1) => Some(false),
+                    Ok(2) => Some(true),
+                    _ => None,
+                };
+                let _ = request.reply.send(choice);
             }
         }));
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
@@ -689,6 +710,7 @@ impl ChatWindow {
                     self.frame_tx.clone(),
                     self.picker.clone(),
                     self.native_files.clone(),
+                    self.invite_prompts.clone(),
                 ))?,
         );
         let result = self.runtime.try_load(&path, window, cx);
