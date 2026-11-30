@@ -81,7 +81,7 @@ User settings, one checkbox per Element tab:
 - [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
 - [x] **Sidebar:** Home, space filters and sidebar options. `scripts/test-synapse --element-sidebar` re-enables Home, changes the all-rooms and outside-space controls, and filters the conditional video group. It checks DM, ordinary room, space child and call room membership, restart, and account-data preservation against Element Desktop.
 - [ ] **Voice & Video:** microphone, speaker and camera selection, permissions, preview, voice processing and connection fallback. Device changes must affect a call.
-- [ ] **Security & Privacy:** ignored users, invite and media policies, integration permissions, analytics consent, encrypted search index and its removal.
+- [ ] **Security & Privacy:** ignored users, invite and media policies, integration permissions, analytics consent, encrypted search index and its removal. `scripts/test-synapse --privacy` checks ignored messages and synced unignore after restart.
 - [ ] **Encryption:** trust and verification, recovery setup/use/reset, backup status, key export/import and device dehydration where supported. Confirm recovery with other sessions offline.
 - [ ] **Labs:** implement every exposed beta/Labs switch and its underlying feature. Test enabling and disabling each one.
 - [ ] **Mjolnir:** match the conditional moderation page, including managing policy lists and applying their rules.

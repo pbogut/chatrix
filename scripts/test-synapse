@@ -40,7 +40,7 @@ elif [[ ${1:-} == --interop ]]; then
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
     cp scripts/test-peer.mjs "$peer/"
     CHATRIX_TEST_PEER="$peer/test-peer.mjs" cargo test --locked -p chatrix independent_verification_peer -- --ignored --nocapture
-elif [[ ${1:-} =~ ^--(windows|layout|spaces|drafts|typing|moderation|previews|timestamps|about|account|keys|rotate|sessions|attachments|element-media|element-messages|element-appearance|element-sidebar)$ ]]; then
+elif [[ ${1:-} =~ ^--(windows|layout|spaces|drafts|typing|moderation|privacy|previews|timestamps|about|account|keys|rotate|sessions|attachments|element-media|element-messages|element-appearance|element-sidebar)$ ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

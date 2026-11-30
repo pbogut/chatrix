@@ -143,6 +143,15 @@ export default class Account extends View {
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
+    } else if (this.security) {
+      content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Security & Privacy"))
+        .child(div().child("Ignored users"))
+        .when(!s.ignoredUsers.length, el => el.child(label("You are not ignoring anyone.")))
+        .children(s.ignoredUsers.map(id => h_flex().gap(8).items_center()
+          .child(div().flex_1().child(id))
+          .child(button("unignore-" + id, "Unignore", cx => this.run(cx, "unignore", id)))));
     } else if (this.about) {
       const a = this.about;
       const app = `Chatrix version: ${a.version}`, crypto = `Matrix crypto version: ${a.crypto}`;
@@ -346,6 +355,7 @@ export default class Account extends View {
         .child(button("sidebar", "Sidebar", cx => { this.sidebar = true; cx.notify(); }))
         .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
         .child(button("encryption", "Encryption", cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
+        .child(button("security", "Security & Privacy", cx => { this.security = true; cx.notify(); }))
         .child(button("about", "Help & About", cx => this.run(cx, "about")))
         .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))

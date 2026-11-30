@@ -123,6 +123,7 @@ pub struct State {
     pub system_dark: bool,
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
+    pub ignored_users: Vec<String>,
     pub profile: Option<Profile>,
     pub rooms: Vec<Room>,
     pub other_rooms: Vec<OtherRoom>,
@@ -547,7 +548,9 @@ impl Actor {
             });
         let contacts = people::labels(&account.directory);
         let appearance = crate::appearance::Appearance::load(&account.directory);
+        let mut ignored = client.subscribe_to_ignore_user_list_changes();
         self.handle.edit(|s| {
+            s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
             s.selection = saved;
             s.setting_defaults = self.deployment.setting_defaults.clone();
             s.typing_sender = Some(typing_tx);
@@ -588,6 +591,17 @@ impl Actor {
             let mut updates = client.room_info_notable_update_receiver();
             loop {
                 let response = tokio::select! {
+                    Some(users) = ignored.next() => {
+                        activity_handle.edit(|s| {
+                            if s.device == device {
+                                s.ignored_users = users.iter().map(ToString::to_string).collect();
+                                if let Some(person) = &mut s.profile {
+                                    person.ignored = s.ignored_users.contains(&person.person.id);
+                                }
+                            }
+                        });
+                        continue;
+                    }
                     response = stream.next() => match response { Some(r) => r, None => break },
                     update = updates.recv() => {
                         let changed = match update {

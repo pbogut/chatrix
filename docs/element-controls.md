@@ -99,6 +99,16 @@ Source: [Voice & Video tab][voice]. The microphone selector also supplies the in
 | Noise suppression | On by default | Device, voice processing | Compare the peer's recording with steady background noise before and after toggling. Check the saved choice after restart. |
 | Echo cancellation | On by default | Device, voice processing | Introduce an acoustic echo. Compare the signal at the peer with cancellation on and off. |
 
+## User settings > Security & Privacy
+
+Source: [Security & Privacy tab][security]. The advanced section includes ignored users and pending room invitations.
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Ignored users / Unignore | Empty until a user is ignored; one action per Matrix ID | Account, `m.ignored_user_list` | `--privacy` ignores a sender from their profile, checks that a new message is hidden, restarts, then unignores on a second device and receives the sender's next message. |
+| Accept all room invites | Shows number of pending invitations | Account membership, requires at least one invited room; excludes spaces | Invite the user to two rooms and a space. Accept all, check both room memberships from the inviter and confirm the space is still pending. |
+| Reject all room invites | Same invitation set as Accept all | Account membership | Repeat with rejection, check both rooms leave the invitation list, then accept the separate space invite. |
+
 ## User settings > Encryption
 
 Sources: [Encryption tab][encryption] and its [key storage, recovery and advanced panels][encryption-panels].
@@ -141,6 +151,7 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 [help]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/HelpUserSettingsTab.tsx
 [encryption]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/EncryptionUserSettingsTab.tsx
 [voice]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/VoiceUserSettingsTab.tsx
+[security]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/SecurityUserSettingsTab.tsx
 [encryption-panels]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/encryption
 [report]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/BugReportDialog.tsx
 [appearance]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/AppearanceUserSettingsTab.tsx

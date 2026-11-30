@@ -420,6 +420,7 @@ pub fn account(
                 json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
+                "ignoredUsers":s.ignored_users,
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults)}),
             ))
@@ -438,6 +439,7 @@ pub fn account(
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "devices" => Command::Devices,
                 "listSessions" => Command::ListSessions,
+                "unignore" => Command::People(People::Ignore(arg(1)?, false)),
                 "about" => Command::About,
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(
