@@ -9,6 +9,8 @@ pub(crate) use notifications::{message_notification_modes, room_notification_mod
 mod people;
 pub use messages::MessageAction;
 mod profile_editor;
+mod registration;
+pub use registration::Register;
 mod roles;
 mod room_access;
 mod rooms;
@@ -215,6 +217,7 @@ pub enum Command {
     People(People),
     Login(String, String, String),
     PasswordReset(PasswordReset),
+    Register(Register),
     Logout,
     SelectRoom(String),
     SelectSpace(String),
@@ -291,6 +294,7 @@ impl Backend {
             verification: None,
             pending_email: None,
             password_reset: None,
+            registration: None,
         };
         rt.spawn(actor.run(rx));
         (handle, changed)
@@ -394,6 +398,7 @@ struct Actor {
     verification: Option<VerificationRequest>,
     pending_email: Option<email::PendingEmail>,
     password_reset: Option<(matrix_sdk::Client, email::PendingEmail)>,
+    registration: Option<registration::Registration>,
 }
 impl Actor {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
@@ -838,6 +843,39 @@ impl Actor {
             ensure!(self.account.is_none(), "already signed in");
             let account = Account::login(&self.data, &server, &user, &pass).await?;
             self.password_reset = None;
+            self.registration = None;
+            self.attach(account).await;
+            return Ok(Value::Null);
+        }
+        if let Command::Register(action) = c {
+            ensure!(self.account.is_none(), "already signed in");
+            let token = match action {
+                Register::Start {
+                    server,
+                    name,
+                    password,
+                } => {
+                    self.registration = Some(
+                        registration::Registration::new(&self.data, &server, &name, password)
+                            .await?,
+                    );
+                    String::new()
+                }
+                Register::Continue(token) => token,
+                Register::Cancel => {
+                    self.registration = None;
+                    return Ok(Value::Null);
+                }
+            };
+            let registration = self
+                .registration
+                .as_mut()
+                .context("start registration first")?;
+            if let Some(challenge) = registration.advance(token).await? {
+                return Ok(challenge);
+            }
+            let account = self.registration.take().unwrap().session.save(&self.data)?;
+            self.password_reset = None;
             self.attach(account).await;
             return Ok(Value::Null);
         }
@@ -1239,7 +1277,7 @@ impl Actor {
             Command::Recover(key) => {
                 client.encryption().recovery().recover(key.trim()).await?;
             }
-            Command::Login(..) | Command::PasswordReset(_) => unreachable!(),
+            Command::Login(..) | Command::PasswordReset(_) | Command::Register(_) => unreachable!(),
         }
         Ok(Value::Null)
     }

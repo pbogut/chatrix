@@ -38,7 +38,9 @@ export default class Account extends View {
     this.newPassword.set_masked(true);
     this.repeatPassword.set_masked(true);
     this.key.set_masked(true);
-    this.password.on("submit", (_, cx) => { if (!details().user && !this.resetPage) this.login(cx); });
+    this.password.on("submit", (_, cx) => {
+      if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
+    });
     const room = details().settingsRoom;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings");
   }
@@ -170,6 +172,13 @@ export default class Account extends View {
         }
         if (action === "recover") this.info = "Recovery complete.";
         if (action === "login") closeSettings();
+        if (action === "register" || action === "continueRegistration") {
+          this.registrationChallenge = result;
+          if (!result) closeSettings();
+        }
+        if (action === "cancelRegistration") {
+          this.registrationPage = false; this.registrationChallenge = null; this.repeatPassword.set_value("");
+        }
         if (action === "requestPasswordReset") this.resetEmail = result;
         if (action === "finishPasswordReset" || action === "cancelPasswordReset") {
           this.resetEmail = null; this.resetPage = false; this.logoutAfterReset = false; this.confirmReset = false;
@@ -204,7 +213,27 @@ export default class Account extends View {
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
-    else if (!s.user && this.resetPage) {
+    else if (!s.user && this.registrationPage) {
+      content.child(div().font_semibold().child("Create account"));
+      const challenge = this.registrationChallenge;
+      if (!challenge) {
+        content.child(field("Homeserver", this.server)).child(field("Username", this.user))
+          .child(field("Password", this.password)).child(field("Repeat password", this.repeatPassword))
+          .child(button("register", "Register", cx => {
+            if (!this.password.value() || this.password.value() !== this.repeatPassword.value()) {
+              this.error = "Enter the same password twice"; cx.notify(); return;
+            }
+            this.run(cx, "register", this.server.value(), this.user.value(), this.password.value());
+            this.repeatPassword.set_value("");
+          }));
+      } else {
+        if (challenge.token) content.child(field("Registration token", this.password));
+        else content.child(label("Complete the homeserver's registration step in your browser."))
+          .child(button("register-browser", "Open verification page", cx => cx.open_url(challenge.url)));
+        content.child(button("register-continue", "Continue", cx => this.run(cx, "continueRegistration", this.password.value())));
+      }
+      content.child(button("register-cancel", "Back to sign in", cx => this.run(cx, "cancelRegistration")));
+    } else if (!s.user && this.resetPage) {
       content.child(div().font_semibold().child("Reset password"));
       if (!this.resetEmail) content.child(field("Homeserver", this.server)).child(field("Account email", this.emailInput))
         .child(button("request-reset", "Send reset email", cx => this.run(cx, "requestPasswordReset", this.server.value(), this.emailInput.value())));
@@ -228,6 +257,10 @@ export default class Account extends View {
       content.child(button("cancel-reset", "Back to sign in", cx => this.run(cx, "cancelPasswordReset")));
     } else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)))
+      .child(button("create-account", "Create account", cx => {
+        if (this.busy) return;
+        this.registrationPage = true; this.password.set_value(""); this.repeatPassword.set_value(""); this.error = ""; this.info = ""; cx.notify();
+      }))
       .child(button("forgot-password", "Forgot password?", cx => {
         if (this.busy) return;
         if (!this.server.value() && this.user.value().startsWith("@")) this.server.set_value(this.user.value().split(":").slice(1).join(":"));

@@ -283,6 +283,38 @@ with ExitStack() as cleanup:
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"features": {"feature_ask_to_join": True}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] in (["--registration"], ["--registration-token"]):
+        alice.click("Create", buttons=True)
+        for field, value in [("Homeserver", SERVER), ("Username", "orchid"), ("Password", "Fig-flower-39"), ("Repeat", "Fig-flower-39")]:
+            alice.click(field, 28)
+            alice.xdo("type", value)
+        alice.click("Register", buttons=True)
+        if sys.argv[1] == "--registration-token":
+            alice.click("Registration", 28)
+            alice.xdo("type", "wrong-token")
+            alice.click("Continue", buttons=True)
+            alice.see("Invalid")
+            assert not (alice.data / "session.json").exists()
+            alice.click("Registration", 28)
+            alice.xdo("key", "ctrl+a")
+            alice.xdo("type", "orchard")
+            alice.click("Continue", buttons=True)
+        saved = until("new device session", lambda: (alice.data / "session.json").exists() and alice.session())["session"]
+        def whoami():
+            with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",
+                                 headers={"Authorization":"Bearer " + alice.session()["session"]["access_token"]})) as response:
+                return json.load(response)
+        assert whoami()["user_id"] == "@orchid:chatrix.test"
+        alice.click("Settings")
+        alice.see("pairing")
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.click("Settings")
+        alice.see("pairing")
+        assert whoami()["device_id"] == saved["device_id"]
+        print("PASS: created the Matrix account from a signed-out window and restored its device after restart", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--reference"]:
         output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
         def shot(name):

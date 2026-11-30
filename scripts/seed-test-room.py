@@ -27,6 +27,13 @@ def login(name):
 
 a, b = login(alice), login(bob)
 tokens = a["access_token"], b["access_token"]
+if sys.argv[5:] == ["--registration-token"]:
+    admin = login("fixture_admin")["access_token"]
+    with urlopen(Request(server + "/_synapse/admin/v1/registration_tokens/new",
+                         json.dumps({"token":"orchard", "uses_allowed":1}).encode(),
+                         headers={"Authorization":"Bearer " + admin, "Content-Type":"application/json"})) as response:
+        assert json.load(response)["token"] == "orchard"
+    api("POST", "logout", {}, admin)
 if sys.argv[5:] == ["--notification-email"]:
     admin = login("fixture_admin")["access_token"]
     addresses = [{"medium":"email","address":f"{name}@chatrix.test"} for name in ["first", "second"]]

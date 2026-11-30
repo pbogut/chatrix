@@ -28,6 +28,63 @@ pub struct Account {
     data: PathBuf,
 }
 
+pub struct NewSession {
+    pub client: Client,
+    directory: tempfile::TempDir,
+    passphrase: String,
+}
+
+impl NewSession {
+    pub async fn prepare(data: &Path, server: &str, user: &str) -> Result<Self> {
+        ensure!(
+            !data.join("session.json").exists(),
+            "sign out of the current session first"
+        );
+        fs::create_dir_all(data)?;
+        let directory = tempfile::Builder::new()
+            .prefix("device-")
+            .tempdir_in(data)?;
+        let passphrase = matrix_sdk::ruma::TransactionId::new().to_string();
+        let server = login_server(server, user)?;
+        let client = build(
+            Client::builder().server_name_or_homeserver_url(server),
+            directory.path(),
+            &passphrase,
+        )
+        .await?;
+        Ok(Self {
+            client,
+            directory,
+            passphrase,
+        })
+    }
+
+    pub fn save(self, data: &Path) -> Result<Arc<Account>> {
+        let saved = SavedSession {
+            server: self.client.homeserver().to_string(),
+            store: self
+                .directory
+                .path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            session: self
+                .client
+                .matrix_auth()
+                .session()
+                .context("no authenticated session")?,
+            passphrase: self.passphrase,
+        };
+        write_file(&data.join("session.json"), &serde_json::to_vec(&saved)?)?;
+        Ok(Arc::new(Account {
+            client: self.client,
+            directory: self.directory.keep(),
+            data: data.to_owned(),
+        }))
+    }
+}
+
 impl Account {
     pub async fn email_addresses(&self) -> Result<Vec<String>> {
         use matrix_sdk::ruma::thirdparty::Medium;
@@ -199,48 +256,15 @@ impl Account {
     }
 
     pub async fn login(data: &Path, server: &str, user: &str, password: &str) -> Result<Arc<Self>> {
-        ensure!(
-            !data.join("session.json").exists(),
-            "sign out of the current session first"
-        );
-        fs::create_dir_all(data)?;
-        let dir = tempfile::Builder::new()
-            .prefix("device-")
-            .tempdir_in(data)?;
-        let passphrase = matrix_sdk::ruma::TransactionId::new().to_string();
-        let server = login_server(server, user)?;
-        let client = build(
-            Client::builder().server_name_or_homeserver_url(server),
-            dir.path(),
-            &passphrase,
-        )
-        .await?;
-        client
+        let session = NewSession::prepare(data, server, user).await?;
+        session
+            .client
             .matrix_auth()
             .login_username(user.trim(), password)
             .initial_device_display_name("Chatrix")
             .send()
             .await?;
-        let saved = SavedSession {
-            server: client.homeserver().to_string(),
-            store: dir
-                .path()
-                .file_name()
-                .unwrap()
-                .to_string_lossy()
-                .into_owned(),
-            session: client
-                .matrix_auth()
-                .session()
-                .context("no authenticated session")?,
-            passphrase,
-        };
-        write_file(&data.join("session.json"), &serde_json::to_vec(&saved)?)?;
-        Ok(Arc::new(Self {
-            client,
-            directory: dir.keep(),
-            data: data.to_owned(),
-        }))
+        session.save(data)
     }
 
     pub async fn logout(&self) -> Result<()> {

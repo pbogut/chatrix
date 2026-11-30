@@ -501,6 +501,9 @@ pub fn account(
             let arg = |i| args.string(i).map(str::to_owned);
             let cmd = match args.string(0)? {
                 "login" => Command::Login(arg(1)?, arg(2)?, arg(3)?),
+                "register" => Command::Register(crate::backend::Register::Start {server:arg(1)?, name:arg(2)?, password:arg(3)?}),
+                "continueRegistration" => Command::Register(crate::backend::Register::Continue(arg(1)?)),
+                "cancelRegistration" => Command::Register(crate::backend::Register::Cancel),
                 "requestPasswordReset" => Command::PasswordReset(PasswordReset::Request {server:arg(1)?, address:arg(2)?}),
                 "finishPasswordReset" => Command::PasswordReset(PasswordReset::Finish {password:arg(1)?, code:arg(2)?, logout_devices:args.boolean(3)?}),
                 "cancelPasswordReset" => Command::PasswordReset(PasswordReset::Cancel),
