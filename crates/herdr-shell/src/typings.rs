@@ -1561,14 +1561,13 @@ const ELEMENT_METHODS: &str = r#"    /**
      * twenty visible rows over a thousand frames is twenty thousand functions
      * nothing can reach and nothing releases.
      *
-     * The key is normally enough: the script already holds the data the row was
-     * built from. A row with several independently clickable parts needs a
-     * handler lifetime scoped to one batch of items, which this runtime does
-     * not have yet; when it does, this restriction lifts and `on_click` inside
-     * an item renderer starts working, with no change to anything written
-     * against `on_item_click`.
+     * A Button inside a row can supply its own stable key with `item_action`.
+     * Activating it invokes this handler once with the button's key. Clicking
+     * elsewhere in the row still reports the key returned by `get_key`.
      */
     on_item_click<Self extends Element>(this: Self, handler: (key: string, cx: Context) => void): Self;
+    /** Button inside a lazy list: forward this key to the list's on_item_click handler. */
+    item_action<Self extends Element>(this: Self, key: string): Self;
     /** Measured list: the last row whose bottom edge is on screen, after paint in the active window. */
     on_last_visible_item<Self extends Element>(this: Self, handler: (key: string, cx: Context) => void): Self;
     /**
@@ -4178,6 +4177,7 @@ mod tests {
         "aria_level",
         "keep_mounted",
         "on_item_click",
+        "item_action",
         "on_last_visible_item",
         "on_item_secondary_click",
         "on_change",

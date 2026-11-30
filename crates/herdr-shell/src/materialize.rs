@@ -346,6 +346,7 @@ struct Behavior {
     /// What a screen reader announces. An icon-only control has no text of its
     /// own, so without this it announces nothing.
     accessibility_label: Option<SharedString>,
+    item_action: Option<SharedString>,
     href: Option<SharedString>,
     on_click: Option<CallbackId>,
     on_change: Option<CallbackId>,
@@ -1096,7 +1097,7 @@ fn materialize_component(
         Component::Module(spec) => materialize_module_component(spec, parts, window, cx),
         Component::TextView(spec) => materialize_text_view(runtime, spec, parts, cx),
         Component::Text(value) => materialize_text_run(value, parts),
-        Component::Button(id) => materialize_button(runtime, id, parts, window),
+        Component::Button(id) => materialize_button(runtime, id, parts, arena.list_click, window),
         Component::Link(id) => materialize_link(runtime, id, parts),
         Component::Checkbox(id) => materialize_checkbox(runtime, id, parts),
         Component::Switch(id) => materialize_switch(runtime, id, parts),
@@ -1321,6 +1322,7 @@ fn materialize_button(
     runtime: &Rc<ShellRuntime>,
     id: String,
     parts: Box<MaterializeParts>,
+    list_click: Option<CallbackId>,
     window: &mut Window,
 ) -> AnyElement {
     let MaterializeParts {
@@ -1366,6 +1368,14 @@ fn materialize_button(
         let runtime = Rc::downgrade(runtime);
         button = button.on_click(move |event, window, cx| {
             dispatch_click(&runtime, callback, event, window, cx);
+        });
+    } else if let (Some(callback), Some(key)) = (list_click, behavior.item_action.clone()) {
+        let runtime = Rc::downgrade(runtime);
+        button = button.on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            if let Some(runtime) = runtime.upgrade() {
+                runtime.dispatch_item_key(callback, &key, window, cx);
+            }
         });
     }
 
@@ -3899,6 +3909,12 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         return;
     }
     match name {
+        "item_action" => {
+            behavior.item_action = args
+                .first()
+                .and_then(|value| value.as_str().ok())
+                .map(SharedString::from);
+        }
         "accessibility_label" => {
             behavior.accessibility_label = args
                 .first()

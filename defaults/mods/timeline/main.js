@@ -1,5 +1,5 @@
 import { View, div, list, image, svg } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
+import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
@@ -86,10 +86,12 @@ function creationGroup(count, expanded, reveal) {
   }
   const summary = "creation-summary:" + creator.id;
   const open = expanded || (reveal !== null && states.includes(reveal));
+  const invites = [...actions].filter(([, action]) => action.target);
   const entries = [...notices, ...(warnUnencrypted ? ["intro-encryption"] : []), start,
-    ...actions.keys(), ...(states.length ? [summary] : []), ...(open ? states : [])];
+    ...(actions.has("intro-topic") ? ["intro-topic"] : []), ...(invites.length ? ["intro-invites"] : []),
+    ...(states.length ? [summary] : []), ...(open ? states : [])];
   return {
-    start, end, creator, summary, open, room, actions,
+    start, end, creator, summary, open, room, actions, invites,
     offset: entries.length - (end - start),
     at(i) {
       if (i < start) return i;
@@ -401,8 +403,17 @@ export default class Timeline extends View {
             .child(v_flex().flex_1().min_w(0).gap(4)
               .child(div().font_semibold().text_size(15 + fontDelta).child("End-to-end encryption isn't enabled"))
               .child(div().text_size(14 + fontDelta).child("Messages in this private room are sent without encryption."))
-              .when(editable, el => el.child(div().cursor_pointer().underline().text_size(14 + fontDelta)
+              .when(editable, el => el.child(Button.new("intro-enable").item_action("intro-enable")
+                .accessibility_label("Enable encryption in settings").justify_start().cursor_pointer().underline().text_size(14 + fontDelta)
                 .child("Enable encryption in settings")))));
+      }
+      if (index === "intro-invites") {
+        return h_flex().id(index).pl(inset).pr(12).py(8).gap(12).flex_wrap()
+          .children(group.invites.map(([key, invite], i) => Button.new(key).item_action(key)
+            .accessibility_label(invite.label).cursor_pointer().rounded(20).px(16).min_h(40).max_w_full()
+            .bg(i === 0 ? colors.text : colors.background).text_color(i === 0 ? colors.background : colors.text)
+            .border(1).border_color(i === 0 ? colors.text : colors.border)
+            .focus(el => el.border_color(colors.accent)).font_semibold().text_size(14 + fontDelta).child(invite.label)));
       }
       if (action) return h_flex().id(index).cursor_pointer().pl(inset).pr(12).py(4)
         .accessibility_label(action.label).child(div().rounded(18).px(14).py(6)
@@ -508,7 +519,7 @@ export default class Timeline extends View {
             {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo}).size_full()
              .when(connection() === "online" && !navigation.historical, el => el.on_last_visible_item((key, cx) => {
               if (room !== selectedRoom()) return;
-               const index = group && (key === "intro-encryption" || group.actions.has(key)) ? group.start :
+               const index = group && (key === "intro-encryption" || key === "intro-invites" || group.actions.has(key)) ? group.start :
                  group && key === group.summary ? group.end - 1 : timelineIndex(key);
               if (index === null) return;
               for (let i = index; i >= 0; i--) {
@@ -520,7 +531,7 @@ export default class Timeline extends View {
               }
             }))
              .on_item_click((id, cx) => {
-               if (id === "intro-encryption") {
+               if (id === "intro-enable") {
                  if (info?.access.canEnableEncryption) openRoomSettings(room, "security");
                  return;
                }

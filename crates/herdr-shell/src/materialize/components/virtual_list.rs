@@ -34,13 +34,8 @@
 //! An event delivered from an older frame therefore still identifies the item
 //! that owned that box rather than whichever item later moved into its index.
 //!
-//! What it does not cover is a row with *several* independently clickable
-//! parts. Doing that properly needs a callback generation scoped to a batch of
-//! items — opened when the batch is described, retired when the next batch
-//! replaces it — which is a lifetime `CallbackArena` does not have today. The
-//! shape is recorded in the implementation plan as P9; nothing here forecloses
-//! it, and the refusal above becomes an ordinary registration against the
-//! batch's generation when it exists.
+//! A button inside a row can provide its own `item_action` key. It calls the
+//! same list handler and stops the click before it reaches the containing row.
 //!
 //! # The geometry is base's, the pairing is by name
 //!
@@ -244,9 +239,14 @@ pub(super) fn render_range(
     };
 
     runtime.metrics().time_frame_script(|| {
-        let Some(described) =
-            runtime.render_virtual_items(render_items, get_key, range.clone(), window, cx)
-        else {
+        let Some(described) = runtime.render_virtual_items(
+            render_items,
+            get_key,
+            handlers.click,
+            range.clone(),
+            window,
+            cx,
+        ) else {
             return Vec::new();
         };
 

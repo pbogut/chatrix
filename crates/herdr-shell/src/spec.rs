@@ -1035,6 +1035,8 @@ impl Template {
 #[derive(Default)]
 pub struct SpecArena {
     nodes: Vec<SpecNode>,
+    /// A lazy row's buttons may forward a key to their list's existing handler.
+    pub(crate) list_click: Option<CallbackId>,
     /// Total virtual rows whose native size records this render owns.
     virtual_items: usize,
     /// Nodes already attached to a parent. Re-using one is an error, which is
@@ -1061,6 +1063,7 @@ impl SpecArena {
     /// runtime's scratch arena — never on a published snapshot.
     pub fn reset(&mut self) {
         self.nodes.clear();
+        self.list_click = None;
         self.parented.clear();
         self.claimed.clear();
         self.mounted_views.clear();

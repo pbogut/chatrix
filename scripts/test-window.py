@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if sys.argv[1:] == ["--accessibility"]:
+        if sys.argv[1:] in (["--accessibility"], ["--reference"]):
             runtime = root / f"{name}-runtime"
             runtime.mkdir(mode=0o700)
             self.env.update(XDG_RUNTIME_DIR=str(runtime), GSETTINGS_BACKEND="memory",
@@ -496,11 +496,19 @@ with ExitStack() as cleanup:
         alice.click("Collapse", left=440)
         alice.see("Expand", left=440)
         shot("room")
-        alice.click("just", left=440)
+        def button_bounds(name):
+            return json.loads(alice.run("/usr/bin/python3", "scripts/accessible-controls.py",
+                              str(alice.app.pid), "--bounds", name).stdout)
+        space_x, space_y, space_w, space_h = button_bounds("Invite to Lab")
+        room_x, room_y, room_w, room_h = button_bounds("Invite to just this room")
+        assert space_y == room_y and space_x + space_w <= room_x and min(room_w, room_h, space_w, space_h) > 0
+        print(f"Invite button bounds within window: space {(space_x, space_y, space_w, space_h)}, "
+              f"room {(room_x, room_y, room_w, room_h)}", flush=True)
+        alice.xdo("mousemove", "--window", alice.window, room_x + room_w // 2, room_y + room_h // 2, "click", 1)
         alice.see("Encrypted", left=440)
         alice.see("Find", left=440)
         alice.click("Close", left=440)
-        alice.click("Lab", left=440)
+        alice.run("/usr/bin/python3", "scripts/accessible-controls.py", str(alice.app.pid), "Invite to Lab")
         alice.see("Lab", left=440)
         alice.see("Find", left=440)
         alice.click("Close", left=440)

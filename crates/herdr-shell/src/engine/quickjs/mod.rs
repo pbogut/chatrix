@@ -3443,6 +3443,7 @@ impl ShellRuntime {
         self: &Rc<Self>,
         id: CallbackId,
         get_key: CallbackId,
+        list_click: Option<CallbackId>,
         range: std::ops::Range<usize>,
         window: &mut Window,
         cx: &mut App,
@@ -3518,7 +3519,11 @@ impl ShellRuntime {
         let arena = std::mem::replace(&mut *self.arena.borrow_mut(), outer);
 
         match described {
-            Ok((roots, keys)) => Some(crate::spec::ItemSpecs::new(arena, roots, keys)),
+            Ok((roots, keys)) => {
+                let mut arena = arena;
+                arena.list_click = list_click;
+                Some(crate::spec::ItemSpecs::new(arena, roots, keys))
+            }
             Err(error) => {
                 tracing::error!("error in virtual list item renderer: {error}");
                 None
@@ -7510,6 +7515,7 @@ impl ShellRuntime {
                 "aria_level",
                 "keep_mounted",
                 "on_item_click",
+                "item_action",
                 "on_last_visible_item",
                 "on_item_secondary_click",
                 "on_change",
@@ -8581,6 +8587,7 @@ impl ShellRuntime {
             | "track_focus"
             | "track_scroll"
             | "with_item_to_measure_index"
+            | "item_action"
             | "content_focus_handle"
             | "key_context"
             | "aria_level"
@@ -8640,6 +8647,7 @@ impl ShellRuntime {
                     "track_focus" => "track_focus",
                     "track_scroll" => "track_scroll",
                     "with_item_to_measure_index" => "with_item_to_measure_index",
+                    "item_action" => "item_action",
                     "content_focus_handle" => "content_focus_handle",
                     "key_context" => "key_context",
                     "aria_level" => "aria_level",
