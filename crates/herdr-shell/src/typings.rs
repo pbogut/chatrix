@@ -2196,7 +2196,7 @@ const ELEMENTS: &str = r#"
     item_count: number,
     get_key: (index: number) => string,
     render: (index: number, cx: Context) => Element,
-    options?: { followTail?: boolean; firstIndex?: number },
+    options?: { followTail?: boolean; firstIndex?: number; /** Place this item at the top when the target changes. */ scrollTo?: number | null },
   ): NativeElement;
 
   /**

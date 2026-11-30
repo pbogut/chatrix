@@ -174,6 +174,7 @@ pub struct State {
     >,
     pub rows: imbl::Vector<Row>,
     pub history_at_start: bool,
+    pub room_search_open: bool,
     pub draft: Option<drafts::TextDraft>,
     pub user: String,
     pub identity: Option<Member>,
@@ -413,6 +414,9 @@ impl Backend {
     }
     pub fn show_room_panel(&self, page: Option<RoomPanel>) {
         self.dispatch(Command::ShowRoomPanel(page));
+    }
+    pub fn show_room_search(&self, open: bool) {
+        self.edit(|s| s.room_search_open = open && !s.selection.room.is_empty());
     }
     pub fn show_room_list_page(&self, page: RoomListPage) {
         self.edit(|s| {
@@ -1666,6 +1670,7 @@ impl Actor {
             s.draft = Some(draft);
             s.rows.clear();
             s.history_at_start = false;
+            s.room_search_open = false;
             s.pinned_rows.clear();
             s.members = people;
         });

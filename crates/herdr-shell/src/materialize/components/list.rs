@@ -53,6 +53,7 @@ struct MeasuredItems {
     state: ListState,
     item_count: usize,
     first_index: i32,
+    scroll_to: Option<usize>,
     last_visible: Rc<RefCell<Option<String>>>,
 }
 
@@ -136,6 +137,7 @@ pub(in crate::materialize) fn list(
                     state,
                     item_count,
                     first_index: spec.first_index,
+                    scroll_to: None,
                     last_visible: Default::default(),
                 }
             });
@@ -163,6 +165,15 @@ pub(in crate::materialize) fn list(
                     // would throw away.
                     retained.state.splice(0..retained.item_count, item_count);
                     retained.item_count = item_count;
+                }
+                if spec.scroll_to != retained.scroll_to {
+                    retained.scroll_to = spec.scroll_to;
+                    if let Some(item_ix) = spec.scroll_to {
+                        retained.state.scroll_to(gpui::ListOffset {
+                            item_ix,
+                            offset_in_item: px(0.),
+                        });
+                    }
                 }
                 retained.state.clone()
             });

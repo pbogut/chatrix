@@ -1,7 +1,8 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment } from "chatrix";
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment,
+  roomSearchOpen, showRoomSearch, searchRoomHistory, loadEarlierHistory } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -24,6 +25,8 @@ export default class Timeline extends View {
     this.input.on("submit", (_, cx) => this.submit(cx));
     this.search = InputState.new({placeholder: "Find a destination room…"});
     this.search.on("change", (_, cx) => cx.notify());
+    this.query = InputState.new({placeholder: "Find messages in this room…"});
+    this.query.on("change", (_, cx) => cx.notify());
   }
   submit(cx) {
     const { room, target, mode } = this;
@@ -155,11 +158,44 @@ export default class Timeline extends View {
       this.busy = false; cx.notify();
     });
   }
+  searchResults(room, colors, fontDelta) {
+    const query = this.query.value().trim(), {items, atStart} = searchRoomHistory(query);
+    const button = (id, text, action) => div().id(id).p(6).rounded(5).cursor_pointer()
+      .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
+    return v_flex().size_full().px(12).py(8).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
+      .child(h_flex().items_center().gap(4)
+        .child(Input.new(this.query).flex_1().h(36).px(6).bg(colors.field))
+        .child(button("close-search", "Close", () => showRoomSearch(false))))
+      .when(!!query, el => el.child(div().text_color(colors.muted).child(items.length
+        ? `${items.length} ${items.length === 1 ? "match" : "matches"}` : atStart ? "No matching messages" : "No matches in loaded messages")))
+      .child(list("search-results-" + room, items.length, i => items[i].id, i => {
+        const r = items[i];
+        return v_flex().id(r.id).cursor_pointer().py(6).gap(3).border_b(1).border_color(colors.border)
+          .accessibility_label("Show message from " + r.name)
+          .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
+          .child(div().child(r.body));
+      }).flex_1().min_h(0).on_item_click(id => {
+        this.reveal = id; this.highlight = id; this.target = null; showRoomSearch(false);
+      }))
+      .when(!!query && !atStart, el => el.child(button("search-earlier", this.loadingSearch ? "Searching…" : "Search earlier messages", cx => {
+        if (this.loadingSearch) return;
+        this.loadingSearch = true; this.searchError = ""; cx.notify();
+        cx.spawn(async cx => {
+          try { await loadEarlierHistory(room); }
+          catch (error) { if (selectedRoom() === room) this.searchError = String(error); }
+          finally { this.loadingSearch = false; cx.notify(); }
+        });
+      })))
+      .when(!!this.searchError, el => el.child(this.searchError));
+  }
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour, showReadReceipts } = presentation();
     let roomMembers;
-    if (room !== this.room) { this.firstIndex = 0; this.target = null; }
+    if (room !== this.room) {
+      this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
+      this.query.set_value(""); this.searchError = "";
+    }
     else if (first !== this.first && this.anchor) {
       const index = timelineIndex(this.anchor);
       if (index !== null) this.firstIndex -= index - this.anchorIndex;
@@ -168,6 +204,9 @@ export default class Timeline extends View {
     this.first = first;
     this.anchorIndex = Math.floor(count / 2);
     this.anchor = timelineItem(this.anchorIndex)?.id;
+    if (roomSearchOpen()) return this.searchResults(room, colors, fontDelta);
+    const scrollTo = this.reveal ? timelineIndex(this.reveal) : null;
+    this.reveal = null;
     const id = "messages-" + room;
     const row = index => {
       const r = timelineItem(index);
@@ -214,6 +253,7 @@ export default class Timeline extends View {
           });
       const size = compact ? 22 : 30;
       return h_flex().id(r.id).items_start().gap(compact ? 6 : 10).px(16).py(compact || grouped ? 1 : 5)
+        .when(r.id === this.highlight, el => el.bg(colors.selected))
         .when(bubble && r.own, el => el.justify_end())
         .when(layout === "irc", el => el.child(div().w(130).text_size(12 + fontDelta).text_color(colors.accent).child(heading)))
         .when(layout !== "irc", el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
@@ -226,7 +266,7 @@ export default class Timeline extends View {
         .on_click(() => loadEarlier(room)).child("Load earlier messages")))
       .child(div().flex_1().min_h(0).relative()
         .child(list(id, count, i => timelineItem(i)?.id ?? String(i), row,
-            {followTail: true, firstIndex: this.firstIndex ?? 0}).size_full()
+            {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo}).size_full()
             .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {
               if (room !== selectedRoom()) return;
               const index = timelineIndex(key);

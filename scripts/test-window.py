@@ -398,6 +398,42 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--search"]:
+        def search(query):
+            alice.click("Search", left=440)
+            alice.click("Find", left=440, right=800)
+            alice.xdo("type", query)
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        bob.send("Scarlet Primrose")
+        alice.see("Primrose", left=440)
+        alice.type_message("UnsentDraft")
+        container = os.environ["CHATRIX_TEST_CONTAINER"]
+        subprocess.run(["docker", "pause", container], check=True)
+        try:
+            search("sCaRlEt")
+            alice.click("Primrose", left=440)
+            alice.see("earlier", left=440)
+            alice.see("Primrose", left=440)
+            alice.see("UnsentDraft", left=440)
+        finally:
+            subprocess.run(["docker", "unpause", container], check=True)
+        print("PASS: searched a peer's decrypted message with the server paused. Opening the result preserved the room draft.", flush=True)
+        alice.click("All", right=68)
+        alice.click("Outside", left=70, right=438)
+        alice.see("Newest", left=440)
+        search("beginn")
+        alice.see("matches", left=440)
+        for _ in range(4):
+            if any(w["text"] == "Beginning" for w in alice.words()): break
+            alice.click("earlier", left=440)
+        alice.click("Beginning", left=440)
+        alice.see("earlier", left=440)
+        alice.see("Beginning", left=440)
+        alice.see("Archive", left=440)
+        assert not any(w["text"] == "Newest" and int(w["left"]) > 440 for w in alice.words())
+        print("PASS: paged past 65 messages in the room search and jumped to the matching event beside its neighbours.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--requests"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

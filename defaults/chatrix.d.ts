@@ -109,6 +109,11 @@ declare module "chatrix" {
   export function timelineLength(): number;
   export function timelineIndex(id: string): number | null;
   export function timelineItem(index: number): Row | null;
+  /** Search the selected room's locally decrypted, loaded history, newest first. */
+  export function searchRoomHistory(query: string): { items: Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">[]; atStart: boolean };
+  export function loadEarlierHistory(roomId: string): Promise<void>;
+  export function roomSearchOpen(): boolean;
+  export function showRoomSearch(open: boolean): void;
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
   export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string | null, interpretCommands?: boolean): Promise<void>;

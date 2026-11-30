@@ -6044,7 +6044,10 @@ globalThis.__gpui = (() => {
       : render;
     const firstIndex = options.firstIndex ?? 0;
     if (!Number.isSafeInteger(firstIndex)) throw new TypeError("firstIndex must be an integer");
-    return element(build(String(id), item_count, get_key, describe, !!options.followTail, firstIndex));
+    const scrollTo = options.scrollTo ?? null;
+    if (scrollTo !== null && (name !== "list" || !Number.isSafeInteger(scrollTo) || scrollTo < 0 || scrollTo >= item_count))
+      throw new TypeError("scrollTo must name an item in the measured list");
+    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo}));
   };
 
   const finiteNonNegative = (value, name) => {
@@ -9486,15 +9489,17 @@ fn list_constructor(
                   count: usize,
                    get_key: ItemKeyResolver,
                    render: ItemRenderer,
-                   follow_tail: bool,
-                   first_index: i32|
+                   options: Object<'_>|
                    -> JsResult<SpecId> {
                 let store = guard_lazy_list(&ctx, &runtime, count)?;
+                let follow_tail = options.get("followTail")?;
+                let first_index = options.get("firstIndex")?;
+                let scroll_to = options.get("scrollTo")?;
 
                 let (get_key, callback) = register_item_callbacks(&store, get_key, render);
                 Ok(
                     store.push_node(Component::List(Rc::new(crate::spec::ListSpec::new(
-                        id, kind, count, get_key, callback, follow_tail, first_index,
+                        id, kind, count, get_key, callback, follow_tail, first_index, scroll_to,
                     )))),
                 )
             },

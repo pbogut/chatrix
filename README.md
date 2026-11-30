@@ -46,6 +46,8 @@ Right-click a timeline message to reply, start a thread, react or copy its link.
 
 Open **Room info > Files** to browse attachments or load older ones. Choose a file there, or right-click its timeline message and choose **Download**, to save the decrypted original.
 
+Choose **Search** in the room header to find text in loaded messages, including decrypted messages while offline. **Search earlier messages** loads another page of history. Select a result to read it in the timeline without losing your draft.
+
 Choose **Poll** beside the message field to post a question with up to 20 answers. Click a poll in the timeline to vote or change your vote. Open polls show results after voting. Hidden polls wait until the author or a moderator chooses **End poll** in the message menu.
 
 Choose **Add** in the spaces rail to create a private or public space. Its room list includes joined rooms in nested spaces. Click a subspace name to narrow the list without leaving the open chat. **Space contents** lists direct children in order. Space admins can add joined rooms, mark them as suggested, set a sort order, or unlink them. Removing a link keeps the room and its members.

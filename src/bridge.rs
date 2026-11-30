@@ -144,6 +144,8 @@ pub fn chat(
         "myProfile",
         "avatarFallback",
         "roomPanel",
+        "roomSearchOpen",
+        "searchRoomHistory",
         "roomListPage",
         "pinnedMessages",
         "roomFiles",
@@ -169,6 +171,16 @@ pub fn chat(
                     s.appearance.dark(s.system_dark),
                 ),
                 "roomPanel" => json!(s.room_panel),
+                "roomSearchOpen" => json!(s.room_search_open),
+                "searchRoomHistory" => {
+                    let query = args.string(0)?.trim().to_lowercase();
+                    let matches = s.rows.iter().rev()
+                        .filter(|r| !query.is_empty() && r.event_id.is_some() && (r.message || r.poll.is_some())
+                            && r.body.to_lowercase().contains(&query))
+                        .map(|r| json!({"id":r.id, "sender":r.sender, "name":r.name, "body":r.body, "timestamp":r.timestamp}))
+                        .collect::<Vec<_>>();
+                    json!({"items": matches, "atStart":s.history_at_start})
+                }
                 "roomListPage" => json!(s.room_list_page),
                 "pinnedMessages" => json!(s.pinned_rows),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()).collect::<Vec<_>>(),
@@ -393,13 +405,20 @@ pub fn chat(
     let panels = backend.clone();
     let room_list = backend.clone();
     let pins = backend.clone();
-    let history = backend.clone();
     let poll_backend = backend.clone();
-    module
-        .async_function("loadEarlierFiles", move |args| {
+    for name in ["loadEarlierHistory", "loadEarlierFiles"] {
+        let history = backend.clone();
+        module = module.async_function(name, move |args| {
             let command = Command::Earlier(args.string(0)?.into());
             let backend = history.clone();
             Ok(async move { execute(backend, command).await })
+        });
+    }
+    let room_search = backend.clone();
+    module
+        .function("showRoomSearch", move |args| {
+            room_search.show_room_search(args.boolean(0)?);
+            Ok(HostValue::Null)
         })
         .async_function("createPoll", move |args| {
             let command = Command::CreatePoll {

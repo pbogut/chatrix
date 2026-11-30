@@ -607,6 +607,7 @@ pub struct ListSpec {
     render_items: CallbackId,
     pub follow_tail: bool,
     pub first_index: i32,
+    pub scroll_to: Option<usize>,
 }
 
 impl ListSpec {
@@ -618,6 +619,7 @@ impl ListSpec {
         render_items: CallbackId,
         follow_tail: bool,
         first_index: i32,
+        scroll_to: Option<usize>,
     ) -> Self {
         Self {
             id,
@@ -627,6 +629,7 @@ impl ListSpec {
             render_items,
             follow_tail,
             first_index,
+            scroll_to,
         }
     }
 
