@@ -1717,6 +1717,7 @@ impl Actor {
                 let offline = dehydration::OfflineDevice::fetch(client).await;
                 return Ok(json!({
                     "offlineDevice":offline.as_ref().ok().and_then(|d| d.id()),
+                    "keyStorageHelp":self.deployment.help_key_storage_url.as_deref().unwrap_or("https://element.io/help#encryption5"),
                     "offlineError":offline.err().map(|e| e.to_string()).unwrap_or_else(|| self.handle.state.read().unwrap().dehydration_error.clone()),
                     "fingerprint": encryption.ed25519_key().await,
                     "backedUp": backups.fetch_exists_on_server().await?,

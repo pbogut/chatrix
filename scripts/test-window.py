@@ -2280,7 +2280,7 @@ with ExitStack() as cleanup:
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         links = [{"text": t, "url": SERVER + "/" + t} for t in ["Terms", "Policy"]]
-        (alice.config / "config.json").write_text(json.dumps({"help_url": SERVER + "/faq", "terms_and_conditions_links": links}))
+        (alice.config / "config.json").write_text(json.dumps({"help_url": SERVER + "/faq", "help_key_storage_url": SERVER + "/recovery", "terms_and_conditions_links": links}))
         bin_dir = root / "bin"
         bin_dir.mkdir()
         opener = bin_dir / "xdg-open"
@@ -2295,6 +2295,10 @@ with ExitStack() as cleanup:
             alice.click(name)
             until("dispatched " + name, lambda: opened.exists() and url in opened.read_text().splitlines())
         alice.click("Back")
+        alice.click("Encryption", buttons=True)
+        alice.click("help", buttons=True)
+        until("opened the deployment key storage guide", lambda: SERVER + "/recovery" in opened.read_text().splitlines())
+        alice.click("Back", buttons=True)
         alice.click("chat")
         assert alice.selected() == ROOM
         print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
@@ -2519,6 +2523,14 @@ with ExitStack() as cleanup:
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice")
         laptop.click("Settings")
+        laptop.click("Encryption", buttons=True)
+        laptop.click("Verify", buttons=True)
+        laptop.click("Verify", buttons=True)
+        laptop.see("waiting")
+        laptop.click("Cancel", buttons=True)
+        laptop.see("cancelled")
+        laptop.click("Back", buttons=True)
+        laptop.click("Back", buttons=True)
         laptop.click("Sessions")
         laptop.see("Desk")
         laptop.click("Inactive")

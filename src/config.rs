@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -17,6 +17,7 @@ pub struct Deployment {
     pub element_call: ElementCall,
     pub setting_defaults: SettingDefaults,
     pub help_url: Option<String>,
+    pub help_key_storage_url: Option<String>,
     pub bug_report_endpoint_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,
 }

@@ -226,6 +226,18 @@ export default class Account extends View {
        Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text));
     const button = (id, title, action) => div().id(id).rounded(6).p(7).bg(c.button).text_color(c.buttonText).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
+    const pairing = () => {
+      const panel = v_flex().gap(8).child(div().font_semibold().child("Device pairing"))
+        .child(button("devices", "Find my other devices", cx => this.run(cx, "devices")))
+        .children(s.devices.map(id => button("pair-" + id, "Verify with " + id, cx => this.run(cx, "pair", id))));
+      if (v.phase) panel.child(label(`Verification: ${v.phase} · ${v.peer} ${v.device ?? ""}`));
+      if (v.phase === "requested") panel.child(button("accept", "Accept verification request", cx => this.run(cx, "accept", v.id)));
+      if (v.phase === "compare") panel.child(label("Compare on both devices:"))
+        .child(div().text_size(19).child((v.emoji ?? []).join(" "))).child(div().child(v.numbers.join("   ")))
+        .child(button("confirm", "They match", cx => this.run(cx, "confirm", v.id)));
+      if (["requested","waiting","compare"].includes(v.phase)) panel.child(button("cancel", "Cancel verification", cx => this.run(cx, "cancel", v.id)));
+      return panel;
+    };
     const previewControls = room => {
       const override = room ? s.roomMediaPreviews : s.accountMediaPreviews;
       const current = override ?? s.accountMediaPreviews ?? "on";
@@ -1203,6 +1215,10 @@ export default class Account extends View {
         if (this.busy) return;
         this.confirmRecoveryKey = false; back(cx);
       }));
+    } else if (this.encryption && this.verifySession) {
+      content.child(button("back-encryption", "Back to Encryption", cx => {
+        this.verifySession = false; this.run(cx, "encryptionStatus");
+      })).child(pairing());
     } else if (this.encryption && this.deleteStorage) {
       const cancel = cx => {
         if (!this.busy) { this.deleteStorage = false; this.error = ""; cx.notify(); }
@@ -1226,7 +1242,12 @@ export default class Account extends View {
         .when(!!status, el => el.child(label(status.backedUp
           ? (status.uploading ? "Key backup active on this device" : "Server backup available; this device is not backing up")
           : "No key backup on the homeserver")).child(label("Recovery: " + status.recovery)))
-        .child(button("refresh", "Refresh status", cx => this.run(cx, "encryptionStatus")))
+        .child(h_flex().gap(8).child(button("refresh", "Refresh status", cx => this.run(cx, "encryptionStatus")))
+          .when(!!status?.keyStorageHelp, el => el.child(button("key-storage-help", "Key storage help", cx => cx.open_url(status.keyStorageHelp)))))
+        .when(!s.verified, el => el.child(button("verify-session", "Verify this session", cx => {
+          if (this.busy) return;
+          this.verifySession = true; this.run(cx, "devices");
+        })))
         .when(status?.uploading, el => el.child(button("delete-storage", "Delete key storage", cx => {
           if (!this.busy) { this.deleteStorage = true; this.error = ""; this.info = ""; cx.notify(); }
         })))
@@ -1271,15 +1292,7 @@ export default class Account extends View {
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
           .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))
         .when(s.space.startsWith("!"), el => el.child(button("space-settings", "Space settings", cx => this.edit(cx, "room", s.space, "Space settings"))))
-        .child(div().font_semibold().child("Device pairing"))
-        .child(button("devices", "Find my other devices", cx => this.run(cx, "devices")))
-        .children(s.devices.map(id => button("pair-" + id, "Verify with " + id, cx => this.run(cx, "pair", id))));
-      if (v.phase) content.child(label(`Verification: ${v.phase} · ${v.peer} ${v.device ?? ""}`));
-      if (v.phase === "requested") content.child(button("accept", "Accept verification request", cx => this.run(cx, "accept", v.id)));
-      if (v.phase === "compare") content.child(label("Compare on both devices:"))
-        .child(div().text_size(19).child((v.emoji ?? []).join(" "))).child(div().child(v.numbers.join("   ")))
-        .child(button("confirm", "They match", cx => this.run(cx, "confirm", v.id)));
-      if (["requested","waiting","compare"].includes(v.phase)) content.child(button("cancel", "Cancel verification", cx => this.run(cx, "cancel", v.id)));
+        .child(pairing());
       content.child(button("logout", this.confirmLogout ? "Confirm sign out of this device" : "Sign out", cx => {
           if (this.confirmLogout) this.run(cx, "logout"); else { this.confirmLogout = true; cx.notify(); }
         }));

@@ -280,9 +280,9 @@ Sources: [Encryption tab][encryption] and its [key storage, recovery and advance
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| Verify this session | Starts device setup or verification | Current device needs verification | Compare both screens, cancel, then verify. Reopen settings and check the device trust state. |
+| Verify this session | Opens device pairing | Current device needs verification | `--sessions` starts a verification request from Encryption and cancels it. The live suite compares both devices' SAS numbers and confirms trust. |
 | Allow key storage | Current backup state; off opens a deletion confirmation | Server key backup | `--rotate` re-enables storage after restart and checks the new backup version, active upload status and `m.key_backup.enabled`. |
-| Key storage help | Deployment help URL | Key storage panel | Open the configured URL and check the current room on return. |
+| Key storage help | Deployment `help_key_storage_url`, defaults to `https://element.io/help#encryption5` | Key storage panel | `--about` opens the configured guide through the desktop URL handler and returns to the same room. |
 | Delete key storage / cancel / back | No deletion until confirmation | Existing server backup | `--rotate` checks that cancelling preserves the backup version. Confirming removes the server version and recovery key. The original device still decrypts its conversation after restart. |
 | Set up recovery / change recovery key | Depends on whether a secret storage key exists | Key storage enabled | Generate a key. Cancel a change and then rotate it. Recover encrypted history on a fresh device with all other sessions signed out. The replaced key should fail. |
 | Copy / continue / enter recovery key / confirm | Generated key must match the confirmation | Setup or change dialog | `--rotate` compares the server's default secret storage key ID before and after a wrong entry, cancellation and successful confirmation of the copied key. The live SDK suite recovers offline history with the replacement. |
