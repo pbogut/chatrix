@@ -100,6 +100,11 @@ export default class Account extends View {
     this.directoryPage = true;
     this.run(cx, "directoryVisibility", this.editor.id);
   }
+  openNotifications(cx) {
+    if (this.busy) return;
+    this.notificationsPage = true; this.notificationsEnabled = null;
+    this.run(cx, "accountNotifications", "read");
+  }
   openAliases(cx) {
     if (this.busy) return;
     this.aliases = null; this.aliasPage = true; this.deleteAlias = null;
@@ -122,6 +127,7 @@ export default class Account extends View {
         if (action === "encryptionStatus") this.encryptionStatus = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
+        if (action === "accountNotifications") this.notificationsEnabled = result;
         if (action === "membershipDecision" && this.membership) {
           this.membership.rows = this.membership.rows.filter(r => r.event !== args[2]);
           this.membership.revision = null;
@@ -207,6 +213,15 @@ export default class Account extends View {
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
+    } else if (this.notificationsPage) {
+      content.child(button("back-settings", this.roomNotifications ? "Back to room notifications" : "Back to settings", cx => {
+        if (!this.busy) { this.notificationsPage = false; this.error = ""; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Account notifications"))
+        .when(this.notificationsEnabled != null, el => el.child(button("account-notifications",
+          "Notifications for this account: " + (this.notificationsEnabled ? "on" : "off"),
+          cx => this.run(cx, "accountNotifications", this.notificationsEnabled ? "off" : "on"))))
+        .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -473,6 +488,7 @@ export default class Account extends View {
         .child(label("Current setting: " + (modes[this.notificationMode] || (this.notificationMode ? "Custom rule" : "Loading…"))))
         .children(Object.entries(modes).map(([mode, title]) => button("notifications-" + mode, title,
           cx => this.run(cx, "roomNotifications", this.editor.id, mode))))
+        .child(button("account-notification-settings", "Account notification settings", cx => this.openNotifications(cx)))
         .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
     } else if (this.versionPage && this.editor) {
       const v = this.version;
@@ -720,6 +736,7 @@ export default class Account extends View {
         .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
         .child(button("encryption", "Encryption", cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
         .child(button("security", "Security & Privacy", cx => { this.security = true; cx.notify(); }))
+        .child(button("notifications", "Notifications", cx => this.openNotifications(cx)))
         .child(button("about", "Help & About", cx => this.run(cx, "about")))
         .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))

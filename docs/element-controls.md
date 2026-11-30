@@ -123,6 +123,49 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 | System font name | Initially empty | Device, editable only with system font enabled | Compare a proportional face to a monospace face in a line containing `iiiiWWWW`; reopen settings and check the stored name. |
 | Image size in the timeline | Default or Large; initially Default | Account | `--element-appearance` changes to Large in Element, measures the same decoded picture in Chatrix, restores Default in Chatrix and reopens the control in Element. |
 
+## User settings > Notifications
+
+[Notifications](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/Notifications.tsx) reads the signed-in user's Matrix push rules. The server supplies the initial rule actions and enabled flags. A notification in the server feed, a desktop alert and a sound are separate observations.
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Enable notifications for this account | Normally on; inverse of `.m.rule.master.enabled` | Account push rule | Disable and send a mention. Re-enable and send another. Compare event IDs in the account's notifications. |
+| Enable notifications for this device | On by default | Device; hides desktop, preview and sound switches when off | Compare this session and another session of the same account. |
+| Desktop notifications | Device override; Element also checks OS authorization and the account rule | Device | Receive a message in another room, activate the native alert and check which conversation opens. Deny OS permission and repeat. |
+| Show message in desktop notification | On by default | Device; requires desktop notifications for delivery | Disable, restart and check that the desktop notification omits the message even when the room can decrypt it. |
+| Audible notifications | On by default | Device; independent of desktop banners | Compare an ordinary and a noisy push rule, then mute sound without disabling desktop alerts. |
+| Email notifications | One switch per verified email, on when its email pusher exists | Account; email pusher and homeserver email delivery | Enable a single address and check its inbox, disable and verify removal. Leave another address enabled. |
+| Direct messages | Off, On, Noisy | Account, `.m.rule.room_one_to_one` and corresponding poll rules | Send a DM and poll, then send the same content to a group. |
+| Encrypted direct messages | Off, On, Noisy | Account, `.m.rule.encrypted_room_one_to_one` | Compare delivery and sound for encrypted and plain DMs. |
+| Group messages | Off, On, Noisy | Account, `.m.rule.message` and corresponding poll rules | Compare a group message and poll with a DM. |
+| Encrypted group messages | Off, On, Noisy | Account, `.m.rule.encrypted` | Send encrypted messages to a group and a DM with different settings. |
+| My username / user mention | Off, On, Noisy | Account; username rule and `.m.rule.is_user_mention` when present | Compare a structured mention and ordinary prose. |
+| My display name | Off, On, Noisy | Account, `.m.rule.contains_display_name` when offered by the server | Send a legacy message containing the receiver's display name; compare an unrelated name. |
+| `@room` | Off, On, Noisy | Account; room mention rules and sender permission | Try the same room mention from a moderator and ordinary member. |
+| Keywords / add / remove | Off, On, Noisy; empty keyword list initially | Account, content rules | Add two keywords, remove one, check delivery for both and preserve rules from another client. |
+| Invitations | Off, On, Noisy | Account, `.m.rule.invite_for_me` | Invite the receiver to a fresh room; cancel and retry under another setting. |
+| Incoming calls | Off, On, Noisy | Account, `.m.rule.call` | Compare a call invite with a text message; check ringing separately. |
+| Bot notices | Off, On, Noisy | Account, `.m.rule.suppress_notices` | Compare `m.notice` and `m.text` events from the same sender. |
+| Room upgrades | Off, On, Noisy | Account, `.m.rule.tombstone` | Upgrade the room and check the receiver's notification. |
+| Show all activity in the room list | Off by default | Device, `Notifications.showbold` | Send a message with no notification and check the unread indicator. |
+| Only show notifications in the thread activity centre | On by default | Device, `Notifications.tac_only_notifications` | Compare two thread updates with only one matching a push rule. |
+| Push targets | Read-only app and device names | Account; requires a registered pusher | Compare names against the homeserver's pusher list. |
+| Mark all as read | Available with unread activity | Account read markers and manual unread flags | Mark two rooms unread, clear both from settings and check another client. |
+
+With `feature_notification_settings2`, Element uses the [new tab](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/notifications/NotificationSettings2.tsx). Its grouped settings still change Matrix push rules.
+
+| Control | Choices and initial value after reset | Effect and test |
+|---|---|---|
+| Default notification level | All messages; people, mentions and keywords; mentions and keywords only. Initially all messages. | Send a DM, group message and explicit mention under each setting. |
+| Play a sound for people / mentions and keywords / calls | Three independent switches. Reset selects default, default and ring respectively. | Hear each source with its own switch enabled and another disabled. |
+| Invitations / room activity / bot notices | Independent switches; reset to on, off, on | Send each event type; compare its delivery with an ordinary message. |
+| `@room` / mentions of me / keywords | Three independent switches, initially on | Enable one kind at a time and compare the events in the notifications feed. |
+| Add / remove keyword | Empty after reset | Change one keyword, preserve the others and check from another session. |
+| Proceed | Shown when existing rules need reconciliation | Compare rules before and after accepting the proposed changes. |
+| Reset | Restore the new tab's default notification rules | Compare returned rules and verify fresh delivery; unrelated room-specific settings must retain their scope. |
+
+The new tab also exposes the account switch, desktop delivery, preview, sound, activity display, email pushers, push targets and Mark all as read described above.
+
 ## User settings > Preferences
 
 Source: [Preferences tab][preferences]. Other controls in this tab still need acceptance checks.

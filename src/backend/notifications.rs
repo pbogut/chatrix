@@ -18,6 +18,35 @@ fn silent(actions: &[Action]) -> bool {
         || matches!(actions, [action] if serde_json::to_value(action).ok().as_ref().and_then(|v| v.as_str()) == Some("dont_notify"))
 }
 
+pub(super) async fn account_enabled(client: &Client, choice: &str) -> Result<bool> {
+    let id = ".m.rule.master";
+    // The master rule suppresses every notification when it is enabled.
+    match choice {
+        "read" => {
+            let rules = client
+                .send(get_pushrules_all::v3::Request::new())
+                .await?
+                .global;
+            let rule = rules
+                .override_
+                .get(id)
+                .ok_or_else(|| anyhow::anyhow!("the homeserver has no master notification rule"))?;
+            Ok(!rule.enabled)
+        }
+        "on" | "off" => {
+            client
+                .send(set_pushrule_enabled::v3::Request::new(
+                    RuleKind::Override,
+                    id.into(),
+                    choice == "off",
+                ))
+                .await?;
+            Ok(choice == "on")
+        }
+        _ => bail!("unknown account notification setting"),
+    }
+}
+
 pub(super) async fn room_mode(
     client: &Client,
     room: &RoomId,

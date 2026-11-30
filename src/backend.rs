@@ -224,6 +224,7 @@ pub enum Command {
     Devices,
     ListSessions,
     About,
+    AccountNotifications(String),
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
     ChangePassword(String, String),
@@ -933,6 +934,11 @@ impl Actor {
                 });
             }
             Command::ListSessions => return account.devices().await,
+            Command::AccountNotifications(choice) => {
+                return Ok(json!(
+                    notifications::account_enabled(client, &choice).await?
+                ));
+            }
             Command::About => {
                 return Ok(json!({
                     "version":env!("CARGO_PKG_VERSION"),

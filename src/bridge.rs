@@ -518,6 +518,7 @@ pub fn account(
                     rooms: (1..args.len()).map(arg).collect::<Result<_, _>>()?,
                 }),
                 "about" => Command::About,
+                "accountNotifications" => Command::AccountNotifications(arg(1)?),
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(
                     (2..args.len()).map(arg).collect::<Result<_, _>>()?,
