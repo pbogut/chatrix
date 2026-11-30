@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if sys.argv[1:] in (["--accessibility"], ["--reference"]):
+        if sys.argv[1:] in (["--accessibility"], ["--reference"]) or (sys.argv[1:] == ["--notification-email"] and name == "reset"):
             runtime = root / f"{name}-runtime"
             runtime.mkdir(mode=0o700)
             self.env.update(XDG_RUNTIME_DIR=str(runtime), GSETTINGS_BACKEND="memory",
@@ -196,6 +196,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
 
     def xdo(self, *args):
         return self.run("xdotool", *map(str, args))
+
+    def accessible_controls(self, *args):
+        return self.run("/usr/bin/python3", "scripts/accessible-controls.py", str(self.app.pid), *args).stdout
+
+    def press_button(self, name):
+        until(f"{self.name}: accessible button {name}", lambda: name in json.loads(self.accessible_controls()))
+        self.accessible_controls(name)
 
     def apply_and_restart(self):
         old_pid = self.xdo("getwindowpid", self.window).stdout.strip()
@@ -517,8 +524,7 @@ with ExitStack() as cleanup:
         alice.see("Expand", left=440)
         shot("room")
         def button_bounds(name):
-            return json.loads(alice.run("/usr/bin/python3", "scripts/accessible-controls.py",
-                              str(alice.app.pid), "--bounds", name).stdout)
+            return json.loads(alice.accessible_controls("--bounds", name))
         space_x, space_y, space_w, space_h = button_bounds("Invite to Lab")
         room_x, room_y, room_w, room_h = button_bounds("Invite to just this room")
         assert space_y == room_y and space_x + space_w <= room_x and min(room_w, room_h, space_w, space_h) > 0
@@ -528,7 +534,7 @@ with ExitStack() as cleanup:
         alice.see("Encrypted", left=440)
         alice.see("Find", left=440)
         alice.click("Close", left=440)
-        alice.run("/usr/bin/python3", "scripts/accessible-controls.py", str(alice.app.pid), "Invite to Lab")
+        alice.press_button("Invite to Lab")
         alice.see("Lab", left=440)
         alice.see("Find", left=440)
         alice.click("Close", left=440)
@@ -656,23 +662,27 @@ with ExitStack() as cleanup:
         run(alice, SERVER, until, os.environ["CHATRIX_TEST_CONTAINER"])
         sys.exit(0)
     if sys.argv[1:] == ["--accessibility"]:
-        def controls(*action):
-            return alice.run("/usr/bin/python3", "scripts/accessible-controls.py", str(alice.app.pid), *action).stdout
         expected = {"Open room settings", "Room info: Encrypted workshop", "Search this room", "People",
                     "Send message", "Attach a file"}
-        until("named header buttons in the screen reader tree", lambda: expected <= set(json.loads(controls())))
-        controls("Room info: Encrypted workshop")
+        until("named header buttons in the screen reader tree", lambda: expected <= set(json.loads(alice.accessible_controls())))
+        alice.press_button("Room info: Encrypted workshop")
         alice.see("Pinned", left=800)
-        controls("People")
+        alice.press_button("People")
         alice.see("Members", left=800)
-        controls("Open room settings")
+        alice.press_button("Open room settings")
         alice.see("General")
-        alice.click("chat")
+        alice.press_button("Back to chat")
+        alice.xdo("key", "ctrl+comma")
+        alice.press_button("My profile")
+        alice.press_button("Copy username")
+        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == alice.session()["session"]["user_id"]
+        alice.press_button("Back to settings")
+        alice.press_button("Back to chat")
         assert alice.selected() == ROOM
         bob = Desktop("bob", root, cleanup)
         bob.login()
         alice.type_message("Calendula")
-        controls("Send message")
+        alice.press_button("Send message")
         bob.see("Calendula", left=440)
         print("PASS: AT-SPI exposed the header and composer buttons by name. Their actions opened room info, people and room settings, and sent an encrypted message that the peer decrypted.", flush=True)
         sys.exit(0)
@@ -1718,26 +1728,27 @@ with ExitStack() as cleanup:
             until("removed only the selected address", lambda: addresses_on_server() == addresses)
             print("PASS: an unverified email could not be added. Following its emailed link added the address; restart, cancelled removal and confirmed removal preserved both other addresses.", flush=True)
             fresh = Desktop("reset", root, cleanup)
-            fresh.click("Forgot", buttons=True)
+            fresh.press_button("Forgot password?")
+            fresh.see("Reset")
             fresh.click("Homeserver", 28)
             fresh.xdo("type", SERVER)
             fresh.click("Account", 28)
             fresh.xdo("type", first)
-            fresh.click("Send", buttons=True)
+            fresh.press_button("Send reset email")
             fresh.see("Follow")
             replacement = "Persimmon-Window-48"
             for label in ["New", "Repeat"]:
                 fresh.click(label, 28)
                 fresh.xdo("type", replacement)
-            fresh.click("Set", buttons=True)
+            fresh.press_button("Set password")
             fresh.see("first")
             url = until("password reset email", lambda: email_link(first.split("@")[0], "/password_reset/email/submit_token"))
             with urlopen(SERVER + url.path + "?" + url.query) as confirmation:
                 assert b"form" in confirmation.read()
             with urlopen(SERVER + url.path, data=url.query.encode()) as confirmation:
                 assert confirmation.status == 200
-            fresh.click("Set", buttons=True)
-            fresh.see("Forgot", buttons=True)
+            fresh.press_button("Set password")
+            until("back at sign in", lambda: "Forgot password?" in json.loads(fresh.accessible_controls()))
             assert api(bob, "account/whoami")["user_id"] == "@bob:chatrix.test"
             fresh.click("Matrix", 28)
             fresh.xdo("type", "bob")

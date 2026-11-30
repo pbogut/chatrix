@@ -1,5 +1,5 @@
 import { View, div, image } from "gpui-kit";
-import { Input, InputState, v_flex, h_flex } from "gpui-base";
+import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -253,7 +253,9 @@ export default class Account extends View {
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
     const field = (title, input) => v_flex().gap(3).child(label(title)).child(
        Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text));
-    const button = (id, title, action) => div().id(id).rounded(6).p(7).bg(c.button).text_color(c.buttonText).cursor_pointer()
+    const button = (id, title, action) => Button.new(id).justify_start().rounded(6).p(7)
+      .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
+      .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
     const pairing = () => {

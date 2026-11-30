@@ -139,7 +139,7 @@ Room, space and platform settings:
 - [ ] For every in-scope settings row, change it through the UI, observe its effect, reopen settings and restart Chatrix. For synced settings verify both directions with Element; for device-local settings verify a second device is unaffected. Exercise reset, permission denial and failed saves where applicable.
 - [ ] Run cross-client journeys on disposable accounts: onboarding, contacts and avatars, encrypted chat/media, invites and moderation, search, recovery and sign-out. Include offline/reconnect, keyboard-only use, screen-reader labels, large fonts and a hot-reloaded personal mod.
 
-`--accessibility` uses the Linux AT-SPI tree, as a screen reader does, to find the header and composer buttons by name. It opens Room info, People and room settings by their accessible actions. **Send message** delivers a draft to a second device in the encrypted workshop.
+`--accessibility` uses the Linux AT-SPI tree, as a screen reader does, to find header, composer and settings buttons by name. It opens Room info, People and room settings, copies the Matrix ID from My profile and returns to chat. **Send message** delivers a draft to a second device in the encrypted workshop. `--notification-email` activates the password reset buttons through the same interface and signs in with the new password.
 - [ ] Close the milestone only when the action and settings lists have no unexplained omissions, every in-scope control has a working equivalent and the visual comparisons pass. Record the versions and test evidence. On each Element baseline bump, diff the inventories before carrying forward the parity claim.
 
 ## Future milestone: calls, screen sharing and Labs
