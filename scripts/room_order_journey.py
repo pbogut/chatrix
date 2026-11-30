@@ -91,6 +91,16 @@ def element_sections(page):
     expect(header).to_have_attribute("aria-expanded", "true", timeout=90000)
     expect(settings().get_by_role("switch", name="Show sections")).to_be_checked()
     print("PASS: Element received the restored account choice and grouped the tagged rooms again.", flush=True)
+    page.keyboard.press("Escape")
+    maple = page.locator(".mx_RoomListItemView").filter(has=page.get_by_test_id("room-name").filter(has_text="Maple"))
+    maple.hover()
+    maple.get_by_role("button", name="More Options").click()
+    page.get_by_role("menuitem", name="Move to", exact=True).hover()
+    page.get_by_role("menuitem", name="New section").click()
+    dialog = page.get_by_role("dialog", name="Create a section")
+    dialog.get_by_role("textbox", name="Section name").fill("Orchard")
+    dialog.get_by_role("button", name="Create section").click()
+    expect(page.get_by_role("button", name=re.compile("Toggle Orchard section"))).to_be_visible()
 
 
 def chatrix_sections(alice, until, open_element):
@@ -137,6 +147,10 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Back to chat")
     until("account reset regrouped rooms", lambda: trees() == ["Willow", "Maple", "Larch"])
     assert peer.wait(timeout=45) == 0
+    alice.press_button("Collapse Orchard")
+    until("Element moved Maple into Orchard", lambda: trees() == ["Willow", "Larch"])
+    alice.press_button("Expand Orchard")
+    alice.see("SectionDraft", left=440)
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{"RoomList.showSections":False}}))
@@ -146,6 +160,11 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Show sections: off")
     alice.press_button("Back to chat")
     until("account choice above deployment", lambda: "Collapse Favourites" in controls())
+    alice.press_button("Collapse Orchard")
+    until("restored Orchard contains Maple after restart", lambda: trees() == ["Willow", "Larch"])
+    alice.press_button("Expand Orchard")
+    alice.see("SectionDraft", left=440)
+    print("PASS: Element created Orchard and moved Maple there. Chatrix restored the section and draft after restart.", flush=True)
     prefs()
     alice.press_button("Use default room sections")
     alice.press_button("Back to chat")

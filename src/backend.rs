@@ -86,6 +86,8 @@ pub enum RoomListPage {
 pub struct Room {
     #[serde(flatten)]
     pub activity: rooms::Activity,
+    #[serde(rename = "sectionTags")]
+    pub section_tags: Vec<String>,
     pub access: room_access::RoomAccess,
     pub id: String,
     pub name: String,
@@ -2501,6 +2503,7 @@ impl Actor {
                         matrix_sdk::ruma::events::StateEventType::RoomPinnedEvents,
                     ),
                     activity: rooms::Activity::read(&room),
+                    section_tags: crate::sections::room_tags(&room).await?,
                     muted: false,
                     can_redact_own: power.user_can_redact_own_event(room.own_user_id()),
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),

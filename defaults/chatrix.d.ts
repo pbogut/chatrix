@@ -35,6 +35,7 @@ declare module "chatrix" {
     restrictedSupported: boolean; allowedSpaces: string[]; canJoinRule: boolean; canHistory: boolean; canGuests: boolean; canEnableEncryption: boolean;
   }
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; dmPartner: string | null; canRedactOwn: boolean; canRedactOthers: boolean;
+    sectionTags: string[];
     access: RoomAccess;
     canonicalAlias: string | null;
     activeMemberCount: number;
@@ -69,6 +70,9 @@ declare module "chatrix" {
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
+  export interface RoomListSection { tag: string; name: string; spaceId: string | null }
+  /** Ordered account sections, including Favourites, Chats, and Low priority. */
+  export function roomListSections(): RoomListSection[];
   export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;

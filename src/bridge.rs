@@ -261,6 +261,7 @@ pub fn chat(
         "roomSearchRequest",
         "searchRoomHistory",
         "roomListPage",
+        "roomListSections",
         "pinnedMessages",
         "roomFiles",
         "mediaPreviewVisible",
@@ -302,6 +303,7 @@ pub fn chat(
                     json!({"items": matches, "atStart":s.history_at_start})
                 }
                 "roomListPage" => json!(s.room_list_page),
+                "roomListSections" => json!(s.preferences.room_sections),
                 "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
                     && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>(),

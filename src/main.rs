@@ -12,6 +12,7 @@ mod media;
 mod mentions;
 mod preferences;
 mod session;
+mod sections;
 mod updates;
 mod window;
 

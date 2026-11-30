@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
-import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
+import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms, roomListSections,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
 function roomRank(room, sort, showActivity) {
@@ -228,7 +228,7 @@ export default class Rooms extends View {
       this.showSections = showSections;
     }
     const group = selectedSpace(), space = joined.find(r => r.id === group);
-    const { allRoomsInHome } = sidebar();
+    const { allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable } = sidebar();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
     const parents = new Set([...spaces.values()].flatMap(s => s.children));
     const descendants = descendantsOf(space, spaces);
@@ -270,19 +270,30 @@ export default class Rooms extends View {
     });
     const sections = [];
     let visible = sorted;
-    if (showSections && sorted.some(r => r.favourite || r.lowPriority)) {
-      const buckets = {"Favourites": [], "Chats": [], "Low priority": []};
+    if (showSections) {
+      const definitions = roomListSections();
+      const buckets = new Map(definitions.map(section => [section.tag, []]));
       for (const room of sorted) {
-        buckets[room.favourite ? "Favourites" : room.lowPriority ? "Low priority" : "Chats"].push(room);
+        const custom = room.sectionTags?.find(tag => buckets.has(tag));
+        const tag = room.favourite ? "m.favourite" : room.lowPriority ? "m.lowpriority" : custom || "chats";
+        buckets.get(tag).push(room);
       }
-      visible = [];
-      for (const [title, items] of Object.entries(buckets)) {
-        if (!items.length) continue;
-        const key = group + "/" + title;
-        const header = {id: "section:" + title, key, title, unread: items.some(r => showUnread(r) || invitedIds.has(r.id))};
-        sections.push(header);
-        visible.push(header);
-        if (!this.collapsed.has(key)) visible.push(...items);
+      const knownSpace = id => spaces.has(id) || (id === "home-space" && home) || (id === "orphans-space" && orphans)
+        || (id === "video-rooms-space" && videoRooms && videoRoomsAvailable);
+      for (const {tag, name, spaceId} of definitions) {
+        const items = buckets.get(tag);
+        const origin = knownSpace(spaceId) ? spaceId : "home-space";
+        if (!items.length && (!spaceId || this.filter || text || origin !== (group || "home-space"))) continue;
+        sections.push({id:"section:" + tag, key:group + "/" + tag, tag, title:name,
+          unread:items.some(r => showUnread(r) || invitedIds.has(r.id))});
+      }
+      if (sections.length === 1 && sections[0].tag === "chats") sections.length = 0;
+      if (sections.length) {
+        visible = [];
+        for (const header of sections) {
+          visible.push(header);
+          if (!this.collapsed.has(header.key)) visible.push(...buckets.get(header.tag));
+        }
       }
     }
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.listText)

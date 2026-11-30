@@ -1,0 +1,90 @@
+use matrix_sdk::Room;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+const PREFIX: &str = "element.io.section.";
+const DATA: &str = "RoomList.CustomSectionData";
+const ORDER: &str = "RoomList.OrderedCustomSections";
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Section {
+    tag: String,
+    name: String,
+    space_id: Option<String>,
+}
+
+impl Section {
+    fn builtin(tag: &str, name: &str) -> Self {
+        Self {
+            tag: tag.into(),
+            name: name.into(),
+            space_id: None,
+        }
+    }
+}
+
+/// Element pins Favourites and Low priority. Chats can move among custom
+/// sections and follows them when older clients omit it from the saved order.
+pub fn ordered(settings: &Map<String, Value>) -> Vec<Section> {
+    let mut sections = vec![Section::builtin("m.favourite", "Favourites")];
+    let data = settings.get(DATA).and_then(Value::as_object);
+    for tag in settings
+        .get(ORDER)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if sections.iter().any(|s| s.tag == tag) {
+            continue;
+        }
+        if tag == "chats" {
+            sections.push(Section::builtin(tag, "Chats"));
+        } else if tag.starts_with(PREFIX)
+            && let Some(value) = data.and_then(|d| d.get(tag))
+            && let Ok(mut section) = serde_json::from_value::<Section>(value.clone())
+            && section.tag == tag
+        {
+            section.space_id.get_or_insert_with(|| "home-space".into());
+            sections.push(section);
+        }
+    }
+    if !sections.iter().any(|s| s.tag == "chats") {
+        sections.push(Section::builtin("chats", "Chats"));
+    }
+    sections.push(Section::builtin("m.lowpriority", "Low priority"));
+    sections
+}
+
+pub async fn room_tags(room: &Room) -> anyhow::Result<Vec<String>> {
+    Ok(room
+        .tags()
+        .await?
+        .unwrap_or_default()
+        .into_keys()
+        .filter(|tag| tag.as_ref().starts_with(PREFIX))
+        .map(|tag| tag.to_string())
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn legacy_order_keeps_chats_and_skips_stale_tags() {
+        let tag = "element.io.section.work";
+        let settings = json!({
+            DATA: { tag: {"tag": tag, "name": "Work"} },
+            ORDER: [tag, "element.io.section.removed", tag, "m.lowpriority"]
+        });
+        let sections = ordered(settings.as_object().unwrap());
+        assert_eq!(
+            sections.iter().map(|s| s.tag.as_str()).collect::<Vec<_>>(),
+            ["m.favourite", tag, "chats", "m.lowpriority"]
+        );
+        assert_eq!(sections[1].space_id.as_deref(), Some("home-space"));
+    }
+}

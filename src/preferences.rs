@@ -79,13 +79,13 @@ impl Sidebar {
     }
 }
 
-#[derive(Default)]
 pub struct AccountPreferences {
     pub theme: Option<crate::appearance::Theme>,
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
     pub sidebar: Sidebar,
     pub show_nsfw_public_rooms: Option<bool>,
     pub show_sections: Option<bool>,
+    pub room_sections: Vec<crate::sections::Section>,
     pub image_size: Option<ImageSize>,
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
@@ -101,6 +101,12 @@ pub struct AccountPreferences {
     pub hide_receipts: Option<bool>,
     pub send_receipts: Option<bool>,
     pub dont_send_typing: bool,
+}
+
+impl Default for AccountPreferences {
+    fn default() -> Self {
+        Self::from_content(&Map::new())
+    }
 }
 
 impl AccountPreferences {
@@ -129,6 +135,7 @@ impl AccountPreferences {
             image_size: serde_json::from_value(read("Images.size")).ok(),
             show_nsfw_public_rooms: read("SpotlightSearch.showNsfwPublicRooms").as_bool(),
             show_sections: read("RoomList.showSections").as_bool(),
+            room_sections: crate::sections::ordered(content),
             theme: serde_json::from_value(read("theme")).ok(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
                 .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),
