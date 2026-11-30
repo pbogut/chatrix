@@ -282,8 +282,8 @@ Desktop-only Preferences use the [pinned desktop settings handlers](https://gith
 | General / Show tray icon and minimise to it on close | On by default | Linux and Windows | Close the window, reopen from the tray, disable it and check close behavior after restart. |
 | General / Enable hardware acceleration | On by default | Desktop | Restart and inspect the active renderer; check that chat still draws with acceleration off. |
 | General / Enable content protection | Off by default | Windows only in the pinned release | Compare a capture of the window with protection enabled and disabled. |
-| General / Always show window menu bar | Off by default | Linux and Windows | Toggle with the main window open; restart and inspect the menu bar. |
-| General / Warn before quitting | On by default | Desktop | Request quit, cancel, then confirm. Repeat with the warning off. |
+| General / Always show the window menu bar | Off by default | Linux and Windows | `--desktop-menus` reads File, Edit, View and Window from Element's X11 window. Chatrix pins the menu, restores it after restart and hides it again when disabled. |
+| General / Warn before quitting | On by default | Desktop | `--desktop-menus` cancels quit in Chatrix, turns off the warning, restarts and quits without a prompt. A fresh device of the same account still asks before quitting; confirming there exits. |
 
 ## Context menus and controls in the room view
 
@@ -307,7 +307,7 @@ Element writes these settings outside the account settings dialog. The [room lis
 
 ## Desktop menus
 
-The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/vectormenu.ts) and [tray menu](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/tray.ts) are separate from the Keyboard tab. These are commands; none writes a Matrix setting. The checks below are pending for the native menus.
+The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/vectormenu.ts) and [tray menu](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/tray.ts) are separate from the Keyboard tab. `--desktop-menus` exercises the Linux application menu: Alt and F10, arrow navigation, Escape back to the draft, Cut, Undo, Redo and Paste, View > Preferences, fullscreen, minimize and close. It checks the window manager's fullscreen and hidden states and restores the draft after close. The tray, macOS and Windows still need platform checks.
 
 | Menu / command | Platform and target | What to check |
 |---|---|---|

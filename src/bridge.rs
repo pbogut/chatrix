@@ -920,6 +920,7 @@ pub fn account(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
+                "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"),
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "sendReadReceipts":s.send_public_receipts(),"privateReceiptsSupported":s.private_receipts_supported,
@@ -988,6 +989,7 @@ pub fn account(
                 "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
+                "windowPreference" => Command::WindowPreference(arg(1)?, args.boolean(2)?),
                 "membershipList" => Command::Room(RoomAction::MembershipList {room:arg(1)?, banned:args.boolean(2)?}),
                 "roomNotifications" => Command::Room(RoomAction::NotificationMode(arg(1)?, arg(2)?)),
                 "roomSound" => {

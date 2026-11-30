@@ -13,6 +13,44 @@ pub fn event_type(device: &str) -> String {
     format!("org.matrix.msc3890.local_notification_settings.{device}")
 }
 
+/// Platform preferences outlive sign-out and apply to the signed-out window.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WindowSettings {
+    pub warn_before_exit: bool,
+    pub always_show_menu_bar: bool,
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self {
+            warn_before_exit: true,
+            always_show_menu_bar: false,
+        }
+    }
+}
+
+impl WindowSettings {
+    pub fn load(directory: &Path) -> Result<Self> {
+        match fs::read(directory.join("window.json")) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn change(directory: &Path, key: &str, value: bool) -> Result<Self> {
+        let mut next = Self::load(directory)?;
+        match key {
+            "warnBeforeExit" => next.warn_before_exit = value,
+            "alwaysShowMenuBar" if !cfg!(target_os = "macos") => next.always_show_menu_bar = value,
+            _ => bail!("unknown window preference"),
+        }
+        crate::config::write_file(&directory.join("window.json"), &serde_json::to_vec(&next)?)?;
+        Ok(next)
+    }
+}
+
 pub async fn device_enabled(client: &Client, id: &str) -> Result<Option<bool>> {
     let data = client
         .account()

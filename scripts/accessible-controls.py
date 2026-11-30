@@ -14,7 +14,8 @@ buttons = {}
 
 
 def visit(node):
-    if node.get_role() == Atspi.Role.PUSH_BUTTON:
+    role = Atspi.Role.MENU_ITEM if sys.argv[2:3] == ["--menu-item"] else Atspi.Role.PUSH_BUTTON
+    if node.get_role() == role:
         buttons[node.get_name()] = node
     for i in range(node.get_child_count()):
         child = node.get_child_at_index(i)
@@ -32,7 +33,7 @@ for i in range(desktop.get_child_count()):
     if app and app.get_process_id() == pid:
         visit(app)
 
-if sys.argv[2:3] == ["--press-if-present"]:
+if sys.argv[2:3] in (["--press-if-present"], ["--menu-item"]):
     node = buttons.get(sys.argv[3])
     if node:
         assert node.get_n_actions() and node.do_action(0), f"no action for {sys.argv[3]}"

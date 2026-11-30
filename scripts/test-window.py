@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
+        if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -729,6 +729,85 @@ with ExitStack() as cleanup:
         print("PASS: Discovery followed a second device's change during confirmation. Cancelling kept the directory; disconnect wrote an explicit opt-out that survived restart and preserved unrelated account data.", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--desktop-menus"]:
+        def pick(name):
+            until("menu item " + name, lambda: alice.accessible_controls("--menu-item", name).strip() == "pressed")
+        def menu(group, pinned=False):
+            if not pinned:
+                alice.xdo("key", "Alt_L")
+                alice.see("Quit", right=300)
+            pick(group)
+        def state():
+            return alice.run("xprop", "-id", alice.window, "_NET_WM_STATE").stdout
+        def clip():
+            return alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
+        alice.type_message("Maple Leaves", left=440)
+        alice.xdo("key", "F10")
+        alice.see("Quit", right=300)
+        alice.xdo("key", "Right")
+        alice.see("Undo", right=300)
+        alice.xdo("key", "Escape")
+        alice.xdo("key", "ctrl+shift+Left")
+        menu("Edit")
+        alice.click("Cut", right=230)
+        until("cut words from the focused draft", lambda: clip() == "Leaves")
+        menu("Edit")
+        alice.click("Undo", right=230)
+        alice.see("Leaves", left=440)
+        menu("Edit")
+        alice.click("Redo", right=230)
+        menu("Edit")
+        alice.click("Paste", right=230)
+        alice.see("Leaves", left=440)
+        menu("View")
+        pick("Preferences")
+        alice.see("Account")
+        alice.press_button("Preferences")
+        alice.press_button("Always show the window menu bar: off")
+        until("persistent menu enabled", lambda: "Always show the window menu bar: on" in json.loads(alice.accessible_controls()))
+        alice.press_button("Back to chat")
+        alice.see("Edit", right=300)
+        menu("View", pinned=True)
+        alice.xdo("key", "Down", "Return")
+        until("entered full screen", lambda: "_NET_WM_STATE_FULLSCREEN" in state())
+        alice.xdo("key", "F11")
+        until("left full screen", lambda: "_NET_WM_STATE_FULLSCREEN" not in state())
+        menu("Window", pinned=True)
+        pick("Minimize")
+        until("window manager minimized Chatrix", lambda: "_NET_WM_STATE_HIDDEN" in state())
+        alice.xdo("windowactivate", "--sync", alice.window)
+        menu("Window", pinned=True)
+        pick("Close")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Leaves", left=440)
+        menu("File", pinned=True)
+        pick("Quit Chatrix")
+        alice.press_button("Cancel")
+        alice.see("Leaves", left=440)
+        menu("View", pinned=True)
+        pick("Preferences")
+        alice.press_button("Preferences")
+        alice.press_button("Always show the window menu bar: on")
+        alice.press_button("Warn before quitting: on")
+        until("quit warning disabled", lambda: "Warn before quitting: off" in json.loads(alice.accessible_controls()))
+        alice.press_button("Back to chat")
+        alice.xdo("key", "ctrl+q")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Leaves", left=440)
+        assert alice.accessible_controls("--menu-item", "View").strip() == ""
+        laptop = Desktop("laptop", root, cleanup)
+        laptop.login("alice")
+        assert laptop.accessible_controls("--menu-item", "View").strip() == ""
+        laptop.xdo("key", "ctrl+q")
+        laptop.see("Cancel")
+        laptop.press_button("Quit")
+        assert laptop.app.wait(timeout=15) == 0
+        alice.xdo("key", "ctrl+q")
+        assert alice.app.wait(timeout=15) == 0
+        print("PASS: Edit, View and Window commands acted on the room draft, settings and X11 window. Reopening restored the draft.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--phone"]:
         from sms_journey import run
         run(alice, SERVER, until, os.environ["CHATRIX_TEST_CONTAINER"])

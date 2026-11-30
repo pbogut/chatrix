@@ -171,6 +171,7 @@ type Rows = imbl::Vector<Arc<Row>>;
 
 #[derive(Default)]
 pub struct State {
+    pub window_settings: crate::desktop::WindowSettings,
     pub restart_requested: bool,
     pub trusted_recipients_only: bool,
     pub persistent_search: bool,
@@ -418,6 +419,7 @@ pub enum Command {
     UnshareAddress { server: String, medium: matrix_sdk::ruma::thirdparty::Medium, address: String },
     SetIdentityServer { expected: Option<String>, review: Option<DirectoryReview> },
     DesktopNotifications(String, Option<bool>),
+    WindowPreference(String, bool),
     TestNotification,
     PlayNotificationSound {
         device: String,
@@ -648,6 +650,10 @@ struct Actor {
 }
 impl Actor {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
+        match crate::desktop::WindowSettings::load(&self.data) {
+            Ok(settings) => self.handle.edit(|s| s.window_settings = settings),
+            Err(error) => self.handle.edit(|s| s.notice = format!("Window settings: {error:#}")),
+        }
         match Account::restore(&self.data).await {
             Ok(Some(account)) => self.attach(account).await,
             Ok(None) => (),
@@ -750,7 +756,7 @@ impl Actor {
         self.identity_reset = None;
         self.account = None;
         self.handle.edit(|s| {
-            *s = State { ready: true, system_dark: s.system_dark, ..Default::default() }
+            *s = State { ready: true, system_dark: s.system_dark, window_settings: s.window_settings, ..Default::default() }
         });
         std::fs::remove_dir_all(directory)?;
         Ok(())
@@ -1698,6 +1704,10 @@ impl Actor {
                 let settings =
                     crate::desktop::NotificationSettings::change(&account.directory, &key, value)?;
                 self.handle.edit(|s| s.desktop_settings = settings);
+            }
+            Command::WindowPreference(key, value) => {
+                let settings = crate::desktop::WindowSettings::change(&self.data, &key, value)?;
+                self.handle.edit(|s| s.window_settings = settings);
             }
             Command::TestNotification => {
                 let (banners, sound) = {

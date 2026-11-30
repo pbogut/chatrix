@@ -102,8 +102,25 @@ pub struct FallbackPromptRenderer {
 impl Render for FallbackPromptRenderer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let prompt = div()
+            .id("prompt")
+            .role(accesskit::Role::AlertDialog)
+            .aria_label(self.message.clone())
             .cursor_default()
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &crate::KeyDownEvent, _, cx| {
+                let index = match event.keystroke.key.as_str() {
+                    "escape" => this.actions.iter().position(PromptButton::is_cancel),
+                    "enter" => this
+                        .actions
+                        .iter()
+                        .position(|button| matches!(button, PromptButton::Ok(_))),
+                    _ => None,
+                };
+                if let Some(index) = index {
+                    cx.emit(PromptResponse(index));
+                    cx.stop_propagation();
+                }
+            }))
             .w_72()
             .bg(white())
             .rounded_lg()
@@ -140,6 +157,8 @@ impl Render for FallbackPromptRenderer {
                     .text_sm()
                     .child(action.label().clone())
                     .id(ix)
+                    .role(accesskit::Role::Button)
+                    .aria_label(action.label().clone())
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(PromptResponse(ix));
                         cx.stop_propagation();

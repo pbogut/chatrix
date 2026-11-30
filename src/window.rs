@@ -11,6 +11,7 @@ use herdr_shell::{
 };
 use notify::Watcher as _;
 mod location;
+mod menus;
 mod microphone;
 mod recorder;
 use std::{cell::Cell, collections::BTreeMap, fs, path::PathBuf, rc::Rc};
@@ -52,6 +53,7 @@ struct PanelDrag {
     from_right: bool,
 }
 pub struct ChatWindow {
+    menu: Option<menus::MenuBar>,
     backend: Backend,
     available_fonts: Vec<String>,
     home: PathBuf,
@@ -227,6 +229,7 @@ impl ChatWindow {
                 OpenHome, None,
             ),
         ]);
+        menus::install(cx);
         cx.bind_keys((1..=9).map(|number| KeyBinding::new(
             &format!("secondary-{number}"), SelectSpaceNumber(number), None,
         )));
@@ -281,6 +284,7 @@ impl ChatWindow {
             })?;
         watcher.watch(&home, notify::RecursiveMode::NonRecursive)?;
         let mut view = Self {
+            menu: None,
             backend,
             available_fonts: cx.text_system().all_font_names(),
             home,
@@ -1041,16 +1045,17 @@ impl Render for ChatWindow {
         let requested = state.verification["phase"] == "requested";
         drop(state);
         if let Some(view) = &self.share_view {
-            return div()
+            let content = div()
                 .size_full()
                 .font(font)
                 .text_size(px(base_size))
                 .bg(rgb(if dark { 0x101317 } else { 0xffffff }))
                 .text_color(rgb(if dark { 0xecedef } else { 0x17191c }))
                 .child(view.clone());
+            return self.with_menus(content, dark, cx);
         }
         let frame_tx = self.frame_tx.clone();
-        div()
+        let content = div()
             .capture_action(cx.listener(|this, action: &NavigateRoomList, window, cx| {
                 if this.frame.is_none() && this.profile_panel.is_none() && this.switcher_panel.is_none()
                     && !this.device.is_empty()
@@ -1168,6 +1173,7 @@ impl Render for ChatWindow {
                             .flex().justify_center().items_start().pt(px(52.))
                             .child(div().w(px(480.)).max_w_full().child(panel.root.clone())))
                     }),
-            })
+            });
+        self.with_menus(content, dark, cx)
     }
 }

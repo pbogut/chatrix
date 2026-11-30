@@ -978,6 +978,11 @@ export default class Account extends View {
         .child(h_flex().gap(6).child(button("back-chat", "Back to chat", () => closeSettings()))
           .child(button("view-shortcuts", "View shortcuts", cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
           .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); })))
+        .child(div().font_semibold().child("Window"))
+        .when(s.hasWindowMenuBar, el => el.child(button("window-menu-bar", "Always show the window menu bar: " + (s.windowSettings.alwaysShowMenuBar ? "on" : "off"),
+          cx => this.run(cx, "windowPreference", "alwaysShowMenuBar", !s.windowSettings.alwaysShowMenuBar))))
+        .child(button("warn-before-quit", "Warn before quitting: " + (s.windowSettings.warnBeforeExit ? "on" : "off"),
+          cx => this.run(cx, "windowPreference", "warnBeforeExit", !s.windowSettings.warnBeforeExit)))
         .child(div().font_semibold().child("Room list"))
         .child(button("message-previews", `Show message previews: ${p.messagePreviews ? "on" : "off"}`,
           cx => this.run(cx, "appearance", "RoomList.showMessagePreview", String(!p.messagePreviews))))

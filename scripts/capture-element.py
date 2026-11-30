@@ -296,7 +296,13 @@ def capture(root, output, mode):
                 context = browser.contexts[0]
                 page = context.pages[0] if context.pages else context.wait_for_event("page", timeout=30000)
                 page.wait_for_url("vector://**", timeout=30000)
-                page.set_viewport_size({"width": 1120, "height": 740})
+                if mode == "--desktop-menus":
+                    window = subprocess.check_output(
+                        ["xdotool", "search", "--sync", "--onlyvisible", "--class", "^Element$"], text=True,
+                        timeout=15).splitlines()[-1]
+                    subprocess.run(["xdotool", "windowsize", "--sync", window, "1120", "740"], check=True)
+                else:
+                    page.set_viewport_size({"width": 1120, "height": 740})
                 # Same session keys as Element's own Playwright login fixture.
                 page.evaluate("values => { for (const [k,v] of Object.entries(values)) localStorage.setItem(k,v) }", {
                     "mx_hs_url": server, "mx_user_id": session["user_id"], "mx_device_id": session["device_id"],
@@ -420,6 +426,31 @@ def capture(root, output, mode):
                         return
                     if mode == "--appearance":
                         compare_preferences(page, root, output)
+                        return
+                    if mode == "--desktop-menus":
+                        page.get_by_role("button", name="User menu").first.click()
+                        page.get_by_role("menuitem", name="All settings", exact=True).click()
+                        dialog = page.locator(".mx_UserSettingsDialog")
+                        dialog.get_by_text("Preferences", exact=True).first.click()
+                        label = "Always show the window menu bar"
+                        pinned = dialog.get_by_role("switch", name=label)
+                        expect(pinned).not_to_be_checked()
+                        expect(dialog.get_by_role("switch", name="Warn before quitting")).to_be_checked()
+                        height = page.evaluate("innerHeight")
+                        dialog.get_by_text(label, exact=True).click()
+                        expect(pinned).to_be_checked()
+                        page.wait_for_function("h => innerHeight < h", arg=height)
+                        # The native menu sits above Electron's web contents.
+                        shot = output / "element-native-menu.png"
+                        subprocess.run(["import", "-window", window, str(shot)], check=True)
+                        png = subprocess.check_output(["magick", str(shot), "-crop", "500x28+0+0", "-resize", "200%", "png:-"])
+                        labels = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"],
+                            input=png, capture_output=True, check=True).stdout.decode()
+                        assert all(name in labels for name in ("File", "Edit", "View", "Window")), labels
+                        dialog.get_by_text(label, exact=True).click()
+                        expect(pinned).not_to_be_checked()
+                        page.wait_for_function("h => innerHeight === h", arg=height)
+                        print("PASS: Element Desktop showed and hid its native menu bar. Quit warnings were on by default.", flush=True)
                         return
                     if mode == "--directory":
                         def explore(show_labelled):
