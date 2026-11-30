@@ -4,9 +4,10 @@ import os
 import re
 from pathlib import Path
 
-RECENT = ["Maple", "Willow", "Larch"]
-UNREAD = ["Willow", "Maple", "Larch"]
-ALPHABETIC = ["Larch", "Maple", "Willow"]
+TREES = ["Maple", "Willow", "Larch"]
+RECENT = [*TREES, "Pine", "Yew", "Oak"]
+UNREAD = ["Willow", "Maple", "Larch", "Yew", "Pine", "Oak"]
+ALPHABETIC = ["Larch", "Maple", "Oak", "Pine", "Willow", "Yew"]
 
 
 def element(page):
@@ -25,15 +26,19 @@ def element(page):
         page.get_by_role("button", name="Room Options", exact=True).click()
         page.get_by_role("menuitemradio", name=choice, exact=True).click()
         check(order)
-    print("PASS: Element reordered Larch, Maple and Willow by name, unread state and latest activity.", flush=True)
+    print("PASS: Element sorted six rooms by activity, unread state and name, including muted and low-priority rooms.", flush=True)
 
 
 def chatrix(alice, until, new_device):
     def check(desktop, expected):
         def order():
-            rows = sorted(desktop.words(), key=lambda word: int(word["top"]))
-            return [r["text"] for r in rows if 74 < int(r["left"]) < 438 and r["text"] in RECENT]
-        until(f"{desktop.name}: {expected}", lambda: order() == expected)
+            rows = sorted(desktop.words(region=(126, 435)), key=lambda word: int(word["top"]))
+            return [name for row in rows if (name := row["text"].capitalize()) in RECENT]
+        try:
+            until(f"{desktop.name}: {expected}", lambda: order() == expected)
+        except AssertionError:
+            desktop.run("import", "-window", desktop.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "room-order.png"))
+            raise AssertionError(f"{desktop.name} displayed {order()}, expected {expected}")
 
     def sort(title):
         alice.press_button("Room Options")
@@ -137,7 +142,7 @@ def chatrix_sections(alice, until, open_element):
         return json.loads(alice.accessible_controls())
     def trees():
         return [row["text"] for row in sorted(alice.words(region=(126, 435)), key=lambda r: int(r["top"]))
-                if row["text"] in RECENT]
+                if row["text"] in TREES]
     def prefs():
         alice.xdo("key", "ctrl+comma")
         alice.press_button("Preferences")

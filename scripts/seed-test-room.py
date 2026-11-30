@@ -95,10 +95,22 @@ if sys.argv[5:] == ["--element-directory"]:
 if sys.argv[5:] == ["--keyboard"]:
     api("POST", "createRoom", {"name":"Meadow"}, tokens[0])
 if sys.argv[5:] in (["--room-order"], ["--sections"]):
-    for name in ("Larch", "Willow", "Maple"):
+    names = ["Larch", "Willow", "Maple"]
+    if sys.argv[5:] == ["--room-order"]:
+        # Compare exceptional sort scores in one flat list rather than sorting inside sections.
+        names.extend(["Pine", "Yew", "Oak"])
+        api("PUT", "user/" + quote(a["user_id"], safe="") + "/account_data/im.vector.web.settings",
+            {"RoomList.showSections":False}, tokens[0])
+    for name in names:
         tree = api("POST", "createRoom", {"name":name}, tokens[0])["room_id"]
         api("PUT", "rooms/" + quote(tree, safe="") + "/send/m.room.message/activity",
             {"msgtype":"m.text", "body":"Latest in " + name}, tokens[0])
+        if name in ("Pine", "Yew"):
+            api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(tree, safe="") + "/tags/m.lowpriority",
+                {}, tokens[0])
+        if name in ("Yew", "Oak"):
+            api("PUT", "pushrules/global/override/" + quote(tree, safe=""),
+                {"actions":[], "conditions":[{"kind":"event_match", "key":"room_id", "pattern":tree}]}, tokens[0])
         if sys.argv[5:] == ["--sections"] and name != "Maple":
             tag = "m.favourite" if name == "Willow" else "m.lowpriority"
             api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(tree, safe="") + "/tags/" + tag,
