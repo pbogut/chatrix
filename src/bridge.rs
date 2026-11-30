@@ -108,6 +108,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         "roomListPage",
         "pinnedMessages",
         "roomThreads",
+        "threadActivity",
         "threadConversation",
         "hasRoomPanel",
     ] {
@@ -131,6 +132,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
                 "roomListPage" => json!(s.room_list_page),
                 "pinnedMessages" => json!(s.pinned_rows),
                 "roomThreads" => json!(s.threads),
+                "threadActivity" => json!(s.thread_activity),
                 "threadConversation" => json!(s.conversation),
                 "hasRoomPanel" => json!(s.has_room_panel),
                 "profile" => json!(s.profile),

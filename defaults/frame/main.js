@@ -446,6 +446,10 @@ export default class Account extends View {
           cx => this.run(cx, "appearance", "Notifications.showbold", String(!p.showRoomActivity))))
         .when(!p.roomActivityInherited, el => el.child(button("list-default", "Use default room list activity",
           cx => this.run(cx, "appearance", "Notifications.showbold", ""))))
+        .child(button("thread-activity", "Only show notifications in the thread activity centre: " + (p.threadNotificationsOnly ? "on" : "off"),
+          cx => this.run(cx, "appearance", "Notifications.tac_only_notifications", String(!p.threadNotificationsOnly))))
+        .when(!p.threadActivityInherited, el => el.child(button("thread-filter-default", "Reset thread filter",
+          cx => this.run(cx, "appearance", "Notifications.tac_only_notifications", ""))))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
     } else if (this.labs) {
       content.child(button("back-settings", "Back to settings", cx => { this.labs = false; cx.notify(); }))

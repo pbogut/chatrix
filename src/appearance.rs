@@ -56,6 +56,11 @@ pub struct Appearance {
     pub message_previews: Option<bool>,
     #[serde(rename = "feature_hidebold", skip_serializing_if = "Option::is_none")]
     pub hide_bold: Option<bool>,
+    #[serde(
+        rename = "Notifications.tac_only_notifications",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub thread_notifications_only: Option<bool>,
 }
 
 impl Appearance {
@@ -85,6 +90,8 @@ impl Appearance {
             "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
             "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map_or(defaults.show_room_activity, |hidden| !hidden),
             "roomActivityInherited":self.hide_bold.is_none(),
+            "threadNotificationsOnly":self.thread_notifications_only.or(defaults.thread_notifications_only).unwrap_or(true),
+            "threadActivityInherited":self.thread_notifications_only.is_none(),
             "fontDelta":self.font_delta,"font":self.font_family(),"colors":colors})
     }
 
@@ -115,6 +122,13 @@ impl Appearance {
                     Some(value.parse()?)
                 };
             }
+            "Notifications.tac_only_notifications" => {
+                next.thread_notifications_only = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
+            }
             "layout" => {
                 next.layout = if value.is_empty() {
                     None
@@ -138,6 +152,7 @@ impl Appearance {
                 next = Self {
                     message_previews: next.message_previews,
                     hide_bold: next.hide_bold,
+                    thread_notifications_only: next.thread_notifications_only,
                     ..Self::default()
                 }
             }

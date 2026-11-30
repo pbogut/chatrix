@@ -17,6 +17,7 @@ pub use registration::Register;
 mod roles;
 mod room_access;
 mod rooms;
+mod thread_activity;
 mod threads;
 mod versions;
 pub use people::{People, Profile};
@@ -145,6 +146,7 @@ pub struct State {
     pub has_room_panel: bool,
     pub pinned_rows: imbl::Vector<Row>,
     pub threads: threads::ThreadPage,
+    pub thread_activity: Vec<thread_activity::RoomActivity>,
     pub conversation: Option<threads::Conversation>,
     pub appearance: crate::appearance::Appearance,
     pub setting_defaults: crate::config::SettingDefaults,
@@ -690,6 +692,18 @@ impl Actor {
         }
         let activity_handle = self.handle.clone();
         self.sync = Some(tokio::spawn(async move {
+            let mut unread_threads = match thread_activity::UnreadThreads::load(&client).await {
+                Ok(index) => index,
+                Err(e) => {
+                    activity_handle.edit(|s| s.notice = format!("Loading unread threads: {e}"));
+                    Default::default()
+                }
+            };
+            activity_handle.edit(|s| {
+                if s.device == device {
+                    s.thread_activity = unread_threads.rooms();
+                }
+            });
             client.send_queue().set_enabled(true).await;
             let settings = SyncSettings::default().timeout(Duration::from_secs(25));
             let resuming = client
@@ -735,6 +749,16 @@ impl Actor {
                 };
                 let event = match response {
                     Ok(r) => {
+                        match unread_threads.update(&client, &r).await {
+                            Ok(true) => activity_handle.edit(|s| {
+                                if s.device == device {
+                                    s.thread_activity = unread_threads.rooms();
+                                }
+                            }),
+                            Err(e) => activity_handle
+                                .edit(|s| s.notice = format!("Updating unread threads: {e}")),
+                            Ok(false) => {}
+                        }
                         let user = client.user_id().unwrap();
                         let register = activity_handle
                             .state

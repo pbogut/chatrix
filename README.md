@@ -40,6 +40,8 @@ Choose **Attach** to add a file, type an optional caption, then send. Image atta
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 
+**Room info > Threads** opens a room's conversations alongside its timeline. You can leave an unsent draft in a thread and a different one in the main composer. **Threads** in the spaces rail shows rooms with thread notifications. To include quiet unread replies, turn off **Only show notifications in the thread activity centre** in account notification settings.
+
 Choose **Add** in the spaces rail to create a private or public space. Its room list includes joined rooms in nested spaces. Click a subspace name to narrow the list without leaving the open chat. **Space contents** lists direct children in order. Space admins can add joined rooms, mark them as suggested, set a sort order, or unlink them. Removing a link keeps the room and its members.
 
 ## Change the UI

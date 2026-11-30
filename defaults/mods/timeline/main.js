@@ -190,7 +190,7 @@ export default class Timeline extends View {
               if (index === null) return;
               for (let i = index; i >= 0; i--) {
                 const item = timelineItem(i);
-                if (item?.eventId) {
+                if (item?.eventId && !item.threadRoot) {
                   cx.spawn(async () => { await readThrough(room, item.eventId); });
                   break;
                 }

@@ -5,6 +5,7 @@ declare module "chatrix" {
     theme: "system" | "light" | "dark"; dark: boolean; compact: boolean; fontDelta: number; font: string;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
     showRoomActivity: boolean; roomActivityInherited: boolean;
+    threadNotificationsOnly: boolean; threadActivityInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
@@ -67,6 +68,8 @@ declare module "chatrix" {
   export function pinnedMessages(): Row[];
   export interface ThreadSummary { root: string; sender: string; body: string; latest: string | null; count: number }
   export function roomThreads(): {items: ThreadSummary[]; more: boolean; loading: boolean; error: string};
+  /** Rooms with unread threads, sorted by notification level then by most recent reply. */
+  export function threadActivity(): {room: string; level: "activity" | "notification" | "highlight"; timestamp: number}[];
   export function loadMoreThreads(roomId: string): void;
   export function openThread(roomId: string, rootEventId: string): Promise<void>;
   export function threadConversation(): { root: string; rows: Row[]; atStart: boolean; draft: string; draftError: string } | null;

@@ -147,6 +147,68 @@ def room_activity(alice, bob, api, until):
     print("PASS: changing room list activity revealed a quiet unread room, persisted across restart and reset without hiding a subsequent mention", flush=True)
 
 
+def thread_activity(alice, bob, api, until):
+    def room(name):
+        room_id = api(alice, "createRoom", "POST", {"name":name, "invite":["@bob:chatrix.test"]})["room_id"]
+        api(bob, "join/" + quote(room_id, safe=""), "POST", {})
+        return room_id
+    quiet, noisy = room("SilentGarden"), room("Lantern")
+    api(bob, "pushrules/global/room/" + quote(quiet, safe=""), "PUT", {"actions":[]})
+    def send(target, text, root=None, mention=False):
+        content = {"body":text, "msgtype":"m.text", "m.mentions":{"user_ids":["@bob:chatrix.test"]} if mention else {}}
+        if root:
+            content["m.relates_to"] = {"rel_type":"m.thread", "event_id":root, "is_falling_back":True,
+                                       "m.in_reply_to":{"event_id":root}}
+        return api(alice, "rooms/" + quote(target, safe="") + "/send/m.room.message/" + text, "PUT", content)["event_id"]
+    quiet_root, noisy_root = send(quiet, "Bamboo"), send(noisy, "Candle")
+    silence = send(quiet, "Sparrow", quiet_root)
+    mention = send(noisy, "Nightlight", noisy_root, True)
+    bob.click("Threads", right=68)
+    bob.see("Mention")
+    feed = {n["event"]["event_id"] for n in api(bob,"notifications?limit=30")["notifications"]}
+    assert mention in feed and silence not in feed
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("Settings")
+    bob.click("Threads", right=68)
+    bob.click("Mention")
+    bob.see("Candle", left=800)
+    assert bob.selected() == noisy
+    bob.click("Candle", left=800)
+    bob.see("Nightlight", left=800)
+    bob.click("Threads", right=68)
+    bob.see("notifications", right=400)
+    print("PASS: a threaded mention survived restart in the activity centre. Selecting it opened the right room's thread list, and reading the reply cleared the centre while the quiet thread stayed hidden.", flush=True)
+    def setting(word):
+        bob.xdo("key", "ctrl+comma")
+        bob.see("pairing")
+        bob.click("Notifications", buttons=True)
+        bob.see("preview", buttons=True)
+        bob.xdo("mousemove", "--window", bob.window, 620, 610, "click", "--repeat", 6, 5)
+        bob.click(word, buttons=True)
+        bob.xdo("mousemove", "--window", bob.window, 620, 280, "click", "--repeat", 7, 4)
+        bob.click("chat")
+        bob.see("Settings", right=68)
+    # Dismiss the popover outside its trigger before opening settings.
+    bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
+    setting("centre")
+    bob.click("Threads", right=68)
+    bob.see("SilentGarden", right=400)
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("Settings", right=68)
+    bob.click("Threads", right=68)
+    bob.see("SilentGarden", right=400)
+    bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
+    setting("filter")
+    bob.click("Threads", right=68)
+    bob.see("notifications", right=400)
+    assert silence not in {n["event"]["event_id"] for n in api(bob, "notifications?limit=30")["notifications"]}
+    print("PASS: disabling the thread filter showed quiet activity without creating a notification. The device choice survived restart; reset hid the unread quiet thread again.", flush=True)
+
+
 def room_sound(alice, bob, api, until, root):
     import array
     import math
