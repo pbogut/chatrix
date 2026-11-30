@@ -77,6 +77,11 @@ def exchange_messages(page, output):
     panel.get_by_text("Birch", exact=True).first.wait_for()
     page.screenshot(path=str(output / "element-thread.png"))
     print("PASS: Element shows Chatrix's reply inside the edited message's thread", flush=True)
+    reply = panel.get_by_role("textbox").last
+    reply.fill("Leaflet")
+    reply.press("Enter")
+    panel.get_by_text("Blossom", exact=True).wait_for(timeout=90000)
+    print("PASS: Element received the reply sent from Chatrix's encrypted thread panel.", flush=True)
     page.get_by_role("button", name="Room info", exact=True).first.click()
     details = page.locator(".mx_RightPanel")
     details.get_by_role("menuitem", name=re.compile("Pinned messages")).click()
