@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--oauth"])
+        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--oauth"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -3507,12 +3507,22 @@ with ExitStack() as cleanup:
     element_media = sys.argv[1:] == ["--element-media"]
     element_messages = sys.argv[1:] == ["--element-messages"]
     element_composer = sys.argv[1:] == ["--element-composer"]
+    element_emoji = sys.argv[1:] == ["--element-emoji"]
     element_appearance = sys.argv[1:] == ["--element-appearance"]
     element_sidebar = sys.argv[1:] == ["--element-sidebar"]
     element_notifications = sys.argv[1:] == ["--element-notifications"]
     element_previews = sys.argv[1:] == ["--element-previews"]
     element_mjolnir = sys.argv[1:] == ["--element-mjolnir"]
-    if element_media or element_messages or element_composer or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir:
+    if element_media or element_messages or element_composer or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir or element_emoji:
+        if element_emoji:
+            alice.click("Close", left=800)
+            alice.click("DM", left=70, right=438)
+            alice.see("Garden", left=440)
+            def petals():
+                pixels = subprocess.check_output(["import", "-window", alice.window, "-crop", "632x565+485+94",
+                                                  "-depth", "8", "rgb:-"], env=alice.env)
+                return sum(r >= 249 and 166 <= g <= 178 and 45 <= b <= 57 for r,g,b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
+            large_petals = until("large sunflower in Chatrix", lambda: n if (n := petals()) > 100 else None)
         if element_mjolnir:
             from mjolnir_journey import create_personal, remove_personal
             create_personal(alice, SERVER)
@@ -3547,8 +3557,23 @@ with ExitStack() as cleanup:
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")],
-                                env=dict(os.environ, CHATRIX_TEST_ROOM=alice.selected()) if element_mjolnir else None)
+                                 env=dict(os.environ, CHATRIX_TEST_ROOM=alice.selected()) if element_mjolnir or element_emoji else None)
         cleanup.callback(stop, peer)
+        if element_emoji:
+            until("Element disabled big emoji in Chatrix", lambda: 5 < petals() < large_petals // 2, timeout=90)
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.see("Garden", left=440)
+            assert 5 < petals() < large_petals // 2
+            alice.xdo("key", "ctrl+comma")
+            alice.press_button("Preferences")
+            alice.press_button("Restore default emoji size")
+            alice.press_button("Back to chat")
+            until("restored sunflower size", lambda: petals() >= large_petals * .9)
+            assert peer.wait(timeout=45) == 0
+            print("PASS: emoji size followed the account across clients and survived restart. Reset restored the original glyph size.", flush=True)
+            sys.exit(0)
         if element_composer:
             session = alice.session()["session"]
             account_url = SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"

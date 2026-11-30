@@ -6,6 +6,27 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use unicode_segmentation::UnicodeSegmentation;
 
+pub fn emoji_only(body: &str) -> bool {
+    let mut found = false;
+    for glyph in body.graphemes(true) {
+        if glyph.chars().all(|c| c.is_whitespace() || c == '\u{200b}') {
+            continue;
+        }
+        let is_emoji = |s: &str| emojis::get(s).is_some_and(|emoji| emoji.as_str() == s);
+        let mut chars = glyph.chars();
+        let regional_indicator =
+            matches!(chars.next(), Some('\u{1f1e6}'..='\u{1f1ff}')) && chars.next().is_none();
+        if !regional_indicator
+            && !is_emoji(glyph)
+            && !glyph.strip_suffix('\u{fe0f}').is_some_and(is_emoji)
+        {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
 pub fn avatar_fallback(id: &str, name: &str, dark: bool) -> serde_json::Value {
     // Element's Compound avatar hashes the UTF-16 code units of the Matrix ID.
     let index = (id.encode_utf16().map(u64::from).sum::<u64>() % 6) as usize;
@@ -255,6 +276,7 @@ impl Appearance {
             "showReadReceipts":!account.hide_receipts.unwrap_or(defaults.hide_receipts),"readReceiptsInherited":account.hide_receipts.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
+            "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
             "insertTrailingColon":account.insert_trailing_colon.or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
             "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),

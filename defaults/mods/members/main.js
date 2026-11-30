@@ -63,7 +63,7 @@ export default class Members extends View {
   }
   render(cx) {
     const people = members();
-    const {colors, compact, fontDelta} = presentation();
+    const {colors, compact, fontDelta, bigEmoji} = presentation();
     const button = (id, text, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
@@ -113,7 +113,8 @@ export default class Members extends View {
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
                .child(div().text_color(colors.accent).child(name)))
              .when(!!preview, el => el.child(image(preview).w(160).max_w_full().h(120)))
-             .child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
+              .child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
+                .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
                .when(row.emote, el => el.child("* " + name))
                .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().min_w(0).child(row.body)))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))

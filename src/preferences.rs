@@ -89,6 +89,7 @@ pub struct AccountPreferences {
     pub timestamps: Option<bool>,
     pub markdown: Option<bool>,
     pub dont_suggest_emoji: Option<bool>,
+    pub disable_big_emoji: Option<bool>,
     pub insert_trailing_colon: Option<bool>,
     pub ctrl_enter_to_send: Option<bool>,
     pub ctrl_f_for_search: Option<bool>,
@@ -130,6 +131,7 @@ impl AccountPreferences {
             timestamps: read("alwaysShowTimestamps").as_bool(),
             markdown: read("MessageComposerInput.useMarkdown").as_bool(),
             dont_suggest_emoji: read("MessageComposerInput.dontSuggestEmoji").as_bool(),
+            disable_big_emoji: read("TextualBody.disableBigEmoji").as_bool(),
             insert_trailing_colon: read("MessageComposerInput.insertTrailingColon").as_bool(),
             ctrl_enter_to_send: read("MessageComposerInput.ctrlEnterToSend").as_bool(),
             ctrl_f_for_search: read("ctrlFForSearch").as_bool(),
@@ -156,6 +158,7 @@ impl AccountPreferences {
         let next = match (key, value) {
             (
                 "Images.size"
+                | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
                 | "MessageComposerInput.dontSuggestEmoji"
                 | "MessageComposerInput.insertTrailingColon"
@@ -175,6 +178,7 @@ impl AccountPreferences {
             ("Spaces.allRoomsInHome", "") => None,
             (
                 "home-space"
+                | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
                 | "MessageComposerInput.dontSuggestEmoji"
                 | "MessageComposerInput.insertTrailingColon"

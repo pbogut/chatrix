@@ -973,6 +973,10 @@ export default class Account extends View {
         .map(homeRoomControls)
         .child(div().font_semibold().child("Timeline preferences"))
         .child(label("These preferences apply to your Matrix account."))
+        .child(button("big-emoji", `Enable big emoji in chat: ${p.bigEmoji ? "on" : "off"}`,
+          cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", String(p.bigEmoji))))
+        .when(!p.bigEmojiInherited, el => el.child(button("inherit-big-emoji", "Restore default emoji size",
+          cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", ""))))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
         .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour))
         .child(button("show-receipts", `Show read receipts: ${p.showReadReceipts ? "on" : "off"}`,

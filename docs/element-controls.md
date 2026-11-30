@@ -264,7 +264,7 @@ The following rows complete the inventory of the Preferences tab. They describe 
 | Timeline / Show profile picture changes | On by default | Account | Replace a picture; toggle its change event and check the member list still updates. |
 | Timeline / Show chat effects | On by default | Account | Receive a confetti message with effects off and on; check that its text remains readable. |
 | Timeline / Show avatars in mentions | On by default | Account | Compare a user mention, a room link and an event link with each choice. Their destinations stay the same. |
-| Timeline / Enable big emoji | On by default | Account | Compare an emoji-only message with an emoji in a sentence at the same text size. |
+| Timeline / Enable big emoji in chat | On by default | Account, then deployment | `--element-emoji` compares a sunflower alone with one in a sentence. Turning the setting off in Element shrinks the large glyph in Chatrix across a restart. Resetting in Chatrix restores Element's 48 px size. |
 | Timeline / Jump to bottom when sending | On by default | Account | From older history, send a new message and check the first visible event with each setting. |
 | Timeline / Use current profiles in history | On by default | Account | Send a message, change the sender's room name and picture, then revisit the older event. |
 | Room directory / Show NSFW content | Off by default | Account; applies to public room searches | Search a directory with a labelled adult room and an ordinary room. Compare both result sets. |

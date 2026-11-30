@@ -94,6 +94,10 @@ for i in range(65):
             {"pinned":[sent["event_id"]]}, tokens[0])
 dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invite": [b["user_id"]]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
+if sys.argv[5:] == ["--element-emoji"]:
+    for i, body in enumerate(["Garden 🌻", "🌻"]):
+        api("PUT", "rooms/" + quote(dm, safe="") + f"/send/m.room.message/emoji{i}",
+            {"msgtype":"m.text", "body":body}, tokens[1])
 if sys.argv[5:] == ["--element-previews"]:
     for sender, color, body in [(0, (181, 83, 46), "Sienna"), (1, (120, 63, 171), "Violet")]:
         api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/" + body, {

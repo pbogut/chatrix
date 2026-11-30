@@ -12,6 +12,7 @@ declare module "chatrix" {
     timestampsInherited: boolean; twelveHourInherited: boolean;
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
+    bigEmoji: boolean; bigEmojiInherited: boolean;
     insertTrailingColon: boolean; trailingColonInherited: boolean;
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
@@ -32,7 +33,7 @@ declare module "chatrix" {
     canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
-  export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emote: boolean; status: string;
+  export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emojiOnly: boolean; emote: boolean; status: string;
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
     encryptionChange: "enabled" | "changed" | "unsupported" | null;
     selfJoin: boolean;

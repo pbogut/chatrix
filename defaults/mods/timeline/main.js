@@ -337,7 +337,7 @@ export default class Timeline extends View {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const navigation = timelineNavigation();
     const playback = audioPlayback();
-    const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour, showReadReceipts } = presentation();
+    const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = presentation();
     if (!room) {
       this.room = null;
       this.home ??= new Home();
@@ -459,6 +459,7 @@ export default class Timeline extends View {
       const stateNotice = r.stateEventType && layout !== "irc";
       const encryption = !!r.encryptionChange && layout !== "irc";
       const highlighted = r.highlighted && r.id !== this.highlight;
+      const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const body = v_flex().min_w(0).max_w_full()
           .when(!bubble && highlighted, el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
@@ -477,8 +478,8 @@ export default class Timeline extends View {
                .child((showTime ? timeLabel(r.timestamp, twelveHour) + " · " : "") +
                  (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))
                : r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
-             .scrollable(false).text_size(15 + fontDelta).text_color(colors.text)
-              : div().min_w(0).text_size(15 + fontDelta).child(r.body))))
+              .scrollable(false).text_size(bodySize).text_color(colors.text)
+               : div().min_w(0).text_size(bodySize).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
              .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, playback, colors)))
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))

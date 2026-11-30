@@ -407,6 +407,34 @@ def capture(root, output, mode):
                         expect(quote).to_contain_text("New shoots", timeout=60000)
                         print("PASS: Element displayed literal asterisks in code, a named link with the typed URL, and both lines of the quote.", flush=True)
                         return
+                    if mode == "--emoji":
+                        large = page.locator(".mx_EventTile_bigEmoji")
+                        expect(large).to_have_count(1)
+                        expect(large).to_have_css("font-size", "48px")
+                        page.get_by_role("button", name="User menu").first.click()
+                        page.get_by_role("menuitem", name="All settings", exact=True).click()
+                        dialog = page.locator(".mx_UserSettingsDialog")
+                        dialog.get_by_text("Preferences", exact=True).first.click()
+                        toggle = dialog.get_by_role("switch", name="Enable big emoji in chat")
+                        expect(toggle).to_be_checked()
+                        dialog.get_by_text("Enable big emoji in chat", exact=True).click()
+                        expect(toggle).not_to_be_checked()
+                        page.keyboard.press("Escape")
+                        # Element rebuilds the message body when the room is reopened.
+                        setting = Request(server + "/_matrix/client/v3/user/" + session["user_id"] + "/account_data/im.vector.web.settings",
+                                          headers={"Authorization": "Bearer " + session["access_token"]})
+                        deadline = time.monotonic() + 90
+                        while time.monotonic() < deadline:
+                            with urlopen(setting) as response:
+                                if "TextualBody.disableBigEmoji" not in json.load(response):
+                                    break
+                            time.sleep(.25)
+                        else:
+                            raise AssertionError("Chatrix did not remove the emoji size override")
+                        page.reload()
+                        expect(large).to_have_count(1, timeout=30000)
+                        print("PASS: resetting the preference in Chatrix restored Element's 48 px emoji-only message.", flush=True)
+                        return
                     if mode == "--previews":
                         page.get_by_role("button", name="User menu").first.click()
                         page.get_by_role("menuitem", name="All settings", exact=True).click()

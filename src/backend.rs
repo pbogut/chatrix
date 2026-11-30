@@ -139,6 +139,7 @@ pub struct Row {
     pub sender: String,
     pub body: String,
     pub formatted_body: Option<String>,
+    pub emoji_only: bool,
     pub highlighted: bool,
     pub emote: bool,
     pub sticker: bool,
@@ -2624,6 +2625,8 @@ fn row(
                         && !f.body.trim().is_empty()
                 })
                 .map(|f| f.body.clone());
+            row.emoji_only = matches!(msg.msgtype(), MessageType::Text(_) | MessageType::Notice(_))
+                && crate::appearance::emoji_only(row.formatted_body.as_deref().unwrap_or_else(|| msg.body()));
             if let MessageType::Image(content) = msg.msgtype() {
                 row.set_image(media, content.source.clone(), content.info.as_deref());
             }
