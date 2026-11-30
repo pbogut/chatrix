@@ -128,9 +128,10 @@ export class MentionCompletion {
       });
     }
     for (const direction of ["older", "newer"]) {
-      editorKeys.on_action("history-" + direction, () => {
-        if (thread) recallComposerDraft(selectedRoom(), direction, thread);
-        else recallComposerDraft(selectedRoom(), direction);
+      editorKeys.on_action("history-" + direction, (_, cx) => {
+        const text = thread ? recallComposerDraft(selectedRoom(), direction, thread)
+          : recallComposerDraft(selectedRoom(), direction);
+        if (text !== null) this.restore(text, cx);
       });
     }
     if (markdown) {

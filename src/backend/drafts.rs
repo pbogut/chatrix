@@ -66,7 +66,7 @@ impl Backend {
         Ok(())
     }
 
-    pub fn recall_draft(&self, target: AttachmentTarget, older: bool) -> Result<()> {
+    pub fn recall_draft(&self, target: AttachmentTarget, older: bool) -> Result<Option<String>> {
         let mut state = self.state.write().unwrap();
         let State {
             send_history,
@@ -89,7 +89,7 @@ impl Backend {
         }
         .context("conversation is no longer open")?;
         let Some(entries) = send_history.get(&target) else {
-            return Ok(());
+            return Ok(None);
         };
         let current = draft.history.as_ref().map_or(0, |pos| pos.offset);
         let offset = if older {
@@ -98,7 +98,7 @@ impl Backend {
             current.saturating_sub(1)
         };
         if current == offset {
-            return Ok(());
+            return Ok(None);
         }
         if offset == 0 {
             draft.text = draft.history.take().unwrap().original;
@@ -114,7 +114,7 @@ impl Backend {
         }
         draft.error.clear();
         self.queue_draft(device, &target.room, target.thread, &draft.text);
-        Ok(())
+        Ok(Some(draft.text.clone()))
     }
 
     fn queue_draft(&self, device: &str, room: &str, thread: Option<OwnedEventId>, body: &str) {

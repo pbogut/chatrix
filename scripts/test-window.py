@@ -1641,6 +1641,7 @@ with ExitStack() as cleanup:
             until("Ctrl+Enter required", lambda: "Require Ctrl/Cmd + Enter to send: on" in json.loads(bob.accessible_controls()))
             bob.press_button("Automatically replace plain text Emoji: off")
             until("thread emoticons enabled", lambda: "Automatically replace plain text Emoji: on" in json.loads(bob.accessible_controls()))
+            bob.press_button("Surround selected text when typing special characters: off")
             bob.press_button("Back to chat")
             bob.type_message("UnsentDraft")
             thread_list()
@@ -1693,23 +1694,30 @@ with ExitStack() as cleanup:
             bob.type_message("Hello @ali", left=800)
             bob.xdo("key", "Return")
             bob.xdo("type", ":-) leaves")
+            bob.xdo("key", "ctrl+a", "apostrophe")
             bob.xdo("key", "ctrl+Return")
             def thread_mention():
                 page = api(alice, "rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=10")
                 return next((e["content"] for e in page["chunk"]
-                    if e["content"].get("body", "").strip() == "Hello @alice:chatrix.test 🙂 leaves"
+                    if e["content"].get("body", "").strip() == "'Hello @alice:chatrix.test 🙂 leaves'"
                     and e["content"].get("m.mentions", {}).get("user_ids") == ["@alice:chatrix.test"]), None)
             assert until("thread mention", thread_mention)["m.relates_to"]["event_id"] == thread
             bob.type_message("Juniper", left=800)
+            bob.see("Juniper", left=800)
             def copied_thread_draft():
                 bob.xdo("key", "ctrl+a", "ctrl+c")
                 return bob.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
             bob.xdo("key", "ctrl+alt+Up")
-            until("mention recalled in thread composer", lambda: "@alice:chatrix.test" in copied_thread_draft())
+            try:
+                until("mention recalled in thread composer", lambda: "@alice:chatrix.test" in copied_thread_draft())
+            except AssertionError as error:
+                bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "recalled-thread.png"))
+                raise AssertionError(f"recalled draft: {copied_thread_draft()!r}") from error
             bob.xdo("key", "ctrl+alt+Up")
             until("multiline reply recalled", lambda: copied_thread_draft() == "ThreadDraft\nSecondLine ❤️")
             bob.xdo("key", "ctrl+alt+Down", "ctrl+alt+Down")
             bob.see("Juniper", left=800)
+            print("PASS: thread history recalled the wrapped mention and the two-line reply, then restored Juniper.", flush=True)
             bob.xdo("key", "ctrl+a", "BackSpace")
             bob.click("Close", left=800)
             bob.see("UnsentDraft", left=440)

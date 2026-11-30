@@ -118,7 +118,8 @@ declare module "chatrix" {
   export function composerDraft(): string | null;
   export function setComposerDraft(roomId: string, text: string, threadRoot?: string): void;
   /** Recall recently submitted text for this open room or thread. Moving past the newest entry restores the unsent draft. */
-  export function recallComposerDraft(roomId: string, direction: "older" | "newer", threadRoot?: string): void;
+  /** Update the draft and return its text. Returns null when already at the end of the history. */
+  export function recallComposerDraft(roomId: string, direction: "older" | "newer", threadRoot?: string): string | null;
   export function composerDraftError(): string;
   export function setTyping(roomId: string, typing: boolean): void;
   /** Other users typing in the selected room, empty when indicators are disabled. */

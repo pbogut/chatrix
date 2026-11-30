@@ -140,9 +140,9 @@ pub fn chat(
                 "newer" => false,
                 _ => return Err(HostError::new("choose older or newer")),
             };
-            history.recall_draft(attachment_target(args, 2)?, older)
+            let recalled = history.recall_draft(attachment_target(args, 2)?, older)
                 .map_err(|e| HostError::new(e.to_string()))?;
-            Ok(HostValue::Null)
+            Ok(host(json!(recalled)))
         })
         .async_function("chooseAttachment", move |args| {
             Ok(pick_file(picker.clone(), Some(attachment_target(args, 1)?)))
