@@ -69,6 +69,7 @@ pub enum RoomListPage {
     Directory,
     CreateSpace,
     Invitation(String),
+    LinkedRoom(navigation::LinkedRoom),
 }
 
 #[derive(Clone, PartialEq, Serialize)]

@@ -52,6 +52,8 @@ Choose **Poll** beside the message field to post a question with up to 20 answer
 
 Right-click a room in the list and choose **Room settings > Poll history** to see its active and past polls. You can vote there without switching chats. **Show in timeline** opens the poll alongside its original messages.
 
+Paste a `matrix:` URI or `https://matrix.to/` link into **Manage** and press Enter. User links open a profile; event links show the message in its room. If you haven't joined, Chatrix asks before joining the room.
+
 Choose **Add** in the spaces rail to create a private or public space. Its room list includes joined rooms in nested spaces. Click a subspace name to narrow the list without leaving the open chat. **Space contents** lists direct children in order. Space admins can add joined rooms, mark them as suggested, set a sort order, or unlink them. Removing a link keeps the room and its members.
 
 ## Change the UI

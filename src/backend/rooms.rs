@@ -181,6 +181,8 @@ pub enum RoomAction {
         next: String,
     },
     Join(String),
+    OpenLink(String),
+    JoinLinkedRoom(String),
     RoomInvitations {
         accept: bool,
         rooms: Vec<String>,
@@ -664,6 +666,14 @@ impl Actor {
                 })).collect();
                 return Ok(json!({"rooms":rooms,"next":page.next_batch}));
             }
+            RoomAction::OpenLink(link) => {
+                self.open_link(&link).await?;
+                return Ok(Value::Null);
+            }
+            RoomAction::JoinLinkedRoom(id) => {
+                self.join_linked_room(&id).await?;
+                return Ok(Value::Null);
+            }
             RoomAction::Join(id) => {
                 let room = client
                     .join_room_by_id_or_alias(&RoomOrAliasId::parse(id.trim())?, &[])
@@ -729,7 +739,7 @@ impl Actor {
         Ok(Value::Null)
     }
 
-    async fn open_joined(&mut self, room: &matrix_sdk::Room) -> Result<()> {
+    pub(super) async fn open_joined(&mut self, room: &matrix_sdk::Room) -> Result<()> {
         let mut updates = room.subscribe_info();
         if room.create_content().is_none() {
             // createRoom and join can return before sync delivers m.room.create.

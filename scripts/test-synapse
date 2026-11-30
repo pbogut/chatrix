@@ -122,7 +122,7 @@ elif [[ ${1:-} == --interop ]]; then
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
     cp scripts/test-peer.mjs "$peer/"
     CHATRIX_TEST_PEER="$peer/test-peer.mjs" cargo test --locked -p chatrix independent_verification_peer -- --ignored --nocapture
-elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-notifications|room-sound|room-activity|message-notifications|grouped-notifications|event-notifications|keyword-notifications|notification-email|registration|registration-token|addresses|upgrade|roles|requests|drafts|typing|commands|threads|thread-activity|polls|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|sessions|attachments|search|element-media|element-messages|element-appearance|element-sidebar|element-notifications)$ ]]; then
+elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-notifications|room-sound|room-activity|message-notifications|grouped-notifications|event-notifications|keyword-notifications|notification-email|registration|registration-token|addresses|upgrade|roles|requests|drafts|typing|commands|threads|thread-activity|polls|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|sessions|attachments|search|links|element-media|element-messages|element-appearance|element-sidebar|element-notifications)$ ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

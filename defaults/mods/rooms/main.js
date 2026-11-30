@@ -1,6 +1,7 @@
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { openMatrixLink, joinLinkedRoom } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -31,11 +32,21 @@ export default class Rooms extends View {
   }
   search(cx, more) {
     const query = this.query.value().trim(), previous = more ? this.page : null;
+    if (!more && /^(matrix:|https:\/\/matrix\.to\/)/i.test(query)) {
+      return this.openLink(cx);
+    }
     this.run(cx, async () => {
       const page = await searchRooms(query, previous?.next ?? "");
       if (query !== this.query.value().trim()) return;
       if (previous) page.rooms = previous.rooms.concat(page.rooms);
       this.page = page;
+    });
+  }
+  openLink(cx) {
+    const link = this.query.value().trim();
+    this.run(cx, async () => {
+      await openMatrixLink(link);
+      if (this.query.value().trim() === link) this.query.set_value("");
     });
   }
   join(cx, id) {
@@ -66,6 +77,8 @@ export default class Rooms extends View {
       .child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
       .child(Input.new(this.query).w_full().h(36).p(5).bg(colors.field))
       .child(button("search", "Search public rooms", cx => this.search(cx, false)))
+      .child(button("matrix-link", "Open Matrix link", cx => this.openLink(cx)))
+      .when(!!this.notice || this.busy, el => el.child(div().text_size(12).child(this.notice || "Working…")))
       .child(button("join", "Join by ID or alias", cx => this.join(cx, value())))
       .child(button("knock", "Request to join", cx => this.run(cx, async () => {
         await knockRoom(value(), ""); this.notice = "Join requested";
@@ -87,8 +100,7 @@ export default class Rooms extends View {
         .children(other.map(entry)))
       .when(!!selectedRoom(), el => el.child(div().font_semibold().child("Current room"))
         .child(div().child(rooms().find(r => r.id === selectedRoom())?.name ?? selectedRoom()))
-        .child(confirm(selectedRoom(), "Leave room", leaveRoom)))
-      .child(div().text_size(12).child(this.busy ? "Working…" : this.notice ?? "")));
+         .child(confirm(selectedRoom(), "Leave room", leaveRoom))));
   }
   spaceContents(root, space, joined, colors) {
     const button = (id, title, act) => div().id(id).px(6).py(4).rounded(5).bg(colors.field).cursor_pointer()
@@ -180,16 +192,24 @@ export default class Rooms extends View {
         || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.text)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
+    const chip = (label, selected, act) => div().id(label).px(7).py(3).rounded(10)
+      .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
+       .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
     if (page === "directory") return this.directory(root, colors);
     if (page.invitation) return this.directory(root, colors, page.invitation);
+    if (page.linkedRoom) {
+      const room = page.linkedRoom.room;
+      return root.gap(8).child(div().font_semibold().child("Join linked room?"))
+        .child(div().child(room)).child(div().child("You are not a member of this room."))
+        .child(chip("Continue and join", false, cx => this.run(cx, () => joinLinkedRoom(room))))
+        .child(chip("Cancel", false, () => showRoomListPage("rooms")))
+        .when(!!this.notice || this.busy, el => el.child(this.notice || "Joining…"));
+    }
     if (page === "rooms" && this.contents && space?.id === this.contents) return this.spaceContents(root, space, joined, colors);
     this.contents = null;
     const invites = otherRooms().filter(r => r.membership === "invited").length;
     const target = joined.find(r => r.id === this.contextRoom);
-    const chip = (label, selected, act) => div().id(label).px(7).py(3).rounded(10)
-      .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
-       .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     if (page === "createSpace") {
       if (!this.creating) {
         this.creating = true; this.spacePublic = false; this.notice = ""; this.spaceName.set_value(""); this.alias.set_value(""); this.topic.set_value("");

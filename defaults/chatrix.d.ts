@@ -35,9 +35,10 @@ declare module "chatrix" {
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
-  export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string};
+  export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string}
+    | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;
-  export function showRoomListPage(page: RoomListPage): void;
+  export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
   export function connection(): "" | "syncing" | "online" | "offline";
   export function sidebar(): { home: boolean; allRoomsInHome: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean };
   export interface OtherRoom { id: string; name: string; space: boolean; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
@@ -49,6 +50,9 @@ declare module "chatrix" {
   export function removeSpaceChild(spaceId: string, childId: string): Promise<void>;
   export function searchRooms(query: string, next: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
   export function joinRoom(idOrAlias: string): Promise<string>;
+  /** Open a matrix: or matrix.to link. Rooms outside your membership prompt before joining. */
+  export function openMatrixLink(link: string): Promise<void>;
+  export function joinLinkedRoom(roomId: string): Promise<void>;
   export function knockRoom(idOrAlias: string, reason: string): Promise<void>;
   export function leaveRoom(id: string): Promise<void>;
   export function forgetRoom(id: string): Promise<void>;
