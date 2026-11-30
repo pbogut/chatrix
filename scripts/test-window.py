@@ -339,6 +339,31 @@ with ExitStack() as cleanup:
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"features": {"feature_notification_settings2": True}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--avatars"]:
+        alice.login()
+        alice.click("DM", left=70, right=438)
+        until("DM uses Bob's picture in the header", lambda: alice.color_area((42, 191, 206), "55x62+440+0") > 700)
+        alice.click("Portrait", left=70, right=438)
+        alice.see("portrait00", left=800)
+        until("first member pictures loaded", lambda: alice.color_area((42, 191, 206), "46x640+800+100") > 2500)
+        container = os.environ["CHATRIX_TEST_CONTAINER"]
+        subprocess.run(["docker", "pause", container], check=True)
+        try:
+            alice.xdo("mousemove", "--window", alice.window, 990, 493, "click", "--repeat", 80, "--delay", 30, 5)
+            last = alice.see("zinnia", left=800)
+            assert alice.color_area((183, 121, 67), "320x650+800+90") == 0
+        finally:
+            subprocess.run(["docker", "unpause", container], check=True)
+        until("last member's picture arrived without moving the list",
+              lambda: alice.color_area((183, 121, 67), f"46x36+800+{int(last['top']) - 10}") > 430)
+        alice.click("yarrow", left=800)
+        alice.see("Private")
+        # A real member with a missing MXC file still has a clickable profile and a fallback.
+        palette = [(0,38,0), (0,27,78), (55,0,78), (34,0,106), (69,0,24), (71,0,0)]
+        fallback = palette[sum(map(ord, "@yarrow:chatrix.test")) % len(palette)]
+        until("broken profile photo uses Element fallback", lambda: alice.color_area(fallback) > 2400)
+        print("PASS: the DM showed its partner's picture. People scrolled to the last member with Synapse paused, then loaded their picture in place. A broken picture opened the correct profile.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--sso"]:
         from sso_journey import sign_in
         sign_in(alice, root, until, SERVER)

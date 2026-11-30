@@ -28,6 +28,10 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --avatars ]]; then
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        'printf "\nrc_joins_per_room: {per_second: 50, burst_count: 80}\n" >> /data/homeserver.yaml'
+fi
 if [[ ${1:-} == --dehydration || ${1:-} == --identity ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nexperimental_features:\n  msc3814_enabled: true\n" >> /data/homeserver.yaml'
@@ -102,7 +106,7 @@ if [[ ${1:-} == --message-notifications || ${1:-} == --grouped-notifications ]];
     docker exec "$container" register_new_matrix_user --no-admin -u charlie -p chatrix-test-password \
         -c /data/homeserver.yaml http://localhost:8008
 fi
-if [[ ${1:-} == --notification-email || ${1:-} == --registration-token ]]; then
+if [[ ${1:-} == --notification-email || ${1:-} == --registration-token || ${1:-} == --avatars ]]; then
     docker exec "$container" register_new_matrix_user --admin -u fixture_admin -p chatrix-test-password \
         -c /data/homeserver.yaml http://localhost:8008
 fi
@@ -128,7 +132,7 @@ elif [[ ${1:-} == --interop ]]; then
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
     cp scripts/test-peer.mjs "$peer/"
     CHATRIX_TEST_PEER="$peer/test-peer.mjs" cargo test --locked -p chatrix independent_verification_peer -- --ignored --nocapture
-elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-calls|bridges|mjolnir|room-notifications|room-sound|room-activity|message-notifications|grouped-notifications|event-notifications|keyword-notifications|notification-email|registration|registration-token|addresses|upgrade|roles|requests|drafts|typing|commands|threads|thread-activity|polls|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|dehydration|identity|recipients|sessions|attachments|search|search-index|links|element-media|element-messages|element-appearance|element-sidebar|element-notifications|element-previews|element-mjolnir)$ ]]; then
+elif [[ ${1:-} =~ ^--(windows|avatars|layout|spaces|room-settings|room-calls|bridges|mjolnir|room-notifications|room-sound|room-activity|message-notifications|grouped-notifications|event-notifications|keyword-notifications|notification-email|registration|registration-token|addresses|upgrade|roles|requests|drafts|typing|commands|threads|thread-activity|polls|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|dehydration|identity|recipients|sessions|attachments|search|search-index|links|element-media|element-messages|element-appearance|element-sidebar|element-notifications|element-previews|element-mjolnir)$ ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

@@ -1,5 +1,5 @@
 import { View, div, list, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { MentionCompletion } from "./mentions.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
@@ -185,17 +185,20 @@ export default class Members extends View {
     const resultIds = new Set((this.results ?? []).map(p => p.id));
     const visible = [...candidates.values()].filter(p => resultIds.has(p.id) ||
       [p.id, p.name, contactLabel(p.id) ?? ""].some(value => value.toLowerCase().includes(query)));
+    const listId = "members-" + room?.id;
     return root.child(h_flex().items_center()
       .child(div().font_semibold().flex_1().py(12).child(`Members · ${people.length}`))
       .when(roomPanel() === "people", el => el.child(button("details", "Info", () => showRoomPanel("info")))
         .child(button("close", "Close", () => closeRoomPanel()))))
       .child(Input.new(this.search).w_full().h(32).px(5).bg(colors.field))
-      .child(v_flex().id("member-scroll").min_h(0).overflow_y_scrollbar()
-         .children(visible.map(p => h_flex().id(p.id).items_center().gap(8).py(compact ? 1 : 4).cursor_pointer().hover(el => el.bg(colors.selected))
-           .on_click((_, cx) => cx.spawn(async cx => {
-             try { await openProfile(p.id); } catch (e) { this.error = String(e); cx.notify(); }
-           }))
-           .child(avatar(p.avatar, p.name, p.id, 28)).child(contactLabel(p.id) ?? p.name))))
+      .child(div().relative().flex_1().min_h(0)
+        .child(list(listId, visible.length, i => visible[i].id, i => {
+          const p = visible[i];
+          return h_flex().id(p.id).items_center().gap(8).py(compact ? 1 : 4)
+            .cursor_pointer().hover(el => el.bg(colors.selected))
+            .child(avatar(p.avatar, p.name, p.id, 28)).child(contactLabel(p.id) ?? p.name);
+        }).size_full().on_item_click((id, cx) => this.run(cx, () => openProfile(id))))
+        .child(Scrollbar.vertical(listId).absolute().inset_0()))
       .child(div().text_size(12).child(this.error || ""));
   }
 }

@@ -123,6 +123,22 @@ if sys.argv[5:] == ["--element-sidebar"]:
     api("POST", "createRoom", {"name": "Studio", "creation_content": {"type": "org.matrix.msc3417.call"}}, tokens[0])
     api("PUT", "user/" + quote(a["user_id"], safe="") + "/account_data/im.vector.web.settings",
         {"Spaces.enabledMetaSpaces": {"home-space": False, "custom-space": True}, "unrelated": "keep"}, tokens[0])
+if sys.argv[5:] == ["--avatars"]:
+    admin = login("fixture_admin")["access_token"]
+    gallery = api("POST", "createRoom", {"name": "Portrait gallery", "preset": "public_chat"}, admin)["room_id"]
+    api("POST", "join/" + quote(gallery, safe=""), {}, tokens[0])
+    def admin_api(method, path, data):
+        req = Request(server + "/_synapse/admin/" + path, json.dumps(data).encode(),
+                      {"Authorization": "Bearer " + admin, "Content-Type": "application/json"}, method=method)
+        with urlopen(req, timeout=30) as response:
+            return json.load(response)
+    last_avatar = upload_swatch(admin, (183, 121, 67))
+    for name in [f"portrait{i:02}" for i in range(44)] + ["yarrow", "zinnia"]:
+        uid = f"@{name}:chatrix.test"
+        avatar_url = {"zinnia": last_avatar, "yarrow": "mxc://chatrix.test/missing-image"}.get(name, bob_image)
+        admin_api("PUT", "v2/users/" + quote(uid, safe=""), {"displayname": name, "avatar_url": avatar_url})
+        admin_api("POST", "v1/join/" + quote(gallery, safe=""), {"user_id": uid})
+    api("POST", "logout", {}, admin)
 for token in tokens:
     api("POST", "logout", {}, token)
 print(room)
