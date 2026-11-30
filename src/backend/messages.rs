@@ -24,6 +24,43 @@ pub enum MessageAction {
 }
 
 impl Actor {
+    pub(super) async fn set_pin(&self, room_id: &str, event_id: &str, pin: bool) -> Result<()> {
+        use matrix_sdk::ruma::{
+            EventId,
+            events::{StateEventType, room::pinned_events::RoomPinnedEventsEventContent},
+        };
+        let timeline = self.timeline(room_id)?;
+        let room = timeline.room();
+        let event = EventId::parse(event_id)?;
+        ensure!(
+            room.power_levels()
+                .await?
+                .user_can_send_state(room.own_user_id(), StateEventType::RoomPinnedEvents),
+            "your role cannot pin messages"
+        );
+        if pin {
+            ensure!(
+                timeline
+                    .items()
+                    .await
+                    .iter()
+                    .filter_map(|r| r.as_event())
+                    .any(|r| r.event_id() == Some(&event)),
+                "message is no longer in this room's timeline"
+            );
+        }
+        let mut pins = room.load_pinned_events().await?.unwrap_or_default();
+        if pins.contains(&event) != pin {
+            if pin {
+                pins.push(event);
+            } else {
+                pins.retain(|p| p != &event);
+            }
+            room.send_state_event(RoomPinnedEventsEventContent::new(pins))
+                .await?;
+        }
+        Ok(())
+    }
     pub(super) async fn message_action(
         &self,
         room: &str,

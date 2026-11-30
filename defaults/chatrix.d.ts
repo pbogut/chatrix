@@ -8,7 +8,7 @@ declare module "chatrix" {
   }
   export function presentation(): Presentation;
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; canRedactOwn: boolean; canRedactOthers: boolean;
-    unread: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string }
+    unread: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; status: string;
     eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number> }
@@ -31,11 +31,13 @@ declare module "chatrix" {
   export function setLowPriority(id: string, lowPriority: boolean): Promise<void>;
   export function markUnread(id: string, unread: boolean): Promise<void>;
   export function selectedRoom(): string;
-  export type RoomPanel = "info" | "people";
+  export type RoomPanel = "info" | "people" | "pins";
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
+  export function pinnedMessages(): Row[];
+  export function setMessagePinned(roomId: string, eventId: string, pinned: boolean): Promise<void>;
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
   export function selectedSpace(): string;
   export function selectRoom(id: string): void;

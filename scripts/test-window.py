@@ -344,9 +344,15 @@ with ExitStack() as cleanup:
         if element_messages:
             alice.see("Maple")
             alice.send("Present")
-            row = alice.see("Birch")
+            row = alice.see("Birch", left=440)
             alice.see("Edited")
             assert not any(r["text"] == "Maple" for r in alice.words())
+            alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
+                      int(row["top"]) + 4, "click", 3)
+            alice.click("Pin", left=440)
+            alice.click("Confirm", left=440)
+            alice.see("m.room.pinned_events", left=440)
+            row = alice.see("Birch", left=440)
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
             alice.click("Thread")

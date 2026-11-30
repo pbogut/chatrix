@@ -1,7 +1,7 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState } from "gpui-base";
 import { rooms, selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage } from "chatrix";
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -27,7 +27,8 @@ export default class Timeline extends View {
     const { room, target, mode } = this;
     if (this.busy || !target || !mode) return;
     const actions = {Reply: replyTo, Thread: replyInThread, Edit: editText, React: toggleReaction,
-      Remove: redactMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink};
+      Remove: redactMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink,
+      Pin: () => setMessagePinned(room, this.eventId, true), Unpin: () => setMessagePinned(room, this.eventId, false)};
     const value = this.input.value(), action = actions[mode];
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
@@ -45,7 +46,7 @@ export default class Timeline extends View {
       .bg(colors.field).hover(el => el.bg(colors.selected)).rounded(4)
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
     const choose = (name, cx) => {
-      this.mode = name; this.error = "";
+      this.mode = name; this.eventId = r.eventId; this.error = "";
       this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
       if (name === "Copy link" || name === "Retry") this.submit(cx);
       cx.notify();
@@ -56,6 +57,7 @@ export default class Timeline extends View {
       if (r.editable) actions.push("Edit");
       actions.push("Copy link");
       const permissions = rooms().find(room => room.id === this.room);
+      if (r.message && permissions?.canPin) actions.push(permissions.pinnedEvents.includes(r.eventId) ? "Unpin" : "Pin");
       if (r.message && (r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers)) actions.push("Remove");
     } else {
       if (r.status.startsWith("Failed:")) actions.push("Retry");
@@ -67,7 +69,7 @@ export default class Timeline extends View {
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
         .children(actions.map(name => button(name, cx => choose(name, cx))))))
       .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
-        .when(!["Copy link", "Retry", "Cancel"].includes(this.mode), d =>
+         .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin"].includes(this.mode), d =>
           d.child(Input.new(this.input).flex_1().h(34).px(6).bg(colors.field)))
         .child(button("Confirm " + this.mode, cx => this.submit(cx)))))
       .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));

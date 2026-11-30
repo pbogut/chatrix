@@ -72,6 +72,12 @@ def exchange_messages(page, output):
     panel.get_by_text("Birch", exact=True).first.wait_for()
     page.screenshot(path=str(output / "element-thread.png"))
     print("PASS: Element shows Chatrix's reply inside the edited message's thread", flush=True)
+    page.get_by_role("button", name="Room info", exact=True).first.click()
+    details = page.locator(".mx_RightPanel")
+    details.get_by_role("menuitem", name=re.compile("Pinned messages")).click()
+    details.get_by_text("Birch", exact=True).first.wait_for()
+    page.screenshot(path=str(output / "element-pins.png"))
+    print("PASS: Element shows Chatrix's pin in the room's pinned messages", flush=True)
 
 
 def compare_preferences(page, root, output):

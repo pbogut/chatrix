@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
-  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite } from "chatrix";
+  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -27,8 +27,27 @@ export default class Members extends View {
       .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
+    const room = rooms().find(r => r.id === selectedRoom());
+    if (roomPanel() === "pins") {
+      const pins = pinnedMessages().filter(r => r.eventId);
+      return root.gap(8)
+        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Pinned messages"))
+          .child(button("info", "Info", () => showRoomPanel("info")))
+          .child(button("close", "Close", () => closeRoomPanel())))
+        .when(!pins.length, el => el.child(div().text_color(colors.muted).child(room?.pinnedEvents.length ? "Loading pinned messages…" : "No pinned messages")))
+        .child(v_flex().id("pins-scroll").overflow_y_scrollbar().children(pins.map(r =>
+          v_flex().id(r.id).py(6).border_b(1).border_color(colors.border)
+            .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
+            .child(div().child(r.body))
+            .when(room?.canPin, el => el.child(button("unpin-" + r.id, "Unpin", cx => {
+              cx.spawn(async cx => {
+                try { await setMessagePinned(room.id, r.eventId, false); } catch (e) { this.error = String(e); }
+                cx.notify();
+              });
+            }))))))
+        .child(div().text_size(12).child(this.error || ""));
+    }
     if (roomPanel() === "info") {
-      const room = rooms().find(r => r.id === selectedRoom());
       if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));
       return root.gap(8)
         .child(h_flex().justify_end().child(button("close", "Close", () => closeRoomPanel())))
@@ -42,6 +61,7 @@ export default class Members extends View {
           });
         }))
         .child(button("people", `People · ${people.length}`, () => showRoomPanel("people")))
+        .child(button("pins", `Pinned messages · ${room.pinnedEvents.length}`, () => showRoomPanel("pins")))
         .child(div().text_size(12).child(this.error || ""));
     }
     const query = this.search.value().trim().toLowerCase();

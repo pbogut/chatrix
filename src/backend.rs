@@ -53,6 +53,10 @@ pub struct Room {
     pub avatar: Option<String>,
     pub topic: String,
     pub direct: bool,
+    #[serde(rename = "pinnedEvents")]
+    pub pinned_events: Vec<String>,
+    #[serde(rename = "canPin")]
+    pub can_pin: bool,
     #[serde(rename = "canRedactOwn")]
     pub can_redact_own: bool,
     #[serde(rename = "canRedactOthers")]
@@ -91,6 +95,7 @@ pub struct Row {
 pub struct State {
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
+    pub pinned_rows: imbl::Vector<Row>,
     pub appearance: crate::appearance::Appearance,
     pub preferences: crate::preferences::AccountPreferences,
     pub system_dark: bool,
@@ -117,6 +122,7 @@ pub struct State {
 pub enum RoomPanel {
     Info,
     People,
+    Pins,
 }
 
 type Reply = oneshot::Sender<Result<Value>>;
@@ -129,6 +135,8 @@ enum Event {
     AccountPreferences(String),
 }
 pub enum Command {
+    ShowRoomPanel(Option<RoomPanel>),
+    SetPin(String, String, bool),
     AccountPreference(String, String),
     Message {
         room: String,
@@ -189,6 +197,7 @@ impl Backend {
             account: None,
             sync: None,
             active: None,
+            pins: None,
             verification: None,
         };
         rt.spawn(actor.run(rx));
@@ -210,13 +219,12 @@ impl Backend {
         }
     }
     pub fn show_room_panel(&self, page: Option<RoomPanel>) {
-        self.edit(|s| {
-            if s.has_room_panel {
-                s.room_panel = page
-            }
-        });
+        self.dispatch(Command::ShowRoomPanel(page));
     }
     pub fn set_room_panel_available(&self, available: bool) {
+        if !available && self.state.read().unwrap().room_panel.is_some() {
+            self.show_room_panel(None);
+        }
         self.edit(|s| {
             s.has_room_panel = available;
             if !available {
@@ -245,6 +253,7 @@ struct Actor {
     account: Option<Arc<Account>>,
     sync: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
+    pins: Option<ActiveRoom>,
     verification: Option<VerificationRequest>,
 }
 impl Actor {
@@ -503,6 +512,12 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match c {
+            Command::SetPin(room, event, pin) => self.set_pin(&room, &event, pin).await?,
+            Command::ShowRoomPanel(page) => {
+                self.handle
+                    .edit(|s| s.room_panel = page.filter(|_| s.has_room_panel));
+                self.refresh_pins().await?;
+            }
             Command::Message { room, row, action } => {
                 return self.message_action(&room, &row, action).await;
             }
@@ -526,6 +541,7 @@ impl Actor {
                     let _ = task.await;
                 }
                 self.active = None;
+                self.pins = None;
                 self.handle.media.clear();
                 self.verification = None;
                 self.account = None;
@@ -768,34 +784,75 @@ impl Actor {
             "not a joined chat room"
         );
         let timeline = Arc::new(room.timeline().await?);
-        let (items, updates) = timeline.subscribe().await;
         let people = members(&room, &self.handle.media).await?;
         self.active = None;
+        self.pins = None;
+        self.handle.edit(|s| {
+            s.selection.room = id.to_owned();
+            s.rows.clear();
+            s.pinned_rows.clear();
+            s.members = people;
+        });
+        self.active = Some(self.subscribe_rows(timeline, false).await);
+        self.save_selection()?;
+        self.refresh_pins().await
+    }
+    async fn refresh_pins(&mut self) -> Result<()> {
+        let Some(active) = self.active.as_ref().filter(|_| {
+            matches!(
+                self.handle.state.read().unwrap().room_panel,
+                Some(RoomPanel::Pins)
+            )
+        }) else {
+            self.pins = None;
+            self.handle.edit(|s| s.pinned_rows.clear());
+            return Ok(());
+        };
+        if self.pins.is_none() {
+            let timeline = active
+                .timeline
+                .room()
+                .timeline_builder()
+                .with_focus(matrix_sdk_ui::timeline::TimelineFocus::PinnedEvents)
+                .build()
+                .await?;
+            self.pins = Some(self.subscribe_rows(Arc::new(timeline), true).await);
+        }
+        Ok(())
+    }
+    async fn subscribe_rows(&self, timeline: Arc<Timeline>, pins: bool) -> ActiveRoom {
+        let id = timeline.room().room_id().to_string();
         let handle = self.handle.clone();
-        let id = id.to_owned();
+        let (items, updates) = timeline.subscribe().await;
         handle.edit(|s| {
-            s.selection.room = id.clone();
-            s.rows = items
+            let rows = if pins {
+                &mut s.pinned_rows
+            } else {
+                &mut s.rows
+            };
+            *rows = items
                 .into_iter()
                 .map(|item| row(&item, &handle.media))
                 .collect();
-            s.members = people;
         });
         let listener = tokio::spawn(async move {
             let mut updates = Box::pin(updates);
             while let Some(batch) = updates.next().await {
                 handle.edit(|s| {
                     if s.selection.room == id {
+                        let rows = if pins {
+                            &mut s.pinned_rows
+                        } else {
+                            &mut s.rows
+                        };
                         for diff in batch {
-                            diff.map(|item| row(&item, &handle.media))
-                                .apply(&mut s.rows);
+                            diff.map(|item| row(&item, &handle.media)).apply(rows);
                         }
                     }
                 });
             }
         });
-        self.active = Some(ActiveRoom { timeline, listener });
-        self.save_selection()
+        ActiveRoom { timeline, listener }
     }
     async fn synced(&mut self, changed: bool) -> Result<()> {
         let account = self.account.clone().unwrap();
@@ -861,6 +918,16 @@ impl Actor {
                 }
                 let power = room.power_levels_or_default().await;
                 rooms.push(Room {
+                    pinned_events: room
+                        .pinned_event_ids()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|id| id.to_string())
+                        .collect(),
+                    can_pin: power.user_can_send_state(
+                        room.own_user_id(),
+                        matrix_sdk::ruma::events::StateEventType::RoomPinnedEvents,
+                    ),
                     activity: rooms::Activity::read(&room),
                     can_redact_own: power.user_can_redact_own_event(room.own_user_id()),
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
@@ -899,9 +966,11 @@ impl Actor {
                 }
             } else {
                 self.active = None;
+                self.pins = None;
                 self.handle.edit(|s| {
                     s.selection.room.clear();
                     s.rows.clear();
+                    s.pinned_rows.clear();
                     s.members.clear();
                 });
             }

@@ -556,6 +556,34 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
     })
     .await?;
     let link = alice.request(action(a, MessageAction::Permalink)).await?;
+    let pin = |value| Command::SetPin(room.into(), a.event_id.clone().unwrap(), value);
+    ensure!(bob.request(pin(true)).await.is_err());
+    alice.request(pin(true)).await?;
+    for backend in [alice, bob] {
+        backend.set_room_panel_available(true);
+        backend
+            .request(Command::ShowRoomPanel(Some(
+                crate::backend::RoomPanel::Pins,
+            )))
+            .await?;
+        wait(backend, "pinned message decrypted in room details", |s| {
+            s.pinned_rows.iter().any(|r| r.body == "Revised wording")
+        })
+        .await?;
+    }
+    alice.request(pin(false)).await?;
+    wait(bob, "removed pin disappears from open panel", |s| {
+        !s.pinned_rows
+            .iter()
+            .any(|r| r.event_id.as_ref() == a.event_id.as_ref())
+    })
+    .await?;
+    for backend in [alice, bob] {
+        backend.request(Command::ShowRoomPanel(None)).await?;
+    }
+    println!(
+        "PASS: admin pinned and unpinned an encrypted message; member read the pin and could not change it"
+    );
     ensure!(
         bob.request(action(b, MessageAction::Remove(String::new())))
             .await

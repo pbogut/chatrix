@@ -20,7 +20,7 @@ Use **Room info** or **People** in the header to open the right panel. Click a s
 
 Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left. Browser-based login and calls are still on the roadmap.
 
-Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove messages your role permits. A pending message can be cancelled; a failed send can be retried.
+Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 
 ## Change the UI
 
