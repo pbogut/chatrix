@@ -42,7 +42,8 @@ export default class Account extends View {
     this.password.on("submit", (_, cx) => {
       if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
     });
-    const room = details().settingsRoom;
+    const initial = details(), room = initial.settingsRoom;
+    this.keyboard = initial.keyboardSettings;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings");
   }
   login(cx) {
@@ -609,6 +610,16 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "MessageComposerInput.ctrlEnterToSend", ""))))
         .when(!p.markdownInherited, el => el.child(button("reset-markdown", "Restore default Markdown setting",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.useMarkdown", ""))));
+    } else if (this.keyboard) {
+      const modifier = s.shortcutModifier;
+      content.child(button("back-settings", "Back to settings", cx => { this.keyboard = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Keyboard shortcuts"))
+        .child(label("Open settings: " + modifier + "+,"))
+        .child(label("Show keyboard shortcuts: " + modifier + "+/"))
+        .child(label("Toggle room details: " + modifier + "+."))
+        .child(label("Send message: " + (p.ctrlEnterToSend ? modifier + "+Enter" : "Enter")))
+        .child(label("New line: " + (p.ctrlEnterToSend ? "Enter" : "Shift+Enter")));
     } else if (this.keyFiles) {
       const exporting = this.keyFiles === "export";
       const title = exporting ? "Export room keys" : "Import room keys";
@@ -1013,7 +1024,9 @@ export default class Account extends View {
         .child(button("appearance", "Appearance", cx => {
           this.appearance = true; this.font.set_value(p.font); cx.notify();
         }))
-        .child(button("preferences", "Preferences", cx => { this.preferences = true; cx.notify(); }))
+        .child(h_flex().gap(8)
+          .child(button("preferences", "Preferences", cx => { this.preferences = true; cx.notify(); }))
+          .child(button("keyboard", "Keyboard", cx => { this.keyboard = true; cx.notify(); })))
         .child(button("sidebar", "Sidebar", cx => { this.sidebar = true; cx.notify(); }))
         .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
         .child(button("encryption", "Encryption", cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))

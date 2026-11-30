@@ -12,7 +12,10 @@ use herdr_shell::{
 use notify::Watcher as _;
 use std::{cell::Cell, collections::BTreeMap, fs, path::PathBuf, rc::Rc};
 
-actions!(chatrix, [AccountSettings]);
+actions!(
+    chatrix,
+    [AccountSettings, KeyboardSettings, ToggleRoomPanel]
+);
 
 struct Panel {
     path: PathBuf,
@@ -38,6 +41,7 @@ pub struct ChatWindow {
     device: String,
     frame_page: bridge::FramePage,
     details_open: bool,
+    previous_panels: BTreeMap<String, crate::backend::RoomPanel>,
     focus_before_details: Option<FocusHandle>,
     focus_before_press: Option<FocusHandle>,
     drag: Option<PanelDrag>,
@@ -177,7 +181,11 @@ impl ChatWindow {
             let _ = chat.try_send(bridge::FramePage::Chat);
             let _ = handle.update(cx, |_, window, _| window.activate_window());
         });
-        cx.bind_keys([KeyBinding::new("secondary-,", AccountSettings, None)]);
+        cx.bind_keys([
+            KeyBinding::new("secondary-,", AccountSettings, None),
+            KeyBinding::new("secondary-/", KeyboardSettings, None),
+            KeyBinding::new("secondary-.", ToggleRoomPanel, None),
+        ]);
         App::on_action(cx, move |_: &AccountSettings, _| {
             let _ = account.try_send(bridge::FramePage::Account);
         });
@@ -212,6 +220,7 @@ impl ChatWindow {
             device: String::new(),
             frame_page: bridge::FramePage::Chat,
             details_open: false,
+            previous_panels: BTreeMap::new(),
             focus_before_details: None,
             focus_before_press: None,
             drag: None,
@@ -374,6 +383,7 @@ impl ChatWindow {
         let device = self.backend.state.read().unwrap().device.clone();
         if self.device != device {
             self.drag = None;
+            self.previous_panels.clear();
             self.panels.clear();
             self.profile_panel = None;
             self.frame = None;
@@ -396,10 +406,7 @@ impl ChatWindow {
                         .with_host_module(bridge::account(
                             &self.backend,
                             self.frame_tx.clone(),
-                            match &self.frame_page {
-                                bridge::FramePage::Room(id) => Some(id.clone()),
-                                _ => None,
-                            },
+                            self.frame_page.clone(),
                             self.picker.clone(),
                             self.account_picker.clone(),
                         ))?,
@@ -427,7 +434,13 @@ impl ChatWindow {
         } else {
             self.profile_panel = None;
         }
-        let details_open = self.backend.state.read().unwrap().room_panel.is_some();
+        let state = self.backend.state.read().unwrap();
+        if let Some(page) = state.room_panel {
+            self.previous_panels
+                .insert(state.selection.room.clone(), page);
+        }
+        let details_open = state.room_panel.is_some();
+        drop(state);
         if details_open != self.details_open {
             if details_open {
                 self.focus_before_details = self
@@ -721,6 +734,31 @@ impl Render for ChatWindow {
         drop(state);
         let frame_tx = self.frame_tx.clone();
         div()
+            .on_action(cx.listener(|this, _: &KeyboardSettings, _, _| {
+                if !this.device.is_empty() && this.frame.is_none() {
+                    let _ = this.frame_tx.try_send(bridge::FramePage::Keyboard);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ToggleRoomPanel, window, cx| {
+                let state = this.backend.state.read().unwrap();
+                if this.frame.is_some() || !state.has_room_panel || state.selection.room.is_empty()
+                {
+                    return;
+                }
+                let page = if state.room_panel.is_some() {
+                    None
+                } else {
+                    this.focus_before_press = window.focused(cx);
+                    Some(
+                        this.previous_panels
+                            .get(&state.selection.room)
+                            .copied()
+                            .unwrap_or(crate::backend::RoomPanel::Info),
+                    )
+                };
+                drop(state);
+                this.backend.show_room_panel(page);
+            }))
             .on_mouse_move(cx.listener(Self::drag_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::drag_end))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::drag_end))

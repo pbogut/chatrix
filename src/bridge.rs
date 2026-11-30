@@ -17,11 +17,12 @@ fn host(value: Value) -> HostValue {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub enum FramePage {
     #[default]
     Chat,
     Account,
+    Keyboard,
     Room(String),
 }
 
@@ -504,7 +505,7 @@ pub struct AccountFilePicker {
 pub fn account(
     backend: &Backend,
     frame: Sender<FramePage>,
-    initial_room: Option<String>,
+    initial_page: FramePage,
     picker: Sender<FilePicker>,
     account_picker: Sender<AccountFilePicker>,
 ) -> HostModule {
@@ -518,6 +519,11 @@ pub fn account(
     let sound_media = media.clone();
     let room_settings = state.clone();
     let space_choices = state.clone();
+    let keyboard = matches!(initial_page, FramePage::Keyboard);
+    let initial_room = match initial_page {
+        FramePage::Room(id) => Some(id),
+        _ => None,
+    };
     HostModule::new("account")
         .function("joinedSpaces", move |_| {
             let state = space_choices.read().unwrap();
@@ -590,6 +596,7 @@ pub fn account(
                 "notificationGroups":s.push_rules.as_ref().filter(|_| s.grouped_notifications() && args.len() > 1).map(crate::backend::grouped_settings),
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),
+                "keyboardSettings":keyboard, "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
