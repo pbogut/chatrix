@@ -85,7 +85,7 @@ export default class Members extends View {
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Room threads"))
           .child(button("info", "Info", () => showRoomPanel("info")))
           .child(button("close", "Close", () => closeRoomPanel())))
-        .child(v_flex().id("threads-scroll").overflow_y_scrollbar().gap(8).children(threads.items.map(t =>
+        .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8).children(threads.items.map(t =>
           v_flex().id(t.root).border_b(1).border_color(colors.border).py(6).cursor_pointer().hover(el => el.bg(colors.field))
             .on_click((_, cx) => this.run(cx, () => openThread(room.id, t.root)))
             .child(div().text_color(colors.accent).child(contactLabel(t.sender) || people.find(m => m.id === t.sender)?.name || t.sender))

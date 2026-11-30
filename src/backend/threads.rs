@@ -7,9 +7,9 @@ use tokio::{sync::mpsc, task::JoinHandle};
 
 use super::{Actor, Backend, RoomPanel, Row, RowSource};
 use anyhow::{Context, Result, ensure};
-use matrix_sdk::ruma::EventId;
+use matrix_sdk::{ruma::EventId, serde_helpers::extract_thread_root, sync::RoomUpdate};
 use matrix_sdk_ui::timeline::{RoomExt, TimelineFocus};
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -185,32 +185,93 @@ impl ThreadList {
             }
         });
         let listener = tokio::spawn(async move {
-            let service = ThreadListService::new(room);
-            let (initial, mut updates) = service.subscribe_to_items_updates();
-            backend.edit(|s| {
-                if s.selection.room == room_id.as_str() {
-                    s.threads.items = initial.into_iter().map(Into::into).collect();
-                }
-            });
+            let mut sync = room.subscribe_to_updates();
+            let mut service = ThreadListService::new(room.clone());
+            let (_, mut updates) = service.subscribe_to_items_updates();
+            let mut refresh_depth = 0;
             loop {
                 tokio::select! {
-                    Some(()) = requests.recv() => {
-                        backend.edit(|s| s.threads.loading = true);
-                        let result = service.paginate().await;
-                        backend.edit(|s| {
-                            if s.selection.room != room_id.as_str() { return; }
-                            s.threads.error = result.err().map(|e| e.to_string()).unwrap_or_default();
-                            s.threads.loading = false;
-                            s.threads.more = matches!(service.pagination_state(), ThreadListPaginationState::Idle { end_reached: false });
-                        });
-                    }
-                    Some(batch) = updates.next() => backend.edit(|s| {
-                        if s.selection.room == room_id.as_str() {
-                            for diff in batch { diff.map(ThreadSummary::from).apply(&mut s.threads.items); }
+                    Some(()) = requests.recv() => {}
+                    result = sync.recv() => {
+                        match result {
+                            Ok(RoomUpdate::Joined { updates, .. }) => {
+                                let mut roots: HashSet<_> = updates.timeline.events.iter()
+                                    .filter_map(|e| extract_thread_root(e.raw()))
+                                    .collect();
+                                if roots.is_empty() {
+                                    continue;
+                                }
+                                let state = backend.state.read().unwrap();
+                                for thread in &state.threads.items {
+                                    roots.remove(thread.root.as_str());
+                                }
+                                if roots.is_empty() {
+                                    continue;
+                                }
+                                refresh_depth = refresh_depth.max(state.threads.items.len() + roots.len());
+                            }
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                                refresh_depth = backend.state.read().unwrap().threads.items.len().max(1);
+                            }
+                            Err(_) => break,
+                            Ok(_) => continue,
                         }
-                    }),
+                    }
+                    Some(batch) = updates.next() => {
+                        backend.edit(|s| {
+                            if s.selection.room == room_id.as_str() {
+                                for diff in batch { diff.map(ThreadSummary::from).apply(&mut s.threads.items); }
+                            }
+                        });
+                        continue;
+                    }
                     else => break,
                 }
+                backend.edit(|s| s.threads.loading = true);
+                // The service updates existing roots only. When sync introduces a
+                // new root, keep the old list usable until its replacement is ready.
+                let result = if refresh_depth > 0 {
+                    let fresh = ThreadListService::new(room.clone());
+                    let result = loop {
+                        if let Err(e) = fresh.paginate().await {
+                            break Err(e);
+                        }
+                        if fresh.items().len() >= refresh_depth
+                            || matches!(
+                                fresh.pagination_state(),
+                                ThreadListPaginationState::Idle { end_reached: true }
+                            )
+                        {
+                            break Ok(());
+                        }
+                    };
+                    if result.is_ok() {
+                        service = fresh;
+                        let (items, stream) = service.subscribe_to_items_updates();
+                        updates = stream;
+                        backend.edit(|s| {
+                            if s.selection.room == room_id.as_str() {
+                                s.threads.items = items.into_iter().map(Into::into).collect();
+                            }
+                        });
+                        refresh_depth = 0;
+                    }
+                    result
+                } else {
+                    service.paginate().await
+                };
+                backend.edit(|s| {
+                    if s.selection.room != room_id.as_str() {
+                        return;
+                    }
+                    s.threads.more = result.is_err()
+                        || matches!(
+                            service.pagination_state(),
+                            ThreadListPaginationState::Idle { end_reached: false }
+                        );
+                    s.threads.error = result.err().map(|e| e.to_string()).unwrap_or_default();
+                    s.threads.loading = false;
+                });
             }
         });
         Self { paginate, listener }

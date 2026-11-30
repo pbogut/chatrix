@@ -853,6 +853,12 @@ with ExitStack() as cleanup:
                     message["m.relates_to"] = {"rel_type":"m.thread", "event_id":thread,
                         "is_falling_back":True, "m.in_reply_to":{"event_id":thread}}
                 return api(alice, path + text, "PUT", message)["event_id"]
+            def thread_list():
+                bob.click("Info", left=440)
+                bob.click("Threads", left=800)
+            bob.type_message("UnsentDraft")
+            thread_list()
+            bob.see("No", left=800)
             thread = send_thread_event("FigTree")
             def thread_receipts():
                 query = "select receipt_type,event_id from receipts_linearized where room_id=? and thread_id=? and user_id=?"
@@ -860,11 +866,6 @@ with ExitStack() as cleanup:
                     "import sqlite3,json,sys; print(json.dumps(dict(sqlite3.connect('/data/homeserver.db').execute(sys.argv[1],sys.argv[2:]))))",
                     query, dm, thread, "@bob:chatrix.test"], text=True))
             send_thread_event("Foliage", thread)
-            bob.type_message("UnsentDraft")
-            def thread_list():
-                bob.click("Info", left=440)
-                bob.click("Threads", left=800)
-            thread_list()
             bob.see("FigTree", left=800)
             bob.see("Foliage", left=800)
             send_thread_event("Harvest", thread)
@@ -920,6 +921,35 @@ with ExitStack() as cleanup:
             until("private threaded receipt for the visible reply", lambda: thread_receipts().get("m.read.private") == hidden)
             assert thread_receipts()["m.read"] != hidden
             print("PASS: viewing a thread sent a receipt scoped to its root. With sharing off, viewing the list left the thread unread and opening it advanced only the private threaded receipt.", flush=True)
+            bob.click("Close", left=800)
+            for i in range(6):
+                tree = send_thread_event("Cedar" if i == 5 else "Sapling" + str(i))
+                send_thread_event("Sprout" + str(i), tree)
+            for i in range(34):
+                send_thread_event("OldestBlossom" if i == 0 else "Petal" + str(i), tree)
+            thread_list()
+            bob.see("Cedar", left=800)
+            bob.click("More", left=800)
+            bob.xdo("mousemove", "--window", bob.window, 985, 518, "click", "--repeat", 35, 5)
+            bob.see("FigTree", left=800)
+            bob.xdo("mousemove", "--window", bob.window, 985, 518, "click", "--repeat", 35, 4)
+            bob.click("Cedar", left=800)
+            def earliest_reply():
+                bob.xdo("mousemove", "--window", bob.window, 985, 518, "click", "--repeat", 20, 4)
+                words = [w for w in bob.words(True, enlarged=True) if int(w["left"]) > 800]
+                if any(w["text"] == "OldestBlossom" for w in words):
+                    return True
+                earlier = next((w for w in words if w["text"] == "Earlier"), None)
+                if earlier:
+                    bob.xdo("mousemove", "--window", bob.window, int(earlier["left"]) + 4, int(earlier["top"]) + 4, "click", 1)
+            until("loaded and scrolled to the oldest reply", earliest_reply)
+            bob.see("OldestBlossom", left=800)
+            bob.click("threads", left=800)
+            bob.click("Encrypted", left=70, right=438)
+            bob.see("No", left=800)
+            bob.click("DM", left=70, right=438)
+            bob.see("Cedar", left=800)
+            print("PASS: the first thread appeared in an already-open empty list. A second page contained the oldest thread; earlier replies loaded in the conversation. Switching rooms replaced the list.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules
