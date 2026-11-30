@@ -72,6 +72,14 @@ dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invit
 api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
 for own, peer, token in [(a, b, tokens[0]), (b, a, tokens[1])]:
     api("PUT", "user/" + quote(own["user_id"], safe="") + "/account_data/m.direct", {peer["user_id"]: [dm]}, token)
+if sys.argv[5:] == ["--message-notifications"]:
+    third = login("charlie")
+    for name, state in [("Meadow", []), ("Harbor", [{"type":"m.room.encryption", "state_key":"",
+                                                     "content":{"algorithm":"m.megolm.v1.aes-sha2"}}])]:
+        group = api("POST", "createRoom", {"name":name, "invite":[b["user_id"],third["user_id"]], "initial_state":state}, tokens[0])["room_id"]
+        for member in [b, third]:
+            api("POST", "join/" + quote(group, safe=""), {}, member["access_token"])
+    api("POST", "logout", {}, third["access_token"])
 api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/mention",
     {"msgtype": "m.text", "body": "Welcome " + a["user_id"], "m.mentions": {"user_ids": [a["user_id"]]}}, tokens[1])
 api("POST", "createRoom", {"name": "Workshop invitation", "invite": [a["user_id"]]}, tokens[1])

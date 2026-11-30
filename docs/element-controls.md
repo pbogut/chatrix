@@ -135,6 +135,8 @@ The same test opens the receiving device's details from another session. Silenci
 
 For the sound check, the test routes the receiver's ALSA output to a WAV file. A noisy mention produces the 740 Hz tone with desktop banners disabled. After sound is turned off and the client restarts, the next mention displays a banner without opening the audio output.
 
+`--message-notifications` sends twelve messages from Chatrix. The receiver changes Off, On and Noisy for each of four categories: plaintext and encrypted messages in two-person and three-person rooms. The test compares each event ID and its actions in the homeserver notification feed.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Enable notifications for this account | Normally on; inverse of `.m.rule.master.enabled` | Account push rule | Disable and send a mention. Re-enable and send another. Compare event IDs in the account's notifications. |

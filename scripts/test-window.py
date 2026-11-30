@@ -781,7 +781,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] == ["--room-notifications"]:
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -789,6 +789,54 @@ with ExitStack() as cleanup:
             with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, method=method, headers=headers,
                                  data=json.dumps(data).encode() if data is not None else None)) as response:
                 return json.load(response)
+        if sys.argv[1:] == ["--message-notifications"]:
+            alice.click("All", right=68)
+            bob.xdo("key", "ctrl+comma")
+            bob.click("Notifications", buttons=True)
+            bob.click("rules", buttons=True)
+            def choose_mode(index, mode):
+                def locate():
+                    words = bob.words(True, enlarged=True)
+                    rows = []
+                    for word in words:
+                        if word["text"].casefold() != "off":
+                            continue
+                        line = {w["text"].casefold(): w for w in words if abs(int(w["top"]) - int(word["top"])) < 6}
+                        if {"on", "off", "noisy"} <= line.keys():
+                            rows.append(line)
+                    return rows[index][mode.lower()] if len(rows) == 4 else None
+                button = until("message rule controls", locate)
+                bob.xdo("mousemove", "--window", bob.window, int(button["left"]) + 4, int(button["top"]) + 4, "click", 1)
+            def delivered():
+                return {n["event"]["event_id"]: n["actions"] for n in api(bob, "notifications?limit=50")["notifications"]}
+            for index, (room_name, rule) in enumerate([
+                ("DM", "room_one_to_one"), ("Encrypted", "encrypted_room_one_to_one"),
+                ("Meadow", "message"), ("Harbor", "encrypted")]):
+                alice.click(room_name, left=70, right=438)
+                selected = alice.selected()
+                prefix = "rooms/" + quote(selected, safe="") + "/messages?dir=b&limit=8"
+                kind = "m.room.encrypted" if index in (1,3) else "m.room.message"
+                def latest():
+                    return next((e["event_id"] for e in api(alice, prefix)["chunk"]
+                                 if e["type"] == kind and e["sender"] == "@alice:chatrix.test"), None)
+                def send_event(text):
+                    before = latest()
+                    alice.send(text)
+                    return until("new message on homeserver", lambda: (event := latest()) and event != before and event)
+                for mode in ["Off", "On", "Noisy"]:
+                    choose_mode(index, mode)
+                    expected = [] if mode == "Off" else ["notify"]
+                    if mode == "Noisy":
+                        expected.append({"set_tweak":"sound","value":"default"})
+                    until("message actions saved", lambda: api(bob, "pushrules/global/underride/.m.rule." + rule)["actions"] == expected)
+                    event = send_event(room_name + mode)
+                    if mode == "Off":
+                        muted = event
+                    else:
+                        until("notification with chosen actions", lambda: delivered().get(event) == expected)
+                        assert muted not in delivered()
+                print("PASS: Off, On and Noisy changed delivery for " + rule, flush=True)
+            sys.exit(0)
         bob.click("DM", left=70, right=438)
         dm = until("opened DM", lambda: (r := bob.selected()) != ROOM and r)
         path = quote(dm, safe="")

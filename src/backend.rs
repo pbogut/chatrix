@@ -3,7 +3,7 @@ mod leaving;
 mod membership;
 mod messages;
 mod notifications;
-pub(crate) use notifications::room_notification_mode;
+pub(crate) use notifications::{message_notification_modes, room_notification_mode};
 mod people;
 pub use messages::MessageAction;
 mod profile_editor;
@@ -231,6 +231,7 @@ pub enum Command {
     ListSessions,
     About,
     AccountNotifications(String),
+    MessageNotificationMode(String, String),
     DesktopNotifications(String, bool),
     SessionNotifications(String, bool),
     RenameSession(String, String),
@@ -583,10 +584,18 @@ impl Actor {
         let appearance = crate::appearance::Appearance::load(&account.directory);
         let desktop = crate::desktop::NotificationSettings::load(&account.directory);
         let notification_type = crate::desktop::event_type(&device);
+        let stored_rules = client
+            .account()
+            .account_data::<matrix_sdk::ruma::events::push_rules::PushRulesEventContent>()
+            .await
+            .ok()
+            .flatten()
+            .and_then(|raw| raw.deserialize().ok());
         let mut ignored = client.subscribe_to_ignore_user_list_changes();
         self.handle.edit(|s| {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
             s.selection = saved;
+            s.push_rules = stored_rules.map(|content| content.global);
             s.setting_defaults = self.deployment.setting_defaults.clone();
             s.typing_sender = Some(typing_tx);
             s.device = device.clone();
@@ -1026,6 +1035,9 @@ impl Actor {
                 return Ok(json!(
                     notifications::account_enabled(client, &choice).await?
                 ));
+            }
+            Command::MessageNotificationMode(id, mode) => {
+                notifications::set_message_mode(client, &id, &mode).await?
             }
             Command::About => {
                 return Ok(json!({

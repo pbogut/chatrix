@@ -28,6 +28,10 @@ for user in alice bob; do
     docker exec "$container" register_new_matrix_user --no-admin -u "$user" -p chatrix-test-password \
         -c /data/homeserver.yaml http://localhost:8008
 done
+if [[ ${1:-} == --message-notifications ]]; then
+    docker exec "$container" register_new_matrix_user --no-admin -u charlie -p chatrix-test-password \
+        -c /data/homeserver.yaml http://localhost:8008
+fi
 CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" alice bob chatrix-test-password "${1:-}")
 export CHATRIX_TEST_ROOM
 if [[ ${1:-} == --reference ]]; then
@@ -40,7 +44,7 @@ elif [[ ${1:-} == --interop ]]; then
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
     cp scripts/test-peer.mjs "$peer/"
     CHATRIX_TEST_PEER="$peer/test-peer.mjs" cargo test --locked -p chatrix independent_verification_peer -- --ignored --nocapture
-elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-notifications|addresses|upgrade|roles|requests|drafts|typing|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|sessions|attachments|element-media|element-messages|element-appearance|element-sidebar|element-notifications)$ ]]; then
+elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-notifications|message-notifications|addresses|upgrade|roles|requests|drafts|typing|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|sessions|attachments|element-media|element-messages|element-appearance|element-sidebar|element-notifications)$ ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

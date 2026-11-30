@@ -217,6 +217,19 @@ export default class Account extends View {
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
+    } else if (this.messageRulesPage) {
+      content.child(button("back-notifications", "Back to notifications", cx => { this.messageRulesPage = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Message notifications"));
+      const names = {".m.rule.room_one_to_one":"Direct messages", ".m.rule.encrypted_room_one_to_one":"Encrypted direct messages",
+        ".m.rule.message":"Group messages", ".m.rule.encrypted":"Encrypted group messages"};
+      for (const [id, name] of Object.entries(names)) {
+        const current = s.messageNotificationModes?.[id];
+        if (!current) continue;
+        content.child(label(name + ": " + current)).child(h_flex().gap(8).children(["Off", "On", "Noisy"].map(mode =>
+          button(id + mode, mode, cx => this.run(cx, "messageNotificationMode", id, mode)))));
+      }
+      if (!s.messageNotificationModes) content.child(label("Waiting for notification rules…"));
     } else if (this.notificationsPage) {
       if (!this.busy && this.accountRulesRevision !== s.pushRulesRevision) {
         this.accountRulesRevision = s.pushRulesRevision;
@@ -239,6 +252,9 @@ export default class Account extends View {
             cx => this.run(cx, "desktopNotifications", "audioNotificationsEnabled", !s.desktopNotifications.audioNotificationsEnabled)))
           .child(button("notification-preview", `Message preview: ${s.desktopNotifications.notificationBodyEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationBodyEnabled", !s.desktopNotifications.notificationBodyEnabled))))
+        .when(this.notificationsEnabled, el => el.child(button("message-rules", "Message rules", cx => {
+          this.messageRulesPage = true; cx.notify();
+        })))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
