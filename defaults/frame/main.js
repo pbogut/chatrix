@@ -137,6 +137,8 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try {
         const result = await perform(action, ...args);
+        if (action === "reviewLogout") this.logoutReview = result;
+        if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin") cx.open_url(result);
         if (action === "enableRecovery" || action === "changeRecoveryKey") {
           this.recoveryKey = stageRecoveryKey(false); this.rotate = false;
@@ -252,6 +254,7 @@ export default class Account extends View {
        Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text));
     const button = (id, title, action) => div().id(id).rounded(6).p(7).bg(c.button).text_color(c.buttonText).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
+    const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
     const pairing = () => {
       const panel = v_flex().gap(8).child(div().font_semibold().child("Device pairing"))
         .child(button("devices", "Find my other devices", cx => this.run(cx, "devices")))
@@ -336,7 +339,21 @@ export default class Account extends View {
         if (!this.server.value() && this.user.value().startsWith("@")) this.server.set_value(this.user.value().split(":").slice(1).join(":"));
         this.resetPage = true; this.emailInput.set_value(""); this.password.set_value(""); this.error = ""; this.info = ""; cx.notify();
       }));
-    else if (this.appearance) {
+    else if (this.logoutReview) {
+      content.child(div().font_semibold().child("Sign out of this device?"))
+        .child(label("This removes the local session and its room keys."))
+        .when(!this.logoutReview.recoverable, el => el
+          .child(label("You may lose encrypted messages. Chatrix could not confirm a recoverable backup or another verified session."))
+          .child(button("setup-recovery", "Review recovery", cx => {
+            if (this.busy) return;
+            this.logoutReview = null; this.sessionPage = false; this.editor = null;
+            this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus");
+          })))
+        .child(button("confirm-logout", "Confirm sign out of this device", cx => this.run(cx, "logout")))
+        .child(button("cancel-logout", "Cancel", cx => {
+          if (!this.busy) { this.logoutReview = null; this.error = ""; cx.notify(); }
+        }));
+    } else if (this.appearance) {
       const set = (cx, key, value) => this.run(cx, "appearance", key, String(value));
       const synced = (cx, key, value) => this.run(cx, "accountPreference", key, String(value));
       const sizes = [9,10,11,12,13,14,15,16,17,18,20,22,24,26,28,30,32,34,36];
@@ -751,8 +768,9 @@ export default class Account extends View {
             this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
           }))
            .when(this.expanded === d.id, el => el.child(label(d.id))
-             .when(!!d.manageSession, row => row.child(button("manage-" + d.id, "Manage session",
+            .when(!!d.manageSession, row => row.child(button("manage-" + d.id, "Manage session",
                cx => cx.open_url(d.manageSession))))
+            .when(d.current, row => row.child(signOut()))
             .when(d.notifications != null, row => row.child(button("notify-" + d.id, `Session notifications: ${d.notifications ? "on" : "off"}`,
               cx => this.run(cx, "sessionNotifications", d.id, !d.notifications))))
             .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`)))
@@ -1349,7 +1367,8 @@ export default class Account extends View {
         .when(this.editor.target === "account" && s.allowDeactivation && !f.manageAccount, el =>
           el.child(button("deactivate-account", "Deactivate account", cx => {
             if (!this.busy) { this.deactivation = {}; this.erase = false; this.error = ""; this.info = ""; cx.notify(); }
-          })));
+          })))
+        .when(this.editor.target === "account", el => el.child(signOut()));
     } else if (this.encryption && this.recoveryKey) {
       const back = cx => {
         if (this.busy) return;
@@ -1504,9 +1523,7 @@ export default class Account extends View {
           .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))
         .when(s.space.startsWith("!"), el => el.child(button("space-settings", "Space settings", cx => this.edit(cx, "room", s.space, "Space settings"))))
         .child(pairing());
-      content.child(button("logout", this.confirmLogout ? "Confirm sign out of this device" : "Sign out", cx => {
-          if (this.confirmLogout) this.run(cx, "logout"); else { this.confirmLogout = true; cx.notify(); }
-        }));
+      content.child(signOut());
     }
     content.child(label(this.busy ? "Working…" : (this.error || this.info || s.notice || "")));
     return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);

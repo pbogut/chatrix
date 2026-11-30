@@ -934,6 +934,7 @@ pub fn account(
                 "requestPasswordReset" => Command::PasswordReset(PasswordReset::Request {server:arg(1)?, address:arg(2)?}),
                 "finishPasswordReset" => Command::PasswordReset(PasswordReset::Finish {password:arg(1)?, code:arg(2)?, logout_devices:args.boolean(3)?}),
                 "cancelPasswordReset" => Command::PasswordReset(PasswordReset::Cancel),
+                "reviewLogout" => Command::ReviewLogout,
                 "logout" => Command::Logout,
                 "deactivate" => Command::Deactivate { erase: args.boolean(1)?,
                     session: if args.len() > 2 { Some(arg(2)?) } else { None },

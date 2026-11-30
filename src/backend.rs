@@ -351,6 +351,7 @@ pub enum Command {
     CancelBrowserLogin,
     PasswordReset(PasswordReset),
     Register(Register),
+    ReviewLogout,
     Logout,
     SelectRoom(String),
     OpenEvent(String, String),
@@ -1400,6 +1401,23 @@ impl Actor {
             }
             Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
             Command::People(action) => return self.people(action).await,
+            Command::ReviewLogout => {
+                use matrix_sdk::encryption::recovery::RecoveryState;
+                let encryption = client.encryption();
+                let user = client.user_id().context("signed out")?;
+                let other_verified = encryption.get_user_devices(user).await.is_ok_and(|keys| {
+                    keys.devices().any(|device| {
+                        Some(device.device_id()) != client.device_id()
+                            && !device.is_dehydrated()
+                            && device.curve25519_key().is_some()
+                            && device.is_cross_signed_by_owner()
+                    })
+                });
+                let recoverable = other_verified || (encryption.recovery().state() == RecoveryState::Enabled
+                    && encryption.backups().are_enabled().await
+                    && encryption.backups().fetch_exists_on_server().await.unwrap_or(false));
+                return Ok(json!({"recoverable":recoverable}));
+            }
             Command::Logout | Command::Deactivate { .. } => {
                 if let Command::Deactivate { erase, session, password } = c {
                     ensure!(self.deployment.setting_defaults.deactivate.unwrap_or(true), "account deactivation is disabled");

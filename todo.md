@@ -99,6 +99,8 @@ Start the settings store with the first theme or notification preference. Add th
 User settings, one checkbox per in-scope Element tab:
 
 - [ ] **Account:** profile and status, email/phone management and discovery, password change, delegated account management, deactivation and sign-out.
+
+`--phone` verifies a phone number through a disposable SMS delegate and checks it from another session. `--managed-account` opens the provider's account and device links. `--deactivate` covers both erasure choices, and `--sessions` checks the recovery warning before local sign-out. Sharing addresses with an identity server is a separate control under Security & Privacy.
 - [ ] **Sessions:** current and other sessions, device details and naming, verification, QR pairing and individual or bulk sign-out.
 - [x] **Appearance:** theme, layout/density, fonts and scaling, message and image sizing. `--themes` checks system matching, inheritance and configured palettes. `--timestamps` measures compact spacing. `--element-appearance` exchanges image-size choices with Element, checks Bubbles and IRC in chat and restores a deployment default after restart. Importing theme URLs is a Labs feature.
 

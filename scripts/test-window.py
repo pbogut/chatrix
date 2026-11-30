@@ -3276,6 +3276,44 @@ with ExitStack() as cleanup:
         alice.see("Homeserver")
         assert not (alice.data / "session.json").exists() and (laptop.data / "session.json").is_file()
         print("PASS: renamed a session in its window and signed it out from another device", flush=True)
+        session = laptop.session()
+        whoami = Request(SERVER + "/_matrix/client/v3/account/whoami",
+                         headers={"Authorization": "Bearer " + session["session"]["access_token"]})
+        from identity_journey import scroll_settings
+        scroll_settings(laptop, False)
+        laptop.click("details", buttons=True)
+        laptop.click("out", buttons=True)
+        laptop.see("lose")
+        laptop.click("Cancel", buttons=True)
+        with urlopen(whoami) as response:
+            assert json.load(response)["device_id"] == second_id
+        laptop.click("out", buttons=True)
+        laptop.click("Review", buttons=True)
+        laptop.click("Enable", buttons=True)
+        laptop.click("Copy", buttons=True)
+        laptop.click("Continue", buttons=True)
+        laptop.click("Enter", 28)
+        laptop.xdo("key", "ctrl+v")
+        laptop.click("password", 28)
+        laptop.xdo("type", "chatrix-test-password")
+        laptop.click("Use", buttons=True)
+        laptop.see("active")
+        laptop.click("Back", buttons=True)
+        laptop.click("profile", buttons=True)
+        laptop.see("username", buttons=True)
+        scroll_settings(laptop, True)
+        laptop.click("out", buttons=True)
+        laptop.see("Confirm", buttons=True)
+        assert not any(w["text"] == "Review" for w in laptop.words(True, enlarged=True))
+        laptop.click("Confirm", buttons=True)
+        laptop.see("Homeserver")
+        until("signed-out device store removed", lambda: not (laptop.data / session["store"]).exists())
+        try:
+            with urlopen(whoami):
+                raise AssertionError("signed-out device still authenticated")
+        except HTTPError as error:
+            assert error.code == 401
+        print("PASS: current-session sign out warned about unrecoverable keys. Cancel kept the session. After recovery setup, confirming in My profile revoked the token and removed the local store.", flush=True)
         sys.exit(0)
     element_media = sys.argv[1:] == ["--element-media"]
     element_messages = sys.argv[1:] == ["--element-messages"]
