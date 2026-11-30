@@ -36,6 +36,7 @@ pub fn read_chosen_file(path: &std::path::Path) -> Result<(String, Vec<u8>)> {
 pub struct Download {
     pub name: String,
     pub audio: bool,
+    pub voice: bool,
     #[serde(skip)]
     source: MediaSource,
 }
@@ -65,6 +66,7 @@ impl Download {
         Some(Self {
             name: name.to_owned(),
             audio: matches!(message, Audio(_)),
+            voice: matches!(message, Audio(c) if c.voice.is_some()),
             source: source.clone(),
         })
     }

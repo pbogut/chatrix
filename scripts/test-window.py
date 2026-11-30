@@ -79,7 +79,8 @@ class Desktop:
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{record}" format "raw" }}
 pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
 ''')
-        elif name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"], ["--grouped-notifications"]):
+        elif ((name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"], ["--grouped-notifications"]))
+              or (name == "alice" and sys.argv[1:] == ["--element-media"])):
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{self.audio_capture}" format "wav" }}
 pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
 ''')
@@ -3122,6 +3123,13 @@ with ExitStack() as cleanup:
             alice.xdo("type", "Encrypted workshop")
             alice.click("here", left=440)
             alice.see("Queued", left=440)
+            alice.click("All", right=68)
+            alice.click("Encrypted", left=70, right=438)
+            alice.see("voice", left=440)
+            alice.click("Play", left=440)
+            from notification_journeys import recorded_tone
+            until("heard Element's microphone tone", lambda: recorded_tone(alice.audio_capture, 810))
+            alice.send("Heard")
             assert peer.wait(timeout=100) == 0
         else:
             bob.see("Ochre")

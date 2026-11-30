@@ -1,8 +1,74 @@
 use super::{Download, Media, MediaFormat, MediaRequestParameters, MediaSource};
 use anyhow::{Context, Result, ensure};
-use rodio::{Decoder, OutputStreamBuilder, Sink};
+use rodio::{Decoder, OutputStreamBuilder, Sink, Source};
 use serde_json::{Value, json};
 use std::{io::Cursor, sync::Arc};
+
+fn decode(bytes: Vec<u8>) -> Result<Box<dyn Source + Send>> {
+    // OpusHead begins the first packet, just after the first Ogg page's segment table.
+    if bytes.starts_with(b"OggS")
+        && bytes.get(26).is_some_and(|n| {
+            bytes
+                .get(27 + *n as usize..)
+                .is_some_and(|p| p.starts_with(b"OpusHead"))
+        })
+    {
+        return Ok(Box::new(opus_source(bytes)?));
+    }
+    Ok(Box::new(
+        Decoder::try_from(Cursor::new(bytes)).context("unsupported audio format")?,
+    ))
+}
+
+fn opus_source(bytes: Vec<u8>) -> Result<impl Source + Send> {
+    use symphonia::core::{
+        audio::SampleBuffer,
+        codecs::{CODEC_TYPE_OPUS, Decoder as _},
+        formats::FormatOptions,
+        io::MediaSourceStream,
+        probe::Hint,
+    };
+    let input = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
+    let options = FormatOptions {
+        enable_gapless: true,
+        ..Default::default()
+    };
+    let mut format = symphonia::default::get_probe()
+        .format(&Hint::new(), input, &options, &Default::default())?
+        .format;
+    let track = format
+        .tracks()
+        .iter()
+        .find(|t| t.codec_params.codec == CODEC_TYPE_OPUS)
+        .context("missing Opus track")?;
+    let track_id = track.id;
+    let mut codec =
+        symphonia_adapter_libopus::OpusDecoder::try_new(&track.codec_params, &Default::default())?;
+    let mut next = move || -> Result<rodio::buffer::SamplesBuffer> {
+        loop {
+            let packet = format.next_packet()?;
+            if packet.track_id() != track_id {
+                continue;
+            }
+            let frames = codec.decode(&packet)?;
+            if frames.frames() == 0 {
+                continue;
+            }
+            let spec = *frames.spec();
+            let mut samples = SampleBuffer::<f32>::new(frames.capacity() as u64, spec);
+            samples.copy_interleaved_ref(frames);
+            return Ok(rodio::buffer::SamplesBuffer::new(
+                spec.channels.count() as u16,
+                spec.rate,
+                samples.samples(),
+            ));
+        }
+    };
+    let first = next().context("decode Opus audio")?;
+    Ok(rodio::source::from_iter(
+        std::iter::once(first).chain(std::iter::from_fn(move || next().ok())),
+    ))
+}
 
 pub(super) struct Playback {
     event: String,
@@ -113,8 +179,7 @@ impl Media {
         let media = self.clone();
         let request = request.to_owned();
         tokio::task::spawn_blocking(move || {
-            let decoder =
-                Decoder::try_from(Cursor::new(bytes)).context("unsupported audio format")?;
+            let decoder = decode(bytes)?;
             let mut output =
                 OutputStreamBuilder::open_default_stream().context("open audio output")?;
             output.log_on_drop(false);

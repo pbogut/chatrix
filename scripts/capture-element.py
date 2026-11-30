@@ -63,6 +63,15 @@ def exchange_image(page, root, output):
     else:
         raise AssertionError("Element did not display the forwarded hibiscus sticker")
     print("PASS: Element rendered the sticker forwarded from Chatrix into the encrypted room.", flush=True)
+    page.locator(".mx_MessageComposer_buttonMenu").click()
+    page.get_by_text("Voice Message", exact=True).click()
+    stop = page.get_by_role("button", name="Stop recording")
+    stop.wait_for()
+    page.locator(".mx_MessageComposer").get_by_text(re.compile(r"^0+:0[2-9]$")).first.wait_for()
+    stop.click()
+    page.get_by_role("button", name="Send voice message", exact=True).click()
+    page.locator(".mx_RoomView_body").get_by_text("Heard", exact=True).wait_for(timeout=90000)
+    print("PASS: Chatrix played the voice message recorded and sent in Element Desktop.", flush=True)
 
 
 def exchange_messages(page, output):
@@ -216,7 +225,14 @@ def capture(root, output, mode):
     with (output / "element.log").open("w") as log:
         # The disposable X session has no keyring. Element would otherwise wait
         # for its native first-launch storage consent dialog before loading a page.
-        proc = subprocess.Popen(["element-desktop", f"--config={config}", "--storage-mode=force-plaintext",
+        microphone = []
+        if mode == "--media":
+            wav = root / "microphone.wav"
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                            "sine=frequency=810:sample_rate=48000:duration=5", str(wav)], check=True)
+            microphone = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                          "--use-file-for-fake-audio-capture=" + str(wav)]
+        proc = subprocess.Popen(["element-desktop", *microphone, f"--config={config}", "--storage-mode=force-plaintext",
                                  f"--profile-dir={profile}", "--user-data-dir=" + str(profile),
                                  "--remote-debugging-port=0", "--ozone-platform=x11", "--force-device-scale-factor=1"],
                                 env=env, stdout=log, stderr=log)
