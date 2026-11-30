@@ -31,6 +31,10 @@ declare module "chatrix" {
   export function setLowPriority(id: string, lowPriority: boolean): Promise<void>;
   export function markUnread(id: string, unread: boolean): Promise<void>;
   export function selectedRoom(): string;
+  /** Device-local text for the selected room. Null until its SDK draft has loaded. */
+  export function composerDraft(): string | null;
+  export function setComposerDraft(roomId: string, text: string): void;
+  export function composerDraftError(): string;
   export type RoomPanel = "info" | "people" | "pins";
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;

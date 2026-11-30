@@ -1,12 +1,16 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { selectedRoom, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation } from "chatrix";
+import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation } from "chatrix";
 
 export default class Composer extends View {
   init() {
-    this.drafts = new Map();
-    this.room = selectedRoom();
     this.input = InputState.new({placeholder: "Write a message…"});
+    this.input.on("change", () => {
+      if (this.room && this.room === selectedRoom() && composerDraft() !== null) {
+        this.lastDraft = this.input.value();
+        setComposerDraft(this.room, this.lastDraft);
+      }
+    });
     this.input.on("submit", (_event, cx) => this.send(cx));
   }
   send(cx) {
@@ -20,7 +24,6 @@ export default class Composer extends View {
         if (file) await sendAttachment(room, file.id, body);
         else await sendText(room, body);
         if (this.room === room && this.input.value() === body) this.input.set_value("");
-        if (this.drafts.get(room) === body) this.drafts.delete(room);
       } catch (error) { this.error = String(error); }
       this.busy = false;
       cx.notify();
@@ -39,12 +42,11 @@ export default class Composer extends View {
   }
   render() {
     const room = selectedRoom();
-    if (this.room !== room) {
-      const draft = this.input.value();
-      if (draft) this.drafts.set(this.room, draft);
-      else this.drafts.delete(this.room);
+    const draft = composerDraft();
+    if (this.room !== room || this.lastDraft !== draft) {
       this.room = room;
-      this.input.set_value(this.drafts.get(room) ?? "");
+      this.lastDraft = draft;
+      this.input.set_value(draft ?? "");
       this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
@@ -57,9 +59,9 @@ export default class Composer extends View {
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
       .child(h_flex().items_center().gap(10)
         .child(div().id("attach").cursor_pointer().p(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
-         .child(Input.new(this.input).flex_1().h(40).px(10).rounded(6).bg(colors.field))
+          .child(Input.new(this.input).disabled(draft === null).flex_1().h(40).px(10).rounded(6).bg(colors.field))
          .child(div().id("send").p(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send")))
-      .when(!!this.error, el => el.child(div().text_size(11).child(this.error)));
+       .when(!!this.error || !!composerDraftError(), el => el.child(div().text_size(11).child(this.error || composerDraftError())));
   }
 }

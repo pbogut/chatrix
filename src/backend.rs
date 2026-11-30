@@ -110,6 +110,8 @@ pub struct State {
     pub selection: Selection,
     pub members: Vec<Member>,
     pub rows: imbl::Vector<Row>,
+    pub draft: Option<String>,
+    pub draft_error: String,
     pub user: String,
     pub identity: Option<Member>,
     pub device: String,
@@ -158,6 +160,11 @@ pub enum Command {
     SelectRoom(String),
     SelectSpace(String),
     Send(String, String),
+    SaveDraft {
+        device: String,
+        room: String,
+        body: String,
+    },
     SendAttachment {
         room: String,
         draft: String,
@@ -227,6 +234,25 @@ impl Backend {
     }
     pub fn dispatch(&self, command: Command) {
         let _ = self.tx.send(Event::Request(command, None));
+    }
+    pub fn set_draft(&self, room: &str, body: &str) -> Result<()> {
+        let mut state = self.state.write().unwrap();
+        ensure!(
+            state.selection.room == room && state.draft.is_some(),
+            "room is no longer open"
+        );
+        if state.draft.as_deref() == Some(body) && state.draft_error.is_empty() {
+            return Ok(());
+        }
+        state.draft = Some(body.into());
+        state.draft_error.clear();
+        self.dispatch(Command::SaveDraft {
+            device: state.device.clone(),
+            room: room.into(),
+            body: body.into(),
+        });
+        let _ = self.wake.try_send(());
+        Ok(())
     }
     pub fn set_system_dark(&self, dark: bool) {
         if self.state.read().unwrap().system_dark != dark {
@@ -648,14 +674,52 @@ impl Actor {
                 });
                 self.save_selection()?;
             }
+            Command::SaveDraft { device, room, body } => {
+                if !self.matches(&device) {
+                    return Ok(Value::Null);
+                }
+                {
+                    let s = self.handle.state.read().unwrap();
+                    if s.selection.room == room && s.draft.as_deref() != Some(&body) {
+                        return Ok(Value::Null);
+                    }
+                }
+                let target = client
+                    .get_room(&RoomId::parse(&room)?)
+                    .context("draft room unavailable")?;
+                let result = if body.is_empty() {
+                    target.clear_composer_draft(None).await
+                } else {
+                    target
+                        .save_composer_draft(
+                            matrix_sdk::ComposerDraft {
+                                plain_text: body.clone(),
+                                html_text: None,
+                                draft_type: matrix_sdk::ComposerDraftType::NewMessage,
+                                attachments: Vec::new(),
+                            },
+                            None,
+                        )
+                        .await
+                };
+                if let Err(e) = &result {
+                    self.handle.edit(|s| {
+                        if s.selection.room == room && s.draft.as_deref() == Some(&body) {
+                            s.draft_error = format!("Draft was not saved: {e}");
+                        }
+                    });
+                }
+                result?;
+            }
             Command::Send(id, body) => {
                 ensure!(!body.trim().is_empty(), "message is empty");
                 if self.active.is_none() && self.handle.state.read().unwrap().selection.room == id {
                     self.select(&id).await?;
                 }
                 self.timeline(&id)?
-                    .send(RoomMessageEventContent::text_plain(body).into())
+                    .send(RoomMessageEventContent::text_plain(&body).into())
                     .await?;
+                self.clear_sent_draft(&id, &body).await;
             }
             Command::Earlier(id) => {
                 self.timeline(&id)?.paginate_backwards(40).await?;
@@ -682,7 +746,7 @@ impl Actor {
                 };
                 let config = AttachmentConfig {
                     caption: (!caption.trim().is_empty())
-                        .then(|| TextMessageEventContent::plain(caption)),
+                        .then(|| TextMessageEventContent::plain(&caption)),
                     ..Default::default()
                 };
                 self.timeline(&room)?
@@ -690,6 +754,7 @@ impl Actor {
                     .use_send_queue()
                     .await?;
                 self.handle.media.discard_attachment(&room, &draft);
+                self.clear_sent_draft(&room, &caption).await;
             }
             Command::Devices => {
                 let devices = client
@@ -838,6 +903,25 @@ impl Actor {
             .filter(|t| t.room().room_id().as_str() == room)
             .context("room is no longer open")
     }
+    async fn clear_sent_draft(&self, room: &str, body: &str) {
+        {
+            let mut s = self.handle.state.write().unwrap();
+            if s.selection.room != room || s.draft.as_deref() != Some(body) || body.is_empty() {
+                return;
+            }
+            s.draft = Some(String::new());
+            s.draft_error.clear();
+            let _ = self.handle.wake.try_send(());
+        }
+        if let Ok(timeline) = self.timeline(room)
+            && let Err(e) = timeline.room().clear_composer_draft(None).await
+        {
+            self.handle.edit(|s| {
+                s.draft_error =
+                    format!("Message queued, but the saved draft could not be cleared: {e}")
+            });
+        }
+    }
     fn save_selection(&self) -> Result<()> {
         let path = self
             .account
@@ -865,10 +949,17 @@ impl Actor {
         );
         let timeline = Arc::new(room.timeline().await?);
         let people = members(&room, &self.handle.media).await?;
+        let draft = room
+            .load_composer_draft(None)
+            .await?
+            .map(|d| d.plain_text)
+            .unwrap_or_default();
         self.active = None;
         self.pins = None;
         self.handle.edit(|s| {
             s.selection.room = id.to_owned();
+            s.draft = Some(draft);
+            s.draft_error.clear();
             s.rows.clear();
             s.pinned_rows.clear();
             s.members = people;
@@ -1052,6 +1143,8 @@ impl Actor {
                 self.pins = None;
                 self.handle.edit(|s| {
                     s.selection.room.clear();
+                    s.draft = None;
+                    s.draft_error.clear();
                     s.rows.clear();
                     s.pinned_rows.clear();
                     s.members.clear();

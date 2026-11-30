@@ -26,8 +26,15 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
     let media = backend.media.clone();
     let attachments = media.clone();
     let discard = media.clone();
+    let drafts = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .function("setComposerDraft", move |args| {
+            drafts
+                .set_draft(args.string(0)?, args.string(1)?)
+                .map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
+        })
         .async_function("chooseAttachment", move |args| {
             Ok(pick_file(picker.clone(), Some(args.string(0)?.into())))
         })
@@ -48,6 +55,8 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "otherRooms",
         "members",
         "selectedRoom",
+        "composerDraft",
+        "composerDraftError",
         "selectedSpace",
         "timelineLength",
         "timelineIndex",
@@ -81,6 +90,8 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                 "otherRooms" => json!(s.other_rooms),
                 "members" => json!(s.members),
                 "selectedRoom" => json!(s.selection.room),
+                "composerDraft" => json!(s.draft),
+                "composerDraftError" => json!(s.draft_error),
                 "selectedSpace" => json!(s.selection.space),
                 "timelineLength" => json!(s.rows.len()),
                 "timelineIndex" => {

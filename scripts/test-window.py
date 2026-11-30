@@ -262,6 +262,42 @@ with ExitStack() as cleanup:
         print("Captured Chatrix room, profile and settings:", output, flush=True)
         sys.exit(0)
     alice.login()
+    if sys.argv[1:] == ["--drafts"]:
+        def type_draft(text):
+            send = alice.see("Send")
+            alice.xdo("mousemove", "--window", alice.window, int(send["left"]) - 45, int(send["top"]) + 4, "click", 1)
+            alice.xdo("type", text)
+            alice.see(text, left=440)
+        def composer_words():
+            return {r["text"] for r in alice.words() if int(r["top"]) > 665 and int(r["left"]) >= 440}
+        alice.click("All")
+        type_draft("Crocus")
+        alice.click("Outside")
+        until("empty draft in second room", lambda: alice.selected() != ROOM and "Crocus" not in composer_words())
+        type_draft("Heather")
+        alice.click("Encrypted")
+        until("original room draft", lambda: "Crocus" in composer_words() and "Heather" not in composer_words())
+        personal = alice.config / "mods/personal-composer"
+        shutil.copytree(alice.config / "shipped/mods/composer", personal)
+        main = personal / "main.js"
+        main.write_text(main.read_text().replace(' : "Send"', ' : "Post"'))
+        layout = alice.config / "layout.json"
+        layout.write_text(layout.read_text().replace('"mod":"composer"', '"mod":"personal-composer"'))
+        alice.see("Post")
+        assert "Crocus" in composer_words()
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        until("original draft restored after restart", lambda: {"Crocus", "Post"} <= composer_words())
+        alice.click("Post")
+        until("queued message removed from draft", lambda: "Crocus" not in composer_words())
+        alice.click("Outside")
+        until("second draft survived restart", lambda: "Heather" in composer_words())
+        alice.click("Encrypted")
+        until("sent once, composer empty", lambda: "Crocus" not in composer_words() and len(
+              [r for r in alice.words() if r["text"] == "Crocus" and int(r["left"]) >= 440]) == 1)
+        print("PASS: independent room drafts survived composer replacement and restart; queued draft cleared once", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--layout"]:
         alice.xdo("mousemove", "--window", alice.window, 28, 24, "click", 1)
         alice.click("settings", left=30)
