@@ -445,6 +445,7 @@ pub enum Command {
 pub struct Backend {
     pub media: crate::media::Media,
     pub collector: Option<crate::diagnostics::Collector>,
+    pub update_feed: Option<crate::updates::ReleaseFeed>,
     pub state: Arc<RwLock<State>>,
     tx: mpsc::UnboundedSender<Event>,
     wake: async_channel::Sender<()>,
@@ -460,6 +461,7 @@ impl Backend {
         let handle = Self {
             media: crate::media::Media::new(rt.clone(), wake.clone()),
             collector: crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt),
+            update_feed: crate::updates::ReleaseFeed::configured(deployment.update_feed_url.as_deref(), rt),
             tx,
             wake,
             state: Default::default(),
@@ -1753,6 +1755,7 @@ impl Actor {
                 };
                 return Ok(json!({
                     "version":env!("CARGO_PKG_VERSION"),
+                    "canCheckUpdates":self.handle.update_feed.is_some(),
                     "crypto":matrix_sdk::encryption::VERSION,
                     "homeserver":client.homeserver().to_string(),
                     "identityServer":identity_url,

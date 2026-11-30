@@ -12,6 +12,7 @@ mod media;
 mod mentions;
 mod preferences;
 mod session;
+mod updates;
 mod window;
 
 use anyhow::{Result, ensure};

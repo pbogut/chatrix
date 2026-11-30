@@ -117,7 +117,7 @@ User settings, one checkbox per in-scope Element tab:
 
 `--recipients` checks **Never send encrypted messages to unverified devices** with two receiving devices. Only the SAS-verified device decrypts the message while the restriction is on. The sender keeps its room, draft and device ID across the change. Turning the restriction off restores delivery to both devices.
 
-- [ ] **Help & About:** version and update information, diagnostics and report submission, cache clearing, server info, legal links and sensitive session details through the account screen.
+- [x] **Help & About:** `--about` checks installed versions, an optional release feed, server details, configured links and explicit access-token reveal. A newer release opens in the browser. `--account` checks offline identity-server discovery data, `--diagnostics` downloads and submits reports, and `--cache` clears cached timelines without losing drafts or keys.
 
 Room, space and platform settings:
 

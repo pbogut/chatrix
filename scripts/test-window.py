@@ -2823,6 +2823,8 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--about"]:
         import tomllib
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
         versions = {p["name"]: p["version"] for p in tomllib.loads(Path("Cargo.lock").read_text())["package"]}
         alice.click("Settings")
         alice.click("About")
@@ -2831,6 +2833,7 @@ with ExitStack() as cleanup:
             f"Chatrix version: {versions['chatrix']}\nMatrix crypto version: {versions['matrix-sdk-crypto']}")
         alice.see("Homeserver")
         assert not any(w["text"] == "Identity" for w in alice.words())
+        assert not any(w["text"] == "updates" for w in alice.words(True, enlarged=True))
         assert not any(w["text"] == "Legal" for w in alice.words())
         alice.click("Reveal", buttons=True)
         alice.click("clipboard", buttons=True)
@@ -2848,8 +2851,25 @@ with ExitStack() as cleanup:
         assert alice.app.wait(timeout=15) == 0
         links = [{"text": t, "url": SERVER + "/" + t} for t in ["Terms", "Policy"]]
         identity_server = "https://contacts.example.org"
+        checks = []
+        class ReleaseFeed(BaseHTTPRequestHandler):
+            def do_GET(self):
+                assert self.path == "/latest" and self.headers.get("Authorization") is None
+                checks.append(self.path)
+                if len(checks) == 2:
+                    self.send_error(503)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                tag = versions["chatrix"] if len(checks) == 1 else "v99.10.0"
+                self.wfile.write(json.dumps({"tag_name": tag, "html_url": SERVER + "/releases/" + tag}).encode())
+        feed = cleanup.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), ReleaseFeed))
+        Thread(target=feed.serve_forever, daemon=True).start()
+        cleanup.callback(feed.shutdown)
         (alice.config / "config.json").write_text(json.dumps({
             "help_url": SERVER + "/faq", "help_key_storage_url": SERVER + "/recovery", "terms_and_conditions_links": links,
+            "update_feed_url": f"http://127.0.0.1:{feed.server_port}/latest",
             "default_server_config": {"m.homeserver": {"base_url": SERVER}, "m.identity_server": {"base_url": identity_server}}
         }))
         bin_dir = root / "bin"
@@ -2863,6 +2883,16 @@ with ExitStack() as cleanup:
         alice.click("Settings")
         alice.click("About")
         alice.see(identity_server)
+        assert not checks
+        alice.click("updates")
+        alice.see("date")
+        alice.click("updates")
+        alice.see("failed")
+        alice.click("updates")
+        alice.click("release")
+        until("opened the newer release", lambda: opened.exists() and SERVER + "/releases/v99.10.0" in opened.read_text().splitlines())
+        assert len(checks) == 3
+        print("PASS: Help compared the installed version to the release feed, reported an unavailable feed, and opened the newer release after retry.", flush=True)
         def identity_preference(value):
             path = "/_matrix/client/v3/user/%40alice%3Achatrix.test/account_data/m.identity_server"
             with urlopen(Request(SERVER + path, method="PUT", data=json.dumps({"base_url": value}).encode(),

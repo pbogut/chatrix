@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics } from "account";
+import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -672,6 +672,19 @@ export default class Account extends View {
       content.child(button("back-settings", "Back to settings", cx => { this.about = null; this.error = ""; this.info = ""; cx.notify(); }))
         .child(div().font_semibold().child("Help & About"))
         .child(label(app)).child(label(crypto))
+        .when(a.canCheckUpdates, box => box
+          .child(button("check-updates", a.checking ? "Checking for updates…" : "Check for updates", cx => {
+            if (a.checking) return;
+            a.checking = true; delete a.update; delete a.updateError; cx.notify();
+            cx.spawn(async cx => {
+              try { a.update = await checkUpdates(); }
+              catch (err) { a.updateError = String(err.message ?? err); }
+              finally { a.checking = false; cx.notify(); }
+            });
+          }))
+          .when(a.update === null, el => el.child(label("Chatrix is up to date.")))
+          .when(!!a.update, el => el.child(link("release", `View release ${a.update.version}`, a.update.page)))
+          .when(!!a.updateError, el => el.child(label("Update check failed: " + a.updateError))))
         .when(a.reporting, el => el.child(button("debug-logs", "Debug logs", cx => {
           this.report = {issue:InputState.new(), context:InputState.new()}; this.info = ""; this.error = ""; cx.notify();
         })))

@@ -21,6 +21,7 @@ pub struct Deployment {
     pub help_url: Option<String>,
     pub help_key_storage_url: Option<String>,
     pub bug_report_endpoint_url: Option<String>,
+    pub update_feed_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,
 }
 
