@@ -100,6 +100,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         "roomListPage",
         "pinnedMessages",
         "roomThreads",
+        "threadConversation",
         "hasRoomPanel",
     ] {
         let state = backend.state.clone();
@@ -122,6 +123,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
                 "roomListPage" => json!(s.room_list_page),
                 "pinnedMessages" => json!(s.pinned_rows),
                 "roomThreads" => json!(s.threads),
+                "threadConversation" => json!(s.conversation),
                 "hasRoomPanel" => json!(s.has_room_panel),
                 "profile" => json!(s.profile),
                 "contacts" => json!(s.contacts),
@@ -288,6 +290,20 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
                 row: args.string(1)?.into(),
                 action,
             };
+            let backend = backend.clone();
+            Ok(async move { execute(backend, command).await })
+        });
+    }
+    for (name, action) in [
+        (
+            "openThread",
+            Command::OpenThread as fn(String, String) -> Command,
+        ),
+        ("loadEarlierReplies", Command::EarlierReplies),
+    ] {
+        let backend = backend.clone();
+        module = module.async_function(name, move |args| {
+            let command = action(args.string(0)?.into(), args.string(1)?.into());
             let backend = backend.clone();
             Ok(async move { execute(backend, command).await })
         });

@@ -855,10 +855,20 @@ with ExitStack() as cleanup:
             send_thread_event("Harvest", thread)
             bob.see("Harvest", left=800)
             bob.see("replies", left=800)
+            bob.click("FigTree", left=800)
+            bob.see("All", left=800)
+            bob.see("FigTree", left=800)
+            bob.see("Foliage", left=800)
+            bob.see("Harvest", left=800)
+            send_thread_event("OrchardReply", thread)
+            bob.see("OrchardReply", left=800)
+            bob.click("threads", left=800)
+            bob.see("OrchardReply", left=800)
             bob.click("Close", left=800)
             bob.see("UnsentDraft", left=440)
             assert bob.selected() == dm
             print("PASS: the room thread list showed the original and latest reply, updated for a new reply, and preserved the main draft when closed.", flush=True)
+            print("PASS: opening the thread displayed its root and older replies. A new reply appeared both in the open conversation and on return to the list.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules

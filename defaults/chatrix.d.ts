@@ -68,6 +68,9 @@ declare module "chatrix" {
   export interface ThreadSummary { root: string; sender: string; body: string; latest: string | null; count: number }
   export function roomThreads(): {items: ThreadSummary[]; more: boolean; loading: boolean; error: string};
   export function loadMoreThreads(roomId: string): void;
+  export function openThread(roomId: string, rootEventId: string): Promise<void>;
+  export function threadConversation(): { root: string; rows: Row[]; atStart: boolean } | null;
+  export function loadEarlierReplies(roomId: string, rootEventId: string): Promise<void>;
   export function setMessagePinned(roomId: string, eventId: string, pinned: boolean): Promise<void>;
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
   export function selectedSpace(): string;

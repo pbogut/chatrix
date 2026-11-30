@@ -144,6 +144,7 @@ pub struct State {
     pub has_room_panel: bool,
     pub pinned_rows: imbl::Vector<Row>,
     pub threads: threads::ThreadPage,
+    pub conversation: Option<threads::Conversation>,
     pub appearance: crate::appearance::Appearance,
     pub setting_defaults: crate::config::SettingDefaults,
     pub preferences: crate::preferences::AccountPreferences,
@@ -225,6 +226,8 @@ pub enum Command {
     PanelWidth(String, crate::config::PanelWidth),
     ShowRoomPanel(Option<RoomPanel>),
     MoreThreads(String),
+    OpenThread(String, String),
+    EarlierReplies(String, String),
     SetPin(String, String, bool),
     AccountPreference(String, String),
     Message {
@@ -319,6 +322,7 @@ impl Backend {
             active: None,
             pins: None,
             thread_list: None,
+            thread_timeline: None,
             verification: None,
             pending_email: None,
             password_reset: None,
@@ -410,6 +414,25 @@ struct ActiveRoom {
     timeline: Arc<Timeline>,
     listener: JoinHandle<()>,
 }
+enum RowSource {
+    Main,
+    Pins,
+    Thread(String),
+}
+impl RowSource {
+    fn rows<'a>(&self, s: &'a mut State) -> Option<&'a mut imbl::Vector<Row>> {
+        match self {
+            Self::Main => Some(&mut s.rows),
+            Self::Pins if matches!(s.room_panel, Some(RoomPanel::Pins)) => Some(&mut s.pinned_rows),
+            Self::Pins => None,
+            Self::Thread(root) => s
+                .conversation
+                .as_mut()
+                .filter(|t| &t.root == root)
+                .map(|t| &mut t.rows),
+        }
+    }
+}
 impl Drop for ActiveRoom {
     fn drop(&mut self) {
         self.listener.abort();
@@ -424,6 +447,7 @@ struct Actor {
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
     thread_list: Option<threads::ThreadList>,
+    thread_timeline: Option<ActiveRoom>,
     verification: Option<VerificationRequest>,
     pending_email: Option<email::PendingEmail>,
     password_reset: Option<(matrix_sdk::Client, email::PendingEmail)>,
@@ -983,6 +1007,8 @@ impl Actor {
                     .context("open the thread list first")?
                     .next_page();
             }
+            Command::OpenThread(room, root) => self.open_thread(&room, &root).await?,
+            Command::EarlierReplies(room, root) => self.earlier_replies(&room, &root).await?,
             Command::Message { room, row, action } => {
                 return self.message_action(&room, &row, action).await;
             }
@@ -1013,6 +1039,7 @@ impl Actor {
                 self.active = None;
                 self.pins = None;
                 self.thread_list = None;
+                self.thread_timeline = None;
                 self.handle.media.clear();
                 self.verification = None;
                 self.pending_email = None;
@@ -1483,7 +1510,10 @@ impl Actor {
         self.active = None;
         self.pins = None;
         self.thread_list = None;
+        self.thread_timeline = None;
         self.handle.edit(|s| {
+            s.conversation = None;
+            s.threads = Default::default();
             s.selection.room = id.to_owned();
             if let Some(sender) = &s.typing_sender {
                 sender.send_replace(None);
@@ -1494,11 +1524,13 @@ impl Actor {
             s.pinned_rows.clear();
             s.members = people;
         });
-        self.active = Some(self.subscribe_rows(timeline, false).await);
+        self.active = Some(self.subscribe_rows(timeline, RowSource::Main).await);
         self.save_selection()?;
         self.refresh_room_panel().await
     }
     async fn refresh_room_panel(&mut self) -> Result<()> {
+        self.thread_timeline = None;
+        self.handle.edit(|s| s.conversation = None);
         if matches!(
             self.handle.state.read().unwrap().room_panel,
             Some(RoomPanel::Threads)
@@ -1533,19 +1565,20 @@ impl Actor {
                 .with_focus(matrix_sdk_ui::timeline::TimelineFocus::PinnedEvents)
                 .build()
                 .await?;
-            self.pins = Some(self.subscribe_rows(Arc::new(timeline), true).await);
+            self.pins = Some(
+                self.subscribe_rows(Arc::new(timeline), RowSource::Pins)
+                    .await,
+            );
         }
         Ok(())
     }
-    async fn subscribe_rows(&self, timeline: Arc<Timeline>, pins: bool) -> ActiveRoom {
+    async fn subscribe_rows(&self, timeline: Arc<Timeline>, source: RowSource) -> ActiveRoom {
         let id = timeline.room().room_id().to_string();
         let handle = self.handle.clone();
         let (items, updates) = timeline.subscribe().await;
         handle.edit(|s| {
-            let rows = if pins {
-                &mut s.pinned_rows
-            } else {
-                &mut s.rows
+            let Some(rows) = source.rows(s) else {
+                return;
             };
             *rows = items
                 .into_iter()
@@ -1556,12 +1589,9 @@ impl Actor {
             let mut updates = Box::pin(updates);
             while let Some(batch) = updates.next().await {
                 handle.edit(|s| {
-                    if s.selection.room == id {
-                        let rows = if pins {
-                            &mut s.pinned_rows
-                        } else {
-                            &mut s.rows
-                        };
+                    if s.selection.room == id
+                        && let Some(rows) = source.rows(s)
+                    {
                         for diff in batch {
                             diff.map(|item| row(&item, &handle.media)).apply(rows);
                         }
@@ -1723,8 +1753,10 @@ impl Actor {
                 self.active = None;
                 self.pins = None;
                 self.thread_list = None;
+                self.thread_timeline = None;
                 self.handle.edit(|s| {
                     s.threads = Default::default();
+                    s.conversation = None;
                     s.selection.room.clear();
                     s.draft = None;
                     s.draft_error.clear();

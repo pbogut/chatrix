@@ -5,7 +5,77 @@ use matrix_sdk_ui::timeline::thread_list_service::{
 use serde::Serialize;
 use tokio::{sync::mpsc, task::JoinHandle};
 
-use super::Backend;
+use super::{Actor, Backend, RoomPanel, Row, RowSource};
+use anyhow::{Context, Result, ensure};
+use matrix_sdk::ruma::EventId;
+use matrix_sdk_ui::timeline::{RoomExt, TimelineFocus};
+use std::sync::Arc;
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Conversation {
+    pub(super) root: String,
+    pub(super) rows: imbl::Vector<Row>,
+    at_start: bool,
+}
+
+impl Actor {
+    pub(super) async fn open_thread(&mut self, room: &str, root: &str) -> Result<()> {
+        ensure!(
+            self.handle.state.read().unwrap().has_room_panel,
+            "this layout has no room panel"
+        );
+        let root_id = EventId::parse(root)?;
+        let timeline = self
+            .timeline(room)?
+            .room()
+            .timeline_builder()
+            .with_focus(TimelineFocus::Thread { thread_id: root_id })
+            .build()
+            .await?;
+        let at_start = timeline.paginate_backwards(30).await?;
+        self.handle
+            .edit(|s| s.room_panel = Some(RoomPanel::Threads));
+        self.refresh_room_panel().await?;
+        self.handle.edit(|s| {
+            s.conversation = Some(Conversation {
+                root: root.into(),
+                at_start,
+                ..Default::default()
+            })
+        });
+        self.thread_timeline = Some(
+            self.subscribe_rows(Arc::new(timeline), RowSource::Thread(root.into()))
+                .await,
+        );
+        Ok(())
+    }
+
+    pub(super) async fn earlier_replies(&self, room: &str, root: &str) -> Result<()> {
+        self.timeline(room)?;
+        ensure!(
+            self.handle
+                .state
+                .read()
+                .unwrap()
+                .conversation
+                .as_ref()
+                .is_some_and(|c| c.root == root),
+            "thread is no longer open"
+        );
+        let thread = self
+            .thread_timeline
+            .as_ref()
+            .context("thread is no longer open")?;
+        let at_start = thread.timeline.paginate_backwards(30).await?;
+        self.handle.edit(|s| {
+            if let Some(c) = &mut s.conversation {
+                c.at_start = at_start;
+            }
+        });
+        Ok(())
+    }
+}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
