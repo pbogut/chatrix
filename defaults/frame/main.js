@@ -21,6 +21,8 @@ export default class Account extends View {
     this.key = InputState.new({placeholder: "Recovery key"});
     this.displayName = InputState.new({placeholder: "Display name"});
     this.topic = InputState.new({placeholder: "Room topic"});
+    this.displayName.on("change", (_, cx) => cx.notify());
+    this.topic.on("change", (_, cx) => cx.notify());
     this.address = InputState.new({placeholder: "#name:server"});
     this.roleQuery = InputState.new({placeholder: "Filter by name"});
     this.roleQuery.on("change", (_, cx) => cx.notify());
@@ -55,13 +57,16 @@ export default class Account extends View {
       this.busy = false; cx.notify();
     });
   }
-  update(cx, field, value) {
+  update(cx, ...changes) {
     if (this.busy) return;
     this.busy = true; this.error = ""; this.info = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        const result = await perform("editProfile", this.editor.target, this.editor.id, field, value);
-        if (field === "avatar") { this.fields.avatar = result; this.draft = null; }
+        for (const [field, value] of changes) {
+          const result = await perform("editProfile", this.editor.target, this.editor.id, field, value);
+          if (field === "avatar") { this.fields.avatar = result; this.draft = null; }
+          else this.fields[field] = field === "name" ? value.trim() : value;
+        }
         this.info = "Saved";
       } catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
@@ -577,6 +582,10 @@ export default class Account extends View {
     } else if (this.editor) {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
+      const changes = [];
+      if (f.canName && this.displayName.value().trim() !== (f.name || "")) changes.push(["name", this.displayName.value()]);
+      if (f.canTopic && this.topic.value() !== (f.topic || "")) changes.push(["topic", this.topic.value()]);
+      if (this.draft !== null && f.canAvatar) changes.push(["avatar", this.draft]);
       content.child(button("back-settings", "Back to settings", cx => {
         if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
        })).when(this.editor.target === "room", el => el.child(button("back-chat", "Back to chat", () => closeSettings())))
@@ -595,18 +604,29 @@ export default class Account extends View {
            .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
         .child(label(this.editor.id || s.user))
-        .when(!!current, el => el.child(image(current).w(72).h(72)))
+        .when(!!current && (!f.space || this.draft === null), el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
         .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))
         .when(f.canAvatar, el => el.child(button("choose-avatar", "Choose picture", cx => this.choose(cx)))
-          .when(!!this.draft, row => row.child(button("publish-avatar", "Save picture", cx => this.update(cx, "avatar", this.draft))))
-          .when(!!f.avatar, row => row.child(button("remove-avatar", "Remove picture", cx => this.update(cx, "avatar", "")))))
+          .when(!f.space && !!this.draft, row => row.child(button("publish-avatar", "Save picture", cx => this.update(cx, ["avatar", this.draft]))))
+          .when((!!f.avatar || (f.space && !!this.draft)) && this.draft !== "", row => row.child(button("remove-avatar", "Remove picture", cx => {
+            if (this.busy) return;
+            if (f.space) { this.draft = f.avatar ? "" : null; cx.notify(); }
+            else this.update(cx, ["avatar", ""]);
+          }))))
         .when(f.canName, el => el.child(field("Display name", this.displayName))
-          .child(button("save-name", "Save name", cx => this.update(cx, "name", this.displayName.value()))))
+          .when(!f.space, d => d.child(button("save-name", "Save name", cx => this.update(cx, ["name", this.displayName.value()])))))
         .when(!f.canName, el => el.child(label(f.name)))
         .when(f.canTopic, el => el.child(field("Room topic", this.topic))
-          .child(button("save-topic", "Save topic", cx => this.update(cx, "topic", this.topic.value()))))
+          .when(!f.space, d => d.child(button("save-topic", "Save topic", cx => this.update(cx, ["topic", this.topic.value()])))))
         .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
+        .when(f.space && changes.length > 0, el => el.child(h_flex().gap(6)
+          .child(button("save-space", "Save changes", cx => this.update(cx, ...changes)))
+          .child(button("cancel-space", "Cancel", cx => {
+            if (this.busy) return;
+            this.displayName.set_value(f.name || ""); this.topic.set_value(f.topic || "");
+            this.draft = null; this.info = ""; this.error = ""; cx.notify();
+          }))))
         .when(this.editor.target === "room", el => el.child(button("leave", f.space ? "Leave space" : "Leave room",
           cx => this.run(cx, "leaveOptions", this.editor.id))))
         .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {

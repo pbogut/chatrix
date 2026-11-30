@@ -641,14 +641,30 @@ with ExitStack() as cleanup:
         alice.click("Choose", buttons=True)
         alice.pick_file(sample)
         until("space image preview", lambda: alice.swatch((157, 70, 113)))
-        alice.click("Save", buttons=True)
-        alice.see("Remove", buttons=True)
-        assert state(before, "m.room.avatar")["url"]
+        alice.click("Display", 27)
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", "Cancelled")
+        alice.click("Cancel", buttons=True)
+        assert state(before, "m.room.name")["name"] == "Iris" and not alice.swatch((157, 70, 113))
+        alice.click("Choose", buttons=True)
+        alice.pick_file(sample)
+        until("space image preview after cancellation", lambda: alice.swatch((157, 70, 113)))
         alice.click("Display", 27)
         alice.xdo("key", "ctrl+a")
         alice.xdo("type", "Lupin")
+        alice.click("topic", 27)
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", "Botanical notes")
         alice.click("Save", buttons=True)
-        until("space renamed", lambda: state(before, "m.room.name").get("name") == "Lupin")
+        def saved_picture():
+            try:
+                return state(before, "m.room.avatar").get("url")
+            except HTTPError as e:
+                if e.code != 404:
+                    raise
+        until("space picture published", saved_picture)
+        assert state(before, "m.room.name")["name"] == "Lupin"
+        assert state(before, "m.room.avatar")["url"] and state(before, "m.room.topic")["topic"] == "Botanical notes"
         alice.click("chat")
         until("new space image in rail", lambda: alice.color_area((157, 70, 113), "68x740+0+0") > 250)
         alice.click("Fern", right=70)

@@ -6,7 +6,7 @@ Baseline: Element Desktop 1.12.25. The [registry](element-settings.md) gives the
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| Name, topic and picture | Existing room state; choose an image to preview before saving | A separate state permission controls each field | `--spaces` changes a space's picture and name and checks the updated rail. `--room-settings` saves a topic and reads it on an ordinary member's settings page. |
+| Name, topic and picture | Existing room state; choose an image to preview before saving. In a space, Save applies all edited fields and Cancel discards them. | A separate state permission controls each field | `--spaces` cancels a picture and name change, then saves a new picture, name and topic together and checks the updated rail. `--room-settings` saves a topic and reads it on an ordinary member's settings page. |
 | Leave / Cancel | Keep all child memberships by default. For a space, choose all or specific joined descendants. | Changes only the signed-in user's membership; the dialog warns about losing the last administrator | `--spaces` cancels once, leaves a private space while keeping the open chat, then leaves another space and its selected child. It checks all three resulting memberships on the server. |
 
 ## Room and space access
