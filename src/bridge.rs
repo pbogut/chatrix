@@ -370,13 +370,13 @@ pub fn chat(
                 ),
                 "selectedSpace" => json!(s.selection.space),
                 "spaceOrder" => json!(s.space_order()),
-                "timelineLength" => json!(s.rows.len()),
+                "timelineLength" => json!(s.timeline_rows().len()),
                 "timelineNavigation" => json!(s.navigation),
                 "timelineIndex" => {
                     let id = args.string(0)?;
-                    json!(s.rows.iter().position(|row| row.id == id))
+                    json!(s.timeline_rows().iter().position(|row| row.id == id))
                 }
-                _ => json!(s.rows.get(args.integer(0)? as usize).map(|r| s.display_row(r))),
+                _ => json!(s.timeline_rows().get(args.integer(0)? as usize).map(|r| s.display_row(r))),
             }))
         });
     }

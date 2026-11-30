@@ -118,6 +118,8 @@ pub struct SettingDefaults {
     pub twelve_hour: bool,
     #[serde(rename = "hideReadReceipts")]
     pub hide_receipts: bool,
+    #[serde(rename = "hideRedactions")]
+    pub hide_redactions: bool,
     #[serde(rename = "sendReadReceipts")]
     pub send_receipts: Option<bool>,
 }

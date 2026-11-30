@@ -1010,6 +1010,10 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
         .child(div().font_semibold().child("Timeline preferences"))
         .child(label("These preferences apply to your Matrix account."))
+        .child(button("show-redactions", `Show a placeholder for removed messages: ${p.showRedactions ? "on" : "off"}`,
+          cx => this.run(cx, "accountPreference", "hideRedactions", String(p.showRedactions))))
+        .when(!p.redactionsInherited, el => el.child(button("inherit-redactions", "Restore default removed message visibility",
+          cx => this.run(cx, "accountPreference", "hideRedactions", ""))))
         .child(button("big-emoji", `Enable big emoji in chat: ${p.bigEmoji ? "on" : "off"}`,
           cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", String(p.bigEmoji))))
         .when(!p.bigEmojiInherited, el => el.child(button("inherit-big-emoji", "Restore default emoji size",

@@ -118,6 +118,7 @@ pub struct AccountPreferences {
     pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
     pub hide_receipts: Option<bool>,
+    pub hide_redactions: Option<bool>,
     pub send_receipts: Option<bool>,
     pub dont_send_typing: bool,
 }
@@ -176,6 +177,7 @@ impl AccountPreferences {
                 .unwrap_or(false),
             hide_typing: !read("showTypingNotifications").as_bool().unwrap_or(true),
             hide_receipts: read("hideReadReceipts").as_bool(),
+            hide_redactions: read("hideRedactions").as_bool(),
             send_receipts: read("sendReadReceipts").as_bool(),
         }
     }
@@ -220,6 +222,7 @@ impl AccountPreferences {
                 | "showTwelveHourTimestamps"
                 | "showTypingNotifications"
                 | "hideReadReceipts"
+                | "hideRedactions"
                 | "sendReadReceipts"
                 | "dontSendTypingNotifications",
                 "",
@@ -247,6 +250,7 @@ impl AccountPreferences {
                 | "alwaysShowTimestamps"
                 | "showTypingNotifications"
                 | "hideReadReceipts"
+                | "hideRedactions"
                 | "sendReadReceipts"
                 | "dontSendTypingNotifications"
                 | "showTwelveHourTimestamps",

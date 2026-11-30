@@ -259,7 +259,7 @@ The following rows complete the inventory of the Preferences tab. They describe 
 | Link previews / Enable in encrypted rooms | Off by default | Device; requires previews enabled | Repeat in an encrypted room. Check that disabling the parent control suppresses previews there as well. |
 | Media / Autoplay GIFs | Off by default | Account | Compare two frames of an animated attachment before any click, with autoplay off and on. |
 | Media / Autoplay videos | Off by default | Account | Open the same video event twice and check playback before pressing Play. |
-| Timeline / Show placeholder for removed messages | On by default | Account | Redact one of two messages; toggle the placeholder and check the adjacent message stays visible. |
+| Timeline / Show a placeholder for removed messages | On by default | Preferences writes the inverse account value `hideRedactions`; reset inherits the deployment default | `--redactions` redacts Borage beside Marjoram in a DM. Turning the switch off in Element hides the placeholder in Chatrix, including after restart. Resetting it in Chatrix restores the placeholder in both clients and keeps the neighbouring message, draft and unrelated account data. |
 | Timeline / Show join and leave messages | On by default | Account | Join, leave and invite a user. Toggle ordinary membership changes; invites, kicks and bans remain visible. |
 | Timeline / Show display name changes | On by default | Account | Rename a member; toggle the change event independently of their name on messages. |
 | Timeline / Show profile picture changes | On by default | Account | Replace a picture; toggle its change event and check the member list still updates. |

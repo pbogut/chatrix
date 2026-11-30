@@ -378,6 +378,10 @@ def capture(root, output, mode):
                         from session_record_journey import element
                         element(page, server, session)
                         return
+                    if mode == "--redactions":
+                        from redaction_journey import element
+                        element(page)
+                        return
                     if mode == "--keyboard":
                         later = page.get_by_role("button", name="Later", exact=True)
                         page.add_locator_handler(later, lambda: later.click())

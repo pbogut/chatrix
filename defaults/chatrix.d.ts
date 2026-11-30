@@ -17,6 +17,7 @@ declare module "chatrix" {
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
     bigEmoji: boolean; bigEmojiInherited: boolean;
+    showRedactions: boolean; redactionsInherited: boolean;
     showNsfwPublicRooms: boolean; nsfwPublicRoomsInherited: boolean;
     autoReplaceEmoji: boolean; autoReplaceEmojiInherited: boolean;
     insertTrailingColon: boolean; trailingColonInherited: boolean;

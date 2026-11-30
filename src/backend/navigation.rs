@@ -46,7 +46,7 @@ impl State {
         if self.selection.room != room {
             return None;
         }
-        self.rows
+        self.timeline_rows()
             .iter()
             .find(|r| r.event_id.as_deref() == Some(event.as_str()))
             .map(|r| r.id.clone())

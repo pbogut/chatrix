@@ -149,7 +149,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"], ["--session-records"])
+                or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -739,7 +739,7 @@ with ExitStack() as cleanup:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
-    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--space-people"], ["--session-records"]):
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--space-people"], ["--session-records"], ["--redactions"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -754,6 +754,9 @@ with ExitStack() as cleanup:
             chatrix(alice, until, open_element)
         elif sys.argv[1:] == ["--session-records"]:
             from session_record_journey import chatrix
+            chatrix(alice, until, open_element, SERVER)
+        elif sys.argv[1:] == ["--redactions"]:
+            from redaction_journey import chatrix
             chatrix(alice, until, open_element, SERVER)
         else:
             from recent_search_journey import chatrix

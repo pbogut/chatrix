@@ -143,6 +143,8 @@ pub struct Row {
     pub self_join: bool,
     pub encryption_change: Option<&'static str>,
     pub hidden_by_policy: bool,
+    #[serde(skip)]
+    removable_placeholder: bool,
     pub id: String,
     pub sender: String,
     pub body: String,
@@ -236,6 +238,7 @@ pub struct State {
         tokio::sync::watch::Sender<Option<(matrix_sdk::ruma::OwnedRoomId, std::time::Instant)>>,
     >,
     pub rows: Rows,
+    without_placeholders: std::sync::OnceLock<Rows>,
     pub history_at_start: bool,
     pub navigation: navigation::TimelineNavigation,
     pub poll_history: Option<polls::History>,
@@ -267,6 +270,25 @@ pub enum RoomPanel {
 }
 
 impl State {
+    fn hide_redactions(&self) -> bool {
+        self.preferences.hide_redactions.unwrap_or(self.setting_defaults.hide_redactions)
+    }
+
+    fn timeline_rows_mut(&mut self) -> &mut Rows {
+        self.without_placeholders.take();
+        &mut self.rows
+    }
+
+    pub fn timeline_rows(&self) -> &Rows {
+        if self.hide_redactions() {
+            self.without_placeholders.get_or_init(|| {
+                self.rows.iter().filter(|r| !r.removable_placeholder).cloned().collect()
+            })
+        } else {
+            &self.rows
+        }
+    }
+
     fn update_room_mutes(&mut self) {
         for room in &mut self.rooms {
             room.muted = self
@@ -630,7 +652,7 @@ impl RowSource {
     fn rows<'a>(&self, s: &'a mut State) -> Option<&'a mut Rows> {
         match self {
             Self::Main(generation) => {
-                (s.navigation.generation == *generation).then_some(&mut s.rows)
+                (s.navigation.generation == *generation).then(|| s.timeline_rows_mut())
             }
             Self::Pins if matches!(s.room_panel, Some(RoomPanel::Pins)) => Some(&mut s.pinned_rows),
             Self::Pins => None,
@@ -2365,7 +2387,7 @@ impl Actor {
                 s.members = people;
             }
             s.navigation.replace(target.is_some());
-            s.rows.clear();
+            s.timeline_rows_mut().clear();
             s.history_at_start = false;
             s.room_search_request = None;
         });
@@ -2667,7 +2689,7 @@ impl Actor {
             s.room_panel = None;
             s.navigation.replace(false);
             s.draft = None;
-            s.rows.clear();
+            s.timeline_rows_mut().clear();
             s.pinned_rows.clear();
             s.members.clear();
         });
@@ -2818,6 +2840,8 @@ fn row(
         } else if e.content().is_unable_to_decrypt() {
             "Waiting for decryption keys…".into()
         } else if e.content().is_redacted() {
+            // Element keeps the root of a thread accessible after redaction.
+            row.removable_placeholder = e.content().thread_summary().is_none();
             "Message removed".into()
         } else {
             use matrix_sdk_ui::timeline::MembershipChange;
