@@ -32,6 +32,11 @@ pub struct HelpLink {
 pub struct SettingDefaults {
     #[serde(rename = "RoomList.showMessagePreview")]
     pub message_previews: bool,
+    pub layout: crate::preferences::MessageLayout,
+    #[serde(rename = "alwaysShowTimestamps")]
+    pub timestamps: bool,
+    #[serde(rename = "showTwelveHourTimestamps")]
+    pub twelve_hour: bool,
 }
 
 #[derive(Default, Deserialize)]

@@ -73,10 +73,11 @@ impl Appearance {
                 "muted":"#515963","border":"#d3d7db","field":"#eef0f2","selected":"#dce9e6",
                 "accent":"#007660","button":"#006b56","buttonText":"#ffffff"})
         };
-        let layout = self.layout.unwrap_or(account.layout);
+        let layout = self.layout.or(account.layout).unwrap_or(defaults.layout);
         serde_json::json!({"theme":self.theme,"dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),"imageSize":account.image_size,
-            "timestamps":account.timestamps,"twelveHour":account.twelve_hour,
+            "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
+            "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
             "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
             "fontDelta":self.font_delta,"font":self.font_family(),"colors":colors})
     }

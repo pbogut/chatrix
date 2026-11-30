@@ -61,9 +61,9 @@ impl Sidebar {
 pub struct AccountPreferences {
     pub sidebar: Sidebar,
     pub image_size: ImageSize,
-    pub layout: MessageLayout,
-    pub timestamps: bool,
-    pub twelve_hour: bool,
+    pub layout: Option<MessageLayout>,
+    pub timestamps: Option<bool>,
+    pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
     pub dont_send_typing: bool,
 }
@@ -91,10 +91,8 @@ impl AccountPreferences {
             },
             image_size: serde_json::from_value(read("Images.size")).unwrap_or_default(),
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
-            timestamps: read("alwaysShowTimestamps").as_bool().unwrap_or_default(),
-            twelve_hour: read("showTwelveHourTimestamps")
-                .as_bool()
-                .unwrap_or_default(),
+            timestamps: read("alwaysShowTimestamps").as_bool(),
+            twelve_hour: read("showTwelveHourTimestamps").as_bool(),
             dont_send_typing: read("dontSendTypingNotifications")
                 .as_bool()
                 .unwrap_or(false),

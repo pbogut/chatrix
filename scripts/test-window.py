@@ -452,6 +452,54 @@ with ExitStack() as cleanup:
         until("reset restores deployment value", lambda: sidebar_has(alice, "Marigold"))
         print("PASS: room list previews followed device and deployment choices across restart and reset", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--timestamps"]:
+        laptop = Desktop("laptop", root, cleanup)
+        laptop.login("alice")
+        alice.send("Timekeeper")
+        for device in [alice, laptop]:
+            device.see("Timekeeper", left=440)
+        def clocks(device):
+            return {w["text"].lower() for w in device.words() if 440 < int(w["left"]) < 810
+                    and re.fullmatch(r"\d{1,2}:\d{2}(?:am|pm)?", w["text"], re.I)}
+        def setting(device, page, control):
+            device.click("Settings")
+            device.click(page)
+            device.click(control)
+            device.click("chat")
+        assert not clocks(alice) and not clocks(laptop)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {
+            "layout": "irc", "showTwelveHourTimestamps": True}}))
+        alice.start()
+        until("deployment IRC column in 12 hour format", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
+        setting(alice, "Appearance", "Modern")
+        until("device layout hides IRC column", lambda: not clocks(alice))
+        setting(alice, "Preferences", "Always")
+        until("account timestamp setting reached other device", lambda: clocks(laptop))
+        until("account timestamp setting visible on sender", lambda: clocks(alice))
+        assert all(t.endswith(("am", "pm")) for t in clocks(alice)) and not any(t.endswith(("am", "pm")) for t in clocks(laptop))
+        setting(alice, "Preferences", "hour")
+        until("account 24 hour override", lambda: (ts := clocks(alice)) and not any(t.endswith(("am", "pm")) for t in ts))
+        setting(alice, "Preferences", "format")
+        until("inherited deployment clock", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
+        setting(alice, "Preferences", "visibility")
+        until("removing account override hid both clocks", lambda: not clocks(alice) and not clocks(laptop))
+        session = alice.session()["session"]
+        url = SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"
+        headers = {"Authorization": "Bearer " + session["access_token"], "Content-Type": "application/json"}
+        with urlopen(Request(url, headers=headers)) as response:
+            values = json.load(response)
+        assert "alwaysShowTimestamps" not in values and "showTwelveHourTimestamps" not in values
+        values["layout"] = "irc"
+        with urlopen(Request(url, method="PUT", headers=headers, data=json.dumps(values).encode())):
+            pass
+        until("unmodified device inherited account IRC", lambda: clocks(laptop))
+        assert not clocks(alice)
+        setting(alice, "Appearance", "Use")
+        until("reset device inherits account layout", lambda: clocks(alice))
+        print("PASS: timeline clock format and visibility follow deployment and account settings; device layout overrides reset", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--layout"]:
         alice.xdo("mousemove", "--window", alice.window, 28, 24, "click", 1)
         alice.click("settings", left=30)

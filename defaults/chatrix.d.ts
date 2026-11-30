@@ -4,6 +4,7 @@ declare module "chatrix" {
   export interface Presentation {
     theme: "system" | "light" | "dark"; dark: boolean; compact: boolean; fontDelta: number; font: string;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
+    timestampsInherited: boolean; twelveHourInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean;
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
   }

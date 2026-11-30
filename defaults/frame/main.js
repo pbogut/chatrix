@@ -233,7 +233,7 @@ export default class Account extends View {
           .child(label(prefs.guestCalls ? "Show call rooms together. Guests can join through the configured call service." : "Show call rooms together.")));
     } else if (this.preferences) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
-        cx => this.run(cx, "accountPreference", key, checked ? "" : "true"));
+        cx => this.run(cx, "accountPreference", key, String(!checked)));
       content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room list"))
@@ -245,6 +245,10 @@ export default class Account extends View {
         .child(label("These preferences apply to your Matrix account."))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
         .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour))
+        .when(!p.timestampsInherited, el => el.child(button("reset-timestamps", "Restore default timestamp visibility",
+          cx => this.run(cx, "accountPreference", "alwaysShowTimestamps", ""))))
+        .when(!p.twelveHourInherited, el => el.child(button("reset-clock", "Restore default clock format",
+          cx => this.run(cx, "accountPreference", "showTwelveHourTimestamps", ""))))
         .child(button("send-typing", `Send typing notifications: ${s.sendTyping ? "on" : "off"}`,
           cx => this.run(cx, "accountPreference", "dontSendTypingNotifications", s.sendTyping ? "true" : "")))
         .child(button("show-typing", `Show typing notifications: ${s.showTyping ? "on" : "off"}`,
