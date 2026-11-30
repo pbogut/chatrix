@@ -88,6 +88,10 @@ for i in range(65):
             {"pinned":[sent["event_id"]]}, tokens[0])
 dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invite": [b["user_id"]]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
+if sys.argv[5:] == ["--search"]:
+    for target, body in [(dm, "Amber Sequoia"), (outside, "Amber Sycamore")]:
+        api("PUT", "rooms/" + quote(target, safe="") + "/send/m.room.message/amber",
+            {"msgtype":"m.text", "body":body}, tokens[1] if target == dm else tokens[0])
 if sys.argv[5:] == ["--polls"]:
     prefix = "rooms/" + quote(dm, safe="") + "/send/"
     kind, text = "org.matrix.msc3381.poll.", "org.matrix.msc1767.text"

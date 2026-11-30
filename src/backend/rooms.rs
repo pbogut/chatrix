@@ -180,10 +180,11 @@ pub enum RoomAction {
         query: String,
         next: String,
     },
+    SearchMessages(String, String),
     Join(String),
     OpenLink(String),
-    JoinLinkedRoom(String),
     Bridges(String),
+    JoinLinkedRoom(String),
     RoomInvitations {
         accept: bool,
         rooms: Vec<String>,
@@ -274,6 +275,9 @@ impl Actor {
                     .filter(|r| !r.is_space() && r.state() == RoomState::Joined)
                     .context("join the room first")?;
                 return crate::desktop::edit_room_sound(&room, edit).await;
+            }
+            RoomAction::SearchMessages(query, next) => {
+                return super::search::search_messages(client, query, next).await;
             }
             RoomAction::NotificationMode(id, mode) => {
                 let room = RoomId::parse(id)?;
@@ -671,10 +675,6 @@ impl Actor {
                 self.open_link(&link).await?;
                 return Ok(Value::Null);
             }
-            RoomAction::JoinLinkedRoom(id) => {
-                self.join_linked_room(&id).await?;
-                return Ok(Value::Null);
-            }
             RoomAction::Bridges(id) => {
                 ensure!(
                     self.handle.state.read().unwrap().bridge_state_enabled(),
@@ -684,6 +684,10 @@ impl Actor {
                     .get_room(&RoomId::parse(id)?)
                     .context("room not found")?;
                 return super::bridges::cards(&room, &self.handle.media).await;
+            }
+            RoomAction::JoinLinkedRoom(id) => {
+                self.join_linked_room(&id).await?;
+                return Ok(Value::Null);
             }
             RoomAction::Join(id) => {
                 let room = client

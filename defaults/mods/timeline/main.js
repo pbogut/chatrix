@@ -2,7 +2,7 @@ import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment,
-  roomSearchRequest, showRoomSearch, searchRoomHistory, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+  roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -25,8 +25,11 @@ export default class Timeline extends View {
     this.input.on("submit", (_, cx) => this.submit(cx));
     this.search = InputState.new({placeholder: "Find a destination room…"});
     this.search.on("change", (_, cx) => cx.notify());
-    this.query = InputState.new({placeholder: "Find messages in this room…"});
-    this.query.on("change", (_, cx) => cx.notify());
+    this.query = InputState.new({placeholder: "Find messages…"});
+    this.query.on("change", (_, cx) => {
+      this.globalResults = null; this.searchError = ""; cx.notify();
+    });
+    this.query.on("submit", (_, cx) => { if (this.allRooms) this.searchAll(cx, false); });
   }
   submit(cx) {
     const { room, target, mode } = this;
@@ -158,25 +161,60 @@ export default class Timeline extends View {
       this.busy = false; cx.notify();
     });
   }
+  searchAll(cx, more) {
+    const query = this.query.value().trim(), previous = this.globalResults;
+    if (!query || previous?.loading || (more && !previous?.next)) return;
+    const page = {items: more ? previous.items : [], next: more ? previous.next : "", loading:true};
+    this.globalResults = page; this.searchError = ""; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const result = await searchMessages(query, page.next);
+        const seen = new Set(page.items.map(item => item.id));
+        page.items = page.items.concat(result.items.filter(item => !seen.has(item.id)));
+        page.next = result.next;
+      } catch (error) { if (page === this.globalResults) this.searchError = String(error); }
+      finally { page.loading = false; cx.notify(); }
+    });
+  }
   searchResults(room, colors, fontDelta) {
-    const query = this.query.value().trim(), {items, atStart} = searchRoomHistory(query);
+    const query = this.query.value().trim();
+    const global = this.allRooms, page = this.globalResults;
+    const {items, atStart} = global ? {items:page?.items ?? [], atStart:true} : searchRoomHistory(query);
+    const names = global ? new Map(rooms().map(r => [r.id, r.name])) : null;
     const button = (id, text, action) => div().id(id).p(6).rounded(5).cursor_pointer()
       .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
     return v_flex().size_full().px(12).py(8).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
       .child(h_flex().items_center().gap(4)
-        .child(Input.new(this.query).flex_1().h(36).px(6).bg(colors.field))
-        .child(button("close-search", "Close", () => showRoomSearch(false))))
-      .when(!!query, el => el.child(div().text_color(colors.muted).child(items.length
+         .child(Input.new(this.query).flex_1().h(36).px(6).bg(colors.field))
+         .child(button("close-search", "Close", () => showRoomSearch(false))))
+      .child(h_flex().items_center().gap(6)
+        .child(button("scope", global ? "Search this room" : "Search all rooms", cx => {
+          this.allRooms = !global; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
+        }))
+        .when(global && !!query, el => el.child(button("run-search", "Find", cx => this.searchAll(cx, false)))))
+      .when(global, el => el.child(div().text_color(colors.muted).child("Find sends this query to your homeserver to search unencrypted messages.")))
+      .when(!!query && (!global || (page && !page.loading && !this.searchError)), el => el.child(div().text_color(colors.muted).child(items.length
         ? `${items.length} ${items.length === 1 ? "match" : "matches"}` : atStart ? "No matching messages" : "No matches in loaded messages")))
-      .child(list("search-results-" + room, items.length, i => items[i].id, i => {
+      .child(list("search-results-" + (global ? "all" : room), items.length, i => items[i].id, i => {
         const r = items[i];
         return v_flex().id(r.id).cursor_pointer().py(6).gap(3).border_b(1).border_color(colors.border)
-          .accessibility_label("Show message from " + r.name)
+           .accessibility_label("Show message from " + (r.name || r.sender))
+           .when(global, el => el.child(div().font_semibold().child(names.get(r.room) || r.room)))
           .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
           .child(div().child(r.body));
-      }).flex_1().min_h(0).on_item_click(id => {
-        this.reveal = id; this.highlight = id; this.target = null; showRoomSearch(false);
-      }))
+       }).flex_1().min_h(0).on_item_click((id, cx) => {
+         if (global) {
+           const hit = items.find(item => item.id === id);
+           if (hit) cx.spawn(async cx => {
+             try { await openTimelineEvent(hit.room, hit.id); }
+             catch (error) { this.searchError = String(error); cx.notify(); }
+           });
+           return;
+         }
+         this.reveal = id; this.highlight = id; this.target = null; showRoomSearch(false);
+       }))
+      .when(global && page?.loading, el => el.child("Searching…"))
+      .when(global && !!page?.next && !page.loading, el => el.child(button("more-global", "More results", cx => this.searchAll(cx, true))))
       .when(!!query && !atStart, el => el.child(button("search-earlier", this.loadingSearch ? "Searching…" : "Search earlier messages", cx => {
         if (this.loadingSearch) return;
         this.loadingSearch = true; this.searchError = ""; cx.notify();
@@ -208,7 +246,10 @@ export default class Timeline extends View {
     this.anchorIndex = Math.floor(count / 2);
     this.anchor = timelineItem(this.anchorIndex)?.id;
     const request = roomSearchRequest();
-    if (request !== null && request !== this.lastSearchRequest) this.query.focus();
+    if (request !== null && request !== this.lastSearchRequest) {
+      this.query.focus();
+      if (this.lastSearchRequest == null) { this.allRooms = false; this.globalResults = null; this.searchError = ""; }
+    }
     this.lastSearchRequest = request;
     if (request !== null) return this.searchResults(room, colors, fontDelta);
     if (navigation.revision !== this.navRevision) {

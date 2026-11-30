@@ -469,6 +469,27 @@ with ExitStack() as cleanup:
         alice.xdo("type", "pie")
         alice.see("Brambleberrypie", left=440)
         print("PASS: Ctrl+F focused room search after restart. Escape returned typing to the draft. Reset restored the default shortcut behavior.", flush=True)
+        alice.click("Search", left=440)
+        alice.click("all", left=440)
+        def global_search(term):
+            close = alice.see("Close", left=440)
+            alice.xdo("mousemove", "--window", alice.window, 540,
+                      int(close["top"]) + int(close["height"]) // 2, "click", 1)
+            alice.xdo("key", "ctrl+a")
+            alice.xdo("type", term)
+            alice.xdo("key", "Return")
+        global_search("Archive")
+        alice.see("20", left=440)
+        alice.click("More", left=440)
+        alice.see("40", left=440)
+        global_search("Amber")
+        alice.see("Sycamore", left=440)
+        alice.click("Sequoia", left=440)
+        alice.see("Sequoia", left=440)
+        alice.see("Welcome", left=440)
+        alice.click("Outside", left=70, right=438)
+        alice.see("Brambleberrypie", left=440)
+        print("PASS: homeserver search paged from 20 to 40 results, found messages in two rooms and opened the DM result in context. The original room kept its draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--requests"]:
         bob = Desktop("bob", root, cleanup)
@@ -939,6 +960,10 @@ with ExitStack() as cleanup:
             from room_call_journey import call_permissions
             call_permissions(alice, bob, api, ROOM)
             sys.exit(0)
+        if sys.argv[1:] == ["--bridges"]:
+            from bridge_journey import bridges
+            bridges(alice, bob, api, ROOM)
+            sys.exit(0)
         if sys.argv[1:] == ["--thread-activity"]:
             from notification_journeys import thread_activity
             other = Desktop("other", root, cleanup)
@@ -960,10 +985,6 @@ with ExitStack() as cleanup:
                 ("//lenny", "/lenny", "m.text"),
             ]:
                 alice.send(typed)
-        if sys.argv[1:] == ["--bridges"]:
-            from bridge_journey import bridges
-            bridges(alice, bob, api, ROOM)
-            sys.exit(0)
                 sent = until(body + " received", lambda: received(body))
                 assert sent["msgtype"] == kind and "formatted_body" not in sent
             bob.see("waves", left=440)

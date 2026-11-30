@@ -48,6 +48,8 @@ Open **Room info > Files** to browse attachments or load older ones. Choose a fi
 
 Choose **Search** in the room header to find text in loaded messages, including decrypted messages while offline. **Search earlier messages** loads another page of history. Select a result to read it in the timeline without losing your draft.
 
+Choose **Search all rooms**, type a phrase and press Enter to ask the homeserver for matching unencrypted messages. Results include the room name. Select one to open the conversation at that message.
+
 Choose **Poll** beside the message field to post a question with up to 20 answers. Click a poll in the timeline to vote or change your vote. Open polls show results after voting. Hidden polls wait until the author or a moderator chooses **End poll** in the message menu.
 
 Right-click a room in the list and choose **Room settings > Poll history** to see its active and past polls. You can vote there without switching chats. **Show in timeline** opens the poll alongside its original messages.
