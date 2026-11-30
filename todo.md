@@ -98,6 +98,8 @@ User settings, one checkbox per Element tab:
 `--dehydration` enables MSC3814 on Synapse. The sender closes Chatrix after sending an encrypted message while the recipient is offline. A fresh recipient device recovers it using the replacement recovery key, with the message's Megolm session absent from backup. The journey also checks that deleting key storage removes the offline device and its stored secret.
 
 `--identity` resets the disposable account's cryptographic identity. The peer checks the replacement master key and device signature, and the resetting device retains its local history after restart.
+
+`--recipients` checks **Never send encrypted messages to unverified devices** with two receiving devices. Only the SAS-verified device decrypts the message while the restriction is on. The sender keeps its room, draft and device ID across the change. Turning the restriction off restores delivery to both devices.
 - [ ] **Labs:** implement every exposed beta/Labs switch and its underlying feature. Test enabling and disabling each one.
 - [x] **Mjolnir:** enable **Ignored users** in Labs to manage personal rules and shared lists. `--mjolnir` joins a list by alias, views its rules, rejects an inaccessible list and leaves on unsubscribe. `--element-mjolnir` creates a personal rule in Chatrix and replaces it in Element Desktop. Both clients hide matching messages; revealing one on Chatrix leaves it hidden in Element.
 - [ ] **Help & About:** version and update information, diagnostics and report submission, cache clearing, server info, legal links and sensitive session details through the account screen.

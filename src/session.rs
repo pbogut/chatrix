@@ -25,6 +25,7 @@ struct SavedSession {
 pub struct Account {
     pub client: Client,
     pub directory: PathBuf,
+    pub trusted_recipients_only: bool,
     data: PathBuf,
 }
 
@@ -143,12 +144,31 @@ impl NewSession {
         Ok(Arc::new(Account {
             client: self.client,
             directory: self.directory.keep(),
+            trusted_recipients_only: false,
             data: data.to_owned(),
         }))
     }
 }
 
 impl Account {
+    // The SDK selects recipients when building the client. Pause queued sends
+    // before committing the new policy and resume them on the restored client.
+    pub async fn change_trusted_recipients(&self, enabled: bool) -> Result<()> {
+        let marker = self.directory.join("verified-recipients-only");
+        let queue = self.client.send_queue();
+        let was_enabled = queue.is_enabled();
+        queue.set_enabled(false).await;
+        let saved = if enabled {
+            write_file(&marker, b"")
+        } else {
+            fs::remove_file(marker).map_err(Into::into)
+        };
+        if saved.is_err() && was_enabled {
+            queue.set_enabled(true).await;
+        }
+        saved
+    }
+
     pub async fn email_addresses(&self) -> Result<Vec<String>> {
         use matrix_sdk::ruma::thirdparty::Medium;
         let account = self.client.account();
@@ -312,16 +332,19 @@ impl Account {
         );
         let directory = data.join(&saved.store);
         ensure!(directory.is_dir(), "the device crypto store is missing");
-        let client = build(
-            Client::builder().homeserver_url(&saved.server),
-            &directory,
-            &saved.passphrase,
-        )
-        .await?;
+        let trusted_recipients_only = directory.join("verified-recipients-only").try_exists()?;
+        let mut builder = Client::builder().homeserver_url(&saved.server);
+        if trusted_recipients_only {
+            builder = builder.with_room_key_recipient_strategy(
+                matrix_sdk_crypto::CollectStrategy::OnlyTrustedDevices,
+            );
+        }
+        let client = build(builder, &directory, &saved.passphrase).await?;
         client.restore_session(saved.session).await?;
         Ok(Some(Arc::new(Self {
             client,
             directory,
+            trusted_recipients_only,
             data: data.to_owned(),
         })))
     }

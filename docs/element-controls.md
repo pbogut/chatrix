@@ -291,7 +291,7 @@ Sources: [Encryption tab][encryption] and its [key storage, recovery and advance
 | Export room keys | Passphrase and repeat; choose file | Device-local export | `--keys` selects a path in the native save dialog and checks the encrypted Megolm file. |
 | Import room keys | File and passphrase | Device-local import | `--keys` rejects a wrong passphrase, imports on a fresh device and shows the previously unreadable message. |
 | Reset cryptographic identity / continue / cancel | Warns about the loss of server backup and device trust before starting | Account; authentication depends on the homeserver | `--identity` cancels a reset, checks Bob still sees the old identity, then confirms, tries a wrong password and retries. Bob sees Alice's new master and self-signing keys signing the same device. The old recovery key no longer works; local history survives restart. |
-| Never send encrypted messages to unverified devices | Off by default | Device where the setting is writable | Exchange messages with verified and unverified devices before and after enabling. Verify the recipient's ability to decrypt, then check another sending device is unaffected. |
+| Never send encrypted messages to unverified devices | Off by default; confirm to apply and restart | This sending device. The per-room override remains open. | `--recipients` verifies Bob by SAS and signs him in on another, unverified device. Both read Alice's first encrypted message. After Alice enables the setting, only the verified device reads her restored draft. Bob's other device still reads Bob's sends. Turning the setting off lets both read Alice's next message. Alice keeps her device ID throughout. |
 
 ## User settings > Mjolnir
 

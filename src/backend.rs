@@ -152,6 +152,8 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub restart_requested: bool,
+    pub trusted_recipients_only: bool,
     dehydration_envelope: Option<Value>,
     dehydration_error: String,
     pub grouped_notifications_default: bool,
@@ -381,6 +383,7 @@ pub enum Command {
         Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>,
     ),
     EncryptionStatus,
+    TrustedRecipientsOnly(bool),
     OfflineDevice,
     ResetIdentity(Option<String>),
     InviteAvatars(String),
@@ -789,6 +792,7 @@ impl Actor {
         self.handle.edit(|s| {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
             s.selection = saved;
+            s.trusted_recipients_only = account.trusted_recipients_only;
             s.push_rules = stored_rules.map(|content| content.global);
             s.grouped_notifications_default = self
                 .deployment
@@ -838,6 +842,7 @@ impl Actor {
                 .edit(|s| s.notice = format!("Opening saved rooms: {error:#}"));
         }
         let activity_handle = self.handle.clone();
+        client.send_queue().set_enabled(true).await;
         self.sync = Some(tokio::spawn(async move {
             let mut unread_threads = match thread_activity::UnreadThreads::load(&client).await {
                 Ok(index) => index,
@@ -851,7 +856,6 @@ impl Actor {
                     s.thread_activity = unread_threads.rooms();
                 }
             });
-            client.send_queue().set_enabled(true).await;
             // Synapse includes member counts in room summaries only when the
             // client requests lazy-loaded members. Push rules for two-person
             // rooms use those counts to choose their sound.
@@ -1124,6 +1128,10 @@ impl Actor {
         }));
     }
     async fn command(&mut self, c: Command) -> Result<Value> {
+        ensure!(
+            !self.handle.state.read().unwrap().restart_requested,
+            "restart Chatrix to apply the encryption setting"
+        );
         if matches!(c, Command::CancelBrowserLogin) {
             if let Some(login) = self.browser_login.take() {
                 login.abort();
@@ -1729,6 +1737,12 @@ impl Actor {
                 return Ok(json!(dehydration::OfflineDevice::fetch(client).await?.id()));
             }
             Command::ResetIdentity(response) => return self.reset_identity(client, response).await,
+            Command::TrustedRecipientsOnly(enabled) => {
+                if enabled != account.trusted_recipients_only {
+                    account.change_trusted_recipients(enabled).await?;
+                    self.handle.edit(|s| s.restart_requested = true);
+                }
+            }
             Command::EncryptionStatus => {
                 let encryption = client.encryption();
                 let backups = encryption.backups();

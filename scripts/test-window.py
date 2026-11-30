@@ -149,7 +149,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         return self.run("xdotool", *map(str, args))
 
     def words(self, buttons=False, member_list=False, enlarged=False):
-        assert self.app.poll() is None, f"{self.name}: Chatrix exited {self.app.returncode}"
+        if self.app is not None:
+            assert self.app.poll() is None, f"{self.name}: Chatrix exited {self.app.returncode}"
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env, timeout=8)
         if member_list:
             x = self.member_text_x()
@@ -2338,6 +2339,10 @@ with ExitStack() as cleanup:
         alice.click("chat")
         assert alice.selected() == ROOM
         print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--recipients"]:
+        from recipient_journey import recipients
+        recipients(alice, lambda name: Desktop(name, root, cleanup), ROOM, until)
         sys.exit(0)
     if sys.argv[1:] in (["--rotate"], ["--dehydration"], ["--identity"]):
         dehydration = sys.argv[1:] == ["--dehydration"]

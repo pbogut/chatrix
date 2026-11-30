@@ -32,6 +32,8 @@ On homeservers that support MSC3814, setting up recovery also creates an offline
 
 If you can't recover your account's encryption keys, **Encryption > Reset cryptographic identity** replaces the keys your contacts use to verify you. Continuing removes the old backup and offline device. Keep the window open to finish any authentication your homeserver requests. Then set up recovery and verify your other sessions again.
 
+Under **Encryption**, turn on **Never send encrypted messages to unverified devices** to restrict which devices receive keys for your new messages. **Apply and restart** reopens the same session and room with your draft. Other sending devices keep their own setting.
+
 **Room settings > Notifications** lets you mute a room, notify only for mentions and keywords, notify for all messages, or inherit your account rules. In **Account settings > Notifications**, you can silence the whole account or enable desktop alerts on this device. Turn off **Message preview** to keep the message text out of desktop notifications. Clicking an alert opens the room.
 
 **Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.

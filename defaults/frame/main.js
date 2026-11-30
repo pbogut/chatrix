@@ -1229,6 +1229,16 @@ export default class Account extends View {
         if (this.busy) return;
         this.confirmRecoveryKey = false; back(cx);
       }));
+    } else if (this.encryption && this.confirmRecipientChange) {
+      content.child(div().font_semibold().child("Change encrypted message recipients?"))
+        .child(label(s.blacklistUnverifiedDevices
+          ? "Unverified devices will be able to read new encrypted messages from this device."
+          : "Only verified devices will be able to read new encrypted messages from this device."))
+        .child(label("Chatrix will restart in the same room with your saved draft."))
+        .child(button("apply-recipients", "Apply and restart", cx => this.run(cx, "trustedRecipientsOnly", !s.blacklistUnverifiedDevices)))
+        .child(button("cancel-recipients", "Cancel", cx => {
+          if (!this.busy) { this.confirmRecipientChange = false; cx.notify(); }
+        }));
     } else if (this.encryption && (this.identityWarning || this.resetChallenge)) {
       const challenge = this.resetChallenge;
       const warning = {
@@ -1316,6 +1326,9 @@ export default class Account extends View {
         })))
         .child(button("reset-identity", "Reset cryptographic identity", cx => {
           if (!this.busy) { this.identityWarning = "compromised"; this.error = ""; this.info = ""; cx.notify(); }
+        }))
+        .child(button("verified-recipients", `Never send encrypted messages to unverified devices: ${s.blacklistUnverifiedDevices ? "On" : "Off"}`, cx => {
+          if (!this.busy) { this.confirmRecipientChange = true; this.error = ""; cx.notify(); }
         }));
     } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))

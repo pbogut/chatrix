@@ -347,6 +347,10 @@ impl ChatWindow {
             while changed.recv().await.is_ok() {
                 if this
                     .update_in(cx, |this, window, cx| {
+                        if this.backend.state.read().unwrap().restart_requested {
+                            cx.restart();
+                            return true;
+                        }
                         if let Err(e) = this.update_frame(window, cx) {
                             this.error = format!("{e:#}");
                         }
@@ -358,8 +362,9 @@ impl ChatWindow {
                             let _ = this.frame_runtime.refresh(frame, cx);
                         }
                         cx.notify();
+                        false
                     })
-                    .is_err()
+                    .unwrap_or(true)
                 {
                     break;
                 }
