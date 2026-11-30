@@ -795,6 +795,17 @@ export default class Account extends View {
           this.roomSound = null; this.chosenSound = null; this.soundPage = true; this.run(cx, "roomSound", this.editor.id, "read");
         }))
         .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
+    } else if (this.callPage && this.editor) {
+      const id = this.editor.id, access = roomAccess(id);
+      content.child(button("back-general", "Back to General", cx => { this.callPage = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Voice & Video"));
+      if (access?.elementCall != null) {
+        const text = "Element Call: " + (access.elementCall ? "enabled" : "disabled");
+        content.child(access.canChangeElementCall ? button("allow-calls", text,
+          cx => this.run(cx, "roomAccess", id, "calls", String(!access.elementCall))) : label(text))
+          .child(label(access.canChangeElementCall ? "Allow room members to participate in calls." : "Your role cannot change call permissions."));
+      }
     } else if (this.pollsPage && this.editor) {
       const room = this.editor.id, history = roomPollHistory(room);
       const poll = this.pollId && history?.items.find(r => r.eventId === this.pollId);
@@ -1005,6 +1016,9 @@ export default class Account extends View {
            if (!f.space && roomAccess(this.editor.id)?.encrypted == null) this.run(cx, "roomAccess", this.editor.id, "read", "");
            else cx.notify();
          })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
+            .when(roomAccess(this.editor.id)?.elementCall != null, row => row.child(button("room-calls", "Voice & Video", cx => {
+              this.callPage = true; this.error = ""; this.info = ""; cx.notify();
+            })))
            .child(button("room-notifications", "Notifications", cx => {
              if (this.busy) return;
              this.roomRulesRevision = s.pushRulesRevision;

@@ -66,6 +66,12 @@ The [room notification tab](https://github.com/element-hq/element-web/blob/a2a99
 | Select answers / Submit vote | An active poll permits up to its stated maximum; the current vote starts selected | Votes are room events. An undisclosed poll hides totals until it ends. | Vote in the DM's settings while composing in the encrypted workshop. The peer receives the vote on the correct poll; the draft stays in the workshop. |
 | Load earlier polls / Show in timeline | Load another page when history remains. Open shows the selected event in context. | Paging stays in the settings dialog; opening the event selects its room | `--polls` finds a poll behind 72 messages, opens it and checks the neighbouring messages. |
 
+## Room settings > Voice & Video
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Element Call | Enabled or disabled according to the room's call membership threshold | Changes two entries in `m.room.power_levels`. Requires permission to edit power levels. Hidden for spaces and when `element_call.disable` is true. | `--room-calls` verifies the server accepts an ordinary member's call membership event only after the admin enables calls. In a private room the member can also create a call; in a public room creation requires the moderator level. The test checks the peer's read-only control and preserves unrelated power levels. This exercises state authorization, not audio or video delivery. |
+
 ## Room and space settings > Advanced
 
 Both dialogs show Advanced by default. `--room-settings` restarts with `setting_defaults["UIFeature.advancedSettings"]` set to false and checks that both tabs disappear.

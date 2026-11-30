@@ -65,6 +65,7 @@ pub struct SettingDefaults {
 #[serde(default)]
 pub struct ElementCall {
     pub guest_spa_url: Option<String>,
+    pub disable: bool,
 }
 
 impl Deployment {

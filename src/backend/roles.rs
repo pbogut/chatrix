@@ -20,6 +20,48 @@ fn number(level: UserPowerLevel) -> Option<Int> {
     }
 }
 
+const CALL: &str = "org.matrix.msc3401.call";
+const CALL_MEMBER: &str = "org.matrix.msc3401.call.member";
+
+fn call_member_level(levels: &RoomPowerLevels) -> Int {
+    levels
+        .events
+        .get(&"m.room.message".into())
+        .copied()
+        .unwrap_or(levels.users_default)
+}
+
+pub(super) fn calls_enabled(levels: &RoomPowerLevels) -> bool {
+    levels.events.get(&CALL_MEMBER.into()) == Some(&call_member_level(levels))
+}
+
+pub(super) async fn set_calls(room: &Room, enable: bool) -> Result<()> {
+    let (mut raw, levels) = read_levels(room).await?;
+    let user = room.own_user_id();
+    ensure!(
+        levels.user_can_send_state(user, StateEventType::RoomPowerLevels),
+        "your role cannot change call permissions"
+    );
+    let (call, member) = if enable {
+        let member = call_member_level(&levels);
+        let public =
+            room.join_rule() == Some(matrix_sdk::ruma::events::room::join_rules::JoinRule::Public);
+        (if public { levels.kick } else { member }, member)
+    } else {
+        let admin = raw["events"]["m.room.power_levels"]
+            .as_i64()
+            .or_else(|| raw["state_default"].as_i64())
+            .unwrap_or(100);
+        let level = Int::try_from(admin)?;
+        (level, level)
+    };
+    raw["events"][CALL] = json!(call);
+    raw["events"][CALL_MEMBER] = json!(member);
+    room.send_state_event_raw("m.room.power_levels", "", raw)
+        .await?;
+    Ok(())
+}
+
 async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)> {
     ensure!(
         room.state() == RoomState::Joined,
@@ -129,8 +171,8 @@ fn thresholds(room: &Room, levels: &RoomPowerLevels) -> BTreeMap<String, Int> {
         "m.room.tombstone",
         "m.room.server_acl",
         "m.room.pinned_events",
-        "org.matrix.msc3401.call",
-        "org.matrix.msc3401.call.member",
+        CALL,
+        CALL_MEMBER,
         "im.vector.modular.widgets",
         "m.room.encryption",
     ];

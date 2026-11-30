@@ -919,7 +919,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--commands"], ["--threads"], ["--thread-activity"], ["--polls"], ["--links"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--commands"], ["--threads"], ["--thread-activity"], ["--polls"], ["--links"], ["--room-calls"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -934,6 +934,10 @@ with ExitStack() as cleanup:
         if sys.argv[1:] == ["--links"]:
             from link_journey import links
             links(alice, bob, api, until)
+            sys.exit(0)
+        if sys.argv[1:] == ["--room-calls"]:
+            from room_call_journey import call_permissions
+            call_permissions(alice, bob, api, ROOM)
             sys.exit(0)
         if sys.argv[1:] == ["--thread-activity"]:
             from notification_journeys import thread_activity
