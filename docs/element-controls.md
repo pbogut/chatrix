@@ -383,7 +383,7 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 | Credits | Cover photo, photographer, image licence, emoji font, artwork, authors and licences | Shipped assets | Check each attribution opens the named source or licence for the asset actually shipped. |
 | Homeserver / identity server | Read-only endpoints | Identity server shown only when configured | Compare with the signed-in account and repeat without an identity server. |
 | Reveal / copy access token | Initially concealed | Signed-in session, app-owned dialog | `--about` reveals and copies the token, calls `whoami` and verifies both account and device. Reopening the page conceals it. |
-| Clear cache and reload | Action on this device | Platform supports reload | Resync a room from the server. Verify session identity, decryption and locally configured panels still work. |
+| Clear cache and reload | Confirm or cancel on this device | Timeline cache; staged attachments must be sent or removed first | `--cache` restarts offline with the same draft and personal room list. The cleared message returns and decrypts on the same device after reconnect. |
 
 [help]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/HelpUserSettingsTab.tsx
 [mjolnir]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/MjolnirUserSettingsTab.tsx

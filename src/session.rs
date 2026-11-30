@@ -157,6 +157,9 @@ impl NewSession {
 }
 
 impl Account {
+    pub fn request_cache_reload(&self) -> Result<()> {
+        write_file(&self.directory.join("reload-timelines"), b"")
+    }
     pub fn change_search_storage(&self, enabled: bool) -> Result<()> {
         search::configure(&self.directory, enabled)
     }
@@ -360,7 +363,18 @@ impl Account {
             Err(error) => (false, Some(format!("{error:#}"))),
         };
         let client = build(builder, &directory, &saved.passphrase).await?;
+        let marker = directory.join("reload-timelines");
+        let reload = marker.try_exists()?;
+        if reload {
+            // restore_session loads this token into memory. Removing it first
+            // makes the new client request a fresh initial sync.
+            client.state_store().remove_kv_data(matrix_sdk::store::StateStoreDataKey::SyncToken).await?;
+        }
         client.restore_session(saved.session).await?;
+        if reload {
+            client.event_cache().context("timeline cache unavailable")?.clear_all_rooms().await?;
+            fs::remove_file(marker)?;
+        }
         Ok(Some(Arc::new(Self {
             client,
             directory,

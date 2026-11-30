@@ -2692,6 +2692,45 @@ with ExitStack() as cleanup:
         from diagnostic_journey import reports
         reports(alice, root)
         sys.exit(0)
+    if sys.argv[1:] == ["--cache"]:
+        folder = alice.config / "mods/personal-rooms"
+        shutil.copytree(alice.config / "shipped/mods/rooms", folder)
+        source = folder / "main.js"
+        source.write_text(source.read_text().replace('"All rooms"', '"Orchard"'))
+        layout = alice.config / "layout.json"
+        layout.write_text(layout.read_text().replace('"mod":"rooms"', '"mod":"personal-rooms"'))
+        alice.click("All", right=68)
+        alice.see("Orchard", left=70, right=438)
+        alice.click("Close", left=800)
+        alice.send("Calendula")
+        alice.send("Midnight")
+        alice.see("Calendula", left=440)
+        alice.type_message("UnsentOrchid")
+        before = alice.session()["session"]["device_id"]
+        def clear_page():
+            alice.xdo("key", "ctrl+comma")
+            alice.click("About")
+            alice.click("Clear")
+        clear_page()
+        alice.click("Cancel")
+        alice.click("Back")
+        alice.click("chat")
+        alice.see("Calendula", left=440)
+        clear_page()
+        container = os.environ["CHATRIX_TEST_CONTAINER"]
+        subprocess.run(["docker", "pause", container], check=True)
+        try:
+            alice.apply_and_restart()
+            alice.see("UnsentOrchid", left=440)
+            assert not any(w["text"] == "Calendula" for w in alice.words())
+            alice.see("Orchard", left=70, right=438)
+        finally:
+            subprocess.run(["docker", "unpause", container], check=True)
+        alice.see("Calendula", left=440)
+        assert alice.selected() == ROOM and alice.session()["session"]["device_id"] == before
+        alice.see("UnsentOrchid", left=440)
+        print("PASS: cancelled cache clearing, then reloaded offline. The personal room list and draft survived. The old message returned and decrypted on the same device after reconnect.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--about"]:
         import tomllib
         versions = {p["name"]: p["version"] for p in tomllib.loads(Path("Cargo.lock").read_text())["package"]}

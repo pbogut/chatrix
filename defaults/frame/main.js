@@ -621,15 +621,15 @@ export default class Account extends View {
         .when(s.roomInvites.length > 0, el => el.child(div().font_semibold().child("Room invitations"))
           .child(button("accept-invites", `Accept all room invites (${s.roomInvites.length})`, cx => this.run(cx, "acceptInvites", ...s.roomInvites)))
           .child(button("reject-invites", `Reject all room invites (${s.roomInvites.length})`, cx => this.run(cx, "rejectInvites", ...s.roomInvites))));
+    } else if (this.clearTimelines) {
+      content.child(div().font_semibold().child("Clear timeline cache and reload?"))
+        .child(label("Chatrix will fetch room history again. Cached messages will be unavailable until it reconnects."))
+        .child(button("clear", "Apply and restart", cx => this.run(cx, "clearTimelineCache")))
+        .child(button("cancel", "Cancel", cx => { this.clearTimelines = false; this.error = ""; cx.notify(); }));
     } else if (this.report) {
+      const report = this.report, remote = this.about.reportEndpoint !== "local";
       content.child(div().font_semibold().child("Debug logs"))
         .child(label("The report includes app and crypto versions, OS, sync status, room count and recent warning and error locations."))
-        .child(button("download", "Download logs", cx => {
-          if (this.busy) return;
-          this.busy = true; this.info = ""; this.error = ""; cx.notify();
-      const report = this.report, remote = this.about.reportEndpoint !== "local";
-          cx.spawn(async cx => {
-            try { this.info = await downloadDiagnostics() || "Cancelled"; }
         .when(remote, el => el.child(label("Collector: " + this.about.reportEndpoint))
           .child(field("Issue URL", report.issue)).child(field("Additional context", report.context))
           .child(button("submit", this.busy ? "Working…" : "Send logs", cx => {
@@ -645,6 +645,11 @@ export default class Account extends View {
             });
           }))
           .when(!!report.policy, box => box.child(button("policy", "Reporting policy", cx => cx.open_url(report.policy)))))
+        .child(button("download", "Download logs", cx => {
+          if (this.busy) return;
+          this.busy = true; this.info = ""; this.error = ""; cx.notify();
+          cx.spawn(async cx => {
+            try { this.info = await downloadDiagnostics() || "Cancelled"; }
             catch (error) { this.error = String(error); }
             this.busy = false; cx.notify();
           });
@@ -668,6 +673,9 @@ export default class Account extends View {
           cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
         }))
         .child(div().child("Homeserver")).child(label(a.homeserver))
+        .child(button("clear-cache", "Clear timeline cache and reload", cx => {
+          this.clearTimelines = true; this.info = ""; this.error = ""; cx.notify();
+        }))
         .child(button("reveal-token", a.token ? "Hide access token" : "Reveal access token", cx => {
           if (a.token) { delete a.token; this.info = ""; cx.notify(); }
           else this.run(cx, "revealAccessToken");

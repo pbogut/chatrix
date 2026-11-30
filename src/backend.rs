@@ -387,6 +387,7 @@ pub enum Command {
     Devices,
     ListSessions,
     About,
+    ClearTimelineCache,
     SaveDiagnostics(String, PathBuf),
     RevealAccessToken,
     AccountNotifications(String),
@@ -442,8 +443,8 @@ pub enum Command {
 #[derive(Clone)]
 pub struct Backend {
     pub media: crate::media::Media,
-    pub state: Arc<RwLock<State>>,
     pub collector: Option<crate::diagnostics::Collector>,
+    pub state: Arc<RwLock<State>>,
     tx: mpsc::UnboundedSender<Event>,
     wake: async_channel::Sender<()>,
 }
@@ -457,8 +458,8 @@ impl Backend {
         let (wake, changed) = async_channel::bounded(1);
         let handle = Self {
             media: crate::media::Media::new(rt.clone(), wake.clone()),
-            tx,
             collector: crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt),
+            tx,
             wake,
             state: Default::default(),
         };
@@ -1730,6 +1731,12 @@ impl Actor {
                     "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|s| !s.is_empty()),
                     "reportEndpoint":self.deployment.bug_report_endpoint_url,
                 }));
+            }
+            Command::ClearTimelineCache => {
+                ensure!(!self.handle.media.has_staged_attachments(),
+                    "Send or remove staged attachments before reloading");
+                account.request_cache_reload()?;
+                self.handle.edit(|s| s.restart_requested = true);
             }
             Command::SaveDiagnostics(session, path) => {
                 ensure!(self.handle.media.session_id().as_deref() == Some(&session), "session changed");

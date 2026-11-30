@@ -227,6 +227,9 @@ impl Media {
     pub fn session_id(&self) -> Option<String> {
         self.session.lock().unwrap().as_ref().map(|s| s.id.clone())
     }
+    pub fn has_staged_attachments(&self) -> bool {
+        self.session.lock().unwrap().as_ref().is_some_and(|s| !s.attachments.is_empty())
+    }
 
     pub async fn save_download(
         &self,
