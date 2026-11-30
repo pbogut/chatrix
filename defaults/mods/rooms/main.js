@@ -1,7 +1,7 @@
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { rooms, selectedRoom, selectedSpace, selectRoom, presentation, connection, otherRooms,
+import { rooms, selectedRoom, selectedSpace, selectRoom, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread } from "chatrix";
 
 export default class Rooms extends View {
@@ -78,7 +78,14 @@ export default class Rooms extends View {
   render() {
     const joined = rooms();
     const { colors, compact, fontDelta } = presentation();
-    const space = joined.find(r => r.id === selectedSpace());
+    const group = selectedSpace(), space = joined.find(r => r.id === group);
+    const { allRoomsInHome } = sidebar();
+    const parents = new Set(joined.filter(r => r.space).flatMap(s => s.children));
+    const inSpace = r => {
+      if (group === "home-space") return allRoomsInHome || r.direct || !parents.has(r.id);
+      if (group === "orphans-space") return !r.direct && !parents.has(r.id);
+      return !space || space.children.includes(r.id);
+    };
     const text = this.find.value().trim().toLowerCase();
     const unread = r => r.markedUnread || r.unread > 0;
     const matches = r => {
@@ -91,7 +98,7 @@ export default class Rooms extends View {
         default: return true;
       }
     };
-    const visible = joined.filter(r => !r.space && (!space || space.children.includes(r.id))
+    const visible = joined.filter(r => !r.space && inSpace(r)
       && matches(r) && (!text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text)))
       .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(a.lowPriority) - Number(b.lowPriority)
         || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
@@ -121,7 +128,8 @@ export default class Rooms extends View {
         .when(!!badge, el => el.child(div().text_size(12 + fontDelta).text_color(colors.accent).child(badge)));
     };
     return root.child(h_flex().items_center().gap(4).py(12)
-      .child(div().flex_1().font_semibold().child(space?.name ?? "All rooms"))
+      .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
+        : group === "orphans-space" ? "Rooms outside of a space" : "All rooms")))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
         .on_click((_, cx) => { this.manage = true; this.confirm = null; cx.notify(); })
         .child(invites ? `Manage (${invites})` : "Manage")))

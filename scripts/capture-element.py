@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -10,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def upload_image(page, sample, size, color):
@@ -95,6 +96,21 @@ def compare_preferences(page, root, output):
     print("PASS: Element read the restored timeline image size from Chatrix", flush=True)
 
 
+def compare_sidebar(page, output):
+    page.get_by_role("button", name="User menu").first.click()
+    page.get_by_role("menuitem", name="All settings", exact=True).click()
+    dialog = page.locator(".mx_UserSettingsDialog")
+    dialog.get_by_text("Sidebar", exact=True).first.click()
+    all_rooms = dialog.get_by_role("checkbox", name=re.compile("Show all rooms"))
+    outside = dialog.get_by_role("checkbox", name=re.compile("Rooms outside of a space"))
+    assert not all_rooms.is_checked() and not outside.is_checked()
+    all_rooms.check()
+    expect(outside).to_be_checked(timeout=90000)
+    expect(all_rooms).not_to_be_checked(timeout=30000)
+    page.screenshot(path=str(output / "element-sidebar.png"))
+    print("PASS: Element received both sidebar changes from Chatrix", flush=True)
+
+
 def capture(root, output, mode):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
@@ -170,6 +186,9 @@ def capture(root, output, mode):
                         return
                     if mode == "--appearance":
                         compare_preferences(page, root, output)
+                        return
+                    if mode == "--sidebar":
+                        compare_sidebar(page, output)
                         return
                     page.get_by_role("button", name="Room info", exact=True).first.click()
                     panel = page.locator(".mx_RightPanel")

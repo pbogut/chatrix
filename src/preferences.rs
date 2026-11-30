@@ -22,8 +22,37 @@ pub enum ImageSize {
     Large,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sidebar {
+    pub home: bool,
+    pub all_rooms_in_home: bool,
+    pub orphans: bool,
+}
+
+impl Default for Sidebar {
+    fn default() -> Self {
+        Self {
+            home: true,
+            all_rooms_in_home: false,
+            orphans: false,
+        }
+    }
+}
+
+impl Sidebar {
+    pub fn includes_space(&self, id: &str) -> bool {
+        match id {
+            "home-space" => self.home,
+            "orphans-space" => self.orphans,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct AccountPreferences {
+    pub sidebar: Sidebar,
     pub image_size: ImageSize,
     pub layout: MessageLayout,
     pub timestamps: bool,
@@ -33,7 +62,19 @@ pub struct AccountPreferences {
 impl AccountPreferences {
     fn from_content(content: &Map<String, Value>) -> Self {
         let read = |key: &str| content.get(key).cloned().unwrap_or_default();
+        let spaces = read("Spaces.enabledMetaSpaces");
         Self {
+            sidebar: Sidebar {
+                home: spaces
+                    .get("home-space")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(spaces.is_null()),
+                orphans: spaces
+                    .get("orphans-space")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                all_rooms_in_home: read("Spaces.allRoomsInHome").as_bool().unwrap_or(false),
+            },
             image_size: serde_json::from_value(read("Images.size")).unwrap_or_default(),
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
             timestamps: read("alwaysShowTimestamps").as_bool().unwrap_or_default(),
@@ -58,9 +99,15 @@ impl AccountPreferences {
             ("Images.size", value) => {
                 Some(json!(serde_json::from_value::<ImageSize>(value.into())?))
             }
-            ("alwaysShowTimestamps" | "showTwelveHourTimestamps", value) => {
-                Some(json!(value.parse::<bool>()?))
-            }
+            ("Spaces.allRoomsInHome", "") => None,
+            (
+                "home-space"
+                | "orphans-space"
+                | "Spaces.allRoomsInHome"
+                | "alwaysShowTimestamps"
+                | "showTwelveHourTimestamps",
+                value,
+            ) => Some(json!(value.parse::<bool>()?)),
             _ => bail!("unknown account preference"),
         };
         // Element keeps unrelated keys in this same event. Read the current
@@ -73,7 +120,14 @@ impl AccountPreferences {
             .transpose()
             .context("invalid Element settings")?
             .unwrap_or_default();
-        if let Some(value) = next {
+        if matches!(key, "home-space" | "orphans-space") {
+            let spaces = data
+                .entry("Spaces.enabledMetaSpaces")
+                .or_insert_with(|| json!({"home-space":true}))
+                .as_object_mut()
+                .context("invalid sidebar settings")?;
+            spaces.insert(key.into(), next.context("missing space switch")?);
+        } else if let Some(value) = next {
             data.insert(key.into(), value);
         } else {
             data.remove(key);

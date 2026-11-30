@@ -286,8 +286,22 @@ impl Actor {
     async fn load_preferences(&self) -> Result<()> {
         let client = &self.account.as_ref().context("sign in first")?.client;
         let prefs = crate::preferences::AccountPreferences::cached(client).await?;
-        self.handle.edit(|s| s.preferences = prefs);
+        self.set_preferences(prefs);
         Ok(())
+    }
+    fn set_preferences(&self, prefs: crate::preferences::AccountPreferences) {
+        self.handle.edit(|s| {
+            if matches!(s.selection.space.as_str(), "home-space" | "orphans-space")
+                && !prefs.sidebar.includes_space(&s.selection.space)
+            {
+                s.selection.space = if prefs.sidebar.home {
+                    "home-space".into()
+                } else {
+                    String::new()
+                };
+            }
+            s.preferences = prefs;
+        });
     }
     async fn attach(&mut self, account: Arc<Account>) {
         let client = account.client.clone();
@@ -332,7 +346,10 @@ impl Actor {
         let saved = std::fs::read(account.directory.join("selection.json"))
             .ok()
             .and_then(|v| serde_json::from_slice(&v).ok())
-            .unwrap_or_default();
+            .unwrap_or_else(|| Selection {
+                room: String::new(),
+                space: "home-space".into(),
+            });
         let contacts = people::labels(&account.directory);
         let appearance = crate::appearance::Appearance::load(&account.directory);
         self.handle.edit(|s| {
@@ -474,7 +491,7 @@ impl Actor {
             Command::AccountPreference(key, value) => {
                 let prefs =
                     crate::preferences::AccountPreferences::change(client, &key, &value).await?;
-                self.handle.edit(|s| s.preferences = prefs);
+                self.set_preferences(prefs);
             }
             Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
             Command::People(action) => return self.people(action).await,
@@ -499,18 +516,15 @@ impl Actor {
             }
             Command::SelectRoom(id) => self.select(&id).await?,
             Command::SelectSpace(id) => {
-                ensure!(
-                    id.is_empty()
-                        || self
-                            .handle
-                            .state
-                            .read()
-                            .unwrap()
-                            .rooms
-                            .iter()
-                            .any(|r| r.space && r.id == id),
-                    "unknown space"
-                );
+                {
+                    let s = self.handle.state.read().unwrap();
+                    ensure!(
+                        id.is_empty()
+                            || s.preferences.sidebar.includes_space(&id)
+                            || s.rooms.iter().any(|r| r.space && r.id == id),
+                        "unknown space"
+                    );
+                }
                 self.handle.edit(|s| s.selection.space = id);
                 self.save_selection()?;
             }
@@ -844,7 +858,9 @@ impl Actor {
                 .or_else(|| rooms.iter().find(|r| !r.space))
                 .map(|r| r.id.clone());
             self.handle.edit(|s| {
-                if !rooms.iter().any(|r| r.space && r.id == s.selection.space) {
+                if !s.preferences.sidebar.includes_space(&s.selection.space)
+                    && !rooms.iter().any(|r| r.space && r.id == s.selection.space)
+                {
                     s.selection.space.clear();
                 }
                 s.rooms = rooms;

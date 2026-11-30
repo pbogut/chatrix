@@ -269,11 +269,37 @@ with ExitStack() as cleanup:
     element_media = sys.argv[1:] == ["--element-media"]
     element_messages = sys.argv[1:] == ["--element-messages"]
     element_appearance = sys.argv[1:] == ["--element-appearance"]
-    if element_media or element_messages or element_appearance:
+    element_sidebar = sys.argv[1:] == ["--element-sidebar"]
+    if element_media or element_messages or element_appearance or element_sidebar:
+        if element_sidebar:
+            def sidebar_names():
+                return {r["text"] for r in alice.words() if 68 <= int(r["left"]) < 440}
+            assert {"Outside", "DM"} <= sidebar_names() and "Encrypted" not in sidebar_names()
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")])
         cleanup.callback(stop, peer)
+        if element_sidebar:
+            until("Home shows the space room after an Element save", lambda: "Encrypted" in sidebar_names(), timeout=90)
+            alice.click("Account")
+            alice.click("Sidebar")
+            alice.click("all")
+            alice.click("outside")
+            alice.click("chat")
+            alice.click("Other")
+            until("outside rooms exclude DMs and space children", lambda: "Outside" in sidebar_names()
+                  and {"DM", "Encrypted"}.isdisjoint(sidebar_names()))
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.see("Other")
+            until("outside group survived restart", lambda: "Outside" in sidebar_names() and "DM" not in sidebar_names())
+            alice.click("Home")
+            until("Home shows DMs and rooms outside spaces", lambda: {"Outside", "DM"} <= sidebar_names()
+                  and "Encrypted" not in sidebar_names())
+            assert peer.wait(timeout=45) == 0
+            print("PASS: Home and outside-room membership followed the account settings across restart", flush=True)
+            sys.exit(0)
         if element_appearance:
             fern = (72, 135, 102)
             until("normal image size in Chatrix", lambda: 55000 < alice.color_area(fern) < 69000, timeout=90)

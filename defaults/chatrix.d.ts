@@ -17,6 +17,7 @@ declare module "chatrix" {
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
   export function connection(): "" | "syncing" | "online" | "offline";
+  export function sidebar(): { home: boolean; allRoomsInHome: boolean; orphans: boolean };
   export interface OtherRoom { id: string; name: string; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
   export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
   export function otherRooms(): OtherRoom[];
@@ -30,7 +31,7 @@ declare module "chatrix" {
   export function setLowPriority(id: string, lowPriority: boolean): Promise<void>;
   export function markUnread(id: string, unread: boolean): Promise<void>;
   export function selectedRoom(): string;
-  /** Empty string means all rooms. */
+  /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
   export function selectedSpace(): string;
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;

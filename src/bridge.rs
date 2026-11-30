@@ -57,6 +57,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "contactLabel",
         "presentation",
         "connection",
+        "sidebar",
     ] {
         let state = backend.state.clone();
         module = module.function(name, move |args| {
@@ -64,6 +65,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
             Ok(host(match name {
                 "presentation" => s.appearance.presentation(s.system_dark, &s.preferences),
                 "connection" => json!(s.connection),
+                "sidebar" => json!(s.preferences.sidebar),
                 "profile" => json!(s.profile),
                 "contacts" => json!(s.contacts),
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
@@ -261,7 +263,7 @@ pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker
             Ok(host(
                 json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
-                "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload,
+                "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences)}),
             ))
         })
