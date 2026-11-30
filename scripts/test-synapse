@@ -5,8 +5,10 @@ cd "$(dirname "$0")/.."
 image=${SYNAPSE_IMAGE:-matrixdotorg/synapse:latest}
 volume=$(docker volume create)
 container=
+mailbox=
 peer=
 cleanup() {
+    if [[ -n $mailbox ]]; then docker rm -f "$mailbox" >/dev/null; fi
     if [[ -n $container ]]; then docker rm -f "$container" >/dev/null; fi
     docker volume rm "$volume" >/dev/null
     if [[ -n $peer ]]; then rm -rf -- "$peer"; fi
@@ -20,7 +22,28 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nrc_login:\n  address: {per_second: 10, burst_count: 20}\nrc_message: {per_second: 100, burst_count: 100}\n")
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
-container=$(docker run -d -v "$volume:/data" -p 127.0.0.1::8008 "$image")
+ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --notification-email ]]; then
+    ports+=(-p 127.0.0.1::8025)
+    docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
+with open("/data/homeserver.yaml", "a") as config:
+    config.write("""
+email:
+  smtp_host: 127.0.0.1
+  smtp_port: 1025
+  enable_tls: false
+  notif_from: Chatrix <notifications@chatrix.test>
+  enable_notifs: true
+  notif_for_new_users: false
+  notif_delay_before_mail: 1s
+""")
+PY
+fi
+container=$(docker run -d -v "$volume:/data" "${ports[@]}" "$image")
+if [[ ${1:-} == --notification-email ]]; then
+    mailbox=$(docker run -d --network "container:$container" mailhog/mailhog:latest)
+    export CHATRIX_TEST_MAILBOX="http://$(docker port "$container" 8025/tcp)"
+fi
 port=$(docker port "$container" 8008/tcp)
 export CHATRIX_TEST_SERVER="http://$port"
 curl --retry-all-errors --retry 30 --retry-delay 1 -fsS "$CHATRIX_TEST_SERVER/_matrix/client/versions" >/dev/null
@@ -30,6 +53,10 @@ for user in alice bob; do
 done
 if [[ ${1:-} == --message-notifications ]]; then
     docker exec "$container" register_new_matrix_user --no-admin -u charlie -p chatrix-test-password \
+        -c /data/homeserver.yaml http://localhost:8008
+fi
+if [[ ${1:-} == --notification-email ]]; then
+    docker exec "$container" register_new_matrix_user --admin -u fixture_admin -p chatrix-test-password \
         -c /data/homeserver.yaml http://localhost:8008
 fi
 CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" alice bob chatrix-test-password "${1:-}")
@@ -44,7 +71,7 @@ elif [[ ${1:-} == --interop ]]; then
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
     cp scripts/test-peer.mjs "$peer/"
     CHATRIX_TEST_PEER="$peer/test-peer.mjs" cargo test --locked -p chatrix independent_verification_peer -- --ignored --nocapture
-elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-notifications|message-notifications|addresses|upgrade|roles|requests|drafts|typing|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|sessions|attachments|element-media|element-messages|element-appearance|element-sidebar|element-notifications)$ ]]; then
+elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-notifications|message-notifications|notification-email|addresses|upgrade|roles|requests|drafts|typing|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|sessions|attachments|element-media|element-messages|element-appearance|element-sidebar|element-notifications)$ ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

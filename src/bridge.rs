@@ -529,6 +529,7 @@ pub fn account(
                 "about" => Command::About,
                 "accountNotifications" => Command::AccountNotifications(arg(1)?),
                 "messageNotificationMode" => Command::MessageNotificationMode(arg(1)?, arg(2)?),
+                "notificationTargets" => Command::NotificationTargets(if args.len() > 1 { Some((arg(1)?, args.boolean(2)?)) } else { None }),
                 "desktopNotifications" => Command::DesktopNotifications(arg(1)?, args.boolean(2)?),
                 "sessionNotifications" => Command::SessionNotifications(arg(1)?, args.boolean(2)?),
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),

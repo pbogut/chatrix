@@ -1,4 +1,8 @@
 use anyhow::{Result, bail, ensure};
+use matrix_sdk::ruma::api::client::push::{
+    EmailPusherData, PusherIds, PusherInit, PusherKind, get_pushers,
+};
+use matrix_sdk::ruma::thirdparty::Medium;
 use matrix_sdk::{
     Client,
     ruma::{
@@ -14,6 +18,67 @@ use matrix_sdk::{
         },
     },
 };
+use serde_json::{Value, json};
+
+pub(super) async fn notification_targets(
+    client: &Client,
+    change: Option<(String, bool)>,
+) -> Result<Value> {
+    let account = client.account();
+    let (identifiers, response) = tokio::join!(
+        account.get_3pids(),
+        client.send(get_pushers::v3::Request::new()).into_future()
+    );
+    let emails: Vec<_> = identifiers?
+        .threepids
+        .into_iter()
+        .filter(|p| p.medium == Medium::Email)
+        .map(|p| p.address)
+        .collect();
+    let mut pushers = response?.pushers;
+    if let Some((address, enabled)) = change {
+        ensure!(
+            emails.contains(&address),
+            "this email address is no longer on your account"
+        );
+        let existing: Vec<_> = pushers
+            .iter()
+            .filter(|p| matches!(p.kind, PusherKind::Email(_)) && p.ids.pushkey == address)
+            .collect();
+        if enabled && existing.is_empty() {
+            let mut data = EmailPusherData::new();
+            data.data.insert("brand".into(), "Chatrix".into());
+            let pusher = PusherInit {
+                ids: PusherIds::new(address.clone(), "m.email".into()),
+                kind: PusherKind::Email(data),
+                app_display_name: "Email Notifications".into(),
+                device_display_name: address,
+                profile_tag: None,
+                lang: "en".into(),
+            };
+            client.pusher().set(pusher.into(), true).await?;
+        } else if !enabled {
+            for p in existing {
+                client.pusher().delete(p.ids.clone()).await?;
+            }
+        }
+        pushers = client.send(get_pushers::v3::Request::new()).await?.pushers;
+    }
+    let emails: Vec<_> = emails
+        .into_iter()
+        .map(|address| {
+            let enabled = pushers
+                .iter()
+                .any(|p| matches!(p.kind, PusherKind::Email(_)) && p.ids.pushkey == address);
+            json!({"address":address,"enabled":enabled})
+        })
+        .collect();
+    let targets: Vec<_> = pushers
+        .iter()
+        .map(|p| json!({"app":p.app_display_name,"device":p.device_display_name}))
+        .collect();
+    Ok(json!({"emails":emails,"targets":targets}))
+}
 
 fn silent(actions: &[Action]) -> bool {
     actions.is_empty()

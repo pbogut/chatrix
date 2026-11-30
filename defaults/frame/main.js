@@ -129,6 +129,7 @@ export default class Account extends View {
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "accountNotifications") this.notificationsEnabled = result;
+        if (action === "notificationTargets") this.notificationTargets = result;
         if (action === "markAllRead") this.info = result ? `Marked ${result} room${result === 1 ? "" : "s"} as read` : "No unread rooms";
         if (action === "sessionNotifications" && this.sessionPage) {
           this.sessions = this.sessions.map(d => d.id === args[0] ? {...d, notifications:args[1]} : d);
@@ -218,6 +219,19 @@ export default class Account extends View {
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
+    } else if (this.targetsPage) {
+      content.child(button("back-notifications", "Back to notifications", cx => { if (!this.busy) { this.targetsPage = false; cx.notify(); } }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Email notifications"));
+      if (this.notificationTargets) {
+        const { emails, targets } = this.notificationTargets;
+        if (!emails.length) content.child(label("No email addresses on this account"));
+        for (const email of emails) content.child(button("email-" + email.address, `${email.address}: ${email.enabled ? "on" : "off"}`,
+          cx => this.run(cx, "notificationTargets", email.address, !email.enabled)));
+        if (targets.length) content.child(div().font_semibold().child("Push targets"));
+        for (const target of targets) content.child(label(target.app + " · " + target.device));
+      }
+      content.child(button("refresh-targets", "Refresh", cx => this.run(cx, "notificationTargets")));
     } else if (this.messageRulesPage) {
       content.child(button("back-notifications", "Back to notifications", cx => { this.messageRulesPage = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -256,6 +270,10 @@ export default class Account extends View {
         .when(this.notificationsEnabled, el => el.child(button("message-rules", "Message rules", cx => {
           this.messageRulesPage = true; cx.notify();
         })))
+        .child(button("notification-targets", "Email and push targets", cx => {
+          if (this.busy) return;
+          this.targetsPage = true; this.notificationTargets = null; this.run(cx, "notificationTargets");
+        }))
         .when(s.hasUnreadRooms, el => el.child(button("mark-all-read", "Mark all as read", cx => this.run(cx, "markAllRead"))))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
     } else if (this.security) {

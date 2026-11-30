@@ -232,6 +232,7 @@ pub enum Command {
     About,
     AccountNotifications(String),
     MessageNotificationMode(String, String),
+    NotificationTargets(Option<(String, bool)>),
     DesktopNotifications(String, bool),
     SessionNotifications(String, bool),
     RenameSession(String, String),
@@ -1038,6 +1039,9 @@ impl Actor {
             }
             Command::MessageNotificationMode(id, mode) => {
                 notifications::set_message_mode(client, &id, &mode).await?
+            }
+            Command::NotificationTargets(change) => {
+                return notifications::notification_targets(client, change).await;
             }
             Command::About => {
                 return Ok(json!({

@@ -27,6 +27,14 @@ def login(name):
 
 a, b = login(alice), login(bob)
 tokens = a["access_token"], b["access_token"]
+if sys.argv[5:] == ["--notification-email"]:
+    admin = login("fixture_admin")["access_token"]
+    addresses = [{"medium":"email","address":f"{name}@chatrix.test"} for name in ["first", "second"]]
+    with urlopen(Request(server + "/_synapse/admin/v2/users/" + quote(b["user_id"], safe=""),
+                         json.dumps({"threepids":addresses}).encode(), method="PUT",
+                         headers={"Authorization":"Bearer " + admin,"Content-Type":"application/json"})) as response:
+        assert response.status == 200
+    api("POST", "logout", {}, admin)
 
 
 def upload_swatch(token, rgb):

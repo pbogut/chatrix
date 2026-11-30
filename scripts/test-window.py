@@ -781,7 +781,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--notification-email"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -789,6 +789,52 @@ with ExitStack() as cleanup:
             with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, method=method, headers=headers,
                                  data=json.dumps(data).encode() if data is not None else None)) as response:
                 return json.load(response)
+        if sys.argv[1:] == ["--notification-email"]:
+            from email import message_from_string, policy
+            def pushkeys():
+                return {p["pushkey"] for p in api(bob, "pushers")["pushers"] if p["kind"] == "email"}
+            def recipients(word):
+                with urlopen(os.environ["CHATRIX_TEST_MAILBOX"] + "/api/v2/messages") as response:
+                    mails = json.load(response)["items"]
+                found = set()
+                for mail in mails:
+                    message = message_from_string(mail["Raw"]["Data"], policy=policy.default)
+                    if any(word in part.get_content() for part in message.walk() if part.get_content_type() in ("text/plain","text/html")):
+                        found.update(f'{a["Mailbox"]}@{a["Domain"]}' for a in mail["To"])
+                return found
+            def open_targets():
+                bob.xdo("key", "ctrl+comma")
+                bob.see("pairing")
+                bob.click("Notifications", buttons=True)
+                bob.click("Email", buttons=True)
+            open_targets()
+            assert not pushkeys()
+            bob.click("off", buttons=True)
+            first = until("first email enabled", lambda: next(iter(pushkeys()), None))
+            bob.click("off", buttons=True)
+            addresses = {"first@chatrix.test", "second@chatrix.test"}
+            until("both email pushers registered", lambda: pushkeys() == addresses)
+            bob.see("targets")
+            alice.click("DM", left=70, right=438)
+            alice.send("Pineapple")
+            until("both mailboxes received the DM", lambda: recipients("Pineapple") == addresses, timeout=120)
+            bob.xdo("key", "alt+F4")
+            assert bob.app.wait(timeout=15) == 0
+            bob.start()
+            bob.see("Encrypted", left=440)
+            open_targets()
+            bob.click("on", buttons=True)
+            remaining = addresses - {first}
+            until("disabling one address preserved the other pusher", lambda: pushkeys() == remaining)
+            alice.send("Persimmon")
+            try:
+                until("remaining address received the next DM", lambda: recipients("Persimmon") == remaining, timeout=90)
+            except AssertionError:
+                with urlopen(os.environ["CHATRIX_TEST_MAILBOX"] + "/api/v2/messages") as response:
+                    (Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "mailbox.json").write_bytes(response.read())
+                raise
+            print("PASS: two email addresses received a real message via SMTP. After restart, disabling one preserved delivery to the other.", flush=True)
+            sys.exit(0)
         if sys.argv[1:] == ["--message-notifications"]:
             alice.click("All", right=68)
             bob.xdo("key", "ctrl+comma")
