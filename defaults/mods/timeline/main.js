@@ -6,6 +6,7 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
+import { EmojiChoices } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
@@ -114,6 +115,9 @@ export default class Timeline extends View {
     this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
     this.input.on("submit", (_, cx) => this.submit(cx));
+    this.reactionChoices = new EmojiChoices((emoji, cx) => {
+      if (this.mode === "React" && !this.busy) { this.input.set_value(emoji); this.submit(cx); }
+    });
     this.search = InputState.new({placeholder: "Find a destination room…"});
     this.search.on("change", (_, cx) => cx.notify());
     this.query = InputState.new({placeholder: "Find messages…"});
@@ -157,6 +161,7 @@ export default class Timeline extends View {
       this.ignoreSender = null;
       if (name === "Forward") { this.search.set_value(""); this.forwarded = new Set(); }
       this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
+      if (name === "React") this.reactionChoices.start();
       if (name === "Copy link" || name === "Retry") this.submit(cx);
       cx.notify();
     };
@@ -223,6 +228,8 @@ export default class Timeline extends View {
     if (this.mode === "Reported") return panel.child("Report sent to the homeserver")
       .when(!!this.error, el => el.child("Could not ignore this sender: " + this.error));
     return panel
+      .when(this.mode === "React", el => el.child(this.reactionChoices.render(colors, r.ownReactions,
+        rooms().find(room => room.id === this.room)?.canRedactOwn)))
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
         .children(actions.map(name => button(name, cx => {
           if (name === "View profile") {

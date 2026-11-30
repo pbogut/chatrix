@@ -258,7 +258,29 @@ impl Actor {
             }
             MessageAction::React(key) => {
                 ensure!(!key.trim().is_empty(), "enter a reaction");
-                return Ok(json!(timeline.toggle_reaction(&id, &key).await?));
+                let room = timeline.room();
+                if event
+                    .reactions()
+                    .get(&key)
+                    .is_some_and(|users| users.contains_key(room.own_user_id()))
+                {
+                    ensure!(
+                        room.power_levels()
+                            .await?
+                            .user_can_redact_own_event(room.own_user_id()),
+                        "your role cannot remove this reaction"
+                    );
+                }
+                let added = timeline.toggle_reaction(&id, &key).await?;
+                if added && emojis::get(&key).is_some() {
+                    match super::recent_emoji::record(&room.client(), &key).await {
+                        Ok(choices) => self.handle.edit(|s| s.frequent_emoji = choices),
+                        Err(error) => self
+                            .handle
+                            .edit(|s| s.notice = format!("Saving frequently used emoji: {error}")),
+                    }
+                }
+                return Ok(json!(added));
             }
             MessageAction::EndPoll | MessageAction::Remove(_) => {
                 let room = timeline.room();

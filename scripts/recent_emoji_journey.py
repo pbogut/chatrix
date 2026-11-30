@@ -80,3 +80,29 @@ def chatrix(alice, server, until, open_element):
     until("picked favourite stays unique", lambda: account_data(server, session, EVENT).get("recent_emoji") ==
           [{"emoji":"🚀","total":5}, {"emoji":"🌻","total":4}])
     print("PASS: Chatrix merged the legacy counts, inserted a sunflower at the room cursor and sent a rocket in a thread. Element's choice broke the tie after restart.", flush=True)
+    def peer(path, body=None, method=None, token=None, version="v3"):
+        req = Request(server + "/_matrix/client/" + version + "/" + path,
+                      data=None if body is None else json.dumps(body).encode(), method=method,
+                      headers={"Content-Type":"application/json", **({"Authorization":"Bearer " + token} if token else {})})
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
+    bob = peer("login", {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"bob"},
+                         "password":"chatrix-test-password"})["access_token"]
+    path = "rooms/" + quote(alice.selected(), safe="")
+    event = peer(path + "/send/m.room.message/coneflower", {"msgtype":"m.text", "body":"Coneflower"}, "PUT", bob)["event_id"]
+    def react():
+        target = alice.see("Coneflower", left=440)
+        alice.xdo("mousemove", "--window", alice.window, int(target["left"]) + 4, int(target["top"]) + 4, "click", 3)
+        alice.click("React", left=440)
+    def hearts():
+        events = peer(path + "/relations/" + quote(event, safe="") + "/m.annotation/m.reaction", token=bob, version="v1")["chunk"]
+        return [r for r in events if r["sender"] == session["user_id"] and r["content"]["m.relates_to"]["key"] == "❤️"]
+    react()
+    alice.press_button("React with red heart")
+    until("Bob received one heart on Coneflower", lambda: len(hearts()) == 1)
+    react()
+    alice.press_button("Remove red heart")
+    until("Bob saw the heart removed", lambda: not hearts())
+    counts = account_data(server, session, EVENT)["recent_emoji"]
+    assert counts == [{"emoji":"❤️","total":1}, {"emoji":"🚀","total":5}, {"emoji":"🌻","total":4}], counts
+    print("PASS: selecting the heart added a reaction on Bob's message. The picker marked it for removal; removing it cleared Bob's reaction count and kept a single use in account history.", flush=True)

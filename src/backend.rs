@@ -175,6 +175,7 @@ pub struct Row {
     pub thread_root: Option<String>,
     pub poll: Option<polls::Poll>,
     pub reactions: std::collections::BTreeMap<String, usize>,
+    pub own_reactions: Vec<String>,
     pub read_by: Vec<String>,
 }
 
@@ -2842,6 +2843,10 @@ fn row(
             .map(ToString::to_string)
             .collect();
         row.event_id = e.event_id().map(ToString::to_string);
+        row.own_reactions = e.reactions().iter()
+            .filter(|(_, users)| users.contains_key(user))
+            .map(|(key, _)| key.clone())
+            .collect();
         row.reactions = e
             .reactions()
             .iter()
