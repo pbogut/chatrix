@@ -1,5 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
+import { VerificationCode, scanVerificationImage } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -144,7 +145,7 @@ export default class Account extends View {
     this.error = ""; this.info = ""; this.busy = true; cx.notify();
     cx.spawn(async cx => {
       try {
-        const result = await perform(action, ...args);
+        const result = action === "scanVerificationImage" ? await scanVerificationImage(args[0]) : await perform(action, ...args);
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin") cx.open_url(result);
@@ -296,13 +297,23 @@ export default class Account extends View {
     const pairing = () => {
       const panel = v_flex().gap(8).child(div().font_semibold().child("Device pairing"))
         .child(button("devices", "Find my other devices", cx => this.run(cx, "devices")))
-        .children(s.devices.map(id => button("pair-" + id, "Verify with " + id, cx => this.run(cx, "pair", id))));
-      if (v.phase) panel.child(label(`Verification: ${v.phase} · ${v.peer} ${v.device ?? ""}`));
+        .children(s.devices.map(id => v_flex().gap(4)
+          .child(button("pair-" + id, "Verify with " + id, cx => this.run(cx, "pair", id)))
+          .when(s.canPairQr, row => row.child(button("qr-" + id, "Pair by QR with " + id, cx => this.run(cx, "pairQr", id))))));
+      const status = {chooseQr:"Choose how to verify", showQr:"Scan this code with your other device",
+        confirmScan:"Did you scan this code on your other device?", unsupported:"No compatible verification method"};
+      if (v.phase) panel.child(label(`Verification: ${status[v.phase] || v.phase} · ${v.peer} ${v.device ?? ""}`));
       if (v.phase === "requested") panel.child(button("accept", "Accept verification request", cx => this.run(cx, "accept", v.id)));
+      if (v.phase === "chooseQr") {
+        if (v.showQr) panel.child(button("show-qr", "Show verification QR code", cx => this.run(cx, "showVerificationQr", v.id)));
+        if (v.scanQr) panel.child(button("scan-qr", "Scan verification image", cx => this.run(cx, "scanVerificationImage", v.id)));
+      }
+      if (v.phase === "showQr") panel.child(VerificationCode.new("verification-code", {}));
+      if (v.phase === "confirmScan") panel.child(button("confirm-qr", "Yes, I scanned it", cx => this.run(cx, "confirm", v.id)));
       if (v.phase === "compare") panel.child(label("Compare on both devices:"))
         .child(div().text_size(19).child((v.emoji ?? []).join(" "))).child(div().child(v.numbers.join("   ")))
         .child(button("confirm", "They match", cx => this.run(cx, "confirm", v.id)));
-      if (["requested","waiting","compare"].includes(v.phase)) panel.child(button("cancel", "Cancel verification", cx => this.run(cx, "cancel", v.id)));
+      if (["requested","waiting","compare","chooseQr","showQr","confirmScan"].includes(v.phase)) panel.child(button("cancel", "Cancel verification", cx => this.run(cx, "cancel", v.id)));
       return panel;
     };
     const previewControls = room => {
@@ -927,7 +938,9 @@ export default class Account extends View {
               if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
               this.endDevices = false; cx.notify();
             }))
-            .when(!d.verified, row => row.child(button("verify-" + d.id, "Verify", cx => { leaveSessions(); this.run(cx, "pair", d.id); }))))));
+            .when(!d.verified, row => row.child(button("verify-" + d.id, "Verify", cx => { leaveSessions(); this.run(cx, "pair", d.id); }))
+              .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, "Pair by QR", cx => { leaveSessions(); this.run(cx, "pairQr", d.id); })
+                .accessibility_label("Pair by QR with " + d.id)))))));
       }
       if (!others.length && this.sessions) content.child(label("No matching sessions"));
       if (others.length > 0 && selected.size < others.length) content.child(button("select-all", "Select all shown", cx => {

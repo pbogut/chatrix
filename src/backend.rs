@@ -31,6 +31,7 @@ mod search;
 mod thread_activity;
 mod threads;
 mod versions;
+mod verification_qr;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
 pub use rooms::{OtherRoom, RoomAction, SpaceLink};
@@ -236,7 +237,9 @@ pub struct State {
     pub device: String,
     pub devices: Vec<String>,
     pub verified: bool,
+    pub can_pair_qr: bool,
     pub verification: Value,
+    pub verification_image: Option<Arc<gpui::Image>>,
     pub ready: bool,
     pub browser_login_url: Option<String>,
     pub connection: &'static str,
@@ -432,6 +435,9 @@ pub enum Command {
         export: bool,
     },
     Pair(String),
+    PairQr(String),
+    ShowVerificationQr(String),
+    ScanVerificationQr(String, PathBuf),
     VerifyContact(String),
     Accept(String),
     Confirm(String),
@@ -1898,17 +1904,22 @@ impl Actor {
                     .await?;
             }
             Command::EndSessions(ids, pass) => account.remove_devices(ids, pass).await?,
-            Command::Pair(_) | Command::VerifyContact(_) => {
+            Command::Pair(_) | Command::PairQr(_) | Command::VerifyContact(_) => {
                 ensure!(
                     self.verification
                         .as_ref()
                         .is_none_or(|v| v.is_cancelled() || v.is_done()),
                     "finish the current verification first"
                 );
-                let methods = vec![VerificationMethod::SasV1];
+                let methods = if matches!(c, Command::PairQr(_)) {
+                    ensure!(self.handle.state.read().unwrap().can_pair_qr, "set up a cryptographic identity before pairing by QR");
+                    verification_qr::methods()
+                } else {
+                    vec![VerificationMethod::SasV1]
+                };
                 let encryption = client.encryption();
                 let request = match c {
-                    Command::Pair(id) => {
+                    Command::Pair(id) | Command::PairQr(id) => {
                         encryption
                             .get_device(client.user_id().unwrap(), id.as_str().into())
                             .await?
@@ -1935,9 +1946,27 @@ impl Actor {
                 self.update_verification().await?;
             }
             Command::Accept(flow) => {
+                let mut methods = vec![VerificationMethod::SasV1];
+                if self.request_for(&flow)?.is_self_verification() && self.handle.state.read().unwrap().can_pair_qr {
+                    methods.extend(verification_qr::methods());
+                }
                 self.request_for(&flow)?
-                    .accept_with_methods(vec![VerificationMethod::SasV1])
+                    .accept_with_methods(methods)
                     .await?;
+                self.update_verification().await?;
+            }
+            Command::ShowVerificationQr(flow) => {
+                let qr = self.request_for(&flow)?.generate_qr_code().await?
+                    .context("cannot show a QR code for this session")?;
+                let image = verification_qr::image(&qr)?;
+                self.handle.edit(|s| s.verification_image = Some(image));
+                self.update_verification().await?;
+            }
+            Command::ScanVerificationQr(flow, path) => {
+                let request = self.request_for(&flow)?;
+                ensure!(request.is_ready(), "verification is no longer ready to scan");
+                let code = tokio::task::spawn_blocking(move || verification_qr::decode(&path)).await??;
+                request.scan_qr_code(code).await?.context("cannot scan a code for this session")?;
                 self.update_verification().await?;
             }
             Command::Confirm(flow) => {
@@ -1946,9 +1975,14 @@ impl Actor {
                 else {
                     bail!("comparison is not ready")
                 };
-                let sas = verification.sas().context("not a SAS verification")?;
-                ensure!(sas.can_be_presented(), "comparison is not ready");
-                sas.confirm().await?;
+                if let Some(qr) = verification.clone().qr() {
+                    ensure!(qr.has_been_scanned(), "the other device has not scanned this code");
+                    qr.confirm().await?;
+                } else {
+                    let sas = verification.sas().context("unsupported verification method")?;
+                    ensure!(sas.can_be_presented(), "comparison is not ready");
+                    sas.confirm().await?;
+                }
                 self.update_verification().await?;
             }
             Command::Cancel(flow) => {
@@ -2085,11 +2119,34 @@ impl Actor {
                 data["device"] = json!(other_device_data.device_id());
                 "requested"
             }
-            VerificationRequestState::Ready { .. } => {
-                if v.we_started() {
-                    v.start_sas().await?;
+            VerificationRequestState::Ready { our_methods, their_methods, other_device_data } => {
+                data["device"] = json!(other_device_data.device_id());
+                let show = our_methods.contains(&VerificationMethod::QrCodeShowV1)
+                    && their_methods.contains(&VerificationMethod::QrCodeScanV1);
+                let scan = our_methods.contains(&VerificationMethod::QrCodeScanV1)
+                    && their_methods.contains(&VerificationMethod::QrCodeShowV1);
+                if show || scan {
+                    data["showQr"] = json!(show);
+                    data["scanQr"] = json!(scan);
+                    "chooseQr"
+                } else if our_methods.contains(&VerificationMethod::SasV1) && their_methods.contains(&VerificationMethod::SasV1) {
+                    if v.we_started() { v.start_sas().await?; }
+                    "waiting"
+                } else {
+                    v.cancel().await?;
+                    "unsupported"
                 }
-                "waiting"
+            }
+            VerificationRequestState::Transitioned { verification: matrix_sdk::encryption::verification::Verification::QrV1(qr) } => {
+                use matrix_sdk::encryption::verification::QrVerificationState;
+                data["device"] = json!(qr.other_device().device_id());
+                match qr.state() {
+                    QrVerificationState::Started => "showQr",
+                    QrVerificationState::Scanned => "confirmScan",
+                    QrVerificationState::Done { .. } => "done",
+                    QrVerificationState::Cancelled(_) => "cancelled",
+                    _ => "waiting",
+                }
             }
             VerificationRequestState::Transitioned { verification } => {
                 let sas = verification
@@ -2115,7 +2172,10 @@ impl Actor {
             VerificationRequestState::Cancelled(_) => "cancelled",
         };
         data["phase"] = json!(phase);
-        self.handle.edit(|s| s.verification = data);
+        self.handle.edit(|s| {
+            if phase != "showQr" { s.verification_image = None; }
+            s.verification = data;
+        });
         Ok(())
     }
     fn timeline(&self, room: &str) -> Result<&Arc<Timeline>> {
@@ -2488,12 +2548,11 @@ impl Actor {
                 self.close_timeline();
             }
         }
-        let verified = matches!(
-            client.encryption().verification_state().get(),
-            matrix_sdk::encryption::VerificationState::Verified
-        );
+        use matrix_sdk::encryption::VerificationState;
+        let verification = client.encryption().verification_state().get();
         self.handle.edit(|s| {
-            s.verified = verified;
+            s.verified = verification == VerificationState::Verified;
+            s.can_pair_qr = verification != VerificationState::Unknown;
             if s.notice.starts_with("Sync:") {
                 s.notice.clear();
             }

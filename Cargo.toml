@@ -31,7 +31,7 @@ gpui = { package = "gpui-pre", version = "=0.3.8" }
 gpui-base = { path = "vendor/gpui-kit/crates/base", version = "0.7.1" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.8", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
 herdr-shell = { path = "crates/herdr-shell" }
-matrix-sdk = { version = "=0.20.0", features = ["experimental-search", "local-server", "markdown"] }
+matrix-sdk = { version = "=0.20.0", features = ["experimental-search", "local-server", "markdown", "qrcode"] }
 matrix-sdk-crypto = "=0.20.0"
 matrix-sdk-ui = "=0.20.0"
 mime = "0.3"
@@ -42,6 +42,7 @@ opusic-c = "1.6"
 pulldown-cmark = { version = "0.13", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls"] }
 rodio = "0.21"
+rqrr = "0.10"
 symphonia = { version = "0.5", default-features = false, features = ["ogg"] }
 symphonia-adapter-libopus = "0.2"
 serde = { version = "1", features = ["derive"] }

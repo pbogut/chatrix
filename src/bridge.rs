@@ -788,6 +788,9 @@ pub fn account(
     let backend = backend.clone();
     let keys = backend.clone();
     let key_picker = account_picker.clone();
+    let qr_picker = account_picker.clone();
+    let qr_backend = backend.clone();
+    let qr_state = state.clone();
     let log_picker = account_picker.clone();
     let log_backend = backend.clone();
     let submission = backend.clone();
@@ -806,6 +809,28 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .component("VerificationCode", move |_, _, _| {
+            use gpui::{IntoElement, Styled, ParentElement};
+            let image = qr_state.read().unwrap().verification_image.clone();
+            match image {
+                Some(image) => gpui::div().child(gpui::img(image).size(gpui::px(228.))).into_any_element(),
+                None => gpui::div().into_any_element(),
+            }
+        })
+        .async_function("scanVerificationImage", move |args| {
+            let flow = args.string(0)?.to_owned();
+            let backend = qr_backend.clone();
+            let (reply, rx) = tokio::sync::oneshot::channel();
+            qr_picker.try_send(NativeFilePicker { dialog: FileDialog::Open("Choose verification QR image"), reply })
+                .map_err(|_| HostError::new("file chooser busy"))?;
+            Ok(async move {
+                let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
+                match path {
+                    Some(path) => execute(backend, Command::ScanVerificationQr(flow, path)).await,
+                    None => Ok(HostValue::Null),
+                }
+            })
+        })
         .async_function("checkUpdates", move |_| {
             let feed = update_feed.clone().ok_or_else(|| HostError::new("No update feed configured"))?;
             Ok(async move { feed.check().await.map(|update| host(json!(update))).map_err(|e| HostError::new(e.to_string())) })
@@ -893,7 +918,7 @@ pub fn account(
             let room = args.string(0).ok();
             Ok(host(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"device":s.device, "devices":s.devices,
-                "verified":s.verified,"verification":s.verification,"notice":s.notice,
+                "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
@@ -1046,6 +1071,8 @@ pub fn account(
                     arg(1)?,
                 ),
                 "pair" => Command::Pair(arg(1)?),
+                "pairQr" => Command::PairQr(arg(1)?),
+                "showVerificationQr" => Command::ShowVerificationQr(arg(1)?),
                 "accept" => Command::Accept(arg(1)?),
                 "confirm" => Command::Confirm(arg(1)?),
                 "cancel" => Command::Cancel(arg(1)?),

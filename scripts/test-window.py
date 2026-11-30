@@ -108,7 +108,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
+        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--keyboard"], ["--oauth"])
+        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -429,6 +429,50 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--discovery"]:
         from directory_journey import run
         run(alice, root, SERVER, until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--pairing-qr"]:
+        from identity_journey import enable_recovery, scroll_settings
+        alice.login()
+        enable_recovery(alice)
+        laptop = Desktop("laptop", root, cleanup)
+        laptop.login("alice")
+        new_device = laptop.session()["session"]["device_id"]
+        alice.xdo("key", "ctrl+comma")
+        laptop.xdo("key", "ctrl+comma")
+        alice.press_button("Find my other devices")
+        code_image = root / "verification.png"
+        for cancel in (True, False):
+            alice.press_button("Pair by QR with " + new_device)
+            laptop.press_button("Accept verification request")
+            alice.press_button("Show verification QR code")
+            def capture_code():
+                scroll_settings(alice, True)
+                alice.run("import", "-window", alice.window, str(code_image))
+                return subprocess.run(["zbarimg", "-q", str(code_image)], stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL).returncode == 0
+            try:
+                until("scannable verification code on the first screen", capture_code)
+            except AssertionError as error:
+                raise AssertionError("No visible QR code; window shows: " + " ".join(w["text"] for w in alice.words())) from error
+            laptop.press_button("Scan verification image")
+            if cancel:
+                laptop.pick_file(None)
+                laptop.press_button("Scan verification image")
+            laptop.pick_file(code_image)
+            until("the other session has scanned the displayed code", lambda: "Yes, I scanned it" in json.loads(alice.accessible_controls()))
+            alice.press_button("Cancel verification" if cancel else "Yes, I scanned it")
+            for desktop in (alice, laptop):
+                scroll_settings(desktop, True)
+                desktop.see("cancelled" if cancel else "done")
+        laptop.press_button("Back to chat")
+        laptop.xdo("key", "alt+F4")
+        assert laptop.app.wait(timeout=15) == 0
+        laptop.start()
+        laptop.see("Encrypted", left=440)
+        laptop.xdo("key", "ctrl+comma")
+        laptop.see("Verified")
+        assert laptop.session()["session"]["device_id"] == new_device
+        print("PASS: two sessions negotiated QR verification. Cancelling the scan confirmation cancelled both sides. A new scan and explicit confirmation verified the same device across restart.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--managed-account"]:
         from managed_account_journey import run

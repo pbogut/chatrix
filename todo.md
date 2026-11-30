@@ -106,6 +106,8 @@ User settings, one checkbox per in-scope Element tab:
 
 `--phone` verifies a phone number through a disposable SMS delegate and checks it from another session. `--managed-account` opens the provider's account and device links. `--deactivate` covers both erasure choices, and `--sessions` checks the recovery warning before local sign-out. Sharing addresses with an identity server is a separate control under Security & Privacy.
 - [ ] **Sessions:** current and other sessions, device details and naming, verification, QR pairing and individual or bulk sign-out.
+
+`--pairing-qr` verifies two signed-in sessions using the displayed QR code. Cancelling after scanning cancels on both devices. Confirming a fresh scan verifies the second session across restart. Signing in a new device from Sessions remains open.
 - [x] **Appearance:** theme, layout/density, fonts and scaling, message and image sizing. `--themes` checks system matching, inheritance and configured palettes. `--timestamps` measures compact spacing. `--element-appearance` exchanges image-size choices with Element, checks Bubbles and IRC in chat and restores a deployment default after restart. Importing theme URLs is a Labs feature.
 
 `--fonts` measures the same message at 9 and 36 px, compares bundled and system emoji, and checks the second device stays unchanged. Restart restores the selected family and size; resetting restores the original text width.
