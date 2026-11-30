@@ -108,7 +108,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
+        if (sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"])
+                or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"]))
+                or (name == "fresh" and sys.argv[1:] == ["--login-qr"])):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
@@ -436,7 +438,8 @@ with ExitStack() as cleanup:
     alice = Desktop("alice", root, cleanup)
     if sys.argv[1:] in (["--oauth"], ["--login-qr"]):
         from oauth_journey import run
-        run(alice, root, cleanup, SERVER, until, qr=sys.argv[1:] == ["--login-qr"])
+        fresh = (lambda: Desktop("fresh", root, cleanup)) if sys.argv[1:] == ["--login-qr"] else None
+        run(alice, root, cleanup, SERVER, until, fresh)
         sys.exit(0)
     if sys.argv[1:] == ["--discovery"]:
         from directory_journey import run

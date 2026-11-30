@@ -36,6 +36,11 @@ pub(super) fn render(
 }
 
 pub(super) fn decode(path: &Path) -> Result<QrVerificationData> {
+    QrVerificationData::from_bytes(read_bytes(path)?)
+        .context("this is not a Matrix verification QR code")
+}
+
+pub(super) fn read_bytes(path: &Path) -> Result<Vec<u8>> {
     let (_, bytes) = crate::media::read_chosen_file(path)?;
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
@@ -44,14 +49,16 @@ pub(super) fn decode(path: &Path) -> Result<QrVerificationData> {
     limits.max_alloc = Some(64 << 20);
     reader.limits(limits);
     let mut image = rqrr::PreparedImage::prepare(reader.decode()?.into_luma8());
-    let grids = image.detect_grids();
-    let grid = grids.first().context("no QR code found in this image")?;
-    ensure!(
-        grids.len() == 1,
-        "choose an image containing just the verification code"
-    );
-    let mut content = Vec::new();
-    grid.decode_to(&mut content)
-        .context("could not read this QR code")?;
-    QrVerificationData::from_bytes(content).context("this is not a Matrix verification QR code")
+    let mut decoded = None;
+    for grid in image.detect_grids() {
+        let mut bytes = Vec::new();
+        if grid.decode_to(&mut bytes).is_ok() {
+            ensure!(
+                decoded.is_none(),
+                "choose an image containing just one QR code"
+            );
+            decoded = Some(bytes);
+        }
+    }
+    decoded.context("no readable QR code found in this image")
 }

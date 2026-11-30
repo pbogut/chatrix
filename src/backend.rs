@@ -392,6 +392,8 @@ pub enum Command {
     BrowserLogin { server: String, user: String, register: bool },
     CancelBrowserLogin,
     GrantLoginQr,
+    ReviewLoginQr(PathBuf),
+    StartLoginQr,
     AuthorizeLoginQr,
     CheckLoginCode(String),
     CancelLoginQr,
@@ -555,6 +557,7 @@ impl Backend {
             registration: None,
             browser_login: None,
             login_qr: None,
+            qr_session: None,
         };
         rt.spawn(actor.run(rx));
         (handle, changed)
@@ -693,6 +696,7 @@ struct Actor {
     registration: Option<registration::Registration>,
     browser_login: Option<crate::session::BrowserLogin>,
     login_qr: Option<JoinHandle<Result<()>>>,
+    qr_session: Option<crate::session::NewSession>,
 }
 impl Actor {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
@@ -724,14 +728,7 @@ impl Actor {
             };
             let Some(event) = event else { break };
             let result = match event {
-                Event::LoginQr(result) => {
-                    self.login_qr = None;
-                    self.handle.edit(|s| s.login_qr = Some(match result {
-                        Ok(()) => login_qr::Progress::Complete,
-                        Err(error) => login_qr::Progress::Failed { message: error.to_string() },
-                    }));
-                    Ok(())
-                }
+                Event::LoginQr(result) => self.finish_login_qr(result).await,
                 Event::BrowserLogin(result) => {
                     self.browser_login = None;
                     let result = async {
@@ -1415,6 +1412,20 @@ impl Actor {
             self.browser_login.is_none(),
             "finish or cancel browser sign-in first"
         );
+        if matches!(c, Command::CancelLoginQr) {
+            self.cancel_login_qr().await;
+            return Ok(Value::Null);
+        }
+        if let Command::ReviewLoginQr(path) = c {
+            self.review_login_qr(path).await?;
+            return Ok(Value::Null);
+        }
+        if matches!(c, Command::StartLoginQr) {
+            self.start_login_qr().await?;
+            return Ok(Value::Null);
+        }
+        ensure!(self.account.is_some() || self.handle.state.read().unwrap().login_qr.is_none(),
+            "finish or cancel QR sign-in first");
         if let Command::BrowserLogin { server, user, register } = c {
             ensure!(self.account.is_none(), "already signed in");
             let (url, login) = match crate::session::NewSession::browser_login(&self.data, &server, &user, register).await? {
@@ -1822,7 +1833,6 @@ impl Actor {
             Command::GrantLoginQr => self.grant_login_qr(client)?,
             Command::AuthorizeLoginQr => return Ok(json!(self.login_provider_url().await?)),
             Command::CheckLoginCode(code) => self.check_login_code(&code).await?,
-            Command::CancelLoginQr => self.cancel_login_qr().await,
             Command::SessionNotifications(id, enabled) => {
                 crate::desktop::set_device_enabled(client, &id, Some(enabled)).await?;
                 self.handle.edit(|s| {
@@ -2239,6 +2249,7 @@ impl Actor {
             Command::Login(..)
             | Command::BrowserLogin { .. }
             | Command::CancelBrowserLogin
+            | Command::ReviewLoginQr(_) | Command::StartLoginQr | Command::CancelLoginQr
             | Command::PasswordReset(_)
             | Command::Register(_) => unreachable!(),
         }

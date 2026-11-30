@@ -941,8 +941,8 @@ pub fn account(
             use gpui::{IntoElement, ParentElement, Styled};
             let state = login_image.read().unwrap();
             let mut element = gpui::div();
-            if let Some(crate::backend::login_qr::Progress::Show { image }) = &state.login_qr {
-                element = element.child(gpui::img(image.clone()).size(gpui::px(260.)));
+            if let Some(crate::backend::login_qr::Progress::Show { image, side }) = &state.login_qr {
+                element = element.child(gpui::img(image.clone()).size(gpui::px(*side)));
             }
             element.into_any_element()
         })
@@ -954,16 +954,20 @@ pub fn account(
                 None => gpui::div().into_any_element(),
             }
         })
-        .async_function("scanVerificationImage", move |args| {
-            let flow = args.string(0)?.to_owned();
+        .async_function("scanQrImage", move |args| {
+            let flow = if args.is_empty() { None } else { Some(args.string(0)?.to_owned()) };
             let backend = qr_backend.clone();
             let (reply, rx) = tokio::sync::oneshot::channel();
-            qr_picker.try_send(NativeFilePicker { dialog: FileDialog::Open("Choose verification QR image"), reply })
+            let title = if flow.is_some() { "Choose verification QR image" } else { "Choose login QR image" };
+            qr_picker.try_send(NativeFilePicker { dialog: FileDialog::Open(title), reply })
                 .map_err(|_| HostError::new("file chooser busy"))?;
             Ok(async move {
                 let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
                 match path {
-                    Some(path) => execute(backend, Command::ScanVerificationQr(flow, path)).await,
+                    Some(path) => execute(backend, match flow {
+                        Some(id) => Command::ScanVerificationQr(id, path),
+                        None => Command::ReviewLoginQr(path),
+                    }).await,
                     None => Ok(HostValue::Null),
                 }
             })
@@ -1119,6 +1123,7 @@ pub fn account(
                 },
                 "cancelBrowserLogin" => Command::CancelBrowserLogin,
                 "grantLoginQr" => Command::GrantLoginQr,
+                "startLoginQr" => Command::StartLoginQr,
                 "checkLoginCode" => Command::CheckLoginCode(arg(1)?),
                 "authorizeLoginQr" => Command::AuthorizeLoginQr,
                 "cancelLoginQr" => Command::CancelLoginQr,

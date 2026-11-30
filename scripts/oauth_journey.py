@@ -61,7 +61,7 @@ def provider(root, cleanup, server, until):
     return issuer
 
 
-def run(app, root, cleanup, server, until, qr=False):
+def run(app, root, cleanup, server, until, new_desktop=None):
     from playwright.sync_api import sync_playwright
 
     create_tls_certificate(root)
@@ -105,6 +105,8 @@ def run(app, root, cleanup, server, until, qr=False):
         page.get_by_role("button", name="Continue", exact=True).click()
         page.get_by_role("button", name="Continue", exact=True).click()
         page.get_by_text("The authorization step is complete.", exact=False).wait_for()
+        if new_desktop:
+            provider_session = page.context.storage_state()
         browser.close()
     until("OAuth session saved", lambda: (app.data / "session.json").exists())
     saved = app.session()
@@ -120,10 +122,14 @@ def run(app, root, cleanup, server, until, qr=False):
     with urlopen(Request(server + "/_matrix/client/v3/createRoom", json.dumps(room).encode(), headers)) as response:
         room_id = json.load(response)["room_id"]
     app.click("Greenhouse", left=70, right=438)
-    if qr:
+    if new_desktop:
         from identity_journey import enable_recovery
+        from qr_login_journey import link
 
         app.click("Write", left=440)
+        app.xdo("type", "Foxgloves")
+        app.xdo("key", "Return")
+        app.see("Foxgloves", left=440)
         app.xdo("type", "ClematisDraft")
         enable_recovery(app, password="")
         app.xdo("key", "ctrl+comma")
@@ -132,13 +138,11 @@ def run(app, root, cleanup, server, until, qr=False):
         code = root / "login-qr.png"
         def capture():
             app.run("import", "-window", app.window, str(code))
-            return subprocess.run(["zbarimg", "-q", str(code)], capture_output=True).returncode == 0
+            found = subprocess.run(["zbarimg", "-q", "--raw", "--set", "qrcode.binary=1", str(code)], capture_output=True)
+            return found.returncode == 0 and found.stdout.startswith(b"MATRIX")
         until("decodable login QR code", capture)
         app.press_button("Cancel QR sign-in")
-        app.press_button("Back to settings")
-        app.press_button("Back to chat")
-        app.see("ClematisDraft", left=440)
-        print("PASS: verified OAuth session displayed a scannable new-device login code. Cancelling preserved the encrypted room draft.", flush=True)
+        link(app, new_desktop, root, capture, code, issuer, pin, provider_session, until)
         return
     app.click("Write", left=440)
     app.xdo("type", "Iceland poppies")

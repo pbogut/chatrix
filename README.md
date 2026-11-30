@@ -42,7 +42,7 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 
 If your account has a cryptographic identity, you can also choose **Pair by QR** for another signed-in session. Accept the request there. Choose **Show verification QR code** on one device and **Scan verification image** on the other, then select an image of the displayed code. Confirm on the displaying device after the scan. This verifies an existing session; it does not sign in a new one.
 
-On an OAuth homeserver that supports QR sign-in, a session holding your cross-signing keys also offers **Sessions > Link a new device by QR**. Scan its code on the new device, enter the two digits from that device on the original session, and approve the login with your account provider.
+On an OAuth homeserver that supports QR sign-in, open **Sessions > Link a new device by QR** on a session holding your cross-signing keys. On the signed-out device, choose **Scan a login QR image** and select an image of the displayed code. Review the homeserver, then enter the two digits shown on the new device into the original session. Approve the login with your account provider. The new device imports the encryption keys before saving the session.
 
 **My profile > Deactivate account** permanently closes the account and signs out every device. Message erasure is a separate choice. If your homeserver delegates account management, **Manage account** opens the provider instead.
 

@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
-import { LoginCode, VerificationCode, scanVerificationImage } from "account";
+import { LoginCode, VerificationCode, scanQrImage } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -146,7 +146,7 @@ export default class Account extends View {
     this.error = ""; this.info = ""; this.busy = true; cx.notify();
     cx.spawn(async cx => {
       try {
-        const result = action === "scanVerificationImage" ? await scanVerificationImage(args[0]) : await perform(action, ...args);
+        const result = action === "scanQrImage" ? await scanQrImage(...args) : await perform(action, ...args);
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin" || action === "authorizeLoginQr") cx.open_url(result);
@@ -308,7 +308,7 @@ export default class Account extends View {
       if (v.phase === "requested") panel.child(button("accept", "Accept verification request", cx => this.run(cx, "accept", v.id)));
       if (v.phase === "chooseQr") {
         if (v.showQr) panel.child(button("show-qr", "Show verification QR code", cx => this.run(cx, "showVerificationQr", v.id)));
-        if (v.scanQr) panel.child(button("scan-qr", "Scan verification image", cx => this.run(cx, "scanVerificationImage", v.id)));
+        if (v.scanQr) panel.child(button("scan-qr", "Scan verification image", cx => this.run(cx, "scanQrImage", v.id)));
       }
       if (v.phase === "showQr") panel.child(VerificationCode.new("verification-code", {}));
       if (v.phase === "confirmScan") panel.child(button("confirm-qr", "Yes, I scanned it", cx => this.run(cx, "confirm", v.id)));
@@ -339,6 +339,13 @@ export default class Account extends View {
     else if (s.loginQr) {
       const step = s.loginQr.phase;
       content.child(div().font_semibold().child("Sign in with QR code"));
+      if (step === "review") content.child(label("Homeserver: " + s.loginQr.server))
+        .child(label("QR connection: " + s.loginQr.rendezvous))
+        .child(button("start-login-qr", "Sign in to this homeserver", cx => this.run(cx, "startLoginQr")));
+      if (step === "checkCode") content.child(label("Enter this check code on your signed-in device:"))
+        .child(div().text_size(26).font_semibold().child(s.loginQr.code));
+      if (step === "providerCode") content.child(label("Compare this code if your account provider asks:"))
+        .child(div().text_size(24).font_semibold().child(s.loginQr.code));
       if (step === "starting") content.child(label("Connecting to your homeserver…"));
       if (step === "show") content.child(label("Scan this code on the device you want to sign in."))
         .child(LoginCode.new("login-qr", {}));
@@ -401,7 +408,8 @@ export default class Account extends View {
       content.child(button("cancel-reset", "Back to sign in", cx => this.run(cx, "cancelPasswordReset")));
     } else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)))
-      .child(button("browser-login", "Sign in with browser", cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))
+       .child(button("browser-login", "Sign in with browser", cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))
+       .child(button("qr-login", "Scan a login QR image", cx => this.run(cx, "scanQrImage")))
       .child(button("create-account", "Create account", cx => {
         if (this.busy) return;
         this.registrationPage = true; this.password.set_value(""); this.repeatPassword.set_value(""); this.error = ""; this.info = ""; cx.notify();
