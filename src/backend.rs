@@ -35,6 +35,7 @@ mod thread_activity;
 mod threads;
 mod versions;
 mod verification_qr;
+pub(crate) mod login_qr;
 mod timeline_filter;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
@@ -255,6 +256,8 @@ pub struct State {
     pub devices: Vec<String>,
     pub verified: bool,
     pub can_pair_qr: bool,
+    pub can_grant_login: bool,
+    pub login_qr: Option<login_qr::Progress>,
     pub verification: Value,
     pub verification_image: Option<Arc<gpui::Image>>,
     pub ready: bool,
@@ -345,6 +348,7 @@ impl State {
 
 type Reply = oneshot::Sender<Result<Value>>;
 enum Event {
+    LoginQr(Result<()>),
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
     Synced(String, bool),
@@ -387,6 +391,10 @@ pub enum Command {
     Login(String, String, String),
     BrowserLogin { server: String, user: String, register: bool },
     CancelBrowserLogin,
+    GrantLoginQr,
+    AuthorizeLoginQr,
+    CheckLoginCode(String),
+    CancelLoginQr,
     PasswordReset(PasswordReset),
     Register(Register),
     ReviewLogout,
@@ -546,6 +554,7 @@ impl Backend {
             password_reset: None,
             registration: None,
             browser_login: None,
+            login_qr: None,
         };
         rt.spawn(actor.run(rx));
         (handle, changed)
@@ -683,6 +692,7 @@ struct Actor {
     password_reset: Option<(matrix_sdk::Client, third_party_ids::PendingValidation)>,
     registration: Option<registration::Registration>,
     browser_login: Option<crate::session::BrowserLogin>,
+    login_qr: Option<JoinHandle<Result<()>>>,
 }
 impl Actor {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
@@ -704,11 +714,24 @@ impl Actor {
                     result = login => Some(Event::BrowserLogin(result.map_err(anyhow::Error::from).and_then(|r| r))),
                     event = rx.recv() => event,
                 }
+            } else if let Some(task) = &mut self.login_qr {
+                tokio::select! {
+                    result = task => Some(Event::LoginQr(result.map_err(anyhow::Error::from).and_then(|r| r))),
+                    event = rx.recv() => event,
+                }
             } else {
                 rx.recv().await
             };
             let Some(event) = event else { break };
             let result = match event {
+                Event::LoginQr(result) => {
+                    self.login_qr = None;
+                    self.handle.edit(|s| s.login_qr = Some(match result {
+                        Ok(()) => login_qr::Progress::Complete,
+                        Err(error) => login_qr::Progress::Failed { message: error.to_string() },
+                    }));
+                    Ok(())
+                }
                 Event::BrowserLogin(result) => {
                     self.browser_login = None;
                     let result = async {
@@ -775,6 +798,7 @@ impl Actor {
             .is_some_and(|d| d.as_str() == device)
     }
     async fn clear_session(&mut self) -> Result<()> {
+        self.cancel_login_qr().await;
         let account = self.account.as_ref().context("sign in first")?;
         account.forget_session()?;
         let directory = account.directory.clone();
@@ -1790,7 +1814,15 @@ impl Actor {
                         .collect()
                 });
             }
-            Command::ListSessions => return account.devices().await,
+            Command::ListSessions => {
+                let supported = login_qr::available(client).await;
+                self.handle.edit(|s| s.can_grant_login = supported);
+                return account.devices().await;
+            }
+            Command::GrantLoginQr => self.grant_login_qr(client)?,
+            Command::AuthorizeLoginQr => return Ok(json!(self.login_provider_url().await?)),
+            Command::CheckLoginCode(code) => self.check_login_code(&code).await?,
+            Command::CancelLoginQr => self.cancel_login_qr().await,
             Command::SessionNotifications(id, enabled) => {
                 crate::desktop::set_device_enabled(client, &id, Some(enabled)).await?;
                 self.handle.edit(|s| {

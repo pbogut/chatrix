@@ -61,7 +61,7 @@ def provider(root, cleanup, server, until):
     return issuer
 
 
-def run(app, root, cleanup, server, until):
+def run(app, root, cleanup, server, until, qr=False):
     from playwright.sync_api import sync_playwright
 
     create_tls_certificate(root)
@@ -120,6 +120,26 @@ def run(app, root, cleanup, server, until):
     with urlopen(Request(server + "/_matrix/client/v3/createRoom", json.dumps(room).encode(), headers)) as response:
         room_id = json.load(response)["room_id"]
     app.click("Greenhouse", left=70, right=438)
+    if qr:
+        from identity_journey import enable_recovery
+
+        app.click("Write", left=440)
+        app.xdo("type", "ClematisDraft")
+        enable_recovery(app, password="")
+        app.xdo("key", "ctrl+comma")
+        app.press_button("Sessions")
+        app.press_button("Link a new device by QR")
+        code = root / "login-qr.png"
+        def capture():
+            app.run("import", "-window", app.window, str(code))
+            return subprocess.run(["zbarimg", "-q", str(code)], capture_output=True).returncode == 0
+        until("decodable login QR code", capture)
+        app.press_button("Cancel QR sign-in")
+        app.press_button("Back to settings")
+        app.press_button("Back to chat")
+        app.see("ClematisDraft", left=440)
+        print("PASS: verified OAuth session displayed a scannable new-device login code. Cancelling preserved the encrypted room draft.", flush=True)
+        return
     app.click("Write", left=440)
     app.xdo("type", "Iceland poppies")
     app.see("poppies", left=440)

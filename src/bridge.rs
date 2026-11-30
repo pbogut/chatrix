@@ -918,6 +918,7 @@ pub fn account(
     let qr_picker = account_picker.clone();
     let qr_backend = backend.clone();
     let qr_state = state.clone();
+    let login_image = state.clone();
     let log_picker = account_picker.clone();
     let log_backend = backend.clone();
     let submission = backend.clone();
@@ -936,6 +937,15 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .component("LoginCode", move |_, _, _| {
+            use gpui::{IntoElement, ParentElement, Styled};
+            let state = login_image.read().unwrap();
+            let mut element = gpui::div();
+            if let Some(crate::backend::login_qr::Progress::Show { image }) = &state.login_qr {
+                element = element.child(gpui::img(image.clone()).size(gpui::px(260.)));
+            }
+            element.into_any_element()
+        })
         .component("VerificationCode", move |_, _, _| {
             use gpui::{IntoElement, Styled, ParentElement};
             let image = qr_state.read().unwrap().verification_image.clone();
@@ -1046,6 +1056,7 @@ pub fn account(
             Ok(host(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
+                "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"),
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
@@ -1107,6 +1118,10 @@ pub fn account(
                     server: arg(1)?, user: arg(2)?, register: action == "prepareRegistration",
                 },
                 "cancelBrowserLogin" => Command::CancelBrowserLogin,
+                "grantLoginQr" => Command::GrantLoginQr,
+                "checkLoginCode" => Command::CheckLoginCode(arg(1)?),
+                "authorizeLoginQr" => Command::AuthorizeLoginQr,
+                "cancelLoginQr" => Command::CancelLoginQr,
                 "register" => Command::Register(crate::backend::Register::Start {server:arg(1)?, name:arg(2)?, password:arg(3)?}),
                 "continueRegistration" => Command::Register(crate::backend::Register::Continue(arg(1)?)),
                 "cancelRegistration" => Command::Register(crate::backend::Register::Cancel),

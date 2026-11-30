@@ -9,7 +9,12 @@ pub(super) fn methods() -> Vec<VerificationMethod> {
 }
 
 pub(super) fn image(qr: &QrVerification) -> Result<Arc<gpui::Image>> {
-    let code = qr.to_qr_code()?;
+    render(&qr.to_qr_code()?)
+}
+
+pub(super) fn render(
+    code: &matrix_sdk_crypto::matrix_sdk_qrcode::qrcode::QrCode,
+) -> Result<Arc<gpui::Image>> {
     let modules = code.width() as u32;
     let scale = 4;
     let side = (modules + 8) * scale;

@@ -152,7 +152,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or sys.argv[1:] in (["--recent-searches"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
-                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"])
+                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -434,9 +434,9 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"room_directory": {
             "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
-    if sys.argv[1:] == ["--oauth"]:
+    if sys.argv[1:] in (["--oauth"], ["--login-qr"]):
         from oauth_journey import run
-        run(alice, root, cleanup, SERVER, until)
+        run(alice, root, cleanup, SERVER, until, qr=sys.argv[1:] == ["--login-qr"])
         sys.exit(0)
     if sys.argv[1:] == ["--discovery"]:
         from directory_journey import run

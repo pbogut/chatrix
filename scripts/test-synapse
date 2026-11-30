@@ -59,7 +59,13 @@ metadata.mkdir(parents=True)
 }))
 PY
 fi
-if [[ ${1:-} == --oauth ]]; then
+if [[ ${1:-} == --login-qr ]]; then
+    server_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+    ports=(-p "127.0.0.1:$server_port:8008")
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        "printf '\npublic_baseurl: http://127.0.0.1:$server_port/\nexperimental_features:\n  msc4108_enabled: true\n' >> /data/homeserver.yaml"
+fi
+if [[ ${1:-} == --oauth || ${1:-} == --login-qr ]]; then
     ports+=(-p 127.0.0.1::8443)
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nmatrix_authentication_service:\n  enabled: true\n  endpoint: http://127.0.0.1:8080/\n  secret: disposable-mas-fixture\n" >> /data/homeserver.yaml'
@@ -158,10 +164,10 @@ fi
 port=$(docker port "$container" 8008/tcp)
 export CHATRIX_TEST_SERVER="http://$port"
 curl --retry-all-errors --retry 30 --retry-delay 1 -fsS "$CHATRIX_TEST_SERVER/_matrix/client/versions" >/dev/null
-if [[ ${1:-} == --oauth ]]; then
+if [[ ${1:-} == --oauth || ${1:-} == --login-qr ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
-    CHATRIX_TEST_CONTAINER="$container" CHATRIX_TEST_ROOM="" "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py --oauth
+    CHATRIX_TEST_CONTAINER="$container" CHATRIX_TEST_ROOM="" "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py "$1"
     exit
 fi
 users=(alice bob)

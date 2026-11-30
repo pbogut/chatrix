@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
-import { VerificationCode, scanVerificationImage } from "account";
+import { LoginCode, VerificationCode, scanVerificationImage } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -37,6 +37,7 @@ export default class Account extends View {
     this.level = InputState.new({placeholder: "Power level"});
     this.font = InputState.new({placeholder: "Noto Sans"});
     this.sessionName = InputState.new({placeholder: "Session name"});
+    this.loginCheck = InputState.new({placeholder: "00"});
     this.emailInput = InputState.new({placeholder: "name@example.org"});
     this.phoneInput = InputState.new({placeholder: "Phone number"});
     this.phoneCountry = InputState.new({placeholder: "e.g. GB"});
@@ -148,7 +149,7 @@ export default class Account extends View {
         const result = action === "scanVerificationImage" ? await scanVerificationImage(args[0]) : await perform(action, ...args);
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
-        if (action === "browserLogin") cx.open_url(result);
+        if (action === "browserLogin" || action === "authorizeLoginQr") cx.open_url(result);
         if (action === "prepareRegistration") {
           if (result.homeserver) this.passwordRegistration = result.homeserver;
           else cx.open_url(result);
@@ -335,7 +336,21 @@ export default class Account extends View {
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
-    else if (!s.user && s.browserLoginUrl) {
+    else if (s.loginQr) {
+      const step = s.loginQr.phase;
+      content.child(div().font_semibold().child("Sign in with QR code"));
+      if (step === "starting") content.child(label("Connecting to your homeserver…"));
+      if (step === "show") content.child(label("Scan this code on the device you want to sign in."))
+        .child(LoginCode.new("login-qr", {}));
+      if (step === "enterCode") content.child(field("Two-digit check code from the new device", this.loginCheck))
+        .child(button("check-login-code", "Confirm check code", cx => this.run(cx, "checkLoginCode", this.loginCheck.value())));
+      if (step === "authorize") content.child(label("Approve the new session with your account provider."))
+        .child(button("approve-login", "Open account provider", cx => this.run(cx, "authorizeLoginQr")));
+      if (step === "syncing") content.child(label("Verifying the new session and transferring encryption keys…"));
+      if (step === "complete") content.child(label("New device signed in and verified."));
+      if (step === "failed") content.child(label(s.loginQr.message));
+      content.child(button("cancel-login-qr", ["failed","complete"].includes(step) ? "Done" : "Cancel QR sign-in", cx => this.run(cx, "cancelLoginQr")));
+    } else if (!s.user && s.browserLoginUrl) {
       content.child(label("Finish signing in with your homeserver in the browser."))
         .child(button("reopen-browser", "Reopen browser", cx => cx.open_url(s.browserLoginUrl)))
         .child(button("cancel-browser", "Cancel", cx => this.run(cx, "cancelBrowserLogin")));
@@ -904,6 +919,10 @@ export default class Account extends View {
       };
       content.child(button("back-settings", "Back to settings", cx => { leaveSessions(); cx.notify(); }))
         .child(div().font_semibold().child("Sessions"))
+        .when(s.canGrantLogin, el => el.child(button("new-qr-session", "Link a new device by QR", cx => {
+          this.loginCheck.set_value("");
+          this.run(cx, "grantLoginQr");
+        })))
         .child(button("refresh-sessions", "Refresh sessions", cx => this.run(cx, "listSessions")));
       const recommendations = ["Unverified", "Inactive"].map(name => ({
         name, count:otherDevices.filter(d => matchesSessionFilter(d, name)).length,
