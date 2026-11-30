@@ -14,6 +14,7 @@ use std::{
 };
 
 mod audio;
+mod video;
 pub mod voice;
 
 /// Picked and dropped files use the same upload limit.
@@ -37,6 +38,7 @@ pub fn read_chosen_file(path: &std::path::Path) -> Result<(String, Vec<u8>)> {
 pub struct Download {
     pub name: String,
     pub audio: bool,
+    pub video: bool,
     pub voice: bool,
     #[serde(skip)]
     source: MediaSource,
@@ -67,6 +69,7 @@ impl Download {
         Some(Self {
             name: name.to_owned(),
             audio: matches!(message, Audio(_)),
+            video: matches!(message, Video(_)),
             voice: matches!(message, Audio(c) if c.voice.is_some()),
             source: source.clone(),
         })
@@ -92,6 +95,7 @@ struct Session {
     draft: Option<(String, Vec<u8>)>,
     attachments: HashMap<AttachmentTarget, Attachment>,
     playback: Option<audio::Playback>,
+    video: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -197,6 +201,7 @@ impl Media {
             draft: None,
             attachments: HashMap::new(),
             playback: None,
+            video: None,
         });
     }
 

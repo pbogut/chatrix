@@ -102,9 +102,10 @@ impl Media {
         json!({"event":playback.event, "status":status, "error": playback.error})
     }
 
-    pub fn stop_audio(&self) {
+    pub fn stop_playback(&self) {
         if let Some(s) = self.session.lock().unwrap().as_mut() {
             s.playback = None;
+            s.video = None;
         }
     }
 
@@ -112,6 +113,7 @@ impl Media {
         ensure!(file.audio, "this message has no audio");
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut().context("sign in first")?;
+        session.video = None;
         if let Some(current) = session
             .playback
             .as_ref()

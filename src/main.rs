@@ -81,6 +81,6 @@ fn main() -> Result<()> {
         .detach();
         cx.activate(true);
     });
-    media.stop_audio();
+    media.stop_playback();
     Ok(())
 }

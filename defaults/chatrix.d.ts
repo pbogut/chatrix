@@ -33,7 +33,7 @@ declare module "chatrix" {
     encryptionChange: "enabled" | "changed" | "unsupported" | null;
     hiddenByPolicy: boolean;
     location: [number, number] | null;
-    eventId: string | null; attachment: {name: string; audio:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
+    eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
     readBy: string[] }
@@ -44,6 +44,7 @@ declare module "chatrix" {
   export function audioPlayback(): {event:string, status:"loading"|"playing"|"paused"|"failed", error:string|null} | null;
   /** Play, pause or resume this audio message. Toggling while loading cancels. */
   export function toggleAudio(roomId: string, eventId: string): void;
+  export function playVideo(roomId: string, eventId: string): Promise<void>;
   /** Open the app's microphone recorder. The user reviews and attaches the recording to this composer. */
   export function openVoiceRecorder(roomId: string, threadRoot?: string): void;
   /** Send a static WGS84 map pin in a room or thread. Does not request the device's location. */

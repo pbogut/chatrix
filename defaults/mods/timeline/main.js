@@ -4,7 +4,7 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
-import { audioControl } from "./audio.js";
+import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
 import { audioPlayback, toggleAudio } from "chatrix";
 
@@ -55,6 +55,7 @@ function encryptionNotice(row, room, colors, fontDelta) {
 
 export default class Timeline extends View {
   init() {
+    this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
     this.input.on("submit", (_, cx) => this.submit(cx));
     this.search = InputState.new({placeholder: "Find a destination room…"});
@@ -107,7 +108,7 @@ export default class Timeline extends View {
     if (r.eventId) {
       if (r.message) actions.push("Reply", "Thread", "React", "Forward");
       if (r.attachment) actions.push("Download");
-      if (r.attachment?.audio || r.location) actions.push("View profile");
+      if (r.attachment?.audio || r.attachment?.video || r.location) actions.push("View profile");
       if (r.image) {
         actions.push(mediaPreviewVisible(this.room, r.sender, r.eventId) ? "Hide preview" : "Show preview");
         if (mediaPreviewOverride(r.eventId) !== null) actions.push("Use room setting");
@@ -351,7 +352,8 @@ export default class Timeline extends View {
              .scrollable(false).text_size(15 + fontDelta).text_color(colors.text)
               : div().min_w(0).text_size(15 + fontDelta).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
-            .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, playback, colors)))
+             .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, playback, colors)))
+             .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
             .when(!!r.location, el => el.child(mapLink(r, colors)))
            .when(!!r.poll, el => el.children(r.poll.answers.map(a =>
              div().text_size(14 + fontDelta).child((a.selected ? "✓ " : "") + a.text + (a.votes == null ? "" : ` · ${a.votes}`))))
@@ -408,8 +410,10 @@ export default class Timeline extends View {
                    catch (e) { this.navError = String(e); }
                    cx.notify();
                  });
-                } else if (item?.attachment?.audio && item.eventId) {
-                  toggleAudio(room, item.eventId);
+                 } else if (item?.attachment?.audio && item.eventId) {
+                   toggleAudio(room, item.eventId);
+                 } else if (item?.attachment?.video && item.eventId) {
+                   this.video.open(cx, room, item.eventId);
                 } else if (item?.poll && item.eventId && !item.poll.ended) {
                 this.target = id; this.mode = "Vote"; this.error = "";
                 this.choices = new Set(item.poll.answers.filter(a => a.selected).map(a => a.id));

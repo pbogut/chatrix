@@ -2019,7 +2019,7 @@ impl Actor {
         self.active = None;
         self.handle.edit(|s| {
             if let Some((people, draft)) = new_room {
-                self.handle.media.stop_audio();
+                self.handle.media.stop_playback();
                 s.conversation = None;
                 s.threads = Default::default();
                 s.selection.room = id.to_owned();
@@ -2417,6 +2417,17 @@ fn row(
                 .map(|f| f.body.clone());
             if let MessageType::Image(content) = msg.msgtype() {
                 row.set_image(media, content.source.clone(), content.info.as_deref());
+            }
+            if let MessageType::Video(content) = msg.msgtype()
+                && let Some(info) = content.info.as_ref()
+                && let Some(thumbnail) = &info.thumbnail_source
+            {
+                row.image = media.register(thumbnail.clone(), 360);
+                row.large_image = row.image.clone();
+                row.dimensions = info
+                    .width
+                    .zip(info.height)
+                    .map(|(w, h)| (w.into(), h.into()));
             }
             if let MessageType::Location(content) = msg.msgtype() {
                 row.location = geo_uri::GeoUri::parse(content.geo_uri())

@@ -108,7 +108,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--keys"], ["--spaces"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
+        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
@@ -3151,6 +3151,35 @@ with ExitStack() as cleanup:
         assert url == "https://www.openstreetmap.org/?mlat=51.507&mlon=-0.127#map=16/51.507/-0.127", url
         alice.see("WorkshopDraft", left=440)
         print("PASS: Chatrix rejected a latitude outside ±90, delivered a labelled encrypted pin, and opened the peer's map at the chosen coordinates. Sharing kept the room draft.", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--video"]:
+        sample = root / "Harbour.mp4"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=blue:s=320x240:d=6:r=12",
+                        "-f", "lavfi", "-i", "color=yellow:s=320x240:d=30:r=12", "-filter_complex",
+                        "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", "-g", "12", str(sample)], check=True)
+        bob.click("Close", left=800)
+        alice.click("Attach")
+        alice.pick_file(sample)
+        alice.send("HarbourLights")
+        bob.see("HarbourLights", left=440)
+        bob.see("video", left=440)
+        def player():
+            return bob.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix video$", check=False).stdout.strip()
+        assert not player()
+        bob.click("Play", left=440)
+        window = until("mpv opened the decrypted clip", player)
+        def frame():
+            pixels = subprocess.check_output(["import", "-window", window, "-resize", "1x1!", "-depth", "8",
+                                              "rgb:-"], env=bob.env)
+            return tuple(pixels[:3])
+        until("blue opening frame", lambda: frame()[2] > 200)
+        bob.xdo("windowactivate", "--sync", window, "key", "space", "Right", "Right")
+        until("sought to the yellow frame while paused", lambda: min(frame()[:2]) > 200)
+        bob.run("import", "-window", window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-video-frame.png"))
+        bob.xdo("windowactivate", "--sync", bob.window)
+        bob.click("DM", left=70, right=438)
+        until("the old room's player closed", lambda: not player())
+        print("PASS: the received video waited for Play. mpv showed the original blue frame, sought to yellow while paused and closed on room change.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--audio"]:
         from notification_journeys import recorded_tone

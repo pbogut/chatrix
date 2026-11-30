@@ -1,7 +1,7 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { Button, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { audioControl } from "./audio.js";
+import { audioControl, VideoPlayer } from "./audio.js";
 import { audioPlayback, toggleAudio, roomLink, showRoomSearch } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { ShareMenu, mapLink } from "./share.js";
@@ -14,6 +14,7 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 export default class Members extends View {
   init(_, cx) {
     this.shareMenu = new ShareMenu();
+    this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.mentions = new MentionCompletion(this.reply, cx);
@@ -113,14 +114,16 @@ export default class Members extends View {
              .child(h_flex().gap(4).items_start().when(row.emote, el => el.child("* " + name))
                .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().min_w(0).child(row.body)))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
-              .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
+               .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
+               .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
               .when(!!row.location, el => el.child(mapLink(row, colors)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true}).flex_1().min_h(0)
           .on_item_click((key, cx) => {
             const row = rows.find(r => r.id === key);
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
-             else if (row?.attachment?.audio && row.eventId) toggleAudio(room.id, row.eventId);
+              else if (row?.attachment?.audio && row.eventId) toggleAudio(room.id, row.eventId);
+              else if (row?.attachment?.video && row.eventId) this.video.open(cx, room.id, row.eventId);
           })
           .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {
             const event = rows.find(r => r.id === key)?.eventId;

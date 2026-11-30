@@ -109,7 +109,7 @@ impl Recorder {
             }
             (Phase::Ready | Phase::Review(_), "Start recording" | "Record again") => {
                 self.preview = None;
-                self.media.stop_audio();
+                self.media.stop_playback();
                 self.phase = Phase::Recording(Capture::start()?);
                 self.track(cx);
             }

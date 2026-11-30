@@ -85,6 +85,7 @@ pub fn chat(
     let attachments = media.clone();
     let downloads = backend.clone();
     let audio = backend.clone();
+    let video = backend.clone();
     let playback = media.clone();
     let recorder = frame.clone();
     let discard = media.clone();
@@ -128,6 +129,17 @@ pub fn chat(
                 .ok_or_else(|| HostError::new("audio is no longer available"))?;
             audio.media.toggle_audio(event, file).map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
+        })
+        .async_function("playVideo", move |args| {
+            let state = video.state.read().unwrap();
+            let file = state.download(args.string(0)?, args.string(1)?)
+                .ok_or_else(|| HostError::new("video is no longer available"))?;
+            let player = video.media.play_video(file).map_err(|e| HostError::new(e.to_string()))?;
+            Ok(async move {
+                player.await.map_err(|e| HostError::new(e.to_string()))?
+                    .map_err(|e| HostError::new(format!("{e:#}")))?;
+                Ok(HostValue::Null)
+            })
         })
         .async_function("downloadAttachment", move |args| {
             let state = downloads.state.read().unwrap();
