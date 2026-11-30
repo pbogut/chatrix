@@ -289,6 +289,10 @@ with ExitStack() as cleanup:
         config = root / "alice" / "config"
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"features": {"feature_ask_to_join": True}}))
+    if sys.argv[1:] == ["--grouped-notifications"]:
+        config = root / "bob" / "config"
+        config.mkdir(parents=True)
+        (config / "config.json").write_text(json.dumps({"features": {"feature_notification_settings2": True}}))
     alice = Desktop("alice", root, cleanup)
     if sys.argv[1:] in (["--registration"], ["--registration-token"]):
         alice.click("Create", buttons=True)
@@ -820,7 +824,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -843,6 +847,17 @@ with ExitStack() as cleanup:
         if sys.argv[1:] == ["--room-activity"]:
             from notification_journeys import room_activity
             room_activity(alice, bob, api, until)
+            sys.exit(0)
+        if sys.argv[1:] == ["--grouped-notifications"]:
+            from notification_journeys import grouped_notifications
+            def second_device():
+                config = root / "other" / "config"
+                config.mkdir(parents=True)
+                shutil.copy(bob.config / "config.json", config)
+                other = Desktop("other", root, cleanup)
+                other.login("bob")
+                return other
+            grouped_notifications(alice, bob, api, until, second_device)
             sys.exit(0)
         if sys.argv[1:] == ["--notification-email"]:
             from email import message_from_string, policy

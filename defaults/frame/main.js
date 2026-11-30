@@ -136,7 +136,7 @@ export default class Account extends View {
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
         if (action === "accountNotifications") this.notificationsEnabled = result;
         if (action === "notificationTargets") this.notificationTargets = result;
-        if (action === "notificationKeyword" && args[0] === "add") this.keyword.set_value("");
+        if (["notificationKeyword", "groupedNotification"].includes(action) && args[0] === "add") this.keyword.set_value("");
         if (action === "emailAddresses") {
           this.emails = result; this.removeEmail = null;
           this.emailCode.set_value("");
@@ -206,7 +206,8 @@ export default class Account extends View {
     });
   }
   render(cx) {
-    const s = details(this.editor?.id || ""), v = s.verification ?? {};
+    const id = this.editor?.id || "";
+    const s = this.notificationsPage ? details(id, true) : details(id), v = s.verification ?? {};
     const p = s.presentation, c = p.colors;
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
     const field = (title, input) => v_flex().gap(3).child(label(title)).child(
@@ -337,6 +338,40 @@ export default class Account extends View {
         for (const target of targets) content.child(label(target.app + " · " + target.device));
       }
       content.child(button("refresh-targets", "Refresh", cx => this.run(cx, "notificationTargets")));
+    } else if (this.notificationGroup) {
+      const group = s.notificationGroups;
+      const prefs = group?.settings;
+      const change = (cx, key, value) => this.run(cx, "groupedNotification", key, String(value));
+      const toggle = (key, name) => button("group-" + key, `${name}: ${prefs[key] ? "on" : "off"}`,
+        cx => change(cx, key, !prefs[key]));
+      content.child(button("back-notifications", "Back to notifications", cx => {
+        if (!this.busy) { this.notificationGroup = null; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child(this.notificationGroup));
+      if (!prefs) content.child(label("Waiting for notification rules…"));
+      else if (group.pending && this.notificationGroup !== "Reset notification rules") {
+        content.child(label("Your account has individual push rules. Combine the message, mention, activity and keyword rules to use these settings. Room overrides stay in place."))
+          .child(button("proceed", "Proceed", cx => change(cx, "proceed", "")));
+      } else if (this.notificationGroup === "Default notification level") {
+        const selected = prefs.rooms ? "all" : prefs.people ? "people" : "mentions";
+        for (const [key, name] of [["all","All messages"],["people","People, mentions and keywords"],["mentions","Mentions and keywords only"]]) {
+          content.child(button("level-" + key, (selected === key ? "✓ " : "") + name, cx => change(cx, "level", key)));
+        }
+        content.child(label("Play a sound for"))
+          .child(prefs.people ? toggle("peopleSound", "People") : label("People: off (direct messages are quiet)"))
+          .child(toggle("mentionSound", "Mentions and keywords")).child(toggle("callSound", "Calls"));
+      } else if (this.notificationGroup === "Activity and mentions") {
+        content.child(toggle("invites", "Invitations")).child(toggle("activity", "Room activity"))
+          .child(toggle("notices", "Bot notices")).child(toggle("userMentions", "Mentions of me"))
+          .child(toggle("roomMentions", "Room mentions")).child(label("Keywords"))
+          .child(field("New keyword", this.keyword)).child(button("add-word", "Add keyword", cx => change(cx, "add", this.keyword.value())));
+        if (prefs.words.length) content.child(toggle("keywordMentions", "Notify for keywords"));
+        for (const word of prefs.words) content.child(h_flex().gap(8).items_center().child(div().child(word))
+          .child(button("remove-" + word, "Remove", cx => change(cx, "remove", word))));
+      } else {
+        content.child(label("Restore the account's default message, sound and activity rules and remove its keywords. Per-room settings stay in place."))
+          .child(button("reset-rules", "Confirm reset", cx => change(cx, "reset", "")));
+      }
     } else if (this.keywordPage) {
       content.child(button("back-notifications", "Back to notifications", cx => { this.keywordPage = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -369,6 +404,8 @@ export default class Account extends View {
       }
       if (!s.messageNotificationModes) content.child(label("Waiting for notification rules…"));
     } else if (this.notificationsPage) {
+      const grouped = s.groupedNotifications;
+      const openGroup = (cx, name) => { if (!this.busy) { this.notificationGroup = name; cx.notify(); } };
       if (!this.busy && this.accountRulesRevision !== s.pushRulesRevision) {
         this.accountRulesRevision = s.pushRulesRevision;
         this.notificationsEnabled = s.syncedNotificationsEnabled;
@@ -377,13 +414,14 @@ export default class Account extends View {
         if (!this.busy) { this.notificationsPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Account notifications"))
-        .when(this.notificationsEnabled != null, el => el.child(button("account-notifications",
+        .when(this.notificationsEnabled != null && (!grouped || s.notificationGroups && !s.notificationGroups.pending), el => el.child(button("account-notifications",
           "Notifications for this account: " + (this.notificationsEnabled ? "on" : "off"),
-          cx => this.run(cx, "accountNotifications", this.notificationsEnabled ? "off" : "on"))))
+          cx => grouped ? this.run(cx, "groupedNotification", "account", String(!this.notificationsEnabled))
+            : this.run(cx, "accountNotifications", this.notificationsEnabled ? "off" : "on"))))
         .when(this.notificationsEnabled && s.deviceNotificationsEnabled != null, el => el
           .child(button("device-notifications", `Notifications for this device: ${s.deviceNotificationsEnabled ? "on" : "off"}`,
             cx => this.run(cx, "sessionNotifications", s.device, !s.deviceNotificationsEnabled))))
-        .when(this.notificationsEnabled && s.deviceNotificationsEnabled, el => el
+        .when((this.notificationsEnabled || grouped) && s.deviceNotificationsEnabled, el => el
           .child(button("desktop-notifications", `Desktop notifications: ${s.desktopNotifications.notificationsEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationsEnabled", !s.desktopNotifications.notificationsEnabled)))
           .when(s.desktopNotifications.overridden, el => el.child(button("reset-desktop-notifications", "Use default banner setting",
@@ -392,7 +430,9 @@ export default class Account extends View {
             cx => this.run(cx, "desktopNotifications", "audioNotificationsEnabled", !s.desktopNotifications.audioNotificationsEnabled)))
           .child(button("notification-preview", `Message preview: ${s.desktopNotifications.notificationBodyEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationBodyEnabled", !s.desktopNotifications.notificationBodyEnabled))))
-        .when(this.notificationsEnabled, el => el.child(button("message-rules", "Message rules", cx => {
+        .when(grouped, el => el.children(["Default notification level", "Activity and mentions", "Reset notification rules"].map(name =>
+          button(name, name, cx => openGroup(cx, name)))))
+        .when(this.notificationsEnabled && !grouped, el => el.child(button("message-rules", "Message rules", cx => {
           this.messageRulesPage = "Message notifications"; cx.notify();
         })).child(button("mention-rules", "Mentions and events", cx => {
           this.messageRulesPage = "Mentions and events"; cx.notify();
@@ -407,6 +447,15 @@ export default class Account extends View {
         .when(!p.roomActivityInherited, el => el.child(button("list-default", "Use default room list activity",
           cx => this.run(cx, "appearance", "Notifications.showbold", ""))))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
+    } else if (this.labs) {
+      content.child(button("back-settings", "Back to settings", cx => { this.labs = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Labs"))
+        .child(label("Use grouped controls for direct messages, mentions, keywords and other notifications on this device."))
+        .child(button("new-notification-settings", "New notification settings: " + (s.groupedNotifications ? "on" : "off"),
+          cx => this.run(cx, "desktopNotifications", "feature_notification_settings2", !s.groupedNotifications)))
+        .when(s.groupedOverride, el => el.child(button("reset-notification-lab", "Use deployment default",
+          cx => this.run(cx, "desktopNotifications", "feature_notification_settings2"))));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -954,7 +1003,8 @@ export default class Account extends View {
         .child(button("encryption", "Encryption", cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
         .child(button("security", "Security & Privacy", cx => { this.security = true; cx.notify(); }))
         .child(button("notifications", "Notifications", cx => this.openNotifications(cx)))
-        .child(button("about", "Help & About", cx => this.run(cx, "about")))
+        .child(h_flex().gap(8).child(button("about", "Help & About", cx => this.run(cx, "about")))
+          .child(button("labs", "Labs", cx => { this.labs = true; cx.notify(); })))
         .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
           .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))

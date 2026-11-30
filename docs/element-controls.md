@@ -186,6 +186,10 @@ With `feature_notification_settings2`, Element uses the [new tab](https://github
 
 The new tab also exposes the account switch, desktop delivery, preview, sound, activity display, email pushers, push targets and Mark all as read described above.
 
+`--grouped-notifications` sets conflicting plaintext and encrypted DM rules and checks that opening the new tab leaves them alone. Proceed brings them into agreement. The test sends a group message, a DM and a structured mention under the different levels, adds and silences a keyword, and disables invitations. After restart, Reset removes the keyword and restores group delivery while preserving an unrelated override.
+
+**Labs > New notification settings** changes the editor on this device. The same test turns it off, restarts, and checks that a second device on the same account still uses the deployment's grouped editor. **Use deployment default** restores the grouped editor on the first device without changing any push rule.
+
 ## User settings > Preferences
 
 Source: [Preferences tab][preferences]. Other controls in this tab still need acceptance checks.

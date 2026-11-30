@@ -508,6 +508,9 @@ pub fn account(
                 "syncedNotificationsEnabled":s.push_rules.as_ref().and_then(|r| r.override_.get(".m.rule.master")).map(|r| !r.enabled),
                 "messageNotificationModes":s.push_rules.as_ref().map(crate::backend::message_notification_modes),
                 "keywordSettings":s.push_rules.as_ref().map(crate::backend::keyword_settings),
+                "groupedNotifications":s.grouped_notifications(),
+                "groupedOverride":s.desktop_settings.grouped.is_some(),
+                "notificationGroups":s.push_rules.as_ref().filter(|_| s.grouped_notifications() && args.len() > 1).map(crate::backend::grouped_settings),
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
@@ -579,6 +582,7 @@ pub fn account(
                 "accountNotifications" => Command::AccountNotifications(arg(1)?),
                 "messageNotificationMode" => Command::MessageNotificationMode(arg(1)?, arg(2)?),
                 "notificationKeyword" => Command::NotificationKeyword(arg(1)?, arg(2)?),
+                "groupedNotification" => Command::GroupedNotification(arg(1)?, arg(2)?),
                 "notificationTargets" => Command::NotificationTargets(if args.len() > 1 { Some((arg(1)?, args.boolean(2)?)) } else { None }),
                 "emailAddresses" => Command::EmailAddresses(match args.string(1)? {
                     "list" => EmailEdit::List,

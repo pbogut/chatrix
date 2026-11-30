@@ -67,6 +67,11 @@ pub struct NotificationSettings {
     pub show_body: bool,
     #[serde(rename = "audioNotificationsEnabled")]
     pub sound: bool,
+    #[serde(
+        rename = "feature_notification_settings2",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub grouped: Option<bool>,
 }
 
 impl Default for NotificationSettings {
@@ -75,6 +80,7 @@ impl Default for NotificationSettings {
             enabled: None,
             show_body: true,
             sound: true,
+            grouped: None,
         }
     }
 }
@@ -94,6 +100,7 @@ impl NotificationSettings {
             "notificationsEnabled" => settings.enabled = value,
             "notificationBodyEnabled" => settings.show_body = value.unwrap_or(true),
             "audioNotificationsEnabled" => settings.sound = value.unwrap_or(true),
+            "feature_notification_settings2" => settings.grouped = value,
             _ => bail!("unknown desktop notification setting"),
         }
         crate::config::write_file(

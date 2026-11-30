@@ -20,6 +20,9 @@ use matrix_sdk::{
 };
 use serde_json::{Value, json};
 
+mod grouped;
+pub(super) use grouped::edit_grouped;
+pub(crate) use grouped::grouped_settings;
 mod keywords;
 pub(super) use keywords::edit_keywords;
 pub(crate) use keywords::keyword_settings;

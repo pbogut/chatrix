@@ -3,6 +3,107 @@
 from urllib.parse import quote
 
 
+def grouped_notifications(alice, bob, api, until, second_device):
+    def open_notifications(app):
+        app.xdo("key", "ctrl+comma")
+        app.see("pairing")
+        app.click("Notifications", buttons=True)
+    open_notifications(alice)
+    alice.see("rules", buttons=True)
+    alice.click("chat")
+    alice.click("All", right=68)
+    def select(name):
+        alice.click(name, left=70, right=438)
+        alice.see(name, left=440)
+        return quote(alice.selected(), safe="")
+    dm, room = select("DM"), select("Meadow")
+    push = "pushrules/global/"
+    unrelated = "override/other.client"
+    api(bob, push + unrelated, "PUT", {"conditions":[{"kind":"event_match","key":"type","pattern":"example.alert"}],"actions":["notify"]})
+    # Inconsistent plaintext and encrypted DM rules require a decision before writing.
+    rule = "underride/.m.rule.encrypted_room_one_to_one"
+    api(bob, push + rule + "/actions", "PUT", {"actions":[]})
+    def rules():
+        return {r["rule_id"]:r for group in api(bob, "pushrules/")["global"].values() for r in group}
+    def feed():
+        return {n["event"]["event_id"]:n["actions"] for n in api(bob,"notifications?limit=60")["notifications"]}
+    def send(target, text, mention=False):
+        content = {"msgtype":"m.text","body":text,"m.mentions":{"user_ids":["@bob:chatrix.test"]} if mention else {}}
+        return api(alice, f"rooms/{target}/send/m.room.message/{text}", "PUT", content)["event_id"]
+    def notified(event):
+        return until("message reached the server feed", lambda: feed().get(event))
+    open_notifications(bob)
+    bob.click("level", buttons=True)
+    bob.see("Proceed", buttons=True)
+    assert not api(bob, push + rule)["actions"]
+    bob.click("Proceed", buttons=True)
+    until("reconciled encrypted DM rule", lambda: "notify" in api(bob, push + rule)["actions"])
+    notified(send(room, "GroupAll"))
+    bob.click("People", buttons=True)
+    until("groups quiet", lambda: not rules()[".m.rule.message"]["actions"])
+    group_quiet = send(room, "GroupQuiet")
+    notified(send(dm, "PeopleOnly"))
+    assert group_quiet not in feed()
+    bob.click("only", buttons=True)
+    until("DMs quiet", lambda: not rules()[".m.rule.room_one_to_one"]["actions"])
+    quiet_dm = send(dm, "QuietDM")
+    notified(send(dm, "DirectedMention", True))
+    assert quiet_dm not in feed()
+    bob.click("Back", buttons=True)
+    bob.click("Activity", buttons=True)
+    bob.click("New", 28)
+    bob.xdo("type", "chestnut")
+    bob.click("Add", buttons=True)
+    notified(send(room, "chestnut"))
+    bob.click("Notify", buttons=True)
+    until("keyword disabled", lambda: not rules()["chestnut"]["enabled"])
+    silent_word = send(room, "another-chestnut")
+    bob.click("Invitations", buttons=True)
+    until("invitations disabled", lambda: not rules()[".m.rule.invite_for_me"]["enabled"])
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("Settings")
+    open_notifications(bob)
+    bob.click("Reset", buttons=True)
+    bob.see("Confirm", buttons=True)
+    assert "chestnut" in rules()
+    bob.click("Confirm", buttons=True)
+    until("keyword removed on reset", lambda: "chestnut" not in rules())
+    restored = rules()
+    for key in ["room_one_to_one","encrypted_room_one_to_one","message","encrypted"]:
+        assert "notify" in restored[".m.rule." + key]["actions"]
+    assert restored[".m.rule.invite_for_me"]["enabled"] and restored["other.client"]["actions"] == ["notify"]
+    notified(send(room, "ResetGroups"))
+    assert silent_word not in feed()
+    print("PASS: grouped settings reconciled mismatched DM rules only after Proceed. All three levels changed actual delivery, and reset after restart restored room delivery and removed the keyword.", flush=True)
+    bob.click("chat", buttons=True)
+    def labs():
+        bob.xdo("key", "ctrl+comma")
+        bob.see("pairing")
+        bob.click("Labs", buttons=True)
+    labs()
+    bob.click("New", buttons=True)
+    bob.see("deployment", buttons=True)
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("Settings")
+    open_notifications(bob)
+    bob.see("rules", buttons=True)
+    second = second_device()
+    open_notifications(second)
+    second.see("level", buttons=True)
+    bob.click("chat")
+    labs()
+    bob.click("deployment", buttons=True)
+    bob.click("chat")
+    open_notifications(bob)
+    bob.see("level", buttons=True)
+    assert restored == rules()
+    print("PASS: turning off the notifications beta on one device survived restart. A second device on the same account kept grouped settings. Reset restored the deployment choice without changing account rules.", flush=True)
+
+
 def room_activity(alice, bob, api, until):
     room = api(alice, "createRoom", "POST", {"name":"Orchard", "invite":["@bob:chatrix.test"]})["room_id"]
     escaped = quote(room, safe="")

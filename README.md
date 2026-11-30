@@ -30,6 +30,8 @@ Use **My profile > Email addresses** to add a verified address or remove one. On
 
 **Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.
 
+**Labs > New notification settings** groups the individual rules into three levels: all messages, direct messages plus mentions and keywords, or mentions and keywords only. If existing rules disagree, Chatrix asks before combining them. Enabling the beta on one device leaves other devices' settings screens alone. Changes to push rules apply to the account.
+
 To use a different sound for a room, open **Room settings > Notifications > Notification sound**, browse for an audio file and choose **Save sound**. This setting follows your Matrix account. **Reset** removes the room override.
 
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.

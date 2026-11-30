@@ -6,7 +6,7 @@ mod membership;
 mod messages;
 mod notifications;
 pub(crate) use notifications::{
-    keyword_settings, message_notification_modes, room_notification_mode,
+    grouped_settings, keyword_settings, message_notification_modes, room_notification_mode,
 };
 mod people;
 pub use messages::MessageAction;
@@ -129,6 +129,7 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub grouped_notifications_default: bool,
     pub push_rules_revision: u64,
     pub push_rules: Option<matrix_sdk::ruma::push::Ruleset>,
     pub desktop_settings: crate::desktop::NotificationSettings,
@@ -183,6 +184,11 @@ pub enum RoomPanel {
 }
 
 impl State {
+    pub fn grouped_notifications(&self) -> bool {
+        self.desktop_settings
+            .grouped
+            .unwrap_or(self.grouped_notifications_default)
+    }
     pub fn desktop_banners_enabled(&self) -> bool {
         self.desktop_settings.enabled.unwrap_or_else(|| {
             self.push_rules
@@ -250,6 +256,7 @@ pub enum Command {
     AccountNotifications(String),
     MessageNotificationMode(String, String),
     NotificationKeyword(String, String),
+    GroupedNotification(String, String),
     NotificationTargets(Option<(String, bool)>),
     EmailAddresses(EmailEdit),
     DesktopNotifications(String, Option<bool>),
@@ -626,6 +633,9 @@ impl Actor {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
             s.selection = saved;
             s.push_rules = stored_rules.map(|content| content.global);
+            s.grouped_notifications_default = self
+                .deployment
+                .feature_enabled("feature_notification_settings2");
             s.setting_defaults = self.deployment.setting_defaults.clone();
             s.typing_sender = Some(typing_tx);
             s.device = device.clone();
@@ -1170,6 +1180,13 @@ impl Actor {
             }
             Command::NotificationKeyword(action, value) => {
                 notifications::edit_keywords(client, &action, &value).await?
+            }
+            Command::GroupedNotification(key, value) => {
+                ensure!(
+                    self.handle.state.read().unwrap().grouped_notifications(),
+                    "grouped notifications disabled"
+                );
+                notifications::edit_grouped(client, &key, &value).await?;
             }
             Command::NotificationTargets(change) => {
                 return notifications::notification_targets(client, change).await;
