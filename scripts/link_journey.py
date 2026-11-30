@@ -130,3 +130,19 @@ def links(alice, bob, api, until):
     bob.see("sent", left=800)
     assert api(bob, state)["membership"] == "invite"
     print("PASS: invited a directory result to another room without disturbing the draft and resent the declined invitation by Matrix ID from Room info.", flush=True)
+    before = set(api(alice, "joined_rooms")["joined_rooms"])
+    def message_charlie():
+        subprocess.run(["gio", "open", "matrix:u/charlie:chatrix.test"], check=True, env=env)
+        alice.see("Private")
+        alice.click("Message", buttons=True)
+    message_charlie()
+    dm = until("new DM opened", lambda: (r := alice.selected()) and r not in before and r)
+    dm_state = "rooms/" + quote(dm, safe="") + "/state/m.room.member/" + quote("@charlie:chatrix.test", safe="")
+    invite = api(alice, dm_state)
+    assert invite["membership"] == "invite" and invite["is_direct"], invite
+    subprocess.run(["gio", "open", "matrix:roomid/" + quote(source[1:], safe=":")], check=True, env=env)
+    alice.see("MapleDraft", left=440)
+    message_charlie()
+    until("same DM reopened", lambda: alice.selected() == dm)
+    assert set(api(alice, "joined_rooms")["joined_rooms"]) == before | {dm}
+    print("PASS: opening a new contact created one DM and invited Charlie directly. Opening Charlie again selected the same room and kept the workshop draft.", flush=True)

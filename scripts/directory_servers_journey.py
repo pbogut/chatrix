@@ -136,11 +136,31 @@ def run(app, server, until, open_element):
     assert "Remove " + REMOTE not in controls(app)
     settings = account_data(server, session, event)
     assert settings["other"] == {"keep":True} and "other.test" in settings["room_directory_servers"]
+    def joined():
+        request = Request(server + "/_matrix/client/v3/joined_rooms",
+                          headers={"Authorization":"Bearer " + session["access_token"]})
+        with urlopen(request) as response:
+            return json.load(response)["joined_rooms"]
+    app.press_button("Leave room")
+    assert remote_room in joined()
+    app.press_button("Confirm leave room")
+    until("left the remote room", lambda: remote_room not in joined())
+    app.press_button("Forget")
+    app.press_button("Confirm forget")
+    until("left room disappeared from past rooms", lambda: "Forget" not in controls(app) and "Confirm forget" not in controls(app))
     app.press_button("Back to rooms")
     app.click("All", right=68)
     app.click("Encrypted", left=70, right=438)
     app.see("DirectoryDraft", left=440)
     assert app.selected() == original
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("DirectoryDraft", left=440)
+    app.click("Manage", left=70, right=438)
+    until("directory restored", lambda: "Search public rooms" in controls(app))
+    assert "Forget" not in controls(app) and original in joined() and remote_room not in joined()
+    print("PASS: after joining Botanical exchange through the remote directory, Chatrix left and forgot it. Restart kept the original room and draft and did not restore the forgotten room.", flush=True)
     print("PASS: the remote directory was validated, selected again after restart and used to join its room. A second device removed the server and kept the other settings. The workshop draft survived.", flush=True)
 
 
