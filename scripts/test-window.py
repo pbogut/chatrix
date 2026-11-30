@@ -324,6 +324,58 @@ with ExitStack() as cleanup:
         until("outgoing notices restored after restart", lambda: indicator(bob))
         print("PASS: typing is visible on the peer only; incoming and outgoing switches suppress it", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--moderation"]:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        bob.open_member("alice")
+        bob.click("moderation")
+        bob.see("available")
+        bob.click("Close")
+        bob.send("Daffodil")
+        row = alice.see("Daffodil", left=440)
+        alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 5, "click", 3)
+        alice.click("Report", left=440)
+        alice.click("Confirm", left=440)
+        alice.see("reason", left=440)
+        alice.click("Enter", left=440)
+        alice.xdo("type", "Repeated advertising")
+        alice.click("Confirm", left=440)
+        alice.see("homeserver", left=440)
+        # Check the submitted event report in this fixture's Synapse database.
+        query = "SELECT room_id,user_id,reason FROM event_reports"
+        saved = subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+            f"import json,sqlite3;print(json.dumps(sqlite3.connect('/data/homeserver.db').execute({query!r}).fetchall()))"])
+        assert json.loads(saved) == [[ROOM, "@alice:chatrix.test", "Repeated advertising"]]
+        close = until("close report", lambda: next((w for w in alice.words()
+                      if w["text"] == "Close" and 440 < int(w["left"]) < 800), None))
+        alice.xdo("mousemove", "--window", alice.window, int(close["left"]) + 4, int(close["top"]) + 4, "click", 1)
+        path = "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/state/m.room.member/" + quote("@bob:chatrix.test", safe="")
+        token = alice.session()["session"]["access_token"]
+        def membership():
+            with urlopen(Request(SERVER + path, headers={"Authorization": "Bearer " + token})) as response:
+                return json.load(response)
+        for action, expected, reason in [("Kick", "leave", "First warning"), ("Ban", "ban", "Repeated spam"),
+                                          ("Unban", "leave", "Appeal accepted")]:
+            if action != "Kick":
+                alice.click("Members", 39, left=800)
+                alice.xdo("key", "ctrl+a")
+                alice.xdo("type", "bob")
+                alice.xdo("key", "Return")
+            alice.open_member("bob")
+            alice.click("moderation")
+            alice.click(action)
+            alice.xdo("mousemove", "--window", alice.window, 944, 540, "click", "--repeat", 12, 5)
+            if action == "Kick":
+                alice.click("Cancel")
+                assert membership()["membership"] == "join"
+                alice.click(action)
+            alice.click("Optional")
+            alice.xdo("type", reason)
+            alice.click("Apply")
+            until(action + " membership and reason", lambda: (m := membership())["membership"] == expected and m.get("reason") == reason)
+        until("removed member no longer sees workshop", lambda: bob.selected() != ROOM)
+        print("PASS: member denied; moderator cancelled, kicked, banned and unbanned with the recorded reasons", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--drafts"]:
         def type_draft(text):
             send = alice.see("Send")

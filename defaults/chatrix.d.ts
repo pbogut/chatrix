@@ -67,6 +67,9 @@ declare module "chatrix" {
   /** Send a Matrix verification request; SAS comparison and confirmation stay in the account screen. */
   export function verifyContact(userId: string): Promise<void>;
   export function invitePerson(userId: string, roomId: string): Promise<void>;
+  export type ModerationAction = "kick" | "ban" | "unban";
+  export function moderationActions(userId: string, roomId: string): Promise<ModerationAction[]>;
+  export function moderatePerson(userId: string, roomId: string, action: ModerationAction, reason: string): Promise<void>;
   export function setIgnored(userId: string, ignored: boolean): Promise<void>;
   export function timelineLength(): number;
   export function timelineIndex(id: string): number | null;
@@ -81,6 +84,7 @@ declare module "chatrix" {
   export function editText(roomId: string, row: string, body: string): Promise<void>;
   export function toggleReaction(roomId: string, row: string, key: string): Promise<boolean>;
   export function redactMessage(roomId: string, row: string, reason: string): Promise<void>;
+  export function reportMessage(roomId: string, row: string, reason: string): Promise<void>;
   export function messageLink(roomId: string, row: string): Promise<string>;
   export function retryMessage(roomId: string, row: string): Promise<void>;
   export function cancelMessage(roomId: string, row: string): Promise<void>;

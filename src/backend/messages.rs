@@ -19,6 +19,7 @@ pub enum MessageAction {
     Edit(String),
     React(String),
     Remove(String),
+    Report(String),
     Permalink,
     Retry,
     Cancel,
@@ -169,6 +170,13 @@ impl Actor {
                         .await?
                         .to_string()
                 ));
+            }
+            MessageAction::Report(reason) => {
+                ensure!(!reason.trim().is_empty(), "enter a reason for the report");
+                timeline
+                    .room()
+                    .report_content(event_id()?, Some(reason.trim().into()))
+                    .await?;
             }
             MessageAction::Retry => {
                 ensure!(

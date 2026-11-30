@@ -142,6 +142,8 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "setContactLabel",
         "startDM",
         "invitePerson",
+        "moderationActions",
+        "moderatePerson",
         "setIgnored",
     ] {
         let backend = backend.clone();
@@ -153,6 +155,23 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),
                 "startDM" => People::Message(id),
                 "invitePerson" => People::Invite(id, args.string(1)?.into()),
+                "moderationActions" | "moderatePerson" => People::Moderate {
+                    room: args.string(1)?.into(),
+                    user: id,
+                    action: if name == "moderatePerson" {
+                        Some(
+                            serde_json::from_value(json!(args.string(2)?))
+                                .map_err(|_| HostError::new("unknown moderation action"))?,
+                        )
+                    } else {
+                        None
+                    },
+                    reason: if name == "moderatePerson" {
+                        args.string(3)?.into()
+                    } else {
+                        String::new()
+                    },
+                },
                 _ => People::Ignore(id, args.boolean(1)?),
             };
             let backend = backend.clone();
@@ -202,6 +221,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "editText",
         "toggleReaction",
         "redactMessage",
+        "reportMessage",
         "messageLink",
         "retryMessage",
         "cancelMessage",
@@ -215,6 +235,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                 "editText" => MessageAction::Edit(args.string(2)?.into()),
                 "toggleReaction" => MessageAction::React(args.string(2)?.into()),
                 "redactMessage" => MessageAction::Remove(args.string(2)?.into()),
+                "reportMessage" => MessageAction::Report(args.string(2)?.into()),
                 "messageLink" => MessageAction::Permalink,
                 "retryMessage" => MessageAction::Retry,
                 _ => MessageAction::Cancel,

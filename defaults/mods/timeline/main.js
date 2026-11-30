@@ -1,7 +1,7 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState } from "gpui-base";
 import { rooms, selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage } from "chatrix";
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -29,18 +29,24 @@ export default class Timeline extends View {
     const { room, target, mode } = this;
     if (this.busy || !target || !mode) return;
     const actions = {Reply: replyTo, Thread: replyInThread, Edit: editText, React: toggleReaction,
-      Remove: redactMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink,
+      Remove: redactMessage, Report: reportMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink,
       Pin: () => setMessagePinned(room, this.eventId, true), Unpin: () => setMessagePinned(room, this.eventId, false)};
     const value = this.input.value(), action = actions[mode];
+    const ignore = mode === "Report" && this.ignoreSender;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
         const result = ["Retry", "Cancel", "Copy link"].includes(mode)
           ? await action(room, target) : await action(room, target, value);
         if (mode === "Copy link") cx.write_to_clipboard(result);
+        if (mode === "Report") {
+          this.mode = "Reported";
+          if (ignore) await setIgnored(ignore, true);
+          return;
+        }
         if (this.target === target) this.target = null;
       } catch (e) { this.error = String(e); }
-      this.busy = false; cx.notify();
+      finally { this.busy = false; cx.notify(); }
     });
   }
   actions(r, colors) {
@@ -49,6 +55,7 @@ export default class Timeline extends View {
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
     const choose = (name, cx) => {
       this.mode = name; this.eventId = r.eventId; this.error = "";
+      this.ignoreSender = null;
       if (name === "Forward") { this.search.set_value(""); this.forwarded = new Set(); }
       this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
       if (name === "Copy link" || name === "Retry") this.submit(cx);
@@ -59,6 +66,7 @@ export default class Timeline extends View {
       if (r.message) actions.push("Reply", "Thread", "React", "Forward");
       if (r.editable) actions.push("Edit");
       actions.push("Copy link");
+      if (!r.own) actions.push("Report");
       const permissions = rooms().find(room => room.id === this.room);
       if (r.message && permissions?.canPin) actions.push(permissions.pinnedEvents.includes(r.eventId) ? "Unpin" : "Pin");
       if (r.message && (r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers)) actions.push("Remove");
@@ -83,9 +91,15 @@ export default class Timeline extends View {
         .when(!destinations.length, el => el.child("No matching rooms"))
         .when(!!this.error, el => el.child(this.error));
     }
+    if (this.mode === "Reported") return panel.child("Report sent to the homeserver")
+      .when(!!this.error, el => el.child("Could not ignore this sender: " + this.error));
     return panel
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
         .children(actions.map(name => button(name, cx => choose(name, cx))))))
+      .when(this.mode === "Report", el => el.child("Reason for reporting this message")
+        .child(button(this.ignoreSender ? "✓ Ignore sender" : "Ignore sender", cx => {
+          this.ignoreSender = this.ignoreSender ? null : r.sender; cx.notify();
+        })))
       .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
          .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin"].includes(this.mode), d =>
           d.child(Input.new(this.input).flex_1().h(34).px(6).bg(colors.field)))

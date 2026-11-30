@@ -1,13 +1,14 @@
 import { View, div } from "gpui-kit";
 import { v_flex, InputState, Input } from "gpui-base";
 import { profile, openProfile, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom,
-  startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation } from "chatrix";
+  startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export default class Profile extends View {
   init() {
     this.label = InputState.new({placeholder: "Private contact name"});
     this.label.on("submit", (_, cx) => this.save(cx));
+    this.reason = InputState.new({placeholder: "Optional reason"});
   }
   run(cx, operation) {
     if (this.busy) return;
@@ -37,6 +38,10 @@ export default class Profile extends View {
     const button = (id, title, action) => div().id(id).rounded(6).px(10).py(6)
       .bg(colors.field).hover(el => el.bg(colors.selected)).cursor_pointer().on_click((_, cx) => action(cx)).child(title);
     const shared = rooms().filter(r => p.shared.includes(r.id));
+    const room = selectedRoom(), context = room + "/" + p.id;
+    if (this.context !== context) {
+      this.context = context; this.moderation = null; this.confirm = null; this.reason.set_value("");
+    }
     return v_flex().id("profile-card").size_full().p(16).gap(8).overflow_y_scrollbar()
       .bg(colors.panel).text_color(colors.text).text_size(16 + fontDelta)
       .child(button("close", "Close profile", cx => this.run(cx, () => openProfile(""))))
@@ -57,6 +62,20 @@ export default class Profile extends View {
         .child(button("ignore", p.ignored ? "Unignore user" : "Ignore user",
           cx => this.run(cx, () => setIgnored(p.id, !p.ignored)))))
       .when(p.own, el => el.child(button("account", "Account settings", () => openSettings())))
+      .when(!p.own && !!room, el => el.child(button("moderate", "Room moderation", cx => this.run(cx, async () => {
+        this.confirm = null;
+        const allowed = await moderationActions(p.id, room);
+        if (this.context === context) this.moderation = allowed;
+      }))))
+      .when(this.moderation?.length === 0, el => el.child(div().text_size(13).child("No moderation actions available")))
+      .when(!!this.moderation?.length, el => el.child(div().text_size(13).child("In " + (rooms().find(r => r.id === room)?.name ?? room)))
+        .children(this.moderation.map(action => button(action, {kick:"Kick", ban:"Ban", unban:"Unban"}[action], cx => {
+          this.confirm = action; this.reason.set_value(""); cx.notify();
+        }))))
+      .when(!!this.confirm, el => el.child(div().child(`Confirm ${this.confirm} for ${p.id}?`))
+        .child(Input.new(this.reason).w_full().h(36).p(6).bg(colors.field))
+        .child(button("apply", "Apply action", cx => this.run(cx, () => moderatePerson(p.id, room, this.confirm, this.reason.value()))))
+        .child(button("cancel", "Cancel", cx => { this.confirm = null; this.reason.set_value(""); cx.notify(); })))
       .child(div().font_semibold().child("Shared rooms"))
       .children(shared.map(r => button(r.id, r.name, cx => this.run(cx, async () => {
         selectRoom(r.id); await openProfile("");

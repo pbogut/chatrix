@@ -17,6 +17,20 @@ pub enum People {
     Message(String),
     Invite(String, String),
     Ignore(String, bool),
+    Moderate {
+        room: String,
+        user: String,
+        action: Option<Moderation>,
+        reason: String,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Moderation {
+    Kick,
+    Ban,
+    Unban,
 }
 
 #[derive(Serialize)]
@@ -109,6 +123,56 @@ impl Actor {
                     })
                     .collect();
                 return Ok(json!(people));
+            }
+            People::Moderate {
+                room,
+                user,
+                action,
+                reason,
+            } => {
+                let target = UserId::parse(user)?;
+                let room = self.timeline(&room)?.room();
+                let own = room.own_user_id();
+                let member = room.get_member(&target).await?;
+                let membership = member.as_ref().map(|m| m.membership());
+                let powers = room.power_levels().await?;
+                let mut allowed = Vec::new();
+                if own != target && room.state() == matrix_sdk::RoomState::Joined {
+                    if membership == Some(&MembershipState::Ban) {
+                        if powers.user_can_unban_user(own, &target) {
+                            allowed.push(Moderation::Unban);
+                        }
+                    } else {
+                        if matches!(
+                            membership,
+                            Some(
+                                MembershipState::Join
+                                    | MembershipState::Invite
+                                    | MembershipState::Knock
+                            )
+                        ) && powers.user_can_kick_user(own, &target)
+                        {
+                            allowed.push(Moderation::Kick);
+                        }
+                        if powers.user_can_ban_user(own, &target) {
+                            allowed.push(Moderation::Ban);
+                        }
+                    }
+                }
+                let Some(action) = action else {
+                    return Ok(json!(allowed));
+                };
+                ensure!(
+                    allowed.contains(&action),
+                    "your role or this person's membership does not permit that action"
+                );
+                let reason = Some(reason.trim()).filter(|reason| !reason.is_empty());
+                match action {
+                    Moderation::Kick => room.kick_user(&target, reason).await?,
+                    Moderation::Ban => room.ban_user(&target, reason).await?,
+                    Moderation::Unban => room.unban_user(&target, reason).await?,
+                }
+                self.handle.edit(|s| s.profile = None);
             }
             People::Label(id, value) => {
                 UserId::parse(&id)?;
