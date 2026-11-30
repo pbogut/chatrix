@@ -109,6 +109,7 @@ pub struct State {
     pub members: Vec<Member>,
     pub rows: imbl::Vector<Row>,
     pub user: String,
+    pub identity: Option<Member>,
     pub device: String,
     pub devices: Vec<String>,
     pub verified: bool,
@@ -134,6 +135,7 @@ enum Event {
     SyncError(String, String),
     Revoked(String),
     AccountPreferences(String),
+    OwnProfile(String),
 }
 pub enum Command {
     PanelWidth(String, crate::config::PanelWidth),
@@ -295,6 +297,7 @@ impl Actor {
                 Event::AccountPreferences(device) if self.matches(&device) => {
                     self.load_preferences().await
                 }
+                Event::OwnProfile(device) if self.matches(&device) => self.load_own_profile().await,
                 Event::Revoked(device) if self.matches(&device) => {
                     self.command(Command::Logout).await.map(drop)
                 }
@@ -449,6 +452,26 @@ impl Actor {
                 };
                 let event = match response {
                     Ok(r) => {
+                        let user = client.user_id().unwrap();
+                        let own_changed = first
+                            || r.rooms.joined.values().any(|update| {
+                                use matrix_sdk::sync::State::{After, Before};
+                                let (After(state) | Before(state)) = &update.state;
+                                state.iter().any(|e| {
+                                    e.get_field::<String>("state_key").ok().flatten().as_deref()
+                                        == Some(user.as_str())
+                                }) || update.timeline.events.iter().any(|e| {
+                                    e.raw()
+                                        .get_field::<String>("state_key")
+                                        .ok()
+                                        .flatten()
+                                        .as_deref()
+                                        == Some(user.as_str())
+                                })
+                            });
+                        if own_changed {
+                            let _ = tx.send(Event::OwnProfile(device.clone()));
+                        }
                         if r.account_data.iter().any(|event| {
                             event.get_field::<String>("type").ok().flatten().as_deref()
                                 == Some(crate::preferences::EVENT)

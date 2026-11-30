@@ -12,6 +12,8 @@ use herdr_shell::{
 use notify::Watcher as _;
 use std::{collections::BTreeMap, fs, path::PathBuf, rc::Rc};
 
+actions!(chatrix, [AccountSettings]);
+
 struct Panel {
     path: PathBuf,
     root: Entity<ShellRoot>,
@@ -79,6 +81,11 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/main.js"),
         )?;
         let (frame_tx, frame_rx) = async_channel::unbounded();
+        let account = frame_tx.clone();
+        cx.bind_keys([KeyBinding::new("secondary-,", AccountSettings, None)]);
+        App::on_action(cx, move |_: &AccountSettings, _| {
+            let _ = account.try_send(true);
+        });
         let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
         let (layouts, layout_rx) = async_channel::bounded(1);
         let mut watcher =
@@ -531,11 +538,7 @@ impl Render for ChatWindow {
         let font = state.appearance.font_family().to_owned();
         let base_size = 16. + f32::from(state.appearance.font_delta);
         let details = state.room_panel.is_some();
-        let account_label = if state.verification["phase"] == "requested" {
-            "Device verification requested · Account"
-        } else {
-            "Account"
-        };
+        let requested = state.verification["phase"] == "requested";
         drop(state);
         let frame_tx = self.frame_tx.clone();
         div()
@@ -561,24 +564,26 @@ impl Render for ChatWindow {
             .map(|root| match &self.frame {
                 Some(frame) => root.child(frame.clone()),
                 None => root
-                    .child(
-                        div().flex().h(px(26.)).justify_end().px_2().child(
-                            div()
-                                .id("account")
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |_, _, _, _| {
-                                    let _ = frame_tx.try_send(true);
-                                }))
-                                .child(account_label),
-                        ),
-                    )
+                    .when(requested, |el| {
+                        el.child(
+                            div().flex().h(px(26.)).justify_end().px_2().child(
+                                div()
+                                    .id("account")
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |_, _, _, _| {
+                                        let _ = frame_tx.try_send(true);
+                                    }))
+                                    .child("Device verification requested · Account"),
+                            ),
+                        )
+                    })
                     .child(self.node(&self.layout, true, details, cx).relative())
                     .when_some(self.profile_panel.as_ref(), |root, panel| {
                         root.child(
                             div()
                                 .absolute()
                                 .right_0()
-                                .top(px(26.))
+                                .top(px(if requested { 26. } else { 0. }))
                                 .bottom_0()
                                 .w(px(300.))
                                 .max_w_full()

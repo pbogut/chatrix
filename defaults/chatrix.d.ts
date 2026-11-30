@@ -43,6 +43,8 @@ declare module "chatrix" {
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
   export function members(): Member[];
+  /** Signed-in user's global profile, or null before the first profile fetch. */
+  export function myProfile(): Member | null;
   export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean }
   export function profile(): Profile | null;
   /** Pass an empty ID to close the profile. */

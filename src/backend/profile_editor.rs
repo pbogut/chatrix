@@ -22,6 +22,20 @@ pub enum ProfileEdit {
 }
 
 impl Actor {
+    pub(super) async fn load_own_profile(&self) -> Result<()> {
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let profile = client.account().fetch_user_profile().await?;
+        let id = client.user_id().context("sign in first")?;
+        let identity = super::Member {
+            id: id.to_string(),
+            name: profile
+                .get_static::<DisplayName>()?
+                .unwrap_or_else(|| id.localpart().into()),
+            avatar: self.handle.media.avatar(profile.get_static::<AvatarUrl>()?),
+        };
+        self.handle.edit(|s| s.identity = Some(identity));
+        Ok(())
+    }
     async fn upload_avatar(&self, client: &matrix_sdk::Client, id: &str) -> Result<OwnedMxcUri> {
         let bytes = self.handle.media.avatar_draft(id)?;
         let size = bytes.len();

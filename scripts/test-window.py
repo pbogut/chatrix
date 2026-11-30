@@ -108,7 +108,7 @@ class Desktop:
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env, timeout=8)
         if member_list:
             x = self.member_text_x()
-            image = subprocess.run(["convert", "png:-", "-crop", f"{1120-x}x610+{x}+117", "+repage",
+            image = subprocess.run(["convert", "png:-", "-crop", f"{1120-x}x650+{x}+90", "+repage",
                                     "-resize", "200%", "png:-"], input=image, capture_output=True, check=True).stdout
         if buttons:
             background = [] if member_list else ["-fill", "black", "-draw", "color 0,0 floodfill"]
@@ -160,7 +160,7 @@ class Desktop:
         self.see("Members")
         # Use the same fixed theme for screenshots, regardless of the desktop
         # portal's reported system appearance. Exercise both choices in the UI.
-        self.click("Account")
+        self.click("Settings")
         self.click("Appearance")
         self.click("Light")
         until("light window background", lambda: self.corner() == "ffffff")
@@ -192,7 +192,7 @@ class Desktop:
         row = until("member " + name, lambda: next((r for r in self.words(True, True)
                     if r["text"].casefold() == name.casefold()), None))
         self.xdo("mousemove", "--window", self.window, self.member_text_x() + int(row["left"]) // 2 + 3,
-                 117 + int(row["top"]) // 2 + 4, "click", 1)
+                 90 + int(row["top"]) // 2 + 4, "click", 1)
         self.see("Private")
 
     def member_text_x(self):
@@ -242,13 +242,21 @@ with ExitStack() as cleanup:
         alice.open_member("bob")
         shot("profile")
         alice.click("Close")
-        alice.click("Account")
+        alice.click("Settings")
         alice.see("pairing")
         shot("settings")
         print("Captured Chatrix room, profile and settings:", output, flush=True)
         sys.exit(0)
     alice.login()
     if sys.argv[1:] == ["--layout"]:
+        alice.xdo("mousemove", "--window", alice.window, 28, 24, "click", 1)
+        alice.click("settings", left=30)
+        alice.see("Appearance")
+        alice.click("chat")
+        alice.xdo("key", "ctrl+comma")
+        alice.see("Sessions")
+        alice.click("chat")
+        print("PASS: account avatar menu and keyboard shortcut opened account settings", flush=True)
         alice.click("Close", left=800)
         def history_x():
             return next((int(r["left"]) for r in alice.words() if r["text"] == "Load"), 0)
@@ -277,7 +285,7 @@ with ExitStack() as cleanup:
         print("PASS: dragged, restored, collapsed and reopened the sidebar; selected a room in a narrow window", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--sessions"]:
-        alice.click("Account")
+        alice.click("Settings")
         alice.click("Sessions")
         alice.click("Rename")
         alice.click("name", 28)
@@ -287,7 +295,7 @@ with ExitStack() as cleanup:
         alice.see("Desk")
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice")
-        laptop.click("Account")
+        laptop.click("Settings")
         laptop.click("Sessions")
         laptop.see("Desk")
         laptop.click("Select")
@@ -316,7 +324,7 @@ with ExitStack() as cleanup:
         cleanup.callback(stop, peer)
         if element_sidebar:
             until("Home shows the space room after an Element save", lambda: "Encrypted" in sidebar_names(), timeout=90)
-            alice.click("Account")
+            alice.click("Settings")
             alice.click("Sidebar")
             alice.click("all")
             alice.click("outside")
@@ -341,14 +349,14 @@ with ExitStack() as cleanup:
             alice.send("Measured")
             until("larger image after changing Element settings", lambda: alice.color_area(fern) > 130000)
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-large-image.png"))
-            alice.click("Account")
+            alice.click("Settings")
             alice.click("Appearance")
             alice.click("Default")
             alice.click("chat")
             until("image returned to normal", lambda: 55000 < alice.color_area(fern) < 69000)
             bubble_color = (48, 52, 58)
             normal = alice.color_area(bubble_color)
-            alice.click("Account")
+            alice.click("Settings")
             alice.click("Appearance")
             alice.click("Bubbles")
             alice.click("chat")
@@ -357,12 +365,12 @@ with ExitStack() as cleanup:
             assert alice.app.wait(timeout=15) == 0
             alice.start()
             until("bubble layout restored", lambda: alice.color_area(bubble_color) > normal + 1000)
-            alice.click("Account")
+            alice.click("Settings")
             alice.click("Appearance")
             alice.click("IRC")
             alice.click("chat")
             until("IRC time column", lambda: any(re.match(r"\d{1,2}:\d{2}$", r["text"]) for r in alice.words()))
-            alice.click("Account")
+            alice.click("Settings")
             alice.click("Appearance")
             alice.click("Modern")
             alice.click("chat")
@@ -562,7 +570,7 @@ with ExitStack() as cleanup:
         pass
     until("live member removal", lambda: not any(r["text"].lower() == "bob" for r in alice.words(True, True)))
     print("PASS: server-rejected send marked failed; leaving the room updated the live members panel", flush=True)
-    bob.click("Account")
+    bob.click("Settings")
     bob.see("settings")
     bob.xdo("mousemove", "--window", bob.window, 560, 600, "click", "--repeat", 8, 5)
     bob.click("out", buttons=True)
