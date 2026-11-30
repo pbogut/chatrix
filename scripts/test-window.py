@@ -682,6 +682,39 @@ with ExitStack() as cleanup:
         alice.see("Members", left=800)
         alice.press_button("Open room settings")
         alice.see("General")
+    if sys.argv[1:] == ["--refresh"]:
+        def expired(token):
+            try:
+                with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",
+                                     headers={"Authorization":"Bearer " + token})):
+                    return False
+            except HTTPError as e:
+                assert e.code == 401 and json.load(e)["errcode"] == "M_UNKNOWN_TOKEN"
+                return True
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        first = alice.session()["session"]
+        assert first.get("refresh_token")
+        until("access token expired", lambda: expired(first["access_token"]), timeout=30)
+        alice.send("Speedwell")
+        bob.see("Speedwell", left=440)
+        renewed = alice.session()["session"]
+        assert all(renewed[k] != first[k] for k in ("access_token", "refresh_token"))
+        assert renewed["device_id"] == first["device_id"]
+        alice.type_message("Bluebell")
+        alice.see("Bluebell", left=440)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        closed = alice.session()["session"]
+        until("closed client's access token expired", lambda: expired(closed["access_token"]), timeout=30)
+        alice.start()
+        alice.see("Bluebell", left=440)
+        alice.click("Send", left=440)
+        bob.see("Bluebell", left=440)
+        restored = alice.session()["session"]
+        assert restored["device_id"] == first["device_id"] and restored["access_token"] != closed["access_token"]
+        print("PASS: the peer decrypted messages after access token expiry, both before and after a cold start. Chatrix kept the device, rotated the stored refresh token and restored the draft.", flush=True)
+        sys.exit(0)
         alice.press_button("Back to chat")
         alice.xdo("key", "ctrl+comma")
         alice.press_button("My profile")

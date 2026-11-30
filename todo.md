@@ -68,6 +68,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `scripts/test-synapse --sso` cancels a browser sign-in, then signs in through a disposable Synapse CAS provider in Chromium and verifies the restored device. Native Matrix OAuth and QR sign-in remain open.
 
+`--refresh` gives refreshable Matrix access tokens a 12-second lifetime. A peer decrypts a message after expiry. Chatrix then closes with a draft, restarts after its replacement token expires and sends the restored draft from the same device.
+
 `--links` opens a contact from a Matrix URI, cancels and confirms joining an aliased room at a specific event, and returns to the encrypted draft. It launches a URI through the registered Linux handler with Chatrix already running, then opens an event link from a cold start on the same device. It also invites a directory result from another room's context menu and re-invites by Matrix ID from Room info after the invitee declines. `--reference` opens the room and parent-space invitation forms and topic settings from the room introduction.
 
 - [ ] **Sign-in and discovery:** homeserver discovery, account creation, password reset, SSO/OIDC and QR login where offered; device onboarding and room/user/event deep links. Find people and public rooms, start a DM, create/join/leave/forget a room, accept/decline invites and request to join. `--notification-email` resets a password from a signed-out window using a link delivered by SMTP. It checks that the old password fails, the new password works and the existing device remains signed in.

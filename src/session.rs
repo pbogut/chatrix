@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::write_file;
 
 mod search;
+mod tokens;
 
 #[derive(Serialize, Deserialize)]
 struct SavedSession {
@@ -30,7 +31,7 @@ pub struct Account {
     pub trusted_recipients_only: bool,
     pub persistent_search: bool,
     pub search_error: Option<String>,
-    data: PathBuf,
+    session_file: Arc<tokens::SessionFile>,
 }
 
 pub struct NewSession {
@@ -47,6 +48,7 @@ pub struct BrowserCallback {
 impl BrowserCallback {
     pub async fn sign_in(self, data: &Path) -> Result<Arc<Account>> {
         self.login
+            .request_refresh_token()
             .initial_device_display_name("Chatrix")
             .send()
             .await?;
@@ -144,6 +146,7 @@ impl NewSession {
                 .context("no authenticated session")?,
             passphrase: self.passphrase,
         };
+        let session_file = tokens::SessionFile::watch(&self.client, data)?;
         write_file(&data.join("session.json"), &serde_json::to_vec(&saved)?)?;
         Ok(Arc::new(Account {
             client: self.client,
@@ -151,7 +154,7 @@ impl NewSession {
             trusted_recipients_only: false,
             persistent_search: false,
             search_error: None,
-            data: data.to_owned(),
+            session_file,
         }))
     }
 }
@@ -366,6 +369,7 @@ impl Account {
             Err(error) => (false, Some(format!("{error:#}"))),
         };
         let client = build(builder, &directory, &saved.passphrase).await?;
+        let session_file = tokens::SessionFile::watch(&client, data)?;
         let marker = directory.join("reload-timelines");
         let reload = marker.try_exists()?;
         if reload {
@@ -384,7 +388,7 @@ impl Account {
             trusted_recipients_only,
             persistent_search,
             search_error,
-            data: data.to_owned(),
+            session_file,
         })))
     }
 
@@ -395,6 +399,7 @@ impl Account {
             .client
             .matrix_auth()
             .login_username(user.trim(), password)
+            .request_refresh_token()
             .initial_device_display_name("Chatrix")
             .send()
             .await?;
@@ -414,7 +419,7 @@ impl Account {
     }
 
     pub fn forget_session(&self) -> Result<()> {
-        Ok(fs::remove_file(self.data.join("session.json"))?)
+        self.session_file.forget()
     }
 
     pub async fn enable_recovery(
@@ -462,6 +467,7 @@ fn login_server(server: &str, user: &str) -> Result<String> {
 
 async fn build(builder: ClientBuilder, store: &Path, passphrase: &str) -> Result<Client> {
     Ok(builder
+        .handle_refresh_tokens()
         .with_encryption_settings(matrix_sdk::encryption::EncryptionSettings {
             backup_download_strategy: matrix_sdk::encryption::BackupDownloadStrategy::OneShot,
             ..Default::default()
