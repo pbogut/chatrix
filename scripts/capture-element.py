@@ -313,6 +313,7 @@ def capture(root, output, mode):
                         later = page.get_by_role("button", name="Later", exact=True)
                         if later.is_visible():
                             later.click()
+                            expect(later).to_be_hidden()
                         if page.get_by_text("Introducing Sections", exact=True).is_visible():
                             page.get_by_role("button", name="Ok", exact=True).evaluate_all(
                                 "buttons => buttons.forEach(button => button.click())")

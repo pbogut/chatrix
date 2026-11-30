@@ -52,6 +52,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `--keyboard` runs Ctrl+K, the DM name, Enter, `/whois @bob:chatrix.test` and Escape in Element Desktop and Chatrix. Both return to typing in the DM. Chatrix repeats the journey with a hot-reloaded personal room list and keeps the workshop draft.
 
+`--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show an unread mention and a count of one on Home. Opening the DM clears its badge. The selected room has a separate edge marker in both light and dark themes.
+
 ### 3. Avatars, room images and editable contacts
 
 - [x] Add typed media references to room, member and timeline records. Rust should fetch authenticated Matrix media and thumbnails, decrypt encrypted attachments, cache by account and invalidate changed images. Give mods renderable image handles without exposing access tokens, local file paths or arbitrary network access. The live fixture checks the decrypted pixel color, broken-image fallback and rejection of another account's image reference.

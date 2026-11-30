@@ -221,10 +221,14 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.cleanup.callback(close)
         self.xdo("windowactivate", "--sync", self.window)
 
-    def words(self, buttons=False, member_list=False, enlarged=False):
+    def words(self, buttons=False, member_list=False, enlarged=False, region=None):
         if self.app is not None:
             assert self.app.poll() is None, f"{self.name}: Chatrix exited {self.app.returncode}"
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env, timeout=8)
+        if region:
+            left, right = region
+            image = subprocess.run(["convert", "png:-", "-crop", f"{right-left}x900+{left}+0", "+repage", "png:-"],
+                                   input=image, capture_output=True, check=True).stdout
         if member_list:
             x = self.member_text_x()
             image = subprocess.run(["convert", "png:-", "-crop", f"{1120-x}x650+{x}+90", "+repage",
@@ -243,6 +247,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             for row in rows:
                 for metric in ("left", "top", "width", "height"):
                     row[metric] = str(int(row[metric]) // 2)
+        if region:
+            for row in rows:
+                row["left"] = str(int(row["left"]) + region[0])
         return rows
 
     def color_area(self, color, crop=None):
@@ -262,6 +269,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                     x = int(row["left"])
                     if left <= x and (right is None or x < right) and row["text"].casefold().strip("#.,:…") == word.casefold():
                         return row
+            if right:
+                return next((row for row in self.words(region=(left, right)) if
+                             row["text"].casefold().strip("#.,:…") == word.casefold()), None)
         try:
             return until(f"{self.name}: {word}", locate)
         except AssertionError as error:

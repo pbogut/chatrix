@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 image=${SYNAPSE_IMAGE:-matrixdotorg/synapse:latest}
 volume=$(docker volume create)
+visual_volume=
 container=
 mailbox=
 peer=
@@ -11,6 +12,7 @@ cleanup() {
     if [[ -n $mailbox ]]; then docker rm -f "$mailbox" >/dev/null; fi
     if [[ -n $container ]]; then docker rm -f "$container" >/dev/null; fi
     docker volume rm "$volume" >/dev/null
+    if [[ -n $visual_volume ]]; then docker volume rm "$visual_volume" >/dev/null; fi
     if [[ -n $peer ]]; then rm -rf -- "$peer"; fi
 }
 trap cleanup EXIT
@@ -114,7 +116,24 @@ CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" ali
 export CHATRIX_TEST_ROOM
 if [[ ${1:-} == --reference || ${1:-} == --keyboard || ${1:-} == --visual ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
+    if [[ $1 == --visual ]]; then
+        # Opening the DM in Element clears Alice's unread mention on every
+        # device. Give both clients the same database, including read receipts.
+        visual_volume=$(docker volume create)
+        docker stop "$container" >/dev/null
+        docker run --rm --user 0 -v "$volume:/seed:ro" -v "$visual_volume:/copy" \
+            --entrypoint cp "$image" -a /seed/. /copy/
+        docker start "$container" >/dev/null
+        export CHATRIX_TEST_SERVER="http://$(docker port "$container" 8008/tcp)"
+        curl --retry-all-errors --retry 30 --retry-delay 1 -fsS "$CHATRIX_TEST_SERVER/_matrix/client/versions" >/dev/null
+    fi
     xvfb-run -a -s "-screen 0 1280x900x24 -nolisten tcp" "${PLAYWRIGHT_PYTHON:-python3}" scripts/capture-element.py "$1"
+    if [[ $1 == --visual ]]; then
+        docker rm -f "$container" >/dev/null
+        container=$(docker run -d -v "$visual_volume:/data" "${ports[@]}" "$image")
+        export CHATRIX_TEST_SERVER="http://$(docker port "$container" 8008/tcp)"
+        curl --retry-all-errors --retry 30 --retry-delay 1 -fsS "$CHATRIX_TEST_SERVER/_matrix/client/versions" >/dev/null
+    fi
     cargo build --locked -p chatrix
     python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --sso ]]; then

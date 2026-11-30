@@ -1,4 +1,4 @@
-import { View, div, list } from "gpui-kit";
+import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
@@ -245,16 +245,30 @@ export default class Rooms extends View {
     const row = i => {
       const r = visible[i];
       const invited = invitedIds.has(r.id);
-      const badge = invited ? "✉" : r.mentions ? `@${r.mentions}` : r.notificationCount ? String(r.notificationCount) : showUnread(r) ? "●" : "";
-      return h_flex().id(r.id).items_center().gap(8).cursor_pointer().p(compact ? 3 : 6).rounded(6)
-        .accessibility_label(invited ? "Invitation to " + r.name : r.name)
-        .bg(r.id === selected ? colors.selected : colors.panel).hover(el => el.bg(colors.selected))
+      const active = r.id === selected, bold = invited || showUnread(r);
+      const count = Math.max(r.mentions || 0, r.notificationCount || 0);
+      const label = invited ? "Invitation to " + r.name : r.mentions ? `${r.name}, ${r.mentions} mentions`
+        : count ? `${r.name}, ${count} unread notifications` : r.name;
+      const content = h_flex().mx(12).px(8).py(compact ? 3 : 6).min_h(compact ? 36 : 44)
+        .items_center().gap(12).rounded(8).text_size(14 + fontDelta)
+        .bg(active ? colors.selected : colors.panel).text_color(active || bold ? colors.listText : colors.listMuted)
+        .hover(el => el.bg(active ? colors.selected : colors.field).text_color(colors.listText))
         .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32, r.space))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().when(invited || showUnread(r), el => el.font_semibold()).child(r.name))
+          .child(div().truncate().when(bold, el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
             .text_color(colors.listMuted).child(r.preview))))
-        .when(!!badge, el => el.child(div().text_size(12 + fontDelta).text_color(colors.accent).child(badge)));
+        .child(h_flex().items_center().gap(4).text_color(colors.brand)
+          .when(invited, el => el.child(svg("shipped/icons/invitation.svg").w(20).h(20)))
+          .when(r.mentions > 0, el => el.child(div().font_semibold().text_size(18 + fontDelta).child("@")))
+          .when(count > 0, el => el.child(h_flex().min_w(20).min_h(20).px(4).justify_center().items_center()
+            .rounded(12).bg(colors.brand).text_color(colors.background).font_semibold().text_size(12 + fontDelta)
+            .child(count > 99 ? "99+" : String(count))))
+          .when(!count && !invited && bold, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted))));
+      return div().id(r.id).relative().pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
+        .cursor_pointer().accessibility_label(label).child(content)
+        .when(active, el => el.child(div().absolute().left(0).top(i && !compact ? 9 : 5)
+          .bottom(i < visible.length - 1 && !compact ? 9 : 5).w(4).rounded(2).bg(colors.brand)));
     };
     return root.child(h_flex().items_center().gap(4).py(12)
       .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
@@ -291,7 +305,7 @@ export default class Rooms extends View {
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
       .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))
-      .child(div().relative().flex_1().min_h(0)
+      .child(div().relative().flex_1().min_h(0).mx(-12)
         .child(list(id, visible.length, i => visible[i].id, row).size_full()
           .on_item_click((id, cx) => {
             this.contextRoom = null;

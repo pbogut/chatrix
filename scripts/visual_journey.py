@@ -21,6 +21,9 @@ def capture_element(page, shot):
             if width == 640 and not collapsed:
                 separator.dblclick()
             expect(separator).to_have_attribute("data-separator-type", "border" if width == 1120 else "bar")
+            if theme == "dark" and width == 1120 and view == "home":
+                item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
+                expect(item.get_by_test_id("notification-decoration")).to_contain_text("1")
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -57,6 +60,14 @@ def capture_chatrix(app, output, until):
         for width in WIDTHS:
             app.xdo("windowsize", "--sync", app.window, width, HEIGHT)
             app.see(marker, left=440 if width == 1120 else 80)
+            if width == 1120 and view == "home":
+                dm = app.see("DM", left=70, right=410)
+                badge_area = f"52x28+377+{int(dm['top']) - 6}"
+                if theme == "dark":
+                    until("unread DM has the green notification counter",
+                          lambda: app.color_area((18, 154, 120), badge_area) > 180)
+                else:
+                    assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
             basename = f"{theme}-{width}-{view}.png"
             path = output / ("chatrix-" + basename)
             app.run("import", "-window", app.window, str(path))

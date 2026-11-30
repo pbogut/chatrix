@@ -244,7 +244,8 @@ def room_activity(alice, bob, api, until):
                    {"msgtype":"m.text", "body":text, "m.mentions":{"user_ids":["@bob:chatrix.test"]} if mention else {}})["event_id"]
     quiet = send("Nectarine")
     def visible():
-        return any(w["text"] == "Orchard" and 70 <= int(w["left"]) < 438 for w in bob.words())
+        return any("orchard" == w["text"].casefold().strip("#.,:…")
+                   for w in bob.words(region=(70, 438)))
     bob.see("Orchard", left=70, right=438)
     bob.click("Unreads", left=70, right=438)
     until("quiet room hidden from Unreads by default", lambda: not visible())
@@ -256,17 +257,17 @@ def room_activity(alice, bob, api, until):
         bob.click("chat")
         bob.see("Encrypted", left=440)
     preference("activity")
-    until("quiet unread room included when showing activity", visible)
+    bob.see("Orchard", left=70, right=438)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.see("Encrypted", left=440)
     bob.click("Unreads", left=70, right=438)
-    until("show all activity survived restart", visible)
+    bob.see("Orchard", left=70, right=438)
     preference("default")
     until("reset hid the quiet room", lambda: not visible())
     mention = send("Tangerine", True)
-    until("mention visible with activity off", visible)
+    bob.see("Orchard", left=70, right=438)
     events = {n["event"]["event_id"] for n in api(bob,"notifications?limit=30")["notifications"]}
     assert mention in events and quiet not in events
     print("PASS: changing room list activity revealed a quiet unread room, persisted across restart and reset without hiding a subsequent mention", flush=True)

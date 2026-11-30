@@ -199,7 +199,7 @@ impl Appearance {
             || custom.is_some_and(|t| t.is_dark);
         let mut colors = if dark {
             serde_json::json!({"background":"#101317","panel":"#101317","text":"#ecedef",
-                "muted":"#a3aab2","border":"#383c42","field":"#202329","selected":"#30343a",
+                "muted":"#a3aab2","border":"#383c42","field":"#202329","selected":"#26282d",
                 "accent":"#66dbc2","button":"#215c50","buttonText":"#ffffff",
                 "infoBadge":"#001e6f","infoText":"#7aacf4","successBadge":"#002e1b","successText":"#1fc090"})
         } else if *theme == Theme::HighContrast {
@@ -208,8 +208,8 @@ impl Appearance {
                 "accent":"#00553d","button":"#1a1c21","buttonText":"#ffffff",
                 "infoBadge":"#e9f2ff","infoText":"#043088","successBadge":"#e3f7ed","successText":"#004d36"})
         } else {
-            serde_json::json!({"background":"#ffffff","panel":"#f7f8fa","text":"#17191c",
-                "muted":"#515963","border":"#d3d7db","field":"#eef0f2","selected":"#dce9e6",
+            serde_json::json!({"background":"#ffffff","panel":"#ffffff","text":"#17191c",
+                "muted":"#515963","border":"#d3d7db","field":"#eef0f2","selected":"#e1e6ec",
                 "accent":"#007660","button":"#006b56","buttonText":"#ffffff",
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
@@ -223,7 +223,13 @@ impl Appearance {
             "#007a61".into()
         };
         colors["listText"] = colors["text"].clone();
-        colors["listMuted"] = colors["muted"].clone();
+        colors["listMuted"] = if dark {
+            "#808994".into()
+        } else if *theme == Theme::HighContrast {
+            colors["muted"].clone()
+        } else {
+            "#656d77".into()
+        };
         if let Some(custom) = custom {
             custom.apply(&mut colors);
         }

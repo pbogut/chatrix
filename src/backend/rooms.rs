@@ -80,12 +80,11 @@ impl Activity {
             }
             _ => String::new(),
         };
+        let counts = room.unread_notification_counts();
         Self {
             unread: room.num_unread_messages(),
-            pending_notifications: room
-                .num_unread_notifications()
-                .max(room.unread_notification_counts().notification_count),
-            mentions: room.num_unread_mentions(),
+            pending_notifications: room.num_unread_notifications().max(counts.notification_count),
+            mentions: room.num_unread_mentions().max(counts.highlight_count),
             marked_unread: room.is_marked_unread(),
             favourite: room.is_favourite(),
             low_priority: room.is_low_priority(),
