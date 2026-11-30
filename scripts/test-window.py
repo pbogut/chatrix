@@ -57,7 +57,7 @@ class Desktop:
         # for the receiving desktop in the notification journey.
         audio = root / f"{name}-alsa.conf"
         self.audio_capture = root / f"{name}-notification.wav"
-        if name == "bob" and sys.argv[1:] == ["--room-notifications"]:
+        if name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"]):
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{self.audio_capture}" format "wav" }}
 pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
 ''')
@@ -65,7 +65,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"], ["--spaces"]):
+        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"], ["--spaces"]) or (name == "bob" and sys.argv[1:] == ["--room-sound"]):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
@@ -820,7 +820,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--notification-email"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--notification-email"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -835,6 +835,10 @@ with ExitStack() as cleanup:
         if sys.argv[1:] == ["--keyword-notifications"]:
             from notification_journeys import keywords
             keywords(alice, bob, api, until)
+            sys.exit(0)
+        if sys.argv[1:] == ["--room-sound"]:
+            from notification_journeys import room_sound
+            room_sound(alice, bob, api, until, root)
             sys.exit(0)
         if sys.argv[1:] == ["--notification-email"]:
             from email import message_from_string, policy

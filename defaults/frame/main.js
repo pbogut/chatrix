@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomKeys, roomAccess, joinedSpaces } from "account";
+import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -133,6 +133,7 @@ export default class Account extends View {
         if (action === "encryptionStatus") this.encryptionStatus = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
+        if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
         if (action === "accountNotifications") this.notificationsEnabled = result;
         if (action === "notificationTargets") this.notificationTargets = result;
         if (action === "notificationKeyword" && args[0] === "add") this.keyword.set_value("");
@@ -661,6 +662,23 @@ export default class Account extends View {
             return m.editable ? button("member-" + m.id, text, cx => { this.roleUser = m; this.level.set_value(String(m.level)); cx.notify(); }) : label(text);
           })).when(matches.length > 50, el => el.child(label("Type more of a name to narrow the list.")));
       }
+    } else if (this.soundPage && this.editor) {
+      content.child(button("back-notifications", "Back to notifications", cx => {
+        if (!this.busy) { this.soundPage = false; this.chosenSound = null; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Room notification sound"));
+      if (this.roomSound) content.child(label("Current sound: " + (this.roomSound.name || "Default")))
+        .when(this.roomSound.overridden, el => el.child(button("reset-sound", "Reset", cx => this.run(cx, "roomSound", this.editor.id, "reset"))));
+      content.child(button("pick-sound", "Browse audio files", cx => {
+        if (this.busy) return;
+        this.busy = true; this.error = ""; cx.notify();
+        cx.spawn(async cx => {
+          try { this.chosenSound = await chooseRoomSound(this.editor.id) || this.chosenSound; }
+          catch (err) { this.error = String(err.message ?? err); }
+          this.busy = false; cx.notify();
+        });
+      })).when(!!this.chosenSound, el => el.child(label("Selected: " + this.chosenSound))
+        .child(button("save-sound", "Save sound", cx => this.run(cx, "roomSound", this.editor.id, "save"))));
     } else if (this.roomNotifications && this.editor) {
       if (!this.busy && this.roomRulesRevision !== s.pushRulesRevision) {
         this.roomRulesRevision = s.pushRulesRevision;
@@ -675,6 +693,10 @@ export default class Account extends View {
         .children(Object.entries(modes).map(([mode, title]) => button("notifications-" + mode, title,
           cx => this.run(cx, "roomNotifications", this.editor.id, mode))))
         .child(button("account-notification-settings", "Account notification settings", cx => this.openNotifications(cx)))
+        .child(button("room-sound", "Notification sound", cx => {
+          if (this.busy) return;
+          this.roomSound = null; this.chosenSound = null; this.soundPage = true; this.run(cx, "roomSound", this.editor.id, "read");
+        }))
         .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
     } else if (this.versionPage && this.editor) {
       const v = this.version;

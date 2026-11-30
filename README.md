@@ -30,6 +30,8 @@ Use **My profile > Email addresses** to add a verified address or remove one. On
 
 **Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.
 
+To use a different sound for a room, open **Room settings > Notifications > Notification sound**, browse for an audio file and choose **Save sound**. This setting follows your Matrix account. **Reset** removes the room override.
+
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.
 
 Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left. Browser-based login and calls are still on the roadmap.

@@ -419,8 +419,8 @@ async fn pick_file(
     Ok(host(json!(value)))
 }
 
-pub struct KeyFilePicker {
-    pub export: bool,
+pub struct AccountFilePicker {
+    pub open_prompt: Option<&'static str>,
     pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<std::path::PathBuf>>>,
 }
 
@@ -429,12 +429,16 @@ pub fn account(
     frame: Sender<FramePage>,
     initial_room: Option<String>,
     picker: Sender<FilePicker>,
-    key_picker: Sender<KeyFilePicker>,
+    account_picker: Sender<AccountFilePicker>,
 ) -> HostModule {
     let state = backend.state.clone();
     let media = backend.media.clone();
     let backend = backend.clone();
     let keys = backend.clone();
+    let key_picker = account_picker.clone();
+    let chosen_sound = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let sound_draft = chosen_sound.clone();
+    let sound_media = media.clone();
     let room_settings = state.clone();
     let space_choices = state.clone();
     HostModule::new("account")
@@ -453,13 +457,28 @@ pub fn account(
             let backend = keys.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
             let (reply, rx) = tokio::sync::oneshot::channel();
-            key_picker.try_send(KeyFilePicker { export, reply }).map_err(|_| HostError::new("file chooser busy"))?;
+            key_picker.try_send(AccountFilePicker { open_prompt: (!export).then_some("Import room keys"), reply }).map_err(|_| HostError::new("file chooser busy"))?;
             Ok(async move {
                 let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
                 match path {
                     None => Ok(HostValue::Null),
                     Some(path) => execute(backend, Command::RoomKeys {session, path, passphrase, export}).await,
                 }
+            })
+        })
+        .async_function("chooseRoomSound", move |args| {
+            let room = args.string(0)?.to_owned();
+            let session = sound_media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let draft = sound_draft.clone();
+            let (reply, rx) = tokio::sync::oneshot::channel();
+            account_picker.try_send(AccountFilePicker { open_prompt: Some("Choose notification sound"), reply })
+                .map_err(|_| HostError::new("file chooser busy"))?;
+            Ok(async move {
+                let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
+                let Some(path) = path else { return Ok(HostValue::Null); };
+                let name = path.file_name().ok_or_else(|| HostError::new("missing filename"))?.to_string_lossy().into_owned();
+                *draft.lock().unwrap() = Some((room, session, path));
+                Ok(HostValue::Str(name))
             })
         })
         .function("thumbnail", move |a| {
@@ -519,6 +538,22 @@ pub fn account(
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "membershipList" => Command::Room(RoomAction::MembershipList {room:arg(1)?, banned:args.boolean(2)?}),
                 "roomNotifications" => Command::Room(RoomAction::NotificationMode(arg(1)?, arg(2)?)),
+                "roomSound" => {
+                    let room = arg(1)?;
+                    use crate::desktop::SoundEdit;
+                    let edit = match args.string(2)? {
+                        "read" => SoundEdit::Read,
+                        "reset" => SoundEdit::Reset,
+                        "save" => {
+                            let draft = chosen_sound.lock().unwrap();
+                            let (_, session, path) = draft.as_ref().filter(|(r, _, _)| r == &room)
+                                .ok_or_else(|| HostError::new("choose a sound first"))?;
+                            SoundEdit::Save { session:session.clone(), path:path.clone() }
+                        }
+                        _ => return Err(HostError::new("unknown room sound action")),
+                    };
+                    Command::Room(RoomAction::Sound(room, edit))
+                }
                 "markAllRead" => Command::Room(RoomAction::MarkAllRead),
                 "membershipDecision" => Command::Room(RoomAction::MembershipDecision {room:arg(1)?, user:arg(2)?, event:arg(3)?, action:arg(4)?}),
                 "roomAddresses" => Command::Room(RoomAction::Addresses {room:arg(1)?,action:arg(2)?,address:arg(3)?}),

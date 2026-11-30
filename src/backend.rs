@@ -253,6 +253,10 @@ pub enum Command {
     NotificationTargets(Option<(String, bool)>),
     EmailAddresses(EmailEdit),
     DesktopNotifications(String, Option<bool>),
+    PlayNotificationSound {
+        device: String,
+        room: String,
+    },
     SessionNotifications(String, bool),
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
@@ -1126,6 +1130,35 @@ impl Actor {
                 let settings =
                     crate::desktop::NotificationSettings::change(&account.directory, &key, value)?;
                 self.handle.edit(|s| s.desktop_settings = settings);
+            }
+            Command::PlayNotificationSound { device, room } => {
+                if !self.matches(&device) {
+                    return Ok(Value::Null);
+                }
+                let state = self.handle.state.clone();
+                let room = RoomId::parse(room)?;
+                let client = client.clone();
+                tokio::spawn(async move {
+                    let bytes = crate::desktop::sound_bytes(&client, &room)
+                        .await
+                        .unwrap_or_else(|e| {
+                            eprintln!("Could not load room notification sound: {e}");
+                            None
+                        });
+                    tokio::task::spawn_blocking(move || {
+                        let enabled = {
+                            let s = state.read().unwrap();
+                            s.device == device
+                                && s.desktop_settings.sound
+                                && s.device_notifications_enabled == Some(true)
+                        };
+                        if enabled && let Err(e) = crate::desktop::play_sound(bytes) {
+                            eprintln!("Could not play notification sound: {e}");
+                        }
+                    })
+                    .await
+                    .ok();
+                });
             }
             Command::AccountNotifications(choice) => {
                 return Ok(json!(

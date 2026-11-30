@@ -45,7 +45,7 @@ pub struct ChatWindow {
     last_notification_sound: Option<std::time::Instant>,
     frame_tx: async_channel::Sender<bridge::FramePage>,
     picker: async_channel::Sender<bridge::FilePicker>,
-    key_picker: async_channel::Sender<bridge::KeyFilePicker>,
+    account_picker: async_channel::Sender<bridge::AccountFilePicker>,
     layout: Node,
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
@@ -72,13 +72,11 @@ impl ChatWindow {
                     .is_none_or(|t| t.elapsed().as_secs() >= 1)
             {
                 self.last_notification_sound = Some(std::time::Instant::now());
-                cx.background_executor()
-                    .spawn(async {
-                        if let Err(error) = crate::desktop::play_default_sound() {
-                            eprintln!("Could not play notification sound: {error}");
-                        }
-                    })
-                    .detach();
+                self.backend
+                    .dispatch(crate::backend::Command::PlayNotificationSound {
+                        device: state.device.clone(),
+                        room: notice.room.clone(),
+                    });
             }
             if !state.desktop_banners_enabled() {
                 continue;
@@ -167,7 +165,8 @@ impl ChatWindow {
             let _ = account.try_send(bridge::FramePage::Account);
         });
         let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
-        let (key_picker, keys_rx) = async_channel::bounded::<bridge::KeyFilePicker>(1);
+        let (account_picker, account_files) =
+            async_channel::bounded::<bridge::AccountFilePicker>(1);
         let (layouts, layout_rx) = async_channel::bounded(1);
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -203,7 +202,7 @@ impl ChatWindow {
             last_notification_sound: None,
             frame_tx,
             picker,
-            key_picker,
+            account_picker,
             runtime,
             layout: serde_json::from_str(config::DEFAULT_LAYOUT)?,
             panels: BTreeMap::new(),
@@ -214,9 +213,9 @@ impl ChatWindow {
         };
         view.update_frame(window, cx)?;
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
-            while let Ok(request) = keys_rx.recv().await {
+            while let Ok(request) = account_files.recv().await {
                 let result = async {
-                    if request.export {
+                    if request.open_prompt.is_none() {
                         let receiver = this.update(cx, |_, cx| {
                             cx.prompt_for_new_path(
                                 &std::env::home_dir().unwrap_or_default(),
@@ -230,7 +229,7 @@ impl ChatWindow {
                                 files: true,
                                 directories: false,
                                 multiple: false,
-                                prompt: Some("Import room keys".into()),
+                                prompt: request.open_prompt.map(Into::into),
                             })
                         })?;
                         Ok(receiver.await??.and_then(|mut paths| paths.pop()))
@@ -385,7 +384,7 @@ impl ChatWindow {
                                 _ => None,
                             },
                             self.picker.clone(),
-                            self.key_picker.clone(),
+                            self.account_picker.clone(),
                         ))?,
                 );
                 let result = self

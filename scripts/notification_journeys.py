@@ -3,6 +3,61 @@
 from urllib.parse import quote
 
 
+def room_sound(alice, bob, api, until, root):
+    import array
+    import math
+    import wave
+    bob.click("DM", left=70, right=438)
+    bob.see("DM", left=440)
+    dm = bob.selected()
+    room_data = "user/%40bob%3Achatrix.test/rooms/" + quote(dm, safe="") + "/account_data/im.vector.web.settings"
+    api(bob, room_data, "PUT", {"keep":"untouched"})
+    def open_sound():
+        bob.click("Info", left=440)
+        bob.click("settings", left=800)
+        bob.see("General")
+        bob.click("Notifications", buttons=True)
+        bob.click("sound", buttons=True)
+        bob.see("Current")
+    sample = root / "Mandolin.wav"
+    with wave.open(str(sample), "wb") as wav:
+        wav.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
+        wav.writeframes(array.array("h", (int(4000 * math.sin(i * 2 * math.pi * 520 / 48000)) for i in range(19200))).tobytes())
+    open_sound()
+    bob.click("Browse", buttons=True)
+    bob.pick_file(sample)
+    bob.see("Selected")
+    assert api(bob, room_data) == {"keep":"untouched"}
+    bob.click("Save", buttons=True)
+    sound = until("room sound stored", lambda: api(bob, room_data).get("notificationSound"))
+    assert sound["name"] == sample.name and sound["size"] == sample.stat().st_size and sound["url"].startswith("mxc://")
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("DM", left=440)
+    open_sound()
+    bob.see("Mandolin.wav")
+    def hear(txn, frequency):
+        bob.audio_capture.unlink(missing_ok=True)
+        api(alice, "rooms/" + quote(dm, safe="") + "/send/m.room.message/" + txn, "PUT",
+            {"msgtype":"m.text","body":txn,"m.mentions":{"user_ids":["@bob:chatrix.test"]}})
+        def recorded():
+            try:
+                with wave.open(str(bob.audio_capture)) as wav:
+                    samples = array.array("h", wav.readframes(wav.getnframes()))
+                    crossings = [i for i in range(1, len(samples)) if samples[i-1] < 0 <= samples[i]]
+                    return sum(abs(b - a - wav.getframerate()/frequency) < 2 for a,b in zip(crossings,crossings[1:])) > 80
+            except (FileNotFoundError, EOFError, wave.Error):
+                return False
+        until("recorded tone at " + str(frequency) + " Hz", recorded)
+    hear("CustomRoomSound", 520)
+    bob.click("Reset", buttons=True)
+    until("reset removed only the customized sound", lambda: api(bob, room_data) == {"keep":"untouched"})
+    bob.see("Default")
+    hear("DefaultRoomSound", 740)
+    print("PASS: chose a WAV in the native picker, saved it to this room, heard 520 Hz after restart and heard 740 Hz after reset", flush=True)
+
+
 def keywords(alice, bob, api, until):
     room = api(alice, "createRoom", "POST", {"invite":["@bob:chatrix.test"]})["room_id"]
     escaped = quote(room, safe="")

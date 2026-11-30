@@ -121,6 +121,7 @@ pub enum RoomAction {
     MarkAllRead,
     ReadThrough(String, String),
     NotificationMode(String, String),
+    Sound(String, crate::desktop::SoundEdit),
     MembershipList {
         room: String,
         banned: bool,
@@ -257,6 +258,19 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::Sound(id, edit) => {
+                if let crate::desktop::SoundEdit::Save { session, .. } = &edit {
+                    ensure!(
+                        self.handle.media.session_id().as_ref() == Some(session),
+                        "account changed"
+                    );
+                }
+                let room = client
+                    .get_room(&RoomId::parse(id)?)
+                    .filter(|r| !r.is_space() && r.state() == RoomState::Joined)
+                    .context("join the room first")?;
+                return crate::desktop::edit_room_sound(&room, edit).await;
+            }
             RoomAction::NotificationMode(id, mode) => {
                 let room = RoomId::parse(id)?;
                 ensure!(

@@ -1,6 +1,7 @@
 use std::{fs, path::Path, time::Duration};
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
+use matrix_sdk::ruma::{OwnedMxcUri, RoomId};
 use matrix_sdk::{
     Client, deserialized_responses::RawAnySyncOrStrippedTimelineEvent, ruma::serde::Raw,
     sync::SyncResponse,
@@ -109,7 +110,134 @@ pub struct Notice {
     pub sound: bool,
 }
 
-pub fn play_default_sound() -> Result<()> {
+async fn room_sound(client: &Client, room: &RoomId) -> Result<Option<Value>> {
+    let Some(room) = client.get_room(room) else {
+        return Ok(None);
+    };
+    let event = crate::preferences::EVENT;
+    let local = room
+        .account_data(event.into())
+        .await?
+        .map(|raw| raw.get_field::<Value>("content"))
+        .transpose()?
+        .flatten();
+    effective_sound(
+        client,
+        local.as_ref().and_then(|v| v.get("notificationSound")),
+    )
+    .await
+}
+
+async fn effective_sound(client: &Client, local: Option<&Value>) -> Result<Option<Value>> {
+    if let Some(sound) = local.filter(|v| !v.is_null()) {
+        return Ok(Some(sound.clone()));
+    }
+    Ok(client
+        .account()
+        .account_data_raw(crate::preferences::EVENT.into())
+        .await?
+        .map(|raw| raw.get_field::<Value>("notificationSound"))
+        .transpose()?
+        .flatten())
+}
+
+pub enum SoundEdit {
+    Read,
+    Reset,
+    Save {
+        session: String,
+        path: std::path::PathBuf,
+    },
+}
+
+pub async fn edit_room_sound(room: &matrix_sdk::Room, edit: SoundEdit) -> Result<Value> {
+    use matrix_sdk::ruma::api::{client::config::get_room_account_data, error::ErrorKind};
+    use serde_json::{Map, json};
+    let client = room.client();
+    let saving = !matches!(edit, SoundEdit::Read);
+    let uploaded = match edit {
+        SoundEdit::Save { path, .. } => Some(upload_sound(&client, path).await?),
+        _ => None,
+    };
+    let event = crate::preferences::EVENT;
+    let req = get_room_account_data::v3::Request::new(
+        client.user_id().context("sign in first")?.to_owned(),
+        room.room_id().to_owned(),
+        event.into(),
+    );
+    let mut settings: Map<String, Value> = match client.send(req).await {
+        Ok(response) => response.account_data.deserialize_as_unchecked()?,
+        Err(e) if matches!(e.client_api_error_kind(), Some(ErrorKind::NotFound)) => Map::new(),
+        Err(e) => return Err(e.into()),
+    };
+    if saving {
+        if let Some(sound) = uploaded {
+            settings.insert("notificationSound".into(), sound);
+        } else {
+            settings.remove("notificationSound");
+        }
+        room.set_account_data_raw(event.into(), Raw::new(&settings)?.cast_unchecked())
+            .await?;
+    }
+    let own = settings.get("notificationSound").filter(|v| !v.is_null());
+    let effective = effective_sound(&client, own).await?;
+    let name = effective
+        .as_ref()
+        .and_then(|s| s["name"].as_str().or_else(|| s["url"].as_str()));
+    Ok(json!({"name":name,"overridden":own.is_some()}))
+}
+
+async fn upload_sound(client: &Client, path: std::path::PathBuf) -> Result<Value> {
+    let (name, mime, bytes) = tokio::task::spawn_blocking(move || -> Result<_> {
+        use std::io::{Read, Seek};
+        let name = path
+            .file_name()
+            .context("missing filename")?
+            .to_string_lossy()
+            .into_owned();
+        let mut mime = mime_guess::from_path(&path).first_or_octet_stream();
+        if mime.essence_str() == "video/ogg" {
+            mime = "audio/ogg".parse()?;
+        }
+        ensure!(mime.type_() == mime::AUDIO, "choose an audio file");
+        let mut file = fs::File::open(path)?;
+        let metadata = file.metadata()?;
+        ensure!(metadata.is_file(), "choose a regular file");
+        ensure!(metadata.len() <= 32 * 1024 * 1024, "sound exceeds 32 MiB");
+        rodio::Decoder::try_from(file.try_clone()?).context("unsupported audio file")?;
+        file.rewind()?;
+        let mut bytes = Vec::new();
+        file.take(32 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= 32 * 1024 * 1024, "sound exceeds 32 MiB");
+        Ok((name, mime, bytes))
+    })
+    .await??;
+    let size = bytes.len();
+    let uri = client.media().upload(&mime, bytes, None).await?.content_uri;
+    Ok(serde_json::json!({"name":name,"type":mime.essence_str(),"size":size,"url":uri}))
+}
+
+pub async fn sound_bytes(client: &Client, room: &RoomId) -> Result<Option<Vec<u8>>> {
+    use matrix_sdk::{
+        media::{MediaFormat, MediaRequestParameters},
+        ruma::events::room::MediaSource,
+    };
+    let sound = room_sound(client, room).await?;
+    let Some(url) = sound.as_ref().and_then(|s| s["url"].as_str()) else {
+        return Ok(None);
+    };
+    let uri: OwnedMxcUri = url.into();
+    uri.validate()?;
+    let request = MediaRequestParameters {
+        source: MediaSource::Plain(uri),
+        format: MediaFormat::File,
+    };
+    Ok(Some(
+        client.media().get_media_content(&request, true).await?,
+    ))
+}
+
+pub fn play_sound(bytes: Option<Vec<u8>>) -> Result<()> {
     use rodio::{OutputStreamBuilder, Sink, Source, source::SineWave};
     let mut output = OutputStreamBuilder::open_default_stream()?;
     output.log_on_drop(false);
@@ -120,7 +248,12 @@ pub fn play_default_sound() -> Result<()> {
         .fade_in(Duration::from_millis(8))
         .fade_out(duration)
         .amplify(0.16);
-    sink.append(tone);
+    let custom = bytes.and_then(|data| rodio::Decoder::try_from(std::io::Cursor::new(data)).ok());
+    if let Some(custom) = custom {
+        sink.append(custom);
+    } else {
+        sink.append(tone);
+    }
     // Let the last samples reach the device before releasing the stream.
     sink.append(rodio::source::Zero::new(1, 48000).take_duration(Duration::from_millis(100)));
     sink.sleep_until_end();
