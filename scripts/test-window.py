@@ -107,7 +107,8 @@ class Desktop:
         assert self.app.poll() is None, f"{self.name}: Chatrix exited {self.app.returncode}"
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env, timeout=8)
         if member_list:
-            image = subprocess.run(["convert", "png:-", "-crop", "144x610+976+117", "+repage",
+            x = self.member_text_x()
+            image = subprocess.run(["convert", "png:-", "-crop", f"{1120-x}x610+{x}+117", "+repage",
                                     "-resize", "200%", "png:-"], input=image, capture_output=True, check=True).stdout
         if buttons:
             background = [] if member_list else ["-fill", "black", "-draw", "color 0,0 floodfill"]
@@ -127,11 +128,11 @@ class Desktop:
     def swatch(self, color):
         return self.color_area(color) >= 250
 
-    def see(self, word, buttons=False):
+    def see(self, word, buttons=False, left=0):
         def locate():
             for contrast in (buttons, not buttons):
                 for row in self.words(contrast):
-                    if row["text"].casefold().strip("#.,:…") == word.casefold():
+                    if int(row["left"]) >= left and row["text"].casefold().strip("#.,:…") == word.casefold():
                         return row
         try:
             return until(f"{self.name}: {word}", locate)
@@ -141,8 +142,8 @@ class Desktop:
             print(f"Failure screenshot: {artifact}", flush=True)
             raise AssertionError(str(error) + "; visible: " + " ".join(r["text"] for r in self.words())) from error
 
-    def click(self, word, dy=0, buttons=False):
-        row = self.see(word, buttons)
+    def click(self, word, dy=0, buttons=False, left=0):
+        row = self.see(word, buttons, left)
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
                  int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
 
@@ -155,6 +156,7 @@ class Desktop:
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
         self.see("Encrypted")
+        self.click("People", left=440)
         self.see("Members")
         # Use the same fixed theme for screenshots, regardless of the desktop
         # portal's reported system appearance. Exercise both choices in the UI.
@@ -189,9 +191,14 @@ class Desktop:
     def open_member(self, name):
         row = until("member " + name, lambda: next((r for r in self.words(True, True)
                     if r["text"].casefold() == name.casefold()), None))
-        self.xdo("mousemove", "--window", self.window, 976 + int(row["left"]) // 2 + 3,
+        self.xdo("mousemove", "--window", self.window, self.member_text_x() + int(row["left"]) // 2 + 3,
                  117 + int(row["top"]) // 2 + 4, "click", 1)
         self.see("Private")
+
+    def member_text_x(self):
+        layout = json.loads((self.config / "layout.json").read_text())
+        width = next(n["size"]["px"] for n in layout["children"] if n["id"] == "members")
+        return 1120 - width + 46
 
     def pick_file(self, path):
         def dialog():
@@ -374,6 +381,20 @@ with ExitStack() as cleanup:
     until("Matrix room image", lambda: alice.swatch((237, 74, 163)))
     until("Matrix member avatar", lambda: alice.swatch((42, 191, 206)))
     print("PASS: authenticated room and member thumbnails rendered their fixture colors", flush=True)
+    alice.click("Close", left=800)
+    button = alice.see("Send")
+    alice.xdo("mousemove", "--window", alice.window, int(button["left"]) - 45,
+              int(button["top"]) + 4, "click", 1, "type", "Draft")
+    alice.see("Draft", left=440)
+    alice.click("info", left=440)
+    alice.see("favourites", left=800)
+    alice.click("Close", left=800)
+    until("room info closed", lambda: not any(r["text"] == "Close" for r in alice.words()))
+    alice.xdo("type", " preserved")
+    alice.xdo("key", "Return")
+    bob.see("preserved")
+    alice.click("People", left=440)
+    print("PASS: room info closed with the composer draft and keyboard focus intact", flush=True)
     alice.open_member("bob")
     alice.click("Private", 31)
     alice.xdo("type", "Juniper")

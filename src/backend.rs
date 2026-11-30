@@ -89,6 +89,8 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub room_panel: Option<RoomPanel>,
+    pub has_room_panel: bool,
     pub appearance: crate::appearance::Appearance,
     pub preferences: crate::preferences::AccountPreferences,
     pub system_dark: bool,
@@ -108,6 +110,13 @@ pub struct State {
     pub ready: bool,
     pub connection: &'static str,
     pub notice: String,
+}
+
+#[derive(Clone, Copy, serde::Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RoomPanel {
+    Info,
+    People,
 }
 
 type Reply = oneshot::Sender<Result<Value>>;
@@ -199,6 +208,21 @@ impl Backend {
         if self.state.read().unwrap().system_dark != dark {
             self.edit(|s| s.system_dark = dark);
         }
+    }
+    pub fn show_room_panel(&self, page: Option<RoomPanel>) {
+        self.edit(|s| {
+            if s.has_room_panel {
+                s.room_panel = page
+            }
+        });
+    }
+    pub fn set_room_panel_available(&self, available: bool) {
+        self.edit(|s| {
+            s.has_room_panel = available;
+            if !available {
+                s.room_panel = None;
+            }
+        });
     }
     fn edit(&self, change: impl FnOnce(&mut State)) {
         change(&mut self.state.write().unwrap());

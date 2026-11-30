@@ -61,17 +61,22 @@ pub fn install(home: &Path) -> Result<()> {
             )?;
         }
     }
-    install_shipped(&home.join("shipped/layout.json"), DEFAULT_LAYOUT)?;
+    let active = home.join("layout.json");
+    let previous = home.join("shipped/layout.json");
+    let update_layout = !active.exists()
+        || fs::read(&previous).ok().is_some_and(|old| {
+            old != DEFAULT_LAYOUT.as_bytes() && fs::read(&active).is_ok_and(|bytes| bytes == old)
+        });
+    if update_layout {
+        write_file(&active, DEFAULT_LAYOUT.as_bytes())?;
+    }
+    install_shipped(&previous, DEFAULT_LAYOUT)?;
     install_shipped(&home.join("chatrix.d.ts"), API)?;
     install_shipped(
         &home.join("gpui-kit.d.ts"),
         &herdr_shell::type_declarations(&Default::default()),
     )?;
     fs::create_dir_all(home.join("mods"))?;
-    let active = home.join("layout.json");
-    if !active.exists() {
-        write_file(&active, DEFAULT_LAYOUT.as_bytes())?;
-    }
     Ok(())
 }
 
@@ -87,8 +92,15 @@ fn install_shipped(path: &Path, source: &str) -> Result<()> {
 pub struct Node {
     pub id: String,
     pub size: Option<Size>,
+    pub when: Option<VisibleWhen>,
     #[serde(flatten)]
     pub kind: Kind,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VisibleWhen {
+    RoomDetails,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -112,6 +124,15 @@ pub struct Content {
 }
 
 impl Node {
+    pub fn has_room_panel(&self) -> bool {
+        self.when.is_some()
+            || match &self.kind {
+                Kind::Row { children } | Kind::Column { children } => {
+                    children.iter().any(Self::has_room_panel)
+                }
+                Kind::Block { .. } => false,
+            }
+    }
     pub fn panels(
         &self,
         home: &Path,

@@ -23,7 +23,7 @@ Save the layout. With **All** selected, the panel now says **My rooms**. Click a
 
 ## Layout files
 
-The app watches `layout.json`. You can keep named copies beside it and copy one over `layout.json` to activate it. Rows lay out their `children` horizontally; columns lay them out vertically. A `block` has an `id` and a `content.mod` name. IDs identify panel instances, so use a different ID for each block. A size of `{"px": 220}` fixes that dimension. `{"weight": 1}` shares the remaining space. Remove the `members` block to hide it.
+The app watches `layout.json`. You can keep named copies beside it and copy one over `layout.json` to activate it. Rows lay out their `children` horizontally; columns lay them out vertically. A `block` has an `id` and a `content.mod` name. IDs identify panel instances, so use a different ID for each block. A size of `{"px": 220}` fixes that dimension. `{"weight": 1}` shares the remaining space. The default members block has `"when":"roomDetails"`: it takes space only while a room panel is open. Remove `when` to keep members visible, or remove the block to omit the panel.
 
 Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Startup refreshes the shipped files and API declarations. Personal mods and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
 
@@ -35,6 +35,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 |---|---|
 | `rooms()`, `selectedSpace()`, `selectSpace(id)`, `sidebar()` | Read joined spaces, their child rooms and the account's sidebar choices. An empty space ID selects **All**. `home-space` selects Home and `orphans-space` selects rooms outside a space. |
 | `selectedRoom()`, `selectRoom(id)` | Read or change the selected room in this window. |
+| `hasRoomPanel()`, `roomPanel()`, `showRoomPanel(page)`, `closeRoomPanel()` | Check whether the layout has a room-details slot. Open room info or the people list there. Closing it restores focus to the control that was active before it opened. |
 | `connection()`, `setFavourite(id, enabled)`, `setLowPriority(id, enabled)`, `markUnread(id, unread)` | Read sync status, set a room tag or change its read marker. `rooms()` includes unread and mention counts, tags, and the latest message preview and timestamp. |
 | `timelineLength()`, `timelineItem(index)`, `timelineIndex(id)` | Read the open room's rows, including decrypted text, stable row IDs, and pending or failed send status. Read individual rows when a lazy list draws them. |
 | `loadEarlier(roomId)`, `sendText(roomId, body)` | Page back or queue a message in the open room. A successful send promise means the SDK queued the message; the timeline reports delivery. |

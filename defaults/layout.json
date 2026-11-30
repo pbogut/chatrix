@@ -7,6 +7,6 @@
       {"id":"timeline","type":"block","content":{"mod":"timeline"}},
       {"id":"composer","type":"block","size":{"px":84},"content":{"mod":"composer"}}
     ]},
-    {"id":"members","type":"block","size":{"px":190},"content":{"mod":"members"}}
+    {"id":"members","type":"block","when":"roomDetails","size":{"px":320},"content":{"mod":"members"}}
   ]
 }

@@ -1,7 +1,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { members, openProfile, contacts, contactLabel, searchPeople, presentation } from "chatrix";
+import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
+  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -22,6 +23,27 @@ export default class Members extends View {
   render() {
     const people = members();
     const {colors, compact, fontDelta} = presentation();
+    const button = (id, text, action) => div().id(id).cursor_pointer().rounded(6).p(6)
+      .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
+    const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
+      .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
+    if (roomPanel() === "info") {
+      const room = rooms().find(r => r.id === selectedRoom());
+      if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));
+      return root.gap(8)
+        .child(h_flex().justify_end().child(button("close", "Close", () => closeRoomPanel())))
+        .child(v_flex().items_center().gap(8).child(avatar(room.avatar, room.name, room.id, 80))
+          .child(div().font_semibold().text_size(21 + fontDelta).child(room.name)))
+        .when(!!room.topic, el => el.child(div().text_color(colors.muted).child(room.topic)))
+        .child(button("favourite", room.favourite ? "Remove from favourites" : "Add to favourites", cx => {
+          cx.spawn(async cx => {
+            try { await setFavourite(room.id, !room.favourite); } catch (e) { this.error = String(e); }
+            cx.notify();
+          });
+        }))
+        .child(button("people", `People · ${people.length}`, () => showRoomPanel("people")))
+        .child(div().text_size(12).child(this.error || ""));
+    }
     const query = this.search.value().trim().toLowerCase();
     const candidates = new Map(people.map(p => [p.id, p]));
     if (query) for (const id of Object.keys(contacts())) {
@@ -31,9 +53,10 @@ export default class Members extends View {
     const resultIds = new Set((this.results ?? []).map(p => p.id));
     const visible = [...candidates.values()].filter(p => resultIds.has(p.id) ||
       [p.id, p.name, contactLabel(p.id) ?? ""].some(value => value.toLowerCase().includes(query)));
-    return v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
-      .border_l(1).border_color(colors.border).text_size(16 + fontDelta)
-      .child(div().font_semibold().py(12).child(`Members · ${people.length}`))
+    return root.child(h_flex().items_center()
+      .child(div().font_semibold().flex_1().py(12).child(`Members · ${people.length}`))
+      .when(roomPanel() === "people", el => el.child(button("details", "Info", () => showRoomPanel("info")))
+        .child(button("close", "Close", () => closeRoomPanel()))))
       .child(Input.new(this.search).w_full().h(32).px(5).bg(colors.field))
       .child(v_flex().id("member-scroll").min_h(0).overflow_y_scrollbar()
          .children(visible.map(p => h_flex().id(p.id).items_center().gap(8).py(compact ? 1 : 4).cursor_pointer().hover(el => el.bg(colors.selected))

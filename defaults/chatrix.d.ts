@@ -31,6 +31,11 @@ declare module "chatrix" {
   export function setLowPriority(id: string, lowPriority: boolean): Promise<void>;
   export function markUnread(id: string, unread: boolean): Promise<void>;
   export function selectedRoom(): string;
+  export type RoomPanel = "info" | "people";
+  export function roomPanel(): RoomPanel | null;
+  export function hasRoomPanel(): boolean;
+  export function showRoomPanel(page: RoomPanel): void;
+  export function closeRoomPanel(): void;
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
   export function selectedSpace(): string;
   export function selectRoom(id: string): void;

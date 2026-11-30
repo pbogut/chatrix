@@ -58,6 +58,8 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "presentation",
         "connection",
         "sidebar",
+        "roomPanel",
+        "hasRoomPanel",
     ] {
         let state = backend.state.clone();
         module = module.function(name, move |args| {
@@ -66,6 +68,8 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                 "presentation" => s.appearance.presentation(s.system_dark, &s.preferences),
                 "connection" => json!(s.connection),
                 "sidebar" => json!(s.preferences.sidebar),
+                "roomPanel" => json!(s.room_panel),
+                "hasRoomPanel" => json!(s.has_room_panel),
                 "profile" => json!(s.profile),
                 "contacts" => json!(s.contacts),
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
@@ -188,7 +192,21 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
     let contacts_backend = backend.clone();
     let upload_backend = backend.clone();
     let verification_frame = frame.clone();
+    let panels = backend.clone();
     module
+        .function("showRoomPanel", move |args| {
+            let page = serde_json::from_value(json!(args.string(0)?))
+                .map_err(|_| HostError::new("unknown room panel"))?;
+            panels.show_room_panel(Some(page));
+            Ok(HostValue::Null)
+        })
+        .function("closeRoomPanel", {
+            let backend = backend.clone();
+            move |_| {
+                backend.show_room_panel(None);
+                Ok(HostValue::Null)
+            }
+        })
         .async_function("sendAttachment", move |args| {
             let command = Command::SendAttachment {
                 room: args.string(0)?.into(),

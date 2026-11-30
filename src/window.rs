@@ -26,6 +26,9 @@ pub struct ChatWindow {
     frame: Option<Entity<ShellRoot>>,
     device: String,
     show_settings: bool,
+    details_open: bool,
+    focus_before_details: Option<FocusHandle>,
+    focus_before_press: Option<FocusHandle>,
     frame_tx: async_channel::Sender<bool>,
     picker: async_channel::Sender<bridge::FilePicker>,
     layout: Node,
@@ -94,6 +97,9 @@ impl ChatWindow {
             frame: None,
             device: String::new(),
             show_settings: false,
+            details_open: false,
+            focus_before_details: None,
+            focus_before_press: None,
             frame_tx,
             picker,
             runtime,
@@ -267,6 +273,21 @@ impl ChatWindow {
         } else {
             self.profile_panel = None;
         }
+        let details_open = self.backend.state.read().unwrap().room_panel.is_some();
+        if details_open != self.details_open {
+            if details_open {
+                self.focus_before_details = self
+                    .focus_before_press
+                    .take()
+                    .or_else(|| window.focused(cx));
+            } else if let Some(focus) = self.focus_before_details.take()
+                && self.frame.is_none()
+                && !self.device.is_empty()
+            {
+                window.focus(&focus, cx);
+            }
+            self.details_open = details_open;
+        }
         Ok(())
     }
     fn reload_layout(&mut self, window: &mut Window, cx: &mut App) {
@@ -297,6 +318,8 @@ impl ChatWindow {
         }
         self.panels.retain(|id, _| wanted.contains_key(id));
         self.panels.append(&mut additions);
+        self.backend
+            .set_room_panel_available(layout.has_room_panel());
         self.layout = layout;
         Ok(())
     }
@@ -320,19 +343,23 @@ impl ChatWindow {
             _watch: watch,
         })
     }
-    fn node(&self, node: &Node, in_column: bool) -> Div {
+    fn node(&self, node: &Node, in_column: bool, details: bool) -> Div {
         let element = match &node.kind {
             Kind::Block { .. } => div().when_some(self.panels.get(&node.id), |el, panel| {
                 el.child(panel.root.clone())
             }),
-            Kind::Row { children } => div()
-                .flex()
-                .flex_row()
-                .children(children.iter().map(|n| self.node(n, false))),
-            Kind::Column { children } => div()
-                .flex()
-                .flex_col()
-                .children(children.iter().map(|n| self.node(n, true))),
+            Kind::Row { children } => div().flex().flex_row().children(
+                children
+                    .iter()
+                    .filter(|n| n.when.is_none() || details)
+                    .map(|n| self.node(n, false, details)),
+            ),
+            Kind::Column { children } => div().flex().flex_col().children(
+                children
+                    .iter()
+                    .filter(|n| n.when.is_none() || details)
+                    .map(|n| self.node(n, true, details)),
+            ),
         }
         .min_w_0()
         .min_h_0()
@@ -357,6 +384,7 @@ impl Render for ChatWindow {
         let dark = state.appearance.dark(state.system_dark);
         let font = state.appearance.font_family().to_owned();
         let base_size = 16. + f32::from(state.appearance.font_delta);
+        let details = state.room_panel.is_some();
         let account_label = if state.verification["phase"] == "requested" {
             "Device verification requested · Account"
         } else {
@@ -365,6 +393,11 @@ impl Render for ChatWindow {
         drop(state);
         let frame_tx = self.frame_tx.clone();
         div()
+            .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
+                if !this.details_open {
+                    this.focus_before_press = window.focused(cx);
+                }
+            }))
             .flex()
             .flex_col()
             .size_full()
@@ -390,7 +423,7 @@ impl Render for ChatWindow {
                                 .child(account_label),
                         ),
                     )
-                    .child(self.node(&self.layout, true))
+                    .child(self.node(&self.layout, true, details))
                     .when_some(self.profile_panel.as_ref(), |root, panel| {
                         root.child(
                             div()
