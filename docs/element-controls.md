@@ -81,6 +81,24 @@ Source: [Sidebar tab][sidebar]. Element writes both settings to `im.vector.web.s
 | Rooms outside of a space | Off by default | Account | `--element-sidebar` enables the group in Chatrix, checks the Element checkbox and reopens Chatrix. The group must contain the ungrouped room and exclude both the DM and the space child. |
 | Video rooms and conferences | Off by default | Account; requires the video rooms feature. A configured guest call service changes the description. | `--element-sidebar` checks the control is absent without the prerequisite, then enables the group in Element. Only the joined call room appears in Chatrix, including after restart. Disable in Chatrix and check the Element checkbox and unrelated account settings. |
 
+## User settings > Voice & Video
+
+Source: [Voice & Video tab][voice]. The microphone selector also supplies the input for voice messages. The legacy call controls appear when Element Call is disabled, or when the deployment permits legacy calls and the user has enabled them.
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Request permissions | OS permission prompt | Before device labels are available | Deny and reopen. Grant access and check that device names appear and the temporary enumeration stream stops. |
+| Microphone | Available input devices; system default initially | Device, once inputs are available | Record a voice message and make a call using two distinguishable inputs. Listen on the peer. Unplug the selected input and reopen the list. |
+| Enable Legacy voice/video calls | On by default | Device, when Element Call is available and not exclusive | Disable and reopen the page. Confirm the legacy controls disappear, Element Call remains usable, and the device setting survives restart. |
+| Audio output | Available outputs; system default initially | Device, legacy calls and output selection supported | Route incoming audio to each output. If selection fails, the selector should show the output still in use. |
+| Automatic gain control | On by default | Device, legacy audio | Change the input level during a call. Compare the delivered level on the peer with gain control on and off. |
+| Camera | Available video inputs; system default initially | Device, legacy calls and cameras available | Switch between two distinct camera pictures. Check both local preview and remote video. |
+| Mirror local video feed | On by default | Account, legacy video | Hold printed text to the camera. Switch mirroring; the preview changes while the peer's picture retains its orientation. Check another session. |
+| Allow Peer-to-Peer for 1:1 calls | On by default | Device, legacy calls | Establish a direct call, disable the option and reconnect through a working TURN relay. Inspect the selected candidate pair. |
+| Allow fallback ICE server | Unset by default | Device, legacy advanced settings, only when writable | Use a homeserver without TURN service. Check which server is contacted with fallback allowed, then denied. |
+| Noise suppression | On by default | Device, voice processing | Compare the peer's recording with steady background noise before and after toggling. Check the saved choice after restart. |
+| Echo cancellation | On by default | Device, voice processing | Introduce an acoustic echo. Compare the signal at the peer with cancellation on and off. |
+
 ## User settings > Encryption
 
 Sources: [Encryption tab][encryption] and its [key storage, recovery and advanced panels][encryption-panels].
@@ -122,6 +140,7 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 
 [help]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/HelpUserSettingsTab.tsx
 [encryption]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/EncryptionUserSettingsTab.tsx
+[voice]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/VoiceUserSettingsTab.tsx
 [encryption-panels]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/encryption
 [report]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/BugReportDialog.tsx
 [appearance]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/AppearanceUserSettingsTab.tsx
