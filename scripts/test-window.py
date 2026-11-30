@@ -695,6 +695,17 @@ with ExitStack() as cleanup:
             alice.click("Enter")
             alice.xdo("type", "Branch")
             alice.xdo("key", "Return")
+            row = alice.see("Branch", left=440)
+            alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
+                      int(row["top"]) + 4, "click", 3)
+            alice.click("Forward", left=440)
+            alice.click("destination", left=440)
+            alice.xdo("type", "Workshop DM")
+            send_here = until("destination send button", lambda: next((w for w in alice.words()
+                              if w["text"] == "here" and int(w["top"]) > 480), None))
+            alice.xdo("mousemove", "--window", alice.window, int(send_here["left"]) + 5, int(send_here["top"]) + 5, "click", 1)
+            alice.see("Queued", left=440)
+            assert alice.selected() == ROOM
             assert peer.wait(timeout=70) == 0
             sys.exit(0)
         def received_from_element():

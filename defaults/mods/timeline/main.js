@@ -1,7 +1,7 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState } from "gpui-base";
 import { rooms, selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned } from "chatrix";
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -22,6 +22,8 @@ export default class Timeline extends View {
   init() {
     this.input = InputState.new({placeholder: "Enter text…"});
     this.input.on("submit", (_, cx) => this.submit(cx));
+    this.search = InputState.new({placeholder: "Find a destination room…"});
+    this.search.on("change", (_, cx) => cx.notify());
   }
   submit(cx) {
     const { room, target, mode } = this;
@@ -47,13 +49,14 @@ export default class Timeline extends View {
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
     const choose = (name, cx) => {
       this.mode = name; this.eventId = r.eventId; this.error = "";
+      if (name === "Forward") { this.search.set_value(""); this.forwarded = new Set(); }
       this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
       if (name === "Copy link" || name === "Retry") this.submit(cx);
       cx.notify();
     };
     const actions = [];
     if (r.eventId) {
-      if (r.message) actions.push("Reply", "Thread", "React");
+      if (r.message) actions.push("Reply", "Thread", "React", "Forward");
       if (r.editable) actions.push("Edit");
       actions.push("Copy link");
       const permissions = rooms().find(room => room.id === this.room);
@@ -63,9 +66,24 @@ export default class Timeline extends View {
       if (r.status.startsWith("Failed:")) actions.push("Retry");
       if (r.status) actions.push("Cancel");
     }
-    return v_flex().bg(colors.panel).border_t(1).border_color(colors.border).p(8).gap(4)
+    const panel = v_flex().bg(colors.panel).border_t(1).border_color(colors.border).p(8).gap(4)
       .child(h_flex().items_center().gap(8).child(div().flex_1().child(r.body.slice(0, 80)))
-        .child(button("Close", cx => { this.target = null; cx.notify(); })))
+         .child(button("Close", cx => { this.target = null; cx.notify(); })));
+    if (this.mode === "Forward") {
+      const query = this.search.value().trim().toLowerCase();
+      const destinations = rooms().filter(room => !room.space && (room.name.toLowerCase().includes(query) || room.id.includes(query)));
+      return panel.child(Input.new(this.search).h(34).px(6).bg(colors.field))
+        .child(list("forward-destinations", destinations.length, i => destinations[i].id, i => {
+          const to = destinations[i];
+          return h_flex().id(to.id).items_center().gap(6).cursor_pointer()
+            .child(v_flex().flex_1().min_w(0).child(div().truncate().child(to.name))
+              .child(div().truncate().text_size(11).text_color(colors.muted).child(to.id)))
+            .child(div().p(6).child(this.forwarded.has(to.id) ? "Queued" : "Send here"));
+        }).h(120).on_item_click((destination, cx) => this.forward(cx, r.id, destination)))
+        .when(!destinations.length, el => el.child("No matching rooms"))
+        .when(!!this.error, el => el.child(this.error));
+    }
+    return panel
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
         .children(actions.map(name => button(name, cx => choose(name, cx))))))
       .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
@@ -73,6 +91,16 @@ export default class Timeline extends View {
           d.child(Input.new(this.input).flex_1().h(34).px(6).bg(colors.field)))
         .child(button("Confirm " + this.mode, cx => this.submit(cx)))))
       .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));
+  }
+  forward(cx, row, destination) {
+    if (this.busy || this.forwarded.has(destination)) return;
+    this.busy = true; this.error = "";
+    const source = this.room;
+    cx.spawn(async cx => {
+      try { await forwardMessage(source, row, destination); this.forwarded.add(destination); }
+      catch (e) { this.error = String(e); }
+      this.busy = false; cx.notify();
+    });
   }
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;

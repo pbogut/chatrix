@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 pub enum MessageAction {
     Reply(String),
     Thread(String),
+    Forward(String),
     Edit(String),
     React(String),
     Remove(String),
@@ -86,6 +87,38 @@ impl Actor {
             Ok(RoomMessageEventContentWithoutRelation::text_plain(body))
         };
         match action {
+            MessageAction::Forward(destination) => {
+                use matrix_sdk::ruma::{
+                    RoomId,
+                    events::{MessageLikeEventType, room::message::RoomMessageEventContent},
+                };
+                event_id()?;
+                let message = event
+                    .content()
+                    .as_message()
+                    .context("this event cannot be forwarded")?;
+                let target = timeline
+                    .room()
+                    .client()
+                    .get_room(&RoomId::parse(destination)?)
+                    .context("destination room not found")?;
+                ensure!(
+                    !target.is_space() && target.state() == matrix_sdk::RoomState::Joined,
+                    "choose a joined chat room"
+                );
+                ensure!(
+                    target.power_levels().await?.user_can_send_message(
+                        target.own_user_id(),
+                        MessageLikeEventType::RoomMessage
+                    ),
+                    "your role cannot send to this room"
+                );
+                // The SDK timeline has already applied edits and removed reply fallbacks.
+                // Relations and notifications from the source room do not belong in the destination.
+                let mut content = RoomMessageEventContent::new(message.msgtype().clone());
+                content.mentions = Some(Default::default());
+                target.send_queue().send(content.into()).await?;
+            }
             MessageAction::Reply(body) => {
                 timeline.send_reply(text(body)?, event_id()?).await?;
             }

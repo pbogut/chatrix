@@ -77,6 +77,7 @@ declare module "chatrix" {
   /** Message actions take the stable timeline row ID, including for local echoes. */
   export function replyTo(roomId: string, row: string, body: string): Promise<void>;
   export function replyInThread(roomId: string, row: string, body: string): Promise<void>;
+  export function forwardMessage(roomId: string, row: string, destinationRoomId: string): Promise<void>;
   export function editText(roomId: string, row: string, body: string): Promise<void>;
   export function toggleReaction(roomId: string, row: string, key: string): Promise<boolean>;
   export function redactMessage(roomId: string, row: string, reason: string): Promise<void>;

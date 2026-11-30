@@ -49,7 +49,7 @@ The first command runs local tests. The other commands provision disposable Syna
 
 `scripts/test-synapse --element-media` exchanges two images between Chatrix and Element Desktop in the encrypted workshop. It uses the file chooser and Playwright dependencies above. The test checks the received pixel colors and saves `chatrix-received-indigo.png` and `element-received-ochre.png` in `CHATRIX_TEST_ARTIFACTS`.
 
-`scripts/test-synapse --element-messages` edits a message in Element, checks the update in Chatrix, and sends a thread reply from Chatrix. It checks the reply and its original message in Element's thread panel.
+`scripts/test-synapse --element-messages` edits a message in Element, checks the update in Chatrix, and sends a thread reply from Chatrix. It checks the reply and its original message in Element's thread panel, then forwards the reply to a DM and checks the copy in Element. Use **Forward** in the message menu to choose a destination without leaving the original room.
 
 In **Account > Appearance**, theme, font and message layout apply to this device. Timeline image size follows the Matrix account across devices. **Preferences** controls timestamps and the 12-hour clock. `scripts/test-synapse --element-appearance` changes image size in Element, measures the rendered picture in Chatrix, then restores the default from Chatrix and checks Element again.
 

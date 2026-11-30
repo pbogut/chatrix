@@ -78,6 +78,13 @@ def exchange_messages(page, output):
     details.get_by_text("Birch", exact=True).first.wait_for()
     page.screenshot(path=str(output / "element-pins.png"))
     print("PASS: Element shows Chatrix's pin in the room's pinned messages", flush=True)
+    page.locator(".mx_LeftPanel").get_by_text("Workshop DM", exact=True).first.click()
+    expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
+    forward = page.locator(".mx_RoomView_body .mx_EventTile").filter(has_text="Branch")
+    expect(forward).to_have_count(1, timeout=60000)
+    expect(forward.get_by_text("Branch", exact=True)).to_be_visible(timeout=60000)
+    page.screenshot(path=str(output / "element-forward.png"))
+    print("PASS: the forwarded thread reply arrived as a message in the DM", flush=True)
 
 
 def compare_preferences(page, root, output):

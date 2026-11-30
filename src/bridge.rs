@@ -198,6 +198,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
     for name in [
         "replyTo",
         "replyInThread",
+        "forwardMessage",
         "editText",
         "toggleReaction",
         "redactMessage",
@@ -210,6 +211,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
             let action = match name {
                 "replyTo" => MessageAction::Reply(args.string(2)?.into()),
                 "replyInThread" => MessageAction::Thread(args.string(2)?.into()),
+                "forwardMessage" => MessageAction::Forward(args.string(2)?.into()),
                 "editText" => MessageAction::Edit(args.string(2)?.into()),
                 "toggleReaction" => MessageAction::React(args.string(2)?.into()),
                 "redactMessage" => MessageAction::Remove(args.string(2)?.into()),
