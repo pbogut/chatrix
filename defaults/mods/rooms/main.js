@@ -206,7 +206,8 @@ export default class Rooms extends View {
       joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r))
         .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(a.lowPriority) - Number(b.lowPriority)
           || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
-    if (!this.filter) visible.push(...invitations.filter(nameMatches));
+    if (!viewingInvites) visible.push(...invitations.filter(r => nameMatches(r) &&
+      (!this.filter || this.filter === "Unreads" || matches(r))));
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.listText)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const chip = (label, selected, act, control) => (control ? Button.new(label).accessibility_label(control) : div().id(label)).px(7).py(3).rounded(10)

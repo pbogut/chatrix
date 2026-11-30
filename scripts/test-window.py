@@ -3049,19 +3049,22 @@ with ExitStack() as cleanup:
         alice.click("All", right=68)
         alice.press_button("Filter by Rooms")
         def visit_neighbours():
-            names = {"Encrypted", "Outside", "Meadow"}
+            names = {"Encrypted", "Outside", "Meadow", "Invitation"}
             def order():
                 words = sorted(alice.words(), key=lambda word: int(word["top"]))
                 rows = [word["text"].strip().capitalize() for word in words if 74 <= int(word["left"]) < 438]
                 found = [name for name in rows if name in names]
-                return found if len(found) == 3 and set(found) == names else None
-            displayed = until("three rooms in list order", order)
+                return found if len(found) == len(names) and set(found) == names else None
+            displayed = until("rooms and invitation in list order", order)
             index = displayed.index("Encrypted")
             alice.type_message("")
-            for delta in (1, 1, 1, -1, -1, -1):
+            for delta in [1] * len(displayed) + [-1] * len(displayed):
                 index = (index + delta) % len(displayed)
                 alice.xdo("key", "alt+Down" if delta == 1 else "alt+Up")
-                alice.see(displayed[index], left=440, right=795)
+                if displayed[index] == "Invitation":
+                    alice.see("Decline", left=70, right=438, buttons=True)
+                else:
+                    alice.see(displayed[index], left=440, right=795)
             alice.see("Cedar", left=440)
             return displayed
         shipped_order = visit_neighbours()
@@ -3081,7 +3084,8 @@ with ExitStack() as cleanup:
         layout.write_text(layout.read_text().replace('"mod":"rooms"', '"mod":"personal-rooms"'))
         alice.see("Orchard", left=68, right=440)
         alice.press_button("Filter by Rooms")
-        assert visit_neighbours() == list(reversed(shipped_order))
+        reversed_order = visit_neighbours()
+        assert reversed_order == list(reversed(shipped_order))
         # Element ran first and read the DM. Mark a specific room unread here.
         for direction in ("Down", "Up"):
             row = alice.see("Meadow", left=74, right=438)
@@ -3089,6 +3093,11 @@ with ExitStack() as cleanup:
             alice.click("unread", left=70, right=438, buttons=True)
             alice.type_message("")
             alice.xdo("key", "alt+shift+" + direction)
+            unread = [name for name in reversed_order if name in ("Encrypted", "Meadow", "Invitation")]
+            step = 1 if direction == "Down" else -1
+            if unread[(unread.index("Encrypted") + step) % len(unread)] == "Invitation":
+                alice.see("Decline", left=70, right=438, buttons=True)
+                alice.xdo("key", "alt+shift+" + direction)
             alice.see("Meadow", left=440)
             jump("Encrypted")
             alice.see("Cedar", left=440)

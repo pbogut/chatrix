@@ -52,6 +52,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `--keyboard` runs Ctrl+K, the DM name, Enter, `/whois @bob:chatrix.test` and Escape in Element Desktop and Chatrix. Both return to typing in the DM. Chatrix repeats the journey with a hot-reloaded personal room list and keeps the workshop draft.
 
+The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
+
 `--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show an unread mention and a count of one on Home. Opening the DM clears its badge and shows the mentioned message on a highlighted background. The test checks the message color in both themes at both widths. The selected room has a separate edge marker in the list.
 
 ### 3. Avatars, room images and editable contacts

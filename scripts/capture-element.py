@@ -367,7 +367,47 @@ def capture(root, output, mode):
                         page.keyboard.type("FernDraft")
                         expect(page.locator(".mx_MessageComposer [contenteditable=true]").first).to_contain_text("FernDraft")
                         expect(page.locator(".mx_EventTile").filter(has_text="/whois")).to_have_count(0)
+                        filters = page.get_by_role("listbox", name="Room list filters")
+                        rooms_filter = filters.get_by_role("option", name="Rooms", exact=True)
+                        if not rooms_filter.is_visible():
+                            page.get_by_role("button", name="Expand filter list").click()
+                        rooms_filter.press("Enter")
+                        rows = page.locator(".mx_RoomListItemView")
+                        # With the DM filtered out, the same keys leave its draft alone.
+                        expect(rows.get_by_text("Workshop DM", exact=True)).to_have_count(0)
+                        composer.focus()
+                        page.keyboard.press("Alt+ArrowDown")
+                        expect(composer).to_contain_text("FernDraft")
+                        header = page.locator(".mx_RoomHeader")
+                        rows.get_by_text("Outside space", exact=True).click()
+                        expect(header).to_contain_text("Outside space")
+                        names = rows.get_by_test_id("room-name").all_text_contents()
+                        assert "Meadow" in names and len(names) >= 2
+                        index = names.index("Outside space")
+                        for delta in [1] * len(names) + [-1] * len(names):
+                            if names[index] != "Workshop invitation":
+                                composer.focus()
+                            index = (index + delta) % len(names)
+                            page.keyboard.press("Alt+ArrowDown" if delta == 1 else "Alt+ArrowUp")
+                            if names[index] == "Workshop invitation":
+                                expect(page.get_by_role("heading", name="Do you want to join Workshop invitation?")).to_be_visible()
+                            else:
+                                expect(header).to_contain_text(names[index])
+                        for direction in ("ArrowDown", "ArrowUp"):
+                            rows.get_by_text("Meadow", exact=True).click(button="right")
+                            page.get_by_role("menuitem", name="Mark as unread").click()
+                            composer.focus()
+                            page.keyboard.press("Alt+Shift+" + direction)
+                            unread = [name for name in names if name in ("Outside space", "Meadow", "Workshop invitation")]
+                            step = 1 if direction == "ArrowDown" else -1
+                            if unread[(unread.index("Outside space") + step) % len(unread)] == "Workshop invitation":
+                                expect(page.get_by_role("heading", name="Do you want to join Workshop invitation?")).to_be_visible()
+                                page.keyboard.press("Alt+Shift+" + direction)
+                            expect(header).to_contain_text("Meadow")
+                            rows.get_by_text("Outside space", exact=True).click()
+                            expect(header).to_contain_text("Outside space")
                         print("PASS: used Ctrl+K, Enter, /whois and Escape to open a contact and return to typing in Element.", flush=True)
+                        print("PASS: Element wrapped both ways through its filtered rooms and both unread shortcuts reached Meadow.", flush=True)
                         return
                     if mode == "--media":
                         exchange_image(page, root, output)
