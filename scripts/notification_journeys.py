@@ -302,8 +302,15 @@ def thread_activity(alice, bob, other, api, until):
     bob.click("Mention")
     bob.see("Candle", left=800)
     assert bob.selected() == noisy
+    label = "Threads: unread mention"
+    until("thread mention announced in the room header", lambda: label in json.loads(bob.accessible_controls()))
+    x, y, w, h = json.loads(bob.accessible_controls("--bounds", label))
+    badge_area = f"{w}x{h}+{x}+{y}"
+    until("red thread indicator", lambda: bob.color_area((255, 91, 101), badge_area) >= 25)
     bob.click("Candle", left=800)
     bob.see("Nightlight", left=800)
+    until("reading the thread cleared the header indicator", lambda: "Threads" in json.loads(bob.accessible_controls())
+          and bob.color_area((255, 91, 101), badge_area) == 0)
     bob.click("Threads", right=68)
     bob.see("notifications", right=400)
     print("PASS: a threaded mention survived restart in the activity centre. Selecting it opened the right room's thread list, and reading the reply cleared the centre while the quiet thread stayed hidden.", flush=True)

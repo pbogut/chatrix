@@ -239,6 +239,7 @@ pub fn install(home: &Path) -> Result<()> {
     install_shipped(&previous, DEFAULT_LAYOUT)?;
     for (name, source) in [
         ("lock.svg", include_str!("../defaults/icons/lock.svg")),
+        ("threads.svg", include_str!("../defaults/icons/threads.svg")),
         (
             "invitation.svg",
             include_str!("../defaults/icons/invitation.svg"),

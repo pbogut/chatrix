@@ -148,7 +148,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"]) or (sys.argv[1:] == ["--notification-email"] and name == "reset"):
+        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"])
+                or (sys.argv[1:] == ["--notification-email"] and name == "reset")
+                or (sys.argv[1:] == ["--thread-activity"] and name == "bob")):
             runtime = root / f"{name}-runtime"
             runtime.mkdir(mode=0o700)
             self.env.update(XDG_RUNTIME_DIR=str(runtime), GSETTINGS_BACKEND="memory",
@@ -672,16 +674,6 @@ with ExitStack() as cleanup:
         from sms_journey import run
         run(alice, SERVER, until, os.environ["CHATRIX_TEST_CONTAINER"])
         sys.exit(0)
-    if sys.argv[1:] == ["--accessibility"]:
-        expected = {"Open room settings", "Room info: Encrypted workshop", "Search this room", "People",
-                    "Send message", "Attach a file"}
-        until("named header buttons in the screen reader tree", lambda: expected <= set(json.loads(alice.accessible_controls())))
-        alice.press_button("Room info: Encrypted workshop")
-        alice.see("Pinned", left=800)
-        alice.press_button("People")
-        alice.see("Members", left=800)
-        alice.press_button("Open room settings")
-        alice.see("General")
     if sys.argv[1:] == ["--refresh"]:
         def expired(token):
             try:
@@ -715,6 +707,21 @@ with ExitStack() as cleanup:
         assert restored["device_id"] == first["device_id"] and restored["access_token"] != closed["access_token"]
         print("PASS: the peer decrypted messages after access token expiry, both before and after a cold start. Chatrix kept the device, rotated the stored refresh token and restored the draft.", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--accessibility"]:
+        expected = {"Open room settings", "Room info: Encrypted workshop", "Search this room", "People",
+                    "Send message", "Attach a file", "Threads"}
+        until("named header buttons in the screen reader tree", lambda: expected <= set(json.loads(alice.accessible_controls())))
+        alice.press_button("Room info: Encrypted workshop")
+        alice.see("Pinned", left=800)
+        alice.press_button("People")
+        alice.see("Members", left=800)
+        alice.press_button("Threads")
+        alice.see("threads", left=800)
+        alice.press_button("Threads")
+        until("header closed the thread panel", lambda: not any(
+              w["text"].lower() == "threads" and int(w["left"]) > 800 for w in alice.words()))
+        alice.press_button("Open room settings")
+        alice.see("General")
         alice.press_button("Back to chat")
         alice.xdo("key", "ctrl+comma")
         alice.press_button("My profile")
