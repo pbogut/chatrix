@@ -49,6 +49,9 @@ fn main() -> Result<()> {
         app: herdr_shell::AppAssets::new(home.clone()),
         media: backend.media.clone(),
     });
+    app.text_system().add_fonts(vec![std::borrow::Cow::Borrowed(
+        include_bytes!("../defaults/fonts/TwemojiMozilla-colr.ttf"),
+    )])?;
     app.on_open_urls(move |urls| {
         for url in urls {
             let _ = open_link.try_send(url);

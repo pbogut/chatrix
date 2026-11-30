@@ -20,6 +20,8 @@ For a homeserver that offers Matrix SSO, choose **Sign in with browser**. Comple
 
 Use **Room info** or **People** in the header to open the right panel. Click a sender or member to see their profile, open a DM or save a contact name that only this device uses. Search the member list and press Enter to search the homeserver directory. Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 
+In **Settings > Appearance**, choose a text size to preview it and apply it to the open room. **Show advanced** lets you use an installed font family or switch between bundled and system emoji. These choices stay on this device.
+
 Click your avatar at the top of the spaces rail and choose **All settings** to open the built-in account screen. The shortcut is Ctrl+, on Linux and Windows or Cmd+, on macOS. To pair a signed-in device, choose **Find my other devices**, select the device, and accept the request there. If a new device is missing, let it finish its first sync and choose **Find my other devices** again. Compare the emoji or numbers on both screens before confirming. **Enable recovery** creates a recovery key; keep a private copy. A fresh device can use **Recover keys** without a second device online. Sign-out revokes this device's session and removes its local store.
 
 **My profile > Change password** is available when the homeserver allows it. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.

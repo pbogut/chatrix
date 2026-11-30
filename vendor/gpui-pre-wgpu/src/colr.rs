@@ -145,9 +145,7 @@ fn empty_image() -> Image {
 
 pub(crate) fn has_glyph(data: &[u8], index: u32, glyph: u32) -> bool {
     FontRef::from_index(data, index).ok().is_some_and(|font| {
-        font.color_glyphs()
-            .get_with_format(GlyphId::new(glyph), ColorGlyphFormat::ColrV1)
-            .is_some()
+        font.color_glyphs().get(GlyphId::new(glyph)).is_some()
     })
 }
 
@@ -155,8 +153,15 @@ pub(crate) fn uses_foreground(data: &[u8], index: u32, glyph: u32) -> bool {
     FontRef::from_index(data, index)
         .ok()
         .and_then(|font| font.colr().ok())
-        .and_then(|table| validate_graph(table.offset_data().as_bytes(), glyph))
-        .is_some_and(|(_, foreground)| foreground)
+        .is_some_and(|table| {
+            if table.version() >= 1
+                && let Some((_, foreground)) = validate_graph(table.offset_data().as_bytes(), glyph)
+            {
+                return foreground;
+            }
+            table.v0_base_glyph(GlyphId::new(glyph)).ok().flatten()
+                .is_some_and(|mut layers| layers.any(|i| matches!(table.v0_layer(i), Ok((_, 0xffff)))))
+        })
 }
 
 #[cfg(test)]
@@ -173,6 +178,9 @@ pub(crate) fn render_with_foreground(
 ) -> Option<Image> {
     let font = FontRef::from_index(data, index).ok()?;
     let table = font.colr().ok()?;
+    if table.version() == 0 {
+        return None; // Swash paints COLRv0 layers.
+    }
     let (nodes, _) = validate_graph(table.offset_data().as_bytes(), glyph)?;
     let glyph = font
         .color_glyphs()

@@ -327,6 +327,7 @@ export default class Account extends View {
     else if (this.appearance) {
       const set = (cx, key, value) => this.run(cx, "appearance", key, String(value));
       const synced = (cx, key, value) => this.run(cx, "accountPreference", key, String(value));
+      const sizes = [9,10,11,12,13,14,15,16,17,18,20,22,24,26,28,30,32,34,36];
       content.child(button("back-settings", "Back to settings", cx => { this.appearance = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Appearance"))
@@ -344,12 +345,23 @@ export default class Account extends View {
         .child(label("Timeline image size · account"))
         .child(h_flex().gap(8).children([["Default", "normal"], ["Large", "large"]].map(([name, value]) =>
           button(value, (p.imageSize === value ? "✓ " : "") + name, cx => synced(cx, "Images.size", value === "normal" ? "" : value)))))
-        .child(label(`Text size: ${16 + p.fontDelta} px`))
-        .child(h_flex().gap(8)
-          .when(p.fontDelta > -7, el => el.child(button("smaller", "Smaller", cx => set(cx, "fontDelta", p.fontDelta - 1))))
-          .when(p.fontDelta < 20, el => el.child(button("larger", "Larger", cx => set(cx, "fontDelta", p.fontDelta + 1)))))
-        .child(field("Font family", this.font))
-        .child(button("save-font", "Apply font", cx => set(cx, "font", this.font.value())))
+        .child(button("choose-size", `Text size: ${16 + p.fontDelta} px`, cx => {
+          this.showSizes = !this.showSizes; cx.notify();
+        }))
+        .when(this.showSizes, el => el.child(h_flex().flex_wrap().gap(4).children(sizes.map(size =>
+          button("size-" + size, size === 16 ? "16 (default)" : String(size), cx => {
+            this.showSizes = false; set(cx, "fontDelta", size - 16);
+          })))))
+        .child(div().p(8).rounded(6).bg(p.layout === "bubble" ? c.selected : c.field)
+          .text_size(15 + p.fontDelta).child("This is how your messages will look."))
+        .when(s.advancedSettings, el => el.child(button("font-options", this.fontOptions ? "Hide advanced" : "Show advanced", cx => {
+          this.fontOptions = !this.fontOptions; cx.notify();
+        })).when(this.fontOptions, el => el.child(button("bundled-emoji", `Bundled emoji font: ${p.useBundledEmojiFont ? "on" : "off"}`,
+          cx => set(cx, "useBundledEmojiFont", !p.useBundledEmojiFont)))
+          .child(button("system-font", `Use a system font: ${p.useSystemFont ? "on" : "off"}`,
+          cx => set(cx, "useSystemFont", !p.useSystemFont)))
+          .when(p.useSystemFont, el => el.child(field("Font family", this.font))
+            .child(button("save-font", "Apply font", cx => set(cx, "font", this.font.value()))))))
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
@@ -631,6 +643,8 @@ export default class Account extends View {
             cx.write_to_clipboard(a.token); this.info = "Token copied"; cx.notify();
           })))
         .child(link("help", "Help and documentation", a.help))
+        .child(link("emoji-credit", "Twemoji Mozilla font · Apache 2.0", "https://github.com/matrix-org/twemoji-colr"))
+        .child(link("emoji-art", "Twemoji artwork · CC BY 4.0", "https://github.com/twitter/twemoji#license"))
         .when(a.reporting, el => el.child(link("security", "Report a Matrix security issue", "https://matrix.org/security-disclosure-policy/")))
         .when(a.legal.length > 0, el => el.child(div().child("Legal"))
           .children(a.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
@@ -1361,7 +1375,8 @@ export default class Account extends View {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
         .child(button("back", "Back to chat", () => closeSettings()))
         .child(button("appearance", "Appearance", cx => {
-          this.appearance = true; this.font.set_value(p.font); cx.notify();
+          this.appearance = true; this.fontOptions = false; this.showSizes = false;
+          this.font.set_value(p.systemFont); cx.notify();
         }))
         .child(h_flex().gap(8)
           .child(button("preferences", "Preferences", cx => { this.preferences = true; cx.notify(); }))

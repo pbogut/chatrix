@@ -4,6 +4,7 @@ declare module "chatrix" {
   export interface Presentation {
     theme: "system" | "light" | "dark" | "light-high-contrast"; preferredTheme: "light" | "dark" | "light-high-contrast";
     themeInherited: boolean; dark: boolean; compact: boolean; fontDelta: number; font: string;
+    useSystemFont: boolean; systemFont: string; useBundledEmojiFont: boolean;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
     showRoomActivity: boolean; roomActivityInherited: boolean;
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;

@@ -141,11 +141,11 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 | Delete custom theme | One action per imported theme | Account, same Labs prerequisite | Remove the active theme. Check fallback on this device and disappearance from the other device's theme list. |
 | Message layout | Modern by default; Bubbles or IRC | Device override, with account and deployment fallbacks | Modern combines consecutive messages by one sender; Bubbles draws a background; IRC puts the sender beside the message. `--element-appearance` checks the latter two in chat and restarts in Bubbles. |
 | Compact layout | Off by default | Device, enabled only for Modern | Measure the vertical distance between two messages before and after toggling. Switch to IRC and back; the Modern choice should survive. |
-| Font size | 9 through 18 in one-pixel steps, then 20 through 36 in two-pixel steps; defaults to the platform font size | Device | At the minimum and maximum, inspect the preview, the room and line wrapping. Reset to the labeled default, restart, then compare another device. |
-| Show / hide advanced | Initially collapsed | Dialog only, requires the advanced-settings UI feature | Expand to reach font settings; collapse without changing the selected font. |
-| Use bundled emoji font | On by default | Device, advanced section | Compare a supported emoji with the bundled face and with an OS face that has different glyphs; ordinary letters should not change. |
-| Use a system font | Off by default | Device, advanced section | Enable an installed font, then disable it. Check the preview and chat return to the app font. |
-| System font name | Initially empty | Device, editable only with system font enabled | Compare a proportional face to a monospace face in a line containing `iiiiWWWW`; reopen settings and check the stored name. |
+| Font size | 9 through 18 in one-pixel steps, then 20 through 36 in two-pixel steps; 16 px default in Chatrix | Device | `--fonts` measures timeline words at 9 and 36 px, restarts at 36 px and resets to the original width. Another device keeps its size. |
+| Show / hide advanced | Initially collapsed | Dialog only, requires the advanced-settings UI feature | `--fonts` opens the advanced controls, then starts with `UIFeature.advancedSettings` off and checks that the control is absent. |
+| Use bundled emoji font | On by default | Device, advanced section | `--fonts` compares the colored petals of a sunflower from Twemoji Mozilla to the system glyph on Linux. Ordinary text keeps its width; the second device keeps the bundled glyph. |
+| Use a system font | Off by default | Device, advanced section | `--fonts` applies DejaVu Sans Mono, restarts, then disables it. The room returns to its original proportional text width. |
+| System font name | Initially empty | Device, editable only with system font enabled | `--fonts` checks the saved family in the reopened dialog and measures the same word on both devices. |
 | Image size in the timeline | Default or Large; initially Default | Account | `--element-appearance` changes to Large in Element, measures the same decoded picture in Chatrix, restores Default in Chatrix and reopens the control in Element. |
 
 ## User settings > Notifications

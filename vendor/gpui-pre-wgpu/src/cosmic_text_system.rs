@@ -668,6 +668,7 @@ impl CosmicTextSystemState {
         };
 
         let mut renderer = Render::new(sources);
+        renderer.default_color(params.foreground);
         if params.subpixel_rendering {
             // There seems to be a bug in Swash where the B and R values are swapped.
             renderer

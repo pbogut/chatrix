@@ -2472,6 +2472,10 @@ with ExitStack() as cleanup:
         until("reset device inherits account layout", lambda: clocks(alice))
         print("PASS: timeline clock format and visibility follow deployment and account settings; device layout overrides reset", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--fonts"]:
+        from font_journey import check_fonts
+        check_fonts(alice, Desktop("laptop", root, cleanup), until)
+        sys.exit(0)
     if sys.argv[1:] == ["--themes"]:
         def appearance():
             alice.click("Settings")

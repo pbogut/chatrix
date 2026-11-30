@@ -55,6 +55,8 @@ pub struct Appearance {
     pub compact: bool,
     pub font_delta: i8,
     pub font: String,
+    pub use_system_font: Option<bool>,
+    pub use_bundled_emoji_font: Option<bool>,
     pub layout: Option<crate::preferences::MessageLayout>,
     pub message_previews: Option<bool>,
     #[serde(
@@ -122,7 +124,8 @@ impl Appearance {
             "roomActivityInherited":self.hide_bold.is_none(),
             "threadNotificationsOnly":self.thread_notifications_only.or(defaults.thread_notifications_only).unwrap_or(true),
             "threadActivityInherited":self.thread_notifications_only.is_none(),
-            "fontDelta":self.font_delta,"font":self.font_family(),"colors":colors})
+            "fontDelta":self.font_delta,"font":self.font_family(),"systemFont":self.font,
+            "useSystemFont":self.use_system_font(),"useBundledEmojiFont":self.use_bundled_emoji_font.unwrap_or(true),"colors":colors})
     }
 
     pub fn load(directory: &Path) -> Result<Self> {
@@ -200,6 +203,8 @@ impl Appearance {
                 ensure!(value.len() <= 128, "font family is too long");
                 next.font = value.trim().to_owned();
             }
+            "useSystemFont" => next.use_system_font = Some(value.parse()?),
+            "useBundledEmojiFont" => next.use_bundled_emoji_font = Some(value.parse()?),
             "reset" => {
                 next = Self {
                     theme: Theme::System,
@@ -207,6 +212,8 @@ impl Appearance {
                     compact: false,
                     font_delta: 0,
                     font: String::new(),
+                    use_system_font: None,
+                    use_bundled_emoji_font: None,
                     layout: None,
                     ..next
                 }
@@ -258,11 +265,33 @@ impl Appearance {
         }
     }
 
+    fn use_system_font(&self) -> bool {
+        // Older devices applied the saved family without a separate switch.
+        self.use_system_font.unwrap_or(!self.font.is_empty())
+    }
+
     pub fn font_family(&self) -> &str {
-        if self.font.is_empty() {
+        if !self.use_system_font() {
             "Noto Sans"
+        } else if self.font.is_empty() {
+            ".SystemUIFont"
         } else {
             &self.font
         }
+    }
+
+    pub fn ui_font(&self) -> gpui::Font {
+        let mut font = gpui::font(self.font_family().to_owned());
+        let emoji = if self.use_bundled_emoji_font.unwrap_or(true) {
+            "Twemoji Mozilla"
+        } else if cfg!(target_os = "macos") {
+            "Apple Color Emoji"
+        } else if cfg!(target_os = "windows") {
+            "Segoe UI Emoji"
+        } else {
+            "Noto Color Emoji"
+        };
+        font.fallbacks = Some(gpui::FontFallbacks::from_fonts(vec![emoji.into()]));
+        font
     }
 }

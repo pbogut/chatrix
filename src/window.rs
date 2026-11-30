@@ -946,7 +946,7 @@ impl Render for ChatWindow {
         let state = self.backend.state.read().unwrap();
         let notice = state.notice.clone();
         let dark = state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults);
-        let font = state.appearance.font_family().to_owned();
+        let font = state.appearance.ui_font();
         let base_size = 16. + f32::from(state.appearance.font_delta);
         let details = state.room_panel.is_some();
         let requested = state.verification["phase"] == "requested";
@@ -954,7 +954,7 @@ impl Render for ChatWindow {
         if let Some(view) = &self.share_view {
             return div()
                 .size_full()
-                .font_family(font)
+                .font(font)
                 .text_size(px(base_size))
                 .bg(rgb(if dark { 0x101317 } else { 0xffffff }))
                 .text_color(rgb(if dark { 0xecedef } else { 0x17191c }))
@@ -1021,7 +1021,7 @@ impl Render for ChatWindow {
             .flex()
             .flex_col()
             .size_full()
-            .font_family(font)
+            .font(font)
             .text_size(px(base_size))
             .bg(rgb(if dark { 0x101317 } else { 0xffffff }))
             .text_color(rgb(if dark { 0xecedef } else { 0x17191c }))
