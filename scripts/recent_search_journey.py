@@ -1,5 +1,7 @@
 """Exercise saved room searches in the two desktop pickers."""
 import json
+import os
+import subprocess
 
 
 def element(page, readback):
@@ -13,6 +15,10 @@ def element(page, readback):
         expect(options).to_have_count(2)
         expect(options.nth(0)).to_contain_text("Workshop DM")
         expect(options.nth(1)).to_contain_text("Outside space")
+        visits = dialog.locator(".mx_SpotlightDialog_recentlyViewed [id^='mx_SpotlightDialog_button_recentlyViewed_']")
+        expect(visits).to_have_count(2)
+        expect(visits.nth(0)).to_contain_text("Outside space")
+        expect(visits.nth(1)).to_contain_text("Workshop DM")
         recent.get_by_role("button", name="Clear").click()
         expect(recent).to_have_count(0)
         print("PASS: Element showed the DM first after Chatrix reopened it, then cleared both recent searches.", flush=True)
@@ -25,6 +31,12 @@ def element(page, readback):
 
 
 def chatrix(alice, until, open_element):
+    from session_record_journey import account_data
+    server, session = os.environ["CHATRIX_TEST_SERVER"], alice.session()["session"]
+    event = "im.vector.setting.breadcrumbs"
+    def history():
+        return account_data(server, session, event)
+
     def open_picker():
         alice.xdo("key", "ctrl+k")
         until("open room picker", lambda: "Close room switcher" in json.loads(alice.accessible_controls()))
@@ -53,11 +65,40 @@ def chatrix(alice, until, open_element):
     open_picker()
     until("restored recent search order", outside_first)
     assert viewed() == ["Recently viewed: Outside space", "Recently viewed: Workshop DM"]
+    data = history()
+    account_data(server, session, event, {**data, "other":{"keep":True}})
     alice.press_button("Open recent result Workshop DM")
     alice.see("DM", left=440)
+    dm = alice.selected()
+    until("viewed DM at front", lambda: history()["recent_rooms"][0] == dm)
+    open_picker()
+    alice.press_button("Recently viewed: Outside space")
+    alice.see("Newest", left=440)
+    outside = alice.selected()
+    assert outside != dm
+    until("outside visit moved ahead of DM", lambda: history()["recent_rooms"][:2] == [outside, dm])
+    assert history()["other"] == {"keep":True}
     assert open_element("--recent-search-readback").wait(timeout=100) == 0
     open_picker()
     until("Element cleared the history in Chatrix", lambda: "Clear recent searches" not in json.loads(alice.accessible_controls()))
+    # A visit during an outage still opens a cached room. Quit before reconnect
+    # to check the next run publishes it without changing search history.
+    container = os.environ["CHATRIX_TEST_CONTAINER"]
+    subprocess.run(["docker", "pause", container], check=True)
+    try:
+        alice.press_button("Recently viewed: Encrypted workshop")
+        alice.see("RecentDraft", left=440)
+        workshop = alice.selected()
+        open_picker()
+        alice.press_button("Recently viewed: Workshop DM")
+        alice.see("DM", left=440)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True)
+    alice.start()
+    until("queued visits replayed after restart", lambda: history()["recent_rooms"][:3] == [dm, workshop, outside])
+    open_picker()
     alice.press_button("Recently viewed: Encrypted workshop")
     alice.see("RecentDraft", left=440)
     open_picker()
@@ -72,3 +113,4 @@ def chatrix(alice, until, open_element):
     alice.xdo("key", "Escape")
     alice.see("RecentDraft", left=440)
     print("PASS: Chatrix restored Element's search order after restart. Clearing recent results kept the room and its draft.", flush=True)
+    print("PASS: Element showed Chatrix's visits in a different order from searches. Offline visits survived restart.", flush=True)

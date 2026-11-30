@@ -54,7 +54,7 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
 
-`--recent-searches` opens two rooms from Element's search. After a Chatrix restart, Ctrl+K opens their saved order. Selecting the older result moves it to the top in Element. Clearing searches keeps the workshop draft.
+`--recent-searches` opens two rooms from Element's search. After a Chatrix restart, Ctrl+K opens their saved order. Element shows the DM first in Recent searches and the last room opened in Recently viewed. Clearing searches keeps the visits and workshop draft. Opening two rooms offline and restarting publishes their visit order after reconnect.
 
 `--space-people` checks a DM with someone in a nested space. Changing People in Lab's preferences hides the DM in Lab while leaving it on Home. A subspace member can change their own preference without admin rights. Resetting Lab in Chatrix restores the DM in Element.
 

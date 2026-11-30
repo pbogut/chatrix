@@ -145,6 +145,7 @@ impl Actor {
     }
 
     pub(super) async fn open_event(&mut self, room: &str, event: &str) -> Result<()> {
+        let entering_room = self.timeline(room).is_err();
         let event = EventId::parse(event)?;
         let loaded = self.handle.state.read().unwrap().event_row(room, &event);
         let row = if let Some(row) = loaded {
@@ -163,6 +164,9 @@ impl Actor {
             s.room_search_request = None;
             s.narrow_navigation = false;
         });
+        if entering_room {
+            self.record_visit(room)?;
+        }
         Ok(())
     }
 

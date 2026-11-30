@@ -341,6 +341,7 @@ enum Event {
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
     Synced(String, bool),
+    VisitsSaved(String, Vec<String>, Result<Vec<String>>),
     SpaceMembers(String),
     Incoming(String, VerificationRequest),
     SyncError(String, String),
@@ -519,6 +520,7 @@ impl Backend {
             account: None,
             sync: None,
             search_backfill: None,
+            publishing_visits: None,
             space_members: None,
             active: None,
             pins: None,
@@ -655,6 +657,7 @@ struct Actor {
     account: Option<Arc<Account>>,
     sync: Option<JoinHandle<()>>,
     search_backfill: Option<JoinHandle<()>>,
+    publishing_visits: Option<JoinHandle<()>>,
     space_members: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
@@ -716,8 +719,10 @@ impl Actor {
                 }
                 Event::Synced(device, changed) if self.matches(&device) => {
                     self.handle.edit(|s| s.connection = "online");
+                    self.publish_visits();
                     self.synced(changed).await
                 }
+                Event::VisitsSaved(device, visits, result) if self.matches(&device) => self.visits_saved(visits, result),
                 Event::SyncError(device, message) if self.matches(&device) => {
                     self.handle.edit(|s| {
                         s.typing_users.clear();
@@ -762,7 +767,7 @@ impl Actor {
         let account = self.account.as_ref().context("sign in first")?;
         account.forget_session()?;
         let directory = account.directory.clone();
-        for task in [self.search_backfill.take(), self.space_members.take(), self.sync.take()].into_iter().flatten() {
+        for task in [self.publishing_visits.take(), self.search_backfill.take(), self.space_members.take(), self.sync.take()].into_iter().flatten() {
             task.abort();
             let _ = task.await;
         }
@@ -2285,10 +2290,10 @@ impl Actor {
         )
     }
     async fn select(&mut self, id: &str) -> Result<()> {
-        if self.timeline(id).is_ok() {
-            return Ok(());
+        if self.timeline(id).is_err() {
+            self.open_timeline(id, None).await?;
         }
-        self.open_timeline(id, None).await
+        self.record_visit(id)
     }
     async fn open_timeline(
         &mut self,
@@ -2623,7 +2628,7 @@ impl Actor {
                     let people = members(self.timeline(&id)?.room(), &self.handle.media).await?;
                     self.handle.edit(|s| s.members = people);
                 } else {
-                    self.select(&id).await?;
+                    self.open_timeline(&id, None).await?;
                 }
             } else if self.active.is_some() || had_room {
                 self.close_timeline();

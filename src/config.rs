@@ -429,6 +429,8 @@ impl Node {
 #[serde(default)]
 pub struct Selection {
     pub room: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pending_visits: Vec<String>,
     pub home: bool,
     pub space: String,
     pub widths: BTreeMap<String, PanelWidth>,
