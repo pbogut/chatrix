@@ -104,23 +104,27 @@ impl Actor {
 
     pub(super) async fn read_thread(&self, room: &str, root: &str, event: &str) -> Result<()> {
         use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
-        let timeline = self.open_thread_timeline(room, root)?;
+        let event = EventId::parse(event)?;
         let receipt = {
             let s = self.handle.state.read().unwrap();
-            ensure!(
-                s.conversation
-                    .as_ref()
-                    .is_some_and(|t| t.rows.iter().any(|r| r.event_id.as_deref() == Some(event))),
-                "message is no longer in the thread"
-            );
+            if s.selection.room != room
+                || !s.conversation.as_ref().is_some_and(|t| {
+                    t.root == root
+                        && t.rows
+                            .iter()
+                            .any(|r| r.event_id.as_deref() == Some(event.as_str()))
+                })
+            {
+                return Ok(());
+            }
             if s.send_public_receipts() {
                 ReceiptType::Read
             } else {
                 ReceiptType::ReadPrivate
             }
         };
-        timeline
-            .send_single_receipt(receipt, EventId::parse(event)?)
+        self.open_thread_timeline(room, root)?
+            .send_single_receipt(receipt, event)
             .await?;
         Ok(())
     }

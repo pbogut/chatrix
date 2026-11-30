@@ -537,18 +537,20 @@ impl Actor {
                     .await?;
             }
             RoomAction::ReadThrough(room, event) => {
-                let timeline = self.timeline(&room)?;
-                ensure!(
-                    self.handle
-                        .state
-                        .read()
-                        .unwrap()
-                        .rows
-                        .iter()
-                        .any(|r| r.event_id.as_deref() == Some(&event)),
-                    "message is no longer on the timeline"
-                );
                 let event = matrix_sdk::ruma::EventId::parse(event)?;
+                {
+                    let state = self.handle.state.read().unwrap();
+                    // The visible-row notification may arrive after navigation.
+                    if state.selection.room != room
+                        || state.navigation.historical
+                        || !state.rows.iter().any(|r| {
+                            r.event_id.as_deref() == Some(event.as_str()) && r.thread_root.is_none()
+                        })
+                    {
+                        return Ok(Value::Null);
+                    }
+                }
+                let timeline = self.timeline(&room)?;
                 let receipts = self.read_receipts(event);
                 timeline.send_multiple_receipts(receipts).await?;
                 return Ok(Value::Null);
