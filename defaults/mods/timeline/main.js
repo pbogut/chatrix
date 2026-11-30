@@ -1,5 +1,5 @@
 import { View, div, list, image } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, Input, InputState } from "gpui-base";
+import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored } from "chatrix";
 import { avatar } from "./avatar.js";
@@ -149,7 +149,9 @@ export default class Timeline extends View {
           .when(!!preview, el => el.child(picture(preview, r.dimensions, large)))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
-          .child(div().text_size(15 + fontDelta).child(r.body))
+           .child(r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
+             .scrollable(false).text_size(15 + fontDelta).text_color(colors.text)
+             : div().text_size(15 + fontDelta).child(r.body))
           .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
           .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)));
       const size = compact ? 22 : 30;

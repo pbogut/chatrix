@@ -55,6 +55,9 @@ def exchange_image(page, root, output):
 def exchange_messages(page, output):
     room = page.locator(".mx_RoomView_body")
     composer = room.get_by_role("textbox").last
+    composer.fill("/html <strong>Goldenrod</strong>")
+    composer.press("Enter")
+    room.locator("strong").filter(has_text="Goldenrod").first.wait_for(timeout=60000)
     composer.fill("Maple")
     composer.press("Enter")
     room.get_by_text("Present", exact=True).wait_for(timeout=60000)

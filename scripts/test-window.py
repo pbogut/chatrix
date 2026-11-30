@@ -953,6 +953,7 @@ with ExitStack() as cleanup:
             assert peer.wait(timeout=60) == 0
             sys.exit(0)
         if element_messages:
+            alice.see("Goldenrod", left=440)
             alice.see("Maple")
             alice.send("Present")
             row = alice.see("Birch", left=440)
