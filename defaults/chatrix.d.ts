@@ -37,6 +37,7 @@ declare module "chatrix" {
   }
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; dmPartner: string | null; canRedactOwn: boolean; canRedactOthers: boolean;
     sectionTags: string[];
+    spacePeople: {enabled: boolean; inherited: boolean; dmPartners: string[]} | null;
     access: RoomAccess;
     canonicalAlias: string | null;
     activeMemberCount: number;
@@ -95,6 +96,8 @@ declare module "chatrix" {
   export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
   export function createSpace(name: string, publicSpace: boolean, aliasLocalpart: string, topic: string): Promise<string>;
   export function setSpaceChild(spaceId: string, childId: string, suggested: boolean, order: string): Promise<void>;
+  /** Include DMs with members of this space and its subspaces. Omit enabled to reset. */
+  export function setSpacePeople(spaceId: string, enabled?: boolean): Promise<void>;
   export function removeSpaceChild(spaceId: string, childId: string): Promise<void>;
   export function searchRooms(query: string, next: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
   export function joinRoom(idOrAlias: string): Promise<string>;

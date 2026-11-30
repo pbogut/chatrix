@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
-import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection } from "chatrix";
+import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -254,11 +254,17 @@ export default class Rooms extends View {
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
     const parents = new Set([...spaces.values()].flatMap(s => s.children));
     const descendants = descendantsOf(space, spaces);
+    const partners = new Set();
+    if (space?.spacePeople.enabled) {
+      for (const id of [space.id, ...descendants]) {
+        for (const user of spaces.get(id)?.spacePeople.dmPartners || []) partners.add(user);
+      }
+    }
     const inSpace = r => {
       if (group === "home-space") return allRoomsInHome || r.direct || !parents.has(r.id);
       if (group === "orphans-space") return !r.direct && !parents.has(r.id);
       if (group === "video-rooms-space") return r.callRoom;
-      return !space || descendants.has(r.id);
+      return !space || descendants.has(r.id) || partners.has(r.dmPartner);
     };
     const text = this.find.value().trim().toLowerCase();
     const unread = r => r.markedUnread || r.unread > 0 || r.notificationCount > 0 || r.mentions > 0;
@@ -324,6 +330,18 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
+    if (this.spacePreferences && this.spacePreferences === space?.id && page === "rooms") {
+      const {enabled, inherited} = space.spacePeople;
+      return root.gap(8).child(div().font_semibold().child(space.name + " preferences"))
+        .child(div().child("Appearance"))
+        .child(chip("People: " + (enabled ? "on" : "off"), enabled,
+          cx => this.run(cx, () => setSpacePeople(space.id, !enabled)), "Show space members' DMs: " + (enabled ? "on" : "off")))
+        .child(div().child("Include direct messages with people in this space and its subspaces."))
+        .when(!inherited, el => el.child(chip("Use default", false, cx => this.run(cx, () => setSpacePeople(space.id)), "Use default space People setting")))
+        .child(chip("Back", false, cx => { this.spacePreferences = null; cx.notify(); }, "Back to space rooms"))
+        .when(!!this.notice, el => el.child(this.notice));
+    }
+    this.spacePreferences = null;
     if (this.reordering) {
       const movable = sections.filter(section => section.custom || section.tag === "chats");
       if (showSections && this.reordering.space === group && page === "rooms" && movable.length > 1) {
@@ -482,15 +500,26 @@ export default class Rooms extends View {
           .bottom(i < visible.length - 1 && !compact ? 9 : 5).w(4).rounded(2).bg(colors.brand)));
     };
     return navigation(root).child(h_flex().items_center().gap(4).py(12)
-      .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
-        : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
+      .child(space ? div().flex_1().child(Popover.new("space-menu-" + space.id)
+        .open(this.spaceMenu === space.id).on_open_change((open, cx) => { this.spaceMenu = open ? space.id : null; cx.notify(); })
+        .trigger(Button.new("space-title").accessibility_label("Open space menu").tooltip("Open space menu")
+          .justify_start().font_semibold().cursor_pointer().on_click((event, cx) => {
+            if (event.source !== "mouse") { this.spaceMenu = this.spaceMenu ? null : space.id; cx.notify(); }
+          }).child(space.name + " ▾"))
+        .content(v_flex().w(180).p(6).gap(4).rounded(6).bg(colors.field).text_color(colors.listText)
+          .child(chip("Preferences", false, cx => {
+            this.spaceMenu = null; this.spacePreferences = space.id; this.notice = ""; cx.notify();
+          }, "Space preferences"))
+          .child(chip("Space settings", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id); }, "Space settings"))))
+        : div().flex_1().font_semibold().child(group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
+          : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms"))
       .child(this.roomOptions(colors, messagePreviews, roomListSort, sections, showSections))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
          .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
        .child(invites ? `Manage (${invites})` : "Manage")))
       .when(!!space, el => el.child(chip("Space contents", false, cx => {
         this.contents = space.id; this.child = null; this.notice = ""; this.childSearch.set_value(""); this.invitee.set_value(""); cx.notify();
-      })).children(space.children.filter(id => spaces.has(id) && id !== space.id).map(id =>
+       })).children(space.children.filter(id => spaces.has(id) && id !== space.id).map(id =>
         div().id("subspace-" + id).cursor_pointer().py(4).on_click(() => selectSpace(id))
           .child("Subspace: " + spaces.get(id).name))))
       .child(h_flex().items_center().gap(4)

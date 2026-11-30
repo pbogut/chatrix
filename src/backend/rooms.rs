@@ -118,6 +118,7 @@ pub enum RoomAction {
     CreateSection { name: String, space: String },
     EditSection { tag: String, name: Option<String> },
     ReorderSection { source: String, target: String },
+    SpacePeople(String, Option<bool>),
     MoveToSection { room: String, tag: String },
     Favourite(String, bool),
     LowPriority(String, bool),
@@ -274,6 +275,9 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::SpacePeople(id, enabled) => {
+                super::space_people::SpacePeople::save(client, &id, enabled).await?;
+            }
             RoomAction::CreateSection { name, space } => {
                 let space = if space.is_empty() { "home-space" } else { &space };
                 let (tag, prefs) = crate::sections::create(client, &name, space).await?;

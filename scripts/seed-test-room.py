@@ -78,6 +78,14 @@ space = api("POST", "createRoom", {**version, "name": "Lab", "creation_content":
 if sys.argv[5:] == ["--roles"]:
     api("POST", "rooms/" + quote(space, safe="") + "/invite", {"user_id": b["user_id"]}, tokens[0])
     api("POST", "join/" + quote(space, safe=""), {}, tokens[1])
+if sys.argv[5:] == ["--space-people"]:
+    bay = api("POST", "createRoom", {"name":"Bay", "creation_content":{"type":"m.space"},
+              "invite":[a["user_id"]]}, tokens[1])["room_id"]
+    api("POST", "join/" + quote(bay, safe=""), {}, tokens[0])
+    api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(bay, safe=""),
+        {"via":["chatrix.test"]}, tokens[0])
+    api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(space, safe="")
+        + "/account_data/im.vector.web.settings", {"other":{"keep":True}}, tokens[0])
 api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(room, safe=""),
     {"via": [a["user_id"].split(":", 1)[1]]}, tokens[0])
 outside = api("POST", "createRoom", {"name": "Outside space"}, tokens[0])["room_id"]

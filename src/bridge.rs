@@ -409,6 +409,7 @@ pub fn chat(
         "moveRoomToSection",
         "createSpace",
         "setSpaceChild",
+        "setSpacePeople",
         "removeSpaceChild",
         "searchRooms",
         "searchMessages",
@@ -476,6 +477,7 @@ pub fn chat(
                         None
                     },
                 },
+                "setSpacePeople" => RoomAction::SpacePeople(id, if args.len() > 1 { Some(args.boolean(1)?) } else { None }),
                 "joinRoom" => RoomAction::Join(id),
                 "roomLink" => RoomAction::Permalink(id),
                 "openMatrixLink" => RoomAction::OpenLink(id),

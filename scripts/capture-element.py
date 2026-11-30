@@ -352,6 +352,10 @@ def capture(root, output, mode):
                         from room_order_journey import element_sections
                         element_sections(page, server, session)
                         return
+                    if mode == "--space-people":
+                        from space_people_journey import element
+                        element(page)
+                        return
                     if mode == "--keyboard":
                         later = page.get_by_role("button", name="Later", exact=True)
                         page.add_locator_handler(later, lambda: later.click())

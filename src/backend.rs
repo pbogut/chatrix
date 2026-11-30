@@ -27,6 +27,7 @@ pub use registration::Register;
 mod roles;
 mod room_access;
 mod rooms;
+mod space_people;
 mod search;
 mod thread_activity;
 mod threads;
@@ -92,6 +93,8 @@ pub struct Room {
     pub id: String,
     pub name: String,
     pub space: bool,
+    #[serde(rename = "spacePeople")]
+    pub space_people: Option<space_people::SpacePeople>,
     pub children: Vec<String>,
     #[serde(rename = "childLinks")]
     pub child_links: std::collections::BTreeMap<String, rooms::SpaceLink>,
@@ -335,6 +338,7 @@ enum Event {
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
     Synced(String, bool),
+    SpaceMembers(String),
     Incoming(String, VerificationRequest),
     SyncError(String, String),
     Revoked(String),
@@ -512,6 +516,7 @@ impl Backend {
             account: None,
             sync: None,
             search_backfill: None,
+            space_members: None,
             active: None,
             pins: None,
             poll_history: None,
@@ -647,6 +652,7 @@ struct Actor {
     account: Option<Arc<Account>>,
     sync: Option<JoinHandle<()>>,
     search_backfill: Option<JoinHandle<()>>,
+    space_members: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
     poll_history: Option<ActiveRoom>,
@@ -720,6 +726,7 @@ impl Actor {
                 Event::AccountPreferences(device) if self.matches(&device) => {
                     self.load_preferences().await
                 }
+                Event::SpaceMembers(device) if self.matches(&device) => self.synced(true).await,
                 Event::OwnProfile(device) if self.matches(&device) => self.load_own_profile().await,
                 Event::IdentityServer(device) if self.matches(&device) => self.load_identity_server().await,
                 Event::Revoked(device) if self.matches(&device) => {
@@ -752,7 +759,7 @@ impl Actor {
         let account = self.account.as_ref().context("sign in first")?;
         account.forget_session()?;
         let directory = account.directory.clone();
-        for task in [self.search_backfill.take(), self.sync.take()].into_iter().flatten() {
+        for task in [self.search_backfill.take(), self.space_members.take(), self.sync.take()].into_iter().flatten() {
             task.abort();
             let _ = task.await;
         }
@@ -1601,6 +1608,7 @@ impl Actor {
                     s.narrow_navigation = true;
                 });
                 self.save_selection()?;
+                self.load_space_members(client);
             }
             Command::SaveDraft {
                 device,
@@ -2433,7 +2441,10 @@ impl Actor {
             }
             let (hide_invite_avatars, account_media_previews) =
                 media_policy::account_policy(client).await?;
-            for room in client.joined_rooms() {
+            let joined = client.joined_rooms();
+            let partners = joined.iter().flat_map(|room| room.direct_targets())
+                .filter_map(|id| id.as_user_id().map(ToString::to_string)).collect();
+            for room in joined {
                 if !room.is_space()
                     && let Some(latest) = latest
                 {
@@ -2526,6 +2537,10 @@ impl Actor {
                     id: room.room_id().to_string(),
                     name: room.display_name().await?.to_string(),
                     space: room.is_space(),
+                    space_people: if room.is_space() {
+                        Some(space_people::SpacePeople::read(&room,
+                            self.deployment.setting_defaults.show_people_in_space.unwrap_or(true), &partners).await?)
+                    } else { None },
                     children: {
                         children.sort();
                         children.into_iter().map(|(_, _, _, id)| id).collect()
@@ -2580,6 +2595,7 @@ impl Actor {
                 self.close_timeline();
             }
         }
+        self.load_space_members(client);
         use matrix_sdk::encryption::VerificationState;
         let verification = client.encryption().verification_state().get();
         self.handle.edit(|s| {

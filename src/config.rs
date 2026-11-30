@@ -75,6 +75,8 @@ pub struct SettingDefaults {
     pub show_sections: Option<bool>,
     #[serde(rename = "Spaces.allRoomsInHome")]
     pub all_rooms_in_home: bool,
+    #[serde(rename = "Spaces.showPeopleInSpace")]
+    pub show_people_in_space: Option<bool>,
     #[serde(rename = "SpotlightSearch.showNsfwPublicRooms")]
     pub show_nsfw_public_rooms: bool,
     #[serde(rename = "TextualBody.disableBigEmoji")]

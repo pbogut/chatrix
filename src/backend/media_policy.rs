@@ -110,16 +110,7 @@ async fn set_field(client: &Client, room: &str, key: &str, value: &str) -> Resul
         )
     };
     let mut content: Map<String, Value> = if let Some(room) = &room {
-        let req = get_room_account_data::v3::Request::new(
-            room.own_user_id().to_owned(),
-            room.room_id().to_owned(),
-            EVENT.into(),
-        );
-        match client.send(req).await {
-            Ok(response) => response.account_data.deserialize_as_unchecked()?,
-            Err(e) if matches!(e.client_api_error_kind(), Some(ErrorKind::NotFound)) => Map::new(),
-            Err(e) => return Err(e.into()),
-        }
+        room_account_content(room, EVENT).await?
     } else {
         client
             .account()
@@ -145,4 +136,15 @@ async fn set_field(client: &Client, room: &str, key: &str, value: &str) -> Resul
             .await?;
     }
     Ok(())
+}
+
+pub(super) async fn room_account_content(room: &Room, event: &str) -> Result<Map<String, Value>> {
+    let req = get_room_account_data::v3::Request::new(
+        room.own_user_id().to_owned(), room.room_id().to_owned(), event.into(),
+    );
+    match room.client().send(req).await {
+        Ok(response) => Ok(response.account_data.deserialize_as_unchecked()?),
+        Err(e) if matches!(e.client_api_error_kind(), Some(ErrorKind::NotFound)) => Ok(Map::new()),
+        Err(e) => Err(e.into()),
+    }
 }
