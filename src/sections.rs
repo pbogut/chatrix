@@ -105,6 +105,33 @@ pub async fn create(
     Ok((tag, AccountPreferences::from_content(&settings)))
 }
 
+pub async fn edit(client: &Client, tag: &str, name: Option<&str>) -> Result<AccountPreferences> {
+    ensure!(tag.starts_with(PREFIX), "choose a custom section");
+    let mut settings = server_settings(client).await?;
+    let sections = settings
+        .get_mut(DATA)
+        .and_then(Value::as_object_mut)
+        .context("section no longer exists")?;
+    if let Some(name) = name {
+        ensure!(!name.trim().is_empty(), "enter a section name");
+        let section = sections
+            .get_mut(tag)
+            .and_then(Value::as_object_mut)
+            .context("section no longer exists")?;
+        section.insert("name".into(), json!(name));
+    } else {
+        sections.remove(tag);
+        if let Some(order) = settings.get_mut(ORDER) {
+            order
+                .as_array_mut()
+                .context("invalid section order")?
+                .retain(|entry| entry != tag);
+        }
+    }
+    save_settings(client, &settings).await?;
+    Ok(AccountPreferences::from_content(&settings))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

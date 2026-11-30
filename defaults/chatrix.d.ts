@@ -76,6 +76,9 @@ declare module "chatrix" {
   export function roomListSections(): RoomListSection[];
   /** Create an account section in this space and return its Matrix tag. */
   export function createRoomListSection(name: string, spaceId: string): Promise<string>;
+  export function renameRoomListSection(tag: string, name: string): Promise<void>;
+  /** Remove a custom heading without leaving its rooms. */
+  export function removeRoomListSection(tag: string): Promise<void>;
   export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;

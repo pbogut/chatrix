@@ -116,6 +116,7 @@ pub struct SpaceLink {
 
 pub enum RoomAction {
     CreateSection { name: String, space: String },
+    EditSection { tag: String, name: Option<String> },
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
@@ -276,6 +277,10 @@ impl Actor {
                 let (tag, prefs) = crate::sections::create(client, &name, space).await?;
                 self.set_preferences(prefs);
                 return Ok(json!(tag));
+            }
+            RoomAction::EditSection { tag, name } => {
+                self.set_preferences(crate::sections::edit(client, &tag, name.as_deref()).await?);
+                return Ok(Value::Null);
             }
             RoomAction::Permalink(id) => {
                 let room = client

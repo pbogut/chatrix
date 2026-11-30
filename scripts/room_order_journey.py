@@ -68,6 +68,8 @@ def chatrix(alice, until, new_device):
 def element_sections(page):
     from playwright.sync_api import expect
 
+    later = page.get_by_role("button", name="Later", exact=True)
+    page.add_locator_handler(later, lambda: later.click())
     page.get_by_role("treeitem", name="Home").get_by_role("button", name="Home", exact=True).click()
     header = page.get_by_role("button", name=re.compile("Favourites", re.I)).first
     expect(header).to_have_attribute("aria-expanded", "true")
@@ -104,6 +106,11 @@ def element_sections(page):
     expect(page.get_by_role("button", name=re.compile("Toggle Grove section"))).to_be_visible(timeout=90000)
     expect(page.get_by_role("button", name=re.compile("Toggle Discarded section"))).to_have_count(0)
     print("PASS: Element displayed the empty Grove section created in Chatrix.", flush=True)
+    renamed = page.get_by_role("button", name=re.compile("Toggle Copse section"))
+    expect(renamed).to_be_visible(timeout=90000)
+    expect(renamed).to_have_count(0, timeout=60000)
+    expect(maple).to_be_visible()
+    print("PASS: Element showed the renamed Copse heading and kept Maple in the room list after Chatrix removed the section.", flush=True)
 
 
 def chatrix_sections(alice, until, open_element):
@@ -136,6 +143,10 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Expand all sections")
     until("all rows restored", lambda: len(trees()) == 3)
     peer = open_element()
+    def flat_list():
+        assert peer.poll() is None, "Element exited before disabling sections"
+        return "Filter by Favourites" in controls()
+    until("Element disabled room sections", flat_list, timeout=100)
     alice.press_button("Filter by Favourites")
     until("favourites filter with sections off", lambda: trees() == ["Willow"])
     alice.press_button("Filter by Low priority")
@@ -167,7 +178,17 @@ def chatrix_sections(alice, until, open_element):
     until("empty Home section hidden in Lab", lambda: "Expand Grove" not in controls() and "Collapse Grove" not in controls())
     alice.click("All", right=68)
     alice.press_button("Expand Grove")
-    assert peer.wait(timeout=45) == 0
+    alice.press_button("Edit section Orchard")
+    until("section editor opened", lambda: "Save section name" in controls())
+    alice.click("Orchard", left=70, right=438)
+    alice.xdo("key", "ctrl+a")
+    alice.xdo("type", "Copse")
+    alice.see("Copse", left=70, right=438)
+    alice.press_button("Save section name")
+    alice.see("Copse", left=70, right=438)
+    alice.press_button("Collapse Copse")
+    until("renamed section kept Maple", lambda: trees() == ["Willow", "Larch"])
+    alice.press_button("Expand Copse")
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{"RoomList.showSections":False}}))
@@ -177,12 +198,21 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Show sections: off")
     alice.press_button("Back to chat")
     until("account choice above deployment", lambda: "Collapse Favourites" in controls())
-    alice.press_button("Collapse Orchard")
-    until("restored Orchard contains Maple after restart", lambda: trees() == ["Willow", "Larch"])
-    alice.press_button("Expand Orchard")
+    alice.press_button("Collapse Copse")
+    until("restored Copse contains Maple after restart", lambda: trees() == ["Willow", "Larch"])
+    alice.press_button("Expand Copse")
     assert "Collapse Grove" in controls() and "Collapse Discarded" not in controls()
     alice.see("SectionDraft", left=440)
-    print("PASS: Element created Orchard and moved Maple there. Chatrix restored the section and draft after restart.", flush=True)
+    alice.press_button("Edit section Copse")
+    alice.press_button("Remove section")
+    alice.press_button("Cancel section")
+    alice.press_button("Edit section Copse")
+    alice.press_button("Remove section")
+    alice.press_button("Confirm removal")
+    until("removing section kept Maple", lambda: "Edit section Copse" not in controls() and "Maple" in trees())
+    assert peer.wait(timeout=45) == 0
+    alice.see("SectionDraft", left=440)
+    print("PASS: renaming kept Maple in its section across restart. Cancelling removal kept the heading, confirming removed it, and the draft survived.", flush=True)
     prefs()
     alice.press_button("Use default room sections")
     alice.press_button("Back to chat")

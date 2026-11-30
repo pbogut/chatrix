@@ -4,7 +4,8 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
-import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms, roomListSections, createRoomListSection,
+import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection } from "chatrix";
+import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
 function roomRank(room, sort, showActivity) {
@@ -67,9 +68,11 @@ export default class Rooms extends View {
   }
   saveSection(cx) {
     const form = this.sectionForm, name = this.sectionName.value();
-    if (!form || !name.trim()) return;
+    if (!form || (!form.remove && !name.trim())) return;
     this.run(cx, async () => {
-      await createRoomListSection(name, form.space);
+      if (form.remove) await removeRoomListSection(form.tag);
+      else if (form.tag) await renameRoomListSection(form.tag, name);
+      else await createRoomListSection(name, form.space);
       if (this.sectionForm === form) this.sectionForm = null;
     });
   }
@@ -300,7 +303,7 @@ export default class Rooms extends View {
         const items = buckets.get(tag);
         const origin = knownSpace(spaceId) ? spaceId : "home-space";
         if (!items.length && (!spaceId || this.filter || text || origin !== (group || "home-space"))) continue;
-        sections.push({id:"section:" + tag, key:group + "/" + tag, tag, title:name,
+        sections.push({id:"section:" + tag, key:group + "/" + tag, tag, title:name, custom:spaceId !== null,
           unread:items.some(r => showUnread(r) || invitedIds.has(r.id))});
       }
       if (sections.length === 1 && sections[0].tag === "chats") sections.length = 0;
@@ -319,11 +322,19 @@ export default class Rooms extends View {
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
     if (this.sectionForm) {
-      if (showSections && this.sectionForm.space === group && page === "rooms") {
-        return root.gap(8).child(div().font_semibold().child("Create a section"))
-          .child(Input.new(this.sectionName).h(36).p(5).bg(colors.field))
-          .child(Button.new("save-section").accessibility_label("Create section").disabled(!!this.busy || !this.sectionName.value().trim())
-            .p(5).cursor_pointer().on_click((_, cx) => this.saveSection(cx)).child("Create section"))
+      const {space, tag, remove} = this.sectionForm;
+      const section = tag && sections.find(s => s.tag === tag);
+      if (showSections && space === group && page === "rooms" && (!tag || section)) {
+        const submit = remove ? "Confirm removal" : tag ? "Save section name" : "Create section";
+        const title = remove ? "Remove " + section.title + "?" : tag ? "Edit section" : "Create a section";
+        return root.gap(8).child(div().font_semibold().child(title))
+          .when(!remove, el => el.child(Input.new(this.sectionName).h(36).p(5).bg(colors.field)))
+          .when(remove && joined.some(room => room.sectionTags.includes(tag)),
+            el => el.child("Rooms in this section will stay in your room list."))
+          .child(Button.new("save-section").accessibility_label(submit).disabled(!!this.busy || (!remove && !this.sectionName.value().trim()))
+            .p(5).cursor_pointer().on_click((_, cx) => this.saveSection(cx)).child(submit))
+          .when(!!tag && !remove, el => el.child(Button.new("remove-section").accessibility_label("Remove section").disabled(!!this.busy)
+            .p(5).cursor_pointer().on_click((_, cx) => { this.sectionForm.remove = true; cx.notify(); }).child("Remove section")))
           .child(Button.new("cancel-section").accessibility_label("Cancel section").disabled(!!this.busy)
             .p(5).cursor_pointer().on_click((_, cx) => { this.sectionForm = null; cx.notify(); }).child("Cancel"))
           .when(!!this.notice, el => el.child(this.notice));
@@ -400,9 +411,12 @@ export default class Rooms extends View {
       const r = visible[i];
       if (r.key) {
         const collapsed = this.collapsed.has(r.key);
-        return Button.new(r.id).item_action(r.id).w_full().justify_start().px(16).py(5).cursor_pointer()
+        const header = Button.new(r.id).item_action(r.id).flex_1().min_w(0).justify_start().px(16).py(5).cursor_pointer()
           .accessibility_label((collapsed ? "Expand " : "Collapse ") + r.title)
           .hover(el => el.bg(colors.field)).child((collapsed ? "▸ " : "▾ ") + r.title + (collapsed && r.unread ? " •" : ""));
+        return h_flex().w_full().child(header).when(r.custom, el => el.child(Button.new("edit-" + r.tag)
+          .item_action("edit:" + r.tag).accessibility_label("Edit section " + r.title).tooltip("Edit section")
+          .px(8).cursor_pointer().hover(d => d.bg(colors.field)).child("⋯")));
       }
       const invited = invitedIds.has(r.id);
       const active = r.id === selected, bold = invited || showUnread(r);
@@ -474,6 +488,16 @@ export default class Rooms extends View {
       .child(div().relative().flex_1().min_h(0).mx(-12)
         .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex}).size_full()
           .on_item_click((id, cx) => {
+            if (id.startsWith("edit:")) {
+              const section = sections.find(s => s.tag === id.slice(5));
+              if (!section?.custom) return;
+              this.sectionForm = {space:group, tag:section.tag};
+              this.sectionName.set_value(section.title);
+              this.notice = "";
+              this.sectionName.focus();
+              cx.notify();
+              return;
+            }
             const section = sections.find(s => s.id === id);
             if (section) {
               if (this.collapsed.has(section.key)) this.collapsed.delete(section.key);
