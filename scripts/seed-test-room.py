@@ -46,12 +46,16 @@ def upload_swatch(token, rgb):
 room_image = upload_swatch(tokens[0], (237, 74, 163))
 bob_image = upload_swatch(tokens[1], (42, 191, 206))
 api("PUT", "profile/" + quote(b["user_id"], safe="") + "/avatar_url", {"avatar_url": bob_image}, tokens[1])
-room = api("POST", "createRoom", {"name": "Encrypted workshop", "invite": [b["user_id"]],
+version = {}
+if sys.argv[5:] == ["--upgrade"]:
+    versions = api("GET", "capabilities", token=tokens[0])["capabilities"]["m.room_versions"]["available"]
+    version["room_version"] = next(v for v in versions if versions[v] == "unstable" and v.startswith("org.matrix.msc3757."))
+room = api("POST", "createRoom", {**version, "name": "Encrypted workshop", "invite": [b["user_id"]],
            "initial_state": [{"type": "m.room.encryption", "state_key": "",
                               "content": {"algorithm": "m.megolm.v1.aes-sha2"}},
                              {"type": "m.room.avatar", "state_key": "", "content": {"url": room_image}}]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(room, safe=""), {}, tokens[1])
-space = api("POST", "createRoom", {"name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
+space = api("POST", "createRoom", {**version, "name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
 api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(room, safe=""),
     {"via": [a["user_id"].split(":", 1)[1]]}, tokens[0])
 outside = api("POST", "createRoom", {"name": "Outside space"}, tokens[0])["room_id"]

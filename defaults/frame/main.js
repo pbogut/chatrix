@@ -97,6 +97,11 @@ export default class Account extends View {
         }
         if (action === "encryptionStatus") this.encryptionStatus = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
+        if (action === "roomVersion") {
+          this.version = result; this.confirmUpgrade = false;
+          if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
+        }
+        if (action === "visitRoom") closeSettings();
         if (action === "roomAddresses") {
           this.aliases = result;
           this.address.set_value("");
@@ -316,6 +321,27 @@ export default class Account extends View {
           }
           this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
         }));
+    } else if (this.versionPage && this.editor) {
+      const v = this.version;
+      content.child(button("back-general", "Back to General", cx => {
+        if (!this.busy) { this.versionPage = false; this.error = ""; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Advanced"))
+        .child(button("version-refresh", "Refresh information", cx => this.run(cx, "roomVersion", this.editor.id, "read", "")));
+      if (v) {
+        content.child(label("Internal ID: " + v.id)).child(button("copy-id", "Copy ID", cx => cx.write_to_clipboard(v.id)))
+          .child(label("Room version: " + v.version))
+          .when(!v.federated, el => el.child(label("This room cannot federate with other homeservers.")))
+          .when(v.predecessor, el => el.child(button("predecessor", "Open predecessor", cx => this.run(cx, "visitRoom", v.predecessor))))
+          .when(v.successor, el => el.child(button("replacement", "Open replacement", cx => this.run(cx, "visitRoom", v.successor)))
+            .when(v.linkError, d => d.child(label("Upgraded, but some space links could not be updated: " + v.linkError)))
+            .child(button("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", ""))))
+          .when(!v.successor && v.recommended, el => el.child(label("Recommended version: " + v.target))
+            .when(v.canUpgrade && !this.confirmUpgrade, d => d.child(button("upgrade", "Upgrade", cx => { this.confirmUpgrade = true; cx.notify(); })))
+            .when(this.confirmUpgrade, d => d.child(label("This creates a new room. History stays here. Members must join the new room."))
+              .child(button("confirm-upgrade", "Confirm upgrade to " + v.target, cx => this.run(cx, "roomVersion", v.id, "upgrade", v.target)))
+              .child(button("cancel-upgrade", "Cancel", cx => { this.confirmUpgrade = false; cx.notify(); }))));
+      }
     } else if (this.aliasPage && this.editor) {
       const a = this.aliases;
       const change = (cx, action, address = "") => this.run(cx, "roomAddresses", this.editor.id, action, address);
@@ -403,10 +429,14 @@ export default class Account extends View {
         if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
        })).when(this.editor.target === "room", el => el.child(button("back-chat", "Back to chat", () => closeSettings())))
          .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
-         .when(this.editor.target === "room", el => el.child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
+         .when(this.editor.target === "room", el => el.child(h_flex().flex_wrap().gap(5).child(button("advanced", "Advanced", cx => {
+           if (this.busy) return;
+           this.version = null; this.versionPage = true; this.confirmUpgrade = false;
+           this.run(cx, "roomVersion", this.editor.id, "read", "");
+         })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
            this.accessPage = true; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();
          })).when(!f.space, d => d.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
-           .child(button("addresses", "Room addresses", cx => this.openAliases(cx)))))
+           .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
         .child(label(this.editor.id || s.user))
         .when(!!current, el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))

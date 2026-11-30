@@ -1,0 +1,98 @@
+use anyhow::{Context, Result, ensure};
+use matrix_sdk::{
+    Room, RoomState,
+    ruma::{
+        RoomId,
+        api::client::{discovery::get_capabilities::v3::RoomVersionStability, room::upgrade_room},
+        events::StateEventType,
+    },
+};
+use serde_json::{Value, json};
+
+use super::rooms::link_content;
+
+async fn replace_space_links(room: &Room, replacement: &RoomId) -> Result<()> {
+    let mut failures = Vec::new();
+    for parent in room
+        .client()
+        .joined_rooms()
+        .into_iter()
+        .filter(|r| r.is_space())
+    {
+        let mut old =
+            link_content(&parent, StateEventType::SpaceChild, room.room_id().as_str()).await?;
+        if !old["via"].as_array().is_some_and(|via| !via.is_empty())
+            || !parent
+                .power_levels_or_default()
+                .await
+                .user_can_send_state(parent.own_user_id(), StateEventType::SpaceChild)
+        {
+            continue;
+        }
+        let result = async {
+            let new =
+                link_content(&parent, StateEventType::SpaceChild, replacement.as_str()).await?;
+            if !new["via"].as_array().is_some_and(|via| !via.is_empty()) {
+                old["via"] = json!([room.own_user_id().server_name()]);
+                parent
+                    .send_state_event_raw("m.space.child", replacement.as_str(), old)
+                    .await?;
+            }
+            parent
+                .send_state_event_raw("m.space.child", room.room_id().as_str(), json!({}))
+                .await?;
+            Ok::<(), anyhow::Error>(())
+        }
+        .await;
+        if let Err(e) = result {
+            failures.push(format!("{}: {e}", parent.room_id()));
+        }
+    }
+    ensure!(failures.is_empty(), "{}", failures.join("; "));
+    Ok(())
+}
+
+pub(super) async fn version_page(room: &Room, action: &str, target: &str) -> Result<Value> {
+    ensure!(
+        room.state() == RoomState::Joined,
+        "join the room to manage its version"
+    );
+    let client = room.client();
+    let create = room
+        .create_content()
+        .context("still waiting for room state")?;
+    let versions = client.homeserver_capabilities().room_versions().await?;
+    let recommended = create.room_version != versions.default
+        && versions.available.get(&create.room_version) != Some(&RoomVersionStability::Stable);
+    let can_upgrade = room
+        .power_levels_or_default()
+        .await
+        .user_can_send_state(room.own_user_id(), StateEventType::RoomTombstone);
+    let mut successor = room.successor_room().map(|r| r.room_id);
+    if action == "upgrade" {
+        ensure!(
+            recommended && can_upgrade && successor.is_none(),
+            "this room cannot be upgraded"
+        );
+        ensure!(
+            target == versions.default.as_str(),
+            "the recommended version changed; reopen Advanced"
+        );
+        let request =
+            upgrade_room::v3::Request::new(room.room_id().to_owned(), versions.default.clone());
+        successor = Some(client.send(request).await?.replacement_room);
+    }
+    let mut link_error = None;
+    if matches!(action, "upgrade" | "relink") {
+        let next = successor.as_deref().context("no replacement room")?;
+        link_error = replace_space_links(room, next)
+            .await
+            .err()
+            .map(|e| e.to_string());
+    }
+    Ok(json!({
+        "id":room.room_id(), "version":create.room_version, "federated":create.federate,
+        "target":versions.default, "recommended":recommended, "canUpgrade":can_upgrade,
+        "predecessor":create.predecessor.map(|p| p.room_id), "successor":successor, "linkError":link_error
+    }))
+}

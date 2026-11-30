@@ -14,7 +14,7 @@ use matrix_sdk::{
 use serde::Serialize;
 use serde_json::{Value, json};
 
-async fn link_content(
+pub(super) async fn link_content(
     space_or_room: &matrix_sdk::Room,
     kind: matrix_sdk::ruma::events::StateEventType,
     key: &str,
@@ -109,6 +109,11 @@ pub enum RoomAction {
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
+    Version {
+        room: String,
+        action: String,
+        target: String,
+    },
     Addresses {
         room: String,
         action: String,
@@ -180,6 +185,16 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::Version {
+                room,
+                action,
+                target,
+            } => {
+                let room = client
+                    .get_room(&RoomId::parse(room)?)
+                    .context("room not found")?;
+                return super::versions::version_page(&room, &action, &target).await;
+            }
             RoomAction::Addresses {
                 room,
                 action,

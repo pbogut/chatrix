@@ -484,6 +484,8 @@ pub fn account(
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "roomAddresses" => Command::Room(RoomAction::Addresses {room:arg(1)?,action:arg(2)?,address:arg(3)?}),
+                "roomVersion" => Command::Room(RoomAction::Version {room:arg(1)?, action:arg(2)?,target:arg(3)?}),
+                "visitRoom" => Command::Room(RoomAction::Join(arg(1)?)),
                 "roomAccess" => Command::Room(RoomAction::Access {room:arg(1)?,key:arg(2)?,value:arg(3)?}),
                 "directoryVisibility" => Command::Room(RoomAction::DirectoryVisibility {
                     room: arg(1)?, published: if args.len() > 2 { Some(args.boolean(2)?) } else { None },

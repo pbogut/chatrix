@@ -5,6 +5,7 @@ pub use messages::MessageAction;
 mod profile_editor;
 mod room_access;
 mod rooms;
+mod versions;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
 pub use rooms::{OtherRoom, RoomAction, SpaceLink};

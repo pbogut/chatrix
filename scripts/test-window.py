@@ -312,6 +312,61 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--upgrade"]:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        def request(path):
+            headers = {"Authorization": "Bearer " + alice.session()["session"]["access_token"]}
+            with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, headers=headers)) as response:
+                return json.load(response)
+        def state(room, event, key=""):
+            return request("rooms/" + quote(room, safe="") + "/state/" + event + "/" + quote(key, safe=""))
+        def selected_space():
+            return json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
+        def advanced(desktop):
+            desktop.click("settings", left=800)
+            desktop.click("Advanced")
+            desktop.see("Internal")
+        target = request("capabilities")["capabilities"]["m.room_versions"]["default"]
+        for desktop in [alice, bob]:
+            desktop.click("Info", left=800)
+            advanced(desktop)
+            desktop.see("Recommended")
+        assert not any(w["text"].lower() == "upgrade" for w in bob.words(True, enlarged=True))
+        alice.click("Upgrade")
+        alice.click("Cancel")
+        try:
+            state(ROOM, "m.room.tombstone")
+            raise AssertionError("cancelling an upgrade tombstoned the room")
+        except HTTPError as error:
+            assert error.code == 404
+        alice.click("Upgrade")
+        alice.click("Confirm")
+        alice.see("replacement")
+        room = state(ROOM, "m.room.tombstone")["replacement_room"]
+        assert state(room, "m.room.create")["room_version"] == target
+        assert state(room, "m.room.create")["predecessor"]["room_id"] == ROOM
+        alice.click("replacement")
+        until("opened the replacement", lambda: alice.selected() == room)
+        advanced(alice)
+        alice.click("predecessor")
+        until("returned to the old timeline", lambda: alice.selected() == ROOM)
+        alice.click("Lab", right=70)
+        space = selected_space()
+        assert state(space, "m.space.child", room)["via"] and not state(space, "m.space.child", ROOM).get("via")
+        alice.click("contents", left=70)
+        alice.click("settings", left=70, right=438)
+        alice.click("Advanced")
+        alice.click("Upgrade")
+        alice.click("Confirm")
+        alice.click("replacement", buttons=True)
+        new_space = state(space, "m.room.tombstone")["replacement_room"]
+        assert state(new_space, "m.room.create")["type"] == "m.space"
+        until("selected the replacement space", lambda: selected_space() == new_space)
+        assert state(new_space, "m.space.child", room)["via"]
+        assert alice.selected() == ROOM
+        print("PASS: upgraded an unstable room and its parent space; preserved child links, opened the replacement and returned to predecessor history", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--addresses"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

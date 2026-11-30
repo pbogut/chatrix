@@ -16,6 +16,15 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 | Set or clear the main address | One resolving address or none. The first local address becomes the main address if the creator can publish it. | `m.room.canonical_alias`, requires state permission. | Set and clear the main address and read the state from another account. Clearing it keeps its local directory entry. |
 | Add or unlist an alternative address | Zero or more aliases resolving to the same room. | `m.room.canonical_alias.alt_aliases`, same permission. | `--addresses` advertises a local alias, changes the main address independently, unlists the alternative and checks that it still resolves. |
 
+## Room and space settings > Advanced
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Copy internal ID | Current immutable room ID | Room or space; clipboard on this device | Paste the copied ID. Two rooms with the same name must have distinct IDs. |
+| Room version and federation | Version from `m.room.create`; show when the room cannot federate | Read-only creation state | Compare with the homeserver state before and after an upgrade. |
+| Upgrade / confirm / cancel | Recommended homeserver default when the current version is unstable | Requires permission to send `m.room.tombstone`; unavailable after upgrading | `--upgrade` cancels once, then confirms. Check the new ID and version, old tombstone, predecessor and space hierarchy. An ordinary member sees the recommendation without the upgrade action. |
+| Open predecessor / replacement | Navigate by room ID | Requires a related room; server controls membership | Open the upgraded chat and return to its original timeline. Opening the replacement space should select the space and keep the current chat. |
+
 ## User settings > Account
 
 Sources: [Account tab][account], [global profile][profile], [email and phone editor][threepid], [password editor][password] and [deactivation dialog][deactivate]. All profile and credential changes below belong to the Matrix account.
