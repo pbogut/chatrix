@@ -1,0 +1,50 @@
+"""Exercise poll rendering, voting and disclosure in the two desktop windows."""
+
+from urllib.parse import quote
+
+
+def polls(alice, bob, api, until):
+    bob.click("DM", left=70, right=438)
+    bob.see("DM", left=440)
+    dm = quote(bob.selected(), safe="")
+    poll_type = "org.matrix.msc3381.poll."
+    text_key = "org.matrix.msc1767.text"
+    def event(app, kind, txn, content):
+        return api(app, f"rooms/{dm}/send/{poll_type}{kind}/{txn}", "PUT", content)["event_id"]
+    def start(question, kind):
+        return event(alice, "start", question, {text_key:question, poll_type+"start":{
+            "question":{text_key:question}, "kind":poll_type + kind, "max_selections":1,
+            "answers":[{"id":"a",text_key:"Apple"}, {"id":"p",text_key:"Pear"}],
+        }})
+    def mine(root):
+        history = api(alice, f"rooms/{dm}/messages?dir=b&limit=20")
+        return next((e["content"][poll_type+"response"]["answers"] for e in history["chunk"]
+                     if e["sender"] == "@bob:chatrix.test" and e["type"] == poll_type+"response"
+                     and e["content"]["m.relates_to"]["event_id"] == root), None)
+    def vote(root, question, answer, answer_id):
+        bob.click(question, left=440)
+        def choice():
+            rows = [w for w in bob.words(True, enlarged=True) if w["text"] == answer and int(w["left"]) > 440]
+            return max(rows, key=lambda w:int(w["top"]), default=None)
+        row = until("answer selection", choice)
+        bob.xdo("mousemove", "--window", bob.window, int(row["left"])+4, int(row["top"])+4, "click", 1)
+        bob.click("Submit", left=440)
+        until("only the selected answer was sent", lambda: mine(root) == [answer_id])
+    disclosed = start("Harvest", "disclosed")
+    bob.see("Pear", left=440)
+    vote(disclosed, "Harvest", "Apple", "a")
+    bob.see("voter", left=440)
+    vote(disclosed, "Harvest", "Pear", "p")
+    hidden = start("Supper", "undisclosed")
+    bob.see("hidden", left=440)
+    vote(hidden, "Supper", "Apple", "a")
+    bob.see("hidden", left=440)
+    event(alice, "end", "end", {text_key:"Closed", poll_type+"end":{},
+                                "m.relates_to":{"rel_type":"m.reference","event_id":hidden}})
+    bob.see("ended", left=440)
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("ended", left=440)
+    bob.see("Supper", left=440)
+    print("PASS: voted in an open poll, replaced the vote, and voted in a hidden poll. Ending the hidden poll revealed its result, which survived restart.", flush=True)

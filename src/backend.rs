@@ -10,6 +10,7 @@ pub(crate) use notifications::{
     grouped_settings, keyword_settings, message_notification_modes, room_notification_mode,
 };
 mod people;
+mod polls;
 pub use messages::MessageAction;
 mod profile_editor;
 mod registration;
@@ -126,6 +127,7 @@ pub struct Row {
     pub message: bool,
     pub reply_to: Option<String>,
     pub thread_root: Option<String>,
+    pub poll: Option<polls::Poll>,
     pub reactions: std::collections::BTreeMap<String, usize>,
     pub read_by: Vec<String>,
 }
@@ -1545,6 +1547,7 @@ impl Actor {
     }
     async fn subscribe_rows(&self, timeline: Arc<Timeline>, source: RowSource) -> ActiveRoom {
         let id = timeline.room().room_id().to_string();
+        let user = timeline.room().own_user_id().to_owned();
         let handle = self.handle.clone();
         let (items, updates) = timeline.subscribe().await;
         handle.edit(|s| {
@@ -1553,7 +1556,7 @@ impl Actor {
             };
             *rows = items
                 .into_iter()
-                .map(|item| row(&item, &handle.media))
+                .map(|item| row(&item, &handle.media, &user))
                 .collect();
         });
         let listener = tokio::spawn(async move {
@@ -1564,7 +1567,8 @@ impl Actor {
                         && let Some(rows) = source.rows(s)
                     {
                         for diff in batch {
-                            diff.map(|item| row(&item, &handle.media)).apply(rows);
+                            diff.map(|item| row(&item, &handle.media, &user))
+                                .apply(rows);
                         }
                     }
                 });
@@ -1764,7 +1768,7 @@ async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result
     result.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(result)
 }
-fn row(item: &TimelineItem, media: &crate::media::Media) -> Row {
+fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma::UserId) -> Row {
     let mut row = Row {
         id: item.unique_id().0.clone(),
         ..Default::default()
@@ -1832,6 +1836,12 @@ fn row(item: &TimelineItem, media: &crate::media::Media) -> Row {
                     .and_then(|i| Some((i.width?.into(), i.height?.into())));
             }
             msg.body().to_owned()
+        } else if let Some(poll) = e.content().as_poll() {
+            let results = poll.results();
+            let question = results.question.clone();
+            row.edited = results.has_been_edited;
+            row.poll = Some(polls::Poll::from_results(results, user));
+            question
         } else if e.content().is_unable_to_decrypt() {
             "Waiting for decryption keys…".into()
         } else if e.content().is_redacted() {

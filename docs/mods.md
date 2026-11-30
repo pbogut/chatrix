@@ -54,6 +54,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `verifyContact(id)` | Request verification in a DM and open the account screen to compare emoji or numbers with the contact. |
 | `presentation()` | Read effective theme colors, message layout, density, font, text and image size, and timestamp preferences. The host refreshes the panel after a device setting, Matrix account setting or system appearance change. |
 | `editText`, `replyTo`, `replyInThread`, `toggleReaction`, `redactMessage` | Pass the open room ID, the stable timeline row ID and text, a reaction or a redaction reason. Rust resolves the current local echo or remote event and queues the operation. |
+| `voteInPoll(roomId, row, answers)` | Submit the selected answer IDs for an open poll. A later vote replaces the previous one. `timelineItem(i).poll` includes each option, whether you voted for it, and the counts the timeline may display. |
 | `messageLink`, `retryMessage`, `cancelMessage` | Get a routable Matrix permalink, retry a rejected send or cancel an unsent message by room and row ID. Chat mods can write a permalink to the clipboard. |
 | `forwardMessage(roomId, row, destinationRoomId)` | Queue a standalone copy in a joined room. Forwarding preserves the selected room. |
 | `reportMessage(roomId, row, reason)` | Report a server event to the homeserver administrator. Supply a nonempty reason. Ignoring the sender is a separate account action. |

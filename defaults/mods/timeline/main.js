@@ -1,7 +1,7 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored } from "chatrix";
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -78,7 +78,29 @@ export default class Timeline extends View {
     }
     const panel = v_flex().bg(colors.panel).border_t(1).border_color(colors.border).p(8).gap(4)
       .child(h_flex().items_center().gap(8).child(div().flex_1().child(r.body.slice(0, 80)))
-         .child(button("Close", cx => { this.target = null; cx.notify(); })));
+          .child(button("Close", cx => { this.target = null; cx.notify(); })));
+    if (this.mode === "Vote" && r.poll) {
+      if (r.poll.ended) return panel.child("Poll ended");
+      return panel.child(h_flex().gap(5).flex_wrap().children(r.poll.answers.map(a =>
+        button((this.choices.has(a.id) ? "✓ " : "") + a.text, cx => {
+          if (this.choices.has(a.id)) this.choices.delete(a.id);
+          else {
+            if (r.poll.maxSelections === 1) this.choices.clear();
+            if (this.choices.size < r.poll.maxSelections) this.choices.add(a.id);
+          }
+          cx.notify();
+        }))))
+        .when(this.choices.size > 0, el => el.child(button("Submit vote", cx => {
+          const room = this.room, choices = [...this.choices];
+          this.busy = true; cx.notify();
+          cx.spawn(async cx => {
+            try { await voteInPoll(room, r.id, choices); if (this.target === r.id) this.target = null; }
+            catch (error) { this.error = String(error); }
+            this.busy = false; cx.notify();
+          });
+        })))
+        .when(!!this.error, el => el.child(this.error));
+    }
     if (this.mode === "Forward") {
       const query = this.search.value().trim().toLowerCase();
       const destinations = rooms().filter(room => !room.space && (room.name.toLowerCase().includes(query) || room.id.includes(query)));
@@ -155,7 +177,12 @@ export default class Timeline extends View {
            .child(r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
              .scrollable(false).text_size(15 + fontDelta).text_color(colors.text)
              : div().text_size(15 + fontDelta).child(r.body))
-          .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
+           .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
+           .when(!!r.poll, el => el.children(r.poll.answers.map(a =>
+             div().text_size(14 + fontDelta).child((a.selected ? "✓ " : "") + a.text + (a.votes == null ? "" : ` · ${a.votes}`))))
+             .child(div().text_color(colors.muted).text_size(12 + fontDelta)
+               .child([r.poll.ended ? "Poll ended" : "Choose an answer", r.poll.total == null ? "Results hidden until the poll ends" :
+                 `${r.poll.total} ${r.poll.total === 1 ? "voter" : "voters"}`].join(" · "))))
           .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
           .when(showReadReceipts && r.readBy.length > 0, el => {
             roomMembers ??= new Map(members().map(m => [m.id, m]));
@@ -197,8 +224,12 @@ export default class Timeline extends View {
               }
             }))
            .on_item_click((id, cx) => {
-             const i = timelineIndex(id), sender = i === null ? null : timelineItem(i)?.sender;
-             if (sender) cx.spawn(async () => { await openProfile(sender); });
+              const i = timelineIndex(id), item = i === null ? null : timelineItem(i);
+              if (item?.poll && item.eventId && !item.poll.ended) {
+                this.target = id; this.mode = "Vote"; this.error = "";
+                this.choices = new Set(item.poll.answers.filter(a => a.selected).map(a => a.id));
+                cx.notify();
+              } else if (item?.sender) cx.spawn(async () => { await openProfile(item.sender); });
             })
             .on_item_secondary_click((key, _, cx) => {
               if (this.busy) return;

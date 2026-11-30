@@ -21,6 +21,7 @@ pub enum MessageAction {
     Remove(String),
     Report(String),
     Permalink,
+    Vote(Vec<String>),
     Retry,
     Cancel,
 }
@@ -96,6 +97,14 @@ impl Actor {
                 .context("message has not been sent yet")
         };
         match action {
+            MessageAction::Vote(answers) => {
+                let poll = event
+                    .content()
+                    .as_poll()
+                    .context("this message is not a poll")?;
+                let response = super::polls::response(poll.results(), event_id()?, answers)?;
+                timeline.room().send_queue().send(response.into()).await?;
+            }
             MessageAction::Forward(destination) => {
                 use matrix_sdk::ruma::{
                     RoomId,

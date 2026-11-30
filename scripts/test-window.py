@@ -824,7 +824,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--threads"], ["--thread-activity"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--threads"], ["--thread-activity"], ["--polls"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -832,6 +832,10 @@ with ExitStack() as cleanup:
             with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, method=method, headers=headers,
                                  data=json.dumps(data).encode() if data is not None else None)) as response:
                 return json.load(response)
+        if sys.argv[1:] == ["--polls"]:
+            from poll_journey import polls
+            polls(alice, bob, api, until)
+            sys.exit(0)
         if sys.argv[1:] == ["--thread-activity"]:
             from notification_journeys import thread_activity
             thread_activity(alice, bob, api, until)

@@ -272,6 +272,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
     }
     for name in [
         "replyTo",
+        "voteInPoll",
         "replyInThread",
         "forwardMessage",
         "editText",
@@ -285,6 +286,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
             let action = match name {
+                "voteInPoll" => MessageAction::Vote(string_array(args.value(2)?)?),
                 "replyTo" => {
                     MessageAction::Reply(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?)
                 }
@@ -435,6 +437,20 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
             let _ = frame.try_send(FramePage::Account);
             Ok(HostValue::Null)
         })
+}
+
+fn string_array(value: &HostValue) -> Result<Vec<String>, HostError> {
+    let HostValue::Array(items) = value else {
+        return Err(HostError::new("expected a list of strings"));
+    };
+    items
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| HostError::new("expected text in list"))
+        })
+        .collect()
 }
 
 async fn execute(backend: Backend, command: Command) -> Result<HostValue, HostError> {
