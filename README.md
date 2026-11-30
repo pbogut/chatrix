@@ -34,6 +34,8 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 
 **My profile > Change password** is available when the homeserver allows it. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.
 
+**My profile > Deactivate account** permanently closes the account and signs out every device. Message erasure is a separate choice. If your homeserver delegates account management, **Manage account** opens the provider instead.
+
 Use **My profile > Email addresses** to add a verified address or remove one. On the sign-in screen, **Forgot password?** sends a reset email through your homeserver. Other sessions stay signed in unless you select and confirm their sign-out.
 
 **Account settings > Encryption** shows the session fingerprint, whether a backup exists on the homeserver, and whether this device is backing up its keys. During recovery setup or rotation, copy the new key somewhere private, then enter it to confirm. Cancelling keeps the current key. **Delete key storage** asks before deleting the server backup and recovery secrets. Room keys already on this device remain available.

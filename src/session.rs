@@ -411,8 +411,11 @@ impl Account {
         {
             return Err(error.into());
         }
-        fs::remove_file(self.data.join("session.json"))?;
         Ok(())
+    }
+
+    pub fn forget_session(&self) -> Result<()> {
+        Ok(fs::remove_file(self.data.join("session.json"))?)
     }
 
     pub async fn enable_recovery(

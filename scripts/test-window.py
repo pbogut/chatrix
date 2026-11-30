@@ -402,6 +402,12 @@ with ExitStack() as cleanup:
         from managed_account_journey import run
         run(alice, root, cleanup, stop, until, SERVER)
         sys.exit(0)
+    if sys.argv[1:] == ["--deactivate"]:
+        from deactivation_journey import run
+        for app, erase in ((alice, False), (Desktop("bob", root, cleanup), True)):
+            app.login()
+            run(app, SERVER, erase, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--avatars"]:
         alice.login()
         alice.click("DM", left=70, right=438)

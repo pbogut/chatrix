@@ -108,7 +108,7 @@ Sources: [Account tab][account], [global profile][profile], [email and phone edi
 | Phone number / country / Add / verification code / Continue | Country code and national number, then SMS code | Same prerequisites as email; SMS delegate required for delivery | Verify a number through the delegate. An invalid code must leave other numbers unchanged. |
 | Remove email / phone, confirm or cancel | One action per existing identifier | Identifier is editable | Cancel removal, reopen the list, then remove. Check the result from another device. |
 | Current password / new password / confirmation / change password | Empty masked fields | `m.change_password` is not disabled | `--account` rejects a mismatch and wrong current password, changes a disposable account's password, signs in with the new one, rejects the old one, and checks both existing tokens. |
-| Deactivate / erase / confirm | Erasure off by default | Deployment allows deactivation; account not managed externally | On a disposable account, cancel before submitting. Repeat with the required authentication and check login is denied. Verify the erasure request separately from account deactivation. |
+| Deactivate / erase / confirm | Erasure off by default | `UIFeature.deactivate` enabled; account not managed externally | `--deactivate` cancels, rejects a wrong password, then revokes both sessions and refuses a fresh login. It checks the server's erasure record separately for two accounts and restarts with deactivation disabled. `--sso` completes browser approval. |
 
 ## User settings > Sessions
 

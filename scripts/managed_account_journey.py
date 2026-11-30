@@ -65,6 +65,7 @@ http {{
     alice.see("pairing")
     alice.click("profile", buttons=True)
     alice.see("username", buttons=True)
+    assert not any(w["text"].casefold() == "deactivate" for w in alice.words(True, enlarged=True))
     alice.click("Manage", buttons=True)
     until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management])
     alice.click("Back", buttons=True)

@@ -18,24 +18,80 @@ pub(super) fn challenge(client: &Client, handle: &IdentityResetHandle) -> Result
     match handle.auth_type() {
         CrossSigningResetAuthType::OAuth(info) => Ok(json!({"url":info.approval_url.as_str()})),
         CrossSigningResetAuthType::Uiaa(auth) => {
-            let info = auth.auth_info();
-            if accepts_password(info) {
-                return Ok(json!({"password":true}));
-            }
-            let stage = info
-                .flows
-                .iter()
-                .flat_map(|f| &f.stages)
-                .find(|stage| !info.completed.contains(stage))
-                .context("homeserver returned an empty authentication challenge")?;
-            let mut url = client.homeserver().join("/_matrix/client/v3/auth/")?;
-            url.path_segments_mut().unwrap().pop_if_empty().extend([
-                stage.as_str(),
-                "fallback",
-                "web",
-            ]);
-            url.query_pairs_mut().append_pair("session", auth.session());
-            Ok(json!({"url":url.as_str()}))
+            uiaa_challenge(client, auth.auth_info(), auth.session())
+        }
+    }
+}
+
+fn uiaa_challenge(client: &Client, info: &uiaa::UiaaInfo, session: &str) -> Result<Value> {
+    if accepts_password(info) {
+        return Ok(json!({"password":true}));
+    }
+    let stage = info
+        .flows
+        .iter()
+        .flat_map(|f| &f.stages)
+        .find(|stage| !info.completed.contains(stage))
+        .context("homeserver returned an empty authentication challenge")?;
+    let mut url = client.homeserver().join("/_matrix/client/v3/auth/")?;
+    url.path_segments_mut()
+        .unwrap()
+        .pop_if_empty()
+        .extend([stage.as_str(), "fallback", "web"]);
+    url.query_pairs_mut().append_pair("session", session);
+    Ok(json!({"url":url.as_str()}))
+}
+
+/// Called only after the user has confirmed the warning. Some homeservers
+/// allow the first request to complete without any extra authentication.
+pub(super) async fn deactivate(
+    client: &Client,
+    erase: bool,
+    session: Option<String>,
+    password: Option<String>,
+) -> Result<Option<Value>> {
+    use matrix_sdk::ruma::api::client::account::deactivate::v3::Request;
+    match client.oauth().cached_server_metadata().await {
+        Ok(metadata) => ensure!(
+            metadata.account_management_uri.is_none(),
+            "manage this account with its provider"
+        ),
+        Err(e) if e.is_not_supported() => (),
+        Err(e) => return Err(e.into()),
+    }
+    let mut request = Request::new();
+    request.erase = erase;
+    if let Some(session) = session {
+        request.auth = Some(if let Some(password) = password {
+            ensure!(!password.is_empty(), "enter your account password");
+            let user = client.user_id().context("signed out")?;
+            let mut auth = uiaa::Password::new(
+                uiaa::UserIdentifier::Matrix(uiaa::MatrixUserIdentifier::new(user.to_string())),
+                password,
+            );
+            auth.session = Some(session);
+            AuthData::Password(auth)
+        } else {
+            AuthData::FallbackAcknowledgement(uiaa::FallbackAcknowledgement::new(session))
+        });
+    }
+    match client.send(request).await {
+        Ok(_) => Ok(None),
+        Err(error) => {
+            let Some(info) = error.as_uiaa_response() else {
+                return Err(error.into());
+            };
+            ensure!(
+                info.auth_error.is_none(),
+                "the homeserver rejected authentication"
+            );
+            let session = info
+                .session
+                .as_deref()
+                .context("homeserver did not supply an authentication session")?;
+            let mut challenge = uiaa_challenge(client, info, session)?;
+            challenge["session"] = session.into();
+            Ok(Some(challenge))
         }
     }
 }

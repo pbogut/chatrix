@@ -409,6 +409,7 @@ pub enum Command {
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
     ChangePassword(String, String),
+    Deactivate { erase: bool, session: Option<String>, password: Option<String> },
     RoomKeys {
         session: String,
         path: PathBuf,
@@ -1397,8 +1398,16 @@ impl Actor {
             }
             Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
             Command::People(action) => return self.people(action).await,
-            Command::Logout => {
-                account.logout().await?;
+            Command::Logout | Command::Deactivate { .. } => {
+                if let Command::Deactivate { erase, session, password } = c {
+                    ensure!(self.deployment.setting_defaults.deactivate.unwrap_or(true), "account deactivation is disabled");
+                    if let Some(challenge) = identity::deactivate(client, erase, session, password).await? {
+                        return Ok(challenge);
+                    }
+                } else {
+                    account.logout().await?;
+                }
+                account.forget_session()?;
                 if let Some(task) = self.search_backfill.take() {
                     task.abort();
                     let _ = task.await;

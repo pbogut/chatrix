@@ -216,6 +216,10 @@ export default class Account extends View {
           if (action === "finishPasswordReset") this.info = "Password reset. Sign in with your new password.";
         }
         if (action === "changePassword") this.info = "Password changed";
+        if (action === "deactivate") {
+          this.deactivation = result;
+          if (!result) { this.editor = null; this.info = "Account deactivated"; }
+        }
         if (action === "listSessions") {
           this.sessions = result;
           const others = new Set(result.filter(d => !d.current).map(d => d.id));
@@ -867,6 +871,22 @@ export default class Account extends View {
         .child(field("File passphrase", this.key))
         .when(exporting, el => el.child(field("Repeat passphrase", this.repeatPassword)))
         .child(button("key-file", exporting ? "Choose destination" : "Choose file", cx => this.transfer(cx, exporting)));
+    } else if (this.deactivation) {
+      const auth = this.deactivation;
+      content.child(div().font_semibold().child("Deactivate " + s.user + "?"))
+        .child(label("You will leave your rooms and lose access to this account on every device. This is permanent."))
+        .when(!auth.session, el => el.child(button("erase", "Request erasure of my messages: " + (this.erase ? "on" : "off"),
+          cx => { if (!this.busy) { this.erase = !this.erase; cx.notify(); } }))
+          .child(label("Other servers and people may keep copies of your messages."))
+          .child(button("confirm-deactivate", "Confirm deactivation", cx => this.run(cx, "deactivate", this.erase))))
+        .when(auth.password, el => el.child(field("Account password", this.password))
+          .child(button("authenticate-deactivate", "Deactivate permanently", cx =>
+            this.run(cx, "deactivate", this.erase, auth.session, this.password.value()))))
+        .when(!!auth.url, el => el.child(button("authenticate-browser", "Open authentication page", cx => cx.open_url(auth.url)))
+          .child(button("finish-deactivate", "Finish deactivation", cx => this.run(cx, "deactivate", this.erase, auth.session))))
+        .child(button("cancel-deactivate", "Cancel", cx => {
+          if (!this.busy) { this.deactivation = null; this.password.set_value(""); this.error = ""; cx.notify(); }
+        }));
     } else if (this.passwordPage) {
       content.child(button("back-profile", "Back to profile", cx => {
         if (this.busy) return;
@@ -1316,7 +1336,11 @@ export default class Account extends View {
         })))
         .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {
           this.passwordPage = true; this.error = ""; this.info = ""; cx.notify();
-        })));
+        })))
+        .when(this.editor.target === "account" && s.allowDeactivation && !f.manageAccount, el =>
+          el.child(button("deactivate-account", "Deactivate account", cx => {
+            if (!this.busy) { this.deactivation = {}; this.erase = false; this.error = ""; this.info = ""; cx.notify(); }
+          })));
     } else if (this.encryption && this.recoveryKey) {
       const back = cx => {
         if (this.busy) return;

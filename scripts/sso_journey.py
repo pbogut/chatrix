@@ -89,11 +89,37 @@ def sign_in(desktop, root, until, server):
     assert identity["user_id"] == "@alice:chatrix.test" and identity["device_id"] == saved["device_id"]
     print("PASS: cancelled browser sign-in, signed in with the Synapse CAS provider and restored the same device after restart.", flush=True)
     verify_identity_reset(desktop, opened, server, saved, until)
+    desktop.click("Back", buttons=True)
+    desktop.click("profile", buttons=True)
+    desktop.click("Deactivate", buttons=True)
+    desktop.click("Confirm", buttons=True)
+    opened.unlink()
+    desktop.click("Open", buttons=True)
+    url = until("deactivation authentication URL", lambda: opened.exists() and opened.read_text().strip())
+    assert url.startswith(server + "/_matrix/client/v3/auth/m.login.sso/fallback/web?")
+    with urlopen(request) as response:
+        assert json.load(response)["device_id"] == saved["device_id"]
+    approve_in_browser(url)
+    desktop.click("Finish", buttons=True)
+    desktop.see("Homeserver")
+    assert not (desktop.data / "session.json").exists()
+    print("PASS: deactivation on the SSO-only homeserver required browser approval and removed the local session.", flush=True)
+
+
+def approve_in_browser(url):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page()
+        page.goto(url)
+        page.get_by_role("link", name="Continue with", exact=False).click()
+        page.get_by_role("button", name="Continue as Alice").click()
+        page.get_by_role("heading", name="Thank you").wait_for()
+        browser.close()
 
 
 def verify_identity_reset(desktop, opened, server, session, until):
     from identity_journey import enable_recovery, open_settings, scroll_settings
-    from playwright.sync_api import sync_playwright
 
     def master_key():
         user = session["user_id"]
@@ -115,14 +141,7 @@ def verify_identity_reset(desktop, opened, server, session, until):
     url = until("browser reauthentication URL", lambda: opened.exists() and opened.read_text().strip())
     assert url.startswith(server + "/_matrix/client/v3/auth/m.login.sso/fallback/web?")
     assert parse_qs(urlsplit(url).query)["session"] and master_key() == previous
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
-        page = browser.new_page()
-        page.goto(url)
-        page.get_by_role("link", name="Continue with", exact=False).click()
-        page.get_by_role("button", name="Continue as Alice").click()
-        page.get_by_role("heading", name="Thank you").wait_for()
-        browser.close()
+    approve_in_browser(url)
     desktop.click("Finish", buttons=True)
     until("replacement identity published after browser authentication", lambda: master_key() != previous)
     scroll_settings(desktop, False)
