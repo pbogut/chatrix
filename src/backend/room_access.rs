@@ -28,6 +28,7 @@ pub struct RoomAccess {
     restricted_supported: bool,
     allowed_spaces: Vec<OwnedRoomId>,
     can_join_rule: bool,
+    can_edit_topic: bool,
     can_history: bool,
     can_guests: bool,
     can_enable_encryption: bool,
@@ -64,6 +65,7 @@ impl RoomAccess {
             knock_supported: deployment.feature_enabled("feature_ask_to_join")
                 && rules.is_some_and(|r| r.authorization.knocking),
             can_join_rule: can_edit(StateEventType::RoomJoinRules),
+            can_edit_topic: can_edit(StateEventType::RoomTopic),
             can_history: can_edit(StateEventType::RoomHistoryVisibility),
             can_guests: can_edit(StateEventType::RoomGuestAccess),
             can_enable_encryption: !room.is_space() && can_edit(StateEventType::RoomEncryption),

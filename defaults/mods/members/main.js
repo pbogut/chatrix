@@ -1,8 +1,8 @@
-import { View, div, list, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
+import { View, div, list, image, svg } from "gpui-kit";
+import { Button, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { audioControl } from "./audio.js";
-import { audioPlayback, toggleAudio, roomLink } from "chatrix";
+import { audioPlayback, toggleAudio, roomLink, showRoomSearch } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
@@ -183,24 +183,44 @@ export default class Members extends View {
     }
     if (roomPanel() === "info") {
       if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));
-      return root.gap(8)
-        .child(h_flex().justify_end().child(button("close", "Close", () => closeRoomPanel())))
-        .child(v_flex().items_center().gap(8).child(avatar(room.avatar, room.name, room.dmPartner || room.id, 80))
-          .child(div().font_semibold().text_size(21 + fontDelta).child(room.name)))
-        .when(!!room.topic, el => el.child(div().text_color(colors.muted).child(room.topic)))
-        .child(button("favourite", room.favourite ? "Remove from favourites" : "Add to favourites", cx => {
-          cx.spawn(async cx => {
-            try { await setFavourite(room.id, !room.favourite); } catch (e) { this.error = String(e); }
-            cx.notify();
-          });
-        }))
-        .child(button("people", `People · ${people.length}`, () => showRoomPanel("people")))
-          .child(button("files", "Files", () => showRoomPanel("files")))
-          .child(button("pins", `Pinned messages · ${room.pinnedEvents.length}`, () => showRoomPanel("pins")))
-          .child(button("threads", "Threads", () => showRoomPanel("threads")))
-         .child(button("copy-link", "Copy link", cx => this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
-         .child(button("room-settings", "Room settings", () => openRoomSettings(room.id)))
-        .child(div().text_size(12).child(this.error || ""));
+      const history = {shared: "New members see history", joined: "New members don't see history",
+        invited: "New members don't see history", world_readable: "Anyone can see history"}[room.access.history];
+      const badge = (label, secure = false) => h_flex().items_center().gap(4).px(12).py(4).rounded(16)
+        .bg(secure ? colors.successBadge : colors.infoBadge).text_color(secure ? colors.successText : colors.infoText)
+        .text_size(13 + fontDelta).when(secure, el => el.child(svg("shipped/icons/lock.svg").w(14).h(14))).child(label);
+      const control = (id, name, action) => Button.new(id).cursor_pointer().accessibility_label(name)
+        .rounded(6).px(6).py(7).focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
+        .on_click((_, cx) => action(cx)).child(name);
+      const entry = (id, name, action, trailing) => control(id, name, action).w_full().justify_start()
+        .when(trailing !== undefined, el => el.child(div().flex_1()).child(div().text_color(colors.muted).child(String(trailing))));
+      const section = () => v_flex().border_t(1).border_color(colors.border).py(8);
+      return root.gap(4)
+        .child(h_flex().items_center().gap(8).border_b(1).border_color(colors.border).pb(12)
+          .child(control("search-messages", "Search messages…", () => showRoomSearch(true))
+            .flex_1().justify_start().rounded(18).border(1).border_color(colors.border))
+          .child(control("close", "Close", () => closeRoomPanel())))
+        .child(v_flex().id("room-info-" + room.id).flex_1().min_h(0).overflow_y_scrollbar()
+          .child(v_flex().items_center().gap(8).py(16)
+            .child(avatar(room.avatar, room.name, room.dmPartner || room.id, 80))
+            .child(div().font_semibold().text_size(23 + fontDelta).child(room.name))
+            .when(!!room.canonicalAlias, el => el.child(div().text_color(colors.muted).child(room.canonicalAlias)))
+            .child(h_flex().justify_center().flex_wrap().gap(6)
+              .when(!room.direct && room.access.join === "public", el => el.child(badge("Public room")))
+              .when(room.access.encrypted != null, el => el.child(room.access.encrypted ? badge("Encrypted", true) : badge("Unencrypted")))
+              .when(!!history, el => el.child(badge(history))))
+            .when(!!room.topic, el => el.child(div().text_size(14 + fontDelta).child(room.topic)))
+            .when(room.access.canEditTopic, el => el.child(control("topic", room.topic ? "Edit topic" : "Add topic",
+              () => openRoomSettings(room.id)).text_size(13 + fontDelta))))
+          .child(section().child(entry("favourite", room.favourite ? "Remove from favourites" : "Add to favourites",
+            cx => this.run(cx, () => setFavourite(room.id, !room.favourite)))))
+          .child(section().child(entry("people", "People", () => showRoomPanel("people"), people.length))
+            .child(entry("threads", "Threads", () => showRoomPanel("threads")))
+            .child(entry("pins", "Pinned messages", () => showRoomPanel("pins"), room.pinnedEvents.length))
+            .child(entry("files", "Files", () => showRoomPanel("files"))))
+          .child(section().child(entry("copy-link", "Copy link", cx =>
+            this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
+            .child(entry("room-settings", "Room settings", () => openRoomSettings(room.id))))
+          .when(!!this.error, el => el.child(div().text_size(12).child(this.error))));
     }
     const query = this.search.value().trim().toLowerCase();
     const candidates = new Map(people.map(p => [p.id, p]));

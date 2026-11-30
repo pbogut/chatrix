@@ -13,16 +13,18 @@ declare module "chatrix" {
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
-    colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
+    colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
   export interface RoomAccess {
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
+    canEditTopic: boolean;
     restrictedSupported: boolean; allowedSpaces: string[]; canJoinRule: boolean; canHistory: boolean; canGuests: boolean; canEnableEncryption: boolean;
   }
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; dmPartner: string | null; canRedactOwn: boolean; canRedactOthers: boolean;
     access: RoomAccess;
+    canonicalAlias: string | null;
     canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }

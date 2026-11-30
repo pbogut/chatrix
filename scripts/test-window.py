@@ -444,7 +444,13 @@ with ExitStack() as cleanup:
         shot("room")
         alice.click("Encrypted", left=440)
         alice.see("Pinned", left=800)
+        alice.see("Encrypted", left=800)
+        alice.see("history", left=800)
+        alice.see("topic", left=800)
         shot("details")
+        alice.click("topic", left=800)
+        alice.see("General", buttons=True)
+        alice.click("chat", buttons=True)
         alice.xdo("mousemove", "--window", alice.window, 475, 32, "click", 1)
         alice.see("General", buttons=True)
         alice.click("chat", buttons=True)
@@ -1951,16 +1957,20 @@ with ExitStack() as cleanup:
         alice.click("Info", left=800)
         alice.click("settings", left=800)
         alice.see("General")
+        alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
         alice.click("topic", 28)
         alice.xdo("type", "Wildflowers")
         label_y = int(alice.see("topic")["top"])
         save_topic = until("Save topic button", lambda: next((w for w in alice.words(True, enlarged=True)
                            if w["text"] == "topic" and int(w["top"]) > label_y + 40), None))
         alice.xdo("mousemove", "--window", alice.window, int(save_topic["left"]) + 4, int(save_topic["top"]) + 4, "click", 1)
-        bob.see("Wildflowers")
+        alice.xdo("mousemove", "--window", alice.window, 560, 320, "click", "--repeat", 12, 4)
         alice.click("chat")
         alice.see("Unsaved", left=440)
         bob.click("Info", left=800)
+        bob.see("Wildflowers", left=800)
+        bob.see("history", left=800)
+        assert not any(w["text"] == "Edit" and int(w["left"]) >= 800 for w in bob.words(True, enlarged=True))
         bob.click("settings", left=800)
         bob.see("General")
         bob.see("Wildflowers")
@@ -1981,6 +1991,16 @@ with ExitStack() as cleanup:
         alice.click("only", buttons=True)
         bob.see("invite")
         alice.click("chat")
+        def restricted_history_badge():
+            image = subprocess.check_output(["import", "-window", alice.window, "-crop", "320x350+800+100",
+                                             "png:-"], env=alice.env)
+            panel = subprocess.run(["convert", "png:-", "-resize", "300%", "-colorspace", "gray",
+                                    "-threshold", "44%", "-negate", "png:-"], input=image,
+                                   capture_output=True, check=True).stdout
+            return "New members don't see history" in subprocess.run(
+                ["tesseract", "stdin", "stdout", "--psm", "11"], input=panel, capture_output=True, check=True
+            ).stdout.decode()
+        until("room info shows invited history visibility", restricted_history_badge)
         alice.click("Lab", right=70)
         alice.click("contents", left=70)
         alice.click("settings", left=70, right=438)

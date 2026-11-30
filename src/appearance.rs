@@ -81,11 +81,13 @@ impl Appearance {
         let colors = if dark {
             serde_json::json!({"background":"#101317","panel":"#101317","text":"#ecedef",
                 "muted":"#a3aab2","border":"#383c42","field":"#202329","selected":"#30343a",
-                "accent":"#66dbc2","button":"#215c50","buttonText":"#ffffff"})
+                "accent":"#66dbc2","button":"#215c50","buttonText":"#ffffff",
+                "infoBadge":"#001e6f","infoText":"#7aacf4","successBadge":"#002e1b","successText":"#1fc090"})
         } else {
             serde_json::json!({"background":"#ffffff","panel":"#f7f8fa","text":"#17191c",
                 "muted":"#515963","border":"#d3d7db","field":"#eef0f2","selected":"#dce9e6",
-                "accent":"#007660","button":"#006b56","buttonText":"#ffffff"})
+                "accent":"#007660","button":"#006b56","buttonText":"#ffffff",
+                "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
         let layout = self.layout.or(account.layout).unwrap_or(defaults.layout);
         serde_json::json!({"theme":self.theme,"dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,

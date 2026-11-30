@@ -96,6 +96,8 @@ pub struct Room {
     pub can_invite: bool,
     pub avatar: Option<String>,
     pub topic: String,
+    #[serde(rename = "canonicalAlias")]
+    pub canonical_alias: Option<String>,
     #[serde(skip)]
     pub show_media_previews: bool,
     #[serde(skip)]
@@ -2232,6 +2234,7 @@ impl Actor {
                         .is_some_and(|t| t.as_str() == "org.matrix.msc3417.call"),
                     avatar: self.handle.media.avatar(avatar),
                     topic: room.topic().unwrap_or_default(),
+                    canonical_alias: room.canonical_alias().map(|alias| alias.to_string()),
                     id: room.room_id().to_string(),
                     name: room.display_name().await?.to_string(),
                     space: room.is_space(),
