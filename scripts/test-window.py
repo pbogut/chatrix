@@ -436,6 +436,38 @@ with ExitStack() as cleanup:
         until("wide window kept the last manual width", lambda: 340 < history_x() < 360)
         print("PASS: dragged, restored, collapsed and reopened the sidebar; selected a room in a narrow window", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--about"]:
+        import tomllib
+        versions = {p["name"]: p["version"] for p in tomllib.loads(Path("Cargo.lock").read_text())["package"]}
+        alice.click("Settings")
+        alice.click("About")
+        alice.click("Copy")
+        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == (
+            f"Chatrix version: {versions['chatrix']}\nMatrix crypto version: {versions['matrix-sdk-crypto']}")
+        alice.see("Homeserver")
+        assert not any(w["text"] == "Legal" for w in alice.words())
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        links = [{"text": t, "url": SERVER + "/" + t} for t in ["Terms", "Policy"]]
+        (alice.config / "config.json").write_text(json.dumps({"help_url": SERVER + "/faq", "terms_and_conditions_links": links}))
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        opener = bin_dir / "xdg-open"
+        opener.write_text('#!/bin/sh\necho "$1" >> "$CHATRIX_OPENED_URLS"\n')
+        opener.chmod(0o700)
+        opened = root / "opened"
+        alice.env.update(PATH=str(bin_dir) + ":" + alice.env["PATH"], CHATRIX_OPENED_URLS=str(opened))
+        alice.start()
+        alice.click("Settings")
+        alice.click("About")
+        for name, url in [("documentation", SERVER + "/faq"), *[(v["text"], v["url"]) for v in links]]:
+            alice.click(name)
+            until("dispatched " + name, lambda: opened.exists() and url in opened.read_text().splitlines())
+        alice.click("Back")
+        alice.click("chat")
+        assert alice.selected() == ROOM
+        print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--keys"]:
         path = root / "workshop-keys.txt"
         phrase = "Glacier-whistle-paprika-42"

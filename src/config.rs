@@ -16,6 +16,15 @@ pub struct Deployment {
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
     pub setting_defaults: SettingDefaults,
+    pub help_url: Option<String>,
+    pub bug_report_endpoint_url: Option<String>,
+    pub terms_and_conditions_links: Vec<HelpLink>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct HelpLink {
+    pub text: String,
+    pub url: String,
 }
 
 #[derive(Clone, Default, Deserialize)]

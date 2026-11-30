@@ -183,6 +183,7 @@ pub enum Command {
     Earlier(String),
     Devices,
     ListSessions,
+    About,
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
     ChangePassword(String, String),
@@ -854,6 +855,16 @@ impl Actor {
                 });
             }
             Command::ListSessions => return account.devices().await,
+            Command::About => {
+                return Ok(json!({
+                    "version":env!("CARGO_PKG_VERSION"),
+                    "crypto":matrix_sdk::encryption::VERSION,
+                    "homeserver":client.homeserver().to_string(),
+                    "help":self.deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme"),
+                    "legal":self.deployment.terms_and_conditions_links,
+                    "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|s| !s.is_empty()),
+                }));
+            }
             Command::RenameSession(id, name) => {
                 ensure!(!name.trim().is_empty(), "enter a session name");
                 client

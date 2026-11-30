@@ -385,6 +385,7 @@ pub fn account(
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "devices" => Command::Devices,
                 "listSessions" => Command::ListSessions,
+                "about" => Command::About,
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(
                     (2..args.len()).map(arg).collect::<Result<_, _>>()?,

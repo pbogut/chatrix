@@ -83,6 +83,7 @@ export default class Account extends View {
         if (action === "login") closeSettings();
         if (action === "changePassword") this.info = "Password changed";
         if (action === "listSessions") this.sessions = result;
+        if (action === "about") this.about = result;
         if (action === "endSessions" || action === "renameSession") {
           this.sessionEdit = null; this.endDevices = false; this.selectedDevices.clear();
           this.sessions = await perform("listSessions");
@@ -132,6 +133,23 @@ export default class Account extends View {
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
+    } else if (this.about) {
+      const a = this.about;
+      const app = `Chatrix version: ${a.version}`, crypto = `Matrix crypto version: ${a.crypto}`;
+      const link = (id, name, url) => button(id, name, cx => {
+        try { cx.open_url(url); } catch (e) { this.error = String(e); cx.notify(); }
+      });
+      content.child(button("back-settings", "Back to settings", cx => { this.about = null; this.error = ""; this.info = ""; cx.notify(); }))
+        .child(div().font_semibold().child("Help & About"))
+        .child(label(app)).child(label(crypto))
+        .child(button("copy-versions", "Copy versions", cx => {
+          cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
+        }))
+        .child(div().child("Homeserver")).child(label(a.homeserver))
+        .child(link("help", "Help and documentation", a.help))
+        .when(a.reporting, el => el.child(link("security", "Report a Matrix security issue", "https://matrix.org/security-disclosure-policy/")))
+        .when(a.legal.length > 0, el => el.child(div().child("Legal"))
+          .children(a.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
     } else if (this.sessionPage) {
       const selected = this.selectedDevices;
       const leaveSessions = () => {
@@ -254,6 +272,7 @@ export default class Account extends View {
         .child(button("preferences", "Preferences", cx => { this.preferences = true; cx.notify(); }))
         .child(button("sidebar", "Sidebar", cx => { this.sidebar = true; cx.notify(); }))
         .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
+        .child(button("about", "Help & About", cx => this.run(cx, "about")))
         .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
         .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
           .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))
