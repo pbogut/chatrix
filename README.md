@@ -12,7 +12,7 @@ cargo run --locked
 
 On Linux the build needs a C/C++ toolchain, CMake, pkg-config, fontconfig, OpenSSL, X11/XCB, Wayland, and xkbcommon development files. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
 
-Enter your homeserver URL, Matrix ID, and password. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
+Enter your Matrix ID and password. Chatrix looks up the homeserver for the domain in your ID. You can also enter a server name or URL; a username without a domain defaults to matrix.org. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
 
 Use **Room info** or **People** in the header to open the right panel. Click a sender or member to see their profile, open a DM or save a contact name that only this device uses. Search the member list and press Enter to search the homeserver directory. Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 

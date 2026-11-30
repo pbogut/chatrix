@@ -158,9 +158,9 @@ class Desktop:
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
                  int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
 
-    def login(self, user=None):
+    def login(self, user=None, server=SERVER):
         self.click("Homeserver", 30)
-        self.xdo("type", SERVER)
+        self.xdo("type", server)
         self.click("Matrix", 30)
         self.xdo("type", user or self.name)
         self.click("Password", 30)
@@ -271,7 +271,38 @@ with ExitStack() as cleanup:
         shot("settings")
         print("Captured Chatrix room, profile and settings:", output, flush=True)
         sys.exit(0)
-    alice.login()
+    if sys.argv[1:] == ["--account"]:
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        requests = []
+        class Discovery(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                if self.path != "/.well-known/matrix/client":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"m.homeserver": {"base_url": SERVER}}).encode())
+        with ThreadingHTTPServer(("127.0.0.1", 0), Discovery) as discovery:
+            worker = Thread(target=discovery.serve_forever, daemon=True)
+            worker.start()
+            try:
+                alice.login(server=f"http://127.0.0.1:{discovery.server_port}")
+            finally:
+                discovery.shutdown()
+                worker.join()
+        saved = alice.session()
+        assert requests == ["/.well-known/matrix/client"] and saved["server"].rstrip("/") == SERVER
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Encrypted")
+        assert alice.session()["session"]["device_id"] == saved["session"]["device_id"]
+        print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
+    else:
+        alice.login()
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

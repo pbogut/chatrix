@@ -4,7 +4,7 @@ import { details, perform, closeSettings, chooseAvatar, thumbnail, transferRoomK
 
 export default class Account extends View {
   init() {
-    this.server = InputState.new({placeholder: "https://matrix.org"});
+    this.server = InputState.new({placeholder: "Optional server name or URL"});
     this.user = InputState.new({placeholder: "@name:matrix.org"});
     this.password = InputState.new({placeholder: "Account password"});
     this.key = InputState.new({placeholder: "Recovery key"});
@@ -22,7 +22,7 @@ export default class Account extends View {
     this.password.on("submit", (_, cx) => { if (!details().user) this.login(cx); });
   }
   login(cx) {
-    this.run(cx, "login", this.server.value().trim() || "https://matrix.org", this.user.value(), this.password.value());
+    this.run(cx, "login", this.server.value(), this.user.value(), this.password.value());
   }
   edit(cx, target, id, title) {
     if (this.busy) return;

@@ -6,9 +6,9 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
-    Client,
+    Client, ClientBuilder,
     authentication::matrix::MatrixSession,
-    ruma::{OwnedDeviceId, api::client::uiaa},
+    ruma::{OwnedDeviceId, UserId, api::client::uiaa},
 };
 use serde::{Deserialize, Serialize};
 
@@ -165,7 +165,12 @@ impl Account {
         );
         let directory = data.join(&saved.store);
         ensure!(directory.is_dir(), "the device crypto store is missing");
-        let client = build(&saved.server, &directory, &saved.passphrase).await?;
+        let client = build(
+            Client::builder().homeserver_url(&saved.server),
+            &directory,
+            &saved.passphrase,
+        )
+        .await?;
         client.restore_session(saved.session).await?;
         Ok(Some(Arc::new(Self {
             client,
@@ -184,7 +189,13 @@ impl Account {
             .prefix("device-")
             .tempdir_in(data)?;
         let passphrase = matrix_sdk::ruma::TransactionId::new().to_string();
-        let client = build(server.trim(), dir.path(), &passphrase).await?;
+        let server = login_server(server, user)?;
+        let client = build(
+            Client::builder().server_name_or_homeserver_url(server),
+            dir.path(),
+            &passphrase,
+        )
+        .await?;
         client
             .matrix_auth()
             .login_username(user.trim(), password)
@@ -245,9 +256,24 @@ impl Account {
     }
 }
 
-async fn build(server: &str, store: &Path, passphrase: &str) -> Result<Client> {
-    Ok(Client::builder()
-        .homeserver_url(server)
+fn login_server(server: &str, user: &str) -> Result<String> {
+    let server = server.trim();
+    let user = user.trim();
+    ensure!(!user.is_empty(), "enter your Matrix ID");
+    if !server.is_empty() {
+        return Ok(server.to_owned());
+    }
+    if user.starts_with('@') {
+        return Ok(UserId::parse(user)
+            .context("invalid Matrix ID")?
+            .server_name()
+            .to_string());
+    }
+    Ok("matrix.org".into())
+}
+
+async fn build(builder: ClientBuilder, store: &Path, passphrase: &str) -> Result<Client> {
+    Ok(builder
         .with_encryption_settings(matrix_sdk::encryption::EncryptionSettings {
             backup_download_strategy: matrix_sdk::encryption::BackupDownloadStrategy::OneShot,
             ..Default::default()
@@ -255,4 +281,23 @@ async fn build(server: &str, store: &Path, passphrase: &str) -> Result<Client> {
         .sqlite_store(store, Some(passphrase))
         .build()
         .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::login_server;
+
+    #[test]
+    fn login_uses_the_matrix_id_domain_unless_overridden() {
+        assert_eq!(
+            login_server("", " @user:example.org:8448 ").unwrap(),
+            "example.org:8448"
+        );
+        assert_eq!(
+            login_server("https://home.example", "@user:example.org").unwrap(),
+            "https://home.example"
+        );
+        assert_eq!(login_server("", "alice").unwrap(), "matrix.org");
+        assert!(login_server("", "@invalid").is_err());
+    }
 }
