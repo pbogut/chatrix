@@ -11151,3 +11151,31 @@ fn a_list_reports_which_item_was_clicked(cx: &mut TestAppContext) {
     // covers 60..80.
     assert_a_click_reports_the_row_key(cx, measured_list_source(), 70.);
 }
+
+#[gpui::test]
+fn a_list_reports_the_visible_row_excluding_overdraw(cx: &mut TestAppContext) {
+    let source = measured_list_source().replace(".on_item_click(", ".on_last_visible_item(");
+    let (_runtime, window, view, mut context) = mount_list_source(cx, &source);
+    context.update(|window, _| window.activate_window());
+    context.run_until_parked();
+    context.update(|window, _| assert!(window.is_window_active()));
+    context.update(|window, cx| window.draw(cx).clear(cx));
+    let tree = redraw_and_read(&mut context, &view);
+    assert!(tree.contains("clicked 6"), "{tree}");
+    let other = cx.add_window(|_, _| gpui::Empty);
+    other
+        .update(cx, |_, window, _| window.activate_window())
+        .unwrap();
+    context.run_until_parked();
+    context.update(|window, _| assert!(!window.is_window_active()));
+    scroll_by(&mut context, -200.);
+    let inactive = redraw_and_read(&mut context, &view);
+    assert!(inactive.contains("clicked 6"), "{inactive}");
+    window
+        .update(cx, |_, window, _| window.activate_window())
+        .unwrap();
+    context.run_until_parked();
+    context.update(|window, cx| window.draw(cx).clear(cx));
+    let tree = redraw_and_read(&mut context, &view);
+    assert!(tree.contains("clicked 11"), "{tree}");
+}
