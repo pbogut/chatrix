@@ -2,7 +2,8 @@ declare module "chatrix" {
   /** Session-scoped reference to Matrix media, not a URL or filesystem path. */
   export type MediaRef = string;
   export interface Presentation {
-    theme: "system" | "light" | "dark"; dark: boolean; compact: boolean; fontDelta: number; font: string;
+    theme: "system" | "light" | "dark" | "light-high-contrast"; preferredTheme: "light" | "dark" | "light-high-contrast";
+    themeInherited: boolean; dark: boolean; compact: boolean; fontDelta: number; font: string;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
     showRoomActivity: boolean; roomActivityInherited: boolean;
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;

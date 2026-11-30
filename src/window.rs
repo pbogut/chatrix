@@ -938,7 +938,7 @@ impl Render for ChatWindow {
         }
         let state = self.backend.state.read().unwrap();
         let notice = state.notice.clone();
-        let dark = state.appearance.dark(state.system_dark);
+        let dark = state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults);
         let font = state.appearance.font_family().to_owned();
         let base_size = 16. + f32::from(state.appearance.font_delta);
         let details = state.room_panel.is_some();

@@ -251,7 +251,7 @@ pub fn chat(
                 "avatarFallback" => crate::appearance::avatar_fallback(
                     args.string(0)?,
                     args.string(1)?,
-                    s.appearance.dark(s.system_dark),
+                    s.appearance.dark(s.system_dark, &s.preferences, &s.setting_defaults),
                 ),
                 "roomPanel" => json!(s.room_panel),
                 "roomSearchOpen" => json!(s.room_search_request.is_some()),

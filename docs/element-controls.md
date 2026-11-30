@@ -134,8 +134,8 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| Match system theme | On by default | Device, if the OS reports a theme | Change the OS theme with the room open. The room and settings should follow. Turn it off and repeat; the selected theme should stay put. |
-| Theme | Light by default when not following the system; dark, light high contrast and configured themes when available | Device override; individual choices disabled while following system | Change the background and foreground in an open room. Compare both choices after restart and on a second device. `--windows` checks light, dark and restart. |
+| Match system theme | On by default | Device | `--themes` switches the Linux desktop portal to dark with the chat open, restarts, then turns matching off. The room returns to its previous high-contrast theme. |
+| Theme | Light by default when not following the system; Dark and Light high contrast | Device override above account and deployment; hidden while following the system | `--themes` checks the rail and text colors, resets the device override, and changes the account theme while the room is open. Removing the account theme reveals the deployment choice. Configured custom palettes remain open. |
 | Add custom theme | URL, initially empty | Custom themes Labs feature; list saved to account | Import a theme with a unique name and color, select it and inspect the room. An invalid response must leave the previous list available. |
 | Cancel theme import | Action after opening the URL editor | Dialog only | Type a URL and cancel. Reopen: the field is empty and the list is unchanged. |
 | Delete custom theme | One action per imported theme | Account, same Labs prerequisite | Remove the active theme. Check fallback on this device and disappearance from the other device's theme list. |

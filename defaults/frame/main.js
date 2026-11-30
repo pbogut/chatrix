@@ -331,8 +331,11 @@ export default class Account extends View {
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Appearance"))
         .child(label("Theme"))
-        .child(h_flex().gap(8).children(["System", "Light", "Dark"].map(name =>
-          button(name, (p.theme === name.toLowerCase() ? "✓ " : "") + name, cx => set(cx, "theme", name.toLowerCase())))))
+        .child(button("system-theme", `Match system theme: ${p.theme === "system" ? "on" : "off"}`, cx => set(cx, "use_system_theme", p.theme !== "system")))
+        .when(p.theme !== "system", el => el.child(h_flex().flex_wrap().gap(8).children(
+          [["Light", "light"], ["Dark", "dark"], ["High contrast", "light-high-contrast"]].map(([name, value]) =>
+            button(value, (p.preferredTheme === value ? "✓ " : "") + name, cx => set(cx, "theme", value)))))
+          .when(!p.themeInherited, el => el.child(button("inherit-theme", "Inherit theme", cx => set(cx, "theme", "")))))
         .child(label("Message layout"))
         .child(h_flex().gap(8).children([["Modern","group"], ["Bubbles","bubble"], ["IRC","irc"]].map(([name,value]) =>
           button(value, (p.layout === value ? "✓ " : "") + name, cx => set(cx, "layout", value)))))

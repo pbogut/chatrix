@@ -152,6 +152,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             portal = subprocess.Popen(["/usr/bin/python3", "scripts/location-portal.py", str(root)], env=self.env)
             cleanup.callback(stop, portal)
             until("private location portal", lambda: (root / "location-events").exists())
+        if name == "alice" and sys.argv[1:] == ["--themes"]:
+            portal = subprocess.Popen(["/usr/bin/python3", "scripts/theme-portal.py"], env=self.env,
+                                      stdout=subprocess.PIPE, text=True)
+            cleanup.callback(stop, portal)
+            assert portal.stdout.readline().strip() == "ready"
         if name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"]):
             dunst_config = root / "dunstrc"
             dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
@@ -273,6 +278,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         # portal's reported system appearance. Exercise both choices in the UI.
         self.click("Settings")
         self.click("Appearance")
+        self.click("Match")
         self.click("Light")
         until("light window background", lambda: self.corner() == "ffffff")
         if sys.argv[1:] == ["--reference"]:
@@ -2449,6 +2455,61 @@ with ExitStack() as cleanup:
         setting(alice, "Appearance", "Use")
         until("reset device inherits account layout", lambda: clocks(alice))
         print("PASS: timeline clock format and visibility follow deployment and account settings; device layout overrides reset", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--themes"]:
+        def appearance():
+            alice.click("Settings")
+            alice.click("Appearance")
+        def scheme(value):
+            alice.run("gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop",
+                      "--object-path", "/org/freedesktop/portal/desktop", "--method", "test.chatrix.Appearance.SetScheme", str(value))
+        def high_contrast():
+            return alice.corner() == "f7f9fa" and alice.color_area((26, 28, 33)) > 150
+        def restart():
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.see("Encrypted", left=440)
+        appearance()
+        alice.click("High")
+        alice.click("chat")
+        until("contrast palette in chat", high_contrast)
+        appearance()
+        alice.click("Match")
+        alice.click("chat")
+        until("system light theme on the spaces rail", lambda: alice.corner() == "f7f8fa")
+        scheme(1)
+        until("desktop switched to dark with the chat open", lambda: alice.corner() == "101317")
+        restart()
+        until("same dark scheme on restart", lambda: alice.corner() == "101317")
+        appearance()
+        alice.click("Match")
+        alice.click("chat")
+        until("remembered contrast theme", high_contrast)
+        scheme(2)
+        scheme(1)
+        assert high_contrast()
+        appearance()
+        alice.click("Inherit")
+        alice.click("chat")
+        until("default light theme on the spaces rail", lambda: alice.corner() == "f7f8fa")
+        session = alice.session()["session"]
+        url = SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"
+        def account_theme(value):
+            headers = {"Authorization": "Bearer " + session["access_token"], "Content-Type": "application/json"}
+            with urlopen(Request(url, method="PUT", headers=headers, data=json.dumps(value).encode())):
+                pass
+        account_theme({"theme": "dark", "unrelated": "keep"})
+        until("account theme above deployment", lambda: alice.corner() == "101317")
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {"theme": "light-high-contrast"}}))
+        alice.start()
+        alice.see("Encrypted", left=440)
+        until("account override restored", lambda: alice.corner() == "101317")
+        account_theme({"unrelated": "keep"})
+        until("deployment contrast theme after account reset", high_contrast)
+        print("PASS: chat followed the live desktop color scheme, restored its high-contrast choice, and inherited the account, deployment and built-in themes after reset.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--layout"]:
         alice.xdo("mousemove", "--window", alice.window, 28, 24, "click", 1)

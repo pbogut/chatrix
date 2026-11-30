@@ -43,12 +43,15 @@ pub enum Theme {
     System,
     Light,
     Dark,
+    #[serde(rename = "light-high-contrast")]
+    HighContrast,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
     pub theme: Theme,
+    pub match_system_theme: Option<bool>,
     pub compact: bool,
     pub font_delta: i8,
     pub font: String,
@@ -77,12 +80,23 @@ impl Appearance {
         account: &crate::preferences::AccountPreferences,
         defaults: &crate::config::SettingDefaults,
     ) -> serde_json::Value {
-        let dark = self.dark(system_dark);
+        let selected = self.selected_theme(account, defaults);
+        let theme = if self.follows_system() {
+            Theme::System
+        } else {
+            selected
+        };
+        let dark = theme == Theme::Dark || (theme == Theme::System && system_dark);
         let colors = if dark {
             serde_json::json!({"background":"#101317","panel":"#101317","text":"#ecedef",
                 "muted":"#a3aab2","border":"#383c42","field":"#202329","selected":"#30343a",
                 "accent":"#66dbc2","button":"#215c50","buttonText":"#ffffff",
                 "infoBadge":"#001e6f","infoText":"#7aacf4","successBadge":"#002e1b","successText":"#1fc090"})
+        } else if theme == Theme::HighContrast {
+            serde_json::json!({"background":"#ffffff","panel":"#f7f9fa","text":"#1a1c21",
+                "muted":"#474a51","border":"#6c737e","field":"#f0f2f5","selected":"#d7dce3",
+                "accent":"#00553d","button":"#1a1c21","buttonText":"#ffffff",
+                "infoBadge":"#e9f2ff","infoText":"#043088","successBadge":"#e3f7ed","successText":"#004d36"})
         } else {
             serde_json::json!({"background":"#ffffff","panel":"#f7f8fa","text":"#17191c",
                 "muted":"#515963","border":"#d3d7db","field":"#eef0f2","selected":"#dce9e6",
@@ -90,7 +104,8 @@ impl Appearance {
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
         let layout = self.layout.or(account.layout).unwrap_or(defaults.layout);
-        serde_json::json!({"theme":self.theme,"dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
+        serde_json::json!({"theme":theme,"preferredTheme":selected,"themeInherited":self.theme == Theme::System,
+            "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),"imageSize":account.image_size,
             "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
@@ -121,7 +136,15 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
-            "theme" => next.theme = serde_json::from_value(value.into())?,
+            "theme" => {
+                next.theme = if value.is_empty() {
+                    Theme::System
+                } else {
+                    serde_json::from_value(value.into())?
+                };
+                next.match_system_theme = Some(false);
+            }
+            "use_system_theme" => next.match_system_theme = Some(value.parse()?),
             "compact" => next.compact = value.parse()?,
             "feature_bridge_state" => {
                 next.bridge_state = if value.is_empty() {
@@ -180,6 +203,7 @@ impl Appearance {
             "reset" => {
                 next = Self {
                     theme: Theme::System,
+                    match_system_theme: None,
                     compact: false,
                     font_delta: 0,
                     font: String::new(),
@@ -196,8 +220,42 @@ impl Appearance {
         Ok(next)
     }
 
-    pub fn dark(&self, system_dark: bool) -> bool {
-        self.theme == Theme::Dark || (self.theme == Theme::System && system_dark)
+    fn follows_system(&self) -> bool {
+        self.match_system_theme
+            .unwrap_or(self.theme == Theme::System)
+    }
+
+    fn selected_theme(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> Theme {
+        if self.theme != Theme::System {
+            return self.theme;
+        }
+        account
+            .theme
+            .or_else(|| {
+                defaults
+                    .theme
+                    .as_deref()
+                    .and_then(|id| serde_json::from_value(id.into()).ok())
+            })
+            .filter(|theme| *theme != Theme::System)
+            .unwrap_or(Theme::Light)
+    }
+
+    pub fn dark(
+        &self,
+        system_dark: bool,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> bool {
+        if self.follows_system() {
+            system_dark
+        } else {
+            self.selected_theme(account, defaults) == Theme::Dark
+        }
     }
 
     pub fn font_family(&self) -> &str {

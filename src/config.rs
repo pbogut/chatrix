@@ -31,6 +31,7 @@ pub struct HelpLink {
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingDefaults {
+    pub theme: Option<String>,
     #[serde(rename = "Notifications.tac_only_notifications")]
     pub thread_notifications_only: Option<bool>,
     #[serde(rename = "feature_hidebold")]
