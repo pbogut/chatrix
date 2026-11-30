@@ -5,6 +5,69 @@ use matrix_sdk::{
 };
 use serde_json::{Value, json};
 
+use crate::config::ServerConfig;
+use matrix_sdk::ruma::events::identity_server::IdentityServerEventContent;
+
+pub(super) async fn identity_server(
+    client: &Client,
+    deployment: Option<&ServerConfig>,
+) -> Result<Option<String>> {
+    let preference = client
+        .account()
+        .account_data::<IdentityServerEventContent>()
+        .await?
+        .map(|raw| raw.deserialize())
+        .transpose()?
+        .map(|content| content.base_url)
+        .unwrap_or_default();
+    if !preference.is_undefined() {
+        return Ok(preference.into_option());
+    }
+    Ok(default_identity_server(client, deployment).await)
+}
+
+async fn default_identity_server(
+    client: &Client,
+    deployment: Option<&ServerConfig>,
+) -> Option<String> {
+    client.cached_identity_server().await.or_else(|| {
+        deployment
+            .and_then(|cfg| cfg.identity_for(client.homeserver().as_str()))
+            .map(str::to_owned)
+    })
+}
+
+pub(super) async fn disconnect_identity_server(
+    client: &Client,
+    expected: &str,
+    deployment: Option<&ServerConfig>,
+) -> Result<()> {
+    use matrix_sdk::ruma::serde::Raw;
+    let account = client.account();
+    let mut content: serde_json::Map<String, Value> = account
+        .fetch_account_data("m.identity_server".into())
+        .await?
+        .map(|raw| raw.deserialize_as_unchecked())
+        .transpose()?
+        .unwrap_or_default();
+    let current = match content.get("base_url") {
+        Some(value) => value.as_str().map(str::to_owned),
+        None => default_identity_server(client, deployment).await,
+    };
+    ensure!(
+        current.as_deref() == Some(expected),
+        "the identity server changed; review the current server"
+    );
+    content.insert("base_url".into(), Value::Null);
+    account
+        .set_account_data_raw(
+            "m.identity_server".into(),
+            Raw::new(&content)?.cast_unchecked(),
+        )
+        .await?;
+    Ok(())
+}
+
 pub enum IdentifierEdit {
     List,
     Request {

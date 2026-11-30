@@ -911,6 +911,7 @@ pub fn account(
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),
                 "policyLists":(args.string(1).ok() == Some("policies")).then_some(&s.policy_lists),
                 "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
+                "identityServer":s.identity_server,
                 "allowDeactivation":s.setting_defaults.deactivate.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
@@ -990,6 +991,7 @@ pub fn account(
                 "notificationKeyword" => Command::NotificationKeyword(arg(1)?, arg(2)?),
                 "groupedNotification" => Command::GroupedNotification(arg(1)?, arg(2)?),
                 "notificationTargets" => Command::NotificationTargets(if args.len() > 1 { Some((arg(1)?, args.boolean(2)?)) } else { None }),
+                "disconnectIdentityServer" => Command::DisconnectIdentityServer(arg(1)?),
                 kind @ ("emailAddresses" | "phoneNumbers") => {
                     use matrix_sdk::ruma::thirdparty::Medium;
                     let phone = kind == "phoneNumbers";

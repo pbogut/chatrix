@@ -611,6 +611,44 @@ with ExitStack() as cleanup:
         assert alice.session()["session"]["device_id"] == saved["session"]["device_id"]
         discovered_identity()
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
+        other_login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
+                       "password":"chatrix-test-password"}
+        with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(other_login).encode(),
+                             {"Content-Type":"application/json"})) as response:
+            other_device = json.load(response)
+        endpoint = SERVER + "/_matrix/client/v3/user/" + quote(other_device["user_id"], safe="") + "/account_data/m.identity_server"
+        headers = {"Authorization":"Bearer " + other_device["access_token"], "Content-Type":"application/json"}
+        def account_directory():
+            with urlopen(Request(endpoint, headers=headers)) as response:
+                return json.load(response)
+        def open_discovery():
+            alice.click("Settings")
+            alice.click("Privacy", buttons=True)
+            alice.click("Discovery", buttons=True)
+        open_discovery()
+        alice.see("https://directory.example.org")
+        alice.click("Disconnect", buttons=True)
+        second_url = "https://contacts.example.net"
+        content = {"base_url":second_url, "x.unrelated":"keep"}
+        with urlopen(Request(endpoint, json.dumps(content).encode(), headers, method="PUT")):
+            pass
+        alice.see(second_url)
+        alice.click("Disconnect", buttons=True)
+        alice.click("Cancel", buttons=True)
+        assert account_directory() == content
+        alice.click("Disconnect", buttons=True)
+        alice.click("Confirm", buttons=True)
+        alice.see("connected")
+        assert account_directory() == {**content, "base_url":None}
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Encrypted")
+        open_discovery()
+        alice.see("connected")
+        alice.click("Back", buttons=True)
+        alice.click("chat", buttons=True)
+        print("PASS: Discovery followed a second device's change during confirmation. Cancelling kept the directory; disconnect wrote an explicit opt-out that survived restart and preserved unrelated account data.", flush=True)
     else:
         alice.login()
     if sys.argv[1:] == ["--phone"]:

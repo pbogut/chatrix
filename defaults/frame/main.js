@@ -157,6 +157,7 @@ export default class Account extends View {
           }
         }
         if (action === "offlineDevice") this.offlineDevice = result;
+        if (action === "disconnectIdentityServer") this.disconnectServer = null;
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
@@ -629,6 +630,21 @@ export default class Account extends View {
         .child(s.invitesBlocked == null ? label("Invitation controls are unavailable on this homeserver.") :
           button("block-invites", s.invitesBlocked ? "Allow new invitations" : "Block new invitations",
             cx => this.run(cx, "blockInvites", !s.invitesBlocked)));
+    } else if (this.discoveryPage) {
+      const url = s.identityServer;
+      content.child(button("back-security", "Back to Security & Privacy", cx => {
+        if (!this.busy) { this.discoveryPage = false; this.disconnectServer = null; cx.notify(); }
+      })).child(div().font_semibold().child("Discovery"))
+        .child(label(url || "No identity server connected"));
+      if (url && this.disconnectServer === url) {
+        content.child(label("Disconnecting stops this account from using this identity server. Email addresses and phone numbers you already shared may still be discoverable there."))
+          .child(button("confirm-disconnect", "Confirm disconnect", cx => this.run(cx, "disconnectIdentityServer", url)))
+          .child(button("cancel-disconnect", "Cancel", cx => {
+            if (!this.busy) { this.disconnectServer = null; cx.notify(); }
+          }));
+      } else if (url) {
+        content.child(button("disconnect", "Disconnect identity server", cx => { this.disconnectServer = url; cx.notify(); }));
+      }
     } else if (this.security && this.confirmSearchStorage) {
       const remove = s.persistentSearch || !!s.searchStorageError;
       content.child(div().font_semibold().child(remove ? "Remove the encrypted search index?" : "Save a search index on this device?"))
@@ -640,6 +656,9 @@ export default class Account extends View {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Security & Privacy"))
+        .when(s.thirdPartyId, el => el.child(button("discovery", "Discovery", cx => {
+          this.discoveryPage = true; this.disconnectServer = null; cx.notify();
+        })))
         .when(!!this.offlineDevice, el => el.child(div().font_semibold().child("Secure backup"))
           .child(label("Offline device receiving room keys: " + this.offlineDevice)))
         .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); }))
@@ -721,7 +740,7 @@ export default class Account extends View {
           cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
         }))
         .child(div().child("Homeserver")).child(label(a.homeserver))
-        .when(!!a.identityServer, el => el.child(div().child("Identity server")).child(label(a.identityServer)))
+        .when(!!s.identityServer, el => el.child(div().child("Identity server")).child(label(s.identityServer)))
         .child(button("clear-cache", "Clear timeline cache and reload", cx => {
           this.clearTimelines = true; this.info = ""; this.error = ""; cx.notify();
         }))

@@ -170,6 +170,7 @@ pub struct State {
     pub trusted_recipients_only: bool,
     pub persistent_search: bool,
     pub search_storage_error: Option<String>,
+    pub identity_server: Option<String>,
     dehydration_envelope: Option<Value>,
     dehydration_error: String,
     pub grouped_notifications_default: bool,
@@ -318,6 +319,7 @@ enum Event {
     SyncError(String, String),
     Revoked(String),
     AccountPreferences(String),
+    IdentityServer(String),
     OwnProfile(String),
 }
 pub enum Command {
@@ -400,6 +402,7 @@ pub enum Command {
     GroupedNotification(String, String),
     NotificationTargets(Option<(String, bool)>),
     AccountIdentifiers(matrix_sdk::ruma::thirdparty::Medium, IdentifierEdit),
+    DisconnectIdentityServer(String),
     DesktopNotifications(String, Option<bool>),
     TestNotification,
     PlayNotificationSound {
@@ -680,6 +683,7 @@ impl Actor {
                     self.load_preferences().await
                 }
                 Event::OwnProfile(device) if self.matches(&device) => self.load_own_profile().await,
+                Event::IdentityServer(device) if self.matches(&device) => self.load_identity_server().await,
                 Event::Revoked(device) if self.matches(&device) => {
                     self.command(Command::Logout).await.map(drop)
                 }
@@ -705,6 +709,12 @@ impl Actor {
             .as_ref()
             .and_then(|a| a.client.device_id())
             .is_some_and(|d| d.as_str() == device)
+    }
+    async fn load_identity_server(&self) -> Result<()> {
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let url = third_party_ids::identity_server(client, self.deployment.default_server_config.as_ref()).await?;
+        self.handle.edit(|s| s.identity_server = url);
+        Ok(())
     }
     async fn load_preferences(&self) -> Result<()> {
         let client = &self.account.as_ref().context("sign in first")?.client;
@@ -906,6 +916,9 @@ impl Actor {
             }));
         }
         self.account = Some(account);
+        if let Err(error) = self.load_identity_server().await {
+            self.handle.edit(|s| s.notice = format!("Reading identity server: {error:#}"));
+        }
         if let Err(error) = self.load_preferences().await {
             self.handle
                 .edit(|s| s.notice = format!("Reading account settings: {error:#}"));
@@ -1000,9 +1013,10 @@ impl Actor {
                 let event = match response {
                     Ok(r) => {
                         for event in &r.account_data {
-                            if event.get_field::<String>("type").ok().flatten().as_deref()
-                                == Some(dehydration::SECRET)
-                            {
+                            let kind = event.get_field::<String>("type").ok().flatten();
+                            if kind.as_deref() == Some("m.identity_server") {
+                                let _ = tx.send(Event::IdentityServer(device.clone()));
+                            } else if kind.as_deref() == Some(dehydration::SECRET) {
                                 let envelope = event.get_field::<Value>("content").ok().flatten();
                                 activity_handle.edit(|s| {
                                     if s.device == device
@@ -1776,25 +1790,17 @@ impl Actor {
             Command::RevealAccessToken => {
                 return Ok(json!(client.access_token().context("signed out")?));
             }
+            Command::DisconnectIdentityServer(expected) => {
+                ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
+                third_party_ids::disconnect_identity_server(client, &expected, self.deployment.default_server_config.as_ref()).await?;
+                self.handle.edit(|s| s.identity_server = None);
+            }
             Command::About => {
-                use matrix_sdk::ruma::events::identity_server::IdentityServerEventContent;
-                let identity = client.account().account_data::<IdentityServerEventContent>().await?
-                    .map(|raw| raw.deserialize()).transpose()?.map(|content| content.base_url)
-                    .unwrap_or_default();
-                let identity_url = if identity.is_undefined() {
-                    client.cached_identity_server().await.or_else(|| {
-                        self.deployment.default_server_config.as_ref()
-                            .and_then(|config| config.identity_for(client.homeserver().as_str())).map(str::to_owned)
-                    })
-                } else {
-                    identity.into_option()
-                };
                 return Ok(json!({
                     "version":env!("CARGO_PKG_VERSION"),
                     "canCheckUpdates":self.handle.update_feed.is_some(),
                     "crypto":matrix_sdk::encryption::VERSION,
                     "homeserver":client.homeserver().to_string(),
-                    "identityServer":identity_url,
                     "help":self.deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme"),
                     "legal":self.deployment.terms_and_conditions_links,
                     "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|s| !s.is_empty()),
