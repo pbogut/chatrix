@@ -179,6 +179,7 @@ pub struct State {
     pub verified: bool,
     pub verification: Value,
     pub ready: bool,
+    pub browser_login_url: Option<String>,
     pub connection: &'static str,
     pub notice: String,
 }
@@ -219,6 +220,7 @@ impl State {
 
 type Reply = oneshot::Sender<Result<Value>>;
 enum Event {
+    BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
     Synced(String, bool),
     Incoming(String, VerificationRequest),
@@ -251,6 +253,8 @@ pub enum Command {
     EditProfile(EditTarget, ProfileEdit),
     People(People),
     Login(String, String, String),
+    BrowserLogin(String, String),
+    CancelBrowserLogin,
     PasswordReset(PasswordReset),
     Register(Register),
     Logout,
@@ -346,6 +350,7 @@ impl Backend {
             pending_email: None,
             password_reset: None,
             registration: None,
+            browser_login: None,
         };
         rt.spawn(actor.run(rx));
         (handle, changed)
@@ -452,6 +457,7 @@ struct Actor {
     pending_email: Option<email::PendingEmail>,
     password_reset: Option<(matrix_sdk::Client, email::PendingEmail)>,
     registration: Option<registration::Registration>,
+    browser_login: Option<crate::session::BrowserLogin>,
 }
 impl Actor {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
@@ -463,8 +469,28 @@ impl Actor {
                 .edit(|s| s.notice = format!("Restore failed: {error:#}")),
         }
         self.handle.edit(|s| s.ready = true);
-        while let Some(event) = rx.recv().await {
+        loop {
+            let event = if let Some(login) = &mut self.browser_login {
+                tokio::select! {
+                    result = login => Some(Event::BrowserLogin(result.map_err(anyhow::Error::from).and_then(|r| r))),
+                    event = rx.recv() => event,
+                }
+            } else {
+                rx.recv().await
+            };
+            let Some(event) = event else { break };
             let result = match event {
+                Event::BrowserLogin(result) => {
+                    self.browser_login = None;
+                    let result = async {
+                        let account = result?.sign_in(&self.data).await?;
+                        self.attach(account).await;
+                        Ok(())
+                    }
+                    .await;
+                    self.handle.edit(|s| s.browser_login_url = None);
+                    result
+                }
                 Event::Request(command, reply) => {
                     let result = self.command(command).await;
                     if let Some(reply) = reply {
@@ -944,6 +970,31 @@ impl Actor {
         }));
     }
     async fn command(&mut self, c: Command) -> Result<Value> {
+        if matches!(c, Command::CancelBrowserLogin) {
+            if let Some(login) = self.browser_login.take() {
+                login.abort();
+                let _ = login.await;
+            }
+            self.handle.edit(|s| s.browser_login_url = None);
+            return Ok(Value::Null);
+        }
+        ensure!(
+            self.browser_login.is_none(),
+            "finish or cancel browser sign-in first"
+        );
+        if let Command::BrowserLogin(server, user) = c {
+            ensure!(self.account.is_none(), "already signed in");
+            let (url, login) =
+                crate::session::NewSession::browser_login(&self.data, &server, &user).await?;
+            self.registration = None;
+            self.password_reset = None;
+            self.browser_login = Some(login);
+            self.handle.edit(|s| {
+                s.notice.clear();
+                s.browser_login_url = Some(url.clone());
+            });
+            return Ok(json!(url));
+        }
         if let Command::Login(server, user, pass) = c {
             ensure!(self.account.is_none(), "already signed in");
             let account = Account::login(&self.data, &server, &user, &pass).await?;
@@ -1465,7 +1516,11 @@ impl Actor {
             Command::Recover(key) => {
                 client.encryption().recovery().recover(key.trim()).await?;
             }
-            Command::Login(..) | Command::PasswordReset(_) | Command::Register(_) => unreachable!(),
+            Command::Login(..)
+            | Command::BrowserLogin(..)
+            | Command::CancelBrowserLogin
+            | Command::PasswordReset(_)
+            | Command::Register(_) => unreachable!(),
         }
         Ok(Value::Null)
     }

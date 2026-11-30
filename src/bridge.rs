@@ -569,7 +569,7 @@ pub fn account(
             let s = state.read().unwrap();
             let room = args.string(0).ok();
             Ok(host(
-                json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
+                json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "sendReadReceipts":s.send_public_receipts(),"privateReceiptsSupported":s.private_receipts_supported,
@@ -609,6 +609,8 @@ pub fn account(
             let arg = |i| args.string(i).map(str::to_owned);
             let cmd = match args.string(0)? {
                 "login" => Command::Login(arg(1)?, arg(2)?, arg(3)?),
+                "browserLogin" => Command::BrowserLogin(arg(1)?, arg(2)?),
+                "cancelBrowserLogin" => Command::CancelBrowserLogin,
                 "register" => Command::Register(crate::backend::Register::Start {server:arg(1)?, name:arg(2)?, password:arg(3)?}),
                 "continueRegistration" => Command::Register(crate::backend::Register::Continue(arg(1)?)),
                 "cancelRegistration" => Command::Register(crate::backend::Register::Cancel),

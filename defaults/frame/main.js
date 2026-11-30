@@ -127,6 +127,7 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try {
         const result = await perform(action, ...args);
+        if (action === "browserLogin") cx.open_url(result);
         if (action === "enableRecovery" || action === "changeRecoveryKey") {
           this.recoveryKey = result; this.rotate = false;
         }
@@ -218,7 +219,11 @@ export default class Account extends View {
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
-    else if (!s.user && this.registrationPage) {
+    else if (!s.user && s.browserLoginUrl) {
+      content.child(label("Finish signing in with your homeserver in the browser."))
+        .child(button("reopen-browser", "Reopen browser", cx => cx.open_url(s.browserLoginUrl)))
+        .child(button("cancel-browser", "Cancel", cx => this.run(cx, "cancelBrowserLogin")));
+    } else if (!s.user && this.registrationPage) {
       content.child(div().font_semibold().child("Create account"));
       const challenge = this.registrationChallenge;
       if (!challenge) {
@@ -262,6 +267,7 @@ export default class Account extends View {
       content.child(button("cancel-reset", "Back to sign in", cx => this.run(cx, "cancelPasswordReset")));
     } else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)))
+      .child(button("browser-login", "Sign in with browser", cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))
       .child(button("create-account", "Create account", cx => {
         if (this.busy) return;
         this.registrationPage = true; this.password.set_value(""); this.repeatPassword.set_value(""); this.error = ""; this.info = ""; cx.notify();

@@ -294,6 +294,10 @@ with ExitStack() as cleanup:
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"features": {"feature_notification_settings2": True}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--sso"]:
+        from sso_journey import sign_in
+        sign_in(alice, root, until, SERVER)
+        sys.exit(0)
     if sys.argv[1:] in (["--registration"], ["--registration-token"]):
         alice.click("Create", buttons=True)
         for field, value in [("Homeserver", SERVER), ("Username", "orchid"), ("Password", "Fig-flower-39"), ("Repeat", "Fig-flower-39")]:

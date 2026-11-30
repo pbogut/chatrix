@@ -34,7 +34,70 @@ pub struct NewSession {
     passphrase: String,
 }
 
+pub struct BrowserCallback {
+    session: NewSession,
+    login: matrix_sdk::authentication::matrix::LoginBuilder,
+}
+
+impl BrowserCallback {
+    pub async fn sign_in(self, data: &Path) -> Result<Arc<Account>> {
+        self.login
+            .initial_device_display_name("Chatrix")
+            .send()
+            .await?;
+        self.session.save(data)
+    }
+}
+
+pub type BrowserLogin = tokio::task::JoinHandle<Result<BrowserCallback>>;
+
 impl NewSession {
+    pub async fn browser_login(
+        data: &Path,
+        server: &str,
+        user: &str,
+    ) -> Result<(String, BrowserLogin)> {
+        use matrix_sdk::{
+            ruma::api::client::session::get_login_types::v3::LoginType,
+            utils::{UrlOrQuery, local_server::LocalServerBuilder},
+        };
+        let session = Self::prepare(data, server, user).await?;
+        let auth = session.client.matrix_auth();
+        let flows = auth.get_login_types().await?.flows;
+        ensure!(
+            flows.iter().any(|flow| matches!(flow, LoginType::Sso(_))),
+            "this homeserver does not offer browser SSO"
+        );
+        let (mut redirect, listener) = LocalServerBuilder::new().spawn().await?;
+        let state = matrix_sdk::ruma::TransactionId::new();
+        redirect
+            .query_pairs_mut()
+            .append_pair("state", state.as_str());
+        let url = auth.get_sso_login_url(redirect.as_str(), None).await?;
+        let finish = async move {
+            let query =
+                tokio::time::timeout(std::time::Duration::from_secs(600), listener.into_future())
+                    .await
+                    .context("browser sign-in timed out")?
+                    .context("browser sign-in was cancelled")?;
+            redirect.set_query(Some(&query.0));
+            ensure!(
+                redirect
+                    .query_pairs()
+                    .filter(|(k, _)| k == "state")
+                    .map(|(_, v)| v)
+                    .eq([state.as_str()]),
+                "browser sign-in did not match this request"
+            );
+            let login = session
+                .client
+                .matrix_auth()
+                .login_with_sso_callback(UrlOrQuery::Url(redirect))?;
+            Ok(BrowserCallback { session, login })
+        };
+        Ok((url, tokio::spawn(finish)))
+    }
+
     pub async fn prepare(data: &Path, server: &str, user: &str) -> Result<Self> {
         ensure!(
             !data.join("session.json").exists(),
@@ -256,6 +319,7 @@ impl Account {
     }
 
     pub async fn login(data: &Path, server: &str, user: &str, password: &str) -> Result<Arc<Self>> {
+        ensure!(!user.trim().is_empty(), "enter your Matrix ID");
         let session = NewSession::prepare(data, server, user).await?;
         session
             .client
@@ -302,7 +366,6 @@ impl Account {
 fn login_server(server: &str, user: &str) -> Result<String> {
     let server = server.trim();
     let user = user.trim();
-    ensure!(!user.is_empty(), "enter your Matrix ID");
     if !server.is_empty() {
         return Ok(server.to_owned());
     }

@@ -23,6 +23,23 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --sso ]]; then
+    read -r server_port cas_port < <(python3 - <<'PY'
+import socket
+with socket.socket() as a, socket.socket() as b:
+    for s in (a, b):
+        s.bind(("127.0.0.1", 0))
+    print(a.getsockname()[1], b.getsockname()[1])
+PY
+)
+    ports=(-p "127.0.0.1:$server_port:8008" -p "127.0.0.1:$cas_port:$cas_port")
+    docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - "$server_port" "$cas_port" <<'PY'
+import sys
+with open("/data/homeserver.yaml", "a") as config:
+    config.write(f"\npublic_baseurl: http://127.0.0.1:{sys.argv[1]}/\n")
+    config.write(f"cas_config:\n  server_url: http://127.0.0.1:{sys.argv[2]}\n")
+PY
+fi
 if [[ ${1:-} == --event-notifications ]]; then
     docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
 with open("/data/homeserver.yaml", "a") as config:
@@ -63,6 +80,10 @@ if [[ ${1:-} == --notification-email ]]; then
 fi
 port=$(docker port "$container" 8008/tcp)
 export CHATRIX_TEST_SERVER="http://$port"
+if [[ ${1:-} == --sso ]]; then
+    docker cp scripts/sso_journey.py "$container:/tmp/chatrix-cas.py"
+    docker exec -d "$container" python /tmp/chatrix-cas.py "$cas_port" "$CHATRIX_TEST_SERVER"
+fi
 curl --retry-all-errors --retry 30 --retry-delay 1 -fsS "$CHATRIX_TEST_SERVER/_matrix/client/versions" >/dev/null
 for user in alice bob; do
     docker exec "$container" register_new_matrix_user --no-admin -u "$user" -p chatrix-test-password \
@@ -83,6 +104,10 @@ if [[ ${1:-} == --reference ]]; then
     xvfb-run -a -s "-screen 0 1280x900x24 -nolisten tcp" "${PLAYWRIGHT_PYTHON:-python3}" scripts/capture-element.py
     cargo build --locked -p chatrix
     python3 scripts/test-window.py --reference
+elif [[ ${1:-} == --sso ]]; then
+    export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
+    cargo build --locked -p chatrix
+    "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py --sso
 elif [[ ${1:-} == --interop ]]; then
     peer=$(mktemp -d)
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0

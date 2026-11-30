@@ -16,6 +16,8 @@ Enter your Matrix ID and password. Chatrix looks up the homeserver for the domai
 
 Choose **Create account** to register on a homeserver that permits registration. If it requires a registration token, enter it when prompted.
 
+For a homeserver that offers Matrix SSO, choose **Sign in with browser**. Complete sign-in with the homeserver's identity provider and return to Chatrix. Cancel closes the pending sign-in without saving a device.
+
 Use **Room info** or **People** in the header to open the right panel. Click a sender or member to see their profile, open a DM or save a contact name that only this device uses. Search the member list and press Enter to search the homeserver directory. Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 
 Click your avatar at the top of the spaces rail and choose **All settings** to open the built-in account screen. The shortcut is Ctrl+, on Linux and Windows or Cmd+, on macOS. To pair a signed-in device, choose **Find my other devices**, select the device, and accept the request there. If a new device is missing, let it finish its first sync and choose **Find my other devices** again. Compare the emoji or numbers on both screens before confirming. **Enable recovery** creates a recovery key; keep a private copy. A fresh device can use **Recover keys** without a second device online. Sign-out revokes this device's session and removes its local store.
@@ -36,7 +38,7 @@ To use a different sound for a room, open **Room settings > Notifications > Noti
 
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.
 
-Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left. Browser-based login and calls are still on the roadmap.
+Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left.
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 
