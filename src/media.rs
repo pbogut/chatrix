@@ -103,7 +103,40 @@ pub struct Attachment {
     pub name: String,
     pub mime: mime::Mime,
     pub bytes: Arc<Vec<u8>>,
-    preview: Option<Vec<u8>>,
+    preview: Option<ImagePreview>,
+}
+
+struct ImagePreview {
+    png: Vec<u8>,
+    original: (u32, u32),
+    dimensions: (u32, u32),
+}
+
+impl Attachment {
+    pub fn upload_config(&self) -> matrix_sdk_ui::timeline::AttachmentConfig {
+        use matrix_sdk::attachment::{AttachmentInfo, BaseImageInfo, Thumbnail};
+        let mut config = matrix_sdk_ui::timeline::AttachmentConfig::default();
+        if let Some(preview) = &self.preview {
+            config.info = Some(AttachmentInfo::Image(BaseImageInfo {
+                width: Some(preview.original.0.into()),
+                height: Some(preview.original.1.into()),
+                size: self.bytes.len().try_into().ok(),
+                ..Default::default()
+            }));
+            if preview.dimensions != preview.original {
+                config.thumbnail = Some(Thumbnail {
+                    data: preview.png.clone(),
+                    width: preview.dimensions.0.into(),
+                    height: preview.dimensions.1.into(),
+                    size: u32::try_from(preview.png.len())
+                        .expect("bounded thumbnail")
+                        .into(),
+                    content_type: mime::IMAGE_PNG,
+                });
+            }
+        }
+        config
+    }
 }
 
 struct Entry {
@@ -221,7 +254,7 @@ impl Media {
         ensure!(bytes.len() <= MEMORY_BUDGET, "file exceeds 32 MiB");
         let mime = mime_guess::from_path(&name).first_or_octet_stream();
         let preview = if mime.type_() == mime::IMAGE {
-            thumbnail_png(&bytes, 160).ok()
+            image_preview(&bytes, 360).ok()
         } else {
             None
         };
@@ -234,10 +267,11 @@ impl Media {
             .attachments
             .iter()
             .filter(|(key, _)| **key != target)
-            .map(|(_, file)| file.bytes.len() + file.preview.as_ref().map_or(0, Vec::len))
+            .map(|(_, file)| file.bytes.len() + file.preview.as_ref().map_or(0, |p| p.png.len()))
             .sum();
         ensure!(
-            other_bytes + bytes.len() <= MEMORY_BUDGET,
+            other_bytes + bytes.len() + preview.as_ref().map_or(0, |p| p.png.len())
+                <= MEMORY_BUDGET,
             "send or discard another draft attachment first"
         );
         let id = TransactionId::new().to_string();
@@ -433,10 +467,15 @@ impl Session {
             .find(|file| file.id == id)?
             .preview
             .as_ref()
+            .map(|p| &p.png)
     }
 }
 
 pub fn thumbnail_png(bytes: &[u8], edge: u32) -> Result<Vec<u8>> {
+    Ok(image_preview(bytes, edge)?.png)
+}
+
+fn image_preview(bytes: &[u8], edge: u32) -> Result<ImagePreview> {
     ensure!(bytes.len() <= 32 * 1024 * 1024, "image is too large");
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
@@ -445,10 +484,20 @@ pub fn thumbnail_png(bytes: &[u8], edge: u32) -> Result<Vec<u8>> {
     limits.max_image_height = Some(16384);
     reader.limits(limits);
     let img = reader.decode()?;
+    let original = (img.width(), img.height());
+    let img = if original.0 > edge || original.1 > edge {
+        img.thumbnail(edge, edge)
+    } else {
+        img
+    };
+    let dimensions = (img.width(), img.height());
     let mut png = Cursor::new(Vec::new());
-    img.thumbnail(edge, edge)
-        .write_to(&mut png, image::ImageFormat::Png)?;
-    Ok(png.into_inner())
+    img.write_to(&mut png, image::ImageFormat::Png)?;
+    Ok(ImagePreview {
+        png: png.into_inner(),
+        original,
+        dimensions,
+    })
 }
 
 pub struct Assets {

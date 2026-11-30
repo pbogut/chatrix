@@ -43,7 +43,7 @@ def exchange_image(page, root, output):
             try {
                 ctx.drawImage(img, 0, 0, 1, 1);
                 const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-                if (r === 183 && g === 93 && b === 41) return true;
+                if (r === 183 && g === 93 && b === 41 && img.naturalWidth === 360 && img.naturalHeight === 200) return true;
             } catch {}
         }
         return false;

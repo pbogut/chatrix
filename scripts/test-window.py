@@ -3045,7 +3045,7 @@ with ExitStack() as cleanup:
         bob.login()
     if element_media or sys.argv[1:] == ["--attachments"]:
         sample = root / "ochre.png"
-        subprocess.run(["convert", "-size", "48x48", "xc:#b75d29", str(sample)], check=True)
+        subprocess.run(["convert", "-size", "720x400", "xc:#b75d29", str(sample)], check=True)
         alice.click("Attach")
         alice.pick_file(sample)
         until("selected picture preview", lambda: alice.swatch((183, 93, 41)))

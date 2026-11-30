@@ -1442,12 +1442,18 @@ impl Actor {
             } => {
                 use matrix_sdk::ruma::events::room::message::TextMessageEventContent;
                 use matrix_sdk_ui::timeline::{AttachmentConfig, AttachmentSource};
-                let (filename, mime, bytes) = self
+                let (filename, mime, bytes, upload) = self
                     .handle
                     .media
                     .attachment(&target, |file| {
-                        (file.id == draft)
-                            .then(|| (file.name.clone(), file.mime.clone(), file.bytes.clone()))
+                        (file.id == draft).then(|| {
+                            (
+                                file.name.clone(),
+                                file.mime.clone(),
+                                file.bytes.clone(),
+                                file.upload_config(),
+                            )
+                        })
                     })
                     .flatten()
                     .context("attachment changed; choose the file again")?;
@@ -1463,7 +1469,7 @@ impl Actor {
                         None
                     },
                     caption: (!caption.trim().is_empty()).then_some(text),
-                    ..Default::default()
+                    ..upload
                 };
                 self.composer_timeline(&target.room, target.thread.as_ref().map(|id| id.as_str()))
                     .await?

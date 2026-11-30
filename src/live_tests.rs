@@ -173,7 +173,7 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
     use gpui::AssetSource;
     let mut png = std::io::Cursor::new(Vec::new());
     let color = image::Rgb([183u8, 93, 41]);
-    image::RgbImage::from_pixel(40, 40, color).write_to(&mut png, image::ImageFormat::Png)?;
+    image::RgbImage::from_pixel(720, 400, color).write_to(&mut png, image::ImageFormat::Png)?;
     let session = alice.media.session_id().unwrap();
     let target = crate::media::AttachmentTarget::room(room.to_owned());
     let stage = |name: &str, bytes| {
@@ -202,6 +202,7 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
     wait(bob, "downloaded encrypted attachment", |s| {
         s.rows.iter().any(|r| {
             r.body == caption
+                && r.dimensions == Some((720, 400))
                 && r.image
                     .as_ref()
                     .is_some_and(|id| bob.media.thumbnail(id).is_some())
@@ -226,7 +227,8 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
         media: bob.media.clone(),
     };
     let data = assets.load(&asset)?.context("thumbnail unavailable")?;
-    ensure!(image::load_from_memory(&data)?.to_rgb8().get_pixel(0, 0) == &color);
+    let decoded = image::load_from_memory(&data)?.to_rgb8();
+    ensure!(decoded.dimensions() == (360, 200) && decoded.get_pixel(0, 0) == &color);
     println!(
         "PASS: encrypted attachment with caption decrypted to the original pixel color; draft sent only once; references stayed account-local"
     );
