@@ -73,8 +73,9 @@ export default class Rooms extends View {
       .on_open_change((open, cx) => { this.optionsOpen = open; cx.notify(); })
       .trigger(Button.new("options").accessibility_label("Room Options").tooltip("Room Options")
         .px(6).rounded(6).cursor_pointer().hover(el => el.bg(colors.field))
-        .on_mouse_down("left", (_, cx) => cx.stop_propagation())
-        .on_click((_, cx) => { this.optionsOpen = !this.optionsOpen; cx.notify(); }).child("⋯"))
+        .on_click((event, cx) => {
+          if (event.source !== "mouse") { this.optionsOpen = !this.optionsOpen; cx.notify(); }
+        }).child("⋯"))
       .content(v_flex().w(220).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.listText)
         .child(div().font_semibold().child("Sort"))
         .children([["Recency", "Latest activity"], ["Unread", "Unread first"], ["Alphabetic", "A-Z"]].map(

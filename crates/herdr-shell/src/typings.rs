@@ -1119,6 +1119,8 @@ const CONTEXT_AND_VIEW: &str = r#"  /**
   /** What an `on_click` handler receives. Keyboard activation counts as one. */
   export interface ClickEvent {
     click_count: number;
+    /** Assistive activation of a button uses the keyboard path. */
+    source: "mouse" | "keyboard" | "touch";
     modifiers: Modifiers;
   }
 

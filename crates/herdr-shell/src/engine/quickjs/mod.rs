@@ -3998,6 +3998,11 @@ impl ShellRuntime {
             let handler = entry.value.clone().restore(ctx)?;
             let payload = Object::new(ctx.clone())?;
             payload.set("click_count", click_count)?;
+            payload.set("source", match event {
+                ClickEvent::Keyboard(_) => "keyboard",
+                ClickEvent::Mouse(_) => "mouse",
+                ClickEvent::Touch(_) => "touch",
+            })?;
 
             payload.set("modifiers", modifiers_object(&ctx, modifiers)?)?;
 
