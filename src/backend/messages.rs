@@ -40,22 +40,32 @@ pub(super) fn text_content(
     })
 }
 
-pub(super) fn composer_content(
+pub(super) enum ComposerAction {
+    Send(RoomMessageEventContentWithoutRelation),
+    Profile(String),
+}
+
+pub(super) fn composer_action(
     body: &str,
     markdown: bool,
-) -> Result<RoomMessageEventContentWithoutRelation> {
+    commands: bool,
+) -> Result<ComposerAction> {
     use RoomMessageEventContentWithoutRelation as Content;
-    let Some(command) = body.trim_start().strip_prefix('/') else {
-        return text_content(body, markdown);
+    let Some(command) = body.trim_start().strip_prefix('/').filter(|_| commands) else {
+        return text_content(body, markdown).map(ComposerAction::Send);
     };
     if command.starts_with('/') {
-        return text_content(command, markdown);
+        return text_content(command, markdown).map(ComposerAction::Send);
     }
     let (name, arg) = command
         .split_once(char::is_whitespace)
         .unwrap_or((command, ""));
     let arg = arg.trim_start();
-    match name {
+    let message = match name {
+        "whois" => {
+            let user = crate::mentions::command_user(arg).context("Usage: /whois @user:server")?;
+            return Ok(ComposerAction::Profile(user.to_string()));
+        }
         "plain" => text_content(arg, false),
         "me" => {
             ensure!(!arg.is_empty(), "enter an action after /me");
@@ -79,7 +89,8 @@ pub(super) fn composer_content(
             }))
         }
         _ => anyhow::bail!("Unknown command /{name}. Start with // to send a literal slash."),
-    }
+    }?;
+    Ok(ComposerAction::Send(message))
 }
 
 impl Actor {

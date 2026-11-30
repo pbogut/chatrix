@@ -50,6 +50,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 - [ ] Match the open-room view: room avatar, name, topic and header actions; grouped senders with avatars, timestamps, date and unread dividers, receipts and typing indicators; composer toolbar and message actions. Open people, room info, files, pins and threads in the right panel as in Element.
 - [ ] Compare paired screenshots of Home, a DM and an encrypted room at wide and narrow sizes in light and dark themes. Also drive the same keyboard sequence in both apps to switch rooms, open a profile and return to the composer. Repeat with a personal room-list mod installed.
 
+`--keyboard` runs Ctrl+K, the DM name, Enter, `/whois @bob:chatrix.test` and Escape in Element Desktop and Chatrix. Both return to typing in the DM. Chatrix repeats the journey with a hot-reloaded personal room list and keeps the workshop draft.
+
 ### 3. Avatars, room images and editable contacts
 
 - [x] Add typed media references to room, member and timeline records. Rust should fetch authenticated Matrix media and thumbnails, decrypt encrypted attachments, cache by account and invalidate changed images. Give mods renderable image handles without exposing access tokens, local file paths or arbitrary network access. The live fixture checks the decrypted pixel color, broken-image fallback and rejection of another account's image reference.

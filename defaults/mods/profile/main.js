@@ -1,11 +1,13 @@
 import { View, div } from "gpui-kit";
-import { v_flex, InputState, Input } from "gpui-base";
+import { v_flex, Button, InputState, Input } from "gpui-base";
 import { profile, openProfile, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom,
   startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export default class Profile extends View {
-  init() {
+  init(_, cx) {
+    this.card = cx.focus_handle();
+    cx.bind_keys([{keystroke:"escape", action:"close-profile", context:"ChatrixProfile"}]);
     this.label = InputState.new({placeholder: "Private contact name"});
     this.label.on("submit", (_, cx) => this.save(cx));
     this.reason = InputState.new({placeholder: "Optional reason"});
@@ -35,7 +37,9 @@ export default class Profile extends View {
     if (p.id !== this.id || this.saved !== label) {
       this.id = p.id; this.saved = label; this.label.set_value(label);
     }
-    const button = (id, title, action) => div().id(id).rounded(6).px(10).py(6)
+    if (!this.opened) { this.opened = true; this.card.focus(); }
+    const button = (id, title, action) => Button.new(id).rounded(6).px(10).py(6).justify_start()
+      .accessibility_label(title).focus(el => el.bg(colors.selected))
       .bg(colors.field).hover(el => el.bg(colors.selected)).cursor_pointer().on_click((_, cx) => action(cx)).child(title);
     const shared = rooms().filter(r => p.shared.includes(r.id));
     const room = selectedRoom(), context = room + "/" + p.id;
@@ -43,6 +47,8 @@ export default class Profile extends View {
       this.context = context; this.moderation = null; this.confirm = null; this.reason.set_value("");
     }
     return v_flex().id("profile-card").size_full().p(16).gap(8).overflow_y_scrollbar()
+      .track_focus(this.card).key_context("ChatrixProfile")
+      .on_action("close-profile", (_, cx) => this.run(cx, () => openProfile("")))
       .bg(colors.panel).text_color(colors.text).text_size(16 + fontDelta)
       .child(button("close", "Close profile", cx => this.run(cx, () => openProfile(""))))
       .child(avatar(p.avatar, p.name, p.id, 64))

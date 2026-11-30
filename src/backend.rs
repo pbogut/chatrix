@@ -1342,18 +1342,18 @@ impl Actor {
                 commands,
                 mentions,
             } => {
-                let mut content = if commands {
-                    messages::composer_content(&body, markdown)?
-                } else {
-                    messages::text_content(&body, markdown)?
-                };
-                if mentions {
-                    crate::mentions::apply(&mut content);
+                let timeline = self.composer_timeline(&room, root.as_deref()).await?;
+                match messages::composer_action(&body, markdown, commands)? {
+                    messages::ComposerAction::Send(mut content) => {
+                        if mentions {
+                            crate::mentions::apply(&mut content);
+                        }
+                        timeline.send(RoomMessageEventContent::from(content).into()).await?;
+                    }
+                    messages::ComposerAction::Profile(id) => {
+                        self.people(People::Open(id)).await?;
+                    }
                 }
-                self.composer_timeline(&room, root.as_deref())
-                    .await?
-                    .send(RoomMessageEventContent::from(content).into())
-                    .await?;
                 let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
                 self.clear_sent_draft(&room, &body, root.as_deref()).await;
             }

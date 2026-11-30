@@ -2688,6 +2688,39 @@ with ExitStack() as cleanup:
         assert alice.selected() == outside
         print("PASS: opening room info from the header and closing it kept the same archive message at the same height and restored typing to the draft.", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--keyboard"]:
+        alice.click("Close", left=800)
+        alice.type_message("Cedar")
+        def jump(name):
+            alice.xdo("key", "ctrl+k")
+            alice.see("Jump", left=300)
+            alice.xdo("type", name)
+            alice.xdo("key", "Return")
+        def visit_contact():
+            jump("Workshop DM")
+            until("keyboard selected DM", lambda: alice.selected() != ROOM)
+            alice.xdo("type", "/whois @bob:chatrix.test ")
+            alice.xdo("key", "Return")
+            alice.see("Shared", left=810)
+            alice.see("@bob:chatrix.test", left=810)
+            alice.xdo("key", "Escape")
+            alice.xdo("type", "FernDraft")
+            alice.see("FernDraft", left=440)
+            assert not any("whois" in w["text"] for w in alice.words() if int(w["left"]) > 440)
+            alice.xdo("key", "ctrl+a", "BackSpace")
+            jump("Encrypted")
+            alice.see("Cedar", left=440)
+        visit_contact()
+        folder = alice.config / "mods/personal-rooms"
+        shutil.copytree(alice.config / "shipped/mods/rooms", folder)
+        source = folder / "main.js"
+        source.write_text(source.read_text().replace('"Jump"', '"Orchard"'))
+        layout = alice.config / "layout.json"
+        layout.write_text(layout.read_text().replace('"mod":"rooms"', '"mod":"personal-rooms"'))
+        alice.see("Orchard", left=68, right=440)
+        visit_contact()
+        print("PASS: the same keyboard journey opened Bob's contact in Chatrix. Escape restored the DM composer, the first draft stayed in its room, and the journey worked again with a hot-reloaded personal room list.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--diagnostics"]:
         from diagnostic_journey import reports
         reports(alice, root)

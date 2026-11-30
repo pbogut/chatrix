@@ -329,6 +329,26 @@ def capture(root, output, mode):
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
+                    if mode == "--keyboard":
+                        page.locator(".mx_MessageComposer [contenteditable=true]").first.focus()
+                        page.keyboard.press("Control+k")
+                        spotlight = page.locator(".mx_SpotlightDialog")
+                        expect(spotlight.get_by_role("textbox")).to_be_focused()
+                        page.keyboard.type("Workshop DM")
+                        spotlight.locator(".mx_SpotlightDialog_option").filter(has_text="Workshop DM").first.wait_for()
+                        page.keyboard.press("Enter")
+                        expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
+                        expect(page.locator(".mx_MessageComposer [contenteditable=true]").first).to_be_focused()
+                        page.keyboard.type("/whois @bob:chatrix.test ")
+                        page.keyboard.press("Enter")
+                        panel = page.locator(".mx_RightPanel")
+                        expect(panel.get_by_text("@bob:chatrix.test", exact=True).first).to_be_visible()
+                        page.keyboard.press("Escape")
+                        page.keyboard.type("FernDraft")
+                        expect(page.locator(".mx_MessageComposer [contenteditable=true]").first).to_contain_text("FernDraft")
+                        expect(page.locator(".mx_EventTile").filter(has_text="/whois")).to_have_count(0)
+                        print("PASS: used Ctrl+K, Enter, /whois and Escape to open a contact and return to typing in Element.", flush=True)
+                        return
                     if mode == "--media":
                         exchange_image(page, root, output)
                         return

@@ -61,6 +61,16 @@ pub fn spans(text: &str) -> Vec<Value> {
         .collect()
 }
 
+pub fn command_user(argument: &str) -> anyhow::Result<OwnedUserId> {
+    let text = argument.trim();
+    if let Some((range, user)) = links(text).pop()
+        && range == (0..text.len())
+    {
+        return Ok(user);
+    }
+    Ok(UserId::parse(text)?)
+}
+
 pub fn apply(content: &mut RoomMessageEventContentWithoutRelation) {
     let (body, formatted) = match &mut content.msgtype {
         MessageType::Text(m) => (&mut m.body, &mut m.formatted),

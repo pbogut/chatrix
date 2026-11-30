@@ -20,6 +20,8 @@ For a homeserver that offers Matrix SSO, choose **Sign in with browser**. Comple
 
 Use **Room info** or **People** in the header to open the right panel. Click a sender or member to see their profile, open a DM or save a contact name that only this device uses. Search the member list and press Enter to search the homeserver directory. Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 
+To open a contact from the keyboard, enter `/whois @user:server` in the composer. Escape closes the profile and returns focus to the draft.
+
 In **Settings > Appearance**, choose a text size to preview it and apply it to the open room. **Show advanced** lets you use an installed font family or switch between bundled and system emoji. These choices stay on this device.
 
 To offer a color palette, put an Element `custom_themes` list in `config.json` under `setting_defaults`. Set `default_theme` to `custom-` followed by its name. Chatrix reads hex colors for the rail, room list, timeline, text and controls, including Compound color tokens. A palette can refer to another hex token it defines. Web stylesheets and downloadable theme fonts are unsupported.

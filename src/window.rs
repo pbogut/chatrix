@@ -70,6 +70,7 @@ pub struct ChatWindow {
     layout: Node,
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
+    focus_before_profile: Option<FocusHandle>,
     switcher_panel: Option<Panel>,
     focus_before_switcher: Option<FocusHandle>,
     error: String,
@@ -262,6 +263,7 @@ impl ChatWindow {
             layout: serde_json::from_str(config::DEFAULT_LAYOUT)?,
             panels: BTreeMap::new(),
             profile_panel: None,
+            focus_before_profile: None,
             switcher_panel: None,
             focus_before_switcher: None,
             error: String::new(),
@@ -439,6 +441,7 @@ impl ChatWindow {
             self.previous_panels.clear();
             self.panels.clear();
             self.profile_panel = None;
+            self.focus_before_profile = None;
             self.switcher_panel = None;
             self.focus_before_switcher = None;
             self.frame = None;
@@ -541,10 +544,14 @@ impl ChatWindow {
         }
         if self.backend.state.read().unwrap().profile.is_some() {
             if self.profile_panel.is_none() {
+                self.focus_before_profile = window.focused(cx);
                 self.profile_panel = Some(self.overlay_panel("profile", window, cx)?);
             }
-        } else {
-            self.profile_panel = None;
+        } else if self.profile_panel.take().is_some()
+            && let Some(focus) = self.focus_before_profile.take()
+            && self.frame.is_none()
+        {
+            window.focus(&focus, cx);
         }
         let state = self.backend.state.read().unwrap();
         if let Some(page) = state.room_panel {
