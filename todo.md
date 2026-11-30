@@ -66,7 +66,7 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `scripts/test-synapse --registration` creates an account in Chatrix and restores the same device after restart. `--registration-token` repeats the journey with token-only registration and tries a rejected token before using the valid one.
 
-`scripts/test-synapse --sso` cancels a browser sign-in, then signs in through a disposable Synapse CAS provider in Chromium and verifies the restored device. Native Matrix OAuth and QR sign-in remain open.
+`scripts/test-synapse --sso` cancels a browser sign-in, then signs in through a disposable Synapse CAS provider in Chromium and verifies the restored device. `--oauth` registers Chatrix with Matrix Authentication Service 1.30.0, cancels once, then approves sign-in in Chromium. After the access token expires, Chatrix restarts on the same device and sends its saved draft to the encrypted room. Signing out revokes the refresh grant at the provider. QR sign-in remains open.
 
 `--refresh` gives refreshable Matrix access tokens a 12-second lifetime. A peer decrypts a message after expiry. Chatrix then closes with a draft, restarts after its replacement token expires and sends the restored draft from the same device.
 

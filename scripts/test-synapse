@@ -30,6 +30,11 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --oauth ]]; then
+    ports+=(-p 127.0.0.1::8443)
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        'printf "\nmatrix_authentication_service:\n  enabled: true\n  endpoint: http://127.0.0.1:8080/\n  secret: disposable-mas-fixture\n" >> /data/homeserver.yaml'
+fi
 if [[ ${1:-} == --refresh ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrefreshable_access_token_lifetime: 12s\n" >> /data/homeserver.yaml'
@@ -114,6 +119,12 @@ fi
 port=$(docker port "$container" 8008/tcp)
 export CHATRIX_TEST_SERVER="http://$port"
 curl --retry-all-errors --retry 30 --retry-delay 1 -fsS "$CHATRIX_TEST_SERVER/_matrix/client/versions" >/dev/null
+if [[ ${1:-} == --oauth ]]; then
+    export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
+    cargo build --locked -p chatrix
+    CHATRIX_TEST_CONTAINER="$container" CHATRIX_TEST_ROOM="" "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py --oauth
+    exit
+fi
 for user in alice bob; do
     docker exec "$container" register_new_matrix_user --no-admin -u "$user" -p chatrix-test-password \
         -c /data/homeserver.yaml http://localhost:8008

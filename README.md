@@ -16,7 +16,7 @@ Enter your Matrix ID and password. Chatrix looks up the homeserver for the domai
 
 Choose **Create account** to register on a homeserver that permits registration. If it requires a registration token, enter it when prompted.
 
-For a homeserver that offers Matrix SSO, choose **Sign in with browser**. Complete sign-in with the homeserver's identity provider and return to Chatrix. Cancel closes the pending sign-in without saving a device.
+Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises OAuth dynamic client registration. Complete sign-in with the provider and return to Chatrix. Cancel closes the pending sign-in without saving a device. Chatrix renews expiring tokens on the same device, including after restart.
 
 Use **Room info** or **People** in the header to open the right panel. Click a sender or member to see their profile, open a DM or save a contact name that only this device uses. Search the member list and press Enter to search the homeserver directory. Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 

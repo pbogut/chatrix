@@ -7,7 +7,11 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Client, ClientBuilder,
-    authentication::matrix::MatrixSession,
+    authentication::{
+        AuthSession,
+        matrix::MatrixSession,
+        oauth::{ClientId, OAuthSession, UserSession},
+    },
     ruma::{OwnedDeviceId, UserId, api::client::uiaa},
 };
 use serde::{Deserialize, Serialize};
@@ -23,6 +27,8 @@ struct SavedSession {
     store: String,
     passphrase: String,
     session: MatrixSession,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    oauth_client_id: Option<ClientId>,
 }
 
 pub struct Account {
@@ -42,16 +48,28 @@ pub struct NewSession {
 
 pub struct BrowserCallback {
     session: NewSession,
-    login: matrix_sdk::authentication::matrix::LoginBuilder,
+    login: BrowserResponse,
+}
+
+enum BrowserResponse {
+    Matrix(matrix_sdk::authentication::matrix::LoginBuilder),
+    OAuth(matrix_sdk::utils::UrlOrQuery),
 }
 
 impl BrowserCallback {
     pub async fn sign_in(self, data: &Path) -> Result<Arc<Account>> {
-        self.login
-            .request_refresh_token()
-            .initial_device_display_name("Chatrix")
-            .send()
-            .await?;
+        match self.login {
+            BrowserResponse::Matrix(login) => {
+                login
+                    .request_refresh_token()
+                    .initial_device_display_name("Chatrix")
+                    .send()
+                    .await?;
+            }
+            BrowserResponse::OAuth(query) => {
+                self.session.client.oauth().finish_login(query).await?
+            }
+        }
         self.session.save(data)
     }
 }
@@ -65,28 +83,64 @@ impl NewSession {
         user: &str,
     ) -> Result<(String, BrowserLogin)> {
         use matrix_sdk::{
+            authentication::oauth::registration::{
+                ApplicationType, ClientMetadata, Localized, OAuthGrantType,
+            },
             ruma::api::client::session::get_login_types::v3::LoginType,
+            ruma::serde::Raw,
             utils::{UrlOrQuery, local_server::LocalServerBuilder},
         };
         let session = Self::prepare(data, server, user).await?;
+        let oauth = session.client.oauth();
+        let dynamic_registration = match oauth.cached_server_metadata().await {
+            Ok(metadata) => metadata.registration_endpoint.is_some(),
+            Err(error) if error.is_not_supported() => false,
+            Err(error) => return Err(error.into()),
+        };
+        let (mut redirect, listener) = LocalServerBuilder::new().spawn().await?;
+        let callback = async move {
+            tokio::time::timeout(std::time::Duration::from_secs(600), listener.into_future())
+                .await
+                .context("browser sign-in timed out")?
+                .context("browser sign-in was cancelled")
+        };
+        if dynamic_registration {
+            let mut metadata = ClientMetadata::new(
+                ApplicationType::Native,
+                vec![OAuthGrantType::AuthorizationCode {
+                    redirect_uris: vec![redirect.clone()],
+                }],
+                Localized::new("https://github.com/pbogut/chatrix".parse()?, []),
+            );
+            metadata.client_name = Some(Localized::new("Chatrix".to_owned(), []));
+            let mut login = oauth.login(redirect, None, Some(Raw::new(&metadata)?.into()), None);
+            if let Ok(id) = UserId::parse(user.trim()) {
+                login = login.user_id_hint(&id);
+            }
+            let auth = login.build().await?;
+            return Ok((
+                auth.url.to_string(),
+                tokio::spawn(async move {
+                    Ok(BrowserCallback {
+                        session,
+                        login: BrowserResponse::OAuth(callback.await?.into()),
+                    })
+                }),
+            ));
+        }
         let auth = session.client.matrix_auth();
         let flows = auth.get_login_types().await?.flows;
         ensure!(
             flows.iter().any(|flow| matches!(flow, LoginType::Sso(_))),
-            "this homeserver does not offer browser SSO"
+            "this homeserver does not offer browser SSO or dynamic OAuth registration"
         );
-        let (mut redirect, listener) = LocalServerBuilder::new().spawn().await?;
         let state = matrix_sdk::ruma::TransactionId::new();
         redirect
             .query_pairs_mut()
             .append_pair("state", state.as_str());
         let url = auth.get_sso_login_url(redirect.as_str(), None).await?;
         let finish = async move {
-            let query =
-                tokio::time::timeout(std::time::Duration::from_secs(600), listener.into_future())
-                    .await
-                    .context("browser sign-in timed out")?
-                    .context("browser sign-in was cancelled")?;
+            let query = callback.await?;
             redirect.set_query(Some(&query.0));
             ensure!(
                 redirect
@@ -100,7 +154,10 @@ impl NewSession {
                 .client
                 .matrix_auth()
                 .login_with_sso_callback(UrlOrQuery::Url(redirect))?;
-            Ok(BrowserCallback { session, login })
+            Ok(BrowserCallback {
+                session,
+                login: BrowserResponse::Matrix(login),
+            })
         };
         Ok((url, tokio::spawn(finish)))
     }
@@ -130,6 +187,18 @@ impl NewSession {
     }
 
     pub fn save(self, data: &Path) -> Result<Arc<Account>> {
+        let (session, oauth_client_id) =
+            match self.client.session().context("no authenticated session")? {
+                AuthSession::Matrix(session) => (session, None),
+                AuthSession::OAuth(oauth) => (
+                    MatrixSession {
+                        meta: oauth.user.meta,
+                        tokens: oauth.user.tokens,
+                    },
+                    Some(oauth.client_id),
+                ),
+                _ => anyhow::bail!("unsupported session type"),
+            };
         let saved = SavedSession {
             server: self.client.homeserver().to_string(),
             store: self
@@ -139,11 +208,8 @@ impl NewSession {
                 .unwrap()
                 .to_string_lossy()
                 .into_owned(),
-            session: self
-                .client
-                .matrix_auth()
-                .session()
-                .context("no authenticated session")?,
+            session,
+            oauth_client_id,
             passphrase: self.passphrase,
         };
         let session_file = tokens::SessionFile::watch(&self.client, data)?;
@@ -185,7 +251,10 @@ impl Account {
         saved
     }
 
-    pub async fn identifiers(&self, medium: matrix_sdk::ruma::thirdparty::Medium) -> Result<Vec<String>> {
+    pub async fn identifiers(
+        &self,
+        medium: matrix_sdk::ruma::thirdparty::Medium,
+    ) -> Result<Vec<String>> {
         let account = self.client.account();
         let addresses: Vec<_> = account
             .get_3pids()
@@ -375,11 +444,29 @@ impl Account {
         if reload {
             // restore_session loads this token into memory. Removing it first
             // makes the new client request a fresh initial sync.
-            client.state_store().remove_kv_data(matrix_sdk::store::StateStoreDataKey::SyncToken).await?;
+            client
+                .state_store()
+                .remove_kv_data(matrix_sdk::store::StateStoreDataKey::SyncToken)
+                .await?;
         }
-        client.restore_session(saved.session).await?;
+        let session: AuthSession = match saved.oauth_client_id {
+            Some(client_id) => OAuthSession {
+                client_id,
+                user: UserSession {
+                    meta: saved.session.meta,
+                    tokens: saved.session.tokens,
+                },
+            }
+            .into(),
+            None => saved.session.into(),
+        };
+        client.restore_session(session).await?;
         if reload {
-            client.event_cache().context("timeline cache unavailable")?.clear_all_rooms().await?;
+            client
+                .event_cache()
+                .context("timeline cache unavailable")?
+                .clear_all_rooms()
+                .await?;
             fs::remove_file(marker)?;
         }
         Ok(Some(Arc::new(Self {
@@ -407,7 +494,7 @@ impl Account {
     }
 
     pub async fn logout(&self) -> Result<()> {
-        if let Err(error) = self.client.matrix_auth().logout().await
+        if let Err(error) = self.client.logout().await
             && !matches!(
                 error.client_api_error_kind(),
                 Some(matrix_sdk::ruma::api::error::ErrorKind::UnknownToken { .. })

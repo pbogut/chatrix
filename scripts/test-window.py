@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"])
+        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--oauth"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] == ["--thread-activity"] and name == "bob")):
@@ -421,6 +421,10 @@ with ExitStack() as cleanup:
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"features": {"feature_notification_settings2": True}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--oauth"]:
+        from oauth_journey import run
+        run(alice, root, cleanup, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--discovery"]:
         from directory_journey import run
         run(alice, root, SERVER, until)
