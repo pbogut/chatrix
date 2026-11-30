@@ -40,7 +40,7 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 - [x] Use two disposable accounts to seed the same space, DM, encrypted room, invited room, unread mention and image history for both apps. Capture Element's home view, open room, room details, member profile and settings at the same window size, scale, font and theme used for Chatrix. Run `scripts/test-synapse --reference` to regenerate all five views in both clients.
 - [x] Inventory user-visible actions by entry point: app menus, spaces, room list, header, message menu, composer, right panel, dialogs and shortcuts. For each, record the Element path, any prerequisite, the Chatrix milestone and a way to demonstrate it. Include actions available only to owners, moderators or invited users. See the [action inventory](docs/element-actions.md).
-- [ ] Make a **per-control** settings checklist from the [user, room and space dialogs][element-dialogs], their nested screens, [settings registry and storage levels][element-settings], desktop menus and contextual overrides. Record label/path, choices and default, storage scope, visibility conditions, user-visible effect and test. Include buttons such as export and reset as well as toggles. The [registry inventory](docs/element-settings.md) lists all 169 definitions. The [control checklist](docs/element-controls.md) includes Account, Sessions, Appearance, Keyboard, Sidebar, Voice & Video, Encryption, Help & About and part of Preferences. Other tabs, desktop menus and contextual overrides remain open.
+- [ ] Make a **per-control** settings checklist from the [user, room and space dialogs][element-dialogs], their nested screens, [settings registry and storage levels][element-settings], desktop menus and contextual overrides. Record label/path, choices and default, storage scope, visibility conditions, user-visible effect and test. Include buttons such as export and reset as well as toggles. The [registry inventory](docs/element-settings.md) lists all 169 definitions. The [control checklist](docs/element-controls.md) now covers the Preferences tab, including its desktop-only controls. Desktop menus, integration permissions and contextual overrides still need rows.
 
 ### 2. Make the default main window look and behave like Element
 
@@ -102,7 +102,7 @@ Start the settings store with the first theme or notification preference. Add th
 
 User settings, one checkbox per in-scope Element tab:
 
-- [ ] **Account:** profile and status, email/phone management and discovery, password change, delegated account management, deactivation and sign-out.
+- [ ] **Account:** profile, email/phone management, password change, delegated account management, deactivation and sign-out. Address publication in Discovery has its own checks under Security & Privacy.
 
 `--phone` verifies a phone number through a disposable SMS delegate and checks it from another session. `--managed-account` opens the provider's account and device links. `--deactivate` covers both erasure choices, and `--sessions` checks the recovery warning before local sign-out. Sharing addresses with an identity server is a separate control under Security & Privacy.
 - [ ] **Sessions:** current and other sessions, device details and naming, verification, QR pairing and individual or bulk sign-out.
@@ -150,7 +150,7 @@ Room, space and platform settings:
 
 - [ ] Support one-to-one and group voice and video calls, call rooms, ringing, reconnect and screen sharing. Test with a configured Element Call service and a real peer in Element Desktop: confirm the peer hears the audio, sees the video and can see the shared screen.
 - [ ] Complete **Voice & Video** in user and room settings: microphone, speaker and camera selection, permissions, preview, voice processing and connection fallback. Switch devices during a live call and verify the change. `scripts/test-synapse --room-calls` already checks room call permissions for an ordinary member in private and public rooms.
-- [ ] **Labs:** implement every exposed beta/Labs switch and its underlying feature. Test enabling and disabling each one.
+- [ ] **Labs:** implement every exposed beta/Labs switch and its underlying feature. Test enabling and disabling each one. This includes setting and clearing a user status when the server supports MSC4429.
 - [x] **Mjolnir:** enable **Ignored users** in Labs to manage personal rules and shared lists. `--mjolnir` joins a list by alias, views its rules, rejects an inaccessible list and leaves on unsubscribe. `--element-mjolnir` creates a personal rule in Chatrix and replaces it in Element Desktop. Both clients hide matching messages; revealing one on Chatrix leaves it hidden in Element.
 
 [element-src]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src

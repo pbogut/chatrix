@@ -100,7 +100,7 @@ Sources: [Account tab][account], [global profile][profile], [email and phone edi
 |---|---|---|---|
 | Avatar: choose / remove | Existing profile image or fallback; remove requires an image | Server permits changing the avatar | Upload a distinguishable image, observe it on another client, then remove it. A rejected upload must keep the previous image. |
 | Display name: edit, save, cancel | Current global display name | Server permits changing the display name | Cancel an edit and compare both clients. Save a second edit and check a room with a separate room profile. |
-| Set status / clear | Meeting, focus time, on the road, be right back or away; clear the existing status | User status feature; extended profile support | Set a status, check emoji and text on another client, then clear it. An active call can supply the status when there is no custom one. |
+| Set status / clear | Meeting, focus time, on the road, be right back or away; clear the existing status | Future Labs milestone: `feature_user_status` is off by default and requires MSC4429 server support. | With Labs enabled, set a status, check emoji and text on another client, then clear it. An active call can supply the status when there is no custom one. |
 | Copy username | Read-only Matrix ID | Signed-in account profile | `--account` copies the username from My profile and compares the system clipboard with the ID returned by a separate login. |
 | Manage account | External link | Auth metadata supplies an account management URL | `--managed-account` opens the provider's advertised address from My profile, including its query string. Returning to chat keeps the draft. |
 | Sign out / review recovery / cancel / confirm | Current device | Signed in; warns if there is no other verified session and no confirmed recoverable backup | `--sessions` cancels from Device details and checks the token still works. After setting up recovery, it signs out from My profile and checks the server rejects the token and Chatrix removes the store. |
@@ -235,6 +235,54 @@ Source: [Preferences tab][preferences]. Other controls in this tab still need ac
 | Insert a trailing colon after user mentions at the start of a message | On by default; mentions later in the message use a space | `MessageComposerInput.insertTrailingColon` account override | `--commands` checks the peer's text and explicit mention before and after disabling the colon, restarting and resetting. |
 | Require Ctrl/Cmd + Enter to send | Off by default; Shift+Enter inserts a line | Preferences writes `MessageComposerInput.ctrlEnterToSend` to account data; reset inherits the deployment choice | `--commands` receives a two-line message. With the setting on after restart, Enter inserts a line and Ctrl+Enter sends both. Reset restores plain Enter to send. |
 | Use Ctrl/Cmd+F to search the timeline | Off by default | `ctrlFForSearch` account override; reset inherits the deployment choice | `--search` enables the shortcut, restarts, and searches from the focused composer without a mouse. Escape returns typing to the draft. Reset leaves Ctrl+F available to the focused control. |
+
+The following rows complete the inventory of the Preferences tab. They describe checks still to run. The scope is where this tab writes the choice. The [settings registry](element-settings.md) lists other levels that can override it.
+
+| Section / control | Choices and initial value | Scope and availability | Effect to check |
+|---|---|---|---|
+| Language / Application language | List of translations; registry fallback English | Device; changing language reloads the app | Select a translation. Check labels after reload and that another device retains its language. |
+| Language / Allow spellcheck | On by default | Desktop spellchecker | Misspell a word in a draft. Toggle checking and compare underlining and suggestions. |
+| Language / Add or remove spellcheck language | Supported dictionaries, initially the platform's languages | Desktop; requires spellcheck on; macOS manages dictionaries itself | Add a second language, check a word in each and remove one. Reopen the draft after restart. |
+| Room list / Show sections | On by default | Account | Compare group headings and room order in the same space. Disabling sections must leave the same rooms reachable. |
+| Spaces / Show all rooms in Home | Off by default | Account; also on the Sidebar tab | Open Home with a space child, a DM and an ungrouped room; compare membership after changing either control. |
+| Keyboard / View shortcuts | Opens the Keyboard tab | Dialog only | Follow the link from Preferences and return to the same draft. |
+| Time / Set timezone | Default follows the system; searchable IANA zone list | Device | Pick two zones on opposite sides of midnight and compare the time and date of the same event. Reset to system. |
+| Time / Publish timezone on public profile | Off by default | Device switch; requires extended profiles. Published value is public account data in the user's profile. | Read the timezone on a second client. Change it while publishing, then turn publishing off and check removal. |
+| Composer / Automatically replace plain text emoji | Off by default | Account | Type a supported emoticon with its terminating space; inspect ordinary text and the outgoing message with each setting. |
+| Composer / Surround selected text when typing special characters | Off by default | Account | Select a word, type a supported delimiter and compare wrapping with ordinary replacement. |
+| Composer / Show stickers button | On by default | Account; picker needs an integration | Toggle the entry point without removing the integration or changing the draft. |
+| Code blocks / Detect highlighting language | Off by default | Account | Compare an unlabelled code block and one with an explicit language. |
+| Code blocks / Expand by default | Off by default | Account | Reopen a room with a long code block and compare its initial height. Check that manual expansion still works. |
+| Code blocks / Show line numbers | On by default | Account | Compare the gutter of a multiline block; copied code must retain its original contents. |
+| Link previews / Enable previews | On by default | Device; can also be overridden for a room | Post a URL with known metadata. Check the card and whether the homeserver received a preview request. |
+| Link previews / Enable in encrypted rooms | Off by default | Device; requires previews enabled | Repeat in an encrypted room. Check that disabling the parent control suppresses previews there as well. |
+| Media / Autoplay GIFs | Off by default | Account | Compare two frames of an animated attachment before any click, with autoplay off and on. |
+| Media / Autoplay videos | Off by default | Account | Open the same video event twice and check playback before pressing Play. |
+| Timeline / Show placeholder for removed messages | On by default | Account | Redact one of two messages; toggle the placeholder and check the adjacent message stays visible. |
+| Timeline / Show join and leave messages | On by default | Account | Join, leave and invite a user. Toggle ordinary membership changes; invites, kicks and bans remain visible. |
+| Timeline / Show display name changes | On by default | Account | Rename a member; toggle the change event independently of their name on messages. |
+| Timeline / Show profile picture changes | On by default | Account | Replace a picture; toggle its change event and check the member list still updates. |
+| Timeline / Show chat effects | On by default | Account | Receive a confetti message with effects off and on; check that its text remains readable. |
+| Timeline / Show avatars in mentions | On by default | Account | Compare a user mention, a room link and an event link with each choice. Their destinations stay the same. |
+| Timeline / Enable big emoji | On by default | Account | Compare an emoji-only message with an emoji in a sentence at the same text size. |
+| Timeline / Jump to bottom when sending | On by default | Account | From older history, send a new message and check the first visible event with each setting. |
+| Timeline / Use current profiles in history | On by default | Account | Send a message, change the sender's room name and picture, then revisit the older event. |
+| Room directory / Show NSFW content | Off by default | Account; applies to public room searches | Search a directory with a labelled adult room and an ordinary room. Compare both result sets. |
+| General / Prompt before inviting unknown users | On by default | Account | Invite an unknown Matrix ID; cancel without sending, then compare with a known directory result. |
+| General / Autocomplete delay | Milliseconds; 200 by default | Device | Type the same prefix with short and long delays and measure when suggestions appear. |
+| General / Read marker lifetime in view | Milliseconds; 3000 by default | Device | Stay active with the marker visible and measure when it advances. |
+| General / Read marker lifetime offscreen | Milliseconds; 30000 by default | Device | Repeat with the marker outside the viewport and compare with the visible-marker timeout. |
+
+Desktop-only Preferences use the [pinned desktop settings handlers](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/settings.ts). These controls do not sync to a Matrix account.
+
+| Section / control | Choices and initial value | Platform | Effect to check |
+|---|---|---|---|
+| Startup / Open when you log in | No by default; Yes or Minimised | Desktop with auto-launch support | Log in to a fresh OS session for each choice and check process and window visibility. |
+| General / Show tray icon and minimise to it on close | On by default | Linux and Windows | Close the window, reopen from the tray, disable it and check close behavior after restart. |
+| General / Enable hardware acceleration | On by default | Desktop | Restart and inspect the active renderer; check that chat still draws with acceleration off. |
+| General / Enable content protection | Off by default | Windows only in the pinned release | Compare a capture of the window with protection enabled and disabled. |
+| General / Always show window menu bar | Off by default | Linux and Windows | Toggle with the main window open; restart and inspect the menu bar. |
+| General / Warn before quitting | On by default | Desktop | Request quit, cancel, then confirm. Repeat with the warning off. |
 
 ## User settings > Keyboard
 
