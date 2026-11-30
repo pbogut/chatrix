@@ -35,6 +35,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 |---|---|
 | `rooms()`, `selectedSpace()`, `selectSpace(id)` | Read joined rooms and spaces with their child room IDs. An empty space ID selects **All**. |
 | `selectedRoom()`, `selectRoom(id)` | Read or change the selected room in this window. |
+| `connection()`, `setFavourite(id, enabled)`, `setLowPriority(id, enabled)`, `markUnread(id, unread)` | Read sync status, set a room tag or change its read marker. `rooms()` includes unread and mention counts, tags, and the latest message preview and timestamp. |
 | `timelineLength()`, `timelineItem(index)`, `timelineIndex(id)` | Read the open room's rows, including decrypted text, stable row IDs, and pending or failed send status. Read individual rows when a lazy list draws them. |
 | `loadEarlier(roomId)`, `sendText(roomId, body)` | Page back or queue a message in the open room. A successful send promise means the SDK queued the message; the timeline reports delivery. |
 | `members()` | Read the open room's joined members and display names. |

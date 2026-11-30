@@ -56,12 +56,14 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "contacts",
         "contactLabel",
         "presentation",
+        "connection",
     ] {
         let state = backend.state.clone();
         module = module.function(name, move |args| {
             let s = state.read().unwrap();
             Ok(host(match name {
                 "presentation" => s.appearance.presentation(s.system_dark, &s.preferences),
+                "connection" => json!(s.connection),
                 "profile" => json!(s.profile),
                 "contacts" => json!(s.contacts),
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
@@ -109,6 +111,9 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "knockRoom",
         "leaveRoom",
         "forgetRoom",
+        "setFavourite",
+        "setLowPriority",
+        "markUnread",
     ] {
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
@@ -126,6 +131,9 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                 "joinRoom" => RoomAction::Join(id),
                 "knockRoom" => RoomAction::Knock(id, args.string(1)?.into()),
                 "leaveRoom" => RoomAction::Leave(id),
+                "setFavourite" => RoomAction::Favourite(id, args.boolean(1)?),
+                "setLowPriority" => RoomAction::LowPriority(id, args.boolean(1)?),
+                "markUnread" => RoomAction::MarkUnread(id, args.boolean(1)?),
                 _ => RoomAction::Forget(id),
             };
             let backend = backend.clone();

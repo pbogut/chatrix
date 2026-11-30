@@ -44,6 +44,8 @@ use tokio::{
 
 #[derive(Clone, PartialEq, Serialize)]
 pub struct Room {
+    #[serde(flatten)]
+    pub activity: rooms::Activity,
     pub id: String,
     pub name: String,
     pub space: bool,
@@ -104,6 +106,7 @@ pub struct State {
     pub verified: bool,
     pub verification: Value,
     pub ready: bool,
+    pub connection: &'static str,
     pub notice: String,
 }
 
@@ -241,10 +244,14 @@ impl Actor {
                     result.map(drop)
                 }
                 Event::Synced(device, changed) if self.matches(&device) => {
+                    self.handle.edit(|s| s.connection = "online");
                     self.synced(changed).await
                 }
                 Event::SyncError(device, message) if self.matches(&device) => {
-                    self.handle.edit(|s| s.notice = message);
+                    self.handle.edit(|s| {
+                        s.connection = "offline";
+                        s.notice = message;
+                    });
                     Ok(())
                 }
                 Event::AccountPreferences(device) if self.matches(&device) => {
@@ -331,6 +338,7 @@ impl Actor {
         self.handle.edit(|s| {
             s.selection = saved;
             s.device = device.clone();
+            s.connection = "syncing";
             s.user = client.user_id().unwrap().to_string();
             match contacts {
                 Ok(labels) => {
@@ -357,12 +365,33 @@ impl Actor {
             self.handle
                 .edit(|s| s.notice = format!("Opening saved rooms: {error:#}"));
         }
+        let activity_handle = self.handle.clone();
         self.sync = Some(tokio::spawn(async move {
             client.send_queue().set_enabled(true).await;
             let settings = SyncSettings::default().timeout(Duration::from_secs(25));
             let mut stream = Box::pin(client.sync_stream(settings).await);
             let mut first = true;
-            while let Some(response) = stream.next().await {
+            let mut updates = client.room_info_notable_update_receiver();
+            loop {
+                let response = tokio::select! {
+                    response = stream.next() => match response { Some(r) => r, None => break },
+                    update = updates.recv() => {
+                        let changed = match update {
+                            Ok(update) => client.get_room(&update.room_id).into_iter().collect(),
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => client.joined_rooms(),
+                            Err(_) => break,
+                        };
+                        activity_handle.edit(|state| {
+                            if state.device != device { return; }
+                            for room in changed {
+                                if let Some(summary) = state.rooms.iter_mut().find(|r| r.id == room.room_id().as_str()) {
+                                    summary.activity = rooms::Activity::read(&room);
+                                }
+                            }
+                        });
+                        continue;
+                    }
+                };
                 let event = match response {
                     Ok(r) => {
                         if r.account_data.iter().any(|event| {
@@ -383,6 +412,9 @@ impl Actor {
                             || !r.rooms.knocked.is_empty()
                             || r.rooms.joined.values().any(|update| {
                                 use matrix_sdk::sync::State::{After, Before};
+                                if !update.account_data.is_empty() {
+                                    return true;
+                                }
                                 match &update.state {
                                     After(events) => !events.is_empty(),
                                     Before(events) => {
@@ -732,7 +764,32 @@ impl Actor {
         let client = &account.client;
         if changed {
             let mut rooms = Vec::new();
+            let latest = client.latest_events().await;
+            if let Some(latest) = latest {
+                let removed = self
+                    .handle
+                    .state
+                    .read()
+                    .unwrap()
+                    .rooms
+                    .iter()
+                    .filter_map(|r| RoomId::parse(&r.id).ok())
+                    .filter(|id| {
+                        client
+                            .get_room(id)
+                            .is_none_or(|r| r.state() != matrix_sdk::RoomState::Joined)
+                    })
+                    .collect::<Vec<_>>();
+                for id in removed {
+                    latest.forget_room(&id).await;
+                }
+            }
             for room in client.joined_rooms() {
+                if !room.is_space()
+                    && let Some(latest) = latest
+                {
+                    latest.listen_to_room(room.room_id()).await?;
+                }
                 let mut children = vec![];
                 if room.is_space() {
                     for raw in room
@@ -766,6 +823,7 @@ impl Actor {
                 }
                 let power = room.power_levels_or_default().await;
                 rooms.push(Room {
+                    activity: rooms::Activity::read(&room),
                     can_redact_own: power.user_can_redact_own_event(room.own_user_id()),
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
                     direct,

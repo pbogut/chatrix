@@ -360,6 +360,16 @@ with ExitStack() as cleanup:
     until("space hides rooms outside it", lambda: not any(r["text"] == "Outside" for r in alice.words()))
     alice.click("All")
     alice.see("Outside")
+    row = alice.see("Outside")
+    alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+    alice.click("Favourite")
+    alice.click("Favourites")
+    def room_names():
+        return {r["text"] for r in alice.words() if 68 <= int(r["left"]) < 440}
+    until("only the favourite room is shown", lambda: "Outside" in room_names() and "Encrypted" not in room_names())
+    alice.click("Favourites")
+    until("room list restored", lambda: "Encrypted" in room_names())
+    print("PASS: room context menu and Favourites filter changed the displayed rooms", flush=True)
     container = os.environ.get("CHATRIX_TEST_CONTAINER")
     if container:
         subprocess.run(["docker", "pause", container], check=True, stdout=subprocess.DEVNULL)
@@ -391,11 +401,11 @@ with ExitStack() as cleanup:
     # Scroll the timeline itself, away from the live tail.
     def scroll_to_history():
         alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 10, 4)
-        words = {r["text"] for r in alice.words()}
+        words = {r["text"] for r in alice.words() if 440 <= int(r["left"]) < 930}
         return "Archive" in words and "Newest" not in words
     until("older page", scroll_to_history)
     alice.click("earlier")
-    assert "Newest" not in {r["text"] for r in alice.words()}
+    assert "Newest" not in {r["text"] for r in alice.words() if 440 <= int(r["left"]) < 930}
     def reached_start():
         alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 2, 4)
         return any(r["text"] == "Created" for r in alice.words())

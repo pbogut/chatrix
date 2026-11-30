@@ -7,7 +7,8 @@ declare module "chatrix" {
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;
   }
   export function presentation(): Presentation;
-  export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; canRedactOwn: boolean; canRedactOthers: boolean }
+  export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; canRedactOwn: boolean; canRedactOthers: boolean;
+    unread: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; status: string;
     eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number> }
@@ -15,6 +16,7 @@ declare module "chatrix" {
   export function thumbnail(ref: MediaRef): string | null;
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
+  export function connection(): "" | "syncing" | "online" | "offline";
   export interface OtherRoom { id: string; name: string; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
   export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
   export function otherRooms(): OtherRoom[];
@@ -24,6 +26,9 @@ declare module "chatrix" {
   export function knockRoom(idOrAlias: string, reason: string): Promise<void>;
   export function leaveRoom(id: string): Promise<void>;
   export function forgetRoom(id: string): Promise<void>;
+  export function setFavourite(id: string, favourite: boolean): Promise<void>;
+  export function setLowPriority(id: string, lowPriority: boolean): Promise<void>;
+  export function markUnread(id: string, unread: boolean): Promise<void>;
   export function selectedRoom(): string;
   /** Empty string means all rooms. */
   export function selectedSpace(): string;

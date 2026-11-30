@@ -14,6 +14,70 @@ use matrix_sdk::{
 use serde::Serialize;
 use serde_json::{Value, json};
 
+#[derive(Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Activity {
+    unread: u64,
+    mentions: u64,
+    marked_unread: bool,
+    favourite: bool,
+    low_priority: bool,
+    timestamp: u64,
+    preview: String,
+}
+
+impl Activity {
+    pub(super) fn read(room: &matrix_sdk::Room) -> Self {
+        use matrix_sdk::latest_events::LatestEventValue::*;
+        let latest = room.latest_event();
+        let timestamp = latest.timestamp().map_or(0, |ts| ts.0.into());
+        let preview = match latest {
+            Remote(event) => {
+                let raw = event.raw();
+                let kind = raw
+                    .get_field::<String>("type")
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+                let content = raw
+                    .get_field::<Value>("content")
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+                match kind.as_str() {
+                    "m.room.message" => content["body"].as_str().unwrap_or("Message").to_owned(),
+                    "m.room.encrypted" => "Encrypted message".into(),
+                    _ => String::new(),
+                }
+            }
+            LocalCannotBeSent(value) | LocalHasBeenSent { value, .. } | LocalIsSending(value) => {
+                value
+                    .content
+                    .raw()
+                    .0
+                    .get_field::<String>("body")
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+            }
+            _ => String::new(),
+        };
+        Self {
+            unread: room.num_unread_messages(),
+            mentions: room.num_unread_mentions(),
+            marked_unread: room.is_marked_unread(),
+            favourite: room.is_favourite(),
+            low_priority: room.is_low_priority(),
+            timestamp,
+            preview: preview
+                .chars()
+                .take(160)
+                .map(|c| if c.is_whitespace() { ' ' } else { c })
+                .collect(),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Serialize)]
 pub struct OtherRoom {
     pub id: String,
@@ -23,6 +87,9 @@ pub struct OtherRoom {
 }
 
 pub enum RoomAction {
+    Favourite(String, bool),
+    LowPriority(String, bool),
+    MarkUnread(String, bool),
     Create {
         name: String,
         public: bool,
@@ -64,6 +131,34 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::Favourite(id, value) => {
+                client
+                    .get_room(&RoomId::parse(id)?)
+                    .context("room not found")?
+                    .set_is_favourite(value, None)
+                    .await?;
+            }
+            RoomAction::LowPriority(id, value) => {
+                client
+                    .get_room(&RoomId::parse(id)?)
+                    .context("room not found")?
+                    .set_is_low_priority(value, None)
+                    .await?;
+            }
+            RoomAction::MarkUnread(id, value) => {
+                let room = client
+                    .get_room(&RoomId::parse(id)?)
+                    .context("room not found")?;
+                if !value && let Some(event) = room.latest_event().event_id() {
+                    room.send_multiple_receipts(
+                        matrix_sdk::room::Receipts::new()
+                            .fully_read_marker(event.clone())
+                            .private_read_receipt(event),
+                    )
+                    .await?;
+                }
+                room.set_unread_flag(value).await?;
+            }
             RoomAction::Create {
                 name,
                 public,

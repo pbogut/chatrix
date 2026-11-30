@@ -381,6 +381,7 @@ async fn live_matrix() -> Result<()> {
         .context("no recovery key")?
         .to_owned();
     let paired = login(&tmp.path().join("paired"), "alice", &server, &room).await?;
+    check_room_flags(&alice, &paired, &bob, &room).await?;
     let device = alice.state.read().unwrap().device.clone();
     paired.request(Command::Pair(device)).await?;
     compare_and_confirm(&alice, &paired).await?;
@@ -577,6 +578,59 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
     .await?;
     println!(
         "PASS: edit in place, reject another author's edit, add/remove reaction, reply to the original event, resolve a permalink and redact"
+    );
+    Ok(())
+}
+
+async fn check_room_flags(
+    alice: &Backend,
+    paired: &Backend,
+    bob: &Backend,
+    room: &str,
+) -> Result<()> {
+    use crate::backend::RoomAction;
+    let field = |s: &State, key: &str| {
+        s.rooms
+            .iter()
+            .find(|r| r.id == room)
+            .is_some_and(|r| serde_json::json!(r)[key] == true)
+    };
+    alice
+        .request(Command::Room(RoomAction::Favourite(room.into(), true)))
+        .await?;
+    wait(paired, "favourite synced to second device", |s| {
+        field(s, "favourite")
+    })
+    .await?;
+    ensure!(!field(&bob.state.read().unwrap(), "favourite"));
+    paired
+        .request(Command::Room(RoomAction::LowPriority(room.into(), true)))
+        .await?;
+    wait(alice, "low priority replaced favourite", |s| {
+        field(s, "lowPriority") && !field(s, "favourite")
+    })
+    .await?;
+    paired
+        .request(Command::Room(RoomAction::LowPriority(room.into(), false)))
+        .await?;
+    paired
+        .request(Command::Room(RoomAction::MarkUnread(room.into(), true)))
+        .await?;
+    wait(alice, "marked unread", |s| field(s, "markedUnread")).await?;
+    alice
+        .request(Command::Room(RoomAction::MarkUnread(room.into(), false)))
+        .await?;
+    wait(paired, "read marker cleared", |s| !field(s, "markedUnread")).await?;
+    bob.request(Command::Send(room.into(), "Sidebar preview".into()))
+        .await?;
+    wait(alice, "decrypted preview", |s| {
+        s.rooms
+            .iter()
+            .any(|r| r.id == room && serde_json::json!(r)["preview"] == "Sidebar preview")
+    })
+    .await?;
+    println!(
+        "PASS: sidebar tags and read markers synced across devices, and the room preview showed the decrypted message"
     );
     Ok(())
 }

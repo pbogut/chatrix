@@ -1,8 +1,8 @@
-import { View, div } from "gpui-kit";
-import { v_flex, h_flex, Input, InputState } from "gpui-base";
+import { View, div, list } from "gpui-kit";
+import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { rooms, selectedRoom, selectedSpace, selectRoom, presentation, otherRooms,
-  createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom } from "chatrix";
+import { rooms, selectedRoom, selectedSpace, selectRoom, presentation, connection, otherRooms,
+  createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread } from "chatrix";
 
 export default class Rooms extends View {
   init() {
@@ -10,6 +10,9 @@ export default class Rooms extends View {
     this.query.on("submit", (_, cx) => this.search(cx, false));
     this.query.on("change", (_, cx) => { this.page = null; cx.notify(); });
     this.encrypted = true;
+    this.filter = "";
+    this.find = InputState.new({placeholder: "Search rooms"});
+    this.find.on("change", (_, cx) => cx.notify());
   }
   run(cx, work) {
     if (this.busy) return;
@@ -76,20 +79,69 @@ export default class Rooms extends View {
     const joined = rooms();
     const { colors, compact, fontDelta } = presentation();
     const space = joined.find(r => r.id === selectedSpace());
-    const visible = joined.filter(r => !r.space && (!space || space.children.includes(r.id)));
+    const text = this.find.value().trim().toLowerCase();
+    const unread = r => r.markedUnread || r.unread > 0;
+    const matches = r => {
+      switch (this.filter) {
+        case "Unreads": return unread(r);
+        case "People": return r.direct;
+        case "Rooms": return !r.direct;
+        case "Mentions": return r.mentions > 0;
+        case "Favourites": return r.favourite;
+        default: return true;
+      }
+    };
+    const visible = joined.filter(r => !r.space && (!space || space.children.includes(r.id))
+      && matches(r) && (!text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text)))
+      .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(a.lowPriority) - Number(b.lowPriority)
+        || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.text)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     if (this.manage) return this.directory(root, colors);
     const invites = otherRooms().filter(r => r.membership === "invited").length;
+    const target = joined.find(r => r.id === this.contextRoom);
+    const chip = (label, selected, act) => div().id(label).px(7).py(3).rounded(10)
+      .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
+      .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
+    const action = (title, command) => chip(title, false, cx => this.run(cx, async () => {
+      await command(); this.contextRoom = null;
+    }));
+    const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
+    const selected = selectedRoom();
+    const row = i => {
+      const r = visible[i];
+      const badge = r.mentions ? `@${r.mentions}` : r.unread ? String(r.unread) : r.markedUnread ? "●" : "";
+      return h_flex().id(r.id).items_center().gap(8).cursor_pointer().p(compact ? 3 : 6).rounded(6)
+        .bg(r.id === selected ? colors.selected : colors.panel).hover(el => el.bg(colors.selected))
+        .child(avatar(r.avatar, r.name, r.id, 32))
+        .child(v_flex().flex_1().min_w(0)
+          .child(div().truncate().when(unread(r), el => el.font_semibold()).child(r.name))
+          .when(!compact && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
+            .text_color(colors.muted).child(r.preview))))
+        .when(!!badge, el => el.child(div().text_size(12 + fontDelta).text_color(colors.accent).child(badge)));
+    };
     return root.child(h_flex().items_center().gap(4).py(12)
       .child(div().flex_1().font_semibold().child(space?.name ?? "All rooms"))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
         .on_click((_, cx) => { this.manage = true; this.confirm = null; cx.notify(); })
         .child(invites ? `Manage (${invites})` : "Manage")))
-      .child(v_flex().id("room-scroll").min_h(0).overflow_y_scrollbar().gap(3)
-         .children(visible.map(r => h_flex().id(r.id).items_center().gap(8).cursor_pointer().p(compact ? 3 : 6).rounded(6)
-           .bg(r.id === selectedRoom() ? colors.selected : colors.panel).hover(el => el.bg(colors.selected))
-           .on_click(() => selectRoom(r.id)).child(avatar(r.avatar, r.name, r.id, 32)).child(r.name))))
-       .when(!visible.length, e => e.child(div().text_color(colors.muted).child("No joined rooms")));
+      .child(Input.new(this.find).w_full().h(32).px(8).rounded(6).bg(colors.field))
+      .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child("Loading rooms…")))
+      .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child("Offline")))
+      .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions","Favourites"].map(
+        name => chip(name, this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }))))
+      .when(!!target, el => el.child(v_flex().p(5).gap(3)
+        .child(div().font_semibold().child(target.name))
+        .child(action(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite)))
+        .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority)))
+        .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target))))
+        .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }))))
+      .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
+      .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))
+      .child(div().relative().flex_1().min_h(0)
+        .child(list(id, visible.length, i => visible[i].id, row).size_full()
+          .on_item_click((id, cx) => { this.contextRoom = null; selectRoom(id); cx.notify(); })
+          .on_item_secondary_click((id, _, cx) => { this.contextRoom = id; this.notice = ""; cx.notify(); }))
+        .child(Scrollbar.vertical(id).absolute().inset_0()));
   }
 }
