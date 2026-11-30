@@ -5,6 +5,26 @@ use serde_json::{Map, Value, json};
 
 pub const EVENT: &str = "im.vector.web.settings";
 
+// Start from the current server copy. Sync may not have delivered the last save.
+pub(crate) async fn server_settings(client: &Client) -> Result<Map<String, Value>> {
+    Ok(client
+        .account()
+        .fetch_account_data(EVENT.into())
+        .await?
+        .map(|raw| raw.deserialize_as_unchecked())
+        .transpose()
+        .context("invalid Element settings")?
+        .unwrap_or_default())
+}
+
+pub(crate) async fn save_settings(client: &Client, data: &Map<String, Value>) -> Result<()> {
+    client
+        .account()
+        .set_account_data_raw(EVENT.into(), Raw::new(data)?.cast_unchecked())
+        .await?;
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum MessageLayout {
@@ -156,16 +176,7 @@ impl AccountPreferences {
             ) => Some(json!(value.parse::<bool>()?)),
             _ => bail!("unknown account preference"),
         };
-        // Element keeps unrelated keys in this same event. Read the current
-        // server copy even when local sync hasn't seen the previous save yet.
-        let account = client.account();
-        let mut data: Map<String, Value> = account
-            .fetch_account_data(EVENT.into())
-            .await?
-            .map(|r| r.deserialize_as_unchecked())
-            .transpose()
-            .context("invalid Element settings")?
-            .unwrap_or_default();
+        let mut data = server_settings(client).await?;
         if matches!(key, "home-space" | "orphans-space" | "video-rooms-space") {
             let spaces = data
                 .entry("Spaces.enabledMetaSpaces")
@@ -178,9 +189,7 @@ impl AccountPreferences {
         } else {
             data.remove(key);
         }
-        account
-            .set_account_data_raw(EVENT.into(), Raw::new(&data)?.cast_unchecked())
-            .await?;
+        save_settings(client, &data).await?;
         Ok(Self::from_content(&data))
     }
 }

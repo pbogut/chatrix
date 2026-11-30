@@ -740,6 +740,7 @@ pub fn account(
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),
+                "policyLists":(args.string(1).ok() == Some("policies")).then_some(&s.policy_lists),
                 "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
@@ -836,6 +837,7 @@ pub fn account(
                 "recover" => Command::Recover(arg(1)?),
                 "inviteAvatars" => Command::InviteAvatars(arg(1)?),
                 "blockInvites" => Command::BlockInvites(args.boolean(1)?),
+                "subscribePolicy" => Command::SubscribePolicy(arg(1)?, args.boolean(2)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
                 "enableRecovery" | "changeRecoveryKey" => {
                     let key = recovery_key.borrow();

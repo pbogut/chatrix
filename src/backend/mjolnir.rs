@@ -1,10 +1,12 @@
 use super::{Actor, Row, State};
+use crate::preferences::{save_settings, server_settings};
 use anyhow::{Context, Result, ensure};
+use matrix_sdk::ruma::RoomOrAliasId;
 use matrix_sdk::{
     Client, RoomState, deserialized_responses::RawAnySyncOrStrippedState, ruma::RoomId,
 };
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
@@ -54,6 +56,50 @@ impl State {
 }
 
 impl Actor {
+    pub(super) async fn subscribe_policy(&self, address: String, subscribe: bool) -> Result<()> {
+        ensure!(
+            self.handle.state.read().unwrap().mjolnir_enabled(),
+            "moderation lists are disabled"
+        );
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let id = if subscribe {
+            client
+                .join_room_by_id_or_alias(&RoomOrAliasId::parse(address.trim())?, &[])
+                .await?
+                .room_id()
+                .to_owned()
+        } else {
+            RoomId::parse(address)?
+        };
+        let mut settings = server_settings(client).await?;
+        let lists = settings
+            .entry("mjolnirRooms")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .context("invalid moderation subscriptions")?;
+        if subscribe {
+            if lists.iter().any(|v| v.as_str() == Some(id.as_str())) {
+                return Ok(());
+            }
+            lists.push(json!(&id));
+        } else {
+            let old_len = lists.len();
+            lists.retain(|v| v.as_str() != Some(id.as_str()));
+            ensure!(old_len != lists.len(), "this list is not subscribed");
+            ensure!(
+                settings.get("mjolnirPersonalRoom").and_then(Value::as_str) != Some(id.as_str()),
+                "this is your personal list"
+            );
+            if let Some(room) = client
+                .get_room(&id)
+                .filter(|r| r.state() == RoomState::Joined)
+            {
+                room.leave().await?;
+            }
+        }
+        save_settings(client, &settings).await
+    }
+
     pub(super) async fn reveal_message(&self, room: String, event: String) -> Result<()> {
         {
             let s = self.handle.state.read().unwrap();
@@ -115,11 +161,18 @@ impl Lists {
         let personal = data.get_field::<String>("mjolnirPersonalRoom")?;
         let mut lists = Vec::new();
         for id in ids {
-            let Some(room) = RoomId::parse(&id)
+            let room = RoomId::parse(&id)
                 .ok()
                 .and_then(|id| client.get_room(&id))
-                .filter(|r| r.state() == RoomState::Joined)
-            else {
+                .filter(|r| r.state() == RoomState::Joined);
+            let is_personal = personal.as_deref() == Some(&id);
+            let Some(room) = room else {
+                lists.push(List {
+                    name: id.clone(),
+                    id,
+                    personal: is_personal,
+                    rules: Vec::new(),
+                });
                 continue;
             };
             let mut rules = Vec::new();
@@ -132,6 +185,12 @@ impl Lists {
                         let RawAnySyncOrStrippedState::Sync(event) = event else {
                             continue;
                         };
+                        if event
+                            .get_field::<String>("state_key")?
+                            .is_none_or(|key| key.is_empty())
+                        {
+                            continue;
+                        }
                         let Some(content) = event.get_field::<Value>("content")? else {
                             continue;
                         };
@@ -159,7 +218,7 @@ impl Lists {
                 }
             }
             lists.push(List {
-                personal: personal.as_deref() == Some(&id),
+                personal: is_personal,
                 id,
                 name: room.display_name().await?.to_string(),
                 rules,

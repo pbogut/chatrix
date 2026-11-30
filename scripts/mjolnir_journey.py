@@ -7,11 +7,11 @@ def policies(alice, bob, api, until):
     settings = "user/" + quote(user, safe="") + "/account_data/im.vector.web.settings"
     listing = api(bob, "createRoom", "POST", {"name":"Orchard policies", "preset":"public_chat",
                                               "room_alias_name":"orchard"})["room_id"]
-    api(alice, "join/" + quote(listing, safe=""), "POST", {})
+    private = api(bob, "createRoom", "POST", {"name": "Private list", "preset": "private_chat"})["room_id"]
     rule = "rooms/" + quote(listing, safe="") + "/state/m.policy.rule.user/orchard"
     content = {"recommendation":"m.ban","reason":"Orchard list","entity":"@b?b:*"}
     api(bob, rule, "PUT", content)
-    api(alice, settings, "PUT", {"mjolnirRooms":[listing], "org.example.keep":7})
+    api(alice, settings, "PUT", {"org.example.keep":7})
     bob.send("Valerian")
     alice.see("Valerian", left=440)
 
@@ -24,6 +24,23 @@ def policies(alice, bob, api, until):
 
     labs()
     alice.click("ignore")
+    alice.click("Back", buttons=True)
+    alice.click("Ignored", buttons=True)
+    alice.click("address", 28)
+    alice.xdo("type", private)
+    alice.click("Subscribe")
+    alice.see("invited")
+    assert api(alice, settings).get("mjolnirRooms", []) == []
+    alice.click("address", 28)
+    alice.xdo("key", "ctrl+a")
+    alice.xdo("type", "#orchard:" + user.split(":", 1)[1])
+    alice.click("Subscribe")
+    alice.see("Unsubscribe")
+    assert api(alice, settings) == {"org.example.keep":7, "mjolnirRooms":[listing]}
+    alice.click("View", buttons=True)
+    alice.see("Server")
+    alice.see("User")
+    alice.click("Close")
     alice.click("chat")
     alice.see("Reveal", left=440)
     until("matching body hidden", lambda: hidden("Valerian"))
@@ -51,3 +68,14 @@ def policies(alice, bob, api, until):
     alice.see("Horehound", left=440)
     assert api(alice, settings)["mjolnirRooms"] == [listing]
     print("PASS: user and server globs hid matching messages. Revealing one survived restart; the publisher's rule removal and the device Labs reset restored the other message.", flush=True)
+    labs()
+    alice.click("ignore")
+    alice.click("Back", buttons=True)
+    alice.click("Ignored", buttons=True)
+    alice.click("Unsubscribe")
+    until("subscription removed", lambda: api(alice, settings)["mjolnirRooms"] == [])
+    member = "rooms/" + quote(listing, safe="") + "/state/m.room.member/" + quote(user, safe="")
+    assert api(bob, member)["membership"] == "leave"
+    alice.click("chat")
+    alice.see("Horehound", left=440)
+    print("PASS: subscribing by alias joined the list; an inaccessible room was not recorded. Unsubscribing left the room and restored the hidden message.", flush=True)

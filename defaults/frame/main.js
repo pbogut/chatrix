@@ -32,6 +32,7 @@ export default class Account extends View {
     this.emailInput = InputState.new({placeholder: "name@example.org"});
     this.emailCode = InputState.new({placeholder: "Verification code"});
     this.keyword = InputState.new({placeholder: "New keyword"});
+    this.policyAddress = InputState.new({placeholder: "#list:server"});
     this.selectedDevices = new Set();
     this.password.set_masked(true);
     this.newPassword = InputState.new();
@@ -139,6 +140,7 @@ export default class Account extends View {
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
         if (action === "accountNotifications") this.notificationsEnabled = result;
         if (action === "testNotification") this.info = result;
+        if (action === "subscribePolicy") this.policyAddress.set_value("");
         if (action === "notificationTargets") this.notificationTargets = result;
         if (["notificationKeyword", "groupedNotification"].includes(action) && args[0] === "add") this.keyword.set_value("");
         if (action === "emailAddresses") {
@@ -214,7 +216,7 @@ export default class Account extends View {
   }
   render(cx) {
     const id = this.editor?.id || "";
-    const s = this.notificationsPage ? details(id, true) : details(id), v = s.verification ?? {};
+    const s = this.notificationsPage ? details(id, true) : this.policyPage ? details(id, "policies") : details(id), v = s.verification ?? {};
     const p = s.presentation, c = p.colors;
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
     const field = (title, input) => v_flex().gap(3).child(label(title)).child(
@@ -476,6 +478,35 @@ export default class Account extends View {
           cx => this.run(cx, "appearance", "Notifications.tac_only_notifications", ""))))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")))
         .child(button("test-notification", "Test notification on this device", cx => this.run(cx, "testNotification")));
+    } else if (this.policyPage && s.mjolnir) {
+      const viewed = s.policyLists.find(list => list.id === this.viewPolicy);
+      if (viewed) {
+        content.child(div().font_semibold().child("Ban list rules: " + viewed.name))
+          .child(button("close-rules", "Close", cx => { this.viewPolicy = null; cx.notify(); }));
+        for (const kind of ["server", "user"]) {
+          const rules = viewed.rules.filter(r => r.kind === kind);
+          content.child(div().font_semibold().child(kind === "server" ? "Server rules" : "User rules"))
+            .when(!rules.length, el => el.child(label("None")))
+            .children(rules.map(r => label(r.entity)));
+        }
+      } else {
+        const shared = s.policyLists.filter(list => !list.personal);
+        content.child(h_flex().gap(8)
+          .child(button("back-settings", "Back to settings", cx => { this.policyPage = false; cx.notify(); }))
+          .child(button("back-chat", "Back to chat", () => closeSettings())))
+          .child(div().font_semibold().child("Ignored users"))
+          .child(div().child("Subscribed lists"))
+          .child(label("Subscribing joins the list room and hides messages that match its rules. Unsubscribing leaves the room."))
+          .child(field("Room ID or address of ban list", this.policyAddress))
+          .child(button("subscribe", "Subscribe", cx => this.run(cx, "subscribePolicy", this.policyAddress.value(), true)))
+          .when(!shared.length, el => el.child(label("You are not subscribed to any lists.")));
+        for (const list of shared) {
+          content.child(div().font_semibold().child(list.name)).child(label(list.id))
+            .child(h_flex().gap(8)
+              .child(button("rules-" + list.id, "View rules", cx => { this.viewPolicy = list.id; cx.notify(); }))
+              .child(button("stop-" + list.id, "Unsubscribe", cx => this.run(cx, "subscribePolicy", list.id, false))));
+        }
+      }
     } else if (this.labs) {
       content.child(button("back-settings", "Back to settings", cx => { this.labs = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -1209,6 +1240,7 @@ export default class Account extends View {
         .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
         .child(button("encryption", "Encryption", cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
         .child(button("security", "Security & Privacy", cx => { this.security = true; cx.notify(); }))
+        .when(s.mjolnir, el => el.child(button("policy-lists", "Ignored users", cx => { this.policyPage = true; this.viewPolicy = null; cx.notify(); })))
         .child(button("notifications", "Notifications", cx => this.openNotifications(cx)))
         .child(h_flex().gap(8).child(button("about", "Help & About", cx => this.run(cx, "about")))
           .child(button("labs", "Labs", cx => { this.labs = true; cx.notify(); })))
