@@ -1174,12 +1174,7 @@ impl Actor {
                 let timeline = if let Some(root) = &root {
                     self.open_thread_timeline(&room, root)?
                 } else {
-                    if self.active.is_none()
-                        && self.handle.state.read().unwrap().selection.room == room
-                    {
-                        self.select(&room).await?;
-                    }
-                    self.timeline(&room)?
+                    self.live_composer_timeline(&room).await?
                 };
                 timeline
                     .send(RoomMessageEventContent::from(content).into())
@@ -1283,7 +1278,10 @@ impl Actor {
                 hidden,
             } => {
                 let poll = polls::start(question, answers, hidden)?;
-                self.timeline(&room)?.send(poll.into()).await?;
+                self.live_composer_timeline(&room)
+                    .await?
+                    .send(poll.into())
+                    .await?;
             }
             Command::Earlier(id) => {
                 let at_start = self.timeline(&id)?.paginate_backwards(40).await?;
@@ -1314,7 +1312,8 @@ impl Actor {
                         .then(|| TextMessageEventContent::plain(&caption)),
                     ..Default::default()
                 };
-                self.timeline(&room)?
+                self.live_composer_timeline(&room)
+                    .await?
                     .send_attachment(content, mime, config)
                     .use_send_queue()
                     .await?;
@@ -1664,6 +1663,19 @@ impl Actor {
             .map(|a| &a.timeline)
             .filter(|t| t.room().room_id().as_str() == room)
             .context("room is no longer open")
+    }
+    async fn live_composer_timeline(&mut self, room: &str) -> Result<&Arc<Timeline>> {
+        let historical = {
+            let state = self.handle.state.read().unwrap();
+            ensure!(state.selection.room == room, "room is no longer open");
+            state.navigation.historical
+        };
+        // The SDK can infer a thread relation from an event-focused timeline.
+        // Only the thread composer should inherit that relation.
+        if historical || self.active.is_none() {
+            self.open_timeline(room, None).await?;
+        }
+        self.timeline(room)
     }
     fn save_selection(&self) -> Result<()> {
         let path = self

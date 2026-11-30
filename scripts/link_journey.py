@@ -30,6 +30,9 @@ def links(alice, bob, api, until):
     })["room_id"]
     path = "rooms/" + quote(room, safe="") + "/send/m.room.message/"
     event = api(bob, path+"marker", "PUT", {"msgtype":"m.text","body":"Obelisk"})["event_id"]
+    reply = api(bob, path+"reply", "PUT", {"msgtype":"m.text","body":"Lodestone", "m.relates_to":{
+        "rel_type":"m.thread", "event_id":event, "m.in_reply_to":{"event_id":event}, "is_falling_back":True,
+    }})["event_id"]
     for i in range(65):
         api(bob, path+str(i), "PUT", {"msgtype":"m.text","body":"Landmark " + str(i)})
     link = "https://matrix.to/#/" + quote("#juniper:chatrix.test", safe="") + "/" + quote(event, safe="") + "?via=chatrix.test"
@@ -66,3 +69,16 @@ def links(alice, bob, api, until):
     alice.see("Obelisk", left=440)
     assert alice.selected() == room and alice.session()["session"]["device_id"] == device
     print("PASS: the registered matrix: handler opened a profile in the running session, and launching the stopped app with an event link restored its device and opened the event.", flush=True)
+    subprocess.run(["gio", "open", "matrix:roomid/" + quote(source[1:], safe=":")], check=True, env=env)
+    alice.see("MapleDraft", left=440)
+    subprocess.run(["gio", "open", "matrix:roomid/" + quote(room[1:], safe=":") + "/e/" + quote(reply[1:], safe="")], check=True, env=env)
+    alice.see("Lodestone", left=440)
+    alice.see("live", left=440)
+    alice.send("Compass")
+    alice.see("Compass", left=440)
+    history = "rooms/" + quote(room, safe="") + "/messages?dir=b&limit=4"
+    def sent():
+        return next((e["content"] for e in api(bob, history)["chunk"] if e["content"].get("body") == "Compass"), None)
+    assert "m.relates_to" not in until("the room composer sent outside the old thread", sent)
+    alice.see("Landmark", left=440)
+    print("PASS: sending from the room composer at a historical thread reply returned to live messages and sent to the room.", flush=True)
