@@ -321,7 +321,7 @@ def capture(root, output, mode):
                         if later.is_visible():
                             later.click()
                             expect(later).to_be_hidden()
-                        if page.get_by_text("Introducing Sections", exact=True).is_visible():
+                        if mode not in ("--section-announcement", "--sections") and page.get_by_text("Introducing Sections", exact=True).is_visible():
                             page.get_by_role("button", name="Ok", exact=True).evaluate_all(
                                 "buttons => buttons.forEach(button => button.click())")
                         page.evaluate("document.fonts.ready.then(() => true)")
@@ -330,6 +330,15 @@ def capture(root, output, mode):
                     page.evaluate("location.hash = '/home'")
                     page.locator(".mx_HomePage").wait_for()
                     shot("home")
+                    if mode == "--section-announcement":
+                        later = page.get_by_role("button", name="Later", exact=True)
+                        page.add_locator_handler(later, lambda: later.click())
+                        intro = page.get_by_text("Introducing Sections", exact=True)
+                        expect(intro).to_be_visible(timeout=30000)
+                        Path(os.environ["CHATRIX_ANNOUNCEMENT_READY"]).touch()
+                        expect(intro).to_be_hidden(timeout=60000)
+                        print("PASS: Element dismissed its open sections announcement after Chatrix acknowledged it.", flush=True)
+                        return
                     if mode == "--visual":
                         from visual_journey import capture_element
                         capture_element(page, shot)

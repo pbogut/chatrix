@@ -170,6 +170,15 @@ pub async fn edit(client: &Client, tag: &str, name: Option<&str>) -> Result<Acco
     Ok(AccountPreferences::from_content(&settings))
 }
 
+pub async fn dismiss_announcement(client: &Client) -> Result<AccountPreferences> {
+    let mut settings = server_settings(client).await?;
+    let announcements = settings.entry("releaseAnnouncementData").or_insert_with(|| json!({}))
+        .as_object_mut().context("invalid announcement settings")?;
+    announcements.insert("room_list_section".into(), Value::Bool(true));
+    save_settings(client, &settings).await?;
+    Ok(AccountPreferences::from_content(&settings))
+}
+
 pub async fn reorder(client: &Client, source: &str, target: &str) -> Result<AccountPreferences> {
     let mut settings = server_settings(client).await?;
     let mut order: Vec<_> = ordered(&settings)

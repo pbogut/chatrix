@@ -98,10 +98,15 @@ pub fn chat(
     let sorting = backend.clone();
     let irc_width = backend.clone();
     let networks = backend.clone();
+    let section_announcement = backend.clone();
     let home = backend.clone();
     let themes = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("dismissSectionsAnnouncement", move |_| {
+            let backend = section_announcement.clone();
+            Ok(async move { execute(backend, Command::Room(RoomAction::DismissSectionsAnnouncement)).await })
+        })
         .async_function("directoryNetworks", move |_| {
             let backend = networks.clone();
             Ok(async move { execute(backend, Command::Room(RoomAction::DirectoryNetworks)).await })

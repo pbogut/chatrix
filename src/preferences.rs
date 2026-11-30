@@ -64,6 +64,7 @@ pub enum ImageSize {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sidebar {
+    pub sections_announcement_seen: bool,
     pub home: bool,
     pub all_rooms_in_home: bool,
     pub all_rooms_in_home_inherited: bool,
@@ -76,6 +77,7 @@ pub struct Sidebar {
 impl Default for Sidebar {
     fn default() -> Self {
         Self {
+            sections_announcement_seen: false,
             home: true,
             all_rooms_in_home: false,
             all_rooms_in_home_inherited: true,
@@ -143,6 +145,8 @@ impl AccountPreferences {
             directory_servers: content.get("room_directory_servers").and_then(Value::as_array)
                 .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
             sidebar: Sidebar {
+                sections_announcement_seen: read("releaseAnnouncementData").get("room_list_section")
+                    .and_then(Value::as_bool).unwrap_or(false),
                 home: spaces
                     .get("home-space")
                     .and_then(Value::as_bool)

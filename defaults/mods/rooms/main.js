@@ -6,6 +6,7 @@ import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
+import { dismissSectionsAnnouncement } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -305,7 +306,7 @@ export default class Rooms extends View {
       this.showSections = showSections;
     }
     const group = selectedSpace(), space = joined.find(r => r.id === group);
-    const { allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable } = sidebar();
+    const { allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen } = sidebar();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
     const parents = new Set([...spaces.values()].flatMap(s => s.children));
     const descendants = descendantsOf(space, spaces);
@@ -638,6 +639,14 @@ export default class Rooms extends View {
             if (id.startsWith("section:")) return;
             if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.movingRoom = null; this.notice = ""; cx.notify(); }
           }))
-        .child(Scrollbar.vertical(id).absolute().inset_0()));
+        .child(Scrollbar.vertical(id).absolute().inset_0()))
+      .when(!sectionsAnnouncementSeen && connection() === "online" && !target && !this.optionsOpen && !this.spaceMenu, el =>
+        el.child(v_flex().p(8).gap(4).rounded(6).bg(colors.field)
+          .child(div().font_semibold().child("Introducing Sections"))
+          .child(div().text_size(13 + fontDelta).child(showSections
+            ? "Group your chats into sections. Choose New section in Room Options."
+            : "Group your chats into sections. Turn on Show sections in Preferences."))
+          .child(chip("Ok", false, cx => this.run(cx, () => dismissSectionsAnnouncement()), "Dismiss sections announcement"))
+          .when(!!this.notice, box => box.child(this.notice))));
   }
 }

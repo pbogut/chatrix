@@ -188,6 +188,7 @@ pub enum RoomAction {
         server: Option<OwnedServerName>,
     },
     DirectoryNetworks,
+    DismissSectionsAnnouncement,
     SelectDirectoryServer(String),
     EditDirectoryServer { server: OwnedServerName, add: bool },
     SearchMessages(String, String),
@@ -719,6 +720,10 @@ impl Actor {
                     .filter_map(|instance| Some(json!({"id":instance.instance_id?, "name":instance.desc})))
                     .collect();
                 return Ok(json!(networks));
+            }
+            RoomAction::DismissSectionsAnnouncement => {
+                self.set_preferences(crate::sections::dismiss_announcement(client).await?);
+                return Ok(Value::Null);
             }
             RoomAction::SelectDirectoryServer(server) => {
                 let home = client.user_id().context("sign in first")?.server_name();

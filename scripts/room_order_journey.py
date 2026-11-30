@@ -77,6 +77,8 @@ def element_sections(page, server, session):
 
     later = page.get_by_role("button", name="Later", exact=True)
     page.add_locator_handler(later, lambda: later.click())
+    expect(page.get_by_text("Introducing Sections", exact=True)).to_be_visible(timeout=30000)
+    page.get_by_role("button", name="Ok", exact=True).click()
     page.get_by_role("treeitem", name="Home").get_by_role("button", name="Home", exact=True).click()
     header = page.get_by_role("button", name=re.compile("Favourites", re.I)).first
     expect(header).to_have_attribute("aria-expanded", "true")
@@ -138,6 +140,7 @@ def element_sections(page, server, session):
 
 
 def chatrix_sections(alice, until, open_element):
+    from session_record_journey import account_data
     def controls():
         return json.loads(alice.accessible_controls())
     def trees():
@@ -149,6 +152,22 @@ def chatrix_sections(alice, until, open_element):
 
     alice.click("All", right=68)
     alice.type_message("SectionDraft", left=440)
+    event = "im.vector.web.settings"
+    server, session = os.environ["CHATRIX_TEST_SERVER"], alice.session()["session"]
+    settings = account_data(server, session, event)
+    settings["releaseAnnouncementData"] = {"previous": True}
+    account_data(server, session, event, settings)
+    ready = alice.config / "element-announcement-ready"
+    viewer = open_element("--section-announcement", CHATRIX_ANNOUNCEMENT_READY=str(ready))
+    until("Element's sections announcement", ready.exists, timeout=60)
+    alice.press_button("Dismiss sections announcement")
+    assert viewer.wait(timeout=45) == 0
+    expected = {**settings, "releaseAnnouncementData": {"previous": True, "room_list_section": True}}
+    assert account_data(server, session, event) == expected
+    until("sections introduction dismissed", lambda: "Dismiss sections announcement" not in controls())
+    # Give the regular Element session the unread announcement to exercise its Ok button too.
+    account_data(server, session, event, settings)
+    until("unseen introduction visible", lambda: "Dismiss sections announcement" in controls())
     try:
         until("grouped favourite, ordinary and low-priority rooms", lambda: trees() == ["Willow", "Maple", "Larch"])
     except AssertionError:
@@ -171,6 +190,7 @@ def chatrix_sections(alice, until, open_element):
         assert peer.poll() is None, "Element exited before disabling sections"
         return "Filter by Favourites" in controls()
     until("Element disabled room sections", flat_list, timeout=100)
+    assert "Dismiss sections announcement" not in controls()
     alice.press_button("Filter by Favourites")
     until("favourites filter with sections off", lambda: trees() == ["Willow"])
     alice.press_button("Filter by Low priority")
@@ -180,6 +200,8 @@ def chatrix_sections(alice, until, open_element):
     alice.start()
     alice.see("SectionDraft", left=440)
     until("restored flat list", lambda: "Filter by Favourites" in controls() and len(trees()) == 3)
+    assert "Dismiss sections announcement" not in controls()
+    print("PASS: Element's Ok hid the announcement in Chatrix across restart. Acknowledging it in Chatrix preserved the other announcement flag and section settings.", flush=True)
     prefs()
     alice.press_button("Use default room sections")
     alice.press_button("Back to chat")
