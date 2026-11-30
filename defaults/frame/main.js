@@ -418,10 +418,11 @@ export default class Account extends View {
           "Notifications for this account: " + (this.notificationsEnabled ? "on" : "off"),
           cx => grouped ? this.run(cx, "groupedNotification", "account", String(!this.notificationsEnabled))
             : this.run(cx, "accountNotifications", this.notificationsEnabled ? "off" : "on"))))
-        .when(this.notificationsEnabled && s.deviceNotificationsEnabled != null, el => el
+        .when(grouped && s.notificationGroups?.pending, el => el.child(label("Review your existing notification rules before changing account delivery.")))
+        .when(!grouped && this.notificationsEnabled && s.deviceNotificationsEnabled != null, el => el
           .child(button("device-notifications", `Notifications for this device: ${s.deviceNotificationsEnabled ? "on" : "off"}`,
             cx => this.run(cx, "sessionNotifications", s.device, !s.deviceNotificationsEnabled))))
-        .when((this.notificationsEnabled || grouped) && s.deviceNotificationsEnabled, el => el
+        .when(grouped || (this.notificationsEnabled && s.deviceNotificationsEnabled), el => el
           .child(button("desktop-notifications", `Desktop notifications: ${s.desktopNotifications.notificationsEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationsEnabled", !s.desktopNotifications.notificationsEnabled)))
           .when(s.desktopNotifications.overridden, el => el.child(button("reset-desktop-notifications", "Use default banner setting",
@@ -437,10 +438,10 @@ export default class Account extends View {
         })).child(button("mention-rules", "Mentions and events", cx => {
           this.messageRulesPage = "Mentions and events"; cx.notify();
         })).child(button("keyword-rules", "Keywords", cx => { this.keywordPage = true; cx.notify(); })))
-        .child(button("notification-targets", "Email and push targets", cx => {
+        .when(grouped || this.notificationsEnabled, el => el.child(button("notification-targets", "Email and push targets", cx => {
           if (this.busy) return;
           this.targetsPage = true; this.notificationTargets = null; this.run(cx, "notificationTargets");
-        }))
+        })))
         .when(s.hasUnreadRooms, el => el.child(button("mark-all-read", "Mark all as read", cx => this.run(cx, "markAllRead"))))
         .child(button("list-activity", "Show all room list activity: " + (p.showRoomActivity ? "on" : "off"),
           cx => this.run(cx, "appearance", "Notifications.showbold", String(!p.showRoomActivity))))

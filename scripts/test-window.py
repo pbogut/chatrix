@@ -1210,6 +1210,9 @@ with ExitStack() as cleanup:
         bob.click("Account", buttons=True)
         bob.click("on", buttons=True)
         until("account notifications disabled", lambda: api(bob, push + "override/.m.rule.master")["enabled"])
+        bob.see("centre", buttons=True)
+        hidden = {"email", "desktop", "keywords", "targets", "audible"}
+        assert hidden.isdisjoint(w["text"].lower() for w in bob.words(True, enlarged=True))
         blocked = send("Quiet", True)
         bob.click("chat")
         bob.see("Quiet", left=440)
@@ -1327,6 +1330,31 @@ with ExitStack() as cleanup:
         bob.see("BannerOnly", left=440)
         assert not bob.audio_capture.exists()
         print("PASS: recorded the notification tone with banners off, then disabled sound, restarted, and received a silent banner.", flush=True)
+        bob.click("Encrypted", left=70, right=438)
+        bob.see("Encrypted", left=440)
+        bob.xdo("key", "ctrl+comma")
+        bob.click("Notifications", buttons=True)
+        bob.click("Audible", buttons=True)
+        bob.click("chat")
+        bus_config = root / "bob-bus.conf"
+        original = bus_config.read_text()
+        def apply_policy(config):
+            bus_config.write_text(config)
+            bob.run("dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.DBus",
+                    "/org/freedesktop/DBus", "org.freedesktop.DBus.ReloadConfig")
+        deny = '<deny send_destination="org.freedesktop.Notifications" send_interface="org.freedesktop.Notifications" send_member="Notify"/>'
+        apply_policy(original.replace("</policy>", deny + "</policy>"))
+        probe = bob.run("notify-send", "Permission probe", check=False)
+        assert probe.returncode != 0 and any(word in probe.stderr.lower() for word in ("denied", "rejected")), probe.stderr
+        archive()
+        blocked = send("OSDenied", True)
+        until("server notification despite OS denial", lambda: blocked in notices())
+        until("audio output despite OS denial", heard_chime)
+        assert count() == 0 and "OSDenied" not in archive()
+        apply_policy(original)
+        send("OSRestored", True)
+        until("banner after restoring OS permission", lambda: count() > 0)
+        print("PASS: the private desktop bus denied native banners. The same mention still produced sound and a server notification; restoring OS permission resumed banners without changing Chatrix settings.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)
