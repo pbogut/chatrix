@@ -439,6 +439,8 @@ with ExitStack() as cleanup:
         alice.click("Close", left=800)
         alice.see("Today", left=440)
         alice.see("joined", left=440)
+        alice.see("Encryption", left=440)
+        alice.see("verify", left=440)
         shot("room")
         alice.click("Encrypted", left=440)
         alice.see("Pinned", left=800)

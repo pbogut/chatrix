@@ -1,4 +1,4 @@
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -176,6 +176,10 @@ pub fn install(home: &Path) -> Result<()> {
         write_file(&active, DEFAULT_LAYOUT.as_bytes())?;
     }
     install_shipped(&previous, DEFAULT_LAYOUT)?;
+    install_shipped(
+        &home.join("shipped/icons/lock.svg"),
+        include_str!("../defaults/icons/lock.svg"),
+    )?;
     install_shipped(&home.join("chatrix.d.ts"), API)?;
     install_shipped(
         &home.join("gpui-kit.d.ts"),

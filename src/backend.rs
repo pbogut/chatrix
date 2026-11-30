@@ -126,6 +126,7 @@ pub struct Member {
 pub struct Row {
     pub divider: Option<&'static str>,
     pub state_event_type: Option<String>,
+    pub encryption_change: Option<&'static str>,
     pub hidden_by_policy: bool,
     pub id: String,
     pub sender: String,
@@ -2353,7 +2354,8 @@ fn row(
         ..Default::default()
     };
     if let Some(e) = item.as_event() {
-        use matrix_sdk_ui::timeline::TimelineItemContent;
+        use matrix_sdk::ruma::{EventEncryptionAlgorithm, events::StateEventContentChange};
+        use matrix_sdk_ui::timeline::{AnyOtherStateEventContentChange, TimelineItemContent};
         if matches!(
             e.content(),
             TimelineItemContent::MembershipChange(_)
@@ -2458,9 +2460,29 @@ fn row(
                     format!("{} {action} the room", m.user_id())
                 }
                 TimelineItemContent::ProfileChange(_) => "Updated their profile".into(),
+                TimelineItemContent::OtherState(state)
+                    if let AnyOtherStateEventContentChange::RoomEncryption(
+                        StateEventContentChange::Original {
+                            content,
+                            prev_content,
+                        },
+                    ) = state.content() =>
+                {
+                    let megolm = EventEncryptionAlgorithm::MegolmV1AesSha2;
+                    let (change, body) = if content.algorithm != megolm {
+                        ("unsupported", "Unsupported room encryption algorithm")
+                    } else if prev_content.as_ref().and_then(|p| p.algorithm.as_ref())
+                        == Some(&megolm)
+                    {
+                        ("changed", "Changed the encryption settings")
+                    } else {
+                        ("enabled", "Enabled end-to-end encryption")
+                    };
+                    row.encryption_change = Some(change);
+                    body.into()
+                }
                 _ => match e.content().event_type_str().as_deref() {
                     Some("m.room.create") => "Created the room".into(),
-                    Some("m.room.encryption") => "Enabled end-to-end encryption".into(),
                     Some("m.room.power_levels") => "Changed room permissions".into(),
                     Some("m.room.name") => "Changed the room name".into(),
                     Some("m.room.join_rules") => "Changed who can join".into(),

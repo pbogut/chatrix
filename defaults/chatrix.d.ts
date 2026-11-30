@@ -28,6 +28,7 @@ declare module "chatrix" {
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emote: boolean; status: string;
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
+    encryptionChange: "enabled" | "changed" | "unsupported" | null;
     hiddenByPolicy: boolean;
     location: [number, number] | null;
     eventId: string | null; attachment: {name: string; audio:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;

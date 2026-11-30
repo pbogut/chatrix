@@ -1,4 +1,4 @@
-import { View, div, list, image } from "gpui-kit";
+import { View, div, list, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
@@ -35,6 +35,22 @@ function picture(asset, dimensions, large) {
   const scale = width && height ? Math.min(1, maxWidth / width, maxHeight / height) : 1;
   return image(asset).w(width ? Math.max(1, Math.round(width * scale)) : maxWidth)
     .h(height ? Math.max(1, Math.round(height * scale)) : maxHeight).max_w_full();
+}
+
+function encryptionNotice(row, room, colors, fontDelta) {
+  const unsupported = row.encryptionChange === "unsupported";
+  let detail = "Messages in this room are end-to-end encrypted. When people join, you can verify them in their profile.";
+  if (unsupported) detail = "This room requested an encryption algorithm that Chatrix does not support.";
+  else if (row.encryptionChange === "changed") detail = "The room's encryption settings have changed.";
+  else if (room?.dmPartner) {
+    const peer = contactLabel(room.dmPartner) || members().find(m => m.id === room.dmPartner)?.name || room.dmPartner;
+    detail = `Messages here are end-to-end encrypted. Open ${peer}'s profile to verify them.`;
+  }
+  return h_flex().max_w(460).items_start().gap(8).rounded(8).p(12).bg(colors.field)
+    .child(unsupported ? div().font_bold().child("!") : svg("shipped/icons/lock.svg").w(16).h(16).flex_none())
+    .child(v_flex().min_w(0).gap(4)
+      .child(div().font_semibold().text_size(15 + fontDelta).child(unsupported ? row.body : "Encryption enabled"))
+      .child(div().text_size(14 + fontDelta).child(detail)));
 }
 
 export default class Timeline extends View {
@@ -316,6 +332,7 @@ export default class Timeline extends View {
       const heading = [grouped ? null : name, showTime ? timeLabel(r.timestamp, twelveHour) : null, r.status]
         .filter(Boolean).join(" · ");
       const stateNotice = r.stateEventType && layout !== "irc";
+      const encryption = !!r.encryptionChange && layout !== "irc";
       const body = v_flex().min_w(0).max_w_full()
           .when(bubble, el => el.bg(r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && !!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
@@ -324,7 +341,9 @@ export default class Timeline extends View {
            .when(media && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
-            .when(!r.sticker || !preview, el => el.child(h_flex().gap(4).items_start().when(r.emote, el => el.child("* " + name))
+            .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta))
+              .when(showTime, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(timeLabel(r.timestamp, twelveHour)))))
+            .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start().when(r.emote, el => el.child("* " + name))
              .child(stateNotice ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                .child((showTime ? timeLabel(r.timestamp, twelveHour) + " · " : "") +
                  (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))
@@ -357,7 +376,8 @@ export default class Timeline extends View {
         .when(r.id === this.highlight, el => el.bg(colors.selected))
         .when(bubble && r.own, el => el.justify_end())
         .when(layout === "irc", el => el.child(div().w(130).text_size(12 + fontDelta).text_color(colors.accent).child(heading)))
-        .when(layout !== "irc", el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
+        .when(encryption, el => el.pl(compact ? 24 : 64).py(compact ? 4 : 12))
+        .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
         .child(body);
     };
     const index = this.target ? timelineIndex(this.target) : null;
