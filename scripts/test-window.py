@@ -16,6 +16,7 @@ import tempfile
 import time
 from contextlib import ExitStack
 from urllib.parse import quote
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 SERVER = os.environ["CHATRIX_TEST_SERVER"]
@@ -283,6 +284,50 @@ with ExitStack() as cleanup:
         alice.xdo("windowsize", alice.window, 1120, 740)
         until("wide window kept the last manual width", lambda: 340 < history_x() < 360)
         print("PASS: dragged, restored, collapsed and reopened the sidebar; selected a room in a narrow window", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--account"]:
+        def login_with(password):
+            url = SERVER + "/_matrix/client/v3/login"
+            form = {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "alice"},
+                    "password": password}
+            with urlopen(Request(url, json.dumps(form).encode(), {"Content-Type": "application/json"})) as response:
+                return json.load(response)
+        old = "chatrix-test-password"
+        new = "Lavender-Solstice-58"
+        other = login_with(old)
+        alice.click("Settings")
+        alice.click("profile")
+        alice.click("Change")
+        def fill(label, value):
+            alice.click(label, 28)
+            alice.xdo("key", "ctrl+a")
+            alice.xdo("type", value)
+        fill("Current", "incorrect")
+        fill("New", new)
+        fill("Repeat", new + "x")
+        alice.click("Save")
+        alice.see("twice")
+        fill("Repeat", new)
+        alice.click("Save")
+        until("rejected current password", lambda: any(r["text"].lower() in {"rejected", "forbidden", "invalid"}
+                                                      for r in alice.words()))
+        fill("Current", old)
+        fill("New", new)
+        fill("Repeat", new)
+        alice.click("Save")
+        alice.see("changed")
+        assert login_with(new)["user_id"] == other["user_id"]
+        try:
+            login_with(old)
+        except HTTPError as e:
+            assert e.code == 403
+        else:
+            raise AssertionError("old password still accepted")
+        for device in (other, alice.session()["session"]):
+            with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",
+                                 headers={"Authorization": "Bearer " + device["access_token"]})) as response:
+                assert json.load(response)["device_id"] == device["device_id"]
+        print("PASS: password mismatch and wrong current password rejected; new password works and both devices remain signed in", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--sessions"]:
         alice.click("Settings")

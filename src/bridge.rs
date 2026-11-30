@@ -308,6 +308,7 @@ pub fn account(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker
             let cmd = match args.string(0)? {
                 "login" => Command::Login(arg(1)?, arg(2)?, arg(3)?),
                 "logout" => Command::Logout,
+                "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "devices" => Command::Devices,

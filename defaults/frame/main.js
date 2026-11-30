@@ -14,6 +14,10 @@ export default class Account extends View {
     this.sessionName = InputState.new({placeholder: "Session name"});
     this.selectedDevices = new Set();
     this.password.set_masked(true);
+    this.newPassword = InputState.new();
+    this.repeatPassword = InputState.new();
+    this.newPassword.set_masked(true);
+    this.repeatPassword.set_masked(true);
     this.key.set_masked(true);
     this.password.on("submit", (_, cx) => { if (!details().user) this.login(cx); });
   }
@@ -63,13 +67,16 @@ export default class Account extends View {
         if (action === "enableRecovery") this.recoveryKey = result;
         if (action === "recover") this.info = "Recovery complete.";
         if (action === "login") closeSettings();
+        if (action === "changePassword") this.info = "Password changed";
         if (action === "listSessions") this.sessions = result;
         if (action === "endSessions" || action === "renameSession") {
           this.sessionEdit = null; this.endDevices = false; this.selectedDevices.clear();
           this.sessions = await perform("listSessions");
         }
       } catch (err) { this.error = String(err.message ?? err); }
-      this.password.set_value(""); this.key.set_value(""); this.busy = false; cx.notify();
+      this.password.set_value(""); this.key.set_value(""); this.busy = false;
+      if (action === "changePassword") { this.newPassword.set_value(""); this.repeatPassword.set_value(""); }
+      cx.notify();
     });
   }
   render() {
@@ -166,6 +173,21 @@ export default class Account extends View {
         .child(label("These preferences apply to your Matrix account."))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
         .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour));
+    } else if (this.passwordPage) {
+      content.child(button("back-profile", "Back to profile", cx => {
+        if (this.busy) return;
+        this.passwordPage = false; this.error = ""; this.info = "";
+        this.password.set_value(""); this.newPassword.set_value(""); this.repeatPassword.set_value(""); cx.notify();
+      })).child(div().font_semibold().child("Change password"))
+        .child(field("Current password", this.password))
+        .child(field("New password", this.newPassword))
+        .child(field("Repeat new password", this.repeatPassword))
+        .child(button("save-password", "Save password", cx => {
+          if (!this.newPassword.value() || this.newPassword.value() !== this.repeatPassword.value()) {
+            this.info = ""; this.error = "Enter the same new password twice"; cx.notify(); return;
+          }
+          this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
+        }));
     } else if (this.editor) {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
@@ -184,7 +206,10 @@ export default class Account extends View {
         .when(!f.canName, el => el.child(label(f.name)))
         .when(f.canTopic, el => el.child(field("Room topic", this.topic))
           .child(button("save-topic", "Save topic", cx => this.update(cx, "topic", this.topic.value()))))
-        .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)));
+        .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
+        .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {
+          this.passwordPage = true; this.error = ""; this.info = ""; cx.notify();
+        })));
     } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
         .child(button("back", "Back to chat", () => closeSettings()))

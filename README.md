@@ -18,6 +18,8 @@ Use **Room info** or **People** in the header to open the right panel. Click a s
 
 Click your avatar at the top of the spaces rail and choose **All settings** to open the built-in account screen. The shortcut is Ctrl+, on Linux and Windows or Cmd+, on macOS. To pair a signed-in device, choose **Find my other devices**, select the device, and accept the request there. If a new device is missing, let it finish its first sync and choose **Find my other devices** again. Compare the emoji or numbers on both screens before confirming. **Enable recovery** creates a recovery key; keep a private copy. A fresh device can use **Recover keys** without a second device online. Sign-out revokes this device's session and removes its local store.
 
+**My profile > Change password** is available when the homeserver allows it. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.
+
 Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left. Browser-based login and calls are still on the roadmap.
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.

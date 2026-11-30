@@ -168,6 +168,7 @@ pub enum Command {
     ListSessions,
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
+    ChangePassword(String, String),
     Pair(String),
     VerifyContact(String),
     Accept(String),
@@ -561,6 +562,7 @@ impl Actor {
                 self.save_selection()?;
             }
             Command::SetPin(room, event, pin) => self.set_pin(&room, &event, pin).await?,
+            Command::ChangePassword(current, new) => account.change_password(current, new).await?,
             Command::ShowRoomPanel(page) => {
                 self.handle
                     .edit(|s| s.room_panel = page.filter(|_| s.has_room_panel));

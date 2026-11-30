@@ -68,10 +68,12 @@ impl Actor {
                 match edit {
                     ProfileEdit::Read => {
                         let p = account.fetch_user_profile().await?;
+                        let caps = client.homeserver_capabilities();
                         return Ok(
                             json!({"name":p.get_static::<DisplayName>()?.unwrap_or_default(),
                             "avatar":self.handle.media.avatar(p.get_static::<AvatarUrl>()?),
-                            "canName":true, "canAvatar":true}),
+                            "canName":caps.can_change_displayname().await?, "canAvatar":caps.can_change_avatar().await?,
+                            "canChangePassword":caps.can_change_password().await?}),
                         );
                     }
                     ProfileEdit::Name(name) => {

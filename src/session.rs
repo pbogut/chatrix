@@ -29,6 +29,49 @@ pub struct Account {
 }
 
 impl Account {
+    pub async fn change_password(&self, current: String, new: String) -> Result<()> {
+        use matrix_sdk::ruma::api::client::account::change_password::v3::Request;
+        ensure!(
+            !current.is_empty() && !new.is_empty(),
+            "enter both passwords"
+        );
+        ensure!(
+            self.client
+                .homeserver_capabilities()
+                .can_change_password()
+                .await?,
+            "this homeserver does not allow password changes"
+        );
+        let user = self.client.user_id().context("signed out")?;
+        let mut auth = uiaa::Password::new(
+            uiaa::UserIdentifier::Matrix(uiaa::MatrixUserIdentifier::new(user.to_string())),
+            current,
+        );
+        let mut request = Request::new(new);
+        request.logout_devices = false;
+        request.auth = Some(uiaa::AuthData::Password(auth.clone()));
+        if let Err(error) = self.client.send(request.clone()).await {
+            let Some(info) = error.as_uiaa_response() else {
+                return Err(error.into());
+            };
+            ensure!(
+                info.auth_error.is_none(),
+                "the homeserver rejected the current password"
+            );
+            ensure!(
+                info.session.is_some()
+                    && info.flows.iter().any(|f| f
+                        .stages
+                        .iter()
+                        .all(|s| s == &uiaa::AuthType::Password || info.completed.contains(s))),
+                "this homeserver requires another authentication method"
+            );
+            auth.session.clone_from(&info.session);
+            request.auth = Some(uiaa::AuthData::Password(auth));
+            self.client.send(request).await?;
+        }
+        Ok(())
+    }
     pub async fn devices(&self) -> Result<serde_json::Value> {
         let user = self.client.user_id().context("signed out")?;
         let keys = self.client.encryption().get_user_devices(user).await?;
