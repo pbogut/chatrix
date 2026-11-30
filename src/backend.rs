@@ -707,14 +707,35 @@ impl Actor {
                 }
             });
             client.send_queue().set_enabled(true).await;
-            let settings = SyncSettings::default().timeout(Duration::from_secs(25));
-            let resuming = client
+            // Synapse includes member counts in room summaries only when the
+            // client requests lazy-loaded members. Push rules for two-person
+            // rooms use those counts to choose their sound.
+            let filter =
+                matrix_sdk::ruma::api::client::filter::FilterDefinition::with_lazy_loading();
+            let mut settings = SyncSettings::default()
+                .filter(filter.into())
+                .timeout(Duration::from_secs(25));
+            let has_token = client
                 .state_store()
                 .get_kv_data(matrix_sdk::store::StateStoreDataKey::SyncToken)
                 .await
                 .ok()
                 .flatten()
                 .is_some();
+            const SUMMARY_FILTER: &[u8] = b"chatrix.sync.member_summaries.v1";
+            let needs_summaries = has_token
+                && client
+                    .joined_rooms()
+                    .iter()
+                    .any(|r| r.joined_members_count() == 0)
+                && matches!(
+                    client.state_store().get_custom_value(SUMMARY_FILTER).await,
+                    Ok(None)
+                );
+            if needs_summaries {
+                settings = settings.token(matrix_sdk::config::SyncToken::NoToken);
+            }
+            let resuming = has_token && !needs_summaries;
             let mut stream = Box::pin(client.sync_stream(settings).await);
             let mut first = true;
             let mut updates = client.room_info_notable_update_receiver();
@@ -751,6 +772,12 @@ impl Actor {
                 };
                 let event = match response {
                     Ok(r) => {
+                        if first {
+                            let _ = client
+                                .state_store()
+                                .set_custom_value_no_read(SUMMARY_FILTER, vec![1])
+                                .await;
+                        }
                         match unread_threads.update(&client, &r).await {
                             Ok(true) => activity_handle.edit(|s| {
                                 if s.device == device {

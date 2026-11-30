@@ -52,6 +52,41 @@ def grouped_notifications(alice, bob, api, until, second_device):
     assert not api(bob, push + rule)["actions"]
     bob.click("Proceed", buttons=True)
     until("reconciled encrypted DM rule", lambda: "notify" in api(bob, push + rule)["actions"])
+    def sound_row(label):
+        heading = int(bob.see("Play")["top"])
+        return until(label + " sound switch", lambda: next((w for w in bob.words(True, enlarged=True)
+            if int(w["top"]) > heading + 10 and w["text"].strip(":").casefold() == label.casefold()), None))
+    def sound_switch(label):
+        word = sound_row(label)
+        bob.xdo("mousemove", "--window", bob.window, int(word["left"]) + 3, int(word["top"]) + 4, "click", 1)
+    def call(txn):
+        content = {"call_id":txn,"lifetime":1,"version":"1","party_id":"fixture","offer":{"type":"offer","sdp":""}}
+        return api(alice, f"rooms/{room}/send/m.call.invite/{txn}", "PUT", content)["event_id"]
+    for label, key, dispatch in [
+        ("People", "underride/.m.rule.room_one_to_one", lambda txn: send(dm, txn)),
+        ("Mentions", "override/.m.rule.is_user_mention", lambda txn: send(room, txn, True)),
+        ("Calls", "underride/.m.rule.call", call),
+    ]:
+        def has_sound():
+            return any(isinstance(a, dict) and a["set_tweak"] == "sound" for a in api(bob, push + key)["actions"])
+        for enabled in (False, True):
+            if has_sound() != enabled:
+                sound_switch(label)
+                until(label + " sound saved", lambda: has_sound() == enabled)
+            top = int(sound_row(label)["top"])
+            until(label + " switch reflects the synced rule", lambda: any(w["text"].lower() == ("on" if enabled else "off")
+                and abs(top - int(w["top"])) < 5 for w in bob.words(True, enlarged=True)))
+            bob.run("dunstctl", "close-all")
+            bob.audio_capture.unlink(missing_ok=True)
+            event = dispatch(label + ("On" if enabled else "Off"))
+            actions = notified(event)
+            assert any(isinstance(a, dict) and a["set_tweak"] == "sound" for a in actions) == enabled
+            until("desktop processed the notification", lambda: int(bob.run("dunstctl", "count", "displayed").stdout) > 0)
+            if enabled:
+                until(label + " recorded on the audio device", lambda: recorded_tone(bob.audio_capture, 740))
+            else:
+                assert not bob.audio_capture.exists()
+    print("PASS: all three grouped sound switches changed actual audio output. DMs, mentions and call invites still reached the desktop with their sounds off.", flush=True)
     notified(send(room, "GroupAll"))
     bob.click("People", buttons=True)
     until("groups quiet", lambda: not rules()[".m.rule.message"]["actions"])
