@@ -238,9 +238,54 @@ Source: [Preferences tab][preferences]. Other controls in this tab still need ac
 
 ## User settings > Keyboard
 
+Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/KeyboardUserSettingsTab.tsx) lists shortcuts. It does not edit or store key bindings. The [action list](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcuts.ts) supplies the defaults. [Display rules](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcutUtils.ts) account for the OS, desktop client and composer settings. `Mod` below means Ctrl on Linux and Windows, Cmd on macOS. Rows without a named journey describe checks still to run.
+
 | Control | Default shortcut | Scope and availability | Effect and test |
 |---|---|---|---|
 | Upload a file | Ctrl+Shift+U on Linux and Windows, Cmd+Shift+U on macOS | Focused room or thread composer | `--attachments` types a caption, cancels the chooser, reopens it and sends with Enter. The recipient saves a byte-for-byte copy in the encrypted room. `--threads` uses the same shortcut in a thread and checks the attachment's `m.thread` relation. The room keeps its staged file and text. |
+| Send message | Enter, or Mod+Enter with the send shortcut enabled | Room or thread composer | `--threads` sends the restored thread draft with Ctrl+Enter. |
+| New line | Shift+Enter, or Enter with the send shortcut enabled | Composer | `--threads` checks that the received message contains both lines. |
+| Toggle bold | Mod+B | Composer selection | Select one word, toggle and send; inspect the formatted word on the peer. |
+| Toggle italics | Mod+I | Composer selection | Select a word, toggle twice, then send and check that it is plain. |
+| Toggle quote | Mod+Shift+`>` | Composer | Quote one paragraph and inspect its blockquote on the peer. |
+| Toggle link | Mod+Shift+L | Composer | Link selected words; check their destination on the peer. |
+| Toggle code | Mod+E | Composer | Format code containing asterisks; the peer should see literal asterisks. |
+| Undo edit | Mod+Z | Composer | Type and undo without deleting the sent message. |
+| Redo edit | Ctrl+Y, Cmd+Shift+Z on macOS | Composer | Restore the undone text without sending it. |
+| Start / end of draft | Mod+Home / Mod+End | Composer | Insert a character at each end of a multiline draft. The timeline position should stay fixed. |
+| Cancel reply or edit | Escape | Active composer reply or edit | Cancel, then send a plain message and inspect its relations. |
+| Edit previous / next message | Up / Down | Composer, at the edit navigation boundary | Walk between two editable messages and check which one changes after saving. |
+| Previous / next send history | Ctrl+Alt+Up / Down | Composer | Recall two sent messages; verify no message is resent until submitted. |
+| Sticker picker | Mod+semicolon | Composer, sticker integration available | Cancel once, then pick a sticker and check its event type on the peer. |
+| Search in room | Mod+F | Open room, search shortcut enabled | `--search` opens room search from the composer and returns to the draft. |
+| Dismiss read marker | Escape | Room timeline | From an unread marker, return to the bottom and check the updated marker. |
+| Oldest unread message | Shift+Page Up | Room with unread history | Start below the read marker; check which message appears after the jump. |
+| Scroll up / down | Page Up / Page Down | Timeline | Scroll several messages in both directions without changing rooms. |
+| First / last downloaded message | Ctrl+Home / Ctrl+End | Timeline | Compare the first and last visible events with the loaded history. |
+| Select room | Enter | Focused room-list item | Move focus to another row, then open it. |
+| Collapse / expand section | Left / Right | Room-list section | Collapse and reopen it, then move into its first room. |
+| Next / previous room-list item | Down / Up | Focus in room list | Move the highlight without opening the item until Enter. |
+| Toggle user menu | Mod+backtick | Main window | Open and close the account menu from a draft. |
+| Toggle right panel | Mod+period | Open room with a details panel | `--layout` reopens People and restores typing to the draft on close. |
+| Toggle spaces panel | Mod+Shift+D | Main window | Hide and restore the rail without changing rooms. |
+| Show shortcuts | Mod+slash | Main window | `--layout` opens Keyboard from the composer. |
+| Home view | Ctrl+Alt+H, Ctrl+Shift+H on macOS | Main window | Open Home from a space. Check the previous room draft on return. |
+| Find room | Mod+K | Main window | Type a room name, choose a result and check the opened timeline. |
+| Next / previous room | Alt+Down / Alt+Up | Main window | Switch from a draft twice and check room order and draft isolation. |
+| Next / previous unread room | Alt+Shift+Down / Alt+Shift+Up | Main window | Seed two unread rooms with a read room between them and skip the read room. |
+| Open user settings | Cmd+comma | Desktop; listed by Element on macOS | `--layout` checks Chatrix's Ctrl+comma equivalent on Linux. |
+| Switch to space by number | Mod+1 through Mod+9 | Desktop | Select entries in rail order from the composer. An unassigned number should keep the current space. |
+| Back / forward | Alt+Left / Alt+Right; Cmd+[ / Cmd+] on macOS | Desktop navigation history | Visit a room and a space, retrace both, and follow a new branch. |
+| Next / previous landmark | F6 / Shift+F6 | Desktop | Cycle through the visible panels. Repeat with the right panel closed. |
+| Dismiss dialog or menu | Escape | Focus in an open dialog or menu | Close the topmost dialog and check focus returns to its trigger. |
+| Activate button | Enter | Focused button | Tab to a control and activate it once. |
+| Save | Mod+S | Editor with a save action | Change a value, save, then reopen the editor. |
+| Cancel completion | Escape | Open suggestion list | Dismiss the list without sending and check the shortcode stays in the draft. |
+| Next / previous suggestion | Down / Up | Open suggestion list | Highlight a different match and check the inserted text. |
+| Accept suggestion | Enter | Open suggestion list | Accept the highlighted name without submitting the message. |
+| Force completion | Tab | Composer completion | `--commands` completes a member mention. The peer receives the member's Matrix ID. |
+
+The call category and the Labs shortcut for showing hidden events belong to the future milestone. The registry also defines key names used to draw key combinations, such as Delete and Space. The tab omits definitions that have no action label.
 
 ## User settings > Sidebar > Spaces to show
 
