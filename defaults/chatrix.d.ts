@@ -29,7 +29,7 @@ declare module "chatrix" {
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emote: boolean; status: string;
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
     hiddenByPolicy: boolean;
-    eventId: string | null; attachment: {name: string} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
+    eventId: string | null; attachment: {name: string; audio:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
     readBy: string[] }
@@ -37,6 +37,9 @@ declare module "chatrix" {
   export function thumbnail(ref: MediaRef, avatarSize?: number): string | null;
   /** Save the original attachment through a native dialog. False if cancelled. */
   export function downloadAttachment(roomId: string, eventId: string): Promise<boolean>;
+  export function audioPlayback(): {event:string, status:"loading"|"playing"|"paused"|"failed", error:string|null} | null;
+  /** Play, pause or resume this audio message. Toggling while loading cancels. */
+  export function toggleAudio(roomId: string, eventId: string): void;
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];

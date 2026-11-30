@@ -83,6 +83,8 @@ pub fn chat(
     let media = backend.media.clone();
     let attachments = media.clone();
     let downloads = backend.clone();
+    let audio = backend.clone();
+    let playback = media.clone();
     let discard = media.clone();
     let drafts = backend.clone();
     let typing = backend.clone();
@@ -110,6 +112,15 @@ pub fn chat(
         })
         .async_function("chooseAttachment", move |args| {
             Ok(pick_file(picker.clone(), Some(attachment_target(args, 1)?)))
+        })
+        .function("audioPlayback", move |_| Ok(host(playback.audio_playback())))
+        .function("toggleAudio", move |args| {
+            let event = args.string(1)?;
+            let state = audio.state.read().unwrap();
+            let file = state.download(args.string(0)?, event)
+                .ok_or_else(|| HostError::new("audio is no longer available"))?;
+            audio.media.toggle_audio(event, file).map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
         })
         .async_function("downloadAttachment", move |args| {
             let state = downloads.state.read().unwrap();

@@ -73,7 +73,13 @@ class Desktop:
         # for the receiving desktop in the notification journey.
         audio = root / f"{name}-alsa.conf"
         self.audio_capture = root / f"{name}-notification.wav"
-        if name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"], ["--grouped-notifications"]):
+        if name == "bob" and sys.argv[1:] == ["--audio"]:
+            # Pace the null sink so a pause can be observed before playback ends.
+            record = f"|ffmpeg -loglevel error -re -f s16le -ar 48000 -ac 1 -i pipe:0 -y {self.audio_capture}"
+            audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{record}" format "raw" }}
+pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
+''')
+        elif name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"], ["--grouped-notifications"]):
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{self.audio_capture}" format "wav" }}
 pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
 ''')
@@ -81,7 +87,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"], ["--spaces"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
+        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--keys"], ["--spaces"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
@@ -3043,6 +3049,50 @@ with ExitStack() as cleanup:
     else:
         bob = Desktop("bob", root, cleanup)
         bob.login()
+    if sys.argv[1:] == ["--audio"]:
+        from notification_journeys import recorded_tone
+        sample = root / "Chime.wav"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                        "sine=frequency=625:duration=8", str(sample)], check=True)
+        bob.click("Close", left=800)
+        bob.audio_capture.unlink(missing_ok=True)
+        alice.click("Attach")
+        alice.pick_file(sample)
+        alice.send("Bluebell")
+        bob.see("Bluebell", left=440)
+        bob.see("Play", left=440)
+        assert not bob.audio_capture.exists()
+        bob.click("Play", left=440)
+        bob.click("Pause", left=440)
+        bob.see("Resume", left=440)
+        bob.click("Resume", left=440)
+        bob.see("Pause", left=440)
+        bob.see("Play", left=440)
+        until("decrypted attachment played the original tone", lambda: recorded_tone(bob.audio_capture, 625))
+        bob.click("Play", left=440)
+        bob.click("Pause", left=440)
+        bob.click("DM", left=70, right=438)
+        bob.see("Welcome", left=440)
+        bob.click("All", right=68)
+        bob.click("Encrypted", left=70, right=438)
+        bob.see("Bluebell", left=440)
+        bob.see("Play", left=440)
+        print("PASS: encrypted audio stayed silent on receipt, paused and resumed, played the sender's tone, and stopped on room change.", flush=True)
+        broken = root / "Broken.wav"
+        broken.write_bytes(b"not audio")
+        alice.click("Attach")
+        alice.pick_file(broken)
+        alice.send("Damaged")
+        bob.click("Damaged", left=440)
+        bob.see("unsupported", left=440)
+        bob.click("Retry", left=440)
+        bob.see("unsupported", left=440)
+        bob.click("Bluebell", left=440)
+        bob.click("Pause", left=440)
+        bob.xdo("key", "alt+F4")
+        assert bob.app.wait(timeout=15) == 0
+        print("PASS: a bad recording showed a decoder error and a retry action. Another recording still played and the window closed while paused.", flush=True)
+        sys.exit(0)
     if element_media or sys.argv[1:] == ["--attachments"]:
         sample = root / "ochre.png"
         subprocess.run(["convert", "-size", "720x400", "xc:#b75d29", str(sample)], check=True)

@@ -252,7 +252,8 @@ impl State {
             .iter()
             .chain(&self.pinned_rows)
             .chain(self.conversation.iter().flat_map(|c| &c.rows))
-            .find(|r| r.event_id.as_deref() == Some(event))?
+            .find(|r| r.event_id.as_deref() == Some(event))
+            .filter(|r| !self.hidden_by_policy(room, &r.sender, Some(event)))?
             .attachment
             .as_ref()
     }
@@ -1979,6 +1980,7 @@ impl Actor {
         self.active = None;
         self.handle.edit(|s| {
             if let Some((people, draft)) = new_room {
+                self.handle.media.stop_audio();
                 s.conversation = None;
                 s.threads = Default::default();
                 s.selection.room = id.to_owned();

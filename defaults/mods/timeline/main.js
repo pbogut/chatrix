@@ -4,6 +4,8 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
+import { audioControl } from "./audio.js";
+import { audioPlayback, toggleAudio } from "chatrix";
 
 function timeLabel(timestamp, twelveHour) {
   const date = new Date(timestamp), hours = date.getHours(), minutes = String(date.getMinutes()).padStart(2, "0");
@@ -88,6 +90,7 @@ export default class Timeline extends View {
     if (r.eventId) {
       if (r.message) actions.push("Reply", "Thread", "React", "Forward");
       if (r.attachment) actions.push("Download");
+      if (r.attachment?.audio) actions.push("View profile");
       if (r.image) {
         actions.push(mediaPreviewVisible(this.room, r.sender, r.eventId) ? "Hide preview" : "Show preview");
         if (mediaPreviewOverride(r.eventId) !== null) actions.push("Use room setting");
@@ -148,6 +151,11 @@ export default class Timeline extends View {
     return panel
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
         .children(actions.map(name => button(name, cx => {
+          if (name === "View profile") {
+            this.target = null; cx.notify();
+            cx.spawn(async () => { await openProfile(r.sender); });
+            return;
+          }
           if (!["Download", "Hide preview", "Show preview", "Use room setting"].includes(name)) return choose(name, cx);
           const room = this.room;
           this.busy = true; this.error = ""; cx.notify();
@@ -256,6 +264,7 @@ export default class Timeline extends View {
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const navigation = timelineNavigation();
+    const playback = audioPlayback();
     const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour, showReadReceipts } = presentation();
     let roomMembers;
     if (room !== this.room) {
@@ -321,7 +330,8 @@ export default class Timeline extends View {
                : r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
              .scrollable(false).text_size(15 + fontDelta).text_color(colors.text)
               : div().min_w(0).text_size(15 + fontDelta).child(r.body))))
-           .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
+            .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
+            .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, playback, colors)))
            .when(!!r.poll, el => el.children(r.poll.answers.map(a =>
              div().text_size(14 + fontDelta).child((a.selected ? "✓ " : "") + a.text + (a.votes == null ? "" : ` · ${a.votes}`))))
              .child(div().text_color(colors.muted).text_size(12 + fontDelta)
@@ -376,7 +386,9 @@ export default class Timeline extends View {
                    catch (e) { this.navError = String(e); }
                    cx.notify();
                  });
-               } else if (item?.poll && item.eventId && !item.poll.ended) {
+                } else if (item?.attachment?.audio && item.eventId) {
+                  toggleAudio(room, item.eventId);
+                } else if (item?.poll && item.eventId && !item.poll.ended) {
                 this.target = id; this.mode = "Vote"; this.error = "";
                 this.choices = new Set(item.poll.answers.filter(a => a.selected).map(a => a.id));
                 cx.notify();

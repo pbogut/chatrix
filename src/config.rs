@@ -153,6 +153,12 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/mentions.js"),
             )?;
         }
+        if matches!(*name, "timeline" | "members") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("audio.js"),
+                include_str!("../defaults/shared/audio.js"),
+            )?;
+        }
     }
     let active = home.join("layout.json");
     let previous = home.join("shipped/layout.json");

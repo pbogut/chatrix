@@ -44,6 +44,7 @@ fn main() -> Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
     let (backend, changed) =
         backend::Backend::start(data, config::Deployment::load(&home)?, rt.handle());
+    let media = backend.media.clone();
     let app = gpui_platform::application().with_assets(media::Assets {
         app: herdr_shell::AppAssets::new(home.clone()),
         media: backend.media.clone(),
@@ -80,5 +81,6 @@ fn main() -> Result<()> {
         .detach();
         cx.activate(true);
     });
+    media.stop_audio();
     Ok(())
 }

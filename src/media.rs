@@ -13,6 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod audio;
+
 /// Picked and dropped files use the same upload limit.
 pub fn read_chosen_file(path: &std::path::Path) -> Result<(String, Vec<u8>)> {
     use std::io::Read;
@@ -33,6 +35,7 @@ pub fn read_chosen_file(path: &std::path::Path) -> Result<(String, Vec<u8>)> {
 #[derive(Clone, serde::Serialize)]
 pub struct Download {
     pub name: String,
+    pub audio: bool,
     #[serde(skip)]
     source: MediaSource,
 }
@@ -61,6 +64,7 @@ impl Download {
         };
         Some(Self {
             name: name.to_owned(),
+            audio: matches!(message, Audio(_)),
             source: source.clone(),
         })
     }
@@ -84,6 +88,7 @@ struct Session {
     ready_bytes: usize,
     draft: Option<(String, Vec<u8>)>,
     attachments: HashMap<AttachmentTarget, Attachment>,
+    playback: Option<audio::Playback>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -174,6 +179,7 @@ impl Media {
             ready_bytes: 0,
             draft: None,
             attachments: HashMap::new(),
+            playback: None,
         });
     }
 
