@@ -120,6 +120,7 @@ pub enum RoomAction {
     MarkUnread(String, bool),
     MarkAllRead,
     ReadThrough(String, String),
+    ReadThread(String, String, String),
     NotificationMode(String, String),
     Sound(String, crate::desktop::SoundEdit),
     MembershipList {
@@ -527,6 +528,10 @@ impl Actor {
                 let event = matrix_sdk::ruma::EventId::parse(event)?;
                 let receipts = self.read_receipts(event);
                 timeline.send_multiple_receipts(receipts).await?;
+                return Ok(Value::Null);
+            }
+            RoomAction::ReadThread(room, root, event) => {
+                self.read_thread(&room, &root, &event).await?;
                 return Ok(Value::Null);
             }
             RoomAction::MarkUnread(id, value) => {

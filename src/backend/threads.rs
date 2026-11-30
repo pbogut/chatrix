@@ -34,6 +34,9 @@ impl Actor {
             .timeline(room)?
             .room()
             .timeline_builder()
+            .track_read_marker_and_receipts(
+                matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
+            )
             .with_focus(TimelineFocus::Thread { thread_id: root_id })
             .build()
             .await?;
@@ -89,6 +92,29 @@ impl Actor {
                 c.at_start = at_start;
             }
         });
+        Ok(())
+    }
+
+    pub(super) async fn read_thread(&self, room: &str, root: &str, event: &str) -> Result<()> {
+        use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
+        let timeline = self.open_thread_timeline(room, root)?;
+        let receipt = {
+            let s = self.handle.state.read().unwrap();
+            ensure!(
+                s.conversation
+                    .as_ref()
+                    .is_some_and(|t| t.rows.iter().any(|r| r.event_id.as_deref() == Some(event))),
+                "message is no longer in the thread"
+            );
+            if s.send_public_receipts() {
+                ReceiptType::Read
+            } else {
+                ReceiptType::ReadPrivate
+            }
+        };
+        timeline
+            .send_single_receipt(receipt, EventId::parse(event)?)
+            .await?;
         Ok(())
     }
 }

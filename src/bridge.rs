@@ -258,6 +258,9 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
                 "setFavourite" => RoomAction::Favourite(id, args.boolean(1)?),
                 "setLowPriority" => RoomAction::LowPriority(id, args.boolean(1)?),
                 "markUnread" => RoomAction::MarkUnread(id, args.boolean(1)?),
+                "readThrough" if args.len() > 2 => {
+                    RoomAction::ReadThread(id, args.string(2)?.into(), args.string(1)?.into())
+                }
                 "readThrough" => RoomAction::ReadThrough(id, args.string(1)?.into()),
                 _ => RoomAction::Forget(id),
             };

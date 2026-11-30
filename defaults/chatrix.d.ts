@@ -50,7 +50,7 @@ declare module "chatrix" {
   export function setLowPriority(id: string, lowPriority: boolean): Promise<void>;
   export function markUnread(id: string, unread: boolean): Promise<void>;
   /** Advance read markers to a displayed event in the open room using the account's receipt preference. */
-  export function readThrough(roomId: string, eventId: string): Promise<void>;
+  export function readThrough(roomId: string, eventId: string, threadRoot?: string): Promise<void>;
   export function selectedRoom(): string;
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */
   export function composerDraft(): string | null;

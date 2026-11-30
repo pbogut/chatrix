@@ -3,7 +3,7 @@ import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
-  roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText } from "chatrix";
+  roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -68,7 +68,13 @@ export default class Members extends View {
               .child(div().text_color(colors.accent).child(name)))
             .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().child(row.body))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
-        }, {followTail:true}).flex_1().min_h(0))
+        }, {followTail:true}).flex_1().min_h(0)
+          .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {
+            const event = rows.find(r => r.id === key)?.eventId;
+            if (event && this.replyRoot === thread.root && selectedRoom() === room.id) {
+              cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
+            }
+          })))
         .child(h_flex().items_center().gap(4)
           .child(Input.new(this.reply).flex_1().h(36).px(6).bg(colors.field))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))

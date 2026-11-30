@@ -844,6 +844,11 @@ with ExitStack() as cleanup:
                         "is_falling_back":True, "m.in_reply_to":{"event_id":thread}}
                 return api(alice, path + text, "PUT", message)["event_id"]
             thread = send_thread_event("FigTree")
+            def thread_receipts():
+                query = "select receipt_type,event_id from receipts_linearized where room_id=? and thread_id=? and user_id=?"
+                return json.loads(subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+                    "import sqlite3,json,sys; print(json.dumps(dict(sqlite3.connect('/data/homeserver.db').execute(sys.argv[1],sys.argv[2:]))))",
+                    query, dm, thread, "@bob:chatrix.test"], text=True))
             send_thread_event("Foliage", thread)
             bob.type_message("UnsentDraft")
             def thread_list():
@@ -860,8 +865,9 @@ with ExitStack() as cleanup:
             bob.see("FigTree", left=800)
             bob.see("Foliage", left=800)
             bob.see("Harvest", left=800)
-            send_thread_event("OrchardReply", thread)
+            orchard = send_thread_event("OrchardReply", thread)
             bob.see("OrchardReply", left=800)
+            until("public threaded receipt for the visible reply", lambda: thread_receipts().get("m.read") == orchard)
             bob.click("Reply", left=800)
             bob.xdo("type", "ThreadDraft")
             bob.see("ThreadDraft", left=800)
@@ -890,6 +896,20 @@ with ExitStack() as cleanup:
             bob.click("Close", left=800)
             bob.see("UnsentDraft", left=440)
             print("PASS: both drafts survived restart. Sending the thread draft attached the original thread ID and left the room draft in the composer.", flush=True)
+            bob.click("Settings")
+            bob.click("Preferences")
+            bob.click("public", buttons=True)
+            bob.see("sharing", buttons=True)
+            hidden = send_thread_event("PrivateReply", thread)
+            bob.click("chat")
+            thread_list()
+            bob.see("PrivateReply", left=800)
+            assert hidden not in thread_receipts().values()
+            bob.click("FigTree", left=800)
+            bob.see("PrivateReply", left=800)
+            until("private threaded receipt for the visible reply", lambda: thread_receipts().get("m.read.private") == hidden)
+            assert thread_receipts()["m.read"] != hidden
+            print("PASS: viewing a thread sent a receipt scoped to its root. With sharing off, viewing the list left the thread unread and opening it advanced only the private threaded receipt.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules
