@@ -303,7 +303,18 @@ pub fn chat(
                     query: id,
                     next: args.string(1)?.into(),
                 },
-                "searchMessages" => RoomAction::SearchMessages(id, args.string(1)?.into()),
+                "searchMessages" => {
+                    let next = args.string(1)?.into();
+                    match if args.len() > 2 {
+                        args.string(2)?
+                    } else {
+                        "server"
+                    } {
+                        "server" => RoomAction::SearchMessages(id, next),
+                        "device" => RoomAction::SearchDevice(id, next),
+                        _ => return Err(HostError::new("unknown search source")),
+                    }
+                }
                 "setSpaceChild" | "removeSpaceChild" => RoomAction::SetSpaceChild {
                     parent: id,
                     child: args.string(1)?.to_owned(),

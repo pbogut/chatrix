@@ -117,8 +117,8 @@ declare module "chatrix" {
   export function timelineItem(index: number): Row | null;
   /** Search the selected room's locally decrypted, loaded history, newest first. */
   export function searchRoomHistory(query: string): { items: Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">[]; atStart: boolean };
-  /** Submit a search for unencrypted messages to the homeserver. Use next to request another page. */
-  export function searchMessages(query: string, next: string): Promise<{ items: (Pick<Row, "id" | "sender" | "body"> & {room: string; timestamp: number})[]; next: string | null }>;
+  /** Search unencrypted messages on the server, or locally indexed messages on this device. Device queries stay offline. */
+  export function searchMessages(query: string, next: string, source?: "server" | "device"): Promise<{ items: (Pick<Row, "id" | "sender" | "body"> & {room: string; timestamp: number})[]; next: string | null }>;
   export function loadEarlierHistory(roomId: string): Promise<void>;
   /** Reveal an event in a joined room. Loads its surrounding history if needed. */
   export function openTimelineEvent(roomId: string, eventId: string): Promise<void>;

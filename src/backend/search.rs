@@ -1,14 +1,57 @@
 use anyhow::{Result, ensure};
+use futures_util::{StreamExt, TryStreamExt};
 use matrix_sdk::{
     Client, RoomState,
     ruma::{
         api::client::search::search_events::v3::{
             Categories, Criteria, OrderBy, Request, SearchKeys,
         },
-        events::{AnyMessageLikeEvent, AnyTimelineEvent, MessageLikeEvent},
+        events::{
+            AnyMessageLikeEvent, AnySyncMessageLikeEvent, AnySyncTimelineEvent, AnyTimelineEvent,
+            MessageLikeEvent, room::message::Relation,
+        },
     },
 };
 use serde_json::{Value, json};
+
+pub(super) async fn search_device(client: &Client, query: String, next: String) -> Result<Value> {
+    ensure!(!query.trim().is_empty(), "enter a search term");
+    let page_number: usize = if next.is_empty() { 0 } else { next.parse()? };
+    let mut pages = Box::pin(client.search_messages(query).build());
+    for _ in 0..page_number {
+        if pages.try_next().await?.is_none() {
+            return Ok(json!({"items":[], "next":null}));
+        }
+    }
+    let page = pages.try_next().await?.unwrap_or_default();
+    let more = pages.next().await.transpose()?.is_some();
+    let cache = client
+        .event_cache()
+        .ok_or_else(|| anyhow::anyhow!("device history is unavailable"))?;
+    let ignored = client.subscribe_to_ignore_user_list_changes().get();
+    let mut items = Vec::new();
+    for (room, timestamp, id) in page {
+        let (history, _handle) = cache.room(&room).await?;
+        let Some(hit) = history.find_event(&id).await? else {
+            continue;
+        };
+        let Ok(AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(
+            matrix_sdk::ruma::events::SyncMessageLikeEvent::Original(event),
+        ))) = hit.raw().deserialize()
+        else {
+            continue;
+        };
+        if ignored.contains(&event.sender) {
+            continue;
+        }
+        let (id, body) = match &event.content.relates_to {
+            Some(Relation::Replacement(edit)) => (&edit.event_id, edit.new_content.msgtype.body()),
+            _ => (&id, event.content.body()),
+        };
+        items.push(json!({"id":id, "room":room, "body":body, "timestamp":timestamp, "sender":event.sender}));
+    }
+    Ok(json!({"items":items, "next":more.then(|| (page_number + 1).to_string())}))
+}
 
 pub(super) async fn search_messages(client: &Client, query: String, next: String) -> Result<Value> {
     ensure!(!query.trim().is_empty(), "enter a search term");

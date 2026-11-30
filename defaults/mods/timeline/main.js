@@ -164,11 +164,12 @@ export default class Timeline extends View {
   searchAll(cx, more) {
     const query = this.query.value().trim(), previous = this.globalResults;
     if (!query || previous?.loading || (more && !previous?.next)) return;
+    const source = this.deviceSearch ? "device" : "server";
     const page = {items: more ? previous.items : [], next: more ? previous.next : "", loading:true};
     this.globalResults = page; this.searchError = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        const result = await searchMessages(query, page.next);
+        const result = await searchMessages(query, page.next, source);
         const seen = new Set(page.items.map(item => item.id));
         page.items = page.items.concat(result.items.filter(item => !seen.has(item.id)));
         page.next = result.next;
@@ -191,8 +192,13 @@ export default class Timeline extends View {
         .child(button("scope", global ? "Search this room" : "Search all rooms", cx => {
           this.allRooms = !global; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
         }))
+        .when(global, el => el.child(button("search-source", this.deviceSearch ? "Use homeserver" : "On this device", cx => {
+          this.deviceSearch = !this.deviceSearch; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
+        })))
         .when(global && !!query, el => el.child(button("run-search", "Find", cx => this.searchAll(cx, false)))))
-      .when(global, el => el.child(div().text_color(colors.muted).child("Find sends this query to your homeserver to search unencrypted messages.")))
+      .when(global, el => el.child(div().text_color(colors.muted).child(this.deviceSearch
+        ? "Search messages indexed on this device, including decrypted messages."
+        : "Find sends this query to your homeserver to search unencrypted messages.")))
       .when(!!query && (!global || (page && !page.loading && !this.searchError)), el => el.child(div().text_color(colors.muted).child(items.length
         ? `${items.length} ${items.length === 1 ? "match" : "matches"}` : atStart ? "No matching messages" : "No matches in loaded messages")))
       .child(list("search-results-" + (global ? "all" : room), items.length, i => items[i].id, i => {
@@ -248,7 +254,7 @@ export default class Timeline extends View {
     const request = roomSearchRequest();
     if (request !== null && request !== this.lastSearchRequest) {
       this.query.focus();
-      if (this.lastSearchRequest == null) { this.allRooms = false; this.globalResults = null; this.searchError = ""; }
+      if (this.lastSearchRequest == null) { this.allRooms = false; this.deviceSearch = false; this.globalResults = null; this.searchError = ""; }
     }
     this.lastSearchRequest = request;
     if (request !== null) return this.searchResults(room, colors, fontDelta);

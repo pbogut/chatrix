@@ -181,6 +181,7 @@ pub enum RoomAction {
         next: String,
     },
     SearchMessages(String, String),
+    SearchDevice(String, String),
     Join(String),
     OpenLink(String),
     Bridges(String),
@@ -278,6 +279,9 @@ impl Actor {
             }
             RoomAction::SearchMessages(query, next) => {
                 return super::search::search_messages(client, query, next).await;
+            }
+            RoomAction::SearchDevice(query, next) => {
+                return super::search::search_device(client, query, next).await;
             }
             RoomAction::NotificationMode(id, mode) => {
                 let room = RoomId::parse(id)?;

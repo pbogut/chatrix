@@ -490,6 +490,24 @@ with ExitStack() as cleanup:
         alice.click("Outside", left=70, right=438)
         alice.see("Brambleberrypie", left=440)
         print("PASS: homeserver search paged from 20 to 40 results, found messages in two rooms and opened the DM result in context. The original room kept its draft.", flush=True)
+        bob.send("Ultramarine Aster")
+        alice.click("Encrypted", left=70, right=438)
+        alice.see("Ultramarine", left=440)
+        alice.click("Outside", left=70, right=438)
+        alice.click("Search", left=440)
+        alice.click("all", left=440)
+        alice.click("device", left=440)
+        subprocess.run(["docker", "pause", container], check=True)
+        try:
+            global_search("Ultramarine")
+            alice.see("Aster", left=440)
+            assert alice.selected() != ROOM
+        finally:
+            subprocess.run(["docker", "unpause", container], check=True)
+        alice.click("Aster", left=440)
+        alice.see("UnsentDraft", left=440)
+        assert alice.selected() == ROOM
+        print("PASS: a search across rooms found an encrypted message on this device while the homeserver was paused. Opening it restored the encrypted room and its draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--requests"]:
         bob = Desktop("bob", root, cleanup)
