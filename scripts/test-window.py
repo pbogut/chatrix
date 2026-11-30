@@ -174,7 +174,14 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
             daemon = subprocess.Popen(["dunst", "-config", str(dunst_config)], env=self.env, stderr=subprocess.DEVNULL)
             cleanup.callback(stop, daemon)
-        manager = subprocess.Popen(["openbox", "--sm-disable"], env=self.env, stderr=subprocess.DEVNULL,
+        wm_args = ["openbox", "--sm-disable"]
+        if sys.argv[1:] in (["--drafts"], ["--threads"]):
+            # Openbox normally takes Ctrl+Alt+Up/Down for workspace switching.
+            config = root / "composer-openbox.xml"
+            config.write_text('<openbox_config><keyboard><keybind key="A-F4"><action name="Close"/>'
+                              '</keybind></keyboard></openbox_config>')
+            wm_args.extend(["--config-file", str(config)])
+        manager = subprocess.Popen(wm_args, env=self.env, stderr=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL)
         cleanup.callback(stop, manager)
         self.start()
@@ -1491,6 +1498,17 @@ with ExitStack() as cleanup:
                     if e["content"].get("body", "").strip() == "Hello @alice:chatrix.test"
                     and e["content"].get("m.mentions", {}).get("user_ids") == ["@alice:chatrix.test"]), None)
             assert until("thread mention", thread_mention)["m.relates_to"]["event_id"] == thread
+            bob.type_message("Juniper", left=800)
+            def copied_thread_draft():
+                bob.xdo("key", "ctrl+a", "ctrl+c")
+                return bob.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
+            bob.xdo("key", "ctrl+alt+Up")
+            until("mention recalled in thread composer", lambda: "@alice:chatrix.test" in copied_thread_draft())
+            bob.xdo("key", "ctrl+alt+Up")
+            until("multiline reply recalled", lambda: copied_thread_draft() == "ThreadDraft\nSecondLine")
+            bob.xdo("key", "ctrl+alt+Down", "ctrl+alt+Down")
+            bob.see("Juniper", left=800)
+            bob.xdo("key", "ctrl+a", "BackSpace")
             bob.click("Close", left=800)
             bob.see("UnsentDraft", left=440)
             print("PASS: Enter inserted a line in the thread draft. After restart, Ctrl+Enter sent both lines in the original thread and preserved the room draft.", flush=True)
@@ -2532,10 +2550,20 @@ with ExitStack() as cleanup:
         def composer_words():
             return {r["text"] for r in alice.words() if int(r["top"]) > 665 and int(r["left"]) >= 440}
         alice.click("All")
+        for message in ("Primrose", "Cedar"):
+            alice.send(message)
+            until("queued " + message, lambda: message not in composer_words() and any(
+                w["text"] == message and int(w["left"]) >= 440 for w in alice.words()))
         type_draft("Crocus")
+        for direction, text in (("Up", "Cedar"), ("Up", "Primrose"), ("Up", "Primrose"),
+                                ("Down", "Cedar"), ("Down", "Crocus")):
+            alice.xdo("key", "ctrl+alt+" + direction)
+            until("recalled " + text, lambda: text in composer_words())
         alice.click("Outside")
         until("empty draft in second room", lambda: alice.selected() != ROOM and "Crocus" not in composer_words())
         type_draft("Heather")
+        alice.xdo("key", "ctrl+alt+Up")
+        assert "Heather" in composer_words()
         alice.click("Encrypted")
         until("original room draft", lambda: "Crocus" in composer_words() and "Heather" not in composer_words())
         personal = alice.config / "mods/personal-composer"
@@ -2546,6 +2574,11 @@ with ExitStack() as cleanup:
         layout.write_text(layout.read_text().replace('"mod":"composer"', '"mod":"personal-composer"'))
         alice.see("Post")
         assert "Crocus" in composer_words()
+        alice.click("Crocus", left=440)
+        alice.xdo("key", "ctrl+alt+Up")
+        until("personal composer recalls the last send", lambda: "Cedar" in composer_words())
+        alice.xdo("key", "ctrl+alt+Down")
+        until("personal composer restores the unsent text", lambda: "Crocus" in composer_words())
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()

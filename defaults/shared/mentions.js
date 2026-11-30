@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Popup } from "gpui-base";
-import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, presentation } from "chatrix";
+import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, presentation, selectedRoom, recallComposerDraft } from "chatrix";
 import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
 
@@ -12,6 +12,10 @@ export class MentionCompletion {
   constructor(input, cx) {
     this.input = input;
     this.highlight = 0;
+    cx.bind_keys([
+      {keystroke:"ctrl-alt-up", action:"history-older", context:"ChatrixComposer > Input"},
+      {keystroke:"ctrl-alt-down", action:"history-newer", context:"ChatrixComposer > Input"},
+    ]);
     cx.bind_keys(Object.entries(markdownKeys).map(([key, style]) => ({
       keystroke:"secondary-" + key, action:"format-" + style, context:"ChatrixMarkdown",
     })));
@@ -68,7 +72,7 @@ export class MentionCompletion {
   complete() {
     return this.choose(this.choices(this.query())[this.highlight]);
   }
-  editor(editor, colors, enabled = true) {
+  editor(editor, colors, enabled = true, thread = null) {
     const choices = enabled ? this.choices(this.query()) : [];
     const pill = (user, name, picture) => h_flex().items_center().gap(3).rounded(6).px(3).bg(colors.selected)
       .child(avatar(picture, name, user, 16)).child(div().text_size(13).child(name));
@@ -101,10 +105,19 @@ export class MentionCompletion {
             .child(avatar(m.avatar, name, m.id, 24)).child(v_flex().min_w(0).child(div().truncate().child(name))
               .child(div().truncate().text_size(12).text_color(colors.muted).child(m.id)));
          })))));
-    if (!enabled || !presentation().markdown) return wrapper;
-    const editorKeys = div().flex_1().min_w(0).key_context("ChatrixMarkdown");
-    for (const style of new Set(Object.values(markdownKeys))) {
-      editorKeys.on_action("format-" + style, () => formatDraft(this.input, style));
+    if (!enabled) return wrapper;
+    const markdown = presentation().markdown;
+    const editorKeys = div().flex_1().min_w(0).key_context(markdown ? "ChatrixComposer ChatrixMarkdown" : "ChatrixComposer");
+    for (const direction of ["older", "newer"]) {
+      editorKeys.on_action("history-" + direction, () => {
+        if (thread) recallComposerDraft(selectedRoom(), direction, thread);
+        else recallComposerDraft(selectedRoom(), direction);
+      });
+    }
+    if (markdown) {
+      for (const style of new Set(Object.values(markdownKeys))) {
+        editorKeys.on_action("format-" + style, () => formatDraft(this.input, style));
+      }
     }
     return editorKeys.child(wrapper);
   }

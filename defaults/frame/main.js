@@ -926,6 +926,7 @@ export default class Account extends View {
         .child(label("Toggle room details: " + modifier + "+."))
         .child(label("Home: " + (modifier === "Cmd" ? "Ctrl+Shift+H" : "Ctrl+Alt+H")))
         .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
+        .child(label("Previous or next sent message: Ctrl+Alt+Up or Down"))
         .when(p.markdown, el => el.child(label("Bold: " + modifier + "+B")).child(label("Italics: " + modifier + "+I"))
           .child(label("Code: " + modifier + "+E")).child(label("Quote: " + modifier + "+Shift+>"))
           .child(label("Insert link: " + modifier + "+Shift+L")))

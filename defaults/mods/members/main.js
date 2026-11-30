@@ -143,7 +143,7 @@ export default class Members extends View {
           .child(h_flex().items_center().gap(4)
             .child(button("attach-thread-file", "Attach", choose))
             .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
-          .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors))
+          .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }

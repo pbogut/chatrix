@@ -92,6 +92,8 @@ declare module "chatrix" {
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */
   export function composerDraft(): string | null;
   export function setComposerDraft(roomId: string, text: string, threadRoot?: string): void;
+  /** Recall recently submitted text for this open room or thread. Moving past the newest entry restores the unsent draft. */
+  export function recallComposerDraft(roomId: string, direction: "older" | "newer", threadRoot?: string): void;
   export function composerDraftError(): string;
   export function setTyping(roomId: string, typing: boolean): void;
   /** Other users typing in the selected room, empty when indicators are disabled. */

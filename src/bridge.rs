@@ -92,6 +92,7 @@ pub fn chat(
     let location = frame.clone();
     let discard = media.clone();
     let drafts = backend.clone();
+    let history = backend.clone();
     let typing = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
@@ -112,6 +113,16 @@ pub fn chat(
                         None
                     },
                 )
+                .map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
+        })
+        .function("recallComposerDraft", move |args| {
+            let older = match args.string(1)? {
+                "older" => true,
+                "newer" => false,
+                _ => return Err(HostError::new("choose older or newer")),
+            };
+            history.recall_draft(attachment_target(args, 2)?, older)
                 .map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
         })

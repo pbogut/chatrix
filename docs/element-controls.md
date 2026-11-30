@@ -255,7 +255,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Start / end of draft | Mod+Home / Mod+End | Composer | Insert a character at each end of a multiline draft. The timeline position should stay fixed. |
 | Cancel reply or edit | Escape | Active composer reply or edit | Cancel, then send a plain message and inspect its relations. |
 | Edit previous / next message | Up / Down | Composer, at the edit navigation boundary | Walk between two editable messages and check which one changes after saving. |
-| Previous / next send history | Ctrl+Alt+Up / Down | Composer | Recall two sent messages; verify no message is resent until submitted. |
+| Previous / next send history | Ctrl+Alt+Up / Down | Focused composer. The latest 100 entries per room or thread stay in memory for this session. | `--drafts` recalls two messages, restores the unsent text and repeats after replacing the composer. Another room keeps its own history. `--threads` recalls a mention and a multiline reply in the thread, then returns to the unsent thread draft. |
 | Sticker picker | Mod+semicolon | Composer, sticker integration available | Cancel once, then pick a sticker and check its event type on the peer. |
 | Search in room | Mod+F | Open room, search shortcut enabled | `--search` opens room search from the composer and returns to the draft. |
 | Dismiss read marker | Escape | Room timeline | From an unread marker, return to the bottom and check the updated marker. |

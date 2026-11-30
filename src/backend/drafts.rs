@@ -6,6 +6,7 @@ use matrix_sdk::{
 use serde::Serialize;
 
 use super::{Actor, Backend, Command, State};
+use crate::media::AttachmentTarget;
 
 #[derive(Default, Serialize)]
 pub struct TextDraft {
@@ -13,6 +14,13 @@ pub struct TextDraft {
     pub text: String,
     #[serde(rename = "draftError")]
     pub error: String,
+    #[serde(skip)]
+    history: Option<HistoryPosition>,
+}
+
+struct HistoryPosition {
+    offset: usize,
+    original: String,
 }
 
 impl TextDraft {
@@ -20,7 +28,7 @@ impl TextDraft {
         let stored = room.load_composer_draft(thread).await?;
         Ok(Self {
             text: stored.map(|d| d.plain_text).unwrap_or_default(),
-            error: String::new(),
+            ..Self::default()
         })
     }
 }
@@ -51,16 +59,72 @@ impl Backend {
         if draft.text == body && draft.error.is_empty() {
             return Ok(());
         }
+        draft.history = None;
         draft.text = body.into();
         draft.error.clear();
+        self.queue_draft(&state.device, room, root, body);
+        Ok(())
+    }
+
+    pub fn recall_draft(&self, target: AttachmentTarget, older: bool) -> Result<()> {
+        let mut state = self.state.write().unwrap();
+        let State {
+            send_history,
+            selection,
+            draft,
+            conversation,
+            device,
+            ..
+        } = &mut *state;
+        anyhow::ensure!(
+            target.room == selection.room,
+            "conversation is no longer open"
+        );
+        let draft = match &target.thread {
+            Some(id) => conversation
+                .as_mut()
+                .filter(|c| c.root == id.as_str())
+                .map(|c| &mut c.draft),
+            None => draft.as_mut(),
+        }
+        .context("conversation is no longer open")?;
+        let Some(entries) = send_history.get(&target) else {
+            return Ok(());
+        };
+        let current = draft.history.as_ref().map_or(0, |pos| pos.offset);
+        let offset = if older {
+            (current + 1).min(entries.len())
+        } else {
+            current.saturating_sub(1)
+        };
+        if current == offset {
+            return Ok(());
+        }
+        if offset == 0 {
+            draft.text = draft.history.take().unwrap().original;
+        } else {
+            draft
+                .history
+                .get_or_insert_with(|| HistoryPosition {
+                    offset,
+                    original: draft.text.clone(),
+                })
+                .offset = offset;
+            draft.text.clone_from(&entries[entries.len() - offset]);
+        }
+        draft.error.clear();
+        self.queue_draft(device, &target.room, target.thread, &draft.text);
+        Ok(())
+    }
+
+    fn queue_draft(&self, device: &str, room: &str, thread: Option<OwnedEventId>, body: &str) {
         self.dispatch(Command::SaveDraft {
-            device: state.device.clone(),
+            device: device.into(),
             room: room.into(),
-            thread: root,
+            thread,
             body: body.into(),
         });
         let _ = self.wake.try_send(());
-        Ok(())
     }
 }
 
@@ -127,6 +191,7 @@ impl Actor {
             };
             draft.text.clear();
             draft.error.clear();
+            draft.history = None;
             if thread.is_none()
                 && let Some(sender) = &s.typing_sender
             {

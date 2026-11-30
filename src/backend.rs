@@ -229,6 +229,7 @@ pub struct State {
     pub poll_history: Option<polls::History>,
     pub room_search_request: Option<u32>,
     pub draft: Option<drafts::TextDraft>,
+    send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<String>>,
     pub user: String,
     pub identity: Option<Member>,
     pub device: String,
@@ -1388,6 +1389,14 @@ impl Actor {
                     }
                 }
                 let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
+                self.handle.edit(|s| {
+                    let target = crate::media::AttachmentTarget { room: room.clone(), thread: root.clone() };
+                    let entries = s.send_history.entry(target).or_default();
+                    if entries.len() == 100 {
+                        entries.pop_front();
+                    }
+                    entries.push_back(body.clone());
+                });
                 self.clear_sent_draft(&room, &body, root.as_deref()).await;
             }
             Command::Message { room, row, action } => {
