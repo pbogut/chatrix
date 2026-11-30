@@ -28,11 +28,13 @@ The Rust window owns the SDK timeline subscription. Switching rooms releases it.
 
 See [Verify](README.md#verify) for the repeatable checks, [the Herdr revision](licenses/herdr/ORIGIN.md) for the source record, and [the mod-author walkthrough](docs/mods.md) to replace a panel.
 
-## Next milestone: Element Desktop parity
+## Current milestone: Element Desktop chat parity
 
 Use Element Desktop **1.12.25** as the first visual and behavioral reference. Its matching [Element Web source at `a2a996a`][element-src] defines the shared UI. Compare the actual desktop app as well: OS permissions, menus, shortcuts and desktop preferences do not all live in the web settings registry. When moving to a newer Element release, record what changed and add those differences to the checklist.
 
-The first usable slice is opening the same room in both apps, recognizing the same people and room image, opening a contact from a message, and changing an image without restarting. Then complete the everyday chat workflows and all settings. Keep the shipped chat panels replaceable throughout.
+The first usable slice is opening the same room in both apps, recognizing the same people and room image, opening a contact from a message, and changing an image without restarting. Then complete the everyday chat workflows and their settings. Keep the shipped chat panels replaceable throughout.
+
+Live voice and video calls, screen sharing, and features behind Labs switches belong to the [future milestone](#future-milestone-calls-screen-sharing-and-labs). Their settings and tests are outside this release. Voice messages and audio/video attachments remain part of chat.
 
 ### 1. Establish what to match
 
@@ -73,16 +75,16 @@ The first usable slice is opening the same room in both apps, recognizing the sa
 
 `--attachments` also covers dropped and pasted files, image paste, downloads and older files in the gallery. `--search` finds a peer's encrypted message with Synapse paused and jumps to an older event among 65 messages in another room. It also pages through homeserver results, searches across rooms on the device with Synapse paused, and opens a match without losing either draft. Persisting and removing the device's encrypted index remain open.
 
-- [ ] **Calls and integrations:** one-to-one and group voice/video, call rooms, ringing, screen share, device selection and reconnect; widgets, integrations, bridges and their permission prompts. Test with a configured Element Call service and a real peer. An enabled menu item is not evidence that a call or integration works.
+- [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 
-### 5. Implement every Element settings page
+### 5. Implement Element settings for this release
 
 Start the settings store with the first theme or notification preference. Add the rest alongside the feature each setting controls. Reuse Chatrix's existing login, verification and recovery flows.
 
 - [ ] Implement a typed Rust settings store with Element's effective scopes: default, deployment config, platform, device, account, room, per-account-in-room and per-device-in-room. Match precedence, inheritance/reset and locked values. Use interoperable Matrix account data, push rules and room state where Element does. Keep personal layouts intact on upgrade.
 - [ ] Build app-owned user, room and space settings navigation, including direct links from the relevant panel. Give mods typed access to effective presentation preferences. Keep credentials, exported keys, device trust, and sensitive OS or account operations in app-owned flows.
 
-User settings, one checkbox per Element tab:
+User settings, one checkbox per in-scope Element tab:
 
 - [ ] **Account:** profile and status, email/phone management and discovery, password change, delegated account management, deactivation and sign-out.
 - [ ] **Sessions:** current and other sessions, device details and naming, verification, QR pairing and individual or bulk sign-out.
@@ -91,7 +93,6 @@ User settings, one checkbox per Element tab:
 - [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
 - [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
 - [x] **Sidebar:** Home, space filters and sidebar options. `scripts/test-synapse --element-sidebar` re-enables Home, changes the all-rooms and outside-space controls, and filters the conditional video group. It checks DM, ordinary room, space child and call room membership, restart, and account-data preservation against Element Desktop.
-- [ ] **Voice & Video:** microphone, speaker and camera selection, permissions, preview, voice processing and connection fallback. Device changes must affect a call.
 - [ ] **Security & Privacy:** ignored users, invite and media policies, integration permissions, analytics consent, encrypted search index and its removal. `scripts/test-synapse --privacy` checks ignored messages and synced unignore after restart.
 - [ ] **Encryption:** trust and verification, recovery setup/use/reset, backup status, key export/import and device dehydration where supported. Confirm recovery with other sessions offline.
 
@@ -100,26 +101,32 @@ User settings, one checkbox per Element tab:
 `--identity` resets the disposable account's cryptographic identity. The peer checks the replacement master key and device signature, and the resetting device retains its local history after restart.
 
 `--recipients` checks **Never send encrypted messages to unverified devices** with two receiving devices. Only the SAS-verified device decrypts the message while the restriction is on. The sender keeps its room, draft and device ID across the change. Turning the restriction off restores delivery to both devices.
-- [ ] **Labs:** implement every exposed beta/Labs switch and its underlying feature. Test enabling and disabling each one.
-- [x] **Mjolnir:** enable **Ignored users** in Labs to manage personal rules and shared lists. `--mjolnir` joins a list by alias, views its rules, rejects an inaccessible list and leaves on unsubscribe. `--element-mjolnir` creates a personal rule in Chatrix and replaces it in Element Desktop. Both clients hide matching messages; revealing one on Chatrix leaves it hidden in Element.
+
 - [ ] **Help & About:** version and update information, diagnostics and report submission, cache clearing, server info, legal links and sensitive session details through the account screen.
 
 Room, space and platform settings:
 
-- [ ] **Room settings:** General; People and join requests; Voice & Video; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. Include addresses and publishing, guest access, history visibility, encryption, room versions/upgrades, and personal overrides. Verify administrator and ordinary-member views of the same room.
+- [ ] **Room settings:** General; People and join requests; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. Include addresses and publishing, guest access, history visibility, encryption, room versions/upgrades, and personal overrides. Verify administrator and ordinary-member views of the same room.
 
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.
 
-`--room-calls` checks the call permissions applied to an ordinary member in private and public rooms. `--bridges` displays bridge state published by a peer, opens the manager's profile and checks the device-local Labs switch and deployment override.
+`--bridges` displays bridge state published by a peer, opens the manager's profile and checks the device-local Labs switch and deployment override.
 
 - [x] **Space settings:** General, Visibility, Roles & Permissions, Advanced. `--spaces` previews, cancels and saves image/name/topic edits, checks the rail and selects which children to leave. `--room-settings` covers public/private access, restricted joins and directory listing. `--roles` verifies a space moderator's permissions; `--upgrade` checks the replacement space and its children. The [control checklist](docs/element-controls.md) records the deployment and permission conditions.
-- [ ] **Conditional and desktop controls:** exercise homeserver capabilities, deployment flags, Labs, integrations, OS permissions and platform menus with each prerequisite on and off. Implement a native equivalent for browser/Electron behavior. Record any missing equivalent as an open gap; a hidden or inert control does not count as parity.
+- [ ] **Conditional and desktop controls:** exercise homeserver capabilities, deployment flags, integrations, OS permissions and platform menus with each in-scope prerequisite on and off. Implement a native equivalent for browser/Electron behavior. Record any missing equivalent as an open gap; a hidden or inert control does not count as parity.
 
 ### 6. Acceptance and ongoing parity
 
-- [ ] For every settings row, change it through the UI, observe its effect, reopen settings and restart Chatrix. For synced settings verify both directions with Element; for device-local settings verify a second device is unaffected. Exercise reset, permission denial and failed saves where applicable.
-- [ ] Run cross-client journeys on disposable accounts: onboarding, contacts and avatars, encrypted chat/media, invites and moderation, calls, search, recovery and sign-out. Include offline/reconnect, keyboard-only use, screen-reader labels, large fonts and a hot-reloaded personal mod.
-- [ ] Close the milestone only when the action and settings lists have no unexplained omissions, every available control has a working equivalent and the visual comparisons pass. Record the versions and test evidence. On each Element baseline bump, diff the inventories before carrying forward the parity claim.
+- [ ] For every in-scope settings row, change it through the UI, observe its effect, reopen settings and restart Chatrix. For synced settings verify both directions with Element; for device-local settings verify a second device is unaffected. Exercise reset, permission denial and failed saves where applicable.
+- [ ] Run cross-client journeys on disposable accounts: onboarding, contacts and avatars, encrypted chat/media, invites and moderation, search, recovery and sign-out. Include offline/reconnect, keyboard-only use, screen-reader labels, large fonts and a hot-reloaded personal mod.
+- [ ] Close the milestone only when the action and settings lists have no unexplained omissions, every in-scope control has a working equivalent and the visual comparisons pass. Record the versions and test evidence. On each Element baseline bump, diff the inventories before carrying forward the parity claim.
+
+## Future milestone: calls, screen sharing and Labs
+
+- [ ] Support one-to-one and group voice and video calls, call rooms, ringing, reconnect and screen sharing. Test with a configured Element Call service and a real peer in Element Desktop: confirm the peer hears the audio, sees the video and can see the shared screen.
+- [ ] Complete **Voice & Video** in user and room settings: microphone, speaker and camera selection, permissions, preview, voice processing and connection fallback. Switch devices during a live call and verify the change. `scripts/test-synapse --room-calls` already checks room call permissions for an ordinary member in private and public rooms.
+- [ ] **Labs:** implement every exposed beta/Labs switch and its underlying feature. Test enabling and disabling each one.
+- [x] **Mjolnir:** enable **Ignored users** in Labs to manage personal rules and shared lists. `--mjolnir` joins a list by alias, views its rules, rejects an inaccessible list and leaves on unsubscribe. `--element-mjolnir` creates a personal rule in Chatrix and replaces it in Element Desktop. Both clients hide matching messages; revealing one on Chatrix leaves it hidden in Element.
 
 [element-src]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src
 [element-dialogs]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs
