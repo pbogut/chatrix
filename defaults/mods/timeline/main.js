@@ -2,7 +2,7 @@ import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment,
-  roomSearchRequest, showRoomSearch, searchRoomHistory, loadEarlierHistory } from "chatrix";
+  roomSearchRequest, showRoomSearch, searchRoomHistory, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -190,13 +190,16 @@ export default class Timeline extends View {
   }
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
+    const navigation = timelineNavigation();
     const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour, showReadReceipts } = presentation();
     let roomMembers;
     if (room !== this.room) {
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
       this.query.set_value(""); this.searchError = "";
     }
-    else if (first !== this.first && this.anchor) {
+    if (navigation.generation !== this.generation) {
+      this.firstIndex = 0; this.highlight = null; this.target = null; this.generation = navigation.generation;
+    } else if (first !== this.first && this.anchor) {
       const index = timelineIndex(this.anchor);
       if (index !== null) this.firstIndex -= index - this.anchorIndex;
     }
@@ -208,9 +211,13 @@ export default class Timeline extends View {
     if (request !== null && request !== this.lastSearchRequest) this.query.focus();
     this.lastSearchRequest = request;
     if (request !== null) return this.searchResults(room, colors, fontDelta);
+    if (navigation.revision !== this.navRevision) {
+      this.navRevision = navigation.revision;
+      if (navigation.target) this.reveal = this.highlight = navigation.target;
+    }
     const scrollTo = this.reveal ? timelineIndex(this.reveal) : null;
     this.reveal = null;
-    const id = "messages-" + room;
+    const id = "messages-" + room + "-" + navigation.generation;
     const row = index => {
       const r = timelineItem(index);
       if (!r) return div();
@@ -270,7 +277,7 @@ export default class Timeline extends View {
       .child(div().flex_1().min_h(0).relative()
         .child(list(id, count, i => timelineItem(i)?.id ?? String(i), row,
             {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo}).size_full()
-            .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {
+             .when(connection() === "online" && !navigation.historical, el => el.on_last_visible_item((key, cx) => {
               if (room !== selectedRoom()) return;
               const index = timelineIndex(key);
               if (index === null) return;
@@ -298,6 +305,20 @@ export default class Timeline extends View {
               }
             }))
          .child(Scrollbar.vertical(id).absolute().inset_0()))
+        .when(navigation.historical, el => {
+          const button = (text, action) => div().id(text).p(5).cursor_pointer().child(text).on_click((_, cx) => {
+            if (this.navigating) return;
+            this.navigating = true; this.navError = "";
+            cx.spawn(async cx => {
+              try { await action(room); } catch (error) { this.navError = String(error); }
+              this.navigating = false; cx.notify();
+            });
+          });
+          return el.child(h_flex().gap(8)
+            .when(!navigation.atEnd, bar => bar.child(button("Later messages", loadLaterHistory)))
+            .child(button("Return to live", returnToLive)))
+            .when(!!this.navError, box => box.child(this.navError));
+        })
        .when(!!target, el => el.child(this.actions(target, colors)));
   }
 }

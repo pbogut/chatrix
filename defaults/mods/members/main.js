@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
-  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail } from "chatrix";
+  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, openTimelineEvent } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -136,7 +136,8 @@ export default class Members extends View {
         .child(v_flex().id("pins-scroll").overflow_y_scrollbar().children(pins.map(r =>
           v_flex().id(r.id).py(6).border_b(1).border_color(colors.border)
             .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
-            .child(div().child(r.body))
+             .child(div().child(r.body))
+             .child(button("open-" + r.id, "Show in timeline", cx => this.run(cx, () => openTimelineEvent(room.id, r.eventId))))
             .when(room?.canPin, el => el.child(button("unpin-" + r.id, "Unpin", cx => {
               cx.spawn(async cx => {
                 try { await setMessagePinned(room.id, r.eventId, false); } catch (e) { this.error = String(e); }

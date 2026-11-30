@@ -113,6 +113,11 @@ declare module "chatrix" {
   /** Search the selected room's locally decrypted, loaded history, newest first. */
   export function searchRoomHistory(query: string): { items: Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">[]; atStart: boolean };
   export function loadEarlierHistory(roomId: string): Promise<void>;
+  /** Reveal an event in a joined room. Loads its surrounding history if needed. */
+  export function openTimelineEvent(roomId: string, eventId: string): Promise<void>;
+  export function timelineNavigation(): { target: string | null; revision: number; generation: number; historical: boolean; atEnd: boolean };
+  export function loadLaterHistory(roomId: string): Promise<void>;
+  export function returnToLive(roomId: string): Promise<void>;
   export function roomSearchOpen(): boolean;
   /** Null when closed. Changes when the window asks the search input to take focus. */
   export function roomSearchRequest(): number | null;

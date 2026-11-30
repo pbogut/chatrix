@@ -81,8 +81,11 @@ api("PUT", "rooms/" + quote(outside, safe="") + "/send/m.room.message/swatch",
     {"msgtype": "m.image", "body": "Workshop swatch", "url": room_image}, tokens[0])
 for i in range(65):
     body = "Beginning" if i == 0 else "Newest" if i == 64 else f"Archive entry {i}"
-    api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
+    sent = api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
         {"msgtype": "m.text", "body": body}, tokens[0])
+    if i == 0 and sys.argv[5:] == ["--search"]:
+        api("PUT", "rooms/" + quote(outside, safe="") + "/state/m.room.pinned_events",
+            {"pinned":[sent["event_id"]]}, tokens[0])
 dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invite": [b["user_id"]]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
 for own, peer, token in [(a, b, tokens[0]), (b, a, tokens[1])]:

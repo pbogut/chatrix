@@ -134,6 +134,7 @@ pub fn chat(
         "selectedSpace",
         "timelineLength",
         "timelineIndex",
+        "timelineNavigation",
         "timelineItem",
         "profile",
         "contacts",
@@ -214,6 +215,7 @@ pub fn chat(
                 ),
                 "selectedSpace" => json!(s.selection.space),
                 "timelineLength" => json!(s.rows.len()),
+                "timelineNavigation" => json!(s.navigation),
                 "timelineIndex" => {
                     let id = args.string(0)?;
                     json!(s.rows.iter().position(|row| row.id == id))
@@ -408,10 +410,22 @@ pub fn chat(
     let room_list = backend.clone();
     let pins = backend.clone();
     let poll_backend = backend.clone();
-    for name in ["loadEarlierHistory", "loadEarlierFiles"] {
+    for name in [
+        "loadEarlierHistory",
+        "loadEarlierFiles",
+        "loadLaterHistory",
+        "returnToLive",
+        "openTimelineEvent",
+    ] {
         let history = backend.clone();
         module = module.async_function(name, move |args| {
-            let command = Command::Earlier(args.string(0)?.into());
+            let room = args.string(0)?.to_owned();
+            let command = match name {
+                "openTimelineEvent" => Command::OpenEvent(room, args.string(1)?.into()),
+                "returnToLive" => Command::ReturnToLive(room),
+                "loadLaterHistory" => Command::Later(room),
+                _ => Command::Earlier(room),
+            };
             let backend = history.clone();
             Ok(async move { execute(backend, command).await })
         });

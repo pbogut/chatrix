@@ -5,6 +5,7 @@ pub use email::{EmailEdit, PasswordReset};
 mod leaving;
 mod membership;
 mod messages;
+mod navigation;
 mod notifications;
 pub(crate) use notifications::{
     grouped_settings, keyword_settings, message_notification_modes, room_notification_mode,
@@ -174,6 +175,7 @@ pub struct State {
     >,
     pub rows: imbl::Vector<Row>,
     pub history_at_start: bool,
+    pub navigation: navigation::TimelineNavigation,
     pub room_search_request: Option<u32>,
     pub draft: Option<drafts::TextDraft>,
     pub user: String,
@@ -278,6 +280,9 @@ pub enum Command {
     Register(Register),
     Logout,
     SelectRoom(String),
+    OpenEvent(String, String),
+    ReturnToLive(String),
+    Later(String),
     SelectSpace(String),
     CreatePoll {
         room: String,
@@ -449,14 +454,16 @@ struct ActiveRoom {
     listener: JoinHandle<()>,
 }
 enum RowSource {
-    Main,
+    Main(u64),
     Pins,
     Thread(String),
 }
 impl RowSource {
     fn rows<'a>(&self, s: &'a mut State) -> Option<&'a mut imbl::Vector<Row>> {
         match self {
-            Self::Main => Some(&mut s.rows),
+            Self::Main(generation) => {
+                (s.navigation.generation == *generation).then_some(&mut s.rows)
+            }
             Self::Pins if matches!(s.room_panel, Some(RoomPanel::Pins)) => Some(&mut s.pinned_rows),
             Self::Pins => None,
             Self::Thread(root) => s
@@ -1214,6 +1221,14 @@ impl Actor {
                 self.select(&id).await?;
                 self.handle.narrow_navigation(false);
             }
+            Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
+            Command::Later(room) => self.later_events(&room).await?,
+            Command::ReturnToLive(room) => {
+                self.timeline(&room)?;
+                if self.handle.state.read().unwrap().navigation.historical {
+                    self.open_timeline(&room, None).await?;
+                }
+            }
             Command::SelectSpace(id) => {
                 {
                     let s = self.handle.state.read().unwrap();
@@ -1642,6 +1657,13 @@ impl Actor {
         if self.timeline(id).is_ok() {
             return Ok(());
         }
+        self.open_timeline(id, None).await
+    }
+    async fn open_timeline(
+        &mut self,
+        id: &str,
+        target: Option<&matrix_sdk::ruma::EventId>,
+    ) -> Result<()> {
         let account = self.account.as_ref().unwrap();
         let room = account
             .client
@@ -1651,35 +1673,65 @@ impl Actor {
             !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
             "not a joined chat room"
         );
-        let builder = room.timeline_builder().track_read_marker_and_receipts(
+        let mut builder = room.timeline_builder().track_read_marker_and_receipts(
             matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
         );
+        if let Some(target) = target {
+            use matrix_sdk_ui::timeline::{TimelineEventFocusThreadMode, TimelineFocus};
+            builder = builder.with_focus(TimelineFocus::Event {
+                target: target.to_owned(),
+                num_context_events: 20,
+                thread_mode: TimelineEventFocusThreadMode::Automatic {
+                    hide_threaded_events: false,
+                },
+            });
+        }
         // Building a cached timeline loads thread replies. Poll it outside the
         // room-management call stack, which may already be several SDK calls deep.
         let timeline = Arc::new(tokio::spawn(builder.build()).await??);
-        let people = members(&room, &self.handle.media).await?;
-        let draft = drafts::TextDraft::load(&room, None).await?;
+        if let Some(target) = target {
+            ensure!(
+                timeline.item_by_event_id(target).await.is_some(),
+                "event is not visible in this room"
+            );
+        }
+        let same_room = self.timeline(id).is_ok();
+        let new_room = if same_room { None } else {
+            let people = members(&room, &self.handle.media).await?;
+            let draft = drafts::TextDraft::load(&room, None).await?;
+            self.pins = None;
+            self.thread_list = None;
+            self.thread_timeline = None;
+            Some((people, draft))
+        };
         self.active = None;
-        self.pins = None;
-        self.thread_list = None;
-        self.thread_timeline = None;
         self.handle.edit(|s| {
-            s.conversation = None;
-            s.threads = Default::default();
-            s.selection.room = id.to_owned();
-            if let Some(sender) = &s.typing_sender {
-                sender.send_replace(None);
+            if let Some((people, draft)) = new_room {
+                s.conversation = None;
+                s.threads = Default::default();
+                s.selection.room = id.to_owned();
+                if let Some(sender) = &s.typing_sender {
+                    sender.send_replace(None);
+                }
+                s.draft = Some(draft);
+                s.pinned_rows.clear();
+                s.members = people;
             }
-            s.draft = Some(draft);
+            s.navigation.replace(target.is_some());
             s.rows.clear();
             s.history_at_start = false;
             s.room_search_request = None;
-            s.pinned_rows.clear();
-            s.members = people;
         });
-        self.active = Some(self.subscribe_rows(timeline, RowSource::Main).await);
-        self.save_selection()?;
-        self.refresh_room_panel().await
+        let generation = self.handle.state.read().unwrap().navigation.generation;
+        self.active = Some(
+            self.subscribe_rows(timeline, RowSource::Main(generation))
+                .await,
+        );
+        if !same_room {
+            self.save_selection()?;
+            self.refresh_room_panel().await?;
+        }
+        Ok(())
     }
     async fn refresh_room_panel(&mut self) -> Result<()> {
         self.thread_timeline = None;
@@ -1913,6 +1965,8 @@ impl Actor {
                     s.threads = Default::default();
                     s.conversation = None;
                     s.selection.room.clear();
+                    s.room_search_request = None;
+                    s.navigation.replace(false);
                     s.draft = None;
                     s.rows.clear();
                     s.pinned_rows.clear();
