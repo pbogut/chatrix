@@ -29,6 +29,20 @@ pub struct Account {
 }
 
 impl Account {
+    pub async fn email_addresses(&self) -> Result<Vec<String>> {
+        use matrix_sdk::ruma::thirdparty::Medium;
+        let account = self.client.account();
+        let addresses: Vec<_> = account
+            .get_3pids()
+            .await?
+            .threepids
+            .into_iter()
+            .filter(|id| id.medium == Medium::Email)
+            .map(|id| id.address)
+            .collect();
+        Ok(addresses)
+    }
+
     pub async fn transfer_room_keys(
         &self,
         path: PathBuf,

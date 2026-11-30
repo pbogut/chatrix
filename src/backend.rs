@@ -1,4 +1,6 @@
 mod aliases;
+mod email;
+pub use email::EmailEdit;
 mod leaving;
 mod membership;
 mod messages;
@@ -233,6 +235,7 @@ pub enum Command {
     AccountNotifications(String),
     MessageNotificationMode(String, String),
     NotificationTargets(Option<(String, bool)>),
+    EmailAddresses(EmailEdit),
     DesktopNotifications(String, bool),
     SessionNotifications(String, bool),
     RenameSession(String, String),
@@ -285,6 +288,7 @@ impl Backend {
             active: None,
             pins: None,
             verification: None,
+            pending_email: None,
         };
         rt.spawn(actor.run(rx));
         (handle, changed)
@@ -386,6 +390,7 @@ struct Actor {
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
     verification: Option<VerificationRequest>,
+    pending_email: Option<email::PendingEmail>,
 }
 impl Actor {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
@@ -893,6 +898,7 @@ impl Actor {
                 self.pins = None;
                 self.handle.media.clear();
                 self.verification = None;
+                self.pending_email = None;
                 self.account = None;
                 self.handle.edit(|s| {
                     *s = State {
@@ -1042,6 +1048,54 @@ impl Actor {
             }
             Command::NotificationTargets(change) => {
                 return notifications::notification_targets(client, change).await;
+            }
+            Command::EmailAddresses(edit) => {
+                ensure!(
+                    self.deployment.setting_defaults.third_party_id != Some(false),
+                    "email settings disabled by deployment"
+                );
+                let editable = client
+                    .homeserver_capabilities()
+                    .can_change_thirdparty_ids()
+                    .await?;
+                ensure!(
+                    editable || matches!(edit, EmailEdit::List | EmailEdit::Cancel),
+                    "the homeserver does not allow email address changes"
+                );
+                match edit {
+                    EmailEdit::List => (),
+                    EmailEdit::Cancel => self.pending_email = None,
+                    EmailEdit::Request(address) => {
+                        self.pending_email =
+                            Some(email::PendingEmail::request(client, &address).await?)
+                    }
+                    EmailEdit::Confirm {
+                        address,
+                        password,
+                        code,
+                    } => {
+                        let pending = self
+                            .pending_email
+                            .as_mut()
+                            .filter(|p| p.address == address)
+                            .context("request a new verification email")?;
+                        pending.confirm(client, &code, password).await?;
+                        self.pending_email = None;
+                    }
+                    EmailEdit::Remove(address) => {
+                        client
+                            .account()
+                            .delete_3pid(
+                                &address,
+                                matrix_sdk::ruma::thirdparty::Medium::Email,
+                                None,
+                            )
+                            .await?;
+                    }
+                }
+                return Ok(
+                    json!({"editable":editable, "addresses":account.email_addresses().await?, "pending":self.pending_email.as_ref().map(email::PendingEmail::details)}),
+                );
             }
             Command::About => {
                 return Ok(json!({

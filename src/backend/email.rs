@@ -1,0 +1,120 @@
+use anyhow::{Context, Result, ensure};
+use matrix_sdk::{
+    Client, reqwest,
+    ruma::{ClientSecret, OwnedClientSecret, OwnedSessionId, api::client::uiaa, uint},
+};
+use serde_json::{Value, json};
+
+pub enum EmailEdit {
+    List,
+    Request(String),
+    Confirm {
+        address: String,
+        password: String,
+        code: String,
+    },
+    Remove(String),
+    Cancel,
+}
+
+pub(super) struct PendingEmail {
+    pub address: String,
+    secret: OwnedClientSecret,
+    sid: OwnedSessionId,
+    submit_url: Option<String>,
+}
+
+impl PendingEmail {
+    pub(super) async fn request(client: &Client, address: &str) -> Result<Self> {
+        let address = address.trim();
+        ensure!(!address.is_empty(), "enter your email address");
+        let secret = ClientSecret::new();
+        let response = client
+            .account()
+            .request_3pid_email_token(&secret, address, uint!(1))
+            .await?;
+        Ok(Self {
+            address: address.into(),
+            secret,
+            sid: response.sid,
+            submit_url: response.submit_url,
+        })
+    }
+
+    pub(super) fn details(&self) -> Value {
+        json!({"address":self.address, "needsCode":self.submit_url.is_some()})
+    }
+
+    async fn submit_code(&mut self, client: &Client, code: &str) -> Result<()> {
+        if let Some(endpoint) = &self.submit_url {
+            ensure!(
+                !code.trim().is_empty(),
+                "enter the code from the verification email"
+            );
+            let url = reqwest::Url::parse(endpoint)?;
+            ensure!(
+                url.scheme() == "https"
+                    || (url.scheme() == "http" && url.origin() == client.homeserver().origin()),
+                "insecure verification service"
+            );
+            // This request goes to the verification service. Never attach the Matrix access token.
+            let body = json!({"client_secret":self.secret, "sid":self.sid, "token":code.trim()});
+            let response = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(30))
+                .build()?
+                .post(url)
+                .header("Content-Type", "application/json")
+                .body(body.to_string())
+                .send()
+                .await?
+                .error_for_status()?;
+            ensure!(
+                serde_json::from_slice::<Value>(&response.bytes().await?)?["success"] == true,
+                "verification code rejected"
+            );
+            self.submit_url = None;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn confirm(
+        &mut self,
+        client: &Client,
+        code: &str,
+        password: String,
+    ) -> Result<()> {
+        self.submit_code(client, code).await?;
+        let account = client.account();
+        if let Err(error) = account.add_3pid(&self.secret, &self.sid, None).await {
+            let Some(info) = error.as_uiaa_response() else {
+                return Err(error.into());
+            };
+            ensure!(
+                info.flows.iter().any(|f| f
+                    .stages
+                    .iter()
+                    .all(|s| s == &uiaa::AuthType::Password || info.completed.contains(s))),
+                "this homeserver requires another authentication method"
+            );
+            ensure!(
+                !password.is_empty(),
+                "enter your current password to confirm this address"
+            );
+            let user = client.user_id().context("signed out")?;
+            let mut auth = uiaa::Password::new(
+                uiaa::UserIdentifier::Matrix(uiaa::MatrixUserIdentifier::new(user.to_string())),
+                password,
+            );
+            auth.session.clone_from(&info.session);
+            account
+                .add_3pid(
+                    &self.secret,
+                    &self.sid,
+                    Some(uiaa::AuthData::Password(auth)),
+                )
+                .await?;
+        }
+        Ok(())
+    }
+}

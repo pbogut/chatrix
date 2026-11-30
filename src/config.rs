@@ -30,6 +30,8 @@ pub struct HelpLink {
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingDefaults {
+    #[serde(rename = "UIFeature.thirdPartyId")]
+    pub third_party_id: Option<bool>,
     #[serde(rename = "UIFeature.advancedSettings")]
     pub advanced_settings: Option<bool>,
     #[serde(rename = "UIFeature.roomHistorySettings")]

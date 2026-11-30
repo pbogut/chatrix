@@ -73,6 +73,8 @@ Both dialogs show Advanced by default. `--room-settings` restarts with `setting_
 
 Sources: [Account tab][account], [global profile][profile], [email and phone editor][threepid], [password editor][password] and [deactivation dialog][deactivate]. All profile and credential changes below belong to the Matrix account.
 
+`--notification-email` also adds an address through My profile. Continuing before verification leaves the account unchanged. After the test follows the link in MailHog, the address appears on the homeserver. It reopens the list after restart, cancels removal, then confirms removal and checks that both other addresses remain.
+
 | Control | Choices and initial value | Availability | Effect and test |
 |---|---|---|---|
 | Avatar: choose / remove | Existing profile image or fallback; remove requires an image | Server permits changing the avatar | Upload a distinguishable image, observe it on another client, then remove it. A rejected upload must keep the previous image. |

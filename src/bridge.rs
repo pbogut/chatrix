@@ -1,5 +1,6 @@
 use crate::backend::{
-    Backend, Command, EditTarget, MessageAction, People, ProfileEdit, RoomAction,
+    Backend, Command, EditTarget, EmailEdit, MessageAction, People, ProfileEdit,
+    RoomAction,
 };
 use async_channel::Sender;
 use herdr_shell::{HostArguments, HostError, HostModule, HostValue};
@@ -485,6 +486,7 @@ pub fn account(
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
+                "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
@@ -530,6 +532,14 @@ pub fn account(
                 "accountNotifications" => Command::AccountNotifications(arg(1)?),
                 "messageNotificationMode" => Command::MessageNotificationMode(arg(1)?, arg(2)?),
                 "notificationTargets" => Command::NotificationTargets(if args.len() > 1 { Some((arg(1)?, args.boolean(2)?)) } else { None }),
+                "emailAddresses" => Command::EmailAddresses(match args.string(1)? {
+                    "list" => EmailEdit::List,
+                    "request" => EmailEdit::Request(arg(2)?),
+                    "confirm" => EmailEdit::Confirm { address:arg(2)?, password:arg(3)?, code:arg(4)? },
+                    "remove" => EmailEdit::Remove(arg(2)?),
+                    "cancel" => EmailEdit::Cancel,
+                    _ => return Err(HostError::new("unknown email action")),
+                }),
                 "desktopNotifications" => Command::DesktopNotifications(arg(1)?, args.boolean(2)?),
                 "sessionNotifications" => Command::SessionNotifications(arg(1)?, args.boolean(2)?),
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),

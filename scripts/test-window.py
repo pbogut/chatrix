@@ -834,6 +834,67 @@ with ExitStack() as cleanup:
                     (Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "mailbox.json").write_bytes(response.read())
                 raise
             print("PASS: two email addresses received a real message via SMTP. After restart, disabling one preserved delivery to the other.", flush=True)
+            def open_emails():
+                bob.xdo("key", "ctrl+comma")
+                bob.see("pairing")
+                bob.click("profile")
+                bob.click("addresses", buttons=True)
+                bob.see("New")
+            bob.click("chat")
+            open_emails()
+            def addresses_on_server():
+                return {p["address"] for p in api(bob,"account/3pid")["threepids"]}
+            address = "verified@chatrix.test"
+            bob.click("New", 28)
+            bob.xdo("type", address)
+            bob.click("Add", buttons=True)
+            bob.see("Follow")
+            def confirm_email():
+                bob.click("Current", 28)
+                bob.xdo("type", "chatrix-test-password")
+                bob.click("Continue", buttons=True)
+            confirm_email()
+            bob.see("Follow")
+            assert address not in addresses_on_server()
+            from urllib.parse import urlsplit
+            def link():
+                with urlopen(os.environ["CHATRIX_TEST_MAILBOX"] + "/api/v2/messages") as response:
+                    for mail in json.load(response)["items"]:
+                        if not any(to["Mailbox"] == "verified" for to in mail["To"]):
+                            continue
+                        message = message_from_string(mail["Raw"]["Data"], policy=policy.default)
+                        for part in message.walk():
+                            if part.get_content_type() == "text/plain":
+                                match = re.search(r"https?://[^\s<>]+/add_threepid/email/submit_token\?[^\s<>]+", part.get_content())
+                                if match:
+                                    return urlsplit(match.group(0))
+            url = until("account verification email", link)
+            assert url.path.endswith("/add_threepid/email/submit_token")
+            with urlopen(SERVER + url.path + "?" + url.query) as validated:
+                assert validated.status == 200
+            confirm_email()
+            until("verified email added", lambda: addresses_on_server() == addresses | {address})
+            bob.xdo("key", "alt+F4")
+            assert bob.app.wait(timeout=15) == 0
+            bob.start()
+            bob.see("Encrypted", left=440)
+            open_emails()
+            def remove_verified():
+                def locate():
+                    words = bob.words()
+                    row = next((w for w in words if "verified@" in w["text"].lower()), None)
+                    if row:
+                        buttons = bob.words(True, enlarged=True)
+                        return next((w for w in buttons if w["text"].lower() == "remove" and int(w["top"]) > int(row["top"])), None)
+                button = until("remove the verified address", locate)
+                bob.xdo("mousemove","--window",bob.window,int(button["left"]) + 5,int(button["top"]) + 5,"click",1)
+            remove_verified()
+            bob.click("Cancel", buttons=True)
+            assert address in addresses_on_server()
+            remove_verified()
+            bob.click("Confirm", buttons=True)
+            until("removed only the selected address", lambda: addresses_on_server() == addresses)
+            print("PASS: an unverified email could not be added. Following its emailed link added the address; restart, cancelled removal and confirmed removal preserved both other addresses.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--message-notifications"]:
             alice.click("All", right=68)
