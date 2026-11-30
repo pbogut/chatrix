@@ -221,6 +221,17 @@ export default class Account extends View {
        Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text));
     const button = (id, title, action) => div().id(id).rounded(6).p(7).bg(c.button).text_color(c.buttonText).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
+    const previewControls = room => {
+      const override = room ? s.roomMediaPreviews : s.accountMediaPreviews;
+      const current = override ?? s.accountMediaPreviews ?? "on";
+      const options = [["Always hide", "off"], ...(room ? [] : [["In private rooms", "private"]]), ["Always show", "on"]];
+      return v_flex().gap(4).child(label("Timeline media previews"))
+        .child(h_flex().flex_wrap().gap(5).children(options.map(([name, value]) =>
+          button("preview-" + value, (current === value ? "✓ " : "") + name, cx => this.run(cx, "mediaPreviews", room, value)))))
+        .when(room && !override, el => el.child(label("Using account setting: " + current)))
+        .when(!!override, el => el.child(button("reset-media", room ? "Use account setting" : "Use default media setting",
+          cx => this.run(cx, "mediaPreviews", room, ""))));
+    };
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
@@ -479,12 +490,18 @@ export default class Account extends View {
             cx => this.run(cx, "appearance", "feature_bridge_state", String(!s.bridgeState))))
         .when(!s.bridgeStateLocked && !s.bridgeStateInherited, el => el.child(button("reset-bridge-lab", "Reset bridge information",
           cx => this.run(cx, "appearance", "feature_bridge_state", ""))));
+    } else if (this.mediaSafetyPage) {
+      content.child(button("back-media", this.security ? "Back to Security & Privacy" : "Back to Preferences", cx => { this.mediaSafetyPage = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Moderation and safety"))
+        .child(button("invite-avatars", s.hideInviteAvatars ? "Show invitation avatars" : "Hide invitation avatars",
+          cx => this.run(cx, "inviteAvatars", s.hideInviteAvatars ? "on" : "off")))
+        .child(previewControls(""));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Security & Privacy"))
-        .child(button("invite-avatars", s.hideInviteAvatars ? "Show invitation avatars" : "Hide invitation avatars",
-          cx => this.run(cx, "inviteAvatars", s.hideInviteAvatars ? "on" : "off")))
+        .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); }))
         .child(div().child("Ignored users"))
         .when(!s.ignoredUsers.length, el => el.child(label("You are not ignoring anyone.")))
         .children(s.ignoredUsers.map(id => h_flex().gap(8).items_center()
@@ -596,7 +613,8 @@ export default class Account extends View {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
       content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(h_flex().gap(6).child(button("back-chat", "Back to chat", () => closeSettings()))
+          .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); })))
         .child(div().font_semibold().child("Room list"))
         .child(button("message-previews", `Show message previews: ${p.messagePreviews ? "on" : "off"}`,
           cx => this.run(cx, "appearance", "RoomList.showMessagePreview", String(!p.messagePreviews))))
@@ -1069,7 +1087,8 @@ export default class Account extends View {
            })))
            .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
-        .child(label(this.editor.id || s.user))
+         .child(label(this.editor.id || s.user))
+         .when(this.editor.target === "room" && !f.space, el => el.child(previewControls(this.editor.id)))
         .when(!!current && (!f.space || this.draft === null), el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
         .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))

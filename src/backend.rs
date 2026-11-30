@@ -92,6 +92,11 @@ pub struct Room {
     pub can_invite: bool,
     pub avatar: Option<String>,
     pub topic: String,
+    #[serde(skip)]
+    pub show_media_previews: bool,
+    #[serde(skip)]
+    pub media_preview_override:
+        Option<matrix_sdk::ruma::events::media_preview_config::MediaPreviews>,
     pub direct: bool,
     #[serde(rename = "dmPartner")]
     pub dm_partner: Option<String>,
@@ -167,6 +172,8 @@ pub struct State {
     pub contacts: std::collections::BTreeMap<String, String>,
     pub ignored_users: Vec<String>,
     pub hide_invite_avatars: bool,
+    pub account_media_previews:
+        Option<matrix_sdk::ruma::events::media_preview_config::MediaPreviews>,
     pub profile: Option<Profile>,
     pub rooms: Vec<Room>,
     pub other_rooms: Vec<OtherRoom>,
@@ -356,6 +363,7 @@ pub enum Command {
     ),
     EncryptionStatus,
     InviteAvatars(String),
+    MediaPreviews(String, String),
     SetKeyStorage(bool),
     ChangeRecoveryKey(Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>),
 }
@@ -1607,6 +1615,9 @@ impl Actor {
             Command::InviteAvatars(value) => {
                 media_policy::set_invite_avatars(client, &value).await?
             }
+            Command::MediaPreviews(room, value) => {
+                media_policy::set_previews(client, &room, &value).await?
+            }
             Command::ChangeRecoveryKey(key) => {
                 use matrix_sdk::encryption::recovery::RecoveryState;
                 let recovery = client.encryption().recovery();
@@ -1893,6 +1904,8 @@ impl Actor {
                     latest.forget_room(&id).await;
                 }
             }
+            let (hide_invite_avatars, account_media_previews) =
+                media_policy::account_policy(client).await?;
             for room in client.joined_rooms() {
                 if !room.is_space()
                     && let Some(latest) = latest
@@ -1953,7 +1966,11 @@ impl Actor {
                     }
                 }
                 let power = room.power_levels_or_default().await;
+                let (show_media_previews, media_preview_override) =
+                    media_policy::room_policy(&room, account_media_previews.as_ref()).await?;
                 rooms.push(Room {
+                    show_media_previews,
+                    media_preview_override,
                     access: room_access::RoomAccess::read(&room, &power, &self.deployment),
                     pinned_events: room
                         .pinned_event_ids()
@@ -1992,7 +2009,6 @@ impl Actor {
                 });
             }
             rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-            let hide_invite_avatars = media_policy::hide_invite_avatars(client).await?;
             let other_rooms = self.other_rooms(hide_invite_avatars).await?;
             let current = self.handle.state.read().unwrap().selection.room.clone();
             let target = rooms
@@ -2009,6 +2025,7 @@ impl Actor {
                 s.rooms = rooms;
                 s.other_rooms = other_rooms;
                 s.hide_invite_avatars = hide_invite_avatars;
+                s.account_media_previews = account_media_previews;
                 s.room_state_revision += 1;
             });
             if let Some(id) = target {

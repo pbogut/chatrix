@@ -46,6 +46,8 @@ Right-click a timeline message to reply, start a thread, react or copy its link.
 
 Open **Room info > Files** to browse attachments or load older ones. Choose a file there, or right-click its timeline message and choose **Download**, to save the decrypted original.
 
+In **Preferences > Moderation and safety**, choose whether to show other people's media everywhere, only in private rooms, or nowhere. Your own pictures stay visible. **Room settings > General** lets you override that choice for a single room. Both choices follow your account.
+
 Choose **Search** in the room header to find text in loaded messages, including decrypted messages while offline. **Search earlier messages** loads another page of history. Select a result to read it in the timeline without losing your draft.
 
 Choose **Search all rooms**, type a phrase and press Enter to ask the homeserver for matching unencrypted messages. Results include the room name. Select one to open the conversation at that message.

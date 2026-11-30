@@ -1907,6 +1907,7 @@ with ExitStack() as cleanup:
         until("invitation thumbnail", lambda: avatar_pixels() > 400)
         alice.xdo("key", "ctrl+comma")
         alice.click("Privacy")
+        alice.click("Moderation")
         alice.click("Hide", buttons=True)
         until("account hides invitation pictures", lambda: preview_data() == {**baseline, "invite_avatars":"off"})
         alice.click("chat")
@@ -2459,7 +2460,13 @@ with ExitStack() as cleanup:
     element_appearance = sys.argv[1:] == ["--element-appearance"]
     element_sidebar = sys.argv[1:] == ["--element-sidebar"]
     element_notifications = sys.argv[1:] == ["--element-notifications"]
-    if element_media or element_messages or element_appearance or element_sidebar or element_notifications:
+    element_previews = sys.argv[1:] == ["--element-previews"]
+    if element_media or element_messages or element_appearance or element_sidebar or element_notifications or element_previews:
+        if element_previews:
+            alice.click("DM", left=70, right=438)
+            alice.see("Violet", left=440)
+            violet, sienna = (120, 63, 171), (181, 83, 46)
+            until("both images displayed", lambda: alice.swatch(violet) and alice.swatch(sienna))
         if element_notifications:
             alice.click("Info", left=800)
             alice.click("settings", left=800)
@@ -2485,6 +2492,50 @@ with ExitStack() as cleanup:
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")])
         cleanup.callback(stop, peer)
+        if element_previews:
+            until("Element hid the peer's image", lambda: not alice.swatch(violet) and alice.swatch(sienna), timeout=90)
+            alice.see("hidden", left=440)
+            alice.xdo("key", "ctrl+comma")
+            alice.click("Preferences")
+            alice.click("Moderation")
+            alice.click("private", buttons=True)
+            alice.click("chat")
+            until("peer's image displayed in an invite-only room", lambda: alice.swatch(violet))
+            assert peer.wait(timeout=35) == 0
+            session, dm = alice.session()["session"], alice.selected()
+            def api(path, body=None):
+                with urlopen(Request(SERVER + "/_matrix/client/v3/" + path,
+                                     None if body is None else json.dumps(body).encode(),
+                                     {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"},
+                                     method="GET" if body is None else "PUT")) as response:
+                    return json.load(response)
+            event = "io.element.msc4278.media_preview_config"
+            prefix = "user/" + quote(session["user_id"], safe="")
+            room_data = prefix + "/rooms/" + quote(dm, safe="") + "/account_data/" + event
+            api(room_data, {"org.example.keep":7})
+            api("rooms/" + quote(dm, safe="") + "/state/m.room.join_rules", {"join_rule":"public"})
+            until("public room hides the peer's image", lambda: not alice.swatch(violet) and alice.swatch(sienna))
+            def room_settings():
+                row = alice.see("DM", left=70, right=438)
+                alice.xdo("mousemove", "--window", alice.window, int(row["left"])+4, int(row["top"])+3, "click", 3)
+                alice.click("settings", left=70, right=438)
+            room_settings()
+            alice.click("show", buttons=True)
+            until("room override saved", lambda: api(room_data) == {"org.example.keep":7, "media_previews":"on"})
+            alice.click("chat")
+            until("room override displays image", lambda: alice.swatch(violet))
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            until("room override survived restart", lambda: alice.swatch(violet))
+            room_settings()
+            alice.click("Use", buttons=True)
+            until("reset removed only the room override", lambda: api(room_data) == {"org.example.keep":7})
+            alice.click("chat")
+            until("public room follows account again", lambda: not alice.swatch(violet) and alice.swatch(sienna))
+            assert api(prefix + "/account_data/" + event)["media_previews"] == "private"
+            print("PASS: private-only previews followed the live join rule, kept the sender's own image visible, and honored a room override across restart and reset.", flush=True)
+            sys.exit(0)
         if element_notifications:
             def current_mode():
                 words = alice.words()

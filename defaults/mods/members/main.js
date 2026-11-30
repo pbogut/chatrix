@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
-  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, openTimelineEvent } from "chatrix";
+  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -64,7 +64,7 @@ export default class Members extends View {
           .child(button("close", "Close", () => closeRoomPanel())))
         .when(!items.length, el => el.child(atStart ? "No files in this room" : "No files in the loaded history"))
         .child(list("files-" + room?.id, items.length, i => items[i].eventId, i => {
-          const r = items[i], preview = r.image && thumbnail(r.image);
+          const r = items[i], preview = r.image && mediaPreviewVisible(room.id, r.sender) && thumbnail(r.image);
           return v_flex().id(r.eventId).py(6).gap(4).border_b(1).border_color(colors.border).cursor_pointer()
             .accessibility_label("Download " + r.attachment.name)
             .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))

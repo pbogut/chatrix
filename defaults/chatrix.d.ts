@@ -73,6 +73,8 @@ declare module "chatrix" {
   export type RoomPanel = "info" | "people" | "pins" | "threads" | "files";
   /** Attachments in loaded room history, newest first. */
   export function roomFiles(): {items: Row[]; atStart: boolean};
+  /** Whether a sender's media in this room should be previewed. Check before requesting a thumbnail. */
+  export function mediaPreviewVisible(roomId: string, sender: string): boolean;
   export function loadEarlierFiles(roomId: string): Promise<void>;
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;

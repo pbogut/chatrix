@@ -1,7 +1,7 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment,
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
 
@@ -274,7 +274,8 @@ export default class Timeline extends View {
       const grouped = layout === "group" && r.message && previous?.message && r.sender === previous.sender
         && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp < 300000;
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
-      const preview = media && thumbnail(media);
+      const visibleMedia = media && mediaPreviewVisible(room, r.sender);
+      const preview = visibleMedia && thumbnail(media);
       const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
       const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;
       const heading = [grouped ? null : name, showTime ? timeLabel(r.timestamp, twelveHour) : null, r.status]
@@ -282,7 +283,8 @@ export default class Timeline extends View {
       const body = v_flex().min_w(0).max_w_full()
           .when(bubble, el => el.bg(r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
-          .when(!!preview, el => el.child(picture(preview, r.dimensions, large)))
+           .when(!!preview, el => el.child(picture(preview, r.dimensions, large)))
+           .when(media && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
            .child(h_flex().gap(4).items_start().when(r.emote, el => el.child("* " + name))

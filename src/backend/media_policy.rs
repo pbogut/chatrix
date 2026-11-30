@@ -1,16 +1,55 @@
-use anyhow::{Result, ensure};
-use matrix_sdk::{Client, ruma::serde::Raw};
+use anyhow::{Context, Result, ensure};
+use matrix_sdk::{
+    Client, Room, RoomState,
+    ruma::{
+        RoomId,
+        api::{client::config::get_room_account_data, error::ErrorKind},
+        events::{media_preview_config::MediaPreviews, room::join_rules::JoinRule},
+        serde::Raw,
+    },
+};
 use serde_json::{Map, Value};
 
 pub(super) const EVENT: &str = "io.element.msc4278.media_preview_config";
 
-pub(super) async fn hide_invite_avatars(client: &Client) -> Result<bool> {
-    let value = client
+fn previews(content: &Value) -> Option<MediaPreviews> {
+    match content["media_previews"].as_str()? {
+        "on" => Some(MediaPreviews::On),
+        "off" => Some(MediaPreviews::Off),
+        "private" => Some(MediaPreviews::Private),
+        _ => None,
+    }
+}
+
+pub(super) async fn account_policy(client: &Client) -> Result<(bool, Option<MediaPreviews>)> {
+    let content = client
         .account()
         .account_data_raw(EVENT.into())
         .await?
-        .and_then(|r| r.get_field::<String>("invite_avatars").ok().flatten());
-    Ok(value.as_deref() == Some("off"))
+        .map(|raw| raw.deserialize_as_unchecked::<Value>())
+        .transpose()?
+        .unwrap_or_default();
+    Ok((content["invite_avatars"] == "off", previews(&content)))
+}
+
+pub(super) async fn room_policy(
+    room: &Room,
+    account: Option<&MediaPreviews>,
+) -> Result<(bool, Option<MediaPreviews>)> {
+    let local = room
+        .account_data(EVENT.into())
+        .await?
+        .and_then(|event| event.get_field::<Value>("content").ok().flatten())
+        .and_then(|content| previews(&content));
+    let show = match local.as_ref().or(account) {
+        Some(MediaPreviews::Off) => false,
+        Some(MediaPreviews::Private) => matches!(
+            room.join_rule(),
+            Some(JoinRule::Invite | JoinRule::Knock | JoinRule::Restricted(_))
+        ),
+        _ => true,
+    };
+    Ok((show, local))
 }
 
 pub(super) async fn set_invite_avatars(client: &Client, value: &str) -> Result<()> {
@@ -18,20 +57,62 @@ pub(super) async fn set_invite_avatars(client: &Client, value: &str) -> Result<(
         matches!(value, "" | "off" | "on"),
         "unknown invitation avatar setting"
     );
-    let account = client.account();
-    let mut content: Map<String, Value> = account
-        .fetch_account_data(EVENT.into())
-        .await?
-        .map(|r| r.deserialize_as_unchecked())
-        .transpose()?
-        .unwrap_or_default();
-    if value.is_empty() {
-        content.remove("invite_avatars");
+    set_field(client, "", "invite_avatars", value).await
+}
+
+pub(super) async fn set_previews(client: &Client, room: &str, value: &str) -> Result<()> {
+    ensure!(
+        matches!(value, "" | "off" | "on") || (room.is_empty() && value == "private"),
+        "unknown media preview setting"
+    );
+    set_field(client, room, "media_previews", value).await
+}
+
+async fn set_field(client: &Client, room: &str, key: &str, value: &str) -> Result<()> {
+    let room = if room.is_empty() {
+        None
     } else {
-        content.insert("invite_avatars".into(), value.into());
+        Some(
+            client
+                .get_room(&RoomId::parse(room)?)
+                .filter(|r| r.state() == RoomState::Joined && !r.is_space())
+                .context("join the room first")?,
+        )
+    };
+    let mut content: Map<String, Value> = if let Some(room) = &room {
+        let req = get_room_account_data::v3::Request::new(
+            room.own_user_id().to_owned(),
+            room.room_id().to_owned(),
+            EVENT.into(),
+        );
+        match client.send(req).await {
+            Ok(response) => response.account_data.deserialize_as_unchecked()?,
+            Err(e) if matches!(e.client_api_error_kind(), Some(ErrorKind::NotFound)) => Map::new(),
+            Err(e) => return Err(e.into()),
+        }
+    } else {
+        client
+            .account()
+            .fetch_account_data(EVENT.into())
+            .await?
+            .map(|r| r.deserialize_as_unchecked())
+            .transpose()?
+            .unwrap_or_default()
+    };
+    if value.is_empty() {
+        content.remove(key);
+    } else {
+        content.insert(key.into(), value.into());
     }
-    account
-        .set_account_data_raw(EVENT.into(), Raw::new(&content)?.cast_unchecked())
-        .await?;
+    let raw = Raw::new(&content)?;
+    if let Some(room) = room {
+        room.set_account_data_raw(EVENT.into(), raw.cast_unchecked())
+            .await?;
+    } else {
+        client
+            .account()
+            .set_account_data_raw(EVENT.into(), raw.cast_unchecked())
+            .await?;
+    }
     Ok(())
 }

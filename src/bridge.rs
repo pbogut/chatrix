@@ -151,6 +151,7 @@ pub fn chat(
         "roomListPage",
         "pinnedMessages",
         "roomFiles",
+        "mediaPreviewVisible",
         "roomThreads",
         "threadActivity",
         "threadConversation",
@@ -188,6 +189,10 @@ pub fn chat(
                 "pinnedMessages" => json!(s.pinned_rows),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()).collect::<Vec<_>>(),
                     "atStart":s.history_at_start}),
+                "mediaPreviewVisible" => {
+                    let room = args.string(0)?;
+                    json!(args.string(1)? == s.user || s.rooms.iter().any(|r| r.id == room && r.show_media_previews))
+                }
                 "roomThreads" => json!(s.threads),
                 "threadActivity" => json!(s.thread_activity),
                 "threadConversation" => json!(s.conversation),
@@ -704,6 +709,8 @@ pub fn account(
                 "deviceNotificationsEnabled":s.device_notifications_enabled,
                 "ignoredUsers":s.ignored_users,
                 "hideInviteAvatars":s.hide_invite_avatars,
+                "accountMediaPreviews":s.account_media_previews,
+                "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.as_ref()),
                 "roomStateRevision":s.room_state_revision,
                 "hasUnreadRooms":s.rooms.iter().any(|r| !r.space && r.activity.is_unread()),
                 "pushRulesRevision":s.push_rules_revision,
@@ -813,6 +820,7 @@ pub fn account(
                 "cancel" => Command::Cancel(arg(1)?),
                 "recover" => Command::Recover(arg(1)?),
                 "inviteAvatars" => Command::InviteAvatars(arg(1)?),
+                "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
                 "enableRecovery" | "changeRecoveryKey" => {
                     let key = recovery_key.borrow();
                     let key = key.as_ref().ok_or_else(|| HostError::new("generate a recovery key first"))?;
