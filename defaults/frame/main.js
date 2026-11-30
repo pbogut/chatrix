@@ -33,6 +33,7 @@ export default class Account extends View {
     this.emailCode = InputState.new({placeholder: "Verification code"});
     this.keyword = InputState.new({placeholder: "New keyword"});
     this.policyAddress = InputState.new({placeholder: "#list:server"});
+    this.policyPattern = InputState.new({placeholder: "@bot:* or example.org"});
     this.selectedDevices = new Set();
     this.password.set_masked(true);
     this.newPassword = InputState.new();
@@ -141,6 +142,7 @@ export default class Account extends View {
         if (action === "accountNotifications") this.notificationsEnabled = result;
         if (action === "testNotification") this.info = result;
         if (action === "subscribePolicy") this.policyAddress.set_value("");
+        if (action === "editPersonalRule" && args[1]) this.policyPattern.set_value("");
         if (action === "notificationTargets") this.notificationTargets = result;
         if (["notificationKeyword", "groupedNotification"].includes(action) && args[0] === "add") this.keyword.set_value("");
         if (action === "emailAddresses") {
@@ -480,7 +482,19 @@ export default class Account extends View {
         .child(button("test-notification", "Test notification on this device", cx => this.run(cx, "testNotification")));
     } else if (this.policyPage && s.mjolnir) {
       const viewed = s.policyLists.find(list => list.id === this.viewPolicy);
-      if (viewed) {
+      if (this.personalRules) {
+        const rules = s.policyLists.find(list => list.personal)?.rules || [];
+        content.child(h_flex().gap(8)
+          .child(button("back-lists", "Back to lists", cx => { this.personalRules = false; cx.notify(); }))
+          .child(button("back-chat", "Back to chat", () => closeSettings())))
+          .child(div().font_semibold().child("Personal ban list"))
+          .child(label("The first rule creates a private room called My Ban List. Stay in the room to keep using its rules."))
+          .child(field("Server or user ID to ignore", this.policyPattern))
+          .child(button("add-rule", "Ignore", cx => this.run(cx, "editPersonalRule", this.policyPattern.value(), true)))
+          .when(!rules.length, el => el.child(label("Your list has no rules.")))
+          .children(rules.map(r => h_flex().items_center().gap(8)
+            .child(label(r.entity)).child(button("remove-" + r.event, "Remove", cx => this.run(cx, "editPersonalRule", r.event, false)))));
+      } else if (viewed) {
         content.child(div().font_semibold().child("Ban list rules: " + viewed.name))
           .child(button("close-rules", "Close", cx => { this.viewPolicy = null; cx.notify(); }));
         for (const kind of ["server", "user"]) {
@@ -495,6 +509,7 @@ export default class Account extends View {
           .child(button("back-settings", "Back to settings", cx => { this.policyPage = false; cx.notify(); }))
           .child(button("back-chat", "Back to chat", () => closeSettings())))
           .child(div().font_semibold().child("Ignored users"))
+          .child(button("personal", "Personal ban list", cx => { this.personalRules = true; cx.notify(); }))
           .child(div().child("Subscribed lists"))
           .child(label("Subscribing joins the list room and hides messages that match its rules. Unsubscribing leaves the room."))
           .child(field("Room ID or address of ban list", this.policyAddress))

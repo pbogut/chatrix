@@ -156,6 +156,30 @@ def compare_notifications(page, output):
     print("PASS: Element read Chatrix's All messages rule after muting the same room in Element.", flush=True)
 
 
+def compare_policies(page):
+    room = page.locator(".mx_RoomView_body")
+    room.get_by_role("button", name=re.compile("Show anyways", re.I)).first.wait_for()
+    expect(room.get_by_text("Marigold", exact=True)).to_be_visible()
+    assert not room.get_by_text(re.compile("Welcome @alice:")).is_visible()
+    page.get_by_role("button", name="User menu").first.click()
+    page.get_by_role("menuitem", name="All settings", exact=True).click()
+    dialog = page.locator(".mx_UserSettingsDialog")
+    dialog.get_by_text("Ignored users", exact=True).first.click()
+    rule = dialog.locator("li").filter(has_text="@bob:*")
+    rule.get_by_text("Remove", exact=True).click()
+    expect(rule).to_have_count(0)
+    dialog.get_by_label("Server or user ID to ignore").fill("*.test")
+    dialog.get_by_text("Ignore", exact=True).click()
+    expect(dialog.locator("li").filter(has_text="*.test")).to_be_visible()
+    page.keyboard.press("Escape")
+    room.get_by_text("Restored", exact=True).wait_for(timeout=90000)
+    page.get_by_role("button", name="User menu").first.click()
+    page.get_by_role("menuitem", name="All settings", exact=True).click()
+    dialog.get_by_text("Ignored users", exact=True).first.click()
+    expect(dialog.get_by_text("You have not ignored anyone.")).to_be_visible()
+    print("PASS: Element hid the message revealed only in Chatrix, read its personal rule, published a server rule and saw Chatrix remove it.", flush=True)
+
+
 def capture(root, output, mode):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
@@ -171,7 +195,7 @@ def capture(root, output, mode):
         "default_server_config": {"m.homeserver": {"base_url": server, "server_name": "chatrix.test"}},
         "force_verification": False, "default_theme": "dark", "disable_guests": True,
         "show_labs_settings": True, "setting_defaults": {"analyticsOptIn": False},
-        "features": {"feature_video_rooms": mode == "--sidebar"},
+        "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir"},
     }))
     env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
                XDG_DATA_HOME=str(root / "data"), XDG_CACHE_HOME=str(root / "cache"))
@@ -230,6 +254,9 @@ def capture(root, output, mode):
                     shot("room")
                     if mode == "--media":
                         exchange_image(page, root, output)
+                        return
+                    if mode == "--mjolnir":
+                        compare_policies(page)
                         return
                     if mode == "--messages":
                         exchange_messages(page, output)

@@ -48,6 +48,8 @@ Open **Room info > Files** to browse attachments or load older ones. Choose a fi
 
 In **Preferences > Moderation and safety**, choose whether to show other people's media everywhere, only in private rooms, or nowhere. Your own pictures stay visible. **Room settings > General** lets you override that choice for a single room. Both choices follow your account.
 
+Turn on **Labs > New ways to ignore people** to open **Ignored users** in settings. Add Matrix user or server patterns to your personal list, or subscribe to someone else's list by room ID or alias. Following a shared list joins its room; unsubscribing leaves it. Click **Reveal message** to show one matching message on this device.
+
 Choose **Search** in the room header to find text in loaded messages, including decrypted messages while offline. **Search earlier messages** loads another page of history. Select a result to read it in the timeline without losing your draft.
 
 Choose **Search all rooms**, type a phrase and press Enter to ask the homeserver for matching unencrypted messages. Results include the room name. Select one to open the conversation at that message.

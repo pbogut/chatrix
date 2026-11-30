@@ -2497,7 +2497,11 @@ with ExitStack() as cleanup:
     element_sidebar = sys.argv[1:] == ["--element-sidebar"]
     element_notifications = sys.argv[1:] == ["--element-notifications"]
     element_previews = sys.argv[1:] == ["--element-previews"]
-    if element_media or element_messages or element_appearance or element_sidebar or element_notifications or element_previews:
+    element_mjolnir = sys.argv[1:] == ["--element-mjolnir"]
+    if element_media or element_messages or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir:
+        if element_mjolnir:
+            from mjolnir_journey import create_personal, remove_personal
+            create_personal(alice, SERVER)
         if element_previews:
             alice.click("DM", left=70, right=438)
             alice.see("Violet", left=440)
@@ -2526,8 +2530,13 @@ with ExitStack() as cleanup:
             assert {"Outside", "DM"} <= sidebar_names() and "Encrypted" not in sidebar_names()
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
-                                 "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")])
+                                 "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")],
+                                env=dict(os.environ, CHATRIX_TEST_ROOM=alice.selected()) if element_mjolnir else None)
         cleanup.callback(stop, peer)
+        if element_mjolnir:
+            remove_personal(alice, until)
+            assert peer.wait(timeout=45) == 0
+            sys.exit(0)
         if element_previews:
             until("Element hid the peer's image", lambda: not alice.swatch(violet) and alice.swatch(sienna), timeout=90)
             alice.see("hidden", left=440)

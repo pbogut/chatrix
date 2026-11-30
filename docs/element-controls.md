@@ -296,6 +296,8 @@ Sources: [Encryption tab][encryption] and its [key storage, recovery and advance
 
 Element calls this tab **Ignored users** when the **New ways to ignore people** Labs feature is on. `scripts/test-synapse --mjolnir` checks live user and server rules from a subscribed room, revealing just one message across a restart, and restoring messages after the publisher removes a rule or the user resets Labs. Sources: [settings tab][mjolnir], [list subscriptions and rule matching][mjolnir-lists], and [message rendering][mjolnir-render].
 
+`--element-mjolnir` creates the first personal rule in Chatrix and checks the private room and account subscription. Element Desktop hides the matching message even after Chatrix has revealed it. Element removes the user rule and adds a server pattern. Removing that pattern in Chatrix restores the hidden message; Element then shows the personal list as empty.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | New ways to ignore people | Off by default | Device, subject to deployment `feature_mjolnir` | Enable on one device. Check that the tab appears, then disable it. Existing subscriptions and list-room memberships should survive. |

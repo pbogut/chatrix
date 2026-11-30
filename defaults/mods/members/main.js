@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
-  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent } from "chatrix";
+  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent, revealPolicyMessage } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -93,10 +93,15 @@ export default class Members extends View {
           return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
               .child(div().text_color(colors.accent).child(name)))
-            .child(h_flex().gap(4).items_start().when(row.emote, el => el.child("* " + name))
-              .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().min_w(0).child(row.body)))
+             .child(h_flex().gap(4).items_start().when(row.emote, el => el.child("* " + name))
+               .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().min_w(0).child(row.body)))
+             .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true}).flex_1().min_h(0)
+          .on_item_click((key, cx) => {
+            const row = rows.find(r => r.id === key);
+            if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
+          })
           .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {
             const event = rows.find(r => r.id === key)?.eventId;
             if (event && this.replyRoot === thread.root && selectedRoom() === room.id) {
@@ -136,7 +141,9 @@ export default class Members extends View {
         .child(v_flex().id("pins-scroll").overflow_y_scrollbar().children(pins.map(r =>
           v_flex().id(r.id).py(6).border_b(1).border_color(colors.border)
             .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
-             .child(div().child(r.body))
+              .child(div().child(r.body))
+              .when(r.hiddenByPolicy, el => el.child(button("reveal-" + r.id, "Reveal message", cx =>
+                this.run(cx, () => revealPolicyMessage(room.id, r.eventId)))))
              .child(button("open-" + r.id, "Show in timeline", cx => this.run(cx, () => openTimelineEvent(room.id, r.eventId))))
             .when(room?.canPin, el => el.child(button("unpin-" + r.id, "Unpin", cx => {
               cx.spawn(async cx => {

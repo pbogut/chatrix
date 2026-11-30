@@ -93,7 +93,7 @@ User settings, one checkbox per Element tab:
 - [ ] **Security & Privacy:** ignored users, invite and media policies, integration permissions, analytics consent, encrypted search index and its removal. `scripts/test-synapse --privacy` checks ignored messages and synced unignore after restart.
 - [ ] **Encryption:** trust and verification, recovery setup/use/reset, backup status, key export/import and device dehydration where supported. Confirm recovery with other sessions offline.
 - [ ] **Labs:** implement every exposed beta/Labs switch and its underlying feature. Test enabling and disabling each one.
-- [ ] **Mjolnir:** match the conditional moderation page, including managing policy lists and applying their rules.
+- [x] **Mjolnir:** enable **Ignored users** in Labs to manage personal rules and shared lists. `--mjolnir` joins a list by alias, views its rules, rejects an inaccessible list and leaves on unsubscribe. `--element-mjolnir` creates a personal rule in Chatrix and replaces it in Element Desktop. Both clients hide matching messages; revealing one on Chatrix leaves it hidden in Element.
 - [ ] **Help & About:** version and update information, diagnostics and report submission, cache clearing, server info, legal links and sensitive session details through the account screen.
 
 Room, space and platform settings:

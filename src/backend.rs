@@ -379,6 +379,7 @@ pub enum Command {
     BlockInvites(bool),
     RevealPolicyMessage(String, String),
     SubscribePolicy(String, bool),
+    EditPersonalRule(String, bool),
     MediaPreviews(String, String),
     SetKeyStorage(bool),
     ChangeRecoveryKey(Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>),
@@ -1678,6 +1679,7 @@ impl Actor {
             Command::SubscribePolicy(address, subscribe) => {
                 self.subscribe_policy(address, subscribe).await?
             }
+            Command::EditPersonalRule(value, add) => self.edit_personal_rule(value, add).await?,
             Command::ChangeRecoveryKey(key) => {
                 use matrix_sdk::encryption::recovery::RecoveryState;
                 let recovery = client.encryption().recovery();

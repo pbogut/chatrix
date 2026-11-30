@@ -838,6 +838,7 @@ pub fn account(
                 "inviteAvatars" => Command::InviteAvatars(arg(1)?),
                 "blockInvites" => Command::BlockInvites(args.boolean(1)?),
                 "subscribePolicy" => Command::SubscribePolicy(arg(1)?, args.boolean(2)?),
+                "editPersonalRule" => Command::EditPersonalRule(arg(1)?, args.boolean(2)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
                 "enableRecovery" | "changeRecoveryKey" => {
                     let key = recovery_key.borrow();

@@ -1,7 +1,7 @@
 use super::{Actor, Row, State};
 use crate::preferences::{save_settings, server_settings};
 use anyhow::{Context, Result, ensure};
-use matrix_sdk::ruma::RoomOrAliasId;
+use matrix_sdk::ruma::{RoomOrAliasId, api::client::room::create_room};
 use matrix_sdk::{
     Client, RoomState, deserialized_responses::RawAnySyncOrStrippedState, ruma::RoomId,
 };
@@ -14,6 +14,7 @@ use std::{
 use wildmatch::WildMatch;
 
 const REVEALS: &[u8] = b"chatrix.mjolnir.reveals";
+const PENDING_LIST: &[u8] = b"chatrix.mjolnir.pendingPersonalRoom";
 pub(super) type Reveals = BTreeMap<String, BTreeSet<String>>;
 
 pub(super) async fn reveals(client: &Client) -> Result<Reveals> {
@@ -48,6 +49,8 @@ impl State {
             sender: row.sender.clone(),
             name: row.name.clone(),
             timestamp: row.timestamp,
+            thread_root: row.thread_root.clone(),
+            own: row.own,
             hidden_by_policy: true,
             body: "Message hidden by a moderation rule".into(),
             ..Default::default()
@@ -56,6 +59,53 @@ impl State {
 }
 
 impl Actor {
+    pub(super) async fn edit_personal_rule(&self, value: String, add: bool) -> Result<()> {
+        ensure!(
+            self.handle.state.read().unwrap().mjolnir_enabled(),
+            "moderation lists are disabled"
+        );
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let value = value.trim();
+        ensure!(!value.is_empty(), "enter a Matrix user or server pattern");
+        if add {
+            let room = personal_room(client).await?;
+            let kind = if value.starts_with('@') {
+                "user"
+            } else {
+                "server"
+            };
+            room.send_state_event_raw(
+                &format!("m.policy.rule.{kind}"),
+                &format!("rule:{value}"),
+                json!({"entity":value,"reason":"Ignored/Blocked","recommendation":"m.ban"}),
+            )
+            .await?;
+        } else {
+            let settings = server_settings(client).await?;
+            let id = settings
+                .get("mjolnirPersonalRoom")
+                .and_then(Value::as_str)
+                .context("no personal list")?;
+            let (event_type, key) = {
+                let state = self.handle.state.read().unwrap();
+                let rule = state
+                    .policy_lists
+                    .0
+                    .iter()
+                    .find(|l| l.personal && l.id == id)
+                    .and_then(|l| l.rules.iter().find(|r| r.event == value))
+                    .context("rule is no longer in your personal list")?;
+                (rule.event_type.clone(), rule.key.clone())
+            };
+            let room = client
+                .get_room(&RoomId::parse(id)?)
+                .context("personal list room not found")?;
+            room.send_state_event_raw(&event_type, &key, json!({}))
+                .await?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn subscribe_policy(&self, address: String, subscribe: bool) -> Result<()> {
         ensure!(
             self.handle.state.read().unwrap().mjolnir_enabled(),
@@ -131,6 +181,11 @@ pub(super) struct Rule {
     pub kind: &'static str,
     pub entity: String,
     pub reason: String,
+    event: String,
+    #[serde(skip)]
+    key: String,
+    #[serde(skip)]
+    event_type: String,
     #[serde(skip)]
     matcher: WildMatch,
 }
@@ -145,6 +200,52 @@ pub(super) struct List {
 
 #[derive(Default, Serialize)]
 pub struct Lists(Vec<List>);
+
+async fn personal_room(client: &Client) -> Result<matrix_sdk::Room> {
+    let mut settings = server_settings(client).await?;
+    let store = client.state_store();
+    let id = if let Some(id) = settings.get("mjolnirPersonalRoom").and_then(Value::as_str) {
+        RoomId::parse(id)?
+    } else if let Some(pending) = store.get_custom_value(PENDING_LIST).await? {
+        RoomId::parse(std::str::from_utf8(&pending)?)?
+    } else {
+        let mut request = create_room::v3::Request::new();
+        request.name = Some("My Ban List".into());
+        request.topic = Some("Your personal list of ignored users and servers. Stay in this room to apply its rules.".into());
+        request.preset = Some(create_room::v3::RoomPreset::PrivateChat);
+        let room = client.create_room(request).await?;
+        // Retrying a failed account-data write must reuse the room we just created.
+        store
+            .set_custom_value_no_read(PENDING_LIST, room.room_id().as_bytes().to_vec())
+            .await?;
+        settings = server_settings(client).await?;
+        match settings.get("mjolnirPersonalRoom").and_then(Value::as_str) {
+            Some(id) => RoomId::parse(id)?,
+            None => room.room_id().to_owned(),
+        }
+    };
+    let room = client
+        .get_room(&id)
+        .filter(|r| r.state() == RoomState::Joined)
+        .context("join your personal list room before editing its rules")?;
+    let registered =
+        settings.get("mjolnirPersonalRoom").and_then(Value::as_str) == Some(id.as_str());
+    let lists = settings
+        .entry("mjolnirRooms")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .context("invalid moderation subscriptions")?;
+    let subscribed = lists.contains(&json!(id));
+    if !registered || !subscribed {
+        if !subscribed {
+            lists.insert(0, json!(id));
+        }
+        settings.insert("mjolnirPersonalRoom".into(), json!(id));
+        save_settings(client, &settings).await?;
+    }
+    store.remove_custom_value(PENDING_LIST).await?;
+    Ok(room)
+}
 
 impl Lists {
     pub(super) async fn read(client: &Client) -> Result<Self> {
@@ -185,12 +286,15 @@ impl Lists {
                         let RawAnySyncOrStrippedState::Sync(event) = event else {
                             continue;
                         };
-                        if event
+                        let Some(key) = event
                             .get_field::<String>("state_key")?
-                            .is_none_or(|key| key.is_empty())
-                        {
+                            .filter(|key| !key.is_empty())
+                        else {
                             continue;
-                        }
+                        };
+                        let Some(event_id) = event.get_field::<String>("event_id")? else {
+                            continue;
+                        };
                         let Some(content) = event.get_field::<Value>("content")? else {
                             continue;
                         };
@@ -210,6 +314,9 @@ impl Lists {
                         }
                         rules.push(Rule {
                             kind,
+                            event: event_id,
+                            event_type: format!("{prefix}.{kind}"),
+                            key,
                             matcher: WildMatch::new(entity),
                             entity: entity.into(),
                             reason: reason.into(),

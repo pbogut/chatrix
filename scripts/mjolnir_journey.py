@@ -1,5 +1,7 @@
 """Drive two clients with a shared policy room on the disposable homeserver."""
 from urllib.parse import quote
+from urllib.request import Request, urlopen
+import json
 
 
 def policies(alice, bob, api, until):
@@ -79,3 +81,56 @@ def policies(alice, bob, api, until):
     alice.click("chat")
     alice.see("Horehound", left=440)
     print("PASS: subscribing by alias joined the list; an inaccessible room was not recorded. Unsubscribing left the room and restored the hidden message.", flush=True)
+
+
+def open_personal(alice):
+    alice.xdo("key", "ctrl+comma")
+    alice.click("Ignored", buttons=True)
+    alice.click("Personal", buttons=True)
+
+
+def create_personal(alice, server):
+    alice.click("DM", left=70, right=438)
+    alice.see("Welcome", left=440)
+    alice.send("Marigold")
+    alice.see("Marigold", left=440)
+    alice.xdo("key", "ctrl+comma")
+    alice.click("Labs", buttons=True)
+    alice.click("ignore")
+    alice.click("Back", buttons=True)
+    alice.click("Ignored", buttons=True)
+    alice.click("Personal", buttons=True)
+    alice.click("Server", 28)
+    alice.xdo("type", "@bob:*")
+    alice.click("Ignore", buttons=True, left=350, right=400)
+    alice.see("Remove", buttons=True)
+    alice.click("chat")
+    alice.see("Marigold", left=440)
+    alice.click("Reveal", left=440)
+    alice.see("Welcome", left=440)
+    session = alice.session()["session"]
+    def get(path):
+        with urlopen(Request(server + "/_matrix/client/v3/" + path, headers={
+                "Authorization": "Bearer " + session["access_token"]})) as response:
+            return json.load(response)
+    settings = get("user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings")
+    personal = settings["mjolnirPersonalRoom"]
+    assert settings["mjolnirRooms"] == [personal]
+    state = "rooms/" + quote(personal, safe="") + "/state/"
+    assert get(state + "m.room.name")["name"] == "My Ban List"
+    assert get(state + "m.room.join_rules")["join_rule"] == "invite"
+    assert get(state + "m.policy.rule.user/" + quote("rule:@bob:*", safe=""))["entity"] == "@bob:*"
+
+
+def remove_personal(alice, until):
+    until("Element's server rule hid the user's own Marigold message", lambda:
+          any(w["text"] == "Reveal" for w in alice.words()) and
+          not any(w["text"] == "Marigold" and int(w["left"]) >= 440 for w in alice.words()), timeout=120)
+    alice.see("Welcome", left=440)
+    open_personal(alice)
+    alice.click("Remove", buttons=True)
+    alice.see("rules")
+    alice.click("chat")
+    alice.see("Marigold", left=440)
+    alice.send("Restored")
+    print("PASS: Element's server rule hid a previously visible message in Chatrix. Removing the rule restored the message.", flush=True)
