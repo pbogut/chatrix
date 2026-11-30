@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
-import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople } from "chatrix";
+import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -121,7 +121,7 @@ export default class Rooms extends View {
       return this.openLink(cx);
     }
     this.run(cx, async () => {
-      const page = await searchRooms(query, previous?.next ?? "");
+      const page = await searchRooms(query, previous?.next ?? "", this.network?.id ?? "");
       if (query !== this.query.value().trim()) return;
       if (previous) page.rooms = previous.rooms.concat(page.rooms);
       this.page = page;
@@ -165,7 +165,17 @@ export default class Rooms extends View {
     return root.child(v_flex().id("directory-scroll").size_full().overflow_y_scrollbar().gap(6)
       .child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
       .child(Input.new(this.query).w_full().h(36).p(5).bg(colors.field))
-      .child(button("search", "Search public rooms", cx => this.search(cx, false)))
+       .child(button("search", "Search public rooms", cx => this.search(cx, false)))
+       .child(button("network", "Network: " + (this.network?.name || "Matrix"), cx => {
+         if (this.networkOptions) { this.networkOptions = null; cx.notify(); return; }
+         this.run(cx, async () => { this.networkOptions = [{id:"", name:"Matrix"}, ...await directoryNetworks()]; });
+       }))
+       .when(!!this.networkOptions, el => el.children(this.networkOptions.map(network =>
+         button("network-" + network.id, "Search " + network.name, cx => {
+           if (this.busy) return;
+           this.network = network; this.networkOptions = null; this.page = null;
+           this.search(cx, false);
+         }))))
       .child(button("matrix-link", "Open Matrix link", cx => this.openLink(cx)))
       .when(!!this.notice || this.busy, el => el.child(div().text_size(12).child(this.notice || "Working…")))
       .child(button("join", "Join by ID or alias", cx => this.join(cx, value())))

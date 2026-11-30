@@ -516,6 +516,14 @@ def capture(root, output, mode):
                             expect(dialog.get_by_text("Garden Fern", exact=True)).to_be_visible()
                             for name in ("Garden Moss", "Garden NSfW"):
                                 expect(dialog.get_by_text(name, exact=True)).to_have_count(int(show_labelled))
+                            dialog.locator(".mx_GenericDropdownMenu_button").click()
+                            page.get_by_role("menuitemradio", name="Orchard bridge").click()
+                            expect(dialog.get_by_text("Garden Apple", exact=True)).to_be_visible()
+                            expect(dialog.get_by_text("Garden Fern", exact=True)).to_have_count(0)
+                            dialog.locator(".mx_GenericDropdownMenu_button").click()
+                            # The first group is this homeserver; configured servers also offer Matrix.
+                            page.get_by_role("menuitemradio", name="Matrix", exact=True).first.click()
+                            expect(dialog.get_by_text("Garden Fern", exact=True)).to_be_visible()
                             page.keyboard.press("Escape")
                         explore(False)
                         page.get_by_role("button", name="User menu").first.click()

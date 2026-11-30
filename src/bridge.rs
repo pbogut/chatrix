@@ -97,10 +97,15 @@ pub fn chat(
     let previews = backend.clone();
     let sorting = backend.clone();
     let irc_width = backend.clone();
+    let networks = backend.clone();
     let home = backend.clone();
     let themes = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("directoryNetworks", move |_| {
+            let backend = networks.clone();
+            Ok(async move { execute(backend, Command::Room(RoomAction::DirectoryNetworks)).await })
+        })
         .async_function("setIrcDisplayNameWidth", move |args| {
             let backend = irc_width.clone();
             let room = args.string(0)?.to_owned();
@@ -485,6 +490,7 @@ pub fn chat(
                 "searchRooms" => RoomAction::Directory {
                     query: id,
                     next: args.string(1)?.into(),
+                    instance: if args.len() > 2 { Some(args.string(2)?.to_owned()).filter(|s| !s.is_empty()) } else { None },
                 },
                 "searchMessages" => {
                     let next = args.string(1)?.into();

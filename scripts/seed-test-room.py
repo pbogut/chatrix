@@ -92,6 +92,9 @@ outside = api("POST", "createRoom", {"name": "Outside space"}, tokens[0])["room_
 if sys.argv[5:] == ["--element-directory"]:
     for name, topic in [("Garden Fern", "Botany"), ("Garden NSfW", "Test room"), ("Garden Moss", "Test: nsFW")]:
         api("POST", "createRoom", {"name":name, "topic":topic, "visibility":"public", "preset":"public_chat"}, tokens[1])
+    bridged = api("POST", "createRoom", {"name":"Garden Apple", "preset":"public_chat"}, tokens[1])["room_id"]
+    api("PUT", "directory/list/appservice/orchard-rooms/" + quote(bridged, safe=""),
+        {"visibility":"public"}, "directory-fixture-token")
 if sys.argv[5:] == ["--keyboard"]:
     api("POST", "createRoom", {"name":"Meadow"}, tokens[0])
 if sys.argv[5:] in (["--room-order"], ["--sections"]):

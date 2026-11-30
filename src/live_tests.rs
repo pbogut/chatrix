@@ -270,6 +270,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
         .request(Command::Room(RoomAction::Directory {
             query: "Orchard".into(),
             next: String::new(),
+            instance: None,
         }))
         .await?;
     ensure!(

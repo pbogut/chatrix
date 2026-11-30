@@ -184,7 +184,9 @@ pub enum RoomAction {
     Directory {
         query: String,
         next: String,
+        instance: Option<String>,
     },
+    DirectoryNetworks,
     SearchMessages(String, String),
     SearchDevice(String, String),
     Join(String),
@@ -705,8 +707,20 @@ impl Actor {
                 self.open_joined(&space).await?;
                 return Ok(json!(space.room_id()));
             }
-            RoomAction::Directory { query, next } => {
+            RoomAction::DirectoryNetworks => {
+                use matrix_sdk::ruma::api::client::thirdparty::get_protocols;
+                let response = client.send(get_protocols::v3::Request::new()).await?;
+                let networks: Vec<_> = response.protocols.into_values()
+                    .flat_map(|protocol| protocol.instances)
+                    .filter_map(|instance| Some(json!({"id":instance.instance_id?, "name":instance.desc})))
+                    .collect();
+                return Ok(json!(networks));
+            }
+            RoomAction::Directory { query, next, instance } => {
                 let mut request = get_public_rooms_filtered::v3::Request::new();
+                if let Some(id) = instance {
+                    request.room_network = matrix_sdk::ruma::directory::RoomNetwork::ThirdParty(id);
+                }
                 request.filter.generic_search_term =
                     Some(query.trim().to_owned()).filter(|s| !s.is_empty());
                 request.since = Some(next).filter(|s| !s.is_empty());

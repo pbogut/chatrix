@@ -109,7 +109,9 @@ declare module "chatrix" {
   /** Include DMs with members of this space and its subspaces. Omit enabled to reset. */
   export function setSpacePeople(spaceId: string, enabled?: boolean): Promise<void>;
   export function removeSpaceChild(spaceId: string, childId: string): Promise<void>;
-  export function searchRooms(query: string, next: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
+  /** Third-party network instances advertised by this homeserver. An empty instance ID searches Matrix. */
+  export function directoryNetworks(): Promise<{ id: string; name: string }[]>;
+  export function searchRooms(query: string, next: string, instanceId?: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
   export function joinRoom(idOrAlias: string): Promise<string>;
   /** Open a matrix: or matrix.to link. Rooms outside your membership prompt before joining. */
   export function openMatrixLink(link: string): Promise<void>;

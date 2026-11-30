@@ -3836,6 +3836,13 @@ with ExitStack() as cleanup:
                 return {n for n in json.loads(alice.accessible_controls()) if n.startswith("Garden ")}
             directory()
             assert directory_names() == {"Garden Fern"}
+            alice.press_button("Network: Matrix")
+            alice.press_button("Search Orchard bridge")
+            until("only the bridge's published room", lambda: directory_names() == {"Garden Apple"})
+            alice.press_button("Network: Orchard bridge")
+            alice.press_button("Search Matrix")
+            until("only the Matrix directory", lambda: directory_names() == {"Garden Fern"})
+            print("PASS: the homeserver advertised Orchard bridge. Switching networks replaced the Matrix results with its application-service room and back.", flush=True)
         if element_emoji:
             alice.click("Close", left=800)
             alice.click("DM", left=70, right=438)

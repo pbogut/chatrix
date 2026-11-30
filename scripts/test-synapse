@@ -30,6 +30,26 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --element-directory ]]; then
+    docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
+import json
+from pathlib import Path
+config = Path("/data")
+with (config / "homeserver.yaml").open("a") as out:
+    out.write("\napp_service_config_files: [/data/directory-service.json]\n")
+(config / "directory-service.json").write_text(json.dumps({
+    "id":"orchard", "url":"http://127.0.0.1:8764", "sender_localpart":"gardenbridge",
+    "as_token":"directory-fixture-token", "hs_token":"directory-fixture-synapse",
+    "namespaces":{"users":[], "rooms":[], "aliases":[]}, "protocols":["orchard"],
+}))
+metadata = config / "directory-api/_matrix/app/v1/thirdparty/protocol"
+metadata.mkdir(parents=True)
+(metadata / "orchard").write_text(json.dumps({
+    "icon":"", "user_fields":[], "location_fields":[], "field_types":{},
+    "instances":[{"desc":"Orchard bridge", "network_id":"orchard-rooms", "fields":{}}],
+}))
+PY
+fi
 if [[ ${1:-} == --oauth ]]; then
     ports+=(-p 127.0.0.1::8443)
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
@@ -108,6 +128,9 @@ if [[ ${1:-} == --phone ]]; then
         "printf '\npublic_baseurl: http://127.0.0.1:$server_port/\naccount_threepid_delegates:\n  msisdn: http://127.0.0.1:8764\n' >> /data/homeserver.yaml"
 fi
 container=$(docker run -d -v "$volume:/data" "${ports[@]}" "$image")
+if [[ ${1:-} == --element-directory ]]; then
+    docker exec -d "$container" python -m http.server 8764 --bind 127.0.0.1 --directory /data/directory-api
+fi
 if [[ ${1:-} == --phone ]]; then
     docker cp scripts/sms_journey.py "$container:/tmp/fixture-sms.py"
     docker exec -d "$container" python /tmp/fixture-sms.py --delegate
