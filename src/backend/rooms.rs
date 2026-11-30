@@ -183,6 +183,7 @@ pub enum RoomAction {
     Join(String),
     OpenLink(String),
     JoinLinkedRoom(String),
+    Bridges(String),
     RoomInvitations {
         accept: bool,
         rooms: Vec<String>,
@@ -673,6 +674,16 @@ impl Actor {
             RoomAction::JoinLinkedRoom(id) => {
                 self.join_linked_room(&id).await?;
                 return Ok(Value::Null);
+            }
+            RoomAction::Bridges(id) => {
+                ensure!(
+                    self.handle.state.read().unwrap().bridge_state_enabled(),
+                    "bridge information is disabled"
+                );
+                let room = client
+                    .get_room(&RoomId::parse(id)?)
+                    .context("room not found")?;
+                return super::bridges::cards(&room, &self.handle.media).await;
             }
             RoomAction::Join(id) => {
                 let room = client

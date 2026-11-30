@@ -54,6 +54,11 @@ pub struct Appearance {
     pub font: String,
     pub layout: Option<crate::preferences::MessageLayout>,
     pub message_previews: Option<bool>,
+    #[serde(
+        rename = "feature_bridge_state",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub bridge_state: Option<bool>,
     #[serde(rename = "feature_hidebold", skip_serializing_if = "Option::is_none")]
     pub hide_bold: Option<bool>,
     #[serde(
@@ -112,6 +117,13 @@ impl Appearance {
         match key {
             "theme" => next.theme = serde_json::from_value(value.into())?,
             "compact" => next.compact = value.parse()?,
+            "feature_bridge_state" => {
+                next.bridge_state = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                }
+            }
             "Notifications.showbold" => {
                 next.hide_bold = if value.is_empty() {
                     None

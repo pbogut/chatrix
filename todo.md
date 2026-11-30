@@ -102,6 +102,8 @@ Room, space and platform settings:
 
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.
 
+`--room-calls` checks the call permissions applied to an ordinary member in private and public rooms. `--bridges` displays bridge state published by a peer, opens the manager's profile and checks the device-local Labs switch and deployment override.
+
 - [x] **Space settings:** General, Visibility, Roles & Permissions, Advanced. `--spaces` previews, cancels and saves image/name/topic edits, checks the rail and selects which children to leave. `--room-settings` covers public/private access, restricted joins and directory listing. `--roles` verifies a space moderator's permissions; `--upgrade` checks the replacement space and its children. The [control checklist](docs/element-controls.md) records the deployment and permission conditions.
 - [ ] **Conditional and desktop controls:** exercise homeserver capabilities, deployment flags, Labs, integrations, OS permissions and platform menus with each prerequisite on and off. Implement a native equivalent for browser/Electron behavior. Record any missing equivalent as an open gap; a hidden or inert control does not count as parity.
 

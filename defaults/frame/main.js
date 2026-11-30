@@ -166,7 +166,7 @@ export default class Account extends View {
           else { this.roles = result; this.permissions = null; }
           this.roleUser = null; this.confirmRole = null;
         }
-        if (action === "visitRoom" || action === "showPollInRoom") closeSettings();
+        if (["visitRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "closePollHistory") this.pollsPage = false;
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
         if (action === "leaveSelection") closeSettings();
@@ -473,7 +473,12 @@ export default class Account extends View {
         .child(button("new-notification-settings", "New notification settings: " + (s.groupedNotifications ? "on" : "off"),
           cx => this.run(cx, "desktopNotifications", "feature_notification_settings2", !s.groupedNotifications)))
         .when(s.groupedOverride, el => el.child(button("reset-notification-lab", "Use deployment default",
-          cx => this.run(cx, "desktopNotifications", "feature_notification_settings2"))));
+          cx => this.run(cx, "desktopNotifications", "feature_notification_settings2"))))
+        .child(s.bridgeStateLocked ? label("Bridge information: " + (s.bridgeState ? "on" : "off") + " (set by deployment)") :
+          button("bridge-lab", "Bridge information: " + (s.bridgeState ? "on" : "off"),
+            cx => this.run(cx, "appearance", "feature_bridge_state", String(!s.bridgeState))))
+        .when(!s.bridgeStateLocked && !s.bridgeStateInherited, el => el.child(button("reset-bridge-lab", "Reset bridge information",
+          cx => this.run(cx, "appearance", "feature_bridge_state", ""))));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -795,6 +800,34 @@ export default class Account extends View {
           this.roomSound = null; this.chosenSound = null; this.soundPage = true; this.run(cx, "roomSound", this.editor.id, "read");
         }))
         .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
+    } else if (this.bridgePage && this.editor) {
+      const page = this.bridgePage;
+      if (page.revision !== s.roomStateRevision && !page.loading) {
+        page.revision = s.roomStateRevision; page.loading = true;
+        cx.spawn(async cx => {
+          try { page.cards = await perform("bridgeCards", id); }
+          catch (e) { if (this.bridgePage === page) this.error = String(e); }
+          finally { page.loading = false; cx.notify(); }
+        });
+      }
+      const external = (key, title, url) => url ? button(key, title, cx => cx.open_url(url)) : label(title);
+      content.child(button("back-general", "Back to General", cx => { this.bridgePage = null; this.error = ""; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Bridges"))
+        .child(external("learn-bridges", "About Matrix bridges", "https://matrix.org/bridges/"))
+        .when(!page.cards, el => el.child(page.loading ? label("Reading bridge information…") :
+          button("retry-bridges", "Retry", cx => { page.revision = null; cx.notify(); })))
+        .when(page.cards?.length === 0, el => el.child(label("No bridges advertise a connection in this room.")));
+      for (const [i, card] of (page.cards || []).entries()) {
+        const photo = card.avatar && thumbnail(card.avatar);
+        content.child(v_flex().id("bridge-" + i).gap(4)
+          .when(!!photo, el => el.child(image(photo).w(48).h(48)))
+          .child(div().font_semibold().child(card.protocol))
+          .child(external("channel-" + i, "Channel: " + card.channel.name, card.channel.url))
+          .when(!!card.network, el => el.child(external("network-" + i, "Network: " + card.network.name, card.network.url)))
+          .when(!!card.manager, el => el.child(button("manager-" + i, "Manager: " + card.manager, cx => this.run(cx, "showBridgeUser", card.manager))))
+          .when(!!card.creator, el => el.child(button("creator-" + i, "Creator: " + card.creator, cx => this.run(cx, "showBridgeUser", card.creator)))));
+      }
     } else if (this.callPage && this.editor) {
       const id = this.editor.id, access = roomAccess(id);
       content.child(button("back-general", "Back to General", cx => { this.callPage = false; cx.notify(); }))
@@ -1015,7 +1048,7 @@ export default class Account extends View {
            this.accessPage = true; this.allowed = null; this.confirmEncryption = null; this.advancedAccess = false; this.error = ""; this.info = "";
            if (!f.space && roomAccess(this.editor.id)?.encrypted == null) this.run(cx, "roomAccess", this.editor.id, "read", "");
            else cx.notify();
-         })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
+          })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
             .when(roomAccess(this.editor.id)?.elementCall != null, row => row.child(button("room-calls", "Voice & Video", cx => {
               this.callPage = true; this.error = ""; this.info = ""; cx.notify();
             })))
@@ -1029,6 +1062,9 @@ export default class Account extends View {
              this.pollsPage = true; this.pollId = null; this.pastPolls = false;
              this.run(cx, "openPollHistory", this.editor.id);
            }))
+           .when(s.bridgeState, row => row.child(button("bridge-settings", "Bridges", cx => {
+             this.bridgePage = {revision:null, cards:null, loading:false}; this.error = ""; this.info = ""; cx.notify();
+           })))
            .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
         .child(label(this.editor.id || s.user))

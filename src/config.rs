@@ -81,9 +81,16 @@ impl Deployment {
     }
 
     pub fn feature_enabled(&self, key: &str) -> bool {
-        self.features
-            .get(key)
-            .is_some_and(|v| v == true || v == "enable")
+        self.feature_override(key).unwrap_or(false)
+    }
+
+    pub fn feature_override(&self, key: &str) -> Option<bool> {
+        let value = self.features.get(key)?;
+        value.as_bool().or_else(|| match value.as_str()? {
+            "enable" => Some(true),
+            "disable" => Some(false),
+            _ => None,
+        })
     }
 }
 pub const MODS: &[(&str, &str)] = &[

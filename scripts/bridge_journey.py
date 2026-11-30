@@ -1,0 +1,77 @@
+"""Check bridge metadata as an ordinary member and its device-local Labs switch."""
+import json
+from urllib.parse import quote
+
+
+def bridges(alice, bob, api, room):
+    def general(app):
+        app.click("Settings", left=800)
+        app.see("General")
+
+    def labs():
+        bob.xdo("key", "ctrl+comma")
+        bob.click("Labs", buttons=True)
+
+    def absent(app):
+        assert all(w["text"].casefold() != "bridges" for w in app.words(True, enlarged=True))
+
+    for app in (alice, bob):
+        app.click("Info", left=800)
+        general(app)
+        absent(app)
+        app.click("chat")
+    labs()
+    bob.click("Bridge", buttons=True)
+    bob.click("chat")
+    general(bob)
+    bob.click("Bridges", buttons=True)
+    bob.see("advertise")
+    state = "rooms/" + quote(room, safe="") + "/state/"
+    picture = api(alice, state+"m.room.avatar/")["url"]
+    card = {"protocol":{"id":"irc","displayname":"IRC","avatar_url":picture},
+            "channel":{"id":"#atrium","displayname":"Atrium"},
+            "network":{"id":"grove", "displayname":"Grove"},
+            "creator":"@bob:chatrix.test"}
+    api(alice, state+"uk.half-shot.bridge/irc", "PUT", card)
+    for word in ("IRC", "Atrium", "Grove", "Manager", "Creator"):
+        bob.see(word)
+    assert bob.swatch((237, 74, 163))
+    card["channel"]["displayname"] = "Maple"
+    api(alice, state+"m.bridge/irc", "PUT", card)
+    bob.see("Maple")
+    assert not any(w["text"] == "Atrium" for w in bob.words())
+    bob.click("Manager", buttons=True)
+    bob.see("Private")
+    bob.see("@alice:chatrix.test")
+    bob.click("Close", buttons=True)
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.click("info", left=440)
+    general(bob)
+    bob.click("Bridges", buttons=True)
+    bob.see("Maple")
+    for kind in ("uk.half-shot.bridge", "m.bridge"):
+        api(alice, state+kind+"/irc", "PUT", {})
+    bob.see("advertise")
+    bob.click("chat")
+    labs()
+    bob.click("Reset", buttons=True)
+    bob.click("chat")
+    general(bob)
+    absent(bob)
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    (bob.config / "config.json").write_text(json.dumps({"features":{"feature_bridge_state":"enable"}}))
+    bob.start()
+    bob.see("Send", left=440)
+    labs()
+    bob.see("deployment)")
+    bob.click("chat")
+    bob.click("info", left=440)
+    general(bob)
+    bob.click("Bridges", buttons=True)
+    bob.see("advertise")
+    general(alice)
+    absent(alice)
+    print("PASS: the member saw live bridge details, the protocol image and the manager's profile. Stable metadata replaced a legacy card. Reset, restart and a deployment override changed only the intended device.", flush=True)

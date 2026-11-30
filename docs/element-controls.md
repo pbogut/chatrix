@@ -83,6 +83,13 @@ Both dialogs show Advanced by default. `--room-settings` restarts with `setting_
 | Upgrade / confirm / cancel | Recommended homeserver default when the current version is unstable | Requires permission to send `m.room.tombstone`; unavailable after upgrading | `--upgrade` cancels once, then confirms. Check the new ID and version, old tombstone, predecessor and space hierarchy. An ordinary member sees the recommendation without the upgrade action. |
 | Open predecessor / replacement | Navigate by room ID | Requires a related room; server controls membership | Open the upgraded chat and return to its original timeline. Opening the replacement space should select the space and keep the current chat. |
 
+## Room settings > Bridges
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Labs > Bridge information / Reset | Off by default. Reset removes the device choice. | This device; a deployment can lock it with `features.feature_bridge_state`. | `--bridges` opens the tab as an ordinary member, restarts, resets the switch, and tests a deployment that enables the tab. The other device keeps its own setting. |
+| Bridge details | Protocol, channel, network, manager and creator, when present | Joined room state. Supports `m.bridge` and `uk.half-shot.bridge`. | `--bridges` publishes a card, updates its channel and clears it while the member watches. A stable event with the same state key takes precedence. Selecting the manager opens their Matrix profile. Channel and network links open in the browser when the bridge supplies an HTTP or HTTPS URL. |
+
 ## User settings > Account
 
 Sources: [Account tab][account], [global profile][profile], [email and phone editor][threepid], [password editor][password] and [deactivation dialog][deactivate]. All profile and credential changes below belong to the Matrix account.

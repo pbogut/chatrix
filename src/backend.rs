@@ -1,4 +1,5 @@
 mod aliases;
+mod bridges;
 mod drafts;
 mod email;
 pub use email::{EmailEdit, PasswordReset};
@@ -141,6 +142,7 @@ pub struct Row {
 pub struct State {
     pub grouped_notifications_default: bool,
     pub push_rules_revision: u64,
+    pub bridge_state_config: Option<bool>,
     pub push_rules: Option<matrix_sdk::ruma::push::Ruleset>,
     pub desktop_settings: crate::desktop::NotificationSettings,
     pub device_notifications_enabled: Option<bool>,
@@ -204,6 +206,11 @@ pub enum RoomPanel {
 
 impl State {
     pub fn download(&self, room: &str, event: &str) -> Option<&crate::media::Download> {
+    pub fn bridge_state_enabled(&self) -> bool {
+        self.bridge_state_config
+            .or(self.appearance.bridge_state)
+            .unwrap_or(false)
+    }
         if self.selection.room != room {
             return None;
         }
@@ -744,6 +751,7 @@ impl Actor {
                 .feature_enabled("feature_notification_settings2");
             s.setting_defaults = self.deployment.setting_defaults.clone();
             s.typing_sender = Some(typing_tx);
+            s.bridge_state_config = self.deployment.feature_override("feature_bridge_state");
             s.device = device.clone();
             s.connection = "syncing";
             s.user = client.user_id().unwrap().to_string();
@@ -1188,6 +1196,11 @@ impl Actor {
             Command::Room(action) => return self.manage_room(action).await,
             Command::Appearance(key, value) => {
                 let settings =
+                ensure!(
+                    key != "feature_bridge_state"
+                        || self.deployment.feature_override(&key).is_none(),
+                    "bridge information is controlled by the deployment"
+                );
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
                 self.handle.edit(|s| s.appearance = settings);
             }
