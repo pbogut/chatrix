@@ -94,8 +94,14 @@ pub fn chat(
     let drafts = backend.clone();
     let history = backend.clone();
     let typing = backend.clone();
+    let previews = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("setRoomListMessagePreviews", move |args| {
+            let backend = previews.clone();
+            let value = args.boolean(0)?.to_string();
+            Ok(async move { execute(backend, Command::Appearance("RoomList.showMessagePreview".into(), value)).await })
+        })
         .function("setTyping", move |args| {
             typing
                 .typing_notice(args.string(0)?, args.boolean(1)?)

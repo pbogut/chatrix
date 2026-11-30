@@ -2804,7 +2804,8 @@ with ExitStack() as cleanup:
         alice.send("Clematis")
         alice.see("Clematis", left=440)
         assert not sidebar_has(alice, "Clematis")
-        preview_setting(alice, "previews")
+        alice.press_button("Room Options")
+        alice.press_button("Show message previews: off")
         until("message preview in Alice's sidebar", lambda: sidebar_has(alice, "Clematis"))
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0

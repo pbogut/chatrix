@@ -1,9 +1,9 @@
 import { View, div, list, svg } from "gpui-kit";
-import { v_flex, h_flex, Button, Input, InputState, Scrollbar } from "gpui-base";
+import { v_flex, h_flex, Button, Input, InputState, Popover, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
-import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode } from "chatrix";
+import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -47,6 +47,24 @@ export default class Rooms extends View {
         })).child(label)))
       .child(Button.new("back").accessibility_label("Back to room menu").p(4).cursor_pointer()
         .on_click((_, cx) => { this.notificationRoom = null; cx.notify(); }).child("Back"));
+  }
+  roomOptions(colors, previews) {
+    const previewLabel = "Show message previews: " + (previews ? "on" : "off");
+    return Popover.new("room-options").open(!!this.optionsOpen)
+      .on_open_change((open, cx) => { this.optionsOpen = open; cx.notify(); })
+      .trigger(Button.new("options").accessibility_label("Room Options").tooltip("Room Options")
+        .px(6).rounded(6).cursor_pointer().hover(el => el.bg(colors.field))
+        .on_mouse_down("left", (_, cx) => cx.stop_propagation())
+        .on_click((_, cx) => { this.optionsOpen = !this.optionsOpen; cx.notify(); }).child("⋯"))
+      .content(v_flex().w(220).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.listText)
+        .child(div().font_semibold().child("Appearance"))
+        .child(Button.new("toggle-previews").accessibility_label(previewLabel).justify_start().rounded(4).p(4)
+          .hover(el => el.bg(colors.selected)).cursor_pointer().disabled(!!this.busy)
+          .on_click((_, cx) => this.run(cx, async () => {
+            await setRoomListMessagePreviews(!previews);
+            this.optionsOpen = false;
+          })).child(previewLabel))
+        .when(!!this.notice, el => el.child(this.notice)));
   }
   search(cx, more) {
     const query = this.query.value().trim(), previous = more ? this.page : null;
@@ -314,6 +332,7 @@ export default class Rooms extends View {
     return navigation(root).child(h_flex().items_center().gap(4).py(12)
       .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
         : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
+      .child(this.roomOptions(colors, messagePreviews))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
          .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
        .child(invites ? `Manage (${invites})` : "Manage")))
