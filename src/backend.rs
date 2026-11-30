@@ -176,6 +176,7 @@ pub struct State {
     pub rows: imbl::Vector<Row>,
     pub history_at_start: bool,
     pub navigation: navigation::TimelineNavigation,
+    pub poll_history: Option<polls::History>,
     pub room_search_request: Option<u32>,
     pub draft: Option<drafts::TextDraft>,
     pub user: String,
@@ -281,6 +282,10 @@ pub enum Command {
     Logout,
     SelectRoom(String),
     OpenEvent(String, String),
+    OpenPollHistory(String),
+    EarlierPolls(String),
+    VoteFromHistory(String, String, Vec<String>),
+    ClosePollHistory,
     ReturnToLive(String),
     Later(String),
     SelectSpace(String),
@@ -372,6 +377,7 @@ impl Backend {
             sync: None,
             active: None,
             pins: None,
+            poll_history: None,
             thread_list: None,
             thread_timeline: None,
             verification: None,
@@ -456,6 +462,7 @@ struct ActiveRoom {
 enum RowSource {
     Main(u64),
     Pins,
+    Polls(String),
     Thread(String),
 }
 impl RowSource {
@@ -466,6 +473,11 @@ impl RowSource {
             }
             Self::Pins if matches!(s.room_panel, Some(RoomPanel::Pins)) => Some(&mut s.pinned_rows),
             Self::Pins => None,
+            Self::Polls(room) => s
+                .poll_history
+                .as_mut()
+                .filter(|h| h.room == *room)
+                .map(|h| &mut h.rows),
             Self::Thread(root) => s
                 .conversation
                 .as_mut()
@@ -487,6 +499,7 @@ struct Actor {
     sync: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
+    poll_history: Option<ActiveRoom>,
     thread_list: Option<threads::ThreadList>,
     thread_timeline: Option<ActiveRoom>,
     verification: Option<VerificationRequest>,
@@ -1202,6 +1215,7 @@ impl Actor {
                 }
                 self.active = None;
                 self.pins = None;
+                self.poll_history = None;
                 self.thread_list = None;
                 self.thread_timeline = None;
                 self.handle.media.clear();
@@ -1222,6 +1236,15 @@ impl Actor {
                 self.handle.narrow_navigation(false);
             }
             Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
+            Command::OpenPollHistory(room) => self.open_poll_history(room).await?,
+            Command::EarlierPolls(room) => self.earlier_polls(&room).await?,
+            Command::VoteFromHistory(room, event, answers) => {
+                self.vote_from_history(&room, &event, answers).await?
+            }
+            Command::ClosePollHistory => {
+                self.poll_history = None;
+                self.handle.edit(|s| s.poll_history = None);
+            }
             Command::Later(room) => self.later_events(&room).await?,
             Command::ReturnToLive(room) => {
                 self.timeline(&room)?;
@@ -1696,7 +1719,9 @@ impl Actor {
             );
         }
         let same_room = self.timeline(id).is_ok();
-        let new_room = if same_room { None } else {
+        let new_room = if same_room {
+            None
+        } else {
             let people = members(&room, &self.handle.media).await?;
             let draft = drafts::TextDraft::load(&room, None).await?;
             self.pins = None;
@@ -1795,7 +1820,7 @@ impl Actor {
             let mut updates = Box::pin(updates);
             while let Some(batch) = updates.next().await {
                 handle.edit(|s| {
-                    if s.selection.room == id
+                    if (s.selection.room == id || matches!(source, RowSource::Polls(_)))
                         && let Some(rows) = source.rows(s)
                     {
                         for diff in batch {

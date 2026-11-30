@@ -97,6 +97,9 @@ User settings, one checkbox per Element tab:
 Room, space and platform settings:
 
 - [ ] **Room settings:** General; People and join requests; Voice & Video; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. Include addresses and publishing, guest access, history visibility, encryption, room versions/upgrades, and personal overrides. Verify administrator and ordinary-member views of the same room.
+
+`--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.
+
 - [x] **Space settings:** General, Visibility, Roles & Permissions, Advanced. `--spaces` previews, cancels and saves image/name/topic edits, checks the rail and selects which children to leave. `--room-settings` covers public/private access, restricted joins and directory listing. `--roles` verifies a space moderator's permissions; `--upgrade` checks the replacement space and its children. The [control checklist](docs/element-controls.md) records the deployment and permission conditions.
 - [ ] **Conditional and desktop controls:** exercise homeserver capabilities, deployment flags, Labs, integrations, OS permissions and platform menus with each prerequisite on and off. Implement a native equivalent for browser/Electron behavior. Record any missing equivalent as an open gap; a hidden or inert control does not count as parity.
 

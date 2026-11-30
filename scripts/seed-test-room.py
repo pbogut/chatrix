@@ -88,6 +88,14 @@ for i in range(65):
             {"pinned":[sent["event_id"]]}, tokens[0])
 dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invite": [b["user_id"]]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
+if sys.argv[5:] == ["--polls"]:
+    prefix = "rooms/" + quote(dm, safe="") + "/send/"
+    kind, text = "org.matrix.msc3381.poll.", "org.matrix.msc1767.text"
+    api("PUT", prefix + kind + "start/oldpoll", {text:"Solstice", kind+"start":{
+        "question":{text:"Solstice"}, "kind":kind+"disclosed", "max_selections":1,
+        "answers":[{"id":"a",text:"Morning"}, {"id":"b",text:"Evening"}]}}, tokens[0])
+    for i in range(72):
+        api("PUT", prefix + f"m.room.message/history-{i}", {"msgtype":"m.text","body":f"Almanac entry {i}"}, tokens[0])
 for own, peer, token in [(a, b, tokens[0]), (b, a, tokens[1])]:
     api("PUT", "user/" + quote(own["user_id"], safe="") + "/account_data/m.direct", {peer["user_id"]: [dm]}, token)
 if sys.argv[5:] in (["--message-notifications"], ["--grouped-notifications"]):

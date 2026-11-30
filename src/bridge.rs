@@ -606,6 +606,7 @@ pub fn account(
     let sound_draft = chosen_sound.clone();
     let sound_media = media.clone();
     let room_settings = state.clone();
+    let history = state.clone();
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
     let initial_room = match initial_page {
@@ -613,6 +614,11 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .function("roomPollHistory", move |args| {
+            let id = args.string(0)?;
+            let state = history.read().unwrap();
+            Ok(host(json!(state.poll_history.as_ref().and_then(|h| h.page(id)))))
+        })
         .function("stageRecoveryKey", move |args| {
             let key = args.boolean(0)?.then(matrix_sdk_crypto::secret_storage::SecretStorageKey::new);
             let encoded = key.as_ref().map(|k| k.to_base58());
@@ -797,6 +803,11 @@ pub fn account(
                     else { Command::ChangeRecoveryKey(Box::new(key.clone())) }
                 }
                 "encryptionStatus" => Command::EncryptionStatus,
+                "openPollHistory" => Command::OpenPollHistory(arg(1)?),
+                "earlierPolls" => Command::EarlierPolls(arg(1)?),
+                "voteFromHistory" => Command::VoteFromHistory(arg(1)?, arg(2)?, string_array(args.value(3)?)?),
+                "closePollHistory" => Command::ClosePollHistory,
+                "showPollInRoom" => Command::OpenEvent(arg(1)?, arg(2)?),
                 "keyStorage" => Command::SetKeyStorage(args.boolean(1)?),
                 "editProfile" => {
                     let target = match args.string(1)? {

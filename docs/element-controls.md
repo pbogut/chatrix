@@ -58,6 +58,14 @@ The [room notification tab](https://github.com/element-hq/element-web/blob/a2a99
 | Browse / Save sound | Choose an audio file, then upload it | `notificationSound` in room account data, falling back to the account setting | `--room-sound` selects a WAV with the native file picker. The room setting changes only on Save. After restart, the test checks its name and records 520 Hz. Reset preserves unrelated settings and restores the default 740 Hz tone. Setting an account sound then plays 520 Hz without creating a room override. |
 | Reset sound | Return to default | Requires a custom sound | Reset, restart and compare this room's sound with a second room. |
 
+## Room settings > Poll History
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Active polls / Past polls | Active initially; open a poll to see its answers | The room whose settings are open, even while chatting in another room | `--polls` receives a new poll while the list is open. It switches to Past polls and checks the ended poll and vote counts. |
+| Select answers / Submit vote | An active poll permits up to its stated maximum; the current vote starts selected | Votes are room events. An undisclosed poll hides totals until it ends. | Vote in the DM's settings while composing in the encrypted workshop. The peer receives the vote on the correct poll; the draft stays in the workshop. |
+| Load earlier polls / Show in timeline | Load another page when history remains. Open shows the selected event in context. | Paging stays in the settings dialog; opening the event selects its room | `--polls` finds a poll behind 72 messages, opens it and checks the neighbouring messages. |
+
 ## Room and space settings > Advanced
 
 Both dialogs show Advanced by default. `--room-settings` restarts with `setting_defaults["UIFeature.advancedSettings"]` set to false and checks that both tabs disappear.

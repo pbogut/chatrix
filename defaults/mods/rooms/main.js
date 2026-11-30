@@ -247,6 +247,7 @@ export default class Rooms extends View {
         .child(action(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite)))
         .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority)))
         .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target))))
+        .child(action("Room settings", () => openRoomSettings(target.id)))
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
       .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))

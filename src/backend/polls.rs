@@ -14,6 +14,92 @@ use matrix_sdk_ui::timeline::PollResult;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
+pub struct History {
+    pub(super) room: String,
+    pub(super) rows: imbl::Vector<super::Row>,
+    at_start: bool,
+}
+
+impl History {
+    pub fn page(&self, room: &str) -> Option<serde_json::Value> {
+        (room == self.room).then(|| serde_json::json!({
+            "atStart": self.at_start,
+            "items": self.rows.iter().rev().filter(|r| r.poll.is_some() && r.event_id.is_some()).collect::<Vec<_>>()
+        }))
+    }
+}
+
+impl super::Actor {
+    pub(super) async fn open_poll_history(&mut self, id: String) -> Result<()> {
+        use anyhow::Context;
+        use matrix_sdk_ui::timeline::RoomExt;
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let room = client
+            .get_room(&matrix_sdk::ruma::RoomId::parse(&id)?)
+            .context("room not found")?;
+        ensure!(
+            !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
+            "not a joined chat room"
+        );
+        let timeline = tokio::spawn(room.timeline_builder().build()).await??;
+        let at_start = timeline.paginate_backwards(40).await?;
+        self.poll_history = None;
+        self.handle.edit(|s| {
+            s.poll_history = Some(History {
+                room: id.clone(),
+                rows: Default::default(),
+                at_start,
+            })
+        });
+        self.poll_history = Some(
+            self.subscribe_rows(std::sync::Arc::new(timeline), super::RowSource::Polls(id))
+                .await,
+        );
+        Ok(())
+    }
+
+    fn history_timeline(&self, room: &str) -> Result<&matrix_sdk_ui::Timeline> {
+        use anyhow::Context;
+        self.poll_history
+            .as_ref()
+            .filter(|p| p.timeline.room().room_id().as_str() == room)
+            .map(|p| p.timeline.as_ref())
+            .context("poll history is closed")
+    }
+
+    pub(super) async fn vote_from_history(
+        &self,
+        room: &str,
+        event: &str,
+        answers: Vec<String>,
+    ) -> Result<()> {
+        use anyhow::Context;
+        let timeline = self.history_timeline(room)?;
+        let id = matrix_sdk::ruma::EventId::parse(event)?;
+        let item = timeline
+            .item_by_event_id(&id)
+            .await
+            .context("poll is no longer in the history")?;
+        let results = item.content().as_poll().context("not a poll")?.results();
+        timeline
+            .room()
+            .send_queue()
+            .send(response(results, id, answers)?.into())
+            .await?;
+        Ok(())
+    }
+
+    pub(super) async fn earlier_polls(&self, room: &str) -> Result<()> {
+        let at_start = self.history_timeline(room)?.paginate_backwards(40).await?;
+        self.handle.edit(|s| {
+            if let Some(history) = &mut s.poll_history {
+                history.at_start = at_start;
+            }
+        });
+        Ok(())
+    }
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Poll {

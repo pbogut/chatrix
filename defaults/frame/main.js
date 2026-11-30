@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey } from "account";
+import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -166,7 +166,8 @@ export default class Account extends View {
           else { this.roles = result; this.permissions = null; }
           this.roleUser = null; this.confirmRole = null;
         }
-        if (action === "visitRoom") closeSettings();
+        if (action === "visitRoom" || action === "showPollInRoom") closeSettings();
+        if (action === "closePollHistory") this.pollsPage = false;
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
         if (action === "leaveSelection") closeSettings();
         if (action === "roomAddresses") {
@@ -794,6 +795,50 @@ export default class Account extends View {
           this.roomSound = null; this.chosenSound = null; this.soundPage = true; this.run(cx, "roomSound", this.editor.id, "read");
         }))
         .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
+    } else if (this.pollsPage && this.editor) {
+      const room = this.editor.id, history = roomPollHistory(room);
+      const poll = this.pollId && history?.items.find(r => r.eventId === this.pollId);
+      const back = cx => { this.pollId = null; cx.notify(); };
+      content.child(button("back-polls", poll ? "Back to polls" : "Back to General",
+        poll ? back : cx => this.run(cx, "closePollHistory")))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Poll history"));
+      if (!history) content.child(this.busy ? label("Loading polls…") : button("retry-polls", "Retry", cx => this.run(cx, "openPollHistory", room)));
+      else if (poll) {
+        const results = poll.poll;
+        content.child(div().font_semibold().child(poll.body))
+          .child(label(poll.name || poll.sender))
+          .child(label(results.ended ? "Poll ended" : "Active poll"));
+        for (const answer of results.answers) {
+          const text = (answer.selected ? "✓ " : "") + answer.text + (answer.votes == null ? "" : ` · ${answer.votes} votes`);
+          content.child(results.ended ? label(text) : button("vote-" + answer.id,
+            (this.pollChoices.has(answer.id) ? "Selected: " : "") + text, cx => {
+              if (this.busy) return;
+              if (!this.pollChoices.delete(answer.id)) {
+                if (results.maxSelections === 1) this.pollChoices.clear();
+                if (this.pollChoices.size < results.maxSelections) this.pollChoices.add(answer.id);
+              }
+              cx.notify();
+            }));
+        }
+        content.child(label(results.total == null ? "Results hidden until the poll ends" : `Voters: ${results.total}`))
+          .when(!results.ended && this.pollChoices.size > 0, el => el.child(button("submit-vote", "Submit vote",
+            cx => this.run(cx, "voteFromHistory", room, poll.eventId, [...this.pollChoices]))))
+          .child(button("show-poll", "Show in timeline", cx => this.run(cx, "showPollInRoom", room, poll.eventId)));
+      } else {
+        const polls = history.items.filter(r => r.poll.ended === this.pastPolls);
+        content.child(h_flex().gap(6).children(["Active polls", "Past polls"].map((name, index) =>
+          button("poll-tab-" + index, (this.pastPolls === !!index ? "✓ " : "") + name, cx => {
+            this.pastPolls = !!index; this.pollId = null; cx.notify();
+          }))))
+          .when(!polls.length, el => el.child(label(history.atStart ? "No polls in this category" : "No matching polls in loaded history")))
+          .children(polls.map(r => button(r.eventId, r.body, cx => {
+            this.pollId = r.eventId;
+            this.pollChoices = new Set(r.poll.answers.filter(a => a.selected).map(a => a.id));
+            cx.notify();
+          })))
+          .when(!history.atStart, el => el.child(button("earlier-polls", "Load earlier polls", cx => this.run(cx, "earlierPolls", room))));
+      }
     } else if (this.versionPage && this.editor) {
       const v = this.version;
       content.child(button("back-general", "Back to General", cx => {
@@ -964,6 +1009,11 @@ export default class Account extends View {
              if (this.busy) return;
              this.roomRulesRevision = s.pushRulesRevision;
              this.notificationMode = null; this.roomNotifications = true; this.run(cx, "roomNotifications", this.editor.id, "read");
+           }))
+           .child(button("poll-history", "Poll history", cx => {
+             if (this.busy) return;
+             this.pollsPage = true; this.pollId = null; this.pastPolls = false;
+             this.run(cx, "openPollHistory", this.editor.id);
            }))
            .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))

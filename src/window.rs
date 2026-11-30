@@ -420,7 +420,10 @@ impl ChatWindow {
                 self.frame = Some(result?);
             }
         } else {
-            self.frame = None;
+            if self.frame.take().is_some() {
+                self.backend
+                    .dispatch(crate::backend::Command::ClosePollHistory);
+            }
             window.set_window_title("Chatrix");
         }
         if self.backend.state.read().unwrap().profile.is_some() {
