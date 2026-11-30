@@ -87,6 +87,8 @@ impl Appearance {
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
             "showReadReceipts":!account.hide_receipts.unwrap_or(defaults.hide_receipts),"readReceiptsInherited":account.hide_receipts.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
+            "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),
+            "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
             "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
             "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map_or(defaults.show_room_activity, |hidden| !hidden),
             "roomActivityInherited":self.hide_bold.is_none(),

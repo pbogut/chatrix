@@ -64,6 +64,7 @@ pub struct AccountPreferences {
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
     pub markdown: Option<bool>,
+    pub ctrl_enter_to_send: Option<bool>,
     pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
     pub hide_receipts: Option<bool>,
@@ -96,6 +97,7 @@ impl AccountPreferences {
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
             timestamps: read("alwaysShowTimestamps").as_bool(),
             markdown: read("MessageComposerInput.useMarkdown").as_bool(),
+            ctrl_enter_to_send: read("MessageComposerInput.ctrlEnterToSend").as_bool(),
             twelve_hour: read("showTwelveHourTimestamps").as_bool(),
             dont_send_typing: read("dontSendTypingNotifications")
                 .as_bool()
@@ -120,6 +122,7 @@ impl AccountPreferences {
             (
                 "Images.size"
                 | "MessageComposerInput.useMarkdown"
+                | "MessageComposerInput.ctrlEnterToSend"
                 | "alwaysShowTimestamps"
                 | "showTwelveHourTimestamps"
                 | "showTypingNotifications"
@@ -135,6 +138,7 @@ impl AccountPreferences {
             (
                 "home-space"
                 | "MessageComposerInput.useMarkdown"
+                | "MessageComposerInput.ctrlEnterToSend"
                 | "orphans-space"
                 | "video-rooms-space"
                 | "Spaces.allRoomsInHome"

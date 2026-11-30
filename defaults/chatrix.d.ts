@@ -7,6 +7,7 @@ declare module "chatrix" {
     showRoomActivity: boolean; roomActivityInherited: boolean;
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
+    ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
     colors: Record<"background" | "panel" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText", string>;

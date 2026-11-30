@@ -864,6 +864,30 @@ with ExitStack() as cleanup:
                 sent = until(body + " received", lambda: received(body))
                 assert sent["msgtype"] == kind and "formatted_body" not in sent
             bob.see("waves", left=440)
+            def multiline(first, second, newline_key, send_key):
+                alice.type_message(first)
+                alice.xdo("key", newline_key)
+                alice.xdo("type", second)
+                assert received(first) is None
+                alice.xdo("key", send_key)
+                until("one multiline event received", lambda: received(first + "\n" + second))
+            multiline("Birch", "Ash", "shift+Return", "Return")
+            def send_setting(button):
+                alice.xdo("key", "ctrl+comma")
+                alice.click("Preferences", buttons=True)
+                alice.xdo("mousemove", "--window", alice.window, 550, 540, "click", "--repeat", 18, 5)
+                alice.click(button, buttons=True)
+                alice.xdo("mousemove", "--window", alice.window, 550, 320, "click", "--repeat", 18, 4)
+                alice.click("chat", buttons=True)
+            send_setting("Require")
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.see("DM", left=440)
+            multiline("Elm", "Fir", "Return", "ctrl+Return")
+            send_setting("shortcut")
+            multiline("Oak", "Larch", "shift+Return", "Return")
+            print("PASS: Shift+Enter composed two lines. The account's send shortcut survived restart; Enter inserted a line and Ctrl+Enter sent both. Reset restored Enter to send.", flush=True)
             alice.send("/nonexistent KeepDraft")
             alice.see("Unknown", left=440)
             assert received("/nonexistent KeepDraft") is None

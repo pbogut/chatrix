@@ -1,10 +1,11 @@
 import { View, div, image } from "gpui-kit";
-import { h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
+import { h_flex, v_flex, InputState, Input, TextareaState, Textarea, Popover } from "gpui-base";
 import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel, createPoll } from "chatrix";
 
 export default class Composer extends View {
   init() {
-    this.input = InputState.new({placeholder: "Write a message…"});
+    this.input = TextareaState.new({placeholder: "Write a message…"});
+    this.input.set_submit_on_enter(true);
     this.input.on("change", () => {
       if (this.room && this.room === selectedRoom() && composerDraft() !== null) {
         const text = this.input.value();
@@ -13,7 +14,11 @@ export default class Composer extends View {
         setComposerDraft(this.room, this.lastDraft);
       }
     });
-    this.input.on("submit", (_event, cx) => this.send(cx));
+    this.input.on("submit", (event, cx) => {
+      if (event.shift) return;
+      if (!event.secondary && presentation().ctrlEnterToSend) this.input.replace("\n");
+      else this.send(cx);
+    });
   }
   send(cx) {
     const room = selectedRoom(), body = this.input.value();
@@ -109,7 +114,7 @@ export default class Composer extends View {
       .child(h_flex().items_center().gap(10)
          .child(div().id("attach").cursor_pointer().p(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
          .when(!!room && draft !== null, el => el.child(this.pollEditor(room, colors)))
-          .child(Input.new(this.input).disabled(draft === null).flex_1().h(40).px(10).rounded(6).bg(colors.field))
+           .child(Textarea.new(this.input).disabled(draft === null).flex_1().h(40).px(10).rounded(6).bg(colors.field))
          .child(div().id("send").p(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send")))
        .when(names.length > 0, el => el.child(div().text_size(12 + fontDelta).text_color(colors.muted)

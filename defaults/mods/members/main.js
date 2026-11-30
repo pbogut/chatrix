@@ -1,5 +1,5 @@
 import { View, div, list } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
@@ -7,13 +7,18 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 
 export default class Members extends View {
   init() {
-    this.reply = InputState.new({placeholder: "Reply in thread…"});
+    this.reply = TextareaState.new({placeholder: "Reply in thread…"});
+    this.reply.set_submit_on_enter(true);
     this.reply.on("change", () => {
       if (this.replyRoot && this.replyRoom === selectedRoom()) {
         setComposerDraft(this.replyRoom, this.reply.value(), this.replyRoot);
       }
     });
-    this.reply.on("submit", (_, cx) => this.sendReply(cx));
+    this.reply.on("submit", (event, cx) => {
+      if (event.shift) return;
+      if (!event.secondary && presentation().ctrlEnterToSend) this.reply.replace("\n");
+      else this.sendReply(cx);
+    });
     this.search = InputState.new({placeholder: "Find people…"});
     this.search.on("change", (_, cx) => { this.results = []; this.error = ""; cx.notify(); });
     this.search.on("submit", (_, cx) => {
@@ -77,7 +82,7 @@ export default class Members extends View {
             }
           })))
         .child(h_flex().items_center().gap(4)
-          .child(Input.new(this.reply).flex_1().h(36).px(6).bg(colors.field))
+          .child(Textarea.new(this.reply).flex_1().h(40).px(6).bg(colors.field))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }

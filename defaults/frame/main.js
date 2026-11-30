@@ -604,6 +604,9 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "showTypingNotifications", s.showTyping ? "false" : "")))
         .child(div().font_semibold().child("Composer"))
         .child(toggle("MessageComposerInput.useMarkdown", "Enable Markdown", p.markdown))
+        .child(toggle("MessageComposerInput.ctrlEnterToSend", "Require Ctrl/Cmd + Enter to send", p.ctrlEnterToSend))
+        .when(!p.ctrlEnterInherited, el => el.child(button("reset-send-key", "Restore default send shortcut",
+          cx => this.run(cx, "accountPreference", "MessageComposerInput.ctrlEnterToSend", ""))))
         .when(!p.markdownInherited, el => el.child(button("reset-markdown", "Restore default Markdown setting",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.useMarkdown", ""))));
     } else if (this.keyFiles) {
