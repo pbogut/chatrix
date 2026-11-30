@@ -53,6 +53,8 @@ pub struct Room {
     pub avatar: Option<String>,
     pub topic: String,
     pub direct: bool,
+    #[serde(rename = "dmPartner")]
+    pub dm_partner: Option<String>,
     #[serde(rename = "callRoom")]
     pub call_room: bool,
     #[serde(rename = "pinnedEvents")]
@@ -1073,15 +1075,22 @@ impl Actor {
                 }
                 let direct = room.is_direct().await?;
                 let mut avatar = room.avatar_url();
-                if avatar.is_none() && direct {
+                let mut dm_partner = None;
+                if direct {
                     let targets = room.direct_targets();
                     if targets.len() == 1
                         && let Some(peer) = targets.iter().next().and_then(|id| id.as_user_id())
-                        && let Some(member) = room.get_member_no_sync(peer).await?
                     {
-                        avatar = member.avatar_url().map(ToOwned::to_owned);
+                        dm_partner = Some(peer.to_string());
+                        if avatar.is_none()
+                            && room.active_members_count() <= 2
+                            && let Some(member) = room.get_member_no_sync(peer).await?
+                        {
+                            avatar = member.avatar_url().map(ToOwned::to_owned);
+                        }
                     }
                     if avatar.is_none()
+                        && room.active_members_count() <= 2
                         && let [peer] = room.heroes().await.as_slice()
                     {
                         avatar = peer.avatar_url.clone();
@@ -1103,6 +1112,7 @@ impl Actor {
                     can_redact_own: power.user_can_redact_own_event(room.own_user_id()),
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
                     direct,
+                    dm_partner,
                     call_room: room
                         .room_type()
                         .is_some_and(|t| t.as_str() == "org.matrix.msc3417.call"),

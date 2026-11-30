@@ -1,14 +1,13 @@
 import { div, image } from "gpui-kit";
-import { thumbnail } from "chatrix";
+import { thumbnail, avatarFallback } from "chatrix";
 
-const colors = ["#0f766e", "#674ea7", "#376c98", "#9a493d", "#536d39", "#8a477c"];
-
-export function avatar(ref, name, id, size) {
-  const asset = ref && thumbnail(ref);
-  let hash = 0;
-  for (const c of id) hash = (31 * hash + c.codePointAt(0)) >>> 0;
-  const initials = Array.from((name || id).replace(/^[@#!]/, "").trim())[0]?.toUpperCase() || "?";
-  return div().flex().flex_none().w(size).h(size).items_center().justify_center()
-    .rounded_full().overflow_hidden().bg(colors[hash % colors.length]).text_color("#ffffff")
-    .text_size(Math.round(size * 0.48)).child(asset ? image(asset).size_full().rounded_full() : initials);
+export function avatar(ref, name, id, size, square = false) {
+  const asset = ref && thumbnail(ref, size);
+  const radius = size * (square ? 0.25 : 0.5);
+  const box = div().flex().flex_none().w(size).h(size).items_center().justify_center()
+    .rounded(radius).overflow_hidden();
+  if (asset) return box.child(image(asset).size_full().rounded(radius));
+  const fallback = avatarFallback(id, name || id);
+  return box.bg(fallback.background).text_color(fallback.foreground).font_bold()
+    .text_size(Math.min(60, Math.round(size * 0.5625))).child(fallback.initial);
 }

@@ -186,6 +186,10 @@ def capture(root, output, mode):
                     page.evaluate("location.hash = '/home'")
                     page.locator(".mx_HomePage").wait_for()
                     shot("home")
+                    if mode is None or mode == "--reference":
+                        fallback = page.get_by_role("button", name="User menu").first.locator("[data-color]").first
+                        expect(fallback).to_have_css("background-color", "rgb(34, 0, 106)")
+                        expect(fallback).to_have_css("color", "rgb(173, 156, 254)")
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")

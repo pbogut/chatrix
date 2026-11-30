@@ -1,7 +1,40 @@
 use crate::config::write_file;
-use anyhow::{Result, bail, ensure};
+use anyhow::{bail, ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use unicode_segmentation::UnicodeSegmentation;
+
+pub fn avatar_fallback(id: &str, name: &str, dark: bool) -> serde_json::Value {
+    // Element's Compound avatar hashes the UTF-16 code units of the Matrix ID.
+    let index = (id.encode_utf16().map(u64::from).sum::<u64>() % 6) as usize;
+    let (background, foreground) = if dark {
+        [
+            ("#002600", "#56c02c"),
+            ("#001b4e", "#21bacd"),
+            ("#37004e", "#d991de"),
+            ("#22006a", "#ad9cfe"),
+            ("#450018", "#fe84a2"),
+            ("#470000", "#f6913d"),
+        ]
+    } else {
+        [
+            ("#e0f8d9", "#005f00"),
+            ("#e3f5f8", "#00548c"),
+            ("#faeefb", "#822198"),
+            ("#f1efff", "#5d26cd"),
+            ("#ffecf0", "#9f0850"),
+            ("#ffefe4", "#9b2200"),
+        ]
+    }[index];
+    let initial = name
+        .strip_prefix(['@', '#', '+'])
+        .unwrap_or(name)
+        .graphemes(true)
+        .next()
+        .unwrap_or("")
+        .to_uppercase();
+    serde_json::json!({"initial":initial, "foreground":foreground, "background":background})
+}
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]

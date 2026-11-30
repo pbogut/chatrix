@@ -51,7 +51,7 @@ export default class Members extends View {
       if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));
       return root.gap(8)
         .child(h_flex().justify_end().child(button("close", "Close", () => closeRoomPanel())))
-        .child(v_flex().items_center().gap(8).child(avatar(room.avatar, room.name, room.id, 80))
+        .child(v_flex().items_center().gap(8).child(avatar(room.avatar, room.name, room.dmPartner || room.id, 80))
           .child(div().font_semibold().text_size(21 + fontDelta).child(room.name)))
         .when(!!room.topic, el => el.child(div().text_color(colors.muted).child(room.topic)))
         .child(button("favourite", room.favourite ? "Remove from favourites" : "Add to favourites", cx => {

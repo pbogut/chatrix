@@ -174,24 +174,51 @@ impl Media {
     }
 
     pub fn avatar(&self, uri: Option<OwnedMxcUri>) -> Option<String> {
-        self.register(MediaSource::Plain(uri?), 64)
+        self.session
+            .lock()
+            .unwrap()
+            .as_mut()?
+            .register(MediaSource::Plain(uri?), 64, true)
+    }
+
+    pub fn avatar_thumbnail(&self, id: &str, edge: u32) -> Option<String> {
+        let variant = {
+            let mut guard = self.session.lock().unwrap();
+            let session = guard.as_mut()?;
+            let source = session.images.get(id)?.request.source.clone();
+            session.register(source, edge, true)?
+        };
+        self.thumbnail(&variant)
     }
 
     pub fn register(&self, source: MediaSource, edge: u32) -> Option<String> {
+        self.session
+            .lock()
+            .unwrap()
+            .as_mut()?
+            .register(source, edge, false)
+    }
+}
+
+impl Session {
+    fn register(&mut self, source: MediaSource, edge: u32, crop: bool) -> Option<String> {
         // Include the entire encryption descriptor in the identity: two events
         // referring to the same MXC URI need not carry the same decryption key.
-        let key = format!("{edge}:{}", serde_json::to_string(&source).ok()?);
-        let mut guard = self.session.lock().unwrap();
-        let session = guard.as_mut()?;
-        if let Some(id) = session.by_source.get(&key) {
+        let key = format!("{edge}:{crop}:{}", serde_json::to_string(&source).ok()?);
+        if let Some(id) = self.by_source.get(&key) {
             return Some(id.clone());
         }
         let id = TransactionId::new().to_string();
         let format = match &source {
             MediaSource::Encrypted(_) => MediaFormat::File,
+            _ if crop => MediaFormat::Thumbnail(MediaThumbnailSettings::with_method(
+                matrix_sdk::ruma::api::client::media::get_content_thumbnail::v3::Method::Crop,
+                edge.into(),
+                edge.into(),
+            )),
             _ => MediaFormat::Thumbnail(MediaThumbnailSettings::new(edge.into(), edge.into())),
         };
-        session.images.insert(
+        self.images.insert(
             id.clone(),
             Entry {
                 request: MediaRequestParameters { source, format },
@@ -199,10 +226,12 @@ impl Media {
                 state: Load::Available,
             },
         );
-        session.by_source.insert(key, id.clone());
+        self.by_source.insert(key, id.clone());
         Some(id)
     }
+}
 
+impl Media {
     pub fn thumbnail(&self, id: &str) -> Option<String> {
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut()?;

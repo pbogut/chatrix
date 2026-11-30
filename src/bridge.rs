@@ -48,7 +48,17 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
             Ok(HostValue::Null)
         })
         .function("thumbnail", move |args| {
-            Ok(host(json!(media.thumbnail(args.string(0)?))))
+            let id = args.string(0)?;
+            let asset = if args.len() > 1 {
+                let size = args.integer(1)?;
+                if !(1..=512).contains(&size) {
+                    return Err(HostError::new("avatar size must be between 1 and 512"));
+                }
+                media.avatar_thumbnail(id, size as u32)
+            } else {
+                media.thumbnail(id)
+            };
+            Ok(host(json!(asset)))
         });
     for name in [
         "rooms",
@@ -68,6 +78,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "connection",
         "sidebar",
         "myProfile",
+        "avatarFallback",
         "roomPanel",
         "pinnedMessages",
         "hasRoomPanel",
@@ -80,6 +91,11 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                 "connection" => json!(s.connection),
                 "sidebar" => json!(s.preferences.sidebar),
                 "myProfile" => json!(s.identity),
+                "avatarFallback" => crate::appearance::avatar_fallback(
+                    args.string(0)?,
+                    args.string(1)?,
+                    s.appearance.dark(s.system_dark),
+                ),
                 "roomPanel" => json!(s.room_panel),
                 "pinnedMessages" => json!(s.pinned_rows),
                 "hasRoomPanel" => json!(s.has_room_panel),

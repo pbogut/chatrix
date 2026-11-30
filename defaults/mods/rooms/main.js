@@ -121,7 +121,7 @@ export default class Rooms extends View {
       const badge = r.mentions ? `@${r.mentions}` : r.unread ? String(r.unread) : r.markedUnread ? "●" : "";
       return h_flex().id(r.id).items_center().gap(8).cursor_pointer().p(compact ? 3 : 6).rounded(6)
         .bg(r.id === selected ? colors.selected : colors.panel).hover(el => el.bg(colors.selected))
-        .child(avatar(r.avatar, r.name, r.id, 32))
+        .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32))
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().when(unread(r), el => el.font_semibold()).child(r.name))
           .when(!compact && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)

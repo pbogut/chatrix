@@ -129,9 +129,10 @@ class Desktop:
                     row[metric] = str(int(row[metric]) // 2)
         return rows
 
-    def color_area(self, color):
+    def color_area(self, color, crop=None):
         image = subprocess.check_output(["import", "-window", self.window, "png:-"], env=self.env)
-        pixels = subprocess.run(["convert", "png:-", "-depth", "8", "rgb:-"], input=image,
+        region = ["-crop", crop, "+repage"] if crop else []
+        pixels = subprocess.run(["convert", "png:-", *region, "-depth", "8", "rgb:-"], input=image,
                                 capture_output=True, check=True).stdout
         return pixels.count(bytes(color))
 
@@ -174,6 +175,11 @@ class Desktop:
         self.click("Appearance")
         self.click("Light")
         until("light window background", lambda: self.corner() == "ffffff")
+        if sys.argv[1:] == ["--reference"]:
+            self.click("chat")
+            until("Alice's light fallback avatar", lambda: self.color_area((241, 239, 255), "68x54+0+0") > 500)
+            self.click("Settings")
+            self.click("Appearance")
         self.click("Dark")
         until("dark window background", lambda: self.corner() == "101317")
         self.click("chat")
@@ -252,6 +258,7 @@ with ExitStack() as cleanup:
         alice.login()
         until("Matrix room image", lambda: alice.swatch((237, 74, 163)))
         until("Matrix member avatar", lambda: alice.swatch((42, 191, 206)))
+        until("Alice's dark fallback avatar", lambda: alice.color_area((34, 0, 106), "68x54+0+0") > 500)
         shot("room")
         alice.open_member("bob")
         shot("profile")

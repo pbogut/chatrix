@@ -12,7 +12,7 @@ export default class Header extends View {
       .text_size(13 + fontDelta).on_click(() => roomPanel() === page ? closeRoomPanel() : showRoomPanel(page)).child(name);
     return h_flex().size_full().items_center().gap(12).px(16).bg(colors.background).text_color(colors.text)
       .border_b(1).border_color(colors.border).text_size(16 + fontDelta)
-      .when(!!room, el => el.child(avatar(room.avatar, room.name, room.id, 36)))
+      .when(!!room, el => el.child(avatar(room.avatar, room.name, room.dmPartner || room.id, 36)))
       .child(v_flex().min_w(0).flex_1().child(div().truncate().font_semibold().child(room?.name ?? "Choose a room"))
          .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(room?.topic ?? "")))
       .when(!!room && hasRoomPanel(), el => el.child(tab("info", "Room info")).child(tab("people", "People")));
