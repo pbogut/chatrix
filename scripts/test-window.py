@@ -2438,6 +2438,20 @@ with ExitStack() as cleanup:
             device.click(page)
             device.click(control)
             device.click("chat")
+        alice.send("Hourglass")
+        def message_positions(device):
+            def positions():
+                words = {w["text"]: w for w in device.words() if int(w["left"]) >= 440 and int(w["top"]) < 660}
+                if "Timekeeper" in words and "Hourglass" in words:
+                    first, second = words["Timekeeper"], words["Hourglass"]
+                    return int(first["left"]), int(second["top"]) - int(first["top"])
+            return until("positions of the two timeline messages", positions)
+        normal = message_positions(alice)
+        laptop_normal = message_positions(laptop)
+        setting(alice, "Appearance", "Compact")
+        compact = message_positions(alice)
+        assert compact[0] < normal[0] and compact[1] < normal[1], (normal, compact)
+        assert message_positions(laptop) == laptop_normal
         assert not clocks(alice) and not clocks(laptop)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
@@ -2447,6 +2461,10 @@ with ExitStack() as cleanup:
         until("deployment IRC column in 12 hour format", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
         setting(alice, "Appearance", "Modern")
         until("device layout hides IRC column", lambda: not clocks(alice))
+        assert message_positions(alice) == compact
+        setting(alice, "Appearance", "Compact")
+        assert message_positions(alice) == normal
+        print("PASS: Compact reduced message indentation and vertical spacing on one device. Modern restored the choice after restarting in IRC; turning Compact off restored both measurements.", flush=True)
         setting(alice, "Preferences", "Always")
         until("account timestamp setting reached other device", lambda: clocks(laptop))
         until("account timestamp setting visible on sender", lambda: clocks(alice))
