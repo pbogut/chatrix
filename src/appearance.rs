@@ -166,10 +166,12 @@ impl Appearance {
             }
             "reset" => {
                 next = Self {
-                    message_previews: next.message_previews,
-                    hide_bold: next.hide_bold,
-                    thread_notifications_only: next.thread_notifications_only,
-                    ..Self::default()
+                    theme: Theme::System,
+                    compact: false,
+                    font_delta: 0,
+                    font: String::new(),
+                    layout: None,
+                    ..next
                 }
             }
             _ => bail!("unknown appearance setting"),
