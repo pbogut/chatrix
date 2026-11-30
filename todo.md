@@ -98,7 +98,7 @@ User settings, one checkbox per in-scope Element tab:
 
 `--dehydration` enables MSC3814 on Synapse. The sender closes Chatrix after sending an encrypted message while the recipient is offline. A fresh recipient device recovers it using the replacement recovery key, with the message's Megolm session absent from backup. The journey also checks that deleting key storage removes the offline device and its stored secret.
 
-`--identity` resets the disposable account's cryptographic identity. The peer checks the replacement master key and device signature, and the resetting device retains its local history after restart.
+`--identity` verifies Alice and Bob, resets Alice's cryptographic identity, and checks that Bob's signature does not carry over. After restart Alice can still read local history. A second SAS comparison signs her replacement master key.
 
 `--recipients` checks **Never send encrypted messages to unverified devices** with two receiving devices. Only the SAS-verified device decrypts the message while the restriction is on. The sender keeps its room, draft and device ID across the change. Turning the restriction off restores delivery to both devices.
 

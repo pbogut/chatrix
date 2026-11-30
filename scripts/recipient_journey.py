@@ -1,35 +1,14 @@
 import os
-import re
 import signal
+
+from identity_journey import enable_recovery, open_settings, scroll_settings, verify_peers
 
 
 def recipients(alice, desktop, room, until):
-    def scroll(app, down):
-        app.xdo("mousemove", "--window", app.window, 550, 540, "click", "--repeat", 24, 5 if down else 4)
-
-    def open_settings(app):
-        app.xdo("key", "ctrl+comma")
-        app.see("Encryption", buttons=True)
-
-    def enable_recovery(app):
-        open_settings(app)
-        app.click("Encryption", buttons=True)
-        app.click("Enable", buttons=True)
-        app.click("Copy")
-        app.click("Continue", buttons=True)
-        app.click("Enter", 28)
-        app.xdo("key", "ctrl+v")
-        app.click("password", 28)
-        app.xdo("type", "chatrix-test-password")
-        app.click("Use", buttons=True)
-        app.see("active")
-        app.click("Back", buttons=True)
-        app.click("chat", buttons=True)
-
     def open_policy(app):
         open_settings(app)
         app.click("Encryption", buttons=True)
-        scroll(app, True)
+        scroll_settings(app, True)
         app.click("Never", buttons=True)
 
     def apply(app):
@@ -60,23 +39,7 @@ def recipients(alice, desktop, room, until):
     bob.login()
     for app in (alice, bob):
         enable_recovery(app)
-    alice.open_member("bob")
-    alice.click("Verify", buttons=True)
-    open_settings(bob)
-    for app in (alice, bob):
-        scroll(app, True)
-    bob.click("Accept", buttons=True)
-    for app in (alice, bob):
-        app.see("match", buttons=True)
-    def sas(app):
-        return [w["text"] for w in app.words() if re.fullmatch(r"\d{4}", w["text"])]
-    until("three matching SAS numbers", lambda: len(sas(alice)) == 3 and sas(alice) == sas(bob))
-    for app in (alice, bob):
-        app.click("match", buttons=True)
-    for app in (alice, bob):
-        app.see("done")
-        scroll(app, False)
-        app.click("chat", buttons=True)
+    verify_peers(alice, bob, until)
     other = desktop("unverified")
     other.login("bob")
     # Contact verification opens its DM. Return explicitly to the encrypted room.
@@ -90,7 +53,7 @@ def recipients(alice, desktop, room, until):
     alice.type_message("Cardamom")
     open_policy(alice)
     alice.click("Cancel", buttons=True)
-    scroll(alice, True)
+    scroll_settings(alice, True)
     alice.click("Never", buttons=True)
     apply(alice)
     alice.see("Cardamom", left=440)

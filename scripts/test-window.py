@@ -2386,7 +2386,7 @@ with ExitStack() as cleanup:
         alice.see("active")
         if sys.argv[1:] == ["--identity"]:
             from identity_journey import reset_identity
-            reset_identity(alice, account_api, default_key, original, SERVER, ROOM, until)
+            reset_identity(alice, Desktop("bob", root, cleanup), account_api, default_key, original, SERVER, ROOM, until)
             sys.exit(0)
         if dehydration:
             alice.see("Offline")
