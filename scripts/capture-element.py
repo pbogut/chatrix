@@ -420,7 +420,10 @@ def capture(root, output, mode):
                         for direction in ("ArrowDown", "ArrowUp"):
                             rows.get_by_text("Meadow", exact=True).click(button="right")
                             page.get_by_role("menuitem", name="Mark as unread").click()
+                            meadow = rows.filter(has=page.get_by_test_id("room-name").filter(has_text="Meadow"))
+                            expect(meadow).to_have_class(re.compile(r"\b_bold_"))
                             composer.focus()
+                            names = rows.get_by_test_id("room-name").all_text_contents()
                             page.keyboard.press("Alt+Shift+" + direction)
                             unread = [name for name in names if name in ("Outside space", "Meadow", "Workshop invitation")]
                             step = 1 if direction == "ArrowDown" else -1
