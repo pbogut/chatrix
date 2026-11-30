@@ -443,6 +443,7 @@ pub enum Command {
 pub struct Backend {
     pub media: crate::media::Media,
     pub state: Arc<RwLock<State>>,
+    pub collector: Option<crate::diagnostics::Collector>,
     tx: mpsc::UnboundedSender<Event>,
     wake: async_channel::Sender<()>,
 }
@@ -457,6 +458,7 @@ impl Backend {
         let handle = Self {
             media: crate::media::Media::new(rt.clone(), wake.clone()),
             tx,
+            collector: crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt),
             wake,
             state: Default::default(),
         };

@@ -1,12 +1,12 @@
-use anyhow::Result;
-use flate2::{write::GzEncoder, Compression};
+use anyhow::{Context as _, Result, ensure};
+use flate2::{Compression, write::GzEncoder};
 use std::{
     collections::VecDeque,
     io::Write,
     sync::{LazyLock, Mutex},
 };
 use tracing::{Event, Subscriber};
-use tracing_subscriber::{layer::Context, Layer};
+use tracing_subscriber::{Layer, layer::Context};
 
 // Field values can include Matrix IDs, message text or credentials. Record
 // call sites so a report can identify a failing SDK operation without them.
@@ -56,4 +56,100 @@ pub fn archive(state: &crate::backend::State) -> Result<Vec<u8>> {
         writeln!(report, "{line}")?;
     }
     Ok(report.finish()?)
+}
+
+#[derive(Clone)]
+pub struct Collector {
+    url: String,
+    runtime: tokio::runtime::Handle,
+}
+
+impl Collector {
+    pub fn configured(url: Option<&str>, runtime: &tokio::runtime::Handle) -> Option<Self> {
+        let url = url.filter(|url| !url.is_empty() && *url != "local")?;
+        Some(Self {
+            url: url.into(),
+            runtime: runtime.clone(),
+        })
+    }
+
+    pub async fn send(&self, archive: Vec<u8>, issue: String, context: String) -> Result<Value> {
+        let issue = issue.trim();
+        let context = context.trim();
+        ensure!(
+            !issue.is_empty() || !context.is_empty(),
+            "Enter an issue URL or describe what happened"
+        );
+        let text = if issue.is_empty() {
+            context.into()
+        } else {
+            format!("{context}\n\nIssue: {issue}")
+        };
+        let url = self.url.clone();
+        self.runtime
+            .spawn(async move { upload(&url, text, archive).await })
+            .await?
+    }
+}
+
+use serde_json::{Value, json};
+
+async fn upload(url: &str, text: String, archive: Vec<u8>) -> Result<Value> {
+    use reqwest::{
+        Client, Url,
+        multipart::{Form, Part},
+        redirect::Policy,
+    };
+    let url = Url::parse(url).context("Invalid diagnostic collector URL")?;
+    ensure!(
+        matches!(url.scheme(), "http" | "https"),
+        "Collector requires an HTTP or HTTPS URL"
+    );
+    let form = Form::new()
+        .text("app", "chatrix")
+        .text("version", env!("CARGO_PKG_VERSION"))
+        .text("text", text)
+        .part(
+            "compressed-log",
+            Part::bytes(archive)
+                .file_name("chatrix.log.gz")
+                .mime_str("application/gzip")?,
+        );
+    // Use a separate client. Only the configured collector should receive this
+    // POST, and it must not carry the homeserver's credentials.
+    let mut response = Client::builder()
+        .redirect(Policy::none())
+        .retry(reqwest::retry::never())
+        .timeout(std::time::Duration::from_secs(30))
+        .build()?
+        .post(url)
+        .multipart(form)
+        .send()
+        .await?;
+    let status = response.status();
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        ensure!(
+            body.len() + chunk.len() <= 64 * 1024,
+            "Collector response too large"
+        );
+        body.extend_from_slice(&chunk);
+    }
+    let result: Value =
+        serde_json::from_slice(&body).context("Collector returned an invalid report response")?;
+    if status.is_success() {
+        ensure!(
+            result["report_url"].as_str().is_some(),
+            "Collector did not confirm the report"
+        );
+        return Ok(json!({"sent":true}));
+    }
+    let policy = result["policy_url"]
+        .as_str()
+        .and_then(|u| Url::parse(u).ok())
+        .filter(|u| matches!(u.scheme(), "https" | "http"))
+        .map(|u| u.to_string());
+    Ok(
+        json!({"sent":false,"error":format!("Collector returned {status}: {}", result["error"].as_str().unwrap_or("Report rejected")), "policy":policy}),
+    )
 }

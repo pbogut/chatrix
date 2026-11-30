@@ -371,10 +371,10 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| Submit debug logs | Opens a dialog | Configured bug report endpoint | Open and cancel. Check the test endpoint received no report. |
-| Issue URL / additional context | Empty unless the caller supplies context | Per report; omitted for local-only download | Try sending both empty, then fill one. Inspect the issue link and text in the submitted test report. |
-| Download logs | Save a local archive | Report dialog; primary action in local-only mode | Use the native save flow and open the archive. No report should reach a collector. |
-| Send logs / cancel | Send one report; show progress | Remote collector configured | Use a disposable collector. Exercise acceptance and a rejected report, including a policy link when provided. |
+| Submit debug logs | Opens a dialog | Configured bug report endpoint | `--diagnostics` opens and cancels. The collector receives nothing. |
+| Issue URL / additional context | Both start empty | Per report; omitted in local-only mode | `--diagnostics` tries an empty submission, then checks the issue link and description in the uploaded report. |
+| Download logs | Save a local gzip archive | Report dialog; primary action in local-only mode | `--diagnostics` cancels the native chooser, then saves and opens the archive. It checks that the message, Matrix ID, device ID and access token are absent. |
+| Send logs / cancel | Send one report; show progress | Remote collector configured | `--diagnostics` opens the policy link on rejection and retries. The collector checks the compressed log and confirms the second report. |
 | Report a Matrix security issue | External link | Reporting section | Open the Matrix security disclosure policy in the system browser. |
 | FAQ | External link | Configured help URL | Check the destination and return to the same settings page. |
 | Copy versions | App and crypto versions | Clipboard on this device | Paste both lines and compare them to the installed app and crypto implementation. |

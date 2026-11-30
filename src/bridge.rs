@@ -745,6 +745,7 @@ pub fn account(
     let key_picker = account_picker.clone();
     let log_picker = account_picker.clone();
     let log_backend = backend.clone();
+    let submission = backend.clone();
     let recovery_key = std::rc::Rc::new(std::cell::RefCell::new(None));
     let key_draft = recovery_key.clone();
     let chosen_sound = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -759,6 +760,15 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .async_function("sendDiagnostics", move |args| {
+            let collector = submission.collector.clone().ok_or_else(|| HostError::new("remote reporting is disabled"))?;
+            let issue = args.string(0)?.to_owned();
+            let context = args.string(1)?.to_owned();
+            let state = submission.state.read().unwrap();
+            if state.device.is_empty() { return Err(HostError::new("sign in first")); }
+            let archive = crate::diagnostics::archive(&state).map_err(|e| HostError::new(e.to_string()))?;
+            Ok(async move { collector.send(archive, issue, context).await.map(host).map_err(|e| HostError::new(e.to_string())) })
+        })
         .async_function("downloadDiagnostics", move |_| {
             let backend = log_backend.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;

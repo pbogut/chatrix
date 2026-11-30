@@ -1,7 +1,12 @@
 """Exercise Help's report dialog on a disposable account and desktop."""
 import gzip
 import json
+import os
 import re
+import threading
+from email import policy
+from email.parser import BytesParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 def reports(alice, root):
@@ -39,3 +44,54 @@ def reports(alice, root):
     identity = alice.session()["session"]
     assert all(value not in log for value in ("MarshMarigold", identity["user_id"], identity["access_token"], identity["device_id"]))
     print("PASS: with local reporting enabled, cancelled a native save and then opened the saved gzip log. It contained SDK warning locations and omitted the message and session identifiers.", flush=True)
+
+    posts = []
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            assert self.path == "/reports" and not self.headers.get("Authorization")
+            raw = self.rfile.read(int(self.headers["Content-Length"]))
+            message = BytesParser(policy=policy.default).parsebytes(
+                b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + raw)
+            posts.append({p.get_param("name", header="content-disposition"): p.get_payload(decode=True)
+                          for p in message.iter_parts()})
+            code, body = (403, {"errcode":"REJECTED", "error":"Fixture rejection", "policy_url":origin + "/policy"}
+                          ) if len(posts) == 1 else (200, {"report_url":origin + "/reports/accepted"})
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as server:
+        origin = f"http://127.0.0.1:{server.server_port}"
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        opener = root / "xdg-open"
+        opened = root / "report-link"
+        opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_REPORT_LINK"\n')
+        opener.chmod(0o700)
+        alice.env.update(PATH=str(root) + os.pathsep + alice.env["PATH"], CHATRIX_REPORT_LINK=str(opened))
+        restart(origin + "/reports")
+        alice.click("Debug")
+        alice.click("Back")
+        alice.click("Debug")
+        alice.click("Send", buttons=True)
+        alice.see("describe")
+        assert not posts
+        alice.click("URL", dy=28)
+        alice.xdo("type", "https://example.org/issues/7")
+        alice.click("context", dy=28)
+        alice.xdo("type", "Window stutter")
+        alice.click("Send", buttons=True)
+        alice.see("rejection")
+        alice.click("policy")
+        alice.see("Download")
+        assert opened.read_text().strip() == origin + "/policy"
+        alice.click("Send", buttons=True)
+        alice.see("Homeserver")
+        assert len(posts) == 2
+        for post in posts:
+            assert post["app"] == b"chatrix" and post["version"]
+            assert post["text"].decode() == "Window stutter\n\nIssue: https://example.org/issues/7"
+            log = gzip.decompress(post["compressed-log"]).decode()
+            assert "Recent warnings" in log and identity["access_token"] not in log
+        server.shutdown()
+    print("PASS: cancel and empty submission sent nothing. The collector rejected one report with a policy link; retry sent the same context, URL and compressed log without a Matrix credential.", flush=True)

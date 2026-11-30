@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics } from "account";
+import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -627,8 +627,24 @@ export default class Account extends View {
         .child(button("download", "Download logs", cx => {
           if (this.busy) return;
           this.busy = true; this.info = ""; this.error = ""; cx.notify();
+      const report = this.report, remote = this.about.reportEndpoint !== "local";
           cx.spawn(async cx => {
             try { this.info = await downloadDiagnostics() || "Cancelled"; }
+        .when(remote, el => el.child(label("Collector: " + this.about.reportEndpoint))
+          .child(field("Issue URL", report.issue)).child(field("Additional context", report.context))
+          .child(button("submit", this.busy ? "Working…" : "Send logs", cx => {
+            if (this.busy) return;
+            this.busy = true; this.info = "Sending report…"; this.error = ""; report.policy = null; cx.notify();
+            cx.spawn(async cx => {
+              try {
+                const result = await sendDiagnostics(report.issue.value(), report.context.value());
+                if (result.sent) { this.report = null; this.info = "Report sent"; }
+                else { this.info = ""; this.error = result.error; report.policy = result.policy; }
+              } catch (error) { this.info = ""; this.error = String(error); }
+              this.busy = false; cx.notify();
+            });
+          }))
+          .when(!!report.policy, box => box.child(button("policy", "Reporting policy", cx => cx.open_url(report.policy)))))
             catch (error) { this.error = String(error); }
             this.busy = false; cx.notify();
           });
@@ -646,7 +662,7 @@ export default class Account extends View {
         .child(div().font_semibold().child("Help & About"))
         .child(label(app)).child(label(crypto))
         .when(a.reporting, el => el.child(button("debug-logs", "Debug logs", cx => {
-          this.report = true; this.info = ""; this.error = ""; cx.notify();
+          this.report = {issue:InputState.new(), context:InputState.new()}; this.info = ""; this.error = ""; cx.notify();
         })))
         .child(button("copy-versions", "Copy versions", cx => {
           cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
