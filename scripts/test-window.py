@@ -154,7 +154,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
-                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"])
+                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -3742,6 +3742,37 @@ with ExitStack() as cleanup:
         with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(login).encode(),
                              {"Content-Type":"application/json"})) as response:
             archived = json.load(response)
+        with urlopen(Request(SERVER + "/_matrix/client/v3/login",
+                             json.dumps(dict(login, initial_device_display_name="Fern")).encode(),
+                             {"Content-Type":"application/json"})) as response:
+            fern = json.load(response)
+        laptop.press_button("All")
+        laptop.press_button("Refresh sessions")
+        laptop.press_button("Select session Desk")
+        laptop.press_button("Device details for Fern")
+        laptop.press_button("Sign out session Fern")
+        laptop.press_button("Cancel sign out")
+        assert "Deselect session Desk" in json.loads(laptop.accessible_controls())
+        def who(device):
+            return Request(SERVER + "/_matrix/client/v3/account/whoami",
+                           headers={"Authorization":"Bearer " + device["access_token"]})
+        with urlopen(who(fern)) as response:
+            assert json.load(response)["device_id"] == fern["device_id"]
+        laptop.press_button("Sign out session Fern")
+        laptop.click("password", 30)
+        laptop.xdo("type", "chatrix-test-password")
+        laptop.press_button("Confirm sign out")
+        until("only Fern removed from the list", lambda:
+              "Select session Fern" not in (names := json.loads(laptop.accessible_controls())) and "Select session Desk" in names)
+        try:
+            with urlopen(who(fern)):
+                raise AssertionError("Fern's revoked token still worked")
+        except HTTPError as error:
+            assert error.code == 401
+        for survivor in [alice, laptop]:
+            with urlopen(who(survivor.session()["session"])) as response:
+                assert json.load(response)["device_id"] == survivor.session()["session"]["device_id"]
+        print("PASS: cancelling Fern's sign-out kept it signed in and preserved the Desk selection. Confirming from Fern's details revoked only Fern.", flush=True)
         from session_record_journey import account_data
         account_data(SERVER, laptop.session()["session"], "io.element.matrix_client_information." + archived["device_id"],
                      {"name":"Hawthorn", "version":"7.2.1", "url":"garden.example"})

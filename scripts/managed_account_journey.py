@@ -3,7 +3,7 @@ import json
 import socket
 import subprocess
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
 def run(alice, root, cleanup, stop, until, server):
@@ -61,6 +61,11 @@ http {{
     alice.start()
     alice.login(server=proxy_url)
     device = alice.session()["session"]["device_id"]
+    login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
+             "initial_device_display_name":"Fern", "password":"chatrix-test-password"}
+    with urlopen(Request(server + "/_matrix/client/v3/login", json.dumps(login).encode(),
+                         {"Content-Type":"application/json"})) as response:
+        other = json.load(response)["device_id"]
     alice.type_message("Oriole")
     alice.xdo("key", "ctrl+comma")
     alice.see("pairing")
@@ -71,12 +76,15 @@ http {{
     until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management])
     alice.click("Back", buttons=True)
     alice.click("Sessions", buttons=True)
-    alice.click("details", buttons=True)
-    alice.click("Manage", buttons=True)
-    url = urlsplit(until("device management URL", lambda: len(lines := opened.read_text().splitlines()) == 2 and lines[-1]))
-    assert url.netloc == "accounts.chatrix.test" and url.path == "/account"
-    assert parse_qs(url.query) == {"lang": ["en"], "action": ["org.matrix.session_view"], "device_id": [device]}
+    for number, (name, device_id) in enumerate([("Chatrix", device), ("Fern", other)], start=2):
+        alice.press_button("Device details for " + name)
+        controls = json.loads(alice.accessible_controls())
+        assert not any(s == "Select all shown" or s.startswith(("Select session ", "Sign out session ")) for s in controls), controls
+        alice.press_button("Manage session")
+        url = urlsplit(until("device management URL", lambda: len(lines := opened.read_text().splitlines()) == number and lines[-1]))
+        assert url.netloc == "accounts.chatrix.test" and url.path == "/account"
+        assert parse_qs(url.query) == {"lang": ["en"], "action": ["org.matrix.session_view"], "device_id": [device_id]}
     alice.click("Back", buttons=True)
     alice.click("chat", buttons=True)
     alice.see("Oriole", left=440)
-    print("PASS: My profile opened the advertised account URL. Sessions opened the current device with the provider's action and kept the room draft.", flush=True)
+    print("PASS: My profile opened the account URL. Sessions opened each device at the provider without offering local bulk revocation. The room draft survived.", flush=True)

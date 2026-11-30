@@ -266,13 +266,13 @@ export default class Account extends View {
         }
         if (action === "listSessions") {
           this.sessions = result;
-          const others = new Set(result.filter(d => !d.current && matchesSessionFilter(d, this.sessionFilter)).map(d => d.id));
+          const others = new Set(result.filter(d => !d.current && !d.manageSession && matchesSessionFilter(d, this.sessionFilter)).map(d => d.id));
           for (const id of this.selectedDevices) if (!others.has(id)) this.selectedDevices.delete(id);
         }
         if (action === "about") this.about = result;
         if (action === "revealAccessToken" && this.about) this.about.token = result;
         if (action === "endSessions" || action === "renameSession") {
-          this.sessionEdit = null; this.endDevices = false; this.selectedDevices.clear();
+          this.sessionEdit = null; this.endDevices = null; this.selectedDevices.clear();
           this.sessions = await perform("listSessions");
         }
       } catch (err) {
@@ -904,6 +904,15 @@ export default class Account extends View {
         .when(a.reporting, el => el.child(link("security", "Report a Matrix security issue", "https://matrix.org/security-disclosure-policy/")))
         .when(a.legal.length > 0, el => el.child(div().child("Legal"))
           .children(a.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
+    } else if (this.sessionPage && this.endDevices) {
+      const ids = this.endDevices;
+      content.child(div().font_semibold().child(ids.length === 1 ? "Sign out this session?" : "Sign out these sessions?"))
+        .children(ids.map(id => label(`${this.sessions?.find(d => d.id === id)?.name || "Session"} · ${id}`)))
+        .child(field("Account password if required", this.password))
+        .child(button("end-sessions", "Confirm sign out", cx => this.run(cx, "endSessions", this.password.value(), ...ids)))
+        .child(button("cancel-end-sessions", "Cancel sign out", cx => {
+          if (!this.busy) { this.endDevices = null; this.password.set_value(""); this.error = ""; cx.notify(); }
+        }));
     } else if (this.sessionPage && this.sessionHelp) {
       content.child(div().font_semibold().child(this.sessionHelp + " sessions"))
         .child(label(this.sessionHelp === "Inactive"
@@ -916,13 +925,17 @@ export default class Account extends View {
       const filter = this.sessionFilter || "All";
       const otherDevices = devices.filter(d => !d.current);
       const others = otherDevices.filter(d => matchesSessionFilter(d, filter));
-      const clearSelection = () => { selected.clear(); this.endDevices = false; this.password.set_value(""); };
+      const selectable = others.filter(d => !d.manageSession);
+      const clearSelection = () => { selected.clear(); this.password.set_value(""); };
+      const confirmSignOut = (ids, cx) => {
+        if (!this.busy) { this.password.set_value(""); this.endDevices = ids; cx.notify(); }
+      };
       const showFilter = (name, cx) => {
         if (this.busy) return;
         this.sessionFilter = name; this.sessionEdit = null; clearSelection(); cx.notify();
       };
       const leaveSessions = () => {
-        this.sessionPage = false; this.endDevices = false; this.sessionEdit = null;
+        this.sessionPage = false; this.sessionEdit = null;
         this.sessionFilter = "All"; this.expanded = null; clearSelection();
       };
       content.child(button("back-settings", "Back to settings", cx => { leaveSessions(); cx.notify(); }))
@@ -957,7 +970,9 @@ export default class Account extends View {
            .when(this.expanded === d.id, el => el.child(label(d.id))
             .when(!!d.manageSession, row => row.child(button("manage-" + d.id, "Manage session",
                cx => cx.open_url(d.manageSession))))
-            .when(d.current, row => row.child(signOut()))
+             .when(d.current, row => row.child(signOut()))
+             .when(!d.current && !d.manageSession, row => row.child(button("sign-out-" + d.id, "Sign out session",
+                cx => confirmSignOut([d.id], cx)).accessibility_label("Sign out session " + (d.name || d.id))))
             .when(d.notifications != null, row => row.child(button("notify-" + d.id, `Session notifications: ${d.notifications ? "on" : "off"}`,
                cx => this.run(cx, "sessionNotifications", d.id, !d.notifications))))
              .when(!!d.appName, row => row.child(label("Application: " + d.appName)))
@@ -971,30 +986,25 @@ export default class Account extends View {
             this.sessionEdit = d.id; this.sessionName.set_value(d.name || ""); cx.notify();
           })))
           .when(!d.current, el => el.child(h_flex().gap(8)
-            .child(button("select-" + d.id, selected.has(d.id) ? "Deselect" : "Select", cx => {
-              if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
-              this.endDevices = false; cx.notify();
-            }))
+             .when(!d.manageSession, row => row.child(button("select-" + d.id, selected.has(d.id) ? "Deselect" : "Select", cx => {
+               if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
+               cx.notify();
+             }).accessibility_label((selected.has(d.id) ? "Deselect session " : "Select session ") + (d.name || d.id))))
             .when(!d.verified, row => row.child(button("verify-" + d.id, "Verify", cx => { leaveSessions(); this.run(cx, "pair", d.id); }))
               .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, "Pair by QR", cx => { leaveSessions(); this.run(cx, "pairQr", d.id); })
                 .accessibility_label("Pair by QR with " + d.id)))))));
       }
       if (!others.length && this.sessions) content.child(label("No matching sessions"));
-      if (others.length > 0 && selected.size < others.length) content.child(button("select-all", "Select all shown", cx => {
+      if (selected.size < selectable.length) content.child(button("select-all", "Select all shown", cx => {
         if (this.busy) return;
-        for (const d of others) selected.add(d.id);
-        this.endDevices = false; cx.notify();
+        for (const d of selectable) selected.add(d.id);
+        cx.notify();
       }));
       if (selected.size) {
         content.child(button("clear-selection", "Cancel selection", cx => {
           if (!this.busy) { clearSelection(); cx.notify(); }
         }));
-        if (this.endDevices) content.child(field("Account password if required", this.password))
-          .child(label("Sign out: " + Array.from(selected).join(", ")))
-          .child(button("end-sessions", "Confirm sign out", cx => this.run(cx, "endSessions", this.password.value(), ...selected)));
-        else content.child(button("review-sessions", `Sign out selected sessions (${selected.size})`, cx => {
-          this.endDevices = true; cx.notify();
-        }));
+        content.child(button("review-sessions", `Sign out selected sessions (${selected.size})`, cx => confirmSignOut([...selected], cx)));
       }
     } else if (this.sidebar) {
       const prefs = s.sidebar;
