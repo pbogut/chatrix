@@ -59,12 +59,15 @@ declare module "chatrix" {
   export function setTyping(roomId: string, typing: boolean): void;
   /** Other users typing in the selected room, empty when indicators are disabled. */
   export function typingUsers(): string[];
-  export type RoomPanel = "info" | "people" | "pins";
+  export type RoomPanel = "info" | "people" | "pins" | "threads";
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];
+  export interface ThreadSummary { root: string; sender: string; body: string; latest: string | null; count: number }
+  export function roomThreads(): {items: ThreadSummary[]; more: boolean; loading: boolean; error: string};
+  export function loadMoreThreads(roomId: string): void;
   export function setMessagePinned(roomId: string, eventId: string, pinned: boolean): Promise<void>;
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
   export function selectedSpace(): string;

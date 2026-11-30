@@ -99,6 +99,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         "roomPanel",
         "roomListPage",
         "pinnedMessages",
+        "roomThreads",
         "hasRoomPanel",
     ] {
         let state = backend.state.clone();
@@ -120,6 +121,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
                 "roomPanel" => json!(s.room_panel),
                 "roomListPage" => json!(s.room_list_page),
                 "pinnedMessages" => json!(s.pinned_rows),
+                "roomThreads" => json!(s.threads),
                 "hasRoomPanel" => json!(s.has_room_panel),
                 "profile" => json!(s.profile),
                 "contacts" => json!(s.contacts),
@@ -294,6 +296,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         ("selectRoom", Command::SelectRoom as fn(String) -> Command),
         ("selectSpace", Command::SelectSpace),
         ("loadEarlier", Command::Earlier),
+        ("loadMoreThreads", Command::MoreThreads),
     ] {
         let backend = backend.clone();
         module = module.function(name, move |args| {

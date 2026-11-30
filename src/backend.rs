@@ -16,6 +16,7 @@ pub use registration::Register;
 mod roles;
 mod room_access;
 mod rooms;
+mod threads;
 mod versions;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
@@ -142,6 +143,7 @@ pub struct State {
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
     pub pinned_rows: imbl::Vector<Row>,
+    pub threads: threads::ThreadPage,
     pub appearance: crate::appearance::Appearance,
     pub setting_defaults: crate::config::SettingDefaults,
     pub preferences: crate::preferences::AccountPreferences,
@@ -181,6 +183,7 @@ pub enum RoomPanel {
     Info,
     People,
     Pins,
+    Threads,
 }
 
 impl State {
@@ -221,6 +224,7 @@ enum Event {
 pub enum Command {
     PanelWidth(String, crate::config::PanelWidth),
     ShowRoomPanel(Option<RoomPanel>),
+    MoreThreads(String),
     SetPin(String, String, bool),
     AccountPreference(String, String),
     Message {
@@ -314,6 +318,7 @@ impl Backend {
             sync: None,
             active: None,
             pins: None,
+            thread_list: None,
             verification: None,
             pending_email: None,
             password_reset: None,
@@ -418,6 +423,7 @@ struct Actor {
     sync: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
+    thread_list: Option<threads::ThreadList>,
     verification: Option<VerificationRequest>,
     pending_email: Option<email::PendingEmail>,
     password_reset: Option<(matrix_sdk::Client, email::PendingEmail)>,
@@ -968,7 +974,14 @@ impl Actor {
             Command::ShowRoomPanel(page) => {
                 self.handle
                     .edit(|s| s.room_panel = page.filter(|_| s.has_room_panel));
-                self.refresh_pins().await?;
+                self.refresh_room_panel().await?;
+            }
+            Command::MoreThreads(id) => {
+                self.timeline(&id)?;
+                self.thread_list
+                    .as_ref()
+                    .context("open the thread list first")?
+                    .next_page();
             }
             Command::Message { room, row, action } => {
                 return self.message_action(&room, &row, action).await;
@@ -999,6 +1012,7 @@ impl Actor {
                 }
                 self.active = None;
                 self.pins = None;
+                self.thread_list = None;
                 self.handle.media.clear();
                 self.verification = None;
                 self.pending_email = None;
@@ -1468,6 +1482,7 @@ impl Actor {
             .unwrap_or_default();
         self.active = None;
         self.pins = None;
+        self.thread_list = None;
         self.handle.edit(|s| {
             s.selection.room = id.to_owned();
             if let Some(sender) = &s.typing_sender {
@@ -1481,9 +1496,25 @@ impl Actor {
         });
         self.active = Some(self.subscribe_rows(timeline, false).await);
         self.save_selection()?;
-        self.refresh_pins().await
+        self.refresh_room_panel().await
     }
-    async fn refresh_pins(&mut self) -> Result<()> {
+    async fn refresh_room_panel(&mut self) -> Result<()> {
+        if matches!(
+            self.handle.state.read().unwrap().room_panel,
+            Some(RoomPanel::Threads)
+        ) {
+            if let Some(active) = &self.active
+                && self.thread_list.is_none()
+            {
+                self.thread_list = Some(threads::ThreadList::open(
+                    active.timeline.room().clone(),
+                    self.handle.clone(),
+                ));
+            }
+        } else {
+            self.thread_list = None;
+            self.handle.edit(|s| s.threads = Default::default());
+        }
         let Some(active) = self.active.as_ref().filter(|_| {
             matches!(
                 self.handle.state.read().unwrap().room_panel,
@@ -1691,7 +1722,9 @@ impl Actor {
             } else {
                 self.active = None;
                 self.pins = None;
+                self.thread_list = None;
                 self.handle.edit(|s| {
+                    s.threads = Default::default();
                     s.selection.room.clear();
                     s.draft = None;
                     s.draft_error.clear();

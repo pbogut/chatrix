@@ -824,7 +824,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--threads"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -832,6 +832,34 @@ with ExitStack() as cleanup:
             with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, method=method, headers=headers,
                                  data=json.dumps(data).encode() if data is not None else None)) as response:
                 return json.load(response)
+        if sys.argv[1:] == ["--threads"]:
+            bob.click("DM", left=70, right=438)
+            bob.see("DM", left=440)
+            dm = bob.selected()
+            path = "rooms/" + quote(dm, safe="") + "/send/m.room.message/"
+            def send_thread_event(text, thread=None):
+                message = {"body":text,"msgtype":"m.text"}
+                if thread:
+                    message["m.relates_to"] = {"rel_type":"m.thread", "event_id":thread,
+                        "is_falling_back":True, "m.in_reply_to":{"event_id":thread}}
+                return api(alice, path + text, "PUT", message)["event_id"]
+            thread = send_thread_event("FigTree")
+            send_thread_event("Foliage", thread)
+            bob.type_message("UnsentDraft")
+            def thread_list():
+                bob.click("Info", left=440)
+                bob.click("Threads", left=800)
+            thread_list()
+            bob.see("FigTree", left=800)
+            bob.see("Foliage", left=800)
+            send_thread_event("Harvest", thread)
+            bob.see("Harvest", left=800)
+            bob.see("replies", left=800)
+            bob.click("Close", left=800)
+            bob.see("UnsentDraft", left=440)
+            assert bob.selected() == dm
+            print("PASS: the room thread list showed the original and latest reply, updated for a new reply, and preserved the main draft when closed.", flush=True)
+            sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules
             event_rules(alice, bob, api, until)

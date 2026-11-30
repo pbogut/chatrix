@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
-  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings } from "chatrix";
+  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings, roomThreads, loadMoreThreads } from "chatrix";
 
 export default class Members extends View {
   init() {
@@ -28,6 +28,23 @@ export default class Members extends View {
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     const room = rooms().find(r => r.id === selectedRoom());
+    if (roomPanel() === "threads") {
+      const threads = roomThreads();
+      return root.gap(8)
+        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Room threads"))
+          .child(button("info", "Info", () => showRoomPanel("info")))
+          .child(button("close", "Close", () => closeRoomPanel())))
+        .child(v_flex().id("threads-scroll").overflow_y_scrollbar().gap(8).children(threads.items.map(t =>
+          v_flex().id(t.root).border_b(1).border_color(colors.border).py(6)
+            .child(div().text_color(colors.accent).child(contactLabel(t.sender) || people.find(m => m.id === t.sender)?.name || t.sender))
+            .child(div().font_semibold().child(t.body))
+            .child(div().text_size(13 + fontDelta).child(`${t.count} ${t.count === 1 ? "reply" : "replies"}`))
+            .when(!!t.latest, el => el.child(div().truncate().child(t.latest))))))
+        .when(!threads.loading && !threads.items.length && !threads.error, el => el.child("No threads in this room"))
+        .when(threads.loading, el => el.child("Loading threads…"))
+        .when(!!threads.error, el => el.child(threads.error))
+        .when(!threads.loading && threads.more, el => el.child(button("more-threads", threads.error ? "Retry" : "More threads", () => loadMoreThreads(room.id))));
+    }
     if (roomPanel() === "pins") {
       const pins = pinnedMessages().filter(r => r.eventId);
       return root.gap(8)
@@ -61,7 +78,8 @@ export default class Members extends View {
           });
         }))
         .child(button("people", `People · ${people.length}`, () => showRoomPanel("people")))
-         .child(button("pins", `Pinned messages · ${room.pinnedEvents.length}`, () => showRoomPanel("pins")))
+          .child(button("pins", `Pinned messages · ${room.pinnedEvents.length}`, () => showRoomPanel("pins")))
+          .child(button("threads", "Threads", () => showRoomPanel("threads")))
          .child(button("room-settings", "Room settings", () => openRoomSettings(room.id)))
         .child(div().text_size(12).child(this.error || ""));
     }

@@ -1,0 +1,110 @@
+use futures_util::StreamExt;
+use matrix_sdk_ui::timeline::thread_list_service::{
+    ThreadListItem, ThreadListItemEvent, ThreadListPaginationState, ThreadListService,
+};
+use serde::Serialize;
+use tokio::{sync::mpsc, task::JoinHandle};
+
+use super::Backend;
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadSummary {
+    root: String,
+    sender: String,
+    body: String,
+    latest: Option<String>,
+    count: u32,
+}
+
+fn body(event: &ThreadListItemEvent) -> String {
+    match &event.content {
+        Some(c) if c.is_unable_to_decrypt() => "Waiting for decryption keys…".into(),
+        Some(c) if c.is_redacted() => "Message removed".into(),
+        Some(c) => c
+            .as_message()
+            .map(|m| m.body().to_owned())
+            .or_else(|| c.as_poll().map(|p| p.results().question))
+            .unwrap_or_else(|| "Room event".into()),
+        None => "Room event".into(),
+    }
+}
+
+impl From<ThreadListItem> for ThreadSummary {
+    fn from(item: ThreadListItem) -> Self {
+        Self {
+            root: item.root_event.event_id.to_string(),
+            sender: item.root_event.sender.to_string(),
+            body: body(&item.root_event),
+            latest: item.latest_event.as_ref().map(body),
+            count: item.num_replies,
+        }
+    }
+}
+
+#[derive(Default, Serialize)]
+pub struct ThreadPage {
+    items: imbl::Vector<ThreadSummary>,
+    loading: bool,
+    more: bool,
+    error: String,
+}
+
+pub(super) struct ThreadList {
+    paginate: mpsc::Sender<()>,
+    listener: JoinHandle<()>,
+}
+
+impl Drop for ThreadList {
+    fn drop(&mut self) {
+        self.listener.abort();
+    }
+}
+
+impl ThreadList {
+    pub(super) fn open(room: matrix_sdk::Room, backend: Backend) -> Self {
+        let (paginate, mut requests) = mpsc::channel(1);
+        let _ = paginate.try_send(());
+        let room_id = room.room_id().to_owned();
+        backend.edit(|s| {
+            s.threads = ThreadPage {
+                loading: true,
+                ..Default::default()
+            }
+        });
+        let listener = tokio::spawn(async move {
+            let service = ThreadListService::new(room);
+            let (initial, mut updates) = service.subscribe_to_items_updates();
+            backend.edit(|s| {
+                if s.selection.room == room_id.as_str() {
+                    s.threads.items = initial.into_iter().map(Into::into).collect();
+                }
+            });
+            loop {
+                tokio::select! {
+                    Some(()) = requests.recv() => {
+                        backend.edit(|s| s.threads.loading = true);
+                        let result = service.paginate().await;
+                        backend.edit(|s| {
+                            if s.selection.room != room_id.as_str() { return; }
+                            s.threads.error = result.err().map(|e| e.to_string()).unwrap_or_default();
+                            s.threads.loading = false;
+                            s.threads.more = matches!(service.pagination_state(), ThreadListPaginationState::Idle { end_reached: false });
+                        });
+                    }
+                    Some(batch) = updates.next() => backend.edit(|s| {
+                        if s.selection.room == room_id.as_str() {
+                            for diff in batch { diff.map(ThreadSummary::from).apply(&mut s.threads.items); }
+                        }
+                    }),
+                    else => break,
+                }
+            }
+        });
+        Self { paginate, listener }
+    }
+
+    pub(super) fn next_page(&self) {
+        let _ = self.paginate.try_send(());
+    }
+}
