@@ -4,9 +4,9 @@
     {"id":"rooms","type":"block","size":{"px":372},"resize":{"min":200,"max":372},"content":{"mod":"rooms"}},
     {"id":"room-view","type":"row","children":[
       {"id":"chat","type":"column","children":[
-        {"id":"header","type":"block","size":{"px":64},"content":{"mod":"header"}},
+        {"id":"header","type":"block","when":"room","size":{"px":64},"content":{"mod":"header"}},
         {"id":"timeline","type":"block","content":{"mod":"timeline"}},
-        {"id":"composer","type":"block","size":{"px":84},"content":{"mod":"composer"}}
+        {"id":"composer","type":"block","when":"room","size":{"px":84},"content":{"mod":"composer"}}
       ]},
       {"id":"members","type":"block","when":"roomDetails","size":{"px":320},"resize":{"min":320,"max":1920},"content":{"mod":"members"}}
     ]}

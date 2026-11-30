@@ -27,6 +27,8 @@ The app watches `layout.json`. You can keep named copies beside it and copy one 
 
 Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Startup refreshes the shipped files and API declarations. Personal mods and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
 
+Use `"when":"room"` to hide a block on the welcome screen. The default layout uses this on the header and composer. Its timeline mod renders Home when `selectedRoom()` is empty.
+
 A horizontal panel with a fixed pixel width can set `"resize":{"min":200,"max":372}`. Drag its right edge to resize. Double-click the edge to collapse the panel and click the collapsed handle to restore its width. Chatrix saves the width and collapsed state with this device's room selection. At 768 px or narrower, the room list collapses automatically. Select a space or click the handle to open it; selecting a room closes it again. Widening the window restores the manual setting.
 
 A resizable `"when":"roomDetails"` panel has its handle on the left. It starts at 320 px in the default layout and can grow to half its parent row, which contains the chat and details. Its configured minimum still applies in narrow windows. Closing details and restarting Chatrix both preserve the width.
@@ -40,7 +42,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `rooms()`, `selectedSpace()`, `selectSpace(id)`, `sidebar()` | Read joined rooms and spaces, their child rooms and the account's sidebar choices. A room summary includes its `canonicalAlias`, its history and encryption settings in `access`, and the member's `access.canEditTopic` permission. An empty ID selects **All**. `home-space` selects Home, `orphans-space` selects rooms outside a space, and `video-rooms-space` selects call rooms when the group is enabled. |
 | `spaceOrder()` | IDs in the order used by the default spaces rail and the window's Ctrl+1 through Ctrl+9 shortcuts (Cmd on macOS). The list includes enabled room groups and joined spaces. |
 | `showRoomSwitcher(open)` | Open or dismiss the keyboard room picker. The window loads `mods/switcher` if installed, otherwise the shipped `switcher` mod. Selecting a room closes the picker. |
-| `selectedRoom()`, `selectRoom(id)` | Read or change the selected room in this window. |
+| `selectedRoom()`, `selectRoom(id)`, `openHome()` | Read or change the selected room in this window. Opening Home clears the selection and keeps the room's draft. |
 | `roomListPage()`, `showRoomListPage(page)` | Open the rooms, directory or create-space page, or pass `{invitation: roomId}` for one invitation. Activating an invitation banner opens that page in the current room-list mod. |
 | `hasRoomPanel()`, `roomPanel()`, `showRoomPanel(page)`, `closeRoomPanel()` | Check whether the layout has a room-details slot. Open room info or the people list there. Closing it restores focus to the control that was active before it opened. |
 | `connection()`, `setFavourite(id, enabled)`, `setLowPriority(id, enabled)`, `markUnread(id, unread)` | Read sync status, set a room tag or change its read marker. `rooms()` includes unread and mention counts, tags, and the latest message preview and timestamp. |

@@ -109,6 +109,7 @@ impl CustomTheme {
                 "--cpd-color-bg-subtle-primary",
             ),
             ("accent", "accent-color", "--cpd-color-text-action-accent"),
+            ("brand", "accent-color", "--cpd-color-text-action-accent"),
             (
                 "button",
                 "primary-color",
@@ -213,6 +214,13 @@ impl Appearance {
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
         colors["rail"] = colors["panel"].clone();
+        colors["brand"] = if dark {
+            "#129a78".into()
+        } else if *theme == Theme::HighContrast {
+            colors["accent"].clone()
+        } else {
+            "#007a61".into()
+        };
         colors["listText"] = colors["text"].clone();
         colors["listMuted"] = colors["muted"].clone();
         if let Some(custom) = custom {

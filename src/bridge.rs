@@ -526,6 +526,7 @@ pub fn chat(
     let settings_rooms = backend.state.clone();
     let panels = backend.clone();
     let room_list = backend.clone();
+    let home = backend.clone();
     let pins = backend.clone();
     let poll_backend = backend.clone();
     let pins_to_share = backend.clone();
@@ -580,6 +581,10 @@ pub fn chat(
             };
             let backend = pins_to_share.clone();
             Ok(async move {execute(backend, command).await})
+        })
+        .function("openHome", move |_| {
+            home.dispatch(Command::OpenHome);
+            Ok(HostValue::Null)
         })
         .function("showRoomListPage", move |args| {
             let page =

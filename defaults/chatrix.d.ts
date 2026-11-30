@@ -16,7 +16,7 @@ declare module "chatrix" {
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; imageSizeInherited: boolean; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
-    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
+    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "brand" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
   export interface RoomAccess {
@@ -85,6 +85,8 @@ declare module "chatrix" {
   /** Advance read markers to a displayed event in the open room using the account's receipt preference. */
   export function readThrough(roomId: string, eventId: string, threadRoot?: string): Promise<void>;
   export function selectedRoom(): string;
+  /** Show Home. The selected room becomes empty; its draft remains saved. */
+  export function openHome(): void;
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */
   export function composerDraft(): string | null;
   export function setComposerDraft(roomId: string, text: string, threadRoot?: string): void;

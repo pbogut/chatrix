@@ -445,8 +445,30 @@ with ExitStack() as cleanup:
         until("Matrix room image", lambda: alice.swatch((237, 74, 163)))
         until("Matrix member avatar", lambda: alice.swatch((42, 191, 206)))
         until("Alice's dark fallback avatar", lambda: alice.color_area((34, 0, 106), "68x54+0+0") > 500)
+        alice.type_message("WelcomeDraft")
+        alice.xdo("key", "ctrl+alt+h")
+        alice.see("Welcome", left=440)
+        alice.see("Public", left=440)
+        assert not alice.selected()
+        shot("home")
+        alice.click("Explore", left=440)
+        alice.see("public", left=68, right=440)
+        alice.click("Back", left=68, right=440)
+        alice.click("Direct", left=440)
+        alice.see("Find", left=440)
+        alice.xdo("type", "bob")
+        alice.xdo("key", "Return")
+        alice.click("@bob:chatrix.test", left=440)
+        alice.see("DM", left=440)
+        alice.xdo("key", "ctrl+alt+h")
+        alice.see("Welcome", left=440)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Welcome", left=440)
         alice.click("Lab", right=68)
-        alice.click("Close", left=800)
+        alice.click("Encrypted", left=68, right=440)
+        alice.see("WelcomeDraft", left=440)
         alice.see("Today", left=440)
         alice.see("joined", left=440)
         alice.see("Encryption", left=440)
@@ -488,6 +510,21 @@ with ExitStack() as cleanup:
         alice.click("Settings")
         alice.see("pairing")
         shot("settings")
+        alice.click("chat")
+        alice.xdo("key", "ctrl+alt+h")
+        alice.click("Group", left=440)
+        alice.xdo("type", "Greenhouse")
+        alice.xdo("key", "Return")
+        alice.see("Greenhouse", left=440)
+        created = alice.selected()
+        assert created and created != ROOM
+        credentials = {"Authorization": "Bearer " + alice.session()["session"]["access_token"]}
+        state = SERVER + "/_matrix/client/v3/rooms/" + quote(created, safe="") + "/state/"
+        for kind, key, value in [("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2"),
+                                 ("m.room.join_rules", "join_rule", "invite")]:
+            with urlopen(Request(state + kind, headers=credentials)) as response:
+                assert json.load(response)[key] == value
+        print("PASS: Home survived restart, opened the public directory and Bob's DM, and created a private encrypted group. Returning to the workshop restored its draft.", flush=True)
         print("Captured Chatrix room, details, profile and settings:", output, flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--account"]:

@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings, presentation, sidebar, myProfile, openProfile,
+import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, myProfile, openProfile,
   showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
@@ -43,7 +43,8 @@ export default class Spaces extends View {
            .child(div().font_semibold().child(me?.name || "Account"))
            .when(!!me, el => el.child(div().text_size(12).child(me.id))
              .child(item("profile", "My profile", cx => cx.spawn(async () => { await openProfile(me.id); }))))
-           .child(item("all-settings", "All settings", () => openSettings()))))
+            .child(item("home-page", "Welcome home", () => openHome()))
+            .child(item("all-settings", "All settings", () => openSettings()))))
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
          .children(spaces.map(s => div().id("space-" + s.id).px(2).py(6).rounded(8).cursor_pointer().text_size(12 + fontDelta)
             .bg(s.id === selectedSpace() ? colors.selected : colors.rail).hover(el => el.bg(colors.field))

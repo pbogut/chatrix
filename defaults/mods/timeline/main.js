@@ -4,6 +4,7 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
+import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
@@ -333,6 +334,12 @@ export default class Timeline extends View {
     const navigation = timelineNavigation();
     const playback = audioPlayback();
     const { colors, compact, fontDelta, layout, imageSize, timestamps, twelveHour, showReadReceipts } = presentation();
+    if (!room) {
+      this.room = null;
+      this.home ??= new Home();
+      return this.home.render(colors, fontDelta);
+    }
+    this.home = null;
     let roomMembers;
     if (room !== this.room) {
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;

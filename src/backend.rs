@@ -319,6 +319,7 @@ enum Event {
     OwnProfile(String),
 }
 pub enum Command {
+    OpenHome,
     PanelWidth(String, crate::config::PanelWidth),
     ShowRoomPanel(Option<RoomPanel>),
     MoreThreads(String),
@@ -1415,6 +1416,22 @@ impl Actor {
                 });
                 std::fs::remove_dir_all(&account.directory)?;
             }
+            Command::OpenHome => {
+                self.close_timeline();
+                self.handle.edit(|s| {
+                    s.selection.home = true;
+                    s.selection.space = if s.preferences.sidebar.home {
+                        "home-space".into()
+                    } else {
+                        String::new()
+                    };
+                    s.profile = None;
+                    s.room_list_page = RoomListPage::Rooms;
+                    s.narrow_navigation = false;
+                    s.room_switcher_open = false;
+                });
+                self.save_selection()?;
+            }
             Command::SelectRoom(id) => {
                 self.select(&id).await?;
                 self.handle.edit(|s| {
@@ -2083,6 +2100,7 @@ impl Actor {
                 s.conversation = None;
                 s.threads = Default::default();
                 s.selection.room = id.to_owned();
+                s.selection.home = false;
                 if let Some(sender) = &s.typing_sender {
                     sender.send_replace(None);
                 }
@@ -2320,12 +2338,14 @@ impl Actor {
             } else {
                 Default::default()
             };
-            let current = self.handle.state.read().unwrap().selection.room.clone();
-            let target = rooms
-                .iter()
-                .find(|r| !r.space && r.id == current)
-                .or_else(|| rooms.iter().find(|r| !r.space))
-                .map(|r| r.id.clone());
+            let (had_room, target) = {
+                let state = self.handle.state.read().unwrap();
+                let selection = &state.selection;
+                let target = rooms.iter().filter(|r| !r.space && !selection.home)
+                    .min_by_key(|r| r.id != selection.room)
+                    .map(|r| r.id.clone());
+                (!selection.room.is_empty(), target)
+            };
             self.handle.edit(|s| {
                 if !s.preferences.sidebar.includes_space(&s.selection.space)
                     && !rooms.iter().any(|r| r.space && r.id == s.selection.space)
@@ -2346,22 +2366,8 @@ impl Actor {
                 } else {
                     self.select(&id).await?;
                 }
-            } else {
-                self.active = None;
-                self.pins = None;
-                self.thread_list = None;
-                self.thread_timeline = None;
-                self.handle.edit(|s| {
-                    s.threads = Default::default();
-                    s.conversation = None;
-                    s.selection.room.clear();
-                    s.room_search_request = None;
-                    s.navigation.replace(false);
-                    s.draft = None;
-                    s.rows.clear();
-                    s.pinned_rows.clear();
-                    s.members.clear();
-                });
+            } else if self.active.is_some() || had_room {
+                self.close_timeline();
             }
         }
         let verified = matches!(
@@ -2375,6 +2381,30 @@ impl Actor {
             }
         });
         self.update_verification().await
+    }
+
+    fn close_timeline(&mut self) {
+        self.active = None;
+        self.pins = None;
+        self.thread_list = None;
+        self.thread_timeline = None;
+        self.handle.media.stop_playback();
+        self.handle.edit(|s| {
+            if let Some(sender) = &s.typing_sender {
+                sender.send_replace(None);
+            }
+            s.typing_users.clear();
+            s.threads = Default::default();
+            s.conversation = None;
+            s.selection.room.clear();
+            s.room_search_request = None;
+            s.room_panel = None;
+            s.navigation.replace(false);
+            s.draft = None;
+            s.rows.clear();
+            s.pinned_rows.clear();
+            s.members.clear();
+        });
     }
 }
 

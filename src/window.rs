@@ -22,6 +22,7 @@ actions!(
         KeyboardSettings,
         ToggleRoomPanel,
         ToggleRoomSwitcher,
+        OpenHome,
         FocusRoomSearch
     ]
 );
@@ -209,12 +210,24 @@ impl ChatWindow {
             KeyBinding::new("secondary-.", ToggleRoomPanel, None),
             KeyBinding::new("secondary-f", FocusRoomSearch, None),
             KeyBinding::new("secondary-k", ToggleRoomSwitcher, None),
+            KeyBinding::new(
+                if cfg!(target_os = "macos") { "ctrl-shift-h" } else { "ctrl-alt-h" },
+                OpenHome, None,
+            ),
         ]);
         cx.bind_keys((1..=9).map(|number| KeyBinding::new(
             &format!("secondary-{number}"), SelectSpaceNumber(number), None,
         )));
         App::on_action(cx, move |_: &AccountSettings, _| {
             let _ = account.try_send(bridge::FramePage::Account);
+        });
+        let chat_window = cx.weak_entity();
+        App::on_action(cx, move |_: &OpenHome, cx| {
+            let _ = chat_window.read_with(cx, |this, _| {
+                if this.frame.is_none() && this.share_view.is_none() && !this.device.is_empty() {
+                    this.backend.dispatch(crate::backend::Command::OpenHome);
+                }
+            });
         });
         let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
         let (native_files, dialogs) = async_channel::bounded::<bridge::NativeFilePicker>(1);
@@ -744,10 +757,17 @@ impl ChatWindow {
         &self,
         node: &Node,
         in_column: bool,
+        room: bool,
         details: bool,
         row_width: Option<Rc<Cell<f32>>>,
         cx: &Context<Self>,
     ) -> Div {
+        use crate::config::VisibleWhen;
+        let visible = |child: &&Node| match child.when {
+            Some(VisibleWhen::RoomDetails) => room && details,
+            Some(VisibleWhen::Room) => room,
+            None => true,
+        };
         let element = match &node.kind {
             Kind::Block { .. } => div().when_some(self.panels.get(&node.id), |el, panel| {
                 el.child(panel.root.clone())
@@ -755,7 +775,7 @@ impl ChatWindow {
             Kind::Row { children } => {
                 let measured = children
                     .iter()
-                    .any(|n| n.when.is_some() && n.resize.is_some())
+                    .any(|n| matches!(n.when, Some(VisibleWhen::RoomDetails)) && n.resize.is_some())
                     .then(|| Rc::new(Cell::new(0.)));
                 div()
                     .flex()
@@ -763,8 +783,8 @@ impl ChatWindow {
                     .children(
                         children
                             .iter()
-                            .filter(|n| n.when.is_none() || details)
-                            .map(|n| self.node(n, false, details, measured.clone(), cx)),
+                            .filter(visible)
+                            .map(|n| self.node(n, false, room, details, measured.clone(), cx)),
                     )
                     .when_some(measured, |el, width| {
                         el.on_paint(move |bounds, _, _| width.set(bounds.size.width.into()))
@@ -773,8 +793,8 @@ impl ChatWindow {
             Kind::Column { children } => div().flex().flex_col().children(
                 children
                     .iter()
-                    .filter(|n| n.when.is_none() || details)
-                    .map(|n| self.node(n, true, details, None, cx)),
+                    .filter(visible)
+                    .map(|n| self.node(n, true, room, details, None, cx)),
             ),
         }
         .when(node.id == "chat", |el| {
@@ -807,7 +827,7 @@ impl ChatWindow {
         } else {
             element.h_full()
         };
-        if node.when.is_some() && self.narrow {
+        if matches!(node.when, Some(VisibleWhen::RoomDetails)) && self.narrow {
             let width = match node.size {
                 Some(Size::Px { px }) => px,
                 _ => 320.,
@@ -825,7 +845,7 @@ impl ChatWindow {
             Some(Size::Px { px: n }) if in_column => element.h(px(n)).flex_none(),
             Some(Size::Px { px: width }) if node.resize.is_some() => {
                 let range = node.resize.unwrap();
-                let from_right = node.when.is_some();
+                let from_right = matches!(node.when, Some(VisibleWhen::RoomDetails));
                 let id = node.id.clone();
                 let state = self.backend.state.read().unwrap();
                 let mut size = state
@@ -982,6 +1002,7 @@ impl Render for ChatWindow {
         let font = state.appearance.ui_font(&self.available_fonts);
         let base_size = 16. + f32::from(state.appearance.font_delta);
         let details = state.room_panel.is_some();
+        let room = !state.selection.room.is_empty();
         let requested = state.verification["phase"] == "requested";
         drop(state);
         if let Some(view) = &self.share_view {
@@ -1084,7 +1105,7 @@ impl Render for ChatWindow {
                             ),
                         )
                     })
-                    .child(self.node(&self.layout, true, details, None, cx).relative())
+                    .child(self.node(&self.layout, true, room, details, None, cx).relative())
                     .when_some(self.profile_panel.as_ref(), |root, panel| {
                         root.child(
                             div()

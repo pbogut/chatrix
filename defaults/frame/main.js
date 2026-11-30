@@ -825,6 +825,7 @@ export default class Account extends View {
         .child(label("Switch to a space by its position in the rail: " + modifier + "+1 to 9"))
         .child(label("Jump to room: " + modifier + "+K"))
         .child(label("Toggle room details: " + modifier + "+."))
+        .child(label("Home: " + (modifier === "Cmd" ? "Ctrl+Shift+H" : "Ctrl+Alt+H")))
         .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
         .when(p.markdown, el => el.child(label("Bold: " + modifier + "+B")).child(label("Italics: " + modifier + "+I"))
           .child(label("Code: " + modifier + "+E")).child(label("Quote: " + modifier + "+Shift+>"))

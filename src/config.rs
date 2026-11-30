@@ -199,6 +199,12 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/spaces.js"),
             )?;
         }
+        if *name == "timeline" {
+            install_shipped(
+                &home.join("shipped/mods/timeline/home.js"),
+                include_str!("../defaults/mods/timeline/home.js"),
+            )?;
+        }
         if matches!(*name, "rooms" | "timeline" | "members") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("invite.js"),
@@ -228,10 +234,14 @@ pub fn install(home: &Path) -> Result<()> {
         write_file(&active, DEFAULT_LAYOUT.as_bytes())?;
     }
     install_shipped(&previous, DEFAULT_LAYOUT)?;
-    install_shipped(
-        &home.join("shipped/icons/lock.svg"),
-        include_str!("../defaults/icons/lock.svg"),
-    )?;
+    for (name, source) in [
+        ("lock.svg", include_str!("../defaults/icons/lock.svg")),
+        ("chat.svg", include_str!("../defaults/icons/chat.svg")),
+        ("explore.svg", include_str!("../defaults/icons/explore.svg")),
+        ("group.svg", include_str!("../defaults/icons/group.svg")),
+    ] {
+        install_shipped(&home.join("shipped/icons").join(name), source)?;
+    }
     install_shipped(&home.join("chatrix.d.ts"), API)?;
     install_shipped(
         &home.join("gpui-kit.d.ts"),
@@ -275,6 +285,7 @@ pub struct PanelWidth {
 #[serde(rename_all = "camelCase")]
 pub enum VisibleWhen {
     RoomDetails,
+    Room,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -299,7 +310,7 @@ pub struct Content {
 
 impl Node {
     pub fn has_room_panel(&self) -> bool {
-        self.when.is_some()
+        matches!(self.when, Some(VisibleWhen::RoomDetails))
             || match &self.kind {
                 Kind::Row { children } | Kind::Column { children } => {
                     children.iter().any(Self::has_room_panel)
@@ -358,6 +369,7 @@ impl Node {
 #[serde(default)]
 pub struct Selection {
     pub room: String,
+    pub home: bool,
     pub space: String,
     pub widths: BTreeMap<String, PanelWidth>,
 }
