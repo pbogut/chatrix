@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -151,6 +151,18 @@ pub fn install(home: &Path) -> Result<()> {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("mentions.js"),
                 include_str!("../defaults/shared/mentions.js"),
+            )?;
+        }
+        if matches!(*name, "rooms" | "timeline") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("spaces.js"),
+                include_str!("../defaults/shared/spaces.js"),
+            )?;
+        }
+        if matches!(*name, "rooms" | "timeline" | "members") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("invite.js"),
+                include_str!("../defaults/shared/invite.js"),
             )?;
         }
         if matches!(*name, "timeline" | "members") {

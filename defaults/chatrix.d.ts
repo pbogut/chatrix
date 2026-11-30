@@ -25,6 +25,7 @@ declare module "chatrix" {
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; dmPartner: string | null; canRedactOwn: boolean; canRedactOthers: boolean;
     access: RoomAccess;
     canonicalAlias: string | null;
+    activeMemberCount: number;
     canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }

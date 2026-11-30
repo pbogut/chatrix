@@ -1,6 +1,7 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { Button, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { audioPlayback, toggleAudio, roomLink, showRoomSearch } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
@@ -68,6 +69,7 @@ export default class Members extends View {
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     const room = rooms().find(r => r.id === selectedRoom());
+    if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
     this.replyRoot = null;
     if (roomPanel() === "files") {
       const {items, atStart} = roomFiles();
@@ -186,6 +188,7 @@ export default class Members extends View {
     }
     if (roomPanel() === "info") {
       if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));
+      if (this.invite) return root.child(this.invite.render(room, colors, cx => { this.invite = null; cx.notify(); }));
       const history = {shared: "New members see history", joined: "New members don't see history",
         invited: "New members don't see history", world_readable: "Anyone can see history"}[room.access.history];
       const badge = (label, secure = false) => h_flex().items_center().gap(4).px(12).py(4).rounded(16)
@@ -215,7 +218,10 @@ export default class Members extends View {
             .when(room.access.canEditTopic, el => el.child(control("topic", room.topic ? "Edit topic" : "Add topic",
               () => openRoomSettings(room.id)).text_size(13 + fontDelta))))
           .child(section().child(entry("favourite", room.favourite ? "Remove from favourites" : "Add to favourites",
-            cx => this.run(cx, () => setFavourite(room.id, !room.favourite)))))
+            cx => this.run(cx, () => setFavourite(room.id, !room.favourite))))
+            .when(room.canInvite, el => el.child(entry("invite", "Invite", cx => {
+              this.invite = new InviteForm(room.id); cx.notify();
+            }))))
           .child(section().child(entry("people", "People", () => showRoomPanel("people"), people.length))
             .child(entry("threads", "Threads", () => showRoomPanel("threads")))
             .child(entry("pins", "Pinned messages", () => showRoomPanel("pins"), room.pinnedEvents.length))

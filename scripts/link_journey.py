@@ -28,7 +28,7 @@ def links(alice, bob, api, until):
         result = desktop.run("xclip", "-selection", "clipboard", "-o", check=False)
         return result.stdout if result.returncode == 0 and result.stdout.startswith("https://matrix.to/#/") else None
 
-    alice.click("Room", left=440, right=1050)
+    alice.xdo("mousemove", "--window", alice.window, 555, 30, "click", 1)
     alice.click("Copy", left=800)
     source_link = until("room info copied the encrypted room link", lambda: copied(alice))
     room_path, _, routing = urlsplit(source_link).fragment.partition("?")
@@ -103,3 +103,30 @@ def links(alice, bob, api, until):
     assert "m.relates_to" not in until("the room composer sent outside the old thread", sent)
     alice.see("Landmark", left=440)
     print("PASS: sending from the room composer at a historical thread reply returned to live messages and sent to the room.", flush=True)
+    garden = api(bob, "createRoom", "POST", {"name": "Foxglove", "preset": "private_chat"})["room_id"]
+    person = "@alice:chatrix.test"
+    garden_path = "rooms/" + quote(garden, safe="")
+    bob.type_message("Iris")
+    listed = bob.see("Foxglove", left=70, right=438)
+    bob.xdo("mousemove", "--window", bob.window, int(listed["left"]) + 4, int(listed["top"]) + 4, "click", 3)
+    bob.click("Invite", left=70, right=438)
+    bob.click("Name", left=70, right=438)
+    bob.xdo("type", "alice")
+    bob.xdo("key", "Return")
+    bob.click(person, left=70, right=438)
+    bob.click("Send", left=70, right=438)
+    bob.see("sent", left=70, right=438)
+    state = garden_path + "/state/m.room.member/" + quote(person, safe="")
+    assert api(bob, state)["membership"] == "invite" and bob.selected() == source
+    bob.click("Close", left=70, right=438)
+    bob.see("Iris", left=440)
+    api(alice, garden_path + "/leave", "POST", {})
+    bob.click("Foxglove", left=70, right=438)
+    bob.click("info", left=440)
+    bob.click("Invite", left=800)
+    bob.click("Name", left=800)
+    bob.xdo("type", person)
+    bob.click("Send", left=800)
+    bob.see("sent", left=800)
+    assert api(bob, state)["membership"] == "invite"
+    print("PASS: invited a directory result to another room without disturbing the draft and resent the declined invitation by Matrix ID from Room info.", flush=True)

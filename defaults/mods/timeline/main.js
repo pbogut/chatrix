@@ -4,9 +4,11 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
+import { InviteForm } from "./invite.js";
+import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
-import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel } from "chatrix";
+import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings } from "chatrix";
 
 function timeLabel(timestamp, twelveHour) {
   const date = new Date(timestamp), hours = date.getHours(), minutes = String(date.getMinutes()).padStart(2, "0");
@@ -59,6 +61,17 @@ function creationGroup(count, expanded, reveal) {
   while (start < count && !timelineItem(start)?.sender) start++;
   const creator = timelineItem(start);
   if (creator?.stateEventType !== "m.room.create") return null;
+  const joined = rooms(), room = joined.find(r => r.id === selectedRoom());
+  if (!room) return null;
+  const actions = new Map();
+  if (!room.direct) {
+    if (room.access.canEditTopic) actions.set("intro-topic", {label:room.topic ? "Edit topic" : "Add a topic"});
+    const spaces = new Map(joined.filter(r => r.space).map(r => [r.id, r]));
+    const space = spaces.get(selectedSpace());
+    const inviteSpace = space?.canInvite && descendantsOf(space, spaces).has(room.id);
+    if (inviteSpace) actions.set("intro-space", {label:"Invite to " + space.name, target:space.id});
+    if (room.canInvite) actions.set("intro-room", {label:inviteSpace ? "Invite to just this room" : "Invite to this room", target:room.id});
+  }
   const states = [], notices = [];
   let end = start + 1;
   for (; end < count; end++) {
@@ -71,9 +84,9 @@ function creationGroup(count, expanded, reveal) {
   }
   const summary = "creation-summary:" + creator.id;
   const open = expanded || (reveal !== null && states.includes(reveal));
-  const entries = [...notices, start, ...(states.length ? [summary] : []), ...(open ? states : [])];
+  const entries = [...notices, start, ...actions.keys(), ...(states.length ? [summary] : []), ...(open ? states : [])];
   return {
-    start, end, creator, summary, open,
+    start, end, creator, summary, open, room, actions,
     offset: entries.length - (end - start),
     at(i) {
       if (i < start) return i;
@@ -324,6 +337,7 @@ export default class Timeline extends View {
     if (room !== this.room) {
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
       this.showCreation = false;
+      this.invite = null;
       this.query.set_value(""); this.searchError = "";
     }
     const newTimeline = navigation.generation !== this.generation;
@@ -359,12 +373,23 @@ export default class Timeline extends View {
     const scrollTo = position(reveal);
     this.reveal = null;
     const id = "messages-" + room + "-" + navigation.generation;
-    const info = group ? rooms().find(r => r.id === room) : null;
+    const info = group?.room;
+    if (this.invite) {
+      const target = rooms().find(r => r.id === this.invite.roomId);
+      if (target) return v_flex().size_full().p(16).bg(colors.panel).text_color(colors.text)
+        .child(this.invite.render(target, colors, cx => { this.invite = null; cx.notify(); }));
+      this.invite = null;
+    }
     const row = position => {
       const index = itemAt(position);
+      const action = group?.actions.get(index);
+      const inset = compact ? 24 : 64;
+      if (action) return h_flex().id(index).cursor_pointer().pl(inset).pr(12).py(4)
+        .accessibility_label(action.label).child(div().rounded(18).px(14).py(6)
+          .border(1).border_color(colors.border).font_semibold().text_size(14 + fontDelta).child(action.label));
       if (group && index === group.summary) {
         const creator = group.creator, name = contactLabel(creator.sender) || creator.name || creator.sender;
-        return h_flex().id(group.summary).px(24).py(8).items_center().gap(6).cursor_pointer()
+        return h_flex().id(group.summary).pl(inset).pr(16).pt(compact ? 8 : 24).pb(8).items_center().gap(6).cursor_pointer()
           .child(avatar(creator.avatar, name, creator.sender, 16))
           .child(div().flex_1().text_size(13 + fontDelta).text_color(colors.muted)
             .child(name + (info?.direct ? " created this DM." : " created and configured the room.")))
@@ -376,10 +401,12 @@ export default class Timeline extends View {
         const name = contactLabel(r.sender) || r.name || r.sender;
         const detail = info.direct ? "This is the beginning of your direct message history with " + info.name + "."
           : (r.own ? "You created this room." : name + " created this room.") + " This is the start of " + info.name + ".";
-        return v_flex().id(r.id).px(24).py(16).gap(10)
+        return v_flex().id(r.id).pl(inset).pr(16).pt(compact ? 12 : 28).pb(8).gap(12)
           .child(avatar(info.avatar, info.name, info.dmPartner || info.id, 52))
           .child(div().font_semibold().text_size(23 + fontDelta).child(info.name))
           .child(div().text_size(15 + fontDelta).text_color(colors.muted).child(detail))
+          .when(info.direct && info.activeMemberCount === 2, el => el.child(div().text_size(15 + fontDelta).text_color(colors.muted)
+            .child("Only the two of you are in this conversation, unless either of you invites anyone to join.")))
           .when(!info.direct && !!info.topic, el => el.child(div().child(info.topic)));
       }
       if (r.divider) return divider(r, colors, fontDelta);
@@ -461,7 +488,8 @@ export default class Timeline extends View {
             {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo}).size_full()
              .when(connection() === "online" && !navigation.historical, el => el.on_last_visible_item((key, cx) => {
               if (room !== selectedRoom()) return;
-               const index = group && key === group.summary ? group.end - 1 : timelineIndex(key);
+               const index = group?.actions.has(key) ? group.start :
+                 group && key === group.summary ? group.end - 1 : timelineIndex(key);
               if (index === null) return;
               for (let i = index; i >= 0; i--) {
                 const item = timelineItem(i);
@@ -472,6 +500,12 @@ export default class Timeline extends View {
               }
             }))
             .on_item_click((id, cx) => {
+              const action = group?.actions.get(id);
+              if (action) {
+                if (action.target) { this.invite = new InviteForm(action.target); cx.notify(); }
+                else openRoomSettings(room);
+                return;
+              }
               if (group && id === group.summary) {
                 this.showCreation = !group.open; cx.notify(); return;
               }

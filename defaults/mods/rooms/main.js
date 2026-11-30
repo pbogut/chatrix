@@ -1,6 +1,8 @@
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { InviteForm } from "./invite.js";
+import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
@@ -160,14 +162,7 @@ export default class Rooms extends View {
     const { allRoomsInHome } = sidebar();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
     const parents = new Set([...spaces.values()].flatMap(s => s.children));
-    const descendants = new Set(), pending = space ? [...space.children] : [];
-    while (pending.length) {
-      const id = pending.pop();
-      if (descendants.has(id)) continue;
-      descendants.add(id);
-      const subspace = spaces.get(id);
-      if (subspace) for (const child of subspace.children) pending.push(child);
-    }
+    const descendants = descendantsOf(space, spaces);
     const inSpace = r => {
       if (group === "home-space") return allRoomsInHome || r.direct || !parents.has(r.id);
       if (group === "orphans-space") return !r.direct && !parents.has(r.id);
@@ -200,6 +195,13 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
+    if (this.invite) {
+      const room = joined.find(r => r.id === this.invite.roomId);
+      if (page === "rooms" && room && this.inviteSpace === group && this.inviteOrigin === selectedRoom()) {
+        return root.child(this.invite.render(room, colors, cx => { this.invite = null; cx.notify(); }));
+      }
+      this.invite = null;
+    }
     if (page === "directory") return this.directory(root, colors);
     if (page.invitation) return this.directory(root, colors, page.invitation);
     if (page.linkedRoom) {
@@ -273,6 +275,10 @@ export default class Rooms extends View {
         .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority)))
         .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target))))
         .child(action("Copy link", async cx => cx.write_to_clipboard(await roomLink(target.id))))
+        .when(target.canInvite, el => el.child(chip("Invite", false, cx => {
+          this.invite = new InviteForm(target.id); this.inviteOrigin = selectedRoom(); this.inviteSpace = group;
+          this.contextRoom = null; cx.notify();
+        })))
         .child(action("Room settings", () => openRoomSettings(target.id)))
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))

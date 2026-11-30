@@ -98,6 +98,8 @@ pub struct Room {
     pub topic: String,
     #[serde(rename = "canonicalAlias")]
     pub canonical_alias: Option<String>,
+    #[serde(rename = "activeMemberCount")]
+    pub active_member_count: u64,
     #[serde(skip)]
     pub show_media_previews: bool,
     #[serde(skip)]
@@ -2237,6 +2239,7 @@ impl Actor {
                     avatar: self.handle.media.avatar(avatar),
                     topic: room.topic().unwrap_or_default(),
                     canonical_alias: room.canonical_alias().map(|alias| alias.to_string()),
+                    active_member_count: room.active_members_count(),
                     id: room.room_id().to_string(),
                     name: room.display_name().await?.to_string(),
                     space: room.is_space(),
