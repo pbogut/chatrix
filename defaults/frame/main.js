@@ -103,6 +103,7 @@ export default class Account extends View {
   openNotifications(cx) {
     if (this.busy) return;
     this.notificationsPage = true; this.notificationsEnabled = null;
+    this.accountRulesRevision = details().pushRulesRevision;
     this.run(cx, "accountNotifications", "read");
   }
   openAliases(cx) {
@@ -175,7 +176,7 @@ export default class Account extends View {
     });
   }
   render(cx) {
-    const s = details(), v = s.verification ?? {};
+    const s = details(this.editor?.id || ""), v = s.verification ?? {};
     const p = s.presentation, c = p.colors;
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
     const field = (title, input) => v_flex().gap(3).child(label(title)).child(
@@ -214,6 +215,10 @@ export default class Account extends View {
           this.font.set_value(""); set(cx, "reset", "");
         }));
     } else if (this.notificationsPage) {
+      if (!this.busy && this.accountRulesRevision !== s.pushRulesRevision) {
+        this.accountRulesRevision = s.pushRulesRevision;
+        this.notificationsEnabled = s.syncedNotificationsEnabled;
+      }
       content.child(button("back-settings", this.roomNotifications ? "Back to room notifications" : "Back to settings", cx => {
         if (!this.busy) { this.notificationsPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -485,6 +490,10 @@ export default class Account extends View {
           })).when(matches.length > 50, el => el.child(label("Type more of a name to narrow the list.")));
       }
     } else if (this.roomNotifications && this.editor) {
+      if (!this.busy && this.roomRulesRevision !== s.pushRulesRevision) {
+        this.roomRulesRevision = s.pushRulesRevision;
+        this.notificationMode = s.syncedRoomMode;
+      }
       const modes = {default:"Default", all:"All messages", mentions:"Mentions & keywords", mute:"Mute"};
       content.child(button("back-general", "Back to General", cx => {
         if (!this.busy) { this.roomNotifications = false; this.error = ""; cx.notify(); }
@@ -663,6 +672,7 @@ export default class Account extends View {
          })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
            .child(button("room-notifications", "Notifications", cx => {
              if (this.busy) return;
+             this.roomRulesRevision = s.pushRulesRevision;
              this.notificationMode = null; this.roomNotifications = true; this.run(cx, "roomNotifications", this.editor.id, "read");
            }))
            .child(button("directory", "Room directory", cx => this.openDirectory(cx)))

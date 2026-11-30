@@ -133,6 +133,24 @@ def compare_sidebar(page, output):
     print("PASS: Element received both sidebar changes from Chatrix", flush=True)
 
 
+def compare_notifications(page, output):
+    def settings():
+        panel = page.locator(".mx_RightPanel")
+        if not panel.is_visible():
+            page.get_by_role("button", name="Room info", exact=True).first.click()
+        panel.get_by_role("menuitem", name="Settings").click()
+        page.locator(".mx_TabbedView_tabLabel").filter(has_text="Notifications").click()
+    settings()
+    expect(page.locator("#roomNotificationSetting-all_messages")).to_be_checked()
+    page.locator("label").filter(has=page.locator("#roomNotificationSetting-mute")).click()
+    page.get_by_role("button", name="Close dialog", exact=True).click()
+    page.locator(".mx_RoomView_body").get_by_text("Resonance", exact=True).wait_for(timeout=90000)
+    settings()
+    expect(page.locator("#roomNotificationSetting-all_messages_loud")).to_be_checked()
+    page.screenshot(path=str(output / "element-room-notifications.png"))
+    print("PASS: Element read Chatrix's All messages rule after muting the same room in Element.", flush=True)
+
+
 def capture(root, output, mode):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
@@ -216,6 +234,9 @@ def capture(root, output, mode):
                         return
                     if mode == "--sidebar":
                         compare_sidebar(page, output)
+                        return
+                    if mode == "--notifications":
+                        compare_notifications(page, output)
                         return
                     page.get_by_role("button", name="Room info", exact=True).first.click()
                     panel = page.locator(".mx_RightPanel")

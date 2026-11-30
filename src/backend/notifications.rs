@@ -7,8 +7,9 @@ use matrix_sdk::{
             delete_pushrule, get_pushrules_all, set_pushrule, set_pushrule_enabled,
         },
         push::{
-            Action, EventMatchConditionData, NewConditionalPushRule, NewPushRule,
-            NewSimplePushRule, PushCondition, RuleKind, SoundTweakValue, Tweak,
+            Action, ConditionalPushRule, EventMatchConditionData, NewConditionalPushRule,
+            NewPushRule, NewSimplePushRule, PushCondition, RuleKind, Ruleset, SoundTweakValue,
+            Tweak,
         },
     },
 };
@@ -16,6 +17,27 @@ use matrix_sdk::{
 fn silent(actions: &[Action]) -> bool {
     actions.is_empty()
         || matches!(actions, [action] if serde_json::to_value(action).ok().as_ref().and_then(|v| v.as_str()) == Some("dont_notify"))
+}
+
+fn mutes_room(rule: &ConditionalPushRule, room: &str) -> bool {
+    silent(&rule.actions)
+        && matches!(&rule.conditions[..], [PushCondition::EventMatch(c)] if c.key == "room_id" && c.pattern == room)
+}
+
+pub(crate) fn room_notification_mode(rules: &Ruleset, room: &str) -> &'static str {
+    if rules
+        .override_
+        .iter()
+        .any(|r| r.enabled && mutes_room(r, room))
+    {
+        return "mute";
+    }
+    match rules.room.get(room).filter(|r| r.enabled) {
+        None => "default",
+        Some(r) if silent(&r.actions) => "mentions",
+        Some(r) if r.actions.iter().any(|a| a.sound().is_some()) => "all",
+        Some(_) => "custom",
+    }
 }
 
 pub(super) async fn account_enabled(client: &Client, choice: &str) -> Result<bool> {
@@ -56,21 +78,15 @@ pub(super) async fn room_mode(
         .send(get_pushrules_all::v3::Request::new())
         .await?
         .global;
-    let mute_rules: Vec<_> = rules.override_.iter().filter(|r| {
-        silent(&r.actions) && matches!(&r.conditions[..], [PushCondition::EventMatch(c)] if c.key == "room_id" && c.pattern == room.as_str())
-    }).collect();
-    let room_rule = rules.room.get(room.as_str());
     if choice == "read" {
-        if mute_rules.iter().any(|r| r.enabled) {
-            return Ok("mute");
-        }
-        return Ok(match room_rule.filter(|r| r.enabled) {
-            None => "default",
-            Some(r) if silent(&r.actions) => "mentions",
-            Some(r) if r.actions.iter().any(|a| a.sound().is_some()) => "all",
-            Some(_) => "custom",
-        });
+        return Ok(room_notification_mode(&rules, room.as_str()));
     }
+    let mute_rules: Vec<_> = rules
+        .override_
+        .iter()
+        .filter(|r| mutes_room(r, room.as_str()))
+        .collect();
+    let room_rule = rules.room.get(room.as_str());
 
     let (kind, replacement, mode) = match choice {
         "default" => (RuleKind::Room, None, "default"),

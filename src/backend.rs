@@ -3,6 +3,7 @@ mod leaving;
 mod membership;
 mod messages;
 mod notifications;
+pub(crate) use notifications::room_notification_mode;
 mod people;
 pub use messages::MessageAction;
 mod profile_editor;
@@ -122,6 +123,8 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub push_rules_revision: u64,
+    pub push_rules: Option<matrix_sdk::ruma::push::Ruleset>,
     pub desktop_settings: crate::desktop::NotificationSettings,
     pub desktop_notices: Vec<crate::desktop::Notice>,
     pub private_receipts_supported: Option<bool>,
@@ -663,6 +666,17 @@ impl Actor {
                 let event = match response {
                     Ok(r) => {
                         let user = client.user_id().unwrap();
+                        if let Some(rules) = r.account_data.iter().find(|e| {
+                            e.get_field::<String>("type").ok().flatten().as_deref()
+                                == Some("m.push_rules")
+                        }).and_then(|e| e.get_field::<matrix_sdk::ruma::events::push_rules::PushRulesEventContent>("content").ok().flatten()) {
+                            activity_handle.edit(|s| {
+                                if s.device == device {
+                                    s.push_rules_revision += 1;
+                                    s.push_rules = Some(rules.global);
+                                }
+                            });
+                        }
                         if (!first || resuming) && !r.notifications.is_empty() {
                             activity_handle.edit(|s| {
                                 if s.device == device && s.desktop_settings.enabled {

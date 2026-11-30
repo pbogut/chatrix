@@ -46,6 +46,8 @@ The [room notification tab](https://github.com/element-hq/element-web/blob/a2a99
 
 `--room-notifications` exercises the four notification levels in a DM. It compares event IDs in the recipient's Matrix notifications feed and checks that a custom conditional rule for the same room survives reset.
 
+`--element-notifications` mutes the encrypted workshop in Element Desktop while Chatrix has the room's settings open. Chatrix displays the new level, chooses All messages, and Element shows All messages when the room settings reopen.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Default | Inherit account rules, the initial setting | Remove the room notification rule and room-wide mute override | Reopen after resetting. Check unrelated conditional rules and the other user's rules. |

@@ -1568,7 +1568,12 @@ with ExitStack() as cleanup:
     element_messages = sys.argv[1:] == ["--element-messages"]
     element_appearance = sys.argv[1:] == ["--element-appearance"]
     element_sidebar = sys.argv[1:] == ["--element-sidebar"]
-    if element_media or element_messages or element_appearance or element_sidebar:
+    element_notifications = sys.argv[1:] == ["--element-notifications"]
+    if element_media or element_messages or element_appearance or element_sidebar or element_notifications:
+        if element_notifications:
+            alice.click("Info", left=800)
+            alice.click("settings", left=800)
+            alice.click("Notifications", buttons=True)
         if element_sidebar:
             def sidebar_names():
                 return {r["text"] for r in alice.words() if 68 <= int(r["left"]) < 440}
@@ -1590,6 +1595,24 @@ with ExitStack() as cleanup:
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")])
         cleanup.callback(stop, peer)
+        if element_notifications:
+            def current_mode():
+                words = alice.words()
+                for i, row in enumerate(words):
+                    if row["text"].lower().strip(":") == "setting" and i+1 < len(words):
+                        return words[i+1]["text"]
+            try:
+                until("Element mute visible in open settings", lambda: current_mode() == "Mute", timeout=100)
+            except AssertionError:
+                alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-notifications-failure.png"))
+                print("Room settings:", " ".join(r["text"] for r in alice.words()), flush=True)
+                raise
+            alice.click("All", buttons=True)
+            until("Chatrix displayed its new rule", lambda: current_mode() == "All")
+            alice.click("chat")
+            alice.send("Resonance")
+            assert peer.wait(timeout=60) == 0
+            sys.exit(0)
         if element_sidebar:
             until("Home shows the space room after an Element save", lambda: "Encrypted" in sidebar_names(), timeout=90)
             alice.click("Video")

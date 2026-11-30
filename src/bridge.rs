@@ -465,8 +465,9 @@ pub fn account(
             Ok(host(json!(media.thumbnail(a.string(0)?))))
         })
         .async_function("chooseAvatar", move |_| Ok(pick_file(picker.clone(), None)))
-        .function("details", move |_| {
+        .function("details", move |args| {
             let s = state.read().unwrap();
+            let room = args.string(0).ok();
             Ok(host(
                 json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
@@ -476,6 +477,9 @@ pub fn account(
                 "desktopNotifications":s.desktop_settings,
                 "ignoredUsers":s.ignored_users,
                 "roomStateRevision":s.room_state_revision,
+                "pushRulesRevision":s.push_rules_revision,
+                "syncedNotificationsEnabled":s.push_rules.as_ref().and_then(|r| r.override_.get(".m.rule.master")).map(|r| !r.enabled),
+                "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
