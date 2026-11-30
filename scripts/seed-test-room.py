@@ -140,7 +140,7 @@ if sys.argv[5:] == ["--recent-searches"]:
     api("PUT", "user/" + quote(a["user_id"], safe="") + "/account_data/im.vector.riot.breadcrumb_rooms",
         {"rooms":[dm, room]}, tokens[0])
 api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
-if sys.argv[5:] == ["--element-emoji"]:
+if sys.argv[5:] in (["--element-emoji"], ["--recent-emoji"]):
     prefix = "rooms/" + quote(dm, safe="") + "/send/m.room.message/"
     def emoji_event(tx, body, **content):
         return api("PUT", prefix + tx, {"msgtype":"m.text", "body":body, **content}, tokens[1])["event_id"]

@@ -1,5 +1,6 @@
 mod aliases;
 mod breadcrumbs;
+mod recent_emoji;
 mod bridges;
 mod dehydration;
 mod directory;
@@ -220,6 +221,7 @@ pub struct State {
     pub configured_directories: Vec<String>,
     pub preferences: crate::preferences::AccountPreferences,
     pub recently_viewed: Vec<String>,
+    pub frequent_emoji: Vec<String>,
     pub system_dark: bool,
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
@@ -404,6 +406,7 @@ pub enum Command {
     SelectRoom(String),
     SelectSearchResult(String),
     ClearRoomSearches,
+    RecordEmoji(String),
     OpenEvent(String, String),
     OpenPollHistory(String),
     EarlierPolls(String),
@@ -983,6 +986,7 @@ impl Actor {
             });
         let contacts = people::labels(&account.directory);
         let recently_viewed = breadcrumbs::cached(&client).await;
+        let emoji = recent_emoji::cached(&client).await;
         let appearance = crate::appearance::Appearance::load(&account.directory);
         let media_overrides = media_policy::event_overrides(&client).await;
         let reveals = mjolnir::reveals(&client).await;
@@ -1029,6 +1033,10 @@ impl Actor {
             match recently_viewed {
                 Ok(rooms) => s.recently_viewed = rooms,
                 Err(e) => s.notice = format!("Reading recently viewed rooms: {e}"),
+            }
+            match emoji {
+                Ok(emoji) => s.frequent_emoji = emoji,
+                Err(e) => s.notice = format!("Reading frequently used emoji: {e}"),
             }
             match media_overrides {
                 Ok(overrides) => s.media_event_overrides = overrides,
@@ -1175,6 +1183,16 @@ impl Actor {
                                         match rooms {
                                             Ok(rooms) => s.recently_viewed = rooms,
                                             Err(e) => s.notice = format!("Reading recently viewed rooms: {e}"),
+                                        }
+                                    }
+                                });
+                            } else if matches!(kind.as_deref(), Some(recent_emoji::EVENT | recent_emoji::LEGACY)) {
+                                let choices = recent_emoji::cached(&client).await;
+                                activity_handle.edit(|s| {
+                                    if s.device == device {
+                                        match choices {
+                                            Ok(choices) => s.frequent_emoji = choices,
+                                            Err(e) => s.notice = format!("Reading frequently used emoji: {e}"),
                                         }
                                     }
                                 });
@@ -1682,6 +1700,10 @@ impl Actor {
                 }
             }
             Command::ClearRoomSearches => self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, None).await?),
+            Command::RecordEmoji(emoji) => {
+                let choices = recent_emoji::record(client, &emoji).await?;
+                self.handle.edit(|s| s.frequent_emoji = choices);
+            }
             Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
             Command::OpenPollHistory(room) => self.open_poll_history(room).await?,
             Command::EarlierPolls(room) => self.earlier_polls(&room).await?,

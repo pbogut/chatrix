@@ -227,6 +227,10 @@ pub fn install(home: &Path) -> Result<()> {
         )?;
         if matches!(*name, "composer" | "members") {
             install_shipped(
+                &home.join("shipped/mods").join(name).join("emoji.js"),
+                include_str!("../defaults/shared/emoji.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("emoticons.js"),
                 include_str!("../defaults/shared/emoticons.js"),
             )?;

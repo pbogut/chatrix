@@ -5,6 +5,7 @@ import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { audioPlayback, toggleAudio, roomLink, showRoomSearch } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
+import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
@@ -20,6 +21,7 @@ export default class Members extends View {
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.mentions = new MentionCompletion(this.reply, cx);
+    this.emoji = new EmojiPicker(this.reply);
     this.reply.set_auto_grow(1, 4);
     this.reply.set_submit_on_enter(true);
     this.reply.on("change", () => {
@@ -149,7 +151,8 @@ export default class Members extends View {
           .child(h_flex().items_center().gap(4)
             .child(button("attach-thread-file", "Attach", choose))
             .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
-          .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root))
+           .child(this.emoji.render(room.id, thread.root, colors))
+           .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }

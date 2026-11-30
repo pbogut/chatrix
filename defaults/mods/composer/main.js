@@ -1,5 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { MentionCompletion } from "./mentions.js";
+import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu } from "./share.js";
 import { Button, h_flex, v_flex, InputState, Input, TextareaState, Textarea, Popover } from "gpui-base";
@@ -10,6 +11,7 @@ export default class Composer extends View {
     this.shareMenu = new ShareMenu();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);
     this.input = TextareaState.new({placeholder: "Write a message…"});
+    this.emoji = new EmojiPicker(this.input);
     this.mentions = new MentionCompletion(this.input, cx);
     this.input.set_submit_on_enter(true);
     this.input.on("change", () => {
@@ -129,7 +131,8 @@ export default class Composer extends View {
              .cursor_pointer().px(4).py(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
          .when(!!room && draft !== null && !file, el => el.child(this.shareMenu.render(room, null, colors)))
          .when(!!room && draft !== null, el => el.child(this.pollEditor(room, colors)))
-          .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null))
+           .when(!!room && draft !== null, el => el.child(this.emoji.render(room, null, colors)))
+           .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null))
            .child(Button.new("send").accessibility_label("Send message").disabled(!!this.busy || draft === null || (!draft.trim() && !file))
              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send")))

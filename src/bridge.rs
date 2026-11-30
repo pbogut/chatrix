@@ -646,6 +646,7 @@ pub fn chat(
     for (name, action) in [
         ("selectRoom", Command::SelectRoom as fn(String) -> Command),
         ("selectRoomSearchResult", Command::SelectSearchResult),
+        ("recordEmojiUse", Command::RecordEmoji),
         ("selectSpace", Command::SelectSpace),
         ("loadEarlier", Command::Earlier),
         ("loadMoreThreads", Command::MoreThreads),
@@ -691,6 +692,7 @@ pub fn chat(
     let room_search = backend.clone();
     let switcher = backend.clone();
     let recent_searches = backend.clone();
+    let emoji_history = backend.state.clone();
     let account_menu = backend.clone();
     let rail = backend.clone();
     module
@@ -800,6 +802,13 @@ pub fn chat(
         })
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
         .function("emojiSuggestions", |args| Ok(host(emoji_suggestions(args.string(0)?))))
+        .function("frequentEmoji", move |_| {
+            let s = emoji_history.read().unwrap();
+            Ok(host(Value::Array(s.frequent_emoji.iter().filter_map(|glyph| {
+                let emoji = emojis::get(glyph)?;
+                Some(json!({"emoji":glyph, "name":emoji.name(), "shortcode":emoji.shortcode()}))
+            }).collect())))
+        })
         .async_function("sendText", move |args| {
             let request = Command::Send {
                 room: args.string(0)?.into(),

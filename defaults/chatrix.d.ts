@@ -235,6 +235,10 @@ declare module "chatrix" {
   export function mentionSpans(text: string): {start:number, end:number, user:string}[];
   /** Look up Unicode emoji by name or shortcode. Returns up to eight matches. */
   export function emojiSuggestions(query: string): {emoji:string, name:string, shortcode:string | null}[];
+  /** Up to 24 choices from the account's emoji history, most frequently used first. */
+  export function frequentEmoji(): {emoji:string, name:string, shortcode:string | null}[];
+  /** Count a deliberate picker selection. Removing a reaction does not count. */
+  export function recordEmojiUse(emoji: string): void;
   /** Message actions take the stable timeline row ID, including for local echoes. */
   export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function voteInPoll(roomId: string, row: string, answers: string[]): Promise<void>;

@@ -375,6 +375,10 @@ def capture(root, output, mode):
                         from recent_search_journey import element
                         element(page, mode == "--recent-search-readback")
                         return
+                    if mode == "--recent-emoji":
+                        from recent_emoji_journey import element
+                        element(page, server, session)
+                        return
                     if mode == "--sections":
                         from room_order_journey import element_sections
                         element_sections(page, server, session)

@@ -1,0 +1,61 @@
+import { div } from "gpui-kit";
+import { Button, Input, InputState, Popup, h_flex, v_flex } from "gpui-base";
+import { emojiSuggestions, frequentEmoji, recordEmojiUse } from "chatrix";
+
+const quick = [
+  ["👍", "thumbs up"], ["👎", "thumbs down"], ["😄", "smile"], ["🎉", "party popper"],
+  ["😕", "confused face"], ["❤️", "red heart"], ["🚀", "rocket"], ["👀", "eyes"],
+].map(([emoji, name]) => ({emoji, name}));
+
+export class EmojiPicker {
+  constructor(input) {
+    this.input = input;
+    this.search = InputState.new({placeholder:"Search emoji"});
+    this.search.on("change", (_, cx) => cx.notify());
+    this.search.on("submit", (_, cx) => {
+      const [choice] = emojiSuggestions(this.search.value());
+      if (this.open && choice) this.insert(choice, cx);
+    });
+  }
+  insert(choice, cx) {
+    this.open = false;
+    this.input.replace(choice.emoji);
+    this.input.focus();
+    recordEmojiUse(choice.emoji);
+    cx.notify();
+  }
+  render(room, thread, colors) {
+    if (this.room !== room || this.thread !== thread) {
+      this.open = false; this.room = room; this.thread = thread;
+    }
+    const toggle = (open, cx) => {
+      this.open = open;
+      if (open) {
+        this.search.set_value("");
+        this.search.focus();
+      } else this.input.focus();
+      cx.notify();
+    };
+    const results = this.open && this.search.value().trim() ? emojiSuggestions(this.search.value()) : null;
+    const frequent = this.open && !results ? frequentEmoji() : [];
+    const section = (name, choices, prefix) => v_flex().gap(4)
+      .child(div().text_size(13).child(name))
+      .child(h_flex().flex_wrap().children(choices.map(choice =>
+        Button.new(prefix + choice.emoji).accessibility_label(prefix + choice.name).tooltip(choice.name)
+          .w(32).h(32).rounded(5).cursor_pointer().hover(el => el.bg(colors.selected))
+          .on_click((_, cx) => this.insert(choice, cx)).child(choice.emoji))));
+    const title = thread ? "Choose thread emoji" : "Choose room emoji";
+    const picker = Popup.new("emoji-picker", Button.new("choose-emoji").accessibility_label(title).tooltip(title).cursor_pointer().p(4)
+      .on_click((_, cx) => toggle(!this.open, cx)).child("☺")).anchor("bottom_left");
+    if (!this.open) return picker;
+    return picker.content(v_flex().id("emoji-options").w(284).max_w_full().p(8).gap(5).rounded(6).bg(colors.panel).text_color(colors.text)
+        .on_key_down((event, cx) => {
+          if (event.key === "escape") { toggle(false, cx); cx.stop_propagation(); }
+        })
+        .on_mouse_down_out((_, cx) => { this.open = false; cx.notify(); })
+        .child(Input.new(this.search).w_full().h(32).px(6).bg(colors.field))
+        .when(frequent.length > 0, el => el.child(section("Frequently used", frequent, "Insert frequently used ")))
+        .child(results ? section(results.length ? "Search results" : "No matching emoji", results, "Insert ")
+          : section("Quick reactions", quick, "Insert ")));
+  }
+}
