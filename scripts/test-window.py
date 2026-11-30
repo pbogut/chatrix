@@ -81,7 +81,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"], ["--spaces"]) or (name == "bob" and sys.argv[1:] == ["--room-sound"]):
+        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--keys"], ["--spaces"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
@@ -260,8 +260,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                          "-depth", "8", "rgb:-"], env=self.env)
         return pixel[:3].hex()
 
-    def type_message(self, body):
-        button = self.see("Send")
+    def type_message(self, body, left=0):
+        button = self.see("Send", left=left)
         self.xdo("mousemove", "--window", self.window, int(button["left"]) - 45,
                  int(button["top"]) + int(button["height"]) // 2, "click", 1)
         self.xdo("type", body)
@@ -1175,8 +1175,7 @@ with ExitStack() as cleanup:
             orchard = send_thread_event("OrchardReply", thread)
             bob.see("OrchardReply", left=800)
             until("public threaded receipt for the visible reply", lambda: thread_receipts().get("m.read") == orchard)
-            bob.click("Reply", left=800)
-            bob.xdo("type", "ThreadDraft")
+            bob.type_message("ThreadDraft", left=800)
             bob.xdo("key", "Return")
             bob.xdo("type", "SecondLine")
             bob.see("SecondLine", left=800)
@@ -1201,9 +1200,7 @@ with ExitStack() as cleanup:
             event = until("reply sent in the correct thread", sent_reply)
             relation = event["content"]["m.relates_to"]
             assert relation["rel_type"] == "m.thread" and relation["event_id"] == thread
-            bob.see("Reply", left=800)
-            bob.click("Reply", left=800)
-            bob.xdo("type", "Hello @ali")
+            bob.type_message("Hello @ali", left=800)
             bob.xdo("key", "Return")
             bob.xdo("key", "ctrl+Return")
             def thread_mention():
@@ -1258,6 +1255,33 @@ with ExitStack() as cleanup:
             bob.click("DM", left=70, right=438)
             bob.see("Cedar", left=800)
             print("PASS: the first thread appeared in an already-open empty list. A second page contained the oldest thread; earlier replies loaded in the conversation. Switching rooms replaced the list.", flush=True)
+            room_file = root / "Ledger"
+            room_file.write_text("Keep this in the room composer")
+            bob.click("Attach", left=440, right=800)
+            bob.pick_file(room_file)
+            bob.see("Ledger", left=440, right=800)
+            bob.click("Cedar", left=800)
+            picture = root / "Chestnut.png"
+            subprocess.run(["convert", "-size", "64x64", "xc:#a16639", str(picture)], check=True)
+            bob.click("Attach", left=800)
+            bob.pick_file(picture)
+            until("thread composer preview", lambda: bob.color_area((161, 102, 57), "320x180+800+560") > 400)
+            bob.click("Remove", left=800)
+            bob.type_message("Chestnut", left=800)
+            bob.xdo("key", "ctrl+shift+u")
+            bob.pick_file(picture)
+            bob.see("Remove", left=800)
+            bob.xdo("key", "ctrl+Return")
+            def thread_image():
+                page = api(alice, "rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=10")
+                return next((e["content"] for e in page["chunk"] if e["content"].get("msgtype") == "m.image"
+                             and e["content"].get("body") == "Chestnut"), None)
+            received = until("captioned image in the thread", thread_image)
+            assert received["m.relates_to"]["event_id"] == tree and received["m.relates_to"]["rel_type"] == "m.thread"
+            until("thread picture in the conversation", lambda: bob.color_area((161, 102, 57), "320x600+800+80") > 500)
+            bob.see("Ledger", left=440, right=800)
+            bob.see("UnsentDraft", left=440, right=800)
+            print("PASS: a thread image arrived with its caption and thread relation. Removing and sending thread attachments left the room file and caption intact.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules

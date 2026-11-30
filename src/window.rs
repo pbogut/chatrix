@@ -300,11 +300,20 @@ impl ChatWindow {
                 let result = async {
                     let (paths, session, media) = this.update(cx, |this, cx| -> Result<_> {
                         let state = this.backend.state.read().unwrap();
-                        if let Some(room) = &request.room {
+                        if let Some(target) = &request.target {
                             anyhow::ensure!(
-                                !room.is_empty() && *room == state.selection.room,
+                                !target.room.is_empty() && target.room == state.selection.room,
                                 "room is no longer open"
                             );
+                            if let Some(root) = &target.thread {
+                                anyhow::ensure!(
+                                    state
+                                        .conversation
+                                        .as_ref()
+                                        .is_some_and(|c| c.root == root.as_str()),
+                                    "thread is no longer open"
+                                );
+                            }
                         }
                         Ok((
                             cx.prompt_for_paths(PathPromptOptions {
@@ -312,7 +321,7 @@ impl ChatWindow {
                                 directories: false,
                                 multiple: false,
                                 prompt: Some(
-                                    if request.room.is_some() {
+                                    if request.target.is_some() {
                                         "Attach file"
                                     } else {
                                         "Choose avatar image"
@@ -330,9 +339,9 @@ impl ChatWindow {
                     cx.background_executor()
                         .spawn(async move {
                             let (name, bytes) = crate::media::read_chosen_file(&path)?;
-                            Ok(Some(match request.room {
-                                Some(room) => {
-                                    media.prepare_attachment(&session, room, name, bytes)?
+                            Ok(Some(match request.target {
+                                Some(target) => {
+                                    media.prepare_attachment(&session, target, name, bytes)?
                                 }
                                 None => media.prepare_avatar(&session, &bytes)?,
                             }))
@@ -625,7 +634,12 @@ impl ChatWindow {
                 .background_executor()
                 .spawn(async move {
                     let (name, bytes) = read()?;
-                    media.prepare_attachment(&session, room, name, bytes)
+                    media.prepare_attachment(
+                        &session,
+                        crate::media::AttachmentTarget::room(room),
+                        name,
+                        bytes,
+                    )
                 })
                 .await;
             if let Err(e) = result {

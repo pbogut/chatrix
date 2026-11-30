@@ -238,7 +238,7 @@ Source: [Preferences tab][preferences]. Other controls in this tab still need ac
 
 | Control | Default shortcut | Scope and availability | Effect and test |
 |---|---|---|---|
-| Upload a file | Ctrl+Shift+U on Linux and Windows, Cmd+Shift+U on macOS | Focused room composer | `--attachments` types a caption, opens and cancels the file chooser, reopens it with the same shortcut and sends with Enter. The recipient saves a byte-for-byte copy in the encrypted room. |
+| Upload a file | Ctrl+Shift+U on Linux and Windows, Cmd+Shift+U on macOS | Focused room or thread composer | `--attachments` types a caption, cancels the chooser, reopens it and sends with Enter. The recipient saves a byte-for-byte copy in the encrypted room. `--threads` uses the same shortcut in a thread and checks the attachment's `m.thread` relation. The room keeps its staged file and text. |
 
 ## User settings > Sidebar > Spaces to show
 

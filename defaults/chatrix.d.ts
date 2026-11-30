@@ -161,10 +161,10 @@ declare module "chatrix" {
   export function cancelMessage(roomId: string, row: string): Promise<void>;
   export interface AttachmentDraft { id: MediaRef; name: string; type: string; size: number }
   /** Opens a native chooser. Resolves to the draft ID, or null on cancel. */
-  export function chooseAttachment(roomId: string): Promise<MediaRef | null>;
-  export function attachment(roomId: string): AttachmentDraft | null;
-  export function discardAttachment(roomId: string, id: MediaRef): void;
-  export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean): Promise<void>;
+  export function chooseAttachment(roomId: string, threadRoot?: string): Promise<MediaRef | null>;
+  export function attachment(roomId: string, threadRoot?: string): AttachmentDraft | null;
+  export function discardAttachment(roomId: string, id: MediaRef, threadRoot?: string): void;
+  export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean, threadRoot?: string): Promise<void>;
   export function openSettings(): void;
   export function openRoomSettings(roomId: string): void;
 }

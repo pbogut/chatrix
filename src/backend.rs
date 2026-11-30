@@ -344,7 +344,7 @@ pub enum Command {
         body: String,
     },
     SendAttachment {
-        room: String,
+        target: crate::media::AttachmentTarget,
         draft: String,
         caption: String,
         mentions: bool,
@@ -1308,12 +1308,8 @@ impl Actor {
                 if mentions {
                     crate::mentions::apply(&mut content);
                 }
-                let timeline = if let Some(root) = &root {
-                    self.open_thread_timeline(&room, root)?
-                } else {
-                    self.live_composer_timeline(&room).await?
-                };
-                timeline
+                self.composer_timeline(&room, root.as_deref())
+                    .await?
                     .send(RoomMessageEventContent::from(content).into())
                     .await?;
                 let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
@@ -1428,7 +1424,7 @@ impl Actor {
                 hidden,
             } => {
                 let poll = polls::start(question, answers, hidden)?;
-                self.live_composer_timeline(&room)
+                self.composer_timeline(&room, None)
                     .await?
                     .send(poll.into())
                     .await?;
@@ -1438,7 +1434,7 @@ impl Actor {
                 self.handle.edit(|s| s.history_at_start = at_start);
             }
             Command::SendAttachment {
-                room,
+                target,
                 draft,
                 caption,
                 mentions,
@@ -1448,7 +1444,7 @@ impl Actor {
                 let (filename, mime, bytes) = self
                     .handle
                     .media
-                    .attachment(&room, |file| {
+                    .attachment(&target, |file| {
                         (file.id == draft)
                             .then(|| (file.name.clone(), file.mime.clone(), file.bytes.clone()))
                     })
@@ -1468,13 +1464,14 @@ impl Actor {
                     caption: (!caption.trim().is_empty()).then_some(text),
                     ..Default::default()
                 };
-                self.live_composer_timeline(&room)
+                self.composer_timeline(&target.room, target.thread.as_ref().map(|id| id.as_str()))
                     .await?
                     .send_attachment(content, mime, config)
                     .use_send_queue()
                     .await?;
-                self.handle.media.discard_attachment(&room, &draft);
-                self.clear_sent_draft(&room, &caption, None).await;
+                self.handle.media.discard_attachment(&target, &draft);
+                self.clear_sent_draft(&target.room, &caption, target.thread.as_deref())
+                    .await;
             }
             Command::Devices => {
                 let devices = client
@@ -1891,7 +1888,10 @@ impl Actor {
             .filter(|t| t.room().room_id().as_str() == room)
             .context("room is no longer open")
     }
-    async fn live_composer_timeline(&mut self, room: &str) -> Result<&Arc<Timeline>> {
+    async fn composer_timeline(&mut self, room: &str, thread: Option<&str>) -> Result<&Timeline> {
+        if let Some(root) = thread {
+            return self.open_thread_timeline(room, root);
+        }
         let historical = {
             let state = self.handle.state.read().unwrap();
             ensure!(state.selection.room == room, "room is no longer open");
@@ -1902,7 +1902,7 @@ impl Actor {
         if historical || self.active.is_none() {
             self.open_timeline(room, None).await?;
         }
-        self.timeline(room)
+        Ok(self.timeline(room)?)
     }
     fn save_selection(&self) -> Result<()> {
         let path = self

@@ -83,7 +83,19 @@ struct Session {
     images: HashMap<String, Entry>,
     ready_bytes: usize,
     draft: Option<(String, Vec<u8>)>,
-    attachments: HashMap<String, Attachment>,
+    attachments: HashMap<AttachmentTarget, Attachment>,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct AttachmentTarget {
+    pub room: String,
+    pub thread: Option<matrix_sdk::ruma::OwnedEventId>,
+}
+
+impl AttachmentTarget {
+    pub fn room(room: String) -> Self {
+        Self { room, thread: None }
+    }
 }
 
 pub struct Attachment {
@@ -202,7 +214,7 @@ impl Media {
     pub fn prepare_attachment(
         &self,
         session: &str,
-        room: String,
+        target: AttachmentTarget,
         name: String,
         bytes: Vec<u8>,
     ) -> Result<String> {
@@ -221,7 +233,7 @@ impl Media {
         let other_bytes: usize = s
             .attachments
             .iter()
-            .filter(|(key, _)| **key != room)
+            .filter(|(key, _)| **key != target)
             .map(|(_, file)| file.bytes.len() + file.preview.as_ref().map_or(0, Vec::len))
             .sum();
         ensure!(
@@ -230,7 +242,7 @@ impl Media {
         );
         let id = TransactionId::new().to_string();
         s.attachments.insert(
-            room,
+            target,
             Attachment {
                 id: id.clone(),
                 name,
@@ -243,21 +255,25 @@ impl Media {
         Ok(id)
     }
 
-    pub fn attachment<T>(&self, room: &str, read: impl FnOnce(&Attachment) -> T) -> Option<T> {
+    pub fn attachment<T>(
+        &self,
+        target: &AttachmentTarget,
+        read: impl FnOnce(&Attachment) -> T,
+    ) -> Option<T> {
         self.session
             .lock()
             .unwrap()
             .as_ref()?
             .attachments
-            .get(room)
+            .get(target)
             .map(read)
     }
 
-    pub fn discard_attachment(&self, room: &str, id: &str) {
+    pub fn discard_attachment(&self, target: &AttachmentTarget, id: &str) {
         if let Some(s) = self.session.lock().unwrap().as_mut()
-            && s.attachments.get(room).is_some_and(|file| file.id == id)
+            && s.attachments.get(target).is_some_and(|file| file.id == id)
         {
-            s.attachments.remove(room);
+            s.attachments.remove(target);
             let _ = self.changed.try_send(());
         }
     }

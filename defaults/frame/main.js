@@ -754,7 +754,7 @@ export default class Account extends View {
         .child(label("Open settings: " + modifier + "+,"))
         .child(label("Show keyboard shortcuts: " + modifier + "+/"))
         .child(label("Toggle room details: " + modifier + "+."))
-        .child(label("Attach a file in the room composer: " + modifier + "+Shift+U"))
+        .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
         .when(p.ctrlFForSearch, el => el.child(label("Search the room: " + modifier + "+F")))
         .child(label("Send message: " + (p.ctrlEnterToSend ? modifier + "+Enter" : "Enter")))
         .child(label("New line: " + (p.ctrlEnterToSend ? "Enter" : "Shift+Enter")));

@@ -5,10 +5,12 @@ import { MentionCompletion } from "./mentions.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
-  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent, revealPolicyMessage } from "chatrix";
+  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent, revealPolicyMessage,
+  attachment, chooseAttachment, sendAttachment, discardAttachment } from "chatrix";
 
 export default class Members extends View {
   init(_, cx) {
+    cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.mentions = new MentionCompletion(this.reply, cx);
     this.reply.set_auto_grow(1, 4);
@@ -40,7 +42,10 @@ export default class Members extends View {
   }
   sendReply(cx) {
     const body = this.reply.value(), room = this.replyRoom, thread = this.replyRoot;
-    if (thread && room && body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread, true, true));
+    if (!room || !thread) return;
+    const file = attachment(room, thread);
+    if (file) this.run(cx, () => sendAttachment(room, file.id, body, true, thread));
+    else if (body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread, true, true));
   }
   run(cx, action) {
     if (this.busy) return;
@@ -85,17 +90,21 @@ export default class Members extends View {
         this.replyRoot = thread.root; this.replyRoom = room.id;
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
-        return root.gap(8)
+        const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
+        const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
+        return root.gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Thread"))
           .child(button("threads", "All threads", () => showRoomPanel("threads")))
           .child(button("close", "Close", () => closeRoomPanel())))
         .when(!thread.atStart, el => el.child(button("earlier", "Earlier replies", cx =>
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
-          const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
-          return v_flex().id(row.id).gap(2).py(3)
+           const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
+           const preview = row.image && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && thumbnail(row.image);
+           return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
-              .child(div().text_color(colors.accent).child(name)))
+               .child(div().text_color(colors.accent).child(name)))
+             .when(!!preview, el => el.child(image(preview).w(160).max_w_full().h(120)))
              .child(h_flex().gap(4).items_start().when(row.emote, el => el.child("* " + name))
                .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().min_w(0).child(row.body)))
              .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
@@ -111,7 +120,14 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
-        .child(h_flex().items_center().gap(4)
+          .when(!!file, el => el.child(h_flex().items_center().gap(4)
+            .when(!!draftPreview, d => d.child(image(draftPreview).w(26).h(26)))
+            .child(div().flex_1().truncate().child(file.name))
+            .child(button("discard-thread-file", "Remove", () => {
+              if (!this.busy) discardAttachment(room.id, file.id, thread.root);
+            }))))
+          .child(h_flex().items_center().gap(4)
+            .child(button("attach-thread-file", "Attach", choose))
           .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));

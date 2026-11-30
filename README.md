@@ -50,6 +50,8 @@ Right-click a timeline message to reply, start a thread, react or copy its link.
 
 **Room info > Threads** opens a room's conversations alongside its timeline. You can leave an unsent draft in a thread and a different one in the main composer. **Threads** in the spaces rail shows rooms with thread notifications. To include quiet unread replies, turn off **Only show notifications in the thread activity centre** in account notification settings.
 
+Choose **Attach** in the thread to reply there with a file or picture. The room composer keeps its own attachment and caption. Ctrl+Shift+U, or Cmd+Shift+U on macOS, opens the picker for the composer you're typing in.
+
 Open **Room info > Files** to browse attachments or load older ones. Choose a file there, or right-click its timeline message and choose **Download**, to save the decrypted original.
 
 In **Preferences > Moderation and safety**, choose whether to show other people's media everywhere, only in private rooms, or nowhere. Your own pictures stay visible. **Room settings > General** lets you override that choice for a single room. Both choices follow your account.

@@ -175,20 +175,21 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
     let color = image::Rgb([183u8, 93, 41]);
     image::RgbImage::from_pixel(40, 40, color).write_to(&mut png, image::ImageFormat::Png)?;
     let session = alice.media.session_id().unwrap();
+    let target = crate::media::AttachmentTarget::room(room.to_owned());
     let stage = |name: &str, bytes| {
         alice
             .media
-            .prepare_attachment(&session, room.to_owned(), name.to_owned(), bytes)
+            .prepare_attachment(&session, target.clone(), name.to_owned(), bytes)
     };
     let invalid = stage("unreadable.png", b"broken image".to_vec())?;
     ensure!(alice.media.thumbnail(&invalid).is_none());
-    alice.media.discard_attachment(room, &invalid);
+    alice.media.discard_attachment(&target, &invalid);
     let id = stage("ochre.png", png.into_inner())?;
     ensure!(alice.media.thumbnail(&id).is_some() && bob.media.thumbnail(&id).is_none());
     let recipient = matrix_sdk::ruma::UserId::parse(bob.state.read().unwrap().user.clone())?;
     let caption = format!("An ochre swatch for {recipient}");
     let send = || Command::SendAttachment {
-        room: room.into(),
+        target: target.clone(),
         draft: id.clone(),
         caption: format!("An ochre swatch for {}", crate::mentions::markup(&recipient)),
         mentions: true,

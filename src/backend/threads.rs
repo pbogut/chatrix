@@ -14,7 +14,7 @@ use std::{collections::HashSet, sync::Arc};
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Conversation {
-    pub(super) root: String,
+    pub root: String,
     pub(super) rows: imbl::Vector<Row>,
     at_start: bool,
     #[serde(flatten)]

@@ -2,6 +2,7 @@ use crate::backend::{
     Backend, Command, EditTarget, EmailEdit, MessageAction, PasswordReset, People, ProfileEdit,
     RoomAction,
 };
+use crate::media::AttachmentTarget;
 use async_channel::Sender;
 use herdr_shell::{HostArguments, HostError, HostModule, HostValue};
 use serde_json::{Value, json};
@@ -15,6 +16,24 @@ fn host(value: Value) -> HostValue {
         Value::Array(a) => HostValue::Array(a.into_iter().map(host).collect()),
         Value::Object(o) => HostValue::Object(o.into_iter().map(|(k, v)| (k, host(v))).collect()),
     }
+}
+
+fn attachment_target(
+    args: &HostArguments,
+    thread_index: usize,
+) -> Result<AttachmentTarget, HostError> {
+    let thread = if args.len() > thread_index {
+        Some(
+            matrix_sdk::ruma::EventId::parse(args.string(thread_index)?)
+                .map_err(|_| HostError::new("invalid thread root event ID"))?,
+        )
+    } else {
+        None
+    };
+    Ok(AttachmentTarget {
+        room: args.string(0)?.into(),
+        thread,
+    })
 }
 
 #[derive(Clone, Default)]
@@ -67,7 +86,7 @@ pub fn chat(
             Ok(HostValue::Null)
         })
         .async_function("chooseAttachment", move |args| {
-            Ok(pick_file(picker.clone(), Some(args.string(0)?.into())))
+            Ok(pick_file(picker.clone(), Some(attachment_target(args, 1)?)))
         })
         .async_function("downloadAttachment", move |args| {
             let state = downloads.state.read().unwrap();
@@ -102,12 +121,12 @@ pub fn chat(
             })
         })
         .function("attachment", move |args| {
-            Ok(host(attachments.attachment(args.string(0)?, |f| {
+            Ok(host(attachments.attachment(&attachment_target(args, 1)?, |f| {
                 json!({"id":f.id,"name":f.name,"type":f.mime.as_ref(),"size":f.bytes.len()})
             }).unwrap_or(Value::Null)))
         })
         .function("discardAttachment", move |args| {
-            discard.discard_attachment(args.string(0)?, args.string(1)?);
+            discard.discard_attachment(&attachment_target(args, 2)?, args.string(1)?);
             Ok(HostValue::Null)
         })
         .function("thumbnail", move |args| {
@@ -516,7 +535,7 @@ pub fn chat(
         })
         .async_function("sendAttachment", move |args| {
             let command = Command::SendAttachment {
-                room: args.string(0)?.into(),
+                target: attachment_target(args, 4)?,
                 draft: args.string(1)?.into(),
                 caption: args.string(2)?.into(),
                 mentions: args.len() > 3 && args.boolean(3)?,
@@ -602,17 +621,17 @@ async fn execute(backend: Backend, command: Command) -> Result<HostValue, HostEr
 }
 
 pub struct FilePicker {
-    pub room: Option<String>,
+    pub target: Option<AttachmentTarget>,
     pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<String>>>,
 }
 
 async fn pick_file(
     picker: Sender<FilePicker>,
-    room: Option<String>,
+    target: Option<AttachmentTarget>,
 ) -> Result<HostValue, HostError> {
     let (reply, rx) = tokio::sync::oneshot::channel();
     picker
-        .try_send(FilePicker { room, reply })
+        .try_send(FilePicker { target, reply })
         .map_err(|_| HostError::new("file chooser unavailable"))?;
     let value = rx
         .await
