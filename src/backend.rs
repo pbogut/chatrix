@@ -186,6 +186,7 @@ pub struct State {
     pub room_state_revision: u64,
     pub narrow_navigation: bool,
     pub room_list_page: RoomListPage,
+    pub room_switcher_open: bool,
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
     pub pinned_rows: Rows,
@@ -522,6 +523,9 @@ impl Backend {
             s.room_search_request = (open && !s.selection.room.is_empty())
                 .then(|| s.room_search_request.unwrap_or(0).wrapping_add(1));
         });
+    }
+    pub fn show_room_switcher(&self, open: bool) {
+        self.edit(|s| s.room_switcher_open = open && !s.device.is_empty());
     }
     pub fn show_room_list_page(&self, page: RoomListPage) {
         self.edit(|s| {
@@ -1409,7 +1413,14 @@ impl Actor {
             }
             Command::SelectRoom(id) => {
                 self.select(&id).await?;
-                self.handle.narrow_navigation(false);
+                self.handle.edit(|s| {
+                    s.narrow_navigation = false;
+                    if s.room_switcher_open {
+                        s.room_switcher_open = false;
+                        s.room_list_page = RoomListPage::Rooms;
+                        s.profile = None;
+                    }
+                });
             }
             Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
             Command::OpenPollHistory(room) => self.open_poll_history(room).await?,

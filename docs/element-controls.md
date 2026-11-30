@@ -270,7 +270,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Toggle spaces panel | Mod+Shift+D | Main window | Hide and restore the rail without changing rooms. |
 | Show shortcuts | Mod+slash | Main window | `--layout` opens Keyboard from the composer. |
 | Home view | Ctrl+Alt+H, Ctrl+Shift+H on macOS | Main window | Open Home from a space. Check the previous room draft on return. |
-| Find room | Mod+K | Main window | Type a room name, choose a result and check the opened timeline. |
+| Find room | Mod+K | Main window | `--layout` opens the picker from a draft. Escape restores typing after an empty search; Enter opens a matching room and a second search returns to the original draft. |
 | Next / previous room | Alt+Down / Alt+Up | Main window | Switch from a draft twice and check room order and draft isolation. |
 | Next / previous unread room | Alt+Shift+Down / Alt+Shift+Up | Main window | Seed two unread rooms with a read room between them and skip the read room. |
 | Open user settings | Cmd+comma | Desktop; listed by Element on macOS | `--layout` checks Chatrix's Ctrl+comma equivalent on Linux. |

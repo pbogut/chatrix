@@ -17,9 +17,12 @@ export class MentionCompletion {
       range: {start, end}, token: {id:user, text:text.slice(start, end), label:user},
     }));
     this.input.set_value(text);
-    // The host accepts text during render, but installing tokens needs an event or task.
-    if (tokens.length) cx.timer.after(0, () => {
-      if (this.input.value() === text) this.input.set_value({text, tokens});
+    // Restore inline tokens and put the caret after the saved draft once the
+    // native input has received its new text.
+    if (text) cx.timer.after(0, () => {
+      if (this.input.value() !== text) return;
+      if (tokens.length) this.input.set_value({text, tokens});
+      this.input.set_selected_range({start:text.length, end:text.length});
     });
     this.dismissed = text;
   }

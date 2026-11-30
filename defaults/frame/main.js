@@ -778,6 +778,7 @@ export default class Account extends View {
         .child(label("Open settings: " + modifier + "+,"))
         .child(label("Show keyboard shortcuts: " + modifier + "+/"))
         .child(label("Switch to a space by its position in the rail: " + modifier + "+1 to 9"))
+        .child(label("Jump to room: " + modifier + "+K"))
         .child(label("Toggle room details: " + modifier + "+."))
         .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
         .when(p.ctrlFForSearch, el => el.child(label("Search the room: " + modifier + "+F")))

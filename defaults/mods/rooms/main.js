@@ -1,9 +1,9 @@
 import { View, div, list } from "gpui-kit";
-import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
+import { v_flex, h_flex, Button, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
-import { openMatrixLink, joinLinkedRoom, roomLink } from "chatrix";
+import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -263,7 +263,11 @@ export default class Rooms extends View {
       })).children(space.children.filter(id => spaces.has(id) && id !== space.id).map(id =>
         div().id("subspace-" + id).cursor_pointer().py(4).on_click(() => selectSpace(id))
           .child("Subspace: " + spaces.get(id).name))))
-      .child(Input.new(this.find).w_full().h(32).px(8).rounded(6).bg(colors.field))
+      .child(h_flex().items_center().gap(4)
+        .child(Input.new(this.find).flex_1().min_w(0).h(32).px(8).rounded(6).bg(colors.field))
+        .child(Button.new("jump").px(6).py(4).rounded(6).cursor_pointer().text_size(13)
+          .accessibility_label("Jump to room").hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+          .on_click(() => showRoomSwitcher(true)).child("Jump")))
       .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child("Loading rooms…")))
       .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child("Offline")))
       .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions","Favourites",

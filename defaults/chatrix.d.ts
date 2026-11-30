@@ -119,6 +119,7 @@ declare module "chatrix" {
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
   export function selectedSpace(): string;
   export function spaceOrder(): string[];
+  export function showRoomSwitcher(open: boolean): void;
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
   export function members(): Member[];

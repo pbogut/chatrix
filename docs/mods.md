@@ -39,6 +39,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 |---|---|
 | `rooms()`, `selectedSpace()`, `selectSpace(id)`, `sidebar()` | Read joined rooms and spaces, their child rooms and the account's sidebar choices. A room summary includes its `canonicalAlias`, its history and encryption settings in `access`, and the member's `access.canEditTopic` permission. An empty ID selects **All**. `home-space` selects Home, `orphans-space` selects rooms outside a space, and `video-rooms-space` selects call rooms when the group is enabled. |
 | `spaceOrder()` | IDs in the order used by the default spaces rail and the window's Ctrl+1 through Ctrl+9 shortcuts (Cmd on macOS). The list includes enabled room groups and joined spaces. |
+| `showRoomSwitcher(open)` | Open or dismiss the keyboard room picker. The window loads `mods/switcher` if installed, otherwise the shipped `switcher` mod. Selecting a room closes the picker. |
 | `selectedRoom()`, `selectRoom(id)` | Read or change the selected room in this window. |
 | `roomListPage()`, `showRoomListPage(page)` | Open the rooms, directory or create-space page, or pass `{invitation: roomId}` for one invitation. Activating an invitation banner opens that page in the current room-list mod. |
 | `hasRoomPanel()`, `roomPanel()`, `showRoomPanel(page)`, `closeRoomPanel()` | Check whether the layout has a room-details slot. Open room info or the people list there. Closing it restores focus to the control that was active before it opened. |

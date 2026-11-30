@@ -113,6 +113,10 @@ pub const MODS: &[(&str, &str)] = &[
     ),
     ("members", include_str!("../defaults/mods/members/main.js")),
     ("profile", include_str!("../defaults/mods/profile/main.js")),
+    (
+        "switcher",
+        include_str!("../defaults/mods/switcher/main.js"),
+    ),
 ];
 
 pub fn directory(override_key: &str, xdg: &str, fallback: &str) -> Result<PathBuf> {

@@ -21,6 +21,7 @@ actions!(
         AccountSettings,
         KeyboardSettings,
         ToggleRoomPanel,
+        ToggleRoomSwitcher,
         FocusRoomSearch
     ]
 );
@@ -68,6 +69,8 @@ pub struct ChatWindow {
     layout: Node,
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
+    switcher_panel: Option<Panel>,
+    focus_before_switcher: Option<FocusHandle>,
     error: String,
     _layout_watch: notify::RecommendedWatcher,
     tasks: Vec<Task<()>>,
@@ -203,6 +206,7 @@ impl ChatWindow {
             KeyBinding::new("secondary-/", KeyboardSettings, None),
             KeyBinding::new("secondary-.", ToggleRoomPanel, None),
             KeyBinding::new("secondary-f", FocusRoomSearch, None),
+            KeyBinding::new("secondary-k", ToggleRoomSwitcher, None),
         ]);
         cx.bind_keys((1..=9).map(|number| KeyBinding::new(
             &format!("secondary-{number}"), SelectSpaceNumber(number), None,
@@ -256,6 +260,8 @@ impl ChatWindow {
             layout: serde_json::from_str(config::DEFAULT_LAYOUT)?,
             panels: BTreeMap::new(),
             profile_panel: None,
+            switcher_panel: None,
+            focus_before_switcher: None,
             error: String::new(),
             _layout_watch: watcher,
             tasks: vec![],
@@ -368,7 +374,10 @@ impl ChatWindow {
                             this.error = format!("{e:#}");
                         }
                         this.deliver_notifications(window, cx);
-                        for panel in this.panels.values().chain(this.profile_panel.iter()) {
+                        for panel in this.panels.values()
+                            .chain(this.profile_panel.iter())
+                            .chain(this.switcher_panel.iter())
+                        {
                             let _ = this.runtime.refresh(&panel.root, cx);
                         }
                         if let Some(frame) = &this.frame {
@@ -428,6 +437,8 @@ impl ChatWindow {
             self.previous_panels.clear();
             self.panels.clear();
             self.profile_panel = None;
+            self.switcher_panel = None;
+            self.focus_before_switcher = None;
             self.frame = None;
             self.share_view = None;
             self.frame_page = bridge::FramePage::Chat;
@@ -528,13 +539,7 @@ impl ChatWindow {
         }
         if self.backend.state.read().unwrap().profile.is_some() {
             if self.profile_panel.is_none() {
-                let personal = self.home.join("mods/profile");
-                let path = if personal.is_dir() {
-                    personal
-                } else {
-                    self.home.join("shipped/mods/profile")
-                };
-                self.profile_panel = Some(self.load_panel(path, window, cx)?);
+                self.profile_panel = Some(self.overlay_panel("profile", window, cx)?);
             }
         } else {
             self.profile_panel = None;
@@ -546,7 +551,17 @@ impl ChatWindow {
         }
         let details_open = state.room_panel.is_some();
         let searching = state.room_search_request.is_some();
+        let switching = state.room_switcher_open && self.frame.is_none();
         drop(state);
+        if switching && self.switcher_panel.is_none() {
+            self.focus_before_switcher = window.focused(cx);
+            self.switcher_panel = Some(self.overlay_panel("switcher", window, cx)?);
+        } else if !switching && self.switcher_panel.take().is_some()
+            && let Some(focus) = self.focus_before_switcher.take()
+            && self.frame.is_none()
+        {
+            window.focus(&focus, cx);
+        }
         if searching && self.focus_before_search.is_none() {
             self.focus_before_search = window.focused(cx);
         } else if !searching
@@ -625,6 +640,15 @@ impl ChatWindow {
             root,
             _watch: watch,
         })
+    }
+    fn overlay_panel(&self, name: &str, window: &mut Window, cx: &mut App) -> Result<Panel> {
+        let personal = self.home.join("mods").join(name);
+        let path = if personal.is_dir() {
+            personal
+        } else {
+            self.home.join("shipped/mods").join(name)
+        };
+        self.load_panel(path, window, cx)
     }
     fn drop_attachment(&mut self, paths: &ExternalPaths, _: &mut Window, cx: &mut Context<Self>) {
         let [path] = paths.paths() else {
@@ -962,6 +986,12 @@ impl Render for ChatWindow {
         }
         let frame_tx = self.frame_tx.clone();
         div()
+            .capture_action(cx.listener(|this, _: &ToggleRoomSwitcher, _, cx| {
+                if this.frame.is_none() && !this.device.is_empty() {
+                    this.backend.show_room_switcher(this.switcher_panel.is_none());
+                    cx.stop_propagation();
+                }
+            }))
             .capture_action(cx.listener(|this, action: &SelectSpaceNumber, _, cx| {
                 if this.frame.is_some() || this.device.is_empty() {
                     return;
@@ -1058,6 +1088,11 @@ impl Render for ChatWindow {
                                 .occlude()
                                 .child(panel.root.clone()),
                         )
+                    })
+                    .when_some(self.switcher_panel.as_ref(), |root, panel| {
+                        root.child(div().absolute().inset_0().occlude().bg(black().opacity(0.45))
+                            .flex().justify_center().items_start().pt(px(52.))
+                            .child(div().w(px(480.)).max_w_full().child(panel.root.clone())))
                     }),
             })
     }

@@ -550,7 +550,12 @@ pub fn chat(
         });
     }
     let room_search = backend.clone();
+    let switcher = backend.clone();
     module
+        .function("showRoomSwitcher", move |args| {
+            switcher.show_room_switcher(args.boolean(0)?);
+            Ok(HostValue::Null)
+        })
         .function("showRoomSearch", move |args| {
             room_search.show_room_search(args.boolean(0)?);
             Ok(HostValue::Null)
