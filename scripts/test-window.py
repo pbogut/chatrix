@@ -79,8 +79,23 @@ class Desktop:
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{record}" format "raw" }}
 pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
 ''')
-        elif ((name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"], ["--grouped-notifications"]))
-              or (name == "alice" and sys.argv[1:] == ["--element-media"])):
+        elif (name, sys.argv[1:]) in (("alice", ["--element-media"]), ("bob", ["--threads"])):
+            microphone = root / "microphone.pcm"
+            os.mkfifo(microphone)
+            # ALSA probes the input before opening it to record. Keep the pipe
+            # connected between those opens; FFmpeg paces samples at real time.
+            cleanup.callback(os.close, os.open(microphone, os.O_RDWR | os.O_NONBLOCK))
+            source = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-re", "-f", "lavfi",
+                                       "-i", "sine=frequency=725:sample_rate=48000", "-f", "s16le", "-y", str(microphone)])
+            cleanup.callback(source.kill)
+            audio.write_text(f'''pcm.listen {{ type file slave.pcm {{ type null }} file "{self.audio_capture}" format "wav" }}
+pcm.mic {{ type file slave.pcm {{ type null }} file "/dev/null" infile "{microphone}" format "raw" }}
+pcm.!default {{ type asym
+  playback.pcm {{ type plug slave {{ pcm "listen" format S16_LE channels 1 rate 48000 }} }}
+  capture.pcm {{ type plug slave {{ pcm "mic" format S16_LE channels 1 rate 48000 }} }}
+}}
+''')
+        elif name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"], ["--grouped-notifications"]):
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{self.audio_capture}" format "wav" }}
 pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
 ''')
@@ -1326,6 +1341,24 @@ with ExitStack() as cleanup:
             bob.see("Ledger", left=440, right=800)
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: a thread image arrived with its caption and thread relation. Removing and sending thread attachments left the room file and caption intact.", flush=True)
+            bob.click("Voice", left=800)
+            bob.see("Thread")
+            bob.click("Start")
+            until("thread microphone samples", lambda: any(re.fullmatch(r"0:0[1-9]", w["text"]) for w in bob.words()))
+            bob.click("Stop")
+            bob.click("Use")
+            bob.click("Send", left=800)
+            def thread_voice():
+                page = api(alice, "rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=10")
+                return next((e["content"] for e in page["chunk"] if "org.matrix.msc3245.voice" in e["content"]), None)
+            voice = until("voice message in the thread", thread_voice)
+            assert voice["msgtype"] == "m.audio" and voice["info"]["mimetype"] == "audio/ogg"
+            assert voice["m.relates_to"]["event_id"] == tree and voice["m.relates_to"]["rel_type"] == "m.thread"
+            audio = voice["org.matrix.msc1767.audio"]
+            assert audio["duration"] >= 1000 and 0 < max(audio["waveform"]) <= 1024
+            bob.see("Ledger", left=440, right=800)
+            bob.see("UnsentDraft", left=440, right=800)
+            print("PASS: the thread recording had Opus audio, a duration, a waveform, and the original thread root. The room kept its staged file and text.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules
@@ -3130,6 +3163,23 @@ with ExitStack() as cleanup:
             from notification_journeys import recorded_tone
             until("heard Element's microphone tone", lambda: recorded_tone(alice.audio_capture, 810))
             alice.send("Heard")
+            def open_recorder():
+                attach = alice.see("Attach", left=440)
+                voice = next(w for w in alice.words() if w["text"] == "Voice" and abs(int(w["top"]) - int(attach["top"])) < 8)
+                alice.xdo("mousemove", "--window", alice.window, int(voice["left"]) + 5, int(voice["top"]) + 5, "click", 1)
+                alice.see("microphone")
+            open_recorder()
+            alice.click("Start")
+            alice.click("Cancel")
+            open_recorder()
+            alice.click("Start")
+            until("microphone recorded two seconds", lambda: any(re.fullmatch(r"0:0[2-9]", w["text"]) for w in alice.words()))
+            alice.click("Stop")
+            alice.click("Listen")
+            until("review played the microphone tone", lambda: recorded_tone(alice.audio_capture, 725))
+            alice.click("Use")
+            alice.see("Remove", left=440)
+            alice.click("Send", left=440)
             assert peer.wait(timeout=100) == 0
         else:
             bob.see("Ochre")

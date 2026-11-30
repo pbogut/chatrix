@@ -14,6 +14,7 @@ use std::{
 };
 
 mod audio;
+pub mod voice;
 
 /// Picked and dropped files use the same upload limit.
 pub fn read_chosen_file(path: &std::path::Path) -> Result<(String, Vec<u8>)> {
@@ -100,6 +101,16 @@ pub struct AttachmentTarget {
 }
 
 impl AttachmentTarget {
+    pub fn is_open(&self, state: &crate::backend::State) -> bool {
+        !self.room.is_empty()
+            && self.room == state.selection.room
+            && self.thread.as_ref().is_none_or(|id| {
+                state
+                    .conversation
+                    .as_ref()
+                    .is_some_and(|c| c.root == id.as_str())
+            })
+    }
     pub fn room(room: String) -> Self {
         Self { room, thread: None }
     }
@@ -111,6 +122,7 @@ pub struct Attachment {
     pub mime: mime::Mime,
     pub bytes: Arc<Vec<u8>>,
     preview: Option<ImagePreview>,
+    voice: Option<matrix_sdk::attachment::BaseAudioInfo>,
 }
 
 struct ImagePreview {
@@ -123,6 +135,9 @@ impl Attachment {
     pub fn upload_config(&self) -> matrix_sdk_ui::timeline::AttachmentConfig {
         use matrix_sdk::attachment::{AttachmentInfo, BaseImageInfo, Thumbnail};
         let mut config = matrix_sdk_ui::timeline::AttachmentConfig::default();
+        if let Some(info) = &self.voice {
+            config.info = Some(AttachmentInfo::Voice(info.clone()));
+        }
         if let Some(preview) = &self.preview {
             config.info = Some(AttachmentInfo::Image(BaseImageInfo {
                 width: Some(preview.original.0.into()),
@@ -266,6 +281,41 @@ impl Media {
         } else {
             None
         };
+        self.stage(
+            session,
+            target,
+            Attachment {
+                id: TransactionId::new().to_string(),
+                name,
+                mime,
+                preview,
+                bytes: Arc::new(bytes),
+                voice: None,
+            },
+        )
+    }
+
+    pub fn prepare_voice(
+        &self,
+        session: &str,
+        target: AttachmentTarget,
+        clip: &voice::Clip,
+    ) -> Result<String> {
+        self.stage(
+            session,
+            target,
+            Attachment {
+                id: TransactionId::new().to_string(),
+                name: "Voice message.ogg".into(),
+                mime: "audio/ogg".parse().unwrap(),
+                preview: None,
+                bytes: clip.bytes.clone(),
+                voice: Some(clip.info.clone()),
+            },
+        )
+    }
+
+    fn stage(&self, session: &str, target: AttachmentTarget, file: Attachment) -> Result<String> {
         let mut guard = self.session.lock().unwrap();
         let s = guard
             .as_mut()
@@ -278,21 +328,16 @@ impl Media {
             .map(|(_, file)| file.bytes.len() + file.preview.as_ref().map_or(0, |p| p.png.len()))
             .sum();
         ensure!(
-            other_bytes + bytes.len() + preview.as_ref().map_or(0, |p| p.png.len())
+            other_bytes + file.bytes.len() + file.preview.as_ref().map_or(0, |p| p.png.len())
                 <= MEMORY_BUDGET,
             "send or discard another draft attachment first"
         );
-        let id = TransactionId::new().to_string();
-        s.attachments.insert(
-            target,
-            Attachment {
-                id: id.clone(),
-                name,
-                mime,
-                preview,
-                bytes: Arc::new(bytes),
-            },
+        ensure!(
+            file.voice.is_none() || !s.attachments.contains_key(&target),
+            "send or remove the existing attachment first"
         );
+        let id = file.id.clone();
+        s.attachments.insert(target, file);
         let _ = self.changed.try_send(());
         Ok(id)
     }

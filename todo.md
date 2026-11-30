@@ -77,7 +77,7 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `--element-media` also receives a sticker in a DM with previews disabled. Chatrix shows its description until the user reveals it. Forwarding it to the encrypted room displays the same sticker in Element. Choosing new stickers from an integration remains open.
 
-`--audio` plays an encrypted WAV attachment on the receiving device, records its 625 Hz tone, pauses and resumes playback, and switches rooms while paused. `--element-media` records a voice message through Element's composer and checks the 810 Hz microphone tone at Chatrix's audio output. Recording in Chatrix and video playback remain open.
+`--audio` plays an encrypted WAV attachment on the receiving device, records its 625 Hz tone, pauses and resumes playback, and switches rooms while paused. `--element-media` records a voice message through Element's composer and checks the 810 Hz microphone tone at Chatrix's audio output. In the other direction, Chatrix cancels a recording, records again, listens before sending, and Element plays the 725 Hz tone from the encrypted voice message.
 
 - [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 

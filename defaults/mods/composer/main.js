@@ -1,7 +1,7 @@
 import { View, div, image } from "gpui-kit";
 import { MentionCompletion } from "./mentions.js";
 import { h_flex, v_flex, InputState, Input, TextareaState, Textarea, Popover } from "gpui-base";
-import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel, createPoll } from "chatrix";
+import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel, createPoll, openVoiceRecorder } from "chatrix";
 
 export default class Composer extends View {
   init(_, cx) {
@@ -118,6 +118,8 @@ export default class Composer extends View {
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
       .child(h_flex().items_center().gap(10)
          .child(div().id("attach").cursor_pointer().p(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
+         .when(!!room && draft !== null && !file, el => el.child(div().id("voice").cursor_pointer()
+           .accessibility_label("Record voice message").on_click(() => openVoiceRecorder(room)).child("Voice")))
          .when(!!room && draft !== null, el => el.child(this.pollEditor(room, colors)))
          .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40).px(10).rounded(6).bg(colors.field), colors, draft !== null))
          .child(div().id("send").p(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()

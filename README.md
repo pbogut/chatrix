@@ -58,6 +58,8 @@ Open **Room info > Files** to browse attachments or load older ones. Choose a fi
 
 Click **Play audio** on an audio attachment in the timeline or a thread. Click again to pause or resume. Opening another room stops playback.
 
+Choose **Voice** in a room or thread, then **Start recording** to use your microphone. Stop and listen to the recording. **Use recording** attaches it to the composer, where you can send or remove it. Cancel discards the recording.
+
 In **Preferences > Moderation and safety**, choose whether to show other people's media everywhere, only in private rooms, or nowhere. Your own pictures stay visible. **Room settings > General** lets you override that choice for a single room. Both choices follow your account.
 
 Turn on **Labs > New ways to ignore people** to open **Ignored users** in settings. Add Matrix user or server patterns to your personal list, or subscribe to someone else's list by room ID or alias. Following a shared list joins its room; unsubscribing leaves it. Click **Reveal message** to show one matching message on this device.

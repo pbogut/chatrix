@@ -72,6 +72,29 @@ def exchange_image(page, root, output):
     page.get_by_role("button", name="Send voice message", exact=True).click()
     page.locator(".mx_RoomView_body").get_by_text("Heard", exact=True).wait_for(timeout=90000)
     print("PASS: Chatrix played the voice message recorded and sent in Element Desktop.", flush=True)
+    clips = page.locator(".mx_MVoiceMessageBody")
+    expect(clips).to_have_count(2, timeout=90000)
+    page.evaluate("""() => {
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function(...args) {
+            const buffer = this.buffer;
+            if (buffer) {
+                const samples = buffer.getChannelData(0);
+                let last = 0, matches = 0;
+                for (let i = 1; i < samples.length; ++i) {
+                    if (samples[i-1] < 0 && samples[i] >= 0) {
+                        if (Math.abs(i - last - buffer.sampleRate / 725) < 2) matches++;
+                        last = i;
+                    }
+                }
+                window.heardChatrix = matches > 100;
+            }
+            return start.apply(this, args);
+        };
+    }""")
+    clips.last.locator(".mx_PlayPauseButton").click()
+    page.wait_for_function("window.heardChatrix === true")
+    print("PASS: Element played the 725 Hz voice message that Chatrix recorded, reviewed and sent.", flush=True)
 
 
 def exchange_messages(page, output):
@@ -230,7 +253,7 @@ def capture(root, output, mode):
             wav = root / "microphone.wav"
             subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
                             "sine=frequency=810:sample_rate=48000:duration=5", str(wav)], check=True)
-            microphone = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+            microphone = ["--mute-audio", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
                           "--use-file-for-fake-audio-capture=" + str(wav)]
         proc = subprocess.Popen(["element-desktop", *microphone, f"--config={config}", "--storage-mode=force-plaintext",
                                  f"--profile-dir={profile}", "--user-data-dir=" + str(profile),

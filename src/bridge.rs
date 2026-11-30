@@ -66,6 +66,7 @@ pub enum FramePage {
     Account,
     Keyboard,
     Room(String),
+    Voice(AttachmentTarget),
 }
 
 pub fn chat(
@@ -85,6 +86,7 @@ pub fn chat(
     let downloads = backend.clone();
     let audio = backend.clone();
     let playback = media.clone();
+    let recorder = frame.clone();
     let discard = media.clone();
     let drafts = backend.clone();
     let typing = backend.clone();
@@ -114,6 +116,11 @@ pub fn chat(
             Ok(pick_file(picker.clone(), Some(attachment_target(args, 1)?)))
         })
         .function("audioPlayback", move |_| Ok(host(playback.audio_playback())))
+        .function("openVoiceRecorder", move |args| {
+            recorder.try_send(FramePage::Voice(attachment_target(args, 1)?))
+                .map_err(|_| HostError::new("window closed"))?;
+            Ok(HostValue::Null)
+        })
         .function("toggleAudio", move |args| {
             let event = args.string(1)?;
             let state = audio.state.read().unwrap();

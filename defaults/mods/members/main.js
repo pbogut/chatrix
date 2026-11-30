@@ -8,7 +8,7 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent, revealPolicyMessage,
-  attachment, chooseAttachment, sendAttachment, discardAttachment } from "chatrix";
+  attachment, chooseAttachment, sendAttachment, discardAttachment, openVoiceRecorder } from "chatrix";
 
 export default class Members extends View {
   init(_, cx) {
@@ -133,6 +133,7 @@ export default class Members extends View {
             }))))
           .child(h_flex().items_center().gap(4)
             .child(button("attach-thread-file", "Attach", choose))
+            .when(!file, el => el.child(button("thread-voice", "Voice", () => openVoiceRecorder(room.id, thread.root))))
           .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));

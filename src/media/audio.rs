@@ -20,7 +20,7 @@ fn decode(bytes: Vec<u8>) -> Result<Box<dyn Source + Send>> {
     ))
 }
 
-fn opus_source(bytes: Vec<u8>) -> Result<impl Source + Send> {
+pub(super) fn opus_source(bytes: Vec<u8>) -> Result<impl Source + Send> {
     use symphonia::core::{
         audio::SampleBuffer,
         codecs::{CODEC_TYPE_OPUS, Decoder as _},

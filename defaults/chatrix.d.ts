@@ -40,6 +40,8 @@ declare module "chatrix" {
   export function audioPlayback(): {event:string, status:"loading"|"playing"|"paused"|"failed", error:string|null} | null;
   /** Play, pause or resume this audio message. Toggling while loading cancels. */
   export function toggleAudio(roomId: string, eventId: string): void;
+  /** Open the app's microphone recorder. The user reviews and attaches the recording to this composer. */
+  export function openVoiceRecorder(roomId: string, threadRoot?: string): void;
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
