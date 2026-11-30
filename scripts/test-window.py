@@ -3114,8 +3114,13 @@ with ExitStack() as cleanup:
             print("PASS: all Sidebar controls, call-room filtering, prerequisite visibility, restart and unrelated settings", flush=True)
             sys.exit(0)
         if element_appearance:
+            alice.click("Close", left=800)
             fern = (72, 135, 102)
-            until("normal image size in Chatrix", lambda: 55000 < alice.color_area(fern) < 69000, timeout=90)
+            try:
+                until("normal image size in Chatrix", lambda: 55000 < alice.color_area(fern) < 69000, timeout=90)
+            except AssertionError:
+                alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-image-size-failure.png"))
+                raise
             alice.send("Measured")
             until("larger image after changing Element settings", lambda: alice.color_area(fern) > 130000)
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-large-image.png"))
