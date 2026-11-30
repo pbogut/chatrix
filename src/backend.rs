@@ -172,6 +172,7 @@ pub struct State {
     pub contacts: std::collections::BTreeMap<String, String>,
     pub ignored_users: Vec<String>,
     pub hide_invite_avatars: bool,
+    pub media_event_overrides: std::collections::BTreeMap<String, bool>,
     pub account_media_previews:
         Option<matrix_sdk::ruma::events::media_preview_config::MediaPreviews>,
     pub profile: Option<Profile>,
@@ -744,6 +745,7 @@ impl Actor {
             });
         let contacts = people::labels(&account.directory);
         let appearance = crate::appearance::Appearance::load(&account.directory);
+        let media_overrides = media_policy::event_overrides(&client).await;
         let desktop = crate::desktop::NotificationSettings::load(&account.directory);
         let notification_type = crate::desktop::event_type(&device);
         let stored_rules = client
@@ -777,6 +779,10 @@ impl Actor {
             match appearance {
                 Ok(settings) => s.appearance = settings,
                 Err(e) => s.notice = format!("Could not read appearance settings: {e}"),
+            }
+            match media_overrides {
+                Ok(overrides) => s.media_event_overrides = overrides,
+                Err(e) => s.notice = format!("Could not read media preview choices: {e}"),
             }
             match desktop {
                 Ok(settings) => s.desktop_settings = settings,

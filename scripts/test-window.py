@@ -2535,6 +2535,26 @@ with ExitStack() as cleanup:
             until("public room follows account again", lambda: not alice.swatch(violet) and alice.swatch(sienna))
             assert api(prefix + "/account_data/" + event)["media_previews"] == "private"
             print("PASS: private-only previews followed the live join rule, kept the sender's own image visible, and honored a room override across restart and reset.", flush=True)
+            def preview_action(body, name):
+                row = alice.see(body, left=440)
+                alice.xdo("mousemove", "--window", alice.window, int(row["left"])+4, int(row["top"])+3, "click", 3)
+                alice.click(name, left=440, buttons=True)
+            preview_action("Violet", "Show")
+            until("one peer image revealed", lambda: alice.swatch(violet))
+            preview_action("Sienna", "Hide")
+            until("own image hidden", lambda: not alice.swatch(sienna) and alice.swatch(violet))
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            until("per-event choices survived restart", lambda: alice.swatch(violet) and not alice.swatch(sienna))
+            other = Desktop("other", root, cleanup)
+            other.login("alice")
+            other.click("DM", left=70, right=438)
+            until("other device follows room policy", lambda: other.swatch(sienna) and not other.swatch(violet))
+            preview_action("Sienna", "Use")
+            preview_action("Violet", "Use")
+            until("images follow inherited visibility again", lambda: alice.swatch(sienna) and not alice.swatch(violet))
+            print("PASS: revealing a peer's image and hiding one's own persisted only on this device. Both messages returned to the room policy after reset.", flush=True)
             sys.exit(0)
         if element_notifications:
             def current_mode():

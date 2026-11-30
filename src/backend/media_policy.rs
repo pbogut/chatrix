@@ -11,6 +11,36 @@ use matrix_sdk::{
 use serde_json::{Map, Value};
 
 pub(super) const EVENT: &str = "io.element.msc4278.media_preview_config";
+const EVENT_OVERRIDES: &[u8] = b"chatrix.showMediaEventIds";
+pub(super) type EventOverrides = std::collections::BTreeMap<String, bool>;
+
+pub(super) async fn event_overrides(client: &Client) -> Result<EventOverrides> {
+    Ok(client
+        .state_store()
+        .get_custom_value(EVENT_OVERRIDES)
+        .await?
+        .map(|bytes| serde_json::from_slice(&bytes))
+        .transpose()?
+        .unwrap_or_default())
+}
+
+pub(super) async fn set_event_override(
+    client: &Client,
+    event: &str,
+    visible: Option<bool>,
+) -> Result<EventOverrides> {
+    let mut overrides = event_overrides(client).await?;
+    if let Some(visible) = visible {
+        overrides.insert(event.into(), visible);
+    } else {
+        overrides.remove(event);
+    }
+    client
+        .state_store()
+        .set_custom_value_no_read(EVENT_OVERRIDES, serde_json::to_vec(&overrides)?)
+        .await?;
+    Ok(overrides)
+}
 
 fn previews(content: &Value) -> Option<MediaPreviews> {
     match content["media_previews"].as_str()? {

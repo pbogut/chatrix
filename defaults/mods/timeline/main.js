@@ -2,7 +2,7 @@ import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
-  roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+  mediaPreviewOverride, setMediaPreview, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -73,6 +73,10 @@ export default class Timeline extends View {
     if (r.eventId) {
       if (r.message) actions.push("Reply", "Thread", "React", "Forward");
       if (r.attachment) actions.push("Download");
+      if (r.image) {
+        actions.push(mediaPreviewVisible(this.room, r.sender, r.eventId) ? "Hide preview" : "Show preview");
+        if (mediaPreviewOverride(r.eventId) !== null) actions.push("Use room setting");
+      }
       if (r.editable) actions.push("Edit");
       actions.push("Copy link");
       if (!r.own) actions.push("Report");
@@ -129,12 +133,14 @@ export default class Timeline extends View {
     return panel
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
         .children(actions.map(name => button(name, cx => {
-          if (name !== "Download") return choose(name, cx);
+          if (!["Download", "Hide preview", "Show preview", "Use room setting"].includes(name)) return choose(name, cx);
           const room = this.room;
           this.busy = true; this.error = ""; cx.notify();
           cx.spawn(async cx => {
             try {
-              await downloadAttachment(room, r.eventId);
+              if (name === "Download") await downloadAttachment(room, r.eventId);
+              else if (name === "Use room setting") await setMediaPreview(room, r.id);
+              else await setMediaPreview(room, r.id, name === "Show preview");
               if (this.target === r.id) this.target = null;
             } catch (error) { this.error = String(error); }
             this.busy = false; cx.notify();
@@ -274,7 +280,7 @@ export default class Timeline extends View {
       const grouped = layout === "group" && r.message && previous?.message && r.sender === previous.sender
         && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp < 300000;
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
-      const visibleMedia = media && mediaPreviewVisible(room, r.sender);
+      const visibleMedia = media && mediaPreviewVisible(room, r.sender, r.eventId || "");
       const preview = visibleMedia && thumbnail(media);
       const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
       const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;

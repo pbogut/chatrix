@@ -74,7 +74,10 @@ declare module "chatrix" {
   /** Attachments in loaded room history, newest first. */
   export function roomFiles(): {items: Row[]; atStart: boolean};
   /** Whether a sender's media in this room should be previewed. Check before requesting a thumbnail. */
-  export function mediaPreviewVisible(roomId: string, sender: string): boolean;
+  export function mediaPreviewVisible(roomId: string, sender: string, eventId?: string): boolean;
+  export function mediaPreviewOverride(eventId: string): boolean | null;
+  /** Override one timeline message on this device. Omit visible to follow the room policy again. */
+  export function setMediaPreview(roomId: string, rowId: string, visible?: boolean): Promise<void>;
   export function loadEarlierFiles(roomId: string): Promise<void>;
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;

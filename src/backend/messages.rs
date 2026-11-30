@@ -25,6 +25,7 @@ pub enum MessageAction {
     EndPoll,
     Retry,
     Cancel,
+    MediaPreview(Option<bool>),
 }
 
 pub(super) fn text_content(
@@ -140,6 +141,25 @@ impl Actor {
                 .context("message has not been sent yet")
         };
         match action {
+            MessageAction::MediaPreview(visible) => {
+                let event = event_id()?;
+                ensure!(
+                    self.handle
+                        .state
+                        .read()
+                        .unwrap()
+                        .download(room, event.as_str())
+                        .is_some(),
+                    "this message has no attachment"
+                );
+                let overrides = super::media_policy::set_event_override(
+                    &timeline.room().client(),
+                    event.as_str(),
+                    visible,
+                )
+                .await?;
+                self.handle.edit(|s| s.media_event_overrides = overrides);
+            }
             MessageAction::Vote(answers) => {
                 let poll = event
                     .content()

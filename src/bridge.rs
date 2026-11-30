@@ -152,6 +152,7 @@ pub fn chat(
         "pinnedMessages",
         "roomFiles",
         "mediaPreviewVisible",
+        "mediaPreviewOverride",
         "roomThreads",
         "threadActivity",
         "threadConversation",
@@ -191,8 +192,11 @@ pub fn chat(
                     "atStart":s.history_at_start}),
                 "mediaPreviewVisible" => {
                     let room = args.string(0)?;
-                    json!(args.string(1)? == s.user || s.rooms.iter().any(|r| r.id == room && r.show_media_previews))
+                    let sender = args.string(1)?;
+                    let explicit = args.string(2).ok().and_then(|id| s.media_event_overrides.get(id));
+                    json!(explicit.copied().unwrap_or_else(|| sender == s.user || s.rooms.iter().any(|r| r.id == room && r.show_media_previews)))
                 }
+                "mediaPreviewOverride" => json!(s.media_event_overrides.get(args.string(0)?)),
                 "roomThreads" => json!(s.threads),
                 "threadActivity" => json!(s.thread_activity),
                 "threadConversation" => json!(s.conversation),
@@ -363,10 +367,16 @@ pub fn chat(
         "messageLink",
         "retryMessage",
         "cancelMessage",
+        "setMediaPreview",
     ] {
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
             let action = match name {
+                "setMediaPreview" => MessageAction::MediaPreview(if args.len() > 2 {
+                    Some(args.boolean(2)?)
+                } else {
+                    None
+                }),
                 "voteInPoll" => MessageAction::Vote(string_array(args.value(2)?)?),
                 "endPoll" => MessageAction::EndPoll,
                 "replyTo" => {
