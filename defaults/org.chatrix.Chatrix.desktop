@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Chatrix
+Comment=Matrix chat
+Exec=chatrix %u
+Terminal=false
+Categories=Network;InstantMessaging;
+MimeType=x-scheme-handler/matrix;
+StartupWMClass=chatrix

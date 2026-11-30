@@ -45,6 +45,7 @@ pub struct ChatWindow {
     frame: Option<Entity<ShellRoot>>,
     device: String,
     frame_page: bridge::FramePage,
+    pending_link: Option<String>,
     details_open: bool,
     previous_panels: BTreeMap<String, crate::backend::RoomPanel>,
     focus_before_details: Option<FocusHandle>,
@@ -130,6 +131,7 @@ impl ChatWindow {
         home: PathBuf,
         backend: Backend,
         changed: async_channel::Receiver<()>,
+        links: async_channel::Receiver<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Self> {
@@ -225,6 +227,7 @@ impl ChatWindow {
             frame: None,
             device: String::new(),
             frame_page: bridge::FramePage::Chat,
+            pending_link: None,
             details_open: false,
             previous_panels: BTreeMap::new(),
             focus_before_details: None,
@@ -245,6 +248,23 @@ impl ChatWindow {
             tasks: vec![],
         };
         view.update_frame(window, cx)?;
+        view.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            while let Ok(link) = links.recv().await {
+                if this
+                    .update_in(cx, |this, window, cx| {
+                        this.pending_link = Some(link);
+                        window.activate_window();
+                        if let Err(e) = this.update_frame(window, cx) {
+                            this.error = format!("{e:#}");
+                        }
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        }));
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
             while let Ok(request) = dialogs.recv().await {
                 let result = async {
@@ -397,6 +417,17 @@ impl ChatWindow {
                 if self.panels.is_empty() && !self.error.is_empty() {
                     self.load_layout(config::DEFAULT_LAYOUT, true, window, cx)?;
                 }
+            }
+        }
+        if self.pending_link.is_some() && !self.device.is_empty() {
+            let state = self.backend.state.read().unwrap();
+            let ready = !state.rooms.is_empty() || state.connection == "online";
+            drop(state);
+            if ready && let Some(link) = self.pending_link.take() {
+                self.frame_page = bridge::FramePage::Chat;
+                self.backend.dispatch(crate::backend::Command::Room(
+                    crate::backend::RoomAction::OpenLink(link),
+                ));
             }
         }
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {

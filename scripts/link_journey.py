@@ -1,5 +1,9 @@
 """Navigate to a contact, joined room and distant event through Matrix links."""
 from urllib.parse import quote
+from pathlib import Path
+import os
+import shutil
+import subprocess
 
 
 def links(alice, bob, api, until):
@@ -41,3 +45,24 @@ def links(alice, bob, api, until):
     alice.see("MapleDraft", left=440)
     assert alice.selected() == source
     print("PASS: user and room links preserved the encrypted draft. Cancelling an event link kept membership unchanged; joining opened the original marker in context.", flush=True)
+    app_dir = alice.config.parent / "applications-data"
+    applications = app_dir / "applications"
+    applications.mkdir(parents=True)
+    desktop = "org.chatrix.Chatrix.desktop"
+    shutil.copy(Path("defaults") / desktop, applications / desktop)
+    (alice.config / "mimeapps.list").write_text("[Default Applications]\nx-scheme-handler/matrix=" + desktop + ";\n")
+    env = dict(alice.env, XDG_CONFIG_HOME=str(alice.config), XDG_DATA_HOME=str(app_dir),
+               PATH=str(Path("target/debug").resolve()) + os.pathsep + alice.env["PATH"])
+    subprocess.run(["update-desktop-database", str(applications)], check=True, env=env)
+    alice.xdo("key", "ctrl+comma")
+    alice.see("pairing")
+    subprocess.run(["gio", "open", "matrix:u/bob:chatrix.test"], check=True, env=env)
+    alice.see("Private")
+    alice.see("MapleDraft", left=440)
+    device = alice.session()["session"]["device_id"]
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start(link)
+    alice.see("Obelisk", left=440)
+    assert alice.selected() == room and alice.session()["session"]["device_id"] == device
+    print("PASS: the registered matrix: handler opened a profile in the running session, and launching the stopped app with an event link restored its device and opened the event.", flush=True)

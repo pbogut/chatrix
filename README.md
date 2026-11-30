@@ -54,6 +54,13 @@ Right-click a room in the list and choose **Room settings > Poll history** to se
 
 Paste a `matrix:` URI or `https://matrix.to/` link into **Manage** and press Enter. User links open a profile; event links show the message in its room. If you haven't joined, Chatrix asks before joining the room.
 
+You can also launch `chatrix 'matrix:u/alice:example.org'`. On Unix, a second launch opens the link in the window using the same data directory. On Linux, put `chatrix` on your `PATH` and install its Matrix URI handler with:
+
+```sh
+desktop-file-install --dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications" defaults/org.chatrix.Chatrix.desktop
+xdg-mime default org.chatrix.Chatrix.desktop x-scheme-handler/matrix
+```
+
 Choose **Add** in the spaces rail to create a private or public space. Its room list includes joined rooms in nested spaces. Click a subspace name to narrow the list without leaving the open chat. **Space contents** lists direct children in order. Space admins can add joined rooms, mark them as suggested, set a sort order, or unlink them. Removing a link keeps the room and its members.
 
 ## Change the UI

@@ -130,8 +130,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         cleanup.callback(stop, manager)
         self.start()
 
-    def start(self):
-        self.app = subprocess.Popen([BINARY], env=self.env)
+    def start(self, *args):
+        self.app = subprocess.Popen([BINARY, *args], env=self.env)
         self.cleanup.callback(stop, self.app)
 
         def window():
