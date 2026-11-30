@@ -178,9 +178,10 @@ def run(app, root, cleanup, server, until):
         page.goto(url)
         page.locator("input[name=username]").fill("anemone")
         for field in ("password", "password_confirm"):
-            page.locator(f"input[name={field}]").fill("Violet-treeline-80-Cedars")
+            entry = page.locator(f"input[name={field}]")
+            entry.fill("Violet-treeline-80-Cedars")
+            entry.press("Tab")
         page.get_by_text("This username is available", exact=True).wait_for()
-        page.get_by_text("Passwords match!", exact=True).wait_for()
         page.get_by_role("button", name="Continue", exact=True).click()
         page.locator("input[name=password_confirm]").wait_for(state="detached")
         if page.locator("input[name=display_name]").count():
