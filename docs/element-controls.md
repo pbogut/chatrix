@@ -290,6 +290,20 @@ Sources: [Encryption tab][encryption] and its [key storage, recovery and advance
 | Reset cryptographic identity / continue / cancel | Separate warnings for compromised identity, forgotten key, sync failure and inability to recover | Account; requires server authentication | Cancel each applicable warning. Reset a disposable identity and check the new identity from another user before verifying it again. |
 | Never send encrypted messages to unverified devices | Off by default | Device where the setting is writable | Exchange messages with verified and unverified devices before and after enabling. Verify the recipient's ability to decrypt, then check another sending device is unaffected. |
 
+## User settings > Mjolnir
+
+Element calls this tab **Ignored users** when the **New ways to ignore people** Labs feature is on. These checks are open in Chatrix. Sources: [settings tab][mjolnir], [list subscriptions and rule matching][mjolnir-lists], and [message rendering][mjolnir-render].
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| New ways to ignore people | Off by default | Device, subject to deployment `feature_mjolnir` | Enable on one device. Check that the tab appears, then disable it. Existing subscriptions and list-room memberships should survive. |
+| Server or user ID to ignore / Ignore | Empty text field; accepts a Matrix user ID or server pattern with `*` | State in the personal list room. First use creates the private room “My Ban List” and records it in the account's `mjolnirPersonalRoom` and `mjolnirRooms` settings. | Add a user rule and a server wildcard. Send matching and nonmatching messages. Check that only matching bodies are hidden, including on another device that enabled the feature. |
+| Remove | One per personal rule | Requires permission to update list-room state | Remove one rule. Check that messages hidden only by that rule reappear, the other rule remains, and no sender was kicked or banned from the chat. |
+| Room ID or address of ban list / Subscribe | Empty field | Joins the shared room and records its ID in the account's `mjolnirRooms` | Subscribe by alias, then change a user rule from the publisher's account. Check the subscriber's chat. Try an inaccessible list and verify it is not recorded as subscribed. |
+| View rules / Close | One dialog per subscribed list; separate lists for servers and users | Reads current list-room state | Open a list with both rule types. Compare the displayed patterns with the publisher's list. Closing must leave membership and subscriptions intact. |
+| Unsubscribe | One per shared list | Removes the account subscription and leaves that list room | Unsubscribe and restart. Check room membership from the publisher, check the remaining lists, and send another matching message. |
+| Show a hidden message | Hidden until explicitly revealed | Device, keyed by room and event | Reveal one message and restart. Another message from the same sender and the copy on a second device should still be hidden. |
+
 ## User settings > Help & About
 
 Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinations come from the deployment unless noted.
@@ -311,6 +325,9 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 | Clear cache and reload | Action on this device | Platform supports reload | Resync a room from the server. Verify session identity, decryption and locally configured panels still work. |
 
 [help]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/HelpUserSettingsTab.tsx
+[mjolnir]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/MjolnirUserSettingsTab.tsx
+[mjolnir-lists]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/mjolnir
+[mjolnir-render]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/messages/MessageEvent.tsx
 [encryption]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/EncryptionUserSettingsTab.tsx
 [voice]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/VoiceUserSettingsTab.tsx
 [security]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/SecurityUserSettingsTab.tsx
