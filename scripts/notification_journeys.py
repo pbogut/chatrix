@@ -501,7 +501,7 @@ def event_rules(alice, bob, api, until):
             message["m.mentions"] = {"user_ids":[user]}
         elif category == "display":
             message.pop("m.mentions")
-            message["body"] = "Hello bob " + txn
+            message["body"] = "Hello Clementine " + txn
         elif category == "Room":
             message["m.mentions"] = {"room":True}
         elif category == "Bot":
@@ -538,6 +538,9 @@ def event_rules(alice, bob, api, until):
         available = [rule_paths[".m.rule." + id] for id in ids if ".m.rule." + id in rule_paths]
         if not available:
             continue
+        if label == "display":
+            api(bob, path + "state/m.room.member/" + quote(user, safe=""), "PUT",
+                {"membership":"join", "displayname":"Clementine"})
         if label == "Bot":
             api(bob, dm_actions, "PUT", {"actions":["notify"]})
         suppressed = None

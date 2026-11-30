@@ -1215,18 +1215,36 @@ with ExitStack() as cleanup:
                     before = latest()
                     alice.send(text)
                     return until("new message on homeserver", lambda: (event := latest()) and event != before and event)
+                def poll_events(txn):
+                    poll = "org.matrix.msc3381.poll."
+                    text = "org.matrix.msc1767.text"
+                    path = "rooms/" + quote(selected, safe="") + "/send/" + poll
+                    start = api(alice, path + "start/" + txn, "PUT", {text:"Fruit?", poll+"start":{
+                        "kind":poll+"disclosed", "question":{text:"Fruit?"}, "max_selections":1,
+                        "answers":[{"id":"a",text:"Apple"},{"id":"b",text:"Pear"}]}})["event_id"]
+                    end = api(alice, path + "end/" + txn, "PUT", {text:"Ended", poll+"end":{},
+                        "m.relates_to":{"rel_type":"m.reference","event_id":start}})["event_id"]
+                    return [start, end]
                 for mode in ["Off", "On", "Noisy"]:
                     choose_mode(index, mode)
                     expected = [] if mode == "Off" else ["notify"]
                     if mode == "Noisy":
                         expected.append({"set_tweak":"sound","value":"default"})
                     until("message actions saved", lambda: api(bob, "pushrules/global/underride/.m.rule." + rule)["actions"] == expected)
+                    events = []
+                    if index in (0, 2):
+                        poll_ids = [".org.matrix.msc3930.rule.poll_" + action +
+                                    ("_one_to_one" if index == 0 else "") for action in ("start", "end")]
+                        until("poll rules follow the message level", lambda: all(
+                            api(bob, "pushrules/global/underride/" + id)["actions"] == expected for id in poll_ids))
+                        events = poll_events(room_name + mode)
                     event = send_event(room_name + mode)
+                    events.append(event)
                     if mode == "Off":
-                        muted = event
+                        muted = events
                     else:
-                        until("notification with chosen actions", lambda: delivered().get(event) == expected)
-                        assert muted not in delivered()
+                        until("notifications with chosen actions", lambda: all(delivered().get(e) == expected for e in events))
+                        assert not set(muted).intersection(delivered())
                 print("PASS: Off, On and Noisy changed delivery for " + rule, flush=True)
                 tips[selected] = event
             original = bob.selected()
@@ -1236,6 +1254,7 @@ with ExitStack() as cleanup:
                 api(bob, room_data(room, "m.marked_unread"), "PUT", {"unread":True})
             bob.click("Back", buttons=True)
             bob.click("Mark", buttons=True)
+            bob.xdo("mousemove", "--window", bob.window, 550, 540, "click", "--repeat", 15, 5)
             bob.see("Marked")
             def read_positions():
                 sql = "select room_id,event_id from receipts_linearized where user_id='@bob:chatrix.test' and receipt_type=?"
@@ -1247,6 +1266,7 @@ with ExitStack() as cleanup:
             for room, event in tips.items():
                 assert private.get(room) == event and public.get(room) != event
                 assert not api(bob, room_data(room, "m.marked_unread"))["unread"]
+            bob.xdo("mousemove", "--window", bob.window, 550, 320, "click", "--repeat", 15, 4)
             bob.click("chat")
             bob.click("All", right=68)
             bob.click("Unreads", left=70, right=438)

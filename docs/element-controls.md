@@ -143,7 +143,7 @@ With read-receipt sharing disabled, the receiver then chooses **Mark all as read
 
 `--notification-email` uses MailHog as Synapse's SMTP server. It enables email delivery to two account addresses and checks the DM text in both inboxes. After Chatrix restarts, disabling the first address removes only that pusher. The second inbox receives the next DM.
 
-`--event-notifications` compares Off, On and Noisy in the server feed for structured user and room mentions, invitations, call invites, bot notices and room upgrades. A call invite tests the notification rule; the test does not establish a call. Synapse in this fixture does not offer the legacy display-name rule.
+`--event-notifications` compares Off, On and Noisy in the server feed for structured user and room mentions, invitations, call invites, bot notices and room upgrades. A call invite tests the notification rule; the test does not establish a call. Run with `SYNAPSE_IMAGE=matrixdotorg/synapse:v1.99.0` to include legacy display-name matching. The receiver changes their room name to Clementine, then the sender uses that name in plain text without a structured mention.
 
 `--keyword-notifications` adds two keywords, including one while delivery is off. It checks suppression, highlight and sound actions, restarts, then removes one word. The remaining keyword still notifies, and the test checks that a custom rule from another client retains its actions.
 
@@ -156,9 +156,9 @@ With read-receipt sharing disabled, the receiver then chooses **Mark all as read
 | Audible notifications | On by default | Device; independent of desktop banners | Compare an ordinary and a noisy push rule, then mute sound without disabling desktop alerts. |
 | Test notification on this device | Requests the enabled banner and sound | Chatrix account screen; respects account and session mute | `--room-notifications` records the tone and receives a test banner without an event appearing in the account feed. Repeating after account mute produces neither. |
 | Email notifications | One switch per verified email, on when its email pusher exists | Account; email pusher and homeserver email delivery | Enable a single address and check its inbox, disable and verify removal. Leave another address enabled. |
-| Direct messages | Off, On, Noisy | Account, `.m.rule.room_one_to_one` and corresponding poll rules | Send a DM and poll, then send the same content to a group. |
+| Direct messages | Off, On, Noisy | Account, `.m.rule.room_one_to_one` and corresponding poll rules | `--message-notifications` enables Synapse's poll rules and compares delivery and sound actions for a DM, poll start and poll end at all three levels. |
 | Encrypted direct messages | Off, On, Noisy | Account, `.m.rule.encrypted_room_one_to_one` | Compare delivery and sound for encrypted and plain DMs. |
-| Group messages | Off, On, Noisy | Account, `.m.rule.message` and corresponding poll rules | Compare a group message and poll with a DM. |
+| Group messages | Off, On, Noisy | Account, `.m.rule.message` and corresponding poll rules | `--message-notifications` repeats the message and poll checks in a room with three joined members. |
 | Encrypted group messages | Off, On, Noisy | Account, `.m.rule.encrypted` | Send encrypted messages to a group and a DM with different settings. |
 | My username / user mention | Off, On, Noisy | Account; username rule and `.m.rule.is_user_mention` when present | Compare a structured mention and ordinary prose. |
 | My display name | Off, On, Noisy | Account, `.m.rule.contains_display_name` when offered by the server | Send a legacy message containing the receiver's display name; compare an unrelated name. |

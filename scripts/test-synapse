@@ -18,11 +18,20 @@ docker run --rm -v "$volume:/data" -e SYNAPSE_SERVER_NAME=chatrix.test \
     -e SYNAPSE_REPORT_STATS=no "$image" generate >/dev/null
 # This fixture signs several disposable devices in from the same loopback address.
 docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
+import os
+# Older Synapse images generate the key as root, then run as the owner of /data.
+if os.getuid() == 0:
+    owner = os.stat("/data")
+    os.chown("/data/chatrix.test.signing.key", owner.st_uid, owner.st_gid)
 with open("/data/homeserver.yaml", "a") as config:
     config.write("\nrc_login:\n  address: {per_second: 10, burst_count: 20}\nrc_message: {per_second: 100, burst_count: 100}\n")
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --message-notifications ]]; then
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        'printf "\nexperimental_features:\n  msc3381_polls_enabled: true\n" >> /data/homeserver.yaml'
+fi
 if [[ ${1:-} == --sso ]]; then
     read -r server_port cas_port < <(python3 - <<'PY'
 import socket
