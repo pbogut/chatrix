@@ -35,19 +35,26 @@ impl Actor {
             "this layout has no room panel"
         );
         let root_id = EventId::parse(root)?;
-        let draft =
-            super::drafts::TextDraft::load(self.timeline(room)?.room(), Some(&root_id)).await?;
-        let timeline = self
-            .timeline(room)?
-            .room()
+        let room = self.timeline(room)?.room();
+        let draft = super::drafts::TextDraft::load(room, Some(&root_id)).await?;
+        let (cache, _handles) = room
+            .client()
+            .event_cache()
+            .context("thread event cache unavailable")?
+            .thread(room.room_id(), &root_id)
+            .await?;
+        // A stored thread can end in an empty chunk after restart. A single
+        // pagination may load only that chunk, leaving the panel blank.
+        let at_start = tokio::spawn(async move { cache.pagination().run_backwards_until(30).await })
+            .await??
+            .reached_start;
+        let builder = room
             .timeline_builder()
             .track_read_marker_and_receipts(
                 matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
             )
-            .with_focus(TimelineFocus::Thread { thread_id: root_id })
-            .build()
-            .await?;
-        let at_start = timeline.paginate_backwards(30).await?;
+            .with_focus(TimelineFocus::Thread { thread_id: root_id });
+        let timeline = tokio::spawn(builder.build()).await??;
         self.handle
             .edit(|s| s.room_panel = Some(RoomPanel::Threads));
         self.refresh_room_panel().await?;

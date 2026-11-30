@@ -7,24 +7,36 @@ use std::path::Path;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub fn emoji_only(body: &str) -> bool {
-    let mut found = false;
-    for glyph in body.graphemes(true) {
-        if glyph.chars().all(|c| c.is_whitespace() || c == '\u{200b}') {
-            continue;
-        }
-        let is_emoji = |s: &str| emojis::get(s).is_some_and(|emoji| emoji.as_str() == s);
-        let mut chars = glyph.chars();
-        let regional_indicator =
-            matches!(chars.next(), Some('\u{1f1e6}'..='\u{1f1ff}')) && chars.next().is_none();
-        if !regional_indicator
-            && !is_emoji(glyph)
-            && !glyph.strip_suffix('\u{fe0f}').is_some_and(is_emoji)
-        {
-            return false;
-        }
-        found = true;
+    let is_separator = |c: char| c.is_whitespace() || matches!(c, '\u{200b}' | '\u{feff}');
+    if body.is_ascii() {
+        return false;
     }
-    found
+    let joined: String = body.chars().filter(|&c| !is_separator(c)).collect();
+    let is_emoji = |s: &str| emojis::get(s).is_some_and(|emoji| emoji.as_str() == s);
+    !joined.is_empty()
+        && joined.graphemes(true).all(|glyph| {
+            is_emoji(glyph)
+                || glyph
+                    .chars()
+                    .all(|c| ('\u{1f1e6}'..='\u{1f1ff}').contains(&c))
+                || glyph
+                    .strip_suffix('\u{fe0f}')
+                    .is_some_and(|base| !base.ends_with('\u{fe0f}') && is_emoji(base))
+        })
+}
+
+#[cfg(test)]
+mod emoji_tests {
+    use super::emoji_only;
+
+    #[test]
+    fn presentation_selectors_and_joined_sequences() {
+        assert!(emoji_only("🌻\u{fe0f} 👩🏽‍🚀 ↔️ 🇦🇦"));
+        assert!(emoji_only("👩🏽\u{200b}‍🚀"));
+        assert!(!emoji_only("🌻\u{fe0e}"));
+        assert!(!emoji_only("↔️\u{fe0f}"));
+        assert!(!emoji_only("\u{200b}  "));
+    }
 }
 
 pub fn avatar_fallback(id: &str, name: &str, dark: bool) -> serde_json::Value {

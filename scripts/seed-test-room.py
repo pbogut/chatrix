@@ -108,9 +108,16 @@ for i in range(65):
 dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invite": [b["user_id"]]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(dm, safe=""), {}, tokens[1])
 if sys.argv[5:] == ["--element-emoji"]:
-    for i, body in enumerate(["Garden 🌻", "🌻"]):
-        api("PUT", "rooms/" + quote(dm, safe="") + f"/send/m.room.message/emoji{i}",
-            {"msgtype":"m.text", "body":body}, tokens[1])
+    prefix = "rooms/" + quote(dm, safe="") + "/send/m.room.message/"
+    def emoji_event(tx, body, **content):
+        return api("PUT", prefix + tx, {"msgtype":"m.text", "body":body, **content}, tokens[1])["event_id"]
+    root = emoji_event("garden", "Garden 🌻")
+    emoji_event("text-selector", "🌻\ufe0e")
+    emoji_event("extra-selector", "↔️\ufe0f")
+    emoji = "🌻\ufe0f 👩🏽‍🚀 ↔️ 🇦🇦"
+    emoji_event("room-emoji", emoji)
+    emoji_event("thread-emoji", emoji, **{"m.relates_to":{"rel_type":"m.thread", "event_id":root,
+        "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
 if sys.argv[5:] == ["--element-previews"]:
     for sender, color, body in [(0, (181, 83, 46), "Sienna"), (1, (120, 63, 171), "Violet")]:
         api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/" + body, {

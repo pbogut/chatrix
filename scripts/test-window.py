@@ -3711,11 +3711,21 @@ with ExitStack() as cleanup:
             alice.click("Close", left=800)
             alice.click("DM", left=70, right=438)
             alice.see("Garden", left=440)
-            def petals():
-                pixels = subprocess.check_output(["import", "-window", alice.window, "-crop", "632x565+485+94",
+            def petals(crop="300x565+485+94"):
+                pixels = subprocess.check_output(["import", "-window", alice.window, "-crop", crop,
                                                   "-depth", "8", "rgb:-"], env=alice.env)
                 return sum(r >= 249 and 166 <= g <= 178 and 45 <= b <= 57 for r,g,b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
             large_petals = until("large sunflower in Chatrix", lambda: n if (n := petals()) > 100 else None)
+            def open_emoji_thread():
+                alice.click("Info", left=440)
+                alice.click("Threads", left=800)
+                alice.click("Garden", left=800)
+                alice.see("All", left=800)
+                alice.see("Send", left=800)
+            open_emoji_thread()
+            thread_crop = "300x555+812+85"
+            thread_petals = until("large emoji-only reply in the thread panel",
+                                  lambda: n if (n := petals(thread_crop)) > 100 else None)
         if element_mjolnir:
             from mjolnir_journey import create_personal, remove_personal
             create_personal(alice, SERVER)
@@ -3771,6 +3781,8 @@ with ExitStack() as cleanup:
             sys.exit(0)
         if element_emoji:
             until("Element disabled big emoji in Chatrix", lambda: 5 < petals() < large_petals // 2, timeout=90)
+            until("Element's setting resized the open thread reply", lambda: 5 < petals(thread_crop) < thread_petals // 2)
+            alice.click("Close", left=800)
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
@@ -3781,6 +3793,12 @@ with ExitStack() as cleanup:
             alice.press_button("Restore default emoji size")
             alice.press_button("Back to chat")
             until("restored sunflower size", lambda: petals() >= large_petals * .9)
+            open_emoji_thread()
+            try:
+                until("restored thread emoji size", lambda: petals(thread_crop) >= thread_petals * .9)
+            except AssertionError:
+                alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "thread-emoji-reset.png"))
+                raise AssertionError(f"thread sunflower pixels before: {thread_petals}, after reset: {petals(thread_crop)}")
             assert peer.wait(timeout=45) == 0
             print("PASS: emoji size followed the account across clients and survived restart. Reset restored the original glyph size.", flush=True)
             sys.exit(0)
