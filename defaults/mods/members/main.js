@@ -9,6 +9,7 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 export default class Members extends View {
   init() {
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
+    this.reply.set_auto_grow(1, 4);
     this.reply.set_submit_on_enter(true);
     this.reply.on("change", () => {
       if (this.replyRoot && this.replyRoom === selectedRoom()) {
@@ -103,7 +104,7 @@ export default class Members extends View {
             }
           })))
         .child(h_flex().items_center().gap(4)
-          .child(Textarea.new(this.reply).flex_1().h(40).px(6).bg(colors.field))
+          .child(Textarea.new(this.reply).flex_1().min_h(40).px(6).bg(colors.field))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }
