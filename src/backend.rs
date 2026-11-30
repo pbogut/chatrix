@@ -128,6 +128,7 @@ pub struct Member {
 pub struct Row {
     pub divider: Option<&'static str>,
     pub state_event_type: Option<String>,
+    pub self_join: bool,
     pub encryption_change: Option<&'static str>,
     pub hidden_by_policy: bool,
     pub id: String,
@@ -896,8 +897,9 @@ impl Actor {
             // Synapse includes member counts in room summaries only when the
             // client requests lazy-loaded members. Push rules for two-person
             // rooms use those counts to choose their sound.
-            let filter =
+            let mut filter =
                 matrix_sdk::ruma::api::client::filter::FilterDefinition::with_lazy_loading();
+            filter.room.timeline.limit = Some(20u32.into());
             let mut settings = SyncSettings::default()
                 .filter(filter.into())
                 .timeout(Duration::from_secs(25));
@@ -2463,6 +2465,11 @@ fn row(
             use matrix_sdk_ui::timeline::MembershipChange;
             match e.content() {
                 TimelineItemContent::MembershipChange(m) => {
+                    row.self_join = m.user_id() == e.sender()
+                        && matches!(
+                            m.change(),
+                            Some(MembershipChange::Joined | MembershipChange::InvitationAccepted)
+                        );
                     let action = match m.change() {
                         Some(MembershipChange::Joined | MembershipChange::InvitationAccepted) => {
                             "joined"

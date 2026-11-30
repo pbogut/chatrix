@@ -6,7 +6,7 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
 import { avatar } from "./avatar.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
-import { audioPlayback, toggleAudio } from "chatrix";
+import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel } from "chatrix";
 
 function timeLabel(timestamp, twelveHour) {
   const date = new Date(timestamp), hours = date.getHours(), minutes = String(date.getMinutes()).padStart(2, "0");
@@ -51,6 +51,42 @@ function encryptionNotice(row, room, colors, fontDelta) {
     .child(v_flex().min_w(0).gap(4)
       .child(div().font_semibold().text_size(15 + fontDelta).child(unsupported ? row.body : "Encryption enabled"))
       .child(div().text_size(14 + fontDelta).child(detail)));
+}
+
+// Only inspect the initial state events. The rest of the list remains lazy.
+function creationGroup(count, expanded, reveal) {
+  let start = 0;
+  while (start < count && !timelineItem(start)?.sender) start++;
+  const creator = timelineItem(start);
+  if (creator?.stateEventType !== "m.room.create") return null;
+  const states = [], notices = [];
+  let end = start + 1;
+  for (; end < count; end++) {
+    const item = timelineItem(end);
+    if (!item?.stateEventType || item.sender !== creator.sender ||
+        (item.stateEventType === "m.room.member" && !item.selfJoin) ||
+        ["m.beacon_info", "org.matrix.msc3672.beacon_info"].includes(item.stateEventType)) break;
+    if (item.encryptionChange) notices.push(end);
+    else states.push(end);
+  }
+  const summary = "creation-summary:" + creator.id;
+  const open = expanded || (reveal !== null && states.includes(reveal));
+  const entries = [...notices, start, ...(states.length ? [summary] : []), ...(open ? states : [])];
+  return {
+    start, end, creator, summary, open,
+    offset: entries.length - (end - start),
+    at(i) {
+      if (i < start) return i;
+      if (i < start + entries.length) return entries[i - start];
+      return i - this.offset;
+    },
+    position(i) {
+      if (i === null || i < start) return i;
+      if (i >= end) return i + this.offset;
+      const found = entries.indexOf(i);
+      return start + (found < 0 ? entries.indexOf(summary) : found);
+    },
+  };
 }
 
 export default class Timeline extends View {
@@ -287,18 +323,14 @@ export default class Timeline extends View {
     let roomMembers;
     if (room !== this.room) {
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
+      this.showCreation = false;
       this.query.set_value(""); this.searchError = "";
     }
-    if (navigation.generation !== this.generation) {
+    const newTimeline = navigation.generation !== this.generation;
+    if (newTimeline) {
       this.firstIndex = 0; this.highlight = null; this.target = null; this.generation = navigation.generation;
-    } else if (first !== this.first && this.anchor) {
-      const index = timelineIndex(this.anchor);
-      if (index !== null) this.firstIndex -= index - this.anchorIndex;
     }
     this.room = room;
-    this.first = first;
-    this.anchorIndex = Math.floor(count / 2);
-    this.anchor = timelineItem(this.anchorIndex)?.id;
     const request = roomSearchRequest();
     if (request !== null && request !== this.lastSearchRequest) {
       this.query.focus();
@@ -310,12 +342,46 @@ export default class Timeline extends View {
       this.navRevision = navigation.revision;
       if (navigation.target) this.reveal = this.highlight = navigation.target;
     }
-    const scrollTo = this.reveal ? timelineIndex(this.reveal) : null;
+    const reveal = this.reveal ? timelineIndex(this.reveal) : null;
+    const group = creationGroup(count, this.showCreation, reveal);
+    if (group?.open) this.showCreation = true;
+    const position = i => group ? group.position(i) : i;
+    const itemAt = i => group ? group.at(i) : i;
+    const length = count + (group?.offset || 0);
+    if (!newTimeline && first !== this.first && this.anchor) {
+      const i = position(timelineIndex(this.anchor));
+      if (i !== null) this.firstIndex -= i - this.anchorIndex;
+    }
+    this.first = first;
+    this.anchorIndex = Math.floor(length / 2);
+    const anchor = itemAt(this.anchorIndex);
+    this.anchor = typeof anchor === "number" ? timelineItem(anchor)?.id : null;
+    const scrollTo = position(reveal);
     this.reveal = null;
     const id = "messages-" + room + "-" + navigation.generation;
-    const row = index => {
+    const info = group ? rooms().find(r => r.id === room) : null;
+    const row = position => {
+      const index = itemAt(position);
+      if (group && index === group.summary) {
+        const creator = group.creator, name = contactLabel(creator.sender) || creator.name || creator.sender;
+        return h_flex().id(group.summary).px(24).py(8).items_center().gap(6).cursor_pointer()
+          .child(avatar(creator.avatar, name, creator.sender, 16))
+          .child(div().flex_1().text_size(13 + fontDelta).text_color(colors.muted)
+            .child(name + (info?.direct ? " created this DM." : " created and configured the room.")))
+          .child(div().text_size(13 + fontDelta).text_color(colors.accent).child(group.open ? "Collapse" : "Expand"));
+      }
       const r = timelineItem(index);
       if (!r) return div();
+      if (group && index === group.start && info) {
+        const name = contactLabel(r.sender) || r.name || r.sender;
+        const detail = info.direct ? "This is the beginning of your direct message history with " + info.name + "."
+          : (r.own ? "You created this room." : name + " created this room.") + " This is the start of " + info.name + ".";
+        return v_flex().id(r.id).px(24).py(16).gap(10)
+          .child(avatar(info.avatar, info.name, info.dmPartner || info.id, 52))
+          .child(div().font_semibold().text_size(23 + fontDelta).child(info.name))
+          .child(div().text_size(15 + fontDelta).text_color(colors.muted).child(detail))
+          .when(!info.direct && !!info.topic, el => el.child(div().child(info.topic)));
+      }
       if (r.divider) return divider(r, colors, fontDelta);
       if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12 + fontDelta).text_color(colors.muted).child(r.body);
       const name = contactLabel(r.sender) || r.name || r.sender;
@@ -388,11 +454,14 @@ export default class Timeline extends View {
       .when(!!room, el => el.child(div().id("older").cursor_pointer().px(16).py(5).text_size(12)
         .on_click(() => loadEarlier(room)).child("Load earlier messages")))
       .child(div().flex_1().min_h(0).relative()
-        .child(list(id, count, i => timelineItem(i)?.id ?? String(i), row,
+        .child(list(id, length, i => {
+          const index = itemAt(i);
+          return typeof index === "number" ? timelineItem(index)?.id ?? String(index) : index;
+        }, row,
             {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo}).size_full()
              .when(connection() === "online" && !navigation.historical, el => el.on_last_visible_item((key, cx) => {
               if (room !== selectedRoom()) return;
-              const index = timelineIndex(key);
+               const index = group && key === group.summary ? group.end - 1 : timelineIndex(key);
               if (index === null) return;
               for (let i = index; i >= 0; i--) {
                 const item = timelineItem(i);
@@ -402,7 +471,15 @@ export default class Timeline extends View {
                 }
               }
             }))
-           .on_item_click((id, cx) => {
+            .on_item_click((id, cx) => {
+              if (group && id === group.summary) {
+                this.showCreation = !group.open; cx.notify(); return;
+              }
+              if (group && id === group.creator.id && info) {
+                if (info.dmPartner) cx.spawn(async () => { await openProfile(info.dmPartner); });
+                else if (hasRoomPanel()) showRoomPanel("info");
+                return;
+              }
               const i = timelineIndex(id), item = i === null ? null : timelineItem(i);
                if (item?.hiddenByPolicy && item.eventId) {
                  cx.spawn(async cx => {
