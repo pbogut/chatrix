@@ -1744,8 +1744,10 @@ impl Actor {
                     .map(|raw| raw.deserialize()).transpose()?.map(|content| content.base_url)
                     .unwrap_or_default();
                 let identity_url = if identity.is_undefined() {
-                    self.deployment.default_server_config.as_ref()
-                        .and_then(|config| config.identity_for(client.homeserver().as_str())).map(str::to_owned)
+                    client.cached_identity_server().await.or_else(|| {
+                        self.deployment.default_server_config.as_ref()
+                            .and_then(|config| config.identity_for(client.homeserver().as_str())).map(str::to_owned)
+                    })
                 } else {
                     identity.into_option()
                 };

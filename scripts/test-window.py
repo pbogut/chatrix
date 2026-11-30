@@ -545,7 +545,8 @@ with ExitStack() as cleanup:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"m.homeserver": {"base_url": SERVER}}).encode())
+                self.wfile.write(json.dumps({"m.homeserver": {"base_url": SERVER},
+                                             "m.identity_server": {"base_url": "https://directory.example.org"}}).encode())
         with ThreadingHTTPServer(("127.0.0.1", 0), Discovery) as discovery:
             worker = Thread(target=discovery.serve_forever, daemon=True)
             worker.start()
@@ -556,11 +557,19 @@ with ExitStack() as cleanup:
                 worker.join()
         saved = alice.session()
         assert requests == ["/.well-known/matrix/client"] and saved["server"].rstrip("/") == SERVER
+        def discovered_identity():
+            alice.click("Settings")
+            alice.click("About")
+            alice.see("https://directory.example.org")
+            alice.click("Back")
+            alice.click("chat")
+        discovered_identity()
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
         alice.see("Encrypted")
         assert alice.session()["session"]["device_id"] == saved["session"]["device_id"]
+        discovered_identity()
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()

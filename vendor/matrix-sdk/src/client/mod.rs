@@ -2997,6 +2997,21 @@ impl Client {
         self.refresh_well_known_cache().await
     }
 
+    /// Return the identity server advertised by discovery, if cached for the
+    /// current homeserver. A cache miss does not require a network request.
+    pub async fn cached_identity_server(&self) -> Option<String> {
+        if self.well_known_lookup_disabled() {
+            return None;
+        }
+        let CachedValue::Cached(Some(discovered)) = self.well_known_cached().await.ok()? else {
+            return None;
+        };
+        if Url::parse(&discovered.homeserver.base_url).ok()? != self.homeserver() {
+            return None;
+        }
+        discovered.identity_server.map(|info| info.base_url)
+    }
+
     /// Get information about the homeserver's advertised RTC transports by
     /// fetching the well-known file from the server or the cache.
     ///

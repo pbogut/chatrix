@@ -752,7 +752,22 @@ impl ClientBuilder {
             None => NotSet,
         };
         let well_known = match well_known {
-            Some(well_known) => Cached(TtlValue::new(Some(well_known.into()))),
+            Some(response) => {
+                let value = TtlValue::new(Some(response.into()));
+                // Restoring a session by homeserver URL bypasses discovery. Keep
+                // what we just learned, as we do after refreshing the cache.
+                if let Err(error) = base_client
+                    .state_store()
+                    .set_kv_data(
+                        StateStoreDataKey::WellKnown,
+                        StateStoreDataValue::WellKnown(value.clone()),
+                    )
+                    .await
+                {
+                    warn!("error when saving discovered well-known: {error}");
+                }
+                Cached(value)
+            }
             None => NotSet,
         };
 
