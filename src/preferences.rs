@@ -3,6 +3,9 @@ use matrix_sdk::{Client, ruma::serde::Raw};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+mod timeline;
+pub use timeline::TimelineVisibility;
+
 pub const EVENT: &str = "im.vector.web.settings";
 const RECENT_SEARCHES: &str = "SpotlightSearch.recentSearches";
 
@@ -118,10 +121,7 @@ pub struct AccountPreferences {
     pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
     pub hide_receipts: Option<bool>,
-    pub hide_redactions: Option<bool>,
-    pub hide_join_leaves: Option<bool>,
-    pub hide_displayname_changes: Option<bool>,
-    pub hide_avatar_changes: Option<bool>,
+    pub timeline: TimelineVisibility,
     pub send_receipts: Option<bool>,
     pub dont_send_typing: bool,
 }
@@ -180,10 +180,7 @@ impl AccountPreferences {
                 .unwrap_or(false),
             hide_typing: !read("showTypingNotifications").as_bool().unwrap_or(true),
             hide_receipts: read("hideReadReceipts").as_bool(),
-            hide_redactions: read("hideRedactions").as_bool(),
-            hide_join_leaves: read("hideJoinLeaves").as_bool(),
-            hide_displayname_changes: read("hideDisplaynameChanges").as_bool(),
-            hide_avatar_changes: read("hideAvatarChanges").as_bool(),
+            timeline: TimelineVisibility::from_content(content),
             send_receipts: read("sendReadReceipts").as_bool(),
         }
     }

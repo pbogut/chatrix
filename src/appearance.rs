@@ -238,6 +238,7 @@ impl Appearance {
         system_dark: bool,
         account: &crate::preferences::AccountPreferences,
         defaults: &crate::config::SettingDefaults,
+        timeline: crate::preferences::TimelineVisibility,
     ) -> serde_json::Value {
         let selected = self.selected_theme(account, defaults);
         let theme = if self.follows_system() {
@@ -301,10 +302,10 @@ impl Appearance {
             "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
             "showReadReceipts":!account.hide_receipts.unwrap_or(defaults.hide_receipts),"readReceiptsInherited":account.hide_receipts.is_none(),
-            "showRedactions":!account.hide_redactions.unwrap_or(defaults.hide_redactions),"redactionsInherited":account.hide_redactions.is_none(),
-            "showJoinLeaves":!account.hide_join_leaves.unwrap_or(defaults.hide_join_leaves),"joinLeavesInherited":account.hide_join_leaves.is_none(),
-            "showDisplaynameChanges":!account.hide_displayname_changes.unwrap_or(defaults.hide_displayname_changes),"displaynameChangesInherited":account.hide_displayname_changes.is_none(),
-            "showAvatarChanges":!account.hide_avatar_changes.unwrap_or(defaults.hide_avatar_changes),"avatarChangesInherited":account.hide_avatar_changes.is_none(),
+            "showRedactions":!timeline.hide_redactions.unwrap_or_default(),"redactionsInherited":account.timeline.hide_redactions.is_none(),
+            "showJoinLeaves":!timeline.hide_join_leaves.unwrap_or_default(),"joinLeavesInherited":account.timeline.hide_join_leaves.is_none(),
+            "showDisplaynameChanges":!timeline.hide_displayname_changes.unwrap_or_default(),"displaynameChangesInherited":account.timeline.hide_displayname_changes.is_none(),
+            "showAvatarChanges":!timeline.hide_avatar_changes.unwrap_or_default(),"avatarChangesInherited":account.timeline.hide_avatar_changes.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autoReplaceEmoji":account.auto_replace_emoji.unwrap_or(defaults.auto_replace_emoji),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),

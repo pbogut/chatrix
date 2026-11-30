@@ -118,14 +118,8 @@ pub struct SettingDefaults {
     pub twelve_hour: bool,
     #[serde(rename = "hideReadReceipts")]
     pub hide_receipts: bool,
-    #[serde(rename = "hideRedactions")]
-    pub hide_redactions: bool,
-    #[serde(rename = "hideJoinLeaves")]
-    pub hide_join_leaves: bool,
-    #[serde(rename = "hideDisplaynameChanges")]
-    pub hide_displayname_changes: bool,
-    #[serde(rename = "hideAvatarChanges")]
-    pub hide_avatar_changes: bool,
+    #[serde(flatten)]
+    pub timeline: crate::preferences::TimelineVisibility,
     #[serde(rename = "sendReadReceipts")]
     pub send_receipts: Option<bool>,
 }

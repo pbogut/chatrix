@@ -1,5 +1,8 @@
 use super::{Rows, State};
-use crate::{config::SettingDefaults, preferences::AccountPreferences};
+use crate::preferences::{EVENT, TimelineVisibility};
+use anyhow::Result;
+use matrix_sdk::Room;
+use serde_json::{Map, Value};
 
 #[derive(Clone, Copy, Default)]
 pub(super) enum Notice {
@@ -13,43 +16,55 @@ pub(super) enum Notice {
     },
 }
 
-#[derive(Clone, Copy, Default, PartialEq)]
-pub(super) struct Filter {
-    redactions: bool,
-    joins_and_leaves: bool,
-    names: bool,
-    pictures: bool,
+#[derive(Default, PartialEq)]
+pub(super) struct RoomVisibility {
+    personal: TimelineVisibility,
+    shared: TimelineVisibility,
 }
 
-impl Filter {
-    pub(super) fn effective(account: &AccountPreferences, defaults: &SettingDefaults) -> Self {
-        Self {
-            redactions: account.hide_redactions.unwrap_or(defaults.hide_redactions),
-            joins_and_leaves: account
-                .hide_join_leaves
-                .unwrap_or(defaults.hide_join_leaves),
-            names: account
-                .hide_displayname_changes
-                .unwrap_or(defaults.hide_displayname_changes),
-            pictures: account
-                .hide_avatar_changes
-                .unwrap_or(defaults.hide_avatar_changes),
-        }
+impl RoomVisibility {
+    pub(super) async fn read(room: &Room) -> Result<Self> {
+        let personal = room.account_data(EVENT.into()).await?.and_then(|event| {
+            event
+                .get_field::<Map<String, Value>>("content")
+                .ok()
+                .flatten()
+        });
+        let shared = super::rooms::link_content(room, EVENT.into(), "").await?;
+        Ok(Self {
+            personal: personal
+                .as_ref()
+                .map(TimelineVisibility::from_content)
+                .unwrap_or_default(),
+            shared: shared
+                .as_object()
+                .map(TimelineVisibility::from_content)
+                .unwrap_or_default(),
+        })
     }
+}
 
+impl TimelineVisibility {
     pub(super) fn shows(self, notice: Notice) -> bool {
         match notice {
             Notice::Always => true,
-            Notice::Removed => !self.redactions,
-            Notice::JoinOrLeave => !self.joins_and_leaves,
-            Notice::Profile { name, picture } => !(name && self.names || picture && self.pictures),
+            Notice::Removed => self.hide_redactions != Some(true),
+            Notice::JoinOrLeave => self.hide_join_leaves != Some(true),
+            Notice::Profile { name, picture } => {
+                !(name && self.hide_displayname_changes == Some(true)
+                    || picture && self.hide_avatar_changes == Some(true))
+            }
         }
     }
 }
 
 impl State {
-    pub(super) fn timeline_filter(&self) -> Filter {
-        Filter::effective(&self.preferences, &self.setting_defaults)
+    pub(crate) fn timeline_filter(&self) -> TimelineVisibility {
+        self.room_visibility
+            .personal
+            .or(self.preferences.timeline)
+            .or(self.room_visibility.shared)
+            .or(self.setting_defaults.timeline)
     }
 
     pub(super) fn timeline_rows_mut(&mut self) -> &mut Rows {
@@ -59,7 +74,14 @@ impl State {
 
     pub fn timeline_rows(&self) -> &Rows {
         let filter = self.timeline_filter();
-        if filter == Filter::default() {
+        if ![
+            filter.hide_redactions,
+            filter.hide_join_leaves,
+            filter.hide_displayname_changes,
+            filter.hide_avatar_changes,
+        ]
+        .contains(&Some(true))
+        {
             return &self.rows;
         }
         self.filtered_rows.get_or_init(|| {

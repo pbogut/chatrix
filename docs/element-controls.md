@@ -274,6 +274,8 @@ The following rows complete the inventory of the Preferences tab. They describe 
 | General / Read marker lifetime in view | Milliseconds; 3000 by default | Device | Stay active with the marker visible and measure when it advances. |
 | General / Read marker lifetime offscreen | Milliseconds; 30000 by default | Device | Repeat with the marker outside the viewport and compare with the visible-marker timeout. |
 
+`--membership-events` also supplies conflicting timeline settings for the DM. Each switch resolves separately: personal room account data takes precedence over the account, then shared room state, then deployment defaults. The journey changes these values while the DM is open, restarts Chatrix and clears the personal overrides. The account's join notices and the room's hidden picture notices both return. The four switches use the inverse keys in `im.vector.web.settings` at each Matrix level.
+
 Desktop-only Preferences use the [pinned desktop settings handlers](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/settings.ts). These controls do not sync to a Matrix account.
 
 | Section / control | Choices and initial value | Platform | Effect to check |

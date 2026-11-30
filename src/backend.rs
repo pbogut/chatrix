@@ -240,6 +240,7 @@ pub struct State {
     >,
     pub rows: Rows,
     filtered_rows: std::sync::OnceLock<Rows>,
+    room_visibility: timeline_filter::RoomVisibility,
     pub history_at_start: bool,
     pub navigation: navigation::TimelineNavigation,
     pub poll_history: Option<polls::History>,
@@ -841,7 +842,7 @@ impl Actor {
             {
                 sender.send_replace(None);
             }
-            if s.timeline_filter() != timeline_filter::Filter::effective(&prefs, &s.setting_defaults) {
+            if s.preferences.timeline != prefs.timeline {
                 s.filtered_rows.take();
             }
             s.preferences = prefs;
@@ -2349,7 +2350,7 @@ impl Actor {
             self.pins = None;
             self.thread_list = None;
             self.thread_timeline = None;
-            Some((people, draft))
+            Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?))
         };
         self.active = None;
         self.handle.edit(|s| {
@@ -2358,7 +2359,7 @@ impl Actor {
             if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id) {
                 summary.access.encrypted = room_access::RoomAccess::encryption(&room);
             }
-            if let Some((people, draft)) = new_room {
+            if let Some((people, draft, visibility)) = new_room {
                 self.handle.media.stop_playback();
                 s.conversation = None;
                 s.threads = Default::default();
@@ -2368,6 +2369,7 @@ impl Actor {
                     sender.send_replace(None);
                 }
                 s.draft = Some(draft);
+                s.room_visibility = visibility;
                 s.pinned_rows.clear();
                 s.members = people;
             }
@@ -2634,8 +2636,16 @@ impl Actor {
             });
             if let Some(id) = target {
                 if self.timeline(&id).is_ok() {
-                    let people = members(self.timeline(&id)?.room(), &self.handle.media).await?;
-                    self.handle.edit(|s| s.members = people);
+                    let room = self.timeline(&id)?.room();
+                    let visibility = timeline_filter::RoomVisibility::read(room).await?;
+                    let people = members(room, &self.handle.media).await?;
+                    self.handle.edit(|s| {
+                        s.members = people;
+                        if s.room_visibility != visibility {
+                            s.room_visibility = visibility;
+                            s.filtered_rows.take();
+                        }
+                    });
                 } else {
                     self.open_timeline(&id, None).await?;
                 }
@@ -2670,6 +2680,7 @@ impl Actor {
             s.threads = Default::default();
             s.conversation = None;
             s.selection.room.clear();
+            s.room_visibility = Default::default();
             s.room_search_request = None;
             s.room_panel = None;
             s.navigation.replace(false);

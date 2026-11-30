@@ -299,7 +299,7 @@ pub fn chat(
             Ok(host(match name {
                 "presentation" => {
                     s.appearance
-                        .presentation(s.system_dark, &s.preferences, &s.setting_defaults)
+                        .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter())
                 }
                 "connection" => json!(s.connection),
                 "sidebar" => json!(s.preferences.sidebar),
@@ -1026,7 +1026,8 @@ pub fn account(
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
-                "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults)}),
+                "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults,
+                    s.preferences.timeline.or(s.setting_defaults.timeline))}),
             ))
         })
         .function("closeSettings", move |_| {
