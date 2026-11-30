@@ -92,7 +92,17 @@ email:
 """)
 PY
 fi
+if [[ ${1:-} == --phone ]]; then
+    server_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+    ports=(-p "127.0.0.1:$server_port:8008")
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        "printf '\npublic_baseurl: http://127.0.0.1:$server_port/\naccount_threepid_delegates:\n  msisdn: http://127.0.0.1:8764\n' >> /data/homeserver.yaml"
+fi
 container=$(docker run -d -v "$volume:/data" "${ports[@]}" "$image")
+if [[ ${1:-} == --phone ]]; then
+    docker cp scripts/sms_journey.py "$container:/tmp/fixture-sms.py"
+    docker exec -d "$container" python /tmp/fixture-sms.py --delegate
+fi
 if [[ ${1:-} == --notification-email ]]; then
     mailbox=$(docker run -d --network "container:$container" mailhog/mailhog:latest)
     export CHATRIX_TEST_MAILBOX="http://$(docker port "$container" 8025/tcp)"
@@ -151,7 +161,7 @@ elif [[ ${1:-} == --interop ]]; then
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
     cp scripts/test-peer.mjs "$peer/"
     CHATRIX_TEST_PEER="$peer/test-peer.mjs" cargo test --locked -p chatrix independent_verification_peer -- --ignored --nocapture
-elif [[ ${1:-} =~ ^--(windows|accessibility|avatars|layout|spaces|room-settings|room-calls|bridges|mjolnir|room-notifications|room-sound|room-activity|message-notifications|grouped-notifications|event-notifications|keyword-notifications|notification-email|registration|registration-token|addresses|upgrade|roles|requests|drafts|typing|commands|threads|thread-activity|polls|receipts|moderation|privacy|invites|previews|timestamps|fonts|themes|about|diagnostics|cache|account|managed-account|deactivate|keys|rotate|dehydration|identity|recipients|sessions|attachments|audio|video|location|search|search-index|links|element-media|element-messages|element-composer|element-appearance|element-sidebar|element-notifications|element-previews|element-mjolnir)$ ]]; then
+elif [[ ${1:-} =~ ^--(windows|accessibility|avatars|layout|spaces|room-settings|room-calls|bridges|mjolnir|room-notifications|room-sound|room-activity|message-notifications|grouped-notifications|event-notifications|keyword-notifications|notification-email|registration|registration-token|addresses|upgrade|roles|requests|drafts|typing|commands|threads|thread-activity|polls|receipts|moderation|privacy|invites|previews|timestamps|fonts|themes|about|diagnostics|cache|account|managed-account|deactivate|phone|keys|rotate|dehydration|identity|recipients|sessions|attachments|audio|video|location|search|search-index|links|element-media|element-messages|element-composer|element-appearance|element-sidebar|element-notifications|element-previews|element-mjolnir)$ ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

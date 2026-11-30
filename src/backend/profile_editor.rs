@@ -75,6 +75,7 @@ impl Actor {
                             json!({"name":p.get_static::<DisplayName>()?.unwrap_or_default(),
                             "avatar":self.handle.media.avatar(p.get_static::<AvatarUrl>()?),
                             "manageAccount":management,
+                            "showIdentifiers":management.is_none() || caps.can_change_thirdparty_ids().await?,
                             "canName":caps.can_change_displayname().await?, "canAvatar":caps.can_change_avatar().await?,
                             "canChangePassword":caps.can_change_password().await?}),
                         );

@@ -38,6 +38,8 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 
 Use **My profile > Email addresses** to add a verified address or remove one. On the sign-in screen, **Forgot password?** sends a reset email through your homeserver. Other sessions stay signed in unless you select and confirm their sign-out.
 
+Under **My profile > Phone numbers**, enter your two-letter country code and national number. If your homeserver supports SMS verification, enter the code to add the number to your account. You can remove it from the same screen.
+
 **Account settings > Encryption** shows the session fingerprint, whether a backup exists on the homeserver, and whether this device is backing up its keys. During recovery setup or rotation, copy the new key somewhere private, then enter it to confirm. Cancelling keeps the current key. **Delete key storage** asks before deleting the server backup and recovery secrets. Room keys already on this device remain available.
 
 On homeservers that support MSC3814, setting up recovery also creates an offline device to receive room keys while you're signed out of chat. Recovering with your key collects those messages. Changing the key asks for the current key first. Confirming **Delete key storage** also removes the offline device.

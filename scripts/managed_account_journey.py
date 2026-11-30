@@ -35,6 +35,7 @@ http {{
     server {{
         listen 127.0.0.1:{port};
         location ~ /auth_metadata$ {{ default_type application/json; return 200 '{json.dumps(metadata)}'; }}
+        location ~ /capabilities$ {{ default_type application/json; return 200 '{{"capabilities":{{"m.3pid_changes":{{"enabled":false}}}}}}'; }}
         location / {{ proxy_pass {server}; }}
     }}
 }}
@@ -65,7 +66,7 @@ http {{
     alice.see("pairing")
     alice.click("profile", buttons=True)
     alice.see("username", buttons=True)
-    assert not any(w["text"].casefold() == "deactivate" for w in alice.words(True, enlarged=True))
+    assert not any(w["text"].casefold() in {"deactivate", "phone", "email"} for w in alice.words(True, enlarged=True))
     alice.click("Manage", buttons=True)
     until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management])
     alice.click("Back", buttons=True)

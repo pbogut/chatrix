@@ -5,9 +5,12 @@ use matrix_sdk::{
 };
 use serde_json::{Value, json};
 
-pub enum EmailEdit {
+pub enum IdentifierEdit {
     List,
-    Request(String),
+    Request {
+        address: String,
+        country: Option<String>,
+    },
     Confirm {
         address: String,
         password: String,
@@ -30,27 +33,44 @@ pub enum PasswordReset {
     Cancel,
 }
 
-pub(super) struct PendingEmail {
+pub(super) struct PendingValidation {
     pub address: String,
     secret: OwnedClientSecret,
     sid: OwnedSessionId,
     submit_url: Option<String>,
 }
 
-impl PendingEmail {
-    pub(super) async fn request(client: &Client, address: &str) -> Result<Self> {
+impl PendingValidation {
+    pub(super) async fn request(
+        client: &Client,
+        address: &str,
+        country: Option<&str>,
+    ) -> Result<Self> {
         let address = address.trim();
-        ensure!(!address.is_empty(), "enter your email address");
+        ensure!(!address.is_empty(), "enter the address or number to verify");
         let secret = ClientSecret::new();
-        let response = client
-            .account()
-            .request_3pid_email_token(&secret, address, uint!(1))
-            .await?;
+        let account = client.account();
+        let (sid, submit_url) = if let Some(country) = country {
+            let country = country.trim().to_ascii_uppercase();
+            ensure!(
+                country.len() == 2 && country.bytes().all(|b| b.is_ascii_uppercase()),
+                "enter a two-letter country code"
+            );
+            let response = account
+                .request_3pid_msisdn_token(&secret, &country, address, uint!(1))
+                .await?;
+            (response.sid, response.submit_url)
+        } else {
+            let response = account
+                .request_3pid_email_token(&secret, address, uint!(1))
+                .await?;
+            (response.sid, response.submit_url)
+        };
         Ok(Self {
             address: address.into(),
             secret,
-            sid: response.sid,
-            submit_url: response.submit_url,
+            sid,
+            submit_url,
         })
     }
 
@@ -112,10 +132,7 @@ impl PendingEmail {
 
     async fn submit_code(&mut self, client: &Client, code: &str) -> Result<()> {
         if let Some(endpoint) = &self.submit_url {
-            ensure!(
-                !code.trim().is_empty(),
-                "enter the code from the verification email"
-            );
+            ensure!(!code.trim().is_empty(), "enter the verification code");
             let url = reqwest::Url::parse(endpoint)?;
             ensure!(
                 url.scheme() == "https"

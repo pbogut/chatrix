@@ -613,6 +613,10 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--phone"]:
+        from sms_journey import run
+        run(alice, SERVER, until, os.environ["CHATRIX_TEST_CONTAINER"])
+        sys.exit(0)
     if sys.argv[1:] == ["--accessibility"]:
         def controls(*action):
             return alice.run("/usr/bin/python3", "scripts/accessible-controls.py", str(alice.app.pid), *action).stdout

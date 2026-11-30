@@ -1,5 +1,5 @@
 use crate::backend::{
-    Backend, Command, EditTarget, EmailEdit, MessageAction, PasswordReset, People, ProfileEdit,
+    Backend, Command, EditTarget, IdentifierEdit, MessageAction, PasswordReset, People, ProfileEdit,
     RoomAction,
 };
 use crate::media::AttachmentTarget;
@@ -989,14 +989,18 @@ pub fn account(
                 "notificationKeyword" => Command::NotificationKeyword(arg(1)?, arg(2)?),
                 "groupedNotification" => Command::GroupedNotification(arg(1)?, arg(2)?),
                 "notificationTargets" => Command::NotificationTargets(if args.len() > 1 { Some((arg(1)?, args.boolean(2)?)) } else { None }),
-                "emailAddresses" => Command::EmailAddresses(match args.string(1)? {
-                    "list" => EmailEdit::List,
-                    "request" => EmailEdit::Request(arg(2)?),
-                    "confirm" => EmailEdit::Confirm { address:arg(2)?, password:arg(3)?, code:arg(4)? },
-                    "remove" => EmailEdit::Remove(arg(2)?),
-                    "cancel" => EmailEdit::Cancel,
-                    _ => return Err(HostError::new("unknown email action")),
-                }),
+                kind @ ("emailAddresses" | "phoneNumbers") => {
+                    use matrix_sdk::ruma::thirdparty::Medium;
+                    let phone = kind == "phoneNumbers";
+                    Command::AccountIdentifiers(if phone { Medium::Msisdn } else { Medium::Email }, match args.string(1)? {
+                        "list" => IdentifierEdit::List,
+                        "request" => IdentifierEdit::Request { address: arg(2)?, country: if phone { Some(arg(3)?) } else { None } },
+                        "confirm" => IdentifierEdit::Confirm { address:arg(2)?, password:arg(3)?, code:arg(4)? },
+                        "remove" => IdentifierEdit::Remove(arg(2)?),
+                        "cancel" => IdentifierEdit::Cancel,
+                        _ => return Err(HostError::new("unknown contact detail action")),
+                    })
+                }
                 "desktopNotifications" => Command::DesktopNotifications(arg(1)?, if args.len() > 2 { Some(args.boolean(2)?) } else { None }),
                 "sessionNotifications" => Command::SessionNotifications(arg(1)?, args.boolean(2)?),
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),

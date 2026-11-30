@@ -30,6 +30,8 @@ export default class Account extends View {
     this.font = InputState.new({placeholder: "Noto Sans"});
     this.sessionName = InputState.new({placeholder: "Session name"});
     this.emailInput = InputState.new({placeholder: "name@example.org"});
+    this.phoneInput = InputState.new({placeholder: "Phone number"});
+    this.phoneCountry = InputState.new({placeholder: "e.g. GB"});
     this.emailCode = InputState.new({placeholder: "Verification code"});
     this.keyword = InputState.new({placeholder: "New keyword"});
     this.policyAddress = InputState.new({placeholder: "#list:server"});
@@ -162,10 +164,11 @@ export default class Account extends View {
         if (action === "editPersonalRule" && args[1]) this.policyPattern.set_value("");
         if (action === "notificationTargets") this.notificationTargets = result;
         if (["notificationKeyword", "groupedNotification"].includes(action) && args[0] === "add") this.keyword.set_value("");
-        if (action === "emailAddresses") {
-          this.emails = result; this.removeEmail = null;
+        if (action === "emailAddresses" || action === "phoneNumbers") {
+          this.identifiers = result; this.removeIdentifier = null;
           this.emailCode.set_value("");
-          if (["request","confirm","cancel"].includes(args[0])) this.emailInput.set_value("");
+          if (["request","confirm","cancel"].includes(args[0]))
+            (action === "phoneNumbers" ? this.phoneInput : this.emailInput).set_value("");
         }
         if (action === "markAllRead") this.info = result ? `Marked ${result} room${result === 1 ? "" : "s"} as read` : "No unread rooms";
         if (action === "sessionNotifications" && this.sessionPage) {
@@ -376,35 +379,40 @@ export default class Account extends View {
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));
-    } else if (this.emailPage) {
+    } else if (this.identifierPage) {
+      const page = this.identifierPage, phone = page === "phoneNumbers";
+      const title = phone ? "Phone numbers" : "Email addresses";
       content.child(button("back-profile", "Back to profile", cx => { if (!this.busy) {
-        this.emailPage = false; this.removeEmail = null; this.password.set_value(""); this.emailCode.set_value(""); cx.notify();
+        this.identifierPage = null; this.removeIdentifier = null; this.password.set_value(""); this.emailCode.set_value(""); cx.notify();
       } }))
-        .child(div().font_semibold().child("Email addresses"));
-      if (this.emails) {
-        if (!this.emails.addresses.length) content.child(label("No email addresses on your account"));
-        for (const address of this.emails.addresses) {
-          content.child(label(address));
-          if (!this.emails.editable) continue;
-          if (this.removeEmail === address) {
-            content.child(label("Remove this email address from your Matrix account?"))
-              .child(button("confirm-email", "Confirm removal", cx => this.run(cx, "emailAddresses", "remove", address)))
-              .child(button("cancel-email", "Cancel", cx => { this.removeEmail = null; cx.notify(); }));
-          } else content.child(button("remove-" + address, "Remove", cx => { this.removeEmail = address; cx.notify(); }));
+        .child(div().font_semibold().child(title));
+      if (this.identifiers) {
+        if (!this.identifiers.addresses.length) content.child(label("No " + title.toLowerCase() + " on your account"));
+        for (const address of this.identifiers.addresses) {
+          content.child(label(phone ? "+" + address : address));
+          if (!this.identifiers.editable) continue;
+          if (this.removeIdentifier === address) {
+            content.child(label(`Remove this ${phone ? "phone number" : "email address"} from your Matrix account?`))
+              .child(button("confirm-removal", "Confirm removal", cx => this.run(cx, page, "remove", address)))
+              .child(button("cancel-removal", "Cancel", cx => { this.removeIdentifier = null; cx.notify(); }));
+          } else content.child(button("remove-" + address, "Remove", cx => { this.removeIdentifier = address; cx.notify(); }));
         }
-        if (this.emails.editable) {
-          const pending = this.emails.pending;
+        if (this.identifiers.editable) {
+          const pending = this.identifiers.pending;
           if (pending) {
             content.child(label((pending.needsCode ? "Enter the code sent to " : "Follow the verification link sent to ") + pending.address))
               .when(pending.needsCode, el => el.child(field("Verification code", this.emailCode)))
               .child(field("Current password if required", this.password))
-              .child(button("finish-email", "Continue", cx => this.run(cx, "emailAddresses", "confirm", pending.address, this.password.value(), this.emailCode.value())))
-              .child(button("cancel-verification", "Cancel verification", cx => this.run(cx, "emailAddresses", "cancel")));
+              .child(button("finish-validation", "Continue", cx => this.run(cx, page, "confirm", pending.address, this.password.value(), this.emailCode.value())))
+              .child(button("cancel-verification", "Cancel verification", cx => this.run(cx, page, "cancel")));
+          } else if (phone) {
+            content.child(field("Country (two-letter code)", this.phoneCountry)).child(field("National number", this.phoneInput))
+              .child(button("add-phone", "Add number", cx => this.run(cx, page, "request", this.phoneInput.value(), this.phoneCountry.value())));
           } else content.child(field("New email address", this.emailInput))
-            .child(button("add-email", "Add email", cx => this.run(cx, "emailAddresses", "request", this.emailInput.value())));
+            .child(button("add-email", "Add email", cx => this.run(cx, page, "request", this.emailInput.value())));
         }
       }
-      content.child(button("refresh-emails", "Refresh", cx => this.run(cx, "emailAddresses", "list")));
+      content.child(button("refresh-identifiers", "Refresh", cx => this.run(cx, page, "list")));
     } else if (this.targetsPage) {
       content.child(button("back-notifications", "Back to notifications", cx => { if (!this.busy) { this.targetsPage = false; cx.notify(); } }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -1330,10 +1338,11 @@ export default class Account extends View {
           }))))
         .when(this.editor.target === "room", el => el.child(button("leave", f.space ? "Leave space" : "Leave room",
           cx => this.run(cx, "leaveOptions", this.editor.id))))
-        .when(this.editor.target === "account" && s.thirdPartyId, el => el.child(button("account-emails", "Email addresses", cx => {
-          if (this.busy) return;
-          this.emailPage = true; this.emails = null; this.run(cx, "emailAddresses", "list");
-        })))
+        .when(f.showIdentifiers && s.thirdPartyId, el => el.child(h_flex().gap(6)
+          .children([["emailAddresses", "Email addresses"], ["phoneNumbers", "Phone numbers"]].map(([page, title]) =>
+            button(page, title, cx => {
+              if (!this.busy) { this.identifierPage = page; this.identifiers = null; this.run(cx, page, "list"); }
+            })))))
         .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {
           this.passwordPage = true; this.error = ""; this.info = ""; cx.notify();
         })))

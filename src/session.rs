@@ -182,15 +182,14 @@ impl Account {
         saved
     }
 
-    pub async fn email_addresses(&self) -> Result<Vec<String>> {
-        use matrix_sdk::ruma::thirdparty::Medium;
+    pub async fn identifiers(&self, medium: matrix_sdk::ruma::thirdparty::Medium) -> Result<Vec<String>> {
         let account = self.client.account();
         let addresses: Vec<_> = account
             .get_3pids()
             .await?
             .threepids
             .into_iter()
-            .filter(|id| id.medium == Medium::Email)
+            .filter(|id| id.medium == medium)
             .map(|id| id.address)
             .collect();
         Ok(addresses)

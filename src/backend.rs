@@ -2,8 +2,8 @@ mod aliases;
 mod bridges;
 mod dehydration;
 mod drafts;
-mod email;
-pub use email::{EmailEdit, PasswordReset};
+mod third_party_ids;
+pub use third_party_ids::{IdentifierEdit, PasswordReset};
 mod identity;
 mod invite_policy;
 mod leaving;
@@ -398,7 +398,7 @@ pub enum Command {
     NotificationKeyword(String, String),
     GroupedNotification(String, String),
     NotificationTargets(Option<(String, bool)>),
-    EmailAddresses(EmailEdit),
+    AccountIdentifiers(matrix_sdk::ruma::thirdparty::Medium, IdentifierEdit),
     DesktopNotifications(String, Option<bool>),
     TestNotification,
     PlayNotificationSound {
@@ -484,6 +484,7 @@ impl Backend {
             verification: None,
             identity_reset: None,
             pending_email: None,
+            pending_phone: None,
             password_reset: None,
             registration: None,
             browser_login: None,
@@ -616,8 +617,9 @@ struct Actor {
     thread_timeline: Option<ActiveRoom>,
     verification: Option<VerificationRequest>,
     identity_reset: Option<matrix_sdk::encryption::recovery::IdentityResetHandle>,
-    pending_email: Option<email::PendingEmail>,
-    password_reset: Option<(matrix_sdk::Client, email::PendingEmail)>,
+    pending_email: Option<third_party_ids::PendingValidation>,
+    pending_phone: Option<third_party_ids::PendingValidation>,
+    password_reset: Option<(matrix_sdk::Client, third_party_ids::PendingValidation)>,
     registration: Option<registration::Registration>,
     browser_login: Option<crate::session::BrowserLogin>,
 }
@@ -1276,7 +1278,7 @@ impl Actor {
             ensure!(self.account.is_none(), "already signed in");
             match action {
                 PasswordReset::Request { server, address } => {
-                    let pending = email::PendingEmail::request_reset(
+                    let pending = third_party_ids::PendingValidation::request_reset(
                         if server.trim().is_empty() {
                             "matrix.org"
                         } else {
@@ -1424,6 +1426,7 @@ impl Actor {
                 self.handle.media.clear();
                 self.verification = None;
                 self.pending_email = None;
+                self.pending_phone = None;
                 self.identity_reset = None;
                 self.account = None;
                 self.handle.edit(|s| {
@@ -1706,52 +1709,50 @@ impl Actor {
             Command::NotificationTargets(change) => {
                 return notifications::notification_targets(client, change).await;
             }
-            Command::EmailAddresses(edit) => {
+            Command::AccountIdentifiers(medium, edit) => {
                 ensure!(
                     self.deployment.setting_defaults.third_party_id != Some(false),
-                    "email settings disabled by deployment"
+                    "contact details disabled by deployment"
                 );
                 let editable = client
                     .homeserver_capabilities()
                     .can_change_thirdparty_ids()
                     .await?;
                 ensure!(
-                    editable || matches!(edit, EmailEdit::List | EmailEdit::Cancel),
-                    "the homeserver does not allow email address changes"
+                    editable || matches!(edit, IdentifierEdit::List | IdentifierEdit::Cancel),
+                    "the homeserver does not allow contact detail changes"
                 );
+                let validation = if medium == matrix_sdk::ruma::thirdparty::Medium::Msisdn {
+                    &mut self.pending_phone
+                } else {
+                    &mut self.pending_email
+                };
                 match edit {
-                    EmailEdit::List => (),
-                    EmailEdit::Cancel => self.pending_email = None,
-                    EmailEdit::Request(address) => {
-                        self.pending_email =
-                            Some(email::PendingEmail::request(client, &address).await?)
+                    IdentifierEdit::List => (),
+                    IdentifierEdit::Cancel => *validation = None,
+                    IdentifierEdit::Request { address, country } => {
+                        *validation = Some(third_party_ids::PendingValidation::request(
+                            client, &address, country.as_deref(),
+                        ).await?);
                     }
-                    EmailEdit::Confirm {
+                    IdentifierEdit::Confirm {
                         address,
                         password,
                         code,
                     } => {
-                        let pending = self
-                            .pending_email
+                        let pending = validation
                             .as_mut()
                             .filter(|p| p.address == address)
-                            .context("request a new verification email")?;
+                            .context("request verification again")?;
                         pending.confirm(client, &code, password).await?;
-                        self.pending_email = None;
+                        *validation = None;
                     }
-                    EmailEdit::Remove(address) => {
-                        client
-                            .account()
-                            .delete_3pid(
-                                &address,
-                                matrix_sdk::ruma::thirdparty::Medium::Email,
-                                None,
-                            )
-                            .await?;
+                    IdentifierEdit::Remove(address) => {
+                        client.account().delete_3pid(&address, medium.clone(), None).await?;
                     }
                 }
                 return Ok(
-                    json!({"editable":editable, "addresses":account.email_addresses().await?, "pending":self.pending_email.as_ref().map(email::PendingEmail::details)}),
+                    json!({"editable":editable, "addresses":account.identifiers(medium).await?, "pending":validation.as_ref().map(third_party_ids::PendingValidation::details)}),
                 );
             }
             Command::RevealAccessToken => {
