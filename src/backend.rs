@@ -5,6 +5,8 @@ mod drafts;
 mod third_party_ids;
 pub use third_party_ids::{IdentifierEdit, PasswordReset};
 mod identity;
+mod identity_directory;
+pub use identity_directory::DirectoryReview;
 mod invite_policy;
 mod leaving;
 mod media_policy;
@@ -403,7 +405,8 @@ pub enum Command {
     GroupedNotification(String, String),
     NotificationTargets(Option<(String, bool)>),
     AccountIdentifiers(matrix_sdk::ruma::thirdparty::Medium, IdentifierEdit),
-    DisconnectIdentityServer(String),
+    ReviewIdentityServer(String),
+    SetIdentityServer { expected: Option<String>, review: Option<DirectoryReview> },
     DesktopNotifications(String, Option<bool>),
     TestNotification,
     PlayNotificationSound {
@@ -1791,10 +1794,19 @@ impl Actor {
             Command::RevealAccessToken => {
                 return Ok(json!(client.access_token().context("signed out")?));
             }
-            Command::DisconnectIdentityServer(expected) => {
+            Command::ReviewIdentityServer(url) => {
                 ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
-                third_party_ids::disconnect_identity_server(client, &expected, self.deployment.default_server_config.as_ref()).await?;
-                self.handle.edit(|s| s.identity_server = None);
+                return Ok(serde_json::to_value(identity_directory::review(&url).await?)?);
+            }
+            Command::SetIdentityServer { expected, review } => {
+                ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
+                ensure!(self.handle.state.read().unwrap().identity_server == expected, "the current identity server changed");
+                if let Some(review) = &review {
+                    identity_directory::authorize(client, review).await?;
+                }
+                let next = review.map(|r| r.url);
+                third_party_ids::save_identity_server(client, expected.as_deref(), next.as_deref(), self.deployment.default_server_config.as_ref()).await?;
+                self.handle.edit(|s| s.identity_server = next);
             }
             Command::About => {
                 return Ok(json!({

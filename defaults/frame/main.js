@@ -32,6 +32,7 @@ export default class Account extends View {
     this.emailInput = InputState.new({placeholder: "name@example.org"});
     this.phoneInput = InputState.new({placeholder: "Phone number"});
     this.phoneCountry = InputState.new({placeholder: "e.g. GB"});
+    this.directoryAddress = InputState.new({placeholder: "https://identity.example.org"});
     this.emailCode = InputState.new({placeholder: "Verification code"});
     this.keyword = InputState.new({placeholder: "New keyword"});
     this.policyAddress = InputState.new({placeholder: "#list:server"});
@@ -158,6 +159,11 @@ export default class Account extends View {
         }
         if (action === "offlineDevice") this.offlineDevice = result;
         if (action === "disconnectIdentityServer") this.disconnectServer = null;
+        if (action === "reviewIdentityServer") this.directoryReview = {result, previous:args[1] || null};
+        if (action === "connectIdentityServer") {
+          this.directoryReview = null; this.directoryAddress.set_value("");
+          this.info = "Identity server connected";
+        }
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
@@ -635,17 +641,37 @@ export default class Account extends View {
     } else if (this.discoveryPage) {
       const url = s.identityServer;
       content.child(button("back-security", "Back to Security & Privacy", cx => {
-        if (!this.busy) { this.discoveryPage = false; this.disconnectServer = null; cx.notify(); }
+        if (!this.busy) {
+          this.discoveryPage = false; this.disconnectServer = null; this.directoryReview = null; this.directoryAddress.set_value("");
+          this.error = ""; this.info = ""; cx.notify();
+        }
       })).child(div().font_semibold().child("Discovery"))
         .child(label(url || "No identity server connected"));
-      if (url && this.disconnectServer === url) {
+      const review = this.directoryReview;
+      if (review && review.previous === url) {
+        const server = review.result;
+        content.child(div().font_semibold().child("Use " + server.url + "?"))
+          .child(label("Connecting shares your Matrix ID with this server. It does not share any email addresses or phone numbers."))
+          .when(!!url && url !== server.url, el => el.child(label("Addresses shared with " + url + " may remain discoverable there.")))
+          .when(!server.terms.length, el => el.child(label("This identity server publishes no terms of service.")))
+          .children(server.terms.map((term, i) => button("policy-" + i, term.name + " · " + term.version, cx => cx.open_url(term.url))))
+          .child(button("connect", server.terms.length ? "Agree and connect" : "Connect without terms",
+            cx => this.run(cx, "connectIdentityServer", url || "", JSON.stringify(server))))
+          .child(button("cancel-connect", "Cancel", cx => {
+            if (!this.busy) { this.directoryReview = null; this.error = ""; cx.notify(); }
+          }));
+      } else if (url && this.disconnectServer === url) {
         content.child(label("Disconnecting stops this account from using this identity server. Email addresses and phone numbers you already shared may still be discoverable there."))
           .child(button("confirm-disconnect", "Confirm disconnect", cx => this.run(cx, "disconnectIdentityServer", url)))
           .child(button("cancel-disconnect", "Cancel", cx => {
             if (!this.busy) { this.disconnectServer = null; cx.notify(); }
           }));
-      } else if (url) {
-        content.child(button("disconnect", "Disconnect identity server", cx => { this.disconnectServer = url; cx.notify(); }));
+      } else {
+        content.child(field("Identity server address", this.directoryAddress))
+          .child(button("check-directory", "Check server", cx => this.run(cx, "reviewIdentityServer", this.directoryAddress.value(), url || "")))
+          .when(!!url, el => el.child(button("disconnect", "Disconnect identity server", cx => {
+            if (!this.busy) { this.directoryReview = null; this.disconnectServer = url; cx.notify(); }
+          })));
       }
     } else if (this.security && this.confirmSearchStorage) {
       const remove = s.persistentSearch || !!s.searchStorageError;

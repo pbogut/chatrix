@@ -991,7 +991,10 @@ pub fn account(
                 "notificationKeyword" => Command::NotificationKeyword(arg(1)?, arg(2)?),
                 "groupedNotification" => Command::GroupedNotification(arg(1)?, arg(2)?),
                 "notificationTargets" => Command::NotificationTargets(if args.len() > 1 { Some((arg(1)?, args.boolean(2)?)) } else { None }),
-                "disconnectIdentityServer" => Command::DisconnectIdentityServer(arg(1)?),
+                "disconnectIdentityServer" => Command::SetIdentityServer { expected: Some(arg(1)?), review: None },
+                "reviewIdentityServer" => Command::ReviewIdentityServer(arg(1)?),
+                "connectIdentityServer" => Command::SetIdentityServer { expected: Some(arg(1)?).filter(|u| !u.is_empty()),
+                    review: Some(serde_json::from_str(args.string(2)?).map_err(|e| HostError::new(e.to_string()))?) },
                 kind @ ("emailAddresses" | "phoneNumbers") => {
                     use matrix_sdk::ruma::thirdparty::Medium;
                     let phone = kind == "phoneNumbers";

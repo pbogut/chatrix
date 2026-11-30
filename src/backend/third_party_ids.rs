@@ -37,9 +37,10 @@ async fn default_identity_server(
     })
 }
 
-pub(super) async fn disconnect_identity_server(
+pub(super) async fn save_identity_server(
     client: &Client,
-    expected: &str,
+    expected: Option<&str>,
+    next: Option<&str>,
     deployment: Option<&ServerConfig>,
 ) -> Result<()> {
     use matrix_sdk::ruma::serde::Raw;
@@ -55,10 +56,10 @@ pub(super) async fn disconnect_identity_server(
         None => default_identity_server(client, deployment).await,
     };
     ensure!(
-        current.as_deref() == Some(expected),
+        current.as_deref() == expected,
         "the identity server changed; review the current server"
     );
-    content.insert("base_url".into(), Value::Null);
+    content.insert("base_url".into(), json!(next));
     account
         .set_account_data_raw(
             "m.identity_server".into(),
