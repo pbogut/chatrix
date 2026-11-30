@@ -15,6 +15,7 @@ pub const API: &str = include_str!("../defaults/chatrix.d.ts");
 pub struct Deployment {
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
+    default_theme: Option<String>,
     pub setting_defaults: SettingDefaults,
     pub help_url: Option<String>,
     pub help_key_storage_url: Option<String>,
@@ -79,7 +80,14 @@ impl Deployment {
         let path = home.join("config.json");
         match fs::read(&path) {
             Ok(bytes) => {
-                serde_json::from_slice(&bytes).with_context(|| format!("read {}", path.display()))
+                let mut config: Self = serde_json::from_slice(&bytes)
+                    .with_context(|| format!("read {}", path.display()))?;
+                // Element uses the top-level key. Older Chatrix deployments
+                // put the same choice in setting_defaults.theme.
+                if let Some(theme) = config.default_theme.take() {
+                    config.setting_defaults.theme = Some(theme);
+                }
+                Ok(config)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e.into()),

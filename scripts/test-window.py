@@ -2523,7 +2523,8 @@ with ExitStack() as cleanup:
         until("account theme above deployment", lambda: alice.corner() == "101317")
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
-        (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {"theme": "light-high-contrast"}}))
+        (alice.config / "config.json").write_text(json.dumps({
+            "default_theme": "light-high-contrast", "setting_defaults": {"theme": "light"}}))
         alice.start()
         alice.see("Encrypted", left=440)
         until("account override restored", lambda: alice.corner() == "101317")
