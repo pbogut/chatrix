@@ -59,6 +59,26 @@ fn attachment_target(
     })
 }
 
+fn emoji_catalog() -> Value {
+    use emojis::Group::*;
+    let groups: &[(&str, &[emojis::Group])] = &[
+        ("Smileys & People", &[SmileysAndEmotion, PeopleAndBody]),
+        ("Animals & Nature", &[AnimalsAndNature]),
+        ("Food & Drink", &[FoodAndDrink]),
+        ("Activities", &[Activities]),
+        ("Travel & Places", &[TravelAndPlaces]),
+        ("Objects", &[Objects]),
+        ("Symbols", &[Symbols]),
+        ("Flags", &[Flags]),
+    ];
+    Value::Array(groups.iter().map(|(name, groups)| {
+        let choices: Vec<_> = groups.iter().flat_map(|group| group.emojis()).map(|e| {
+            json!({"emoji":e.as_str(), "name":e.name(), "shortcodes":e.shortcodes().collect::<Vec<_>>()})
+        }).collect();
+        json!({"name":name, "choices":choices})
+    }).collect())
+}
+
 #[derive(Clone, Default)]
 pub enum FramePage {
     #[default]
@@ -802,6 +822,7 @@ pub fn chat(
         })
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
         .function("emojiSuggestions", |args| Ok(host(emoji_suggestions(args.string(0)?))))
+        .function("emojiCatalog", |_| Ok(host(emoji_catalog())))
         .function("frequentEmoji", move |_| {
             let s = emoji_history.read().unwrap();
             Ok(host(Value::Array(s.frequent_emoji.iter().filter_map(|glyph| {

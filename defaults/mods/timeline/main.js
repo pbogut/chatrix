@@ -161,7 +161,7 @@ export default class Timeline extends View {
       this.ignoreSender = null;
       if (name === "Forward") { this.search.set_value(""); this.forwarded = new Set(); }
       this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
-      if (name === "React") this.reactionChoices.start();
+      if (name === "React") this.reactionChoices.start(cx);
       if (name === "Copy link" || name === "Retry") this.submit(cx);
       cx.notify();
     };

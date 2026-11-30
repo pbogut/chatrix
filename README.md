@@ -80,7 +80,7 @@ Choose **Attach** in the thread to reply there with a file or picture. The room 
 
 Type `:sunflower` in a room or thread and press Tab to insert 🌻. Use the arrow keys to choose another match or Escape to keep the shortcode. Under **Preferences > Composer**, you can turn off emoji suggestions or change whether a mention at the start of a message adds a colon.
 
-The smiley button beside the room or thread composer opens the emoji picker. Choose a quick reaction or type a name and press Enter to insert it at the cursor. Frequently used emoji follow your account between Chatrix and Element.
+The smiley button beside the room or thread composer opens the emoji picker. Browse a category or search by name, shortcode, emoticon or emoji. Select a result to insert it at the cursor. The same categories are available under **React** on a message. Frequently used emoji follow your account between Chatrix and Element.
 
 Turn on **Automatically replace plain text Emoji** to replace faces like `:-)` when you type a space or send the message. It works in rooms and threads and follows your account.
 

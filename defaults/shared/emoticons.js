@@ -54,6 +54,8 @@ for (const [emoji, spellings] of [
   for (const spelling of spellings.split(" ")) faces.set(spelling, emoji);
 }
 
+export function emojiForEmoticon(text) { return faces.get(text); }
+
 // Only replace the word just completed. A URL, a mention token and the
 // remaining text after the caret must survive the edit.
 export function replaceEmoticon(input, sending) {
