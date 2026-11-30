@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
-import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms, roomListSections,
+import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms, roomListSections, createRoomListSection,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
 function roomRank(room, sort, showActivity) {
@@ -28,6 +28,9 @@ export default class Rooms extends View {
     this.encrypted = true;
     this.filter = "";
     this.collapsed = new Set();
+    this.sectionName = InputState.new({placeholder:"Section name"});
+    this.sectionName.on("change", (_, cx) => cx.notify());
+    this.sectionName.on("submit", (_, cx) => this.saveSection(cx));
     this.find = InputState.new({placeholder: "Search rooms"});
     this.find.on("change", (_, cx) => cx.notify());
     this.childSearch = InputState.new({placeholder: "Find a room or subspace"});
@@ -62,7 +65,15 @@ export default class Rooms extends View {
       .child(Button.new("back").accessibility_label("Back to room menu").p(4).cursor_pointer()
         .on_click((_, cx) => { this.notificationRoom = null; cx.notify(); }).child("Back"));
   }
-  roomOptions(colors, previews, sort, sections) {
+  saveSection(cx) {
+    const form = this.sectionForm, name = this.sectionName.value();
+    if (!form || !name.trim()) return;
+    this.run(cx, async () => {
+      await createRoomListSection(name, form.space);
+      if (this.sectionForm === form) this.sectionForm = null;
+    });
+  }
+  roomOptions(colors, previews, sort, sections, showSections) {
     const previewLabel = "Show message previews: " + (previews ? "on" : "off");
     const allCollapsed = sections.length && sections.every(section => this.collapsed.has(section.key));
     const option = (id, title, active, action) => Button.new(id).accessibility_label(title)
@@ -84,6 +95,11 @@ export default class Rooms extends View {
           ([order, title]) => option(order, title, sort === order, () => setRoomListSort(order))))
         .child(div().font_semibold().child("Appearance"))
         .child(option("toggle-previews", previewLabel, previews, () => setRoomListMessagePreviews(!previews)))
+        .when(showSections, el => el.child(option("new-section", "New section", false, () => {
+          this.sectionName.set_value("");
+          this.sectionForm = {space:selectedSpace()};
+          this.sectionName.focus();
+        })))
         .when(sections.length > 0, el => el.child(option("toggle-sections",
           allCollapsed ? "Expand all sections" : "Collapse all sections", false, () => {
             for (const section of sections) {
@@ -302,6 +318,18 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
+    if (this.sectionForm) {
+      if (showSections && this.sectionForm.space === group && page === "rooms") {
+        return root.gap(8).child(div().font_semibold().child("Create a section"))
+          .child(Input.new(this.sectionName).h(36).p(5).bg(colors.field))
+          .child(Button.new("save-section").accessibility_label("Create section").disabled(!!this.busy || !this.sectionName.value().trim())
+            .p(5).cursor_pointer().on_click((_, cx) => this.saveSection(cx)).child("Create section"))
+          .child(Button.new("cancel-section").accessibility_label("Cancel section").disabled(!!this.busy)
+            .p(5).cursor_pointer().on_click((_, cx) => { this.sectionForm = null; cx.notify(); }).child("Cancel"))
+          .when(!!this.notice, el => el.child(this.notice));
+      }
+      this.sectionForm = null;
+    }
     if (this.invite) {
       const room = joined.find(r => r.id === this.invite.roomId);
       if (page === "rooms" && room && this.inviteSpace === group && this.inviteOrigin === selectedRoom()) {
@@ -405,7 +433,7 @@ export default class Rooms extends View {
     return navigation(root).child(h_flex().items_center().gap(4).py(12)
       .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
         : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
-      .child(this.roomOptions(colors, messagePreviews, roomListSort, sections))
+      .child(this.roomOptions(colors, messagePreviews, roomListSort, sections, showSections))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
          .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
        .child(invites ? `Manage (${invites})` : "Manage")))

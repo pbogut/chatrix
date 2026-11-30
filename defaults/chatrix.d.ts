@@ -73,6 +73,8 @@ declare module "chatrix" {
   export interface RoomListSection { tag: string; name: string; spaceId: string | null }
   /** Ordered account sections, including Favourites, Chats, and Low priority. */
   export function roomListSections(): RoomListSection[];
+  /** Create an account section in this space and return its Matrix tag. */
+  export function createRoomListSection(name: string, spaceId: string): Promise<string>;
   export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;

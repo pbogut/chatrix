@@ -101,6 +101,9 @@ def element_sections(page):
     dialog.get_by_role("textbox", name="Section name").fill("Orchard")
     dialog.get_by_role("button", name="Create section").click()
     expect(page.get_by_role("button", name=re.compile("Toggle Orchard section"))).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("Toggle Grove section"))).to_be_visible(timeout=90000)
+    expect(page.get_by_role("button", name=re.compile("Toggle Discarded section"))).to_have_count(0)
+    print("PASS: Element displayed the empty Grove section created in Chatrix.", flush=True)
 
 
 def chatrix_sections(alice, until, open_element):
@@ -146,11 +149,25 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Use default room sections")
     alice.press_button("Back to chat")
     until("account reset regrouped rooms", lambda: trees() == ["Willow", "Maple", "Larch"])
-    assert peer.wait(timeout=45) == 0
     alice.press_button("Collapse Orchard")
     until("Element moved Maple into Orchard", lambda: trees() == ["Willow", "Larch"])
     alice.press_button("Expand Orchard")
     alice.see("SectionDraft", left=440)
+    def new_section(name):
+        alice.press_button("Room Options")
+        alice.press_button("New section")
+        alice.click("name", left=70, right=438)
+        alice.xdo("type", name)
+    new_section("Discarded")
+    alice.press_button("Cancel section")
+    new_section("Grove")
+    alice.press_button("Create section")
+    alice.press_button("Collapse Grove")
+    alice.click("Lab", right=68)
+    until("empty Home section hidden in Lab", lambda: "Expand Grove" not in controls() and "Collapse Grove" not in controls())
+    alice.click("All", right=68)
+    alice.press_button("Expand Grove")
+    assert peer.wait(timeout=45) == 0
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{"RoomList.showSections":False}}))
@@ -163,6 +180,7 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Collapse Orchard")
     until("restored Orchard contains Maple after restart", lambda: trees() == ["Willow", "Larch"])
     alice.press_button("Expand Orchard")
+    assert "Collapse Grove" in controls() and "Collapse Discarded" not in controls()
     alice.see("SectionDraft", left=440)
     print("PASS: Element created Orchard and moved Maple there. Chatrix restored the section and draft after restart.", flush=True)
     prefs()

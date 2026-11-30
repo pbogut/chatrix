@@ -1,6 +1,9 @@
-use matrix_sdk::Room;
+use anyhow::{Context, Result, ensure};
+use matrix_sdk::{Client, Room, ruma::TransactionId};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
+
+use crate::preferences::{AccountPreferences, save_settings, server_settings};
 
 const PREFIX: &str = "element.io.section.";
 const DATA: &str = "RoomList.CustomSectionData";
@@ -66,6 +69,40 @@ pub async fn room_tags(room: &Room) -> anyhow::Result<Vec<String>> {
         .filter(|tag| tag.as_ref().starts_with(PREFIX))
         .map(|tag| tag.to_string())
         .collect())
+}
+
+pub async fn create(
+    client: &Client,
+    name: &str,
+    space: &str,
+) -> Result<(String, AccountPreferences)> {
+    ensure!(!name.trim().is_empty(), "enter a section name");
+    let tag = format!("{PREFIX}{}", TransactionId::new());
+    let mut settings = server_settings(client).await?;
+    let sections = settings
+        .entry(DATA)
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .context("invalid custom section data")?;
+    sections.insert(
+        tag.clone(),
+        json!({"tag":tag, "name":name, "spaceId":space}),
+    );
+    let order = settings
+        .entry(ORDER)
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .context("invalid section order")?;
+    let index = order
+        .iter()
+        .position(|id| id == "chats")
+        .unwrap_or_else(|| {
+            order.push(json!("chats"));
+            order.len() - 1
+        });
+    order.insert(index, json!(tag));
+    save_settings(client, &settings).await?;
+    Ok((tag, AccountPreferences::from_content(&settings)))
 }
 
 #[cfg(test)]

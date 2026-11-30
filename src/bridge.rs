@@ -400,6 +400,7 @@ pub fn chat(
     }
     for name in [
         "createRoom",
+        "createRoomListSection",
         "createSpace",
         "setSpaceChild",
         "removeSpaceChild",
@@ -426,6 +427,10 @@ pub fn chat(
                     name: id,
                     public: args.boolean(1)?,
                     encrypted: args.boolean(2)?,
+                },
+                "createRoomListSection" => RoomAction::CreateSection {
+                    name: id,
+                    space: args.string(1)?.into(),
                 },
                 "createSpace" => RoomAction::CreateSpace {
                     name: id,

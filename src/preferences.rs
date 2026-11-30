@@ -110,7 +110,7 @@ impl Default for AccountPreferences {
 }
 
 impl AccountPreferences {
-    fn from_content(content: &Map<String, Value>) -> Self {
+    pub(crate) fn from_content(content: &Map<String, Value>) -> Self {
         let read = |key: &str| content.get(key).cloned().unwrap_or_default();
         let spaces = read("Spaces.enabledMetaSpaces");
         let all_rooms = read("Spaces.allRoomsInHome").as_bool();

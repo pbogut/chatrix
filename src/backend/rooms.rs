@@ -115,6 +115,7 @@ pub struct SpaceLink {
 }
 
 pub enum RoomAction {
+    CreateSection { name: String, space: String },
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
@@ -270,6 +271,12 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::CreateSection { name, space } => {
+                let space = if space.is_empty() { "home-space" } else { &space };
+                let (tag, prefs) = crate::sections::create(client, &name, space).await?;
+                self.set_preferences(prefs);
+                return Ok(json!(tag));
+            }
             RoomAction::Permalink(id) => {
                 let room = client
                     .get_room(&RoomId::parse(id)?)
