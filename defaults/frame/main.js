@@ -316,6 +316,10 @@ export default class Account extends View {
         .when(!!override, el => el.child(button("reset-media", room ? "Use account setting" : "Use default media setting",
           cx => this.run(cx, "mediaPreviews", room, ""))));
     };
+    const homeRoomControls = el => el.child(button("all-rooms-in-home", "Show all rooms in Home: " + (s.sidebar.allRoomsInHome ? "on" : "off"),
+      cx => this.run(cx, "accountPreference", "Spaces.allRoomsInHome", String(!s.sidebar.allRoomsInHome))))
+      .when(!s.sidebar.allRoomsInHomeInherited, d => d.child(button("inherit-home-rooms", "Restore default rooms in Home",
+        cx => this.run(cx, "accountPreference", "Spaces.allRoomsInHome", ""))));
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
@@ -950,7 +954,7 @@ export default class Account extends View {
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Spaces to show"))
         .child(prefs.home ? label("Home: on") : toggle("home-space", "Home", false))
-        .when(prefs.home, el => el.child(toggle("Spaces.allRoomsInHome", "Show all rooms in Home", prefs.allRoomsInHome)))
+        .when(prefs.home, homeRoomControls)
         .child(toggle("orphans-space", "Rooms outside of a space", prefs.orphans))
         .when(prefs.videoRoomsAvailable, el => el.child(toggle("video-rooms-space", "Video rooms and conferences", prefs.videoRooms))
           .child(label(prefs.guestCalls ? "Show call rooms together. Guests can join through the configured call service." : "Show call rooms together.")));
@@ -959,12 +963,14 @@ export default class Account extends View {
         cx => this.run(cx, "accountPreference", key, String(!checked)));
       content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
         .child(h_flex().gap(6).child(button("back-chat", "Back to chat", () => closeSettings()))
+          .child(button("view-shortcuts", "View shortcuts", cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
           .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); })))
         .child(div().font_semibold().child("Room list"))
         .child(button("message-previews", `Show message previews: ${p.messagePreviews ? "on" : "off"}`,
           cx => this.run(cx, "appearance", "RoomList.showMessagePreview", String(!p.messagePreviews))))
         .when(!p.messagePreviewsInherited, el => el.child(button("reset-previews", "Use default preview setting",
           cx => this.run(cx, "appearance", "RoomList.showMessagePreview", ""))))
+        .map(homeRoomControls)
         .child(div().font_semibold().child("Timeline preferences"))
         .child(label("These preferences apply to your Matrix account."))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))

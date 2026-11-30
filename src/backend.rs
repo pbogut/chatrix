@@ -766,6 +766,9 @@ impl Actor {
         Ok(())
     }
     fn set_preferences(&self, mut prefs: crate::preferences::AccountPreferences) {
+        if prefs.sidebar.all_rooms_in_home_inherited {
+            prefs.sidebar.all_rooms_in_home = self.deployment.setting_defaults.all_rooms_in_home;
+        }
         prefs.sidebar.video_rooms_available =
             self.deployment.feature_enabled("feature_video_rooms");
         prefs.sidebar.guest_calls = self

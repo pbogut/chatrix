@@ -5,7 +5,7 @@ import sys
 import gi
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi
+from gi.repository import Atspi, GLib
 
 Atspi.init()
 desktop = Atspi.get_desktop(0)
@@ -19,7 +19,12 @@ def visit(node):
     for i in range(node.get_child_count()):
         child = node.get_child_at_index(i)
         if child:
-            visit(child)
+            try:
+                visit(child)
+            except GLib.Error as error:
+                # The window can replace a subtree while AT-SPI is reading it.
+                if not error.message.startswith("/org/a11y/atspi/accessible/"):
+                    raise
 
 
 for i in range(desktop.get_child_count()):

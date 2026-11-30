@@ -47,6 +47,7 @@ pub enum ImageSize {
 pub struct Sidebar {
     pub home: bool,
     pub all_rooms_in_home: bool,
+    pub all_rooms_in_home_inherited: bool,
     pub orphans: bool,
     pub video_rooms: bool,
     pub video_rooms_available: bool,
@@ -58,6 +59,7 @@ impl Default for Sidebar {
         Self {
             home: true,
             all_rooms_in_home: false,
+            all_rooms_in_home_inherited: true,
             orphans: false,
             video_rooms: false,
             video_rooms_available: false,
@@ -101,6 +103,7 @@ impl AccountPreferences {
     fn from_content(content: &Map<String, Value>) -> Self {
         let read = |key: &str| content.get(key).cloned().unwrap_or_default();
         let spaces = read("Spaces.enabledMetaSpaces");
+        let all_rooms = read("Spaces.allRoomsInHome").as_bool();
         Self {
             sidebar: Sidebar {
                 home: spaces
@@ -111,7 +114,8 @@ impl AccountPreferences {
                     .get("orphans-space")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
-                all_rooms_in_home: read("Spaces.allRoomsInHome").as_bool().unwrap_or(false),
+                all_rooms_in_home: all_rooms.unwrap_or(false),
+                all_rooms_in_home_inherited: all_rooms.is_none(),
                 video_rooms: spaces
                     .get("video-rooms-space")
                     .and_then(Value::as_bool)

@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--oauth"])
+        if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--element-sidebar"], ["--oauth"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -738,16 +738,20 @@ with ExitStack() as cleanup:
         alice.press_button("Open room settings")
         alice.see("General")
         alice.press_button("Back to chat")
+        alice.type_message("Calendula")
         alice.xdo("key", "ctrl+comma")
         alice.press_button("My profile")
         alice.press_button("Copy username")
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == alice.session()["session"]["user_id"]
         alice.press_button("Back to settings")
+        alice.press_button("Preferences")
+        alice.press_button("View shortcuts")
+        alice.see("shortcuts")
         alice.press_button("Back to chat")
         assert alice.selected() == ROOM
         bob = Desktop("bob", root, cleanup)
         bob.login()
-        alice.type_message("Calendula")
+        alice.see("Calendula", left=440)
         alice.press_button("Send message")
         bob.see("Calendula", left=440)
         print("PASS: AT-SPI exposed the header and composer buttons by name. Their actions opened room info, people and room settings, and sent an encrypted message that the peer decrypted.", flush=True)
@@ -3523,21 +3527,23 @@ with ExitStack() as cleanup:
             alice.click("Notifications", buttons=True)
         if element_sidebar:
             def sidebar_names():
-                return {r["text"] for r in alice.words() if 68 <= int(r["left"]) < 440}
+                return {r["text"].strip().casefold() for r in alice.words() if 68 <= int(r["left"]) < 440}
             alice.click("Settings")
             alice.click("Sidebar")
             assert "Video" not in {r["text"] for r in alice.words()}
             alice.click("Home")
             alice.see("Show")
             alice.click("chat")
-            alice.click("Home")
+            alice.click("Home", right=68)
+            until("Home space selected", lambda:
+                  json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"] == "home-space")
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             deployment = alice.config / "config.json"
             deployment.write_text(json.dumps({"features": {"feature_video_rooms": True}}))
             alice.start()
             alice.see("Studio")
-            assert {"Outside", "DM"} <= sidebar_names() and "Encrypted" not in sidebar_names()
+            until("Home contains ungrouped rooms and DMs", lambda: {"outside", "dm"} <= sidebar_names() and "encrypted" not in sidebar_names())
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")],
@@ -3680,32 +3686,35 @@ with ExitStack() as cleanup:
             assert peer.wait(timeout=60) == 0
             sys.exit(0)
         if element_sidebar:
-            until("Home shows the space room after an Element save", lambda: "Encrypted" in sidebar_names(), timeout=90)
+            until("Home shows the space room after an Element save", lambda: "encrypted" in sidebar_names(), timeout=90)
             alice.click("Video")
-            until("only call rooms in Video", lambda: "Studio" in sidebar_names() and
-                  {"Outside", "Encrypted", "DM"}.isdisjoint(sidebar_names()))
+            until("only call rooms in Video", lambda: "studio" in sidebar_names() and
+                  {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
-            until("selected Video group restored", lambda: "Studio" in sidebar_names() and
-                  {"Outside", "Encrypted", "DM"}.isdisjoint(sidebar_names()))
+            until("selected Video group restored", lambda: "studio" in sidebar_names() and
+                  {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
             alice.click("Settings")
-            alice.click("Sidebar")
-            alice.click("all")
+            alice.press_button("Preferences")
+            alice.press_button("Show all rooms in Home: on")
+            alice.press_button("Back to settings")
+            alice.press_button("Sidebar")
+            assert "Show all rooms in Home: off" in json.loads(alice.accessible_controls())
             alice.click("outside")
             alice.click("conferences")
             alice.click("chat")
             alice.click("Other")
-            until("outside rooms exclude DMs and space children", lambda: "Outside" in sidebar_names()
-                  and {"DM", "Encrypted"}.isdisjoint(sidebar_names()))
+            until("outside rooms exclude DMs and space children", lambda: "outside" in sidebar_names()
+                  and {"dm", "encrypted"}.isdisjoint(sidebar_names()))
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
             alice.see("Other")
-            until("outside group survived restart", lambda: "Outside" in sidebar_names() and "DM" not in sidebar_names())
+            until("outside group survived restart", lambda: "outside" in sidebar_names() and "dm" not in sidebar_names())
             alice.click("Home")
-            until("Home shows DMs and rooms outside spaces", lambda: {"Outside", "DM"} <= sidebar_names()
-                  and "Encrypted" not in sidebar_names())
+            until("Home shows DMs and rooms outside spaces", lambda: {"outside", "dm"} <= sidebar_names()
+                  and "encrypted" not in sidebar_names())
             assert peer.wait(timeout=45) == 0
             session = alice.session()["session"]
             url = SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"
@@ -3714,6 +3723,19 @@ with ExitStack() as cleanup:
             assert settings["unrelated"] == "keep"
             assert settings["Spaces.enabledMetaSpaces"] == {"home-space": True, "custom-space": True,
                                                             "orphans-space": True, "video-rooms-space": False}
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            deployment.write_text(json.dumps({"features":{"feature_video_rooms":True}, "setting_defaults":{"Spaces.allRoomsInHome":True}}))
+            alice.start()
+            until("account choice still hides the space child", lambda: {"outside", "dm"} <= sidebar_names() and "encrypted" not in sidebar_names())
+            alice.xdo("key", "ctrl+comma")
+            alice.press_button("Preferences")
+            alice.press_button("Restore default rooms in Home")
+            alice.press_button("Back to chat")
+            until("deployment default restores the space child", lambda: "encrypted" in sidebar_names())
+            with urlopen(Request(url, headers={"Authorization": "Bearer " + session["access_token"]})) as response:
+                reset = json.load(response)
+            assert reset == {key:value for key, value in settings.items() if key != "Spaces.allRoomsInHome"}
             print("PASS: all Sidebar controls, call-room filtering, prerequisite visibility, restart and unrelated settings", flush=True)
             sys.exit(0)
         if element_appearance:
