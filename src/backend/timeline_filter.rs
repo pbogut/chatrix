@@ -1,8 +1,15 @@
-use super::{Rows, State};
+use super::{Actor, Rows, State};
 use crate::preferences::{EVENT, TimelineVisibility};
-use anyhow::Result;
-use matrix_sdk::Room;
-use serde_json::{Map, Value};
+use anyhow::{Context, Result, ensure};
+use matrix_sdk::{
+    Room, RoomState,
+    ruma::{
+        RoomId,
+        api::{client::state::get_state_event_for_key, error::ErrorKind},
+        serde::Raw,
+    },
+};
+use serde_json::{Map, Value, json};
 
 #[derive(Clone, Copy, Default)]
 pub(super) enum Notice {
@@ -23,6 +30,13 @@ pub(super) struct RoomVisibility {
 }
 
 impl RoomVisibility {
+    fn effective(&self, state: &State) -> TimelineVisibility {
+        self.personal
+            .or(state.preferences.timeline)
+            .or(self.shared)
+            .or(state.setting_defaults.timeline)
+    }
+
     pub(super) async fn read(room: &Room) -> Result<Self> {
         let personal = room.account_data(EVENT.into()).await?.and_then(|event| {
             event
@@ -60,11 +74,7 @@ impl TimelineVisibility {
 
 impl State {
     pub(crate) fn timeline_filter(&self) -> TimelineVisibility {
-        self.room_visibility
-            .personal
-            .or(self.preferences.timeline)
-            .or(self.room_visibility.shared)
-            .or(self.setting_defaults.timeline)
+        self.room_visibility.effective(self)
     }
 
     pub(super) fn timeline_rows_mut(&mut self) -> &mut Rows {
@@ -91,5 +101,80 @@ impl State {
                 .cloned()
                 .collect()
         })
+    }
+}
+
+impl Actor {
+    pub(super) async fn room_timeline_settings(
+        &self,
+        id: &str,
+        scope: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<Value> {
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let room = client
+            .get_room(&RoomId::parse(id)?)
+            .filter(|r| r.state() == RoomState::Joined && !r.is_space())
+            .context("join the room first")?;
+        let can_publish = room
+            .power_levels_or_default()
+            .await
+            .user_can_send_state(room.own_user_id(), EVENT.into());
+        let mut visibility = RoomVisibility::read(&room).await?;
+        if scope != "read" {
+            ensure!(
+                matches!(
+                    key,
+                    "hideRedactions"
+                        | "hideJoinLeaves"
+                        | "hideDisplaynameChanges"
+                        | "hideAvatarChanges"
+                ),
+                "unknown timeline setting"
+            );
+            let mut content = match scope {
+                "personal" => super::media_policy::room_account_content(&room, EVENT).await?,
+                "shared" => {
+                    ensure!(
+                        can_publish,
+                        "your role cannot change the room's timeline defaults"
+                    );
+                    let request = get_state_event_for_key::v3::Request::new(
+                        room.room_id().to_owned(),
+                        EVENT.into(),
+                        String::new(),
+                    );
+                    match client.send(request).await {
+                        Ok(r) => r.into_content().deserialize_as_unchecked()?,
+                        Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => {
+                            Map::new()
+                        }
+                        Err(e) => return Err(e.into()),
+                    }
+                }
+                _ => anyhow::bail!("unknown timeline setting scope"),
+            };
+            if value.is_empty() {
+                content.remove(key);
+            } else {
+                content.insert(key.into(), value.parse::<bool>()?.into());
+            }
+            let updated = TimelineVisibility::from_content(&content);
+            if scope == "personal" {
+                room.set_account_data_raw(EVENT.into(), Raw::new(&content)?.cast_unchecked())
+                    .await?;
+                visibility.personal = updated;
+            } else {
+                room.send_state_event_raw(EVENT, "", Value::Object(content))
+                    .await?;
+                visibility.shared = updated;
+            }
+        }
+        let state = self.handle.state.read().unwrap();
+        Ok(
+            json!({"personal":visibility.personal,"shared":visibility.shared,"canPublish":can_publish,
+            "effective":visibility.effective(&state)}),
+        )
     }
 }

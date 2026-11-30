@@ -1,9 +1,9 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// Element stores the inverse of each "Show ..." switch. An absent value
 /// inherits the next level; an explicit false must still override that level.
-#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct TimelineVisibility {
     pub hide_redactions: Option<bool>,

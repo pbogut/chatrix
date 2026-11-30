@@ -40,7 +40,7 @@ def element(page):
     print("PASS: Element restored the profile notice and showed all three switches on after the independent resets in Chatrix.", flush=True)
 
 
-def chatrix(alice, until, open_element, server):
+def chatrix(alice, until, open_element, server, open_bob):
     alice.click("Close", left=800)
     alice.click("DM", left=70, right=438)
     alice.see("Parsley", left=440)
@@ -85,23 +85,68 @@ def chatrix(alice, until, open_element, server):
     user = quote(session["user_id"], safe="")
     shared = f"rooms/{room}/state/{event}/"
     personal = f"user/{user}/rooms/{room}/account_data/{event}"
-    def put(path, content):
-        req = Request(server + "/_matrix/client/v3/" + path, method="PUT", data=json.dumps(content).encode(),
+    def room_data(path, content=None, session=session):
+        req = Request(server + "/_matrix/client/v3/" + path, method="GET" if content is None else "PUT",
+                      data=None if content is None else json.dumps(content).encode(),
                       headers={"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"})
-        with urlopen(req, timeout=10):
-            pass
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
 
-    put(shared, {"hideAvatarChanges": True, "hideJoinLeaves": True})
+    def open_timeline_settings():
+        alice.press_button("Open room settings")
+        alice.press_button("Timeline visibility")
+
+    def select(app, path, key, button, expected, session=session):
+        app.press_button(button)
+        until(button, lambda: room_data(path, session=session).get(key) is expected)
+
+    room_data(shared, {"hideJoinLeaves": True, "other":{"keep":"shared"}})
+    open_timeline_settings()
+    try:
+        alice.press_button("Edit shared room defaults")
+    except AssertionError:
+        print(alice.accessible_controls(), " ".join(w["text"] for w in alice.words()), flush=True)
+        raise
+    select(alice, shared, "hideAvatarChanges", "Hide: Profile picture changes", True)
+    alice.press_button("Back to chat")
+    assert room_data(shared)["other"] == {"keep":"shared"}
     check(False, True, False, moderation=False)
     account_data(server, session, event, {**settings, "hideJoinLeaves": False})
     check(True, True, False, moderation=False)
-    put(personal, {"hideAvatarChanges": False, "hideJoinLeaves": True, "other":{"keep":True}})
+    room_data(personal, {"other":{"keep":True}})
+    open_timeline_settings()
+    select(alice, personal, "hideAvatarChanges", "Show: Profile picture changes", False)
+    select(alice, personal, "hideJoinLeaves", "Hide: Joins and leaves", True)
+    alice.press_button("Back to chat")
     check(False, True, True, moderation=False)
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     alice.start()
     alice.see("MemberDraft", left=440)
     check(False, True, True, moderation=False)
-    put(personal, {"other":{"keep":True}})
+    open_timeline_settings()
+    select(alice, personal, "hideJoinLeaves", "Inherit: Joins and leaves", None)
+    select(alice, personal, "hideAvatarChanges", "Inherit: Profile picture changes", None)
+    alice.press_button("Back to chat")
     check(True, True, False, moderation=False)
+    assert room_data(personal) == {"other":{"keep":True}}
     print("PASS: room account data overrode account settings, which overrode shared room state. Restart kept the effective timeline and removing the personal values restored the two lower levels.", flush=True)
+
+    bob = open_bob()
+    bob.login()
+    bob.type_message("WorkshopDraft", left=440)
+    original = bob.selected()
+    row = bob.see("DM", left=70, right=438)
+    bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+    bob.click("settings", buttons=True, left=70, right=438)
+    bob.press_button("Timeline visibility")
+    until("member can edit personal values", lambda: "Show: Profile picture changes" in json.loads(bob.accessible_controls()))
+    assert "Edit shared room defaults" not in json.loads(bob.accessible_controls())
+    bob_session = bob.session()["session"]
+    bob_path = f'user/{quote(bob_session["user_id"], safe="")}/rooms/{room}/account_data/{event}'
+    room_data(bob_path, {"other":{"keep":"bob"}}, session=bob_session)
+    select(bob, bob_path, "hideAvatarChanges", "Show: Profile picture changes", False, bob_session)
+    bob.press_button("Back to chat")
+    bob.see("WorkshopDraft", left=440)
+    assert bob.selected() == original and room_data(shared)["hideAvatarChanges"] is True
+    print("PASS: an ordinary member set a private override for the DM from the workshop, keeping the open room, draft and shared default.", flush=True)

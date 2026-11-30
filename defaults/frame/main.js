@@ -196,6 +196,7 @@ export default class Account extends View {
         }
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
+        if (action === "roomTimelineSettings" && this.timelinePage) this.timelinePage.settings = result;
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
         if (action === "accountNotifications") this.notificationsEnabled = result;
         if (action === "testNotification") this.info = result;
@@ -1265,6 +1266,36 @@ export default class Account extends View {
           this.roomSound = null; this.chosenSound = null; this.soundPage = true; this.run(cx, "roomSound", this.editor.id, "read");
         }))
         .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
+    } else if (this.timelinePage && this.editor) {
+      const page = this.timelinePage, id = this.editor.id;
+      if (page.revision !== s.roomStateRevision && !page.loading && !this.busy) {
+        page.revision = s.roomStateRevision; page.loading = true;
+        cx.spawn(async cx => {
+          try { page.settings = await perform("roomTimelineSettings", id, "read", "", ""); }
+          catch (e) { if (page === this.timelinePage) this.error = String(e); }
+          finally { page.loading = false; cx.notify(); }
+        });
+      }
+      content.child(button("back-general", "Back to General", cx => { this.timelinePage = null; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Timeline visibility"));
+      if (!page.settings && !page.loading) content.child(button("retry", "Retry", cx => { page.revision = null; cx.notify(); }));
+      if (page.settings) {
+        const shared = page.scope === "shared" && page.settings.canPublish;
+        const scope = shared ? "shared" : "personal";
+        content.child(label(shared ? "Room defaults apply to everyone without an override." : "These choices follow your account in this room."))
+          .when(page.settings.canPublish, el => el.child(button("scope", shared ? "Edit my room overrides" : "Edit shared room defaults",
+            cx => { page.scope = shared ? "personal" : "shared"; cx.notify(); })));
+        for (const [key, name] of [["hideRedactions", "Removed messages"], ["hideJoinLeaves", "Joins and leaves"],
+          ["hideDisplaynameChanges", "Display name changes"], ["hideAvatarChanges", "Profile picture changes"]]) {
+          const current = page.settings[scope][key];
+          content.child(label(`${name} · ${page.settings.effective[key] ? "hidden" : "visible"} in your timeline`))
+            .child(h_flex().gap(5).children([[null, "Inherit"], [false, "Show"], [true, "Hide"]].map(([value, title]) =>
+              button(key + title, (current === value ? "✓ " : "") + title,
+                cx => this.run(cx, "roomTimelineSettings", id, scope, key, value === null ? "" : String(value)))
+                .disabled(!!this.busy || page.loading || current === value).accessibility_label(`${title}: ${name}`))));
+        }
+      }
     } else if (this.bridgePage && this.editor) {
       const page = this.bridgePage;
       if (page.revision !== s.roomStateRevision && !page.loading) {
@@ -1521,6 +1552,9 @@ export default class Account extends View {
              if (this.busy) return;
              this.roomRulesRevision = s.pushRulesRevision;
              this.notificationMode = null; this.roomNotifications = true; this.run(cx, "roomNotifications", this.editor.id, "read");
+           }))
+           .child(button("timeline-visibility", "Timeline visibility", cx => {
+             this.timelinePage = {scope:"personal", settings:null, revision:null}; cx.notify();
            }))
            .child(button("poll-history", "Poll history", cx => {
              if (this.busy) return;

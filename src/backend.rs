@@ -486,6 +486,7 @@ pub enum Command {
     SubscribePolicy(String, bool),
     EditPersonalRule(String, bool),
     MediaPreviews(String, String),
+    RoomTimelineSettings { room: String, scope: String, key: String, value: String },
     SetKeyStorage(bool),
     ChangeRecoveryKey(
         Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>,
@@ -2148,6 +2149,9 @@ impl Actor {
             }
             Command::MediaPreviews(room, value) => {
                 media_policy::set_previews(client, &room, &value).await?
+            }
+            Command::RoomTimelineSettings { room, scope, key, value } => {
+                return self.room_timeline_settings(&room, &scope, &key, &value).await;
             }
             Command::BlockInvites(block) => invite_policy::change(client, block).await?,
             Command::RevealPolicyMessage(room, event) => self.reveal_message(room, event).await?,

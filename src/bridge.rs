@@ -1151,6 +1151,9 @@ pub fn account(
                 "subscribePolicy" => Command::SubscribePolicy(arg(1)?, args.boolean(2)?),
                 "editPersonalRule" => Command::EditPersonalRule(arg(1)?, args.boolean(2)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
+                "roomTimelineSettings" => Command::RoomTimelineSettings {
+                    room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
+                },
                 "enableRecovery" | "changeRecoveryKey" => {
                     let key = recovery_key.borrow();
                     let key = key.as_ref().ok_or_else(|| HostError::new("generate a recovery key first"))?;
