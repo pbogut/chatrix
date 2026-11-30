@@ -18,6 +18,9 @@ declare module "chatrix" {
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
     bigEmoji: boolean; bigEmojiInherited: boolean;
     showRedactions: boolean; redactionsInherited: boolean;
+    showJoinLeaves: boolean; joinLeavesInherited: boolean;
+    showDisplaynameChanges: boolean; displaynameChangesInherited: boolean;
+    showAvatarChanges: boolean; avatarChangesInherited: boolean;
     showNsfwPublicRooms: boolean; nsfwPublicRoomsInherited: boolean;
     autoReplaceEmoji: boolean; autoReplaceEmojiInherited: boolean;
     insertTrailingColon: boolean; trailingColonInherited: boolean;

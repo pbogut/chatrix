@@ -119,6 +119,9 @@ pub struct AccountPreferences {
     pub hide_typing: bool,
     pub hide_receipts: Option<bool>,
     pub hide_redactions: Option<bool>,
+    pub hide_join_leaves: Option<bool>,
+    pub hide_displayname_changes: Option<bool>,
+    pub hide_avatar_changes: Option<bool>,
     pub send_receipts: Option<bool>,
     pub dont_send_typing: bool,
 }
@@ -178,6 +181,9 @@ impl AccountPreferences {
             hide_typing: !read("showTypingNotifications").as_bool().unwrap_or(true),
             hide_receipts: read("hideReadReceipts").as_bool(),
             hide_redactions: read("hideRedactions").as_bool(),
+            hide_join_leaves: read("hideJoinLeaves").as_bool(),
+            hide_displayname_changes: read("hideDisplaynameChanges").as_bool(),
+            hide_avatar_changes: read("hideAvatarChanges").as_bool(),
             send_receipts: read("sendReadReceipts").as_bool(),
         }
     }
@@ -223,6 +229,9 @@ impl AccountPreferences {
                 | "showTypingNotifications"
                 | "hideReadReceipts"
                 | "hideRedactions"
+                | "hideJoinLeaves"
+                | "hideDisplaynameChanges"
+                | "hideAvatarChanges"
                 | "sendReadReceipts"
                 | "dontSendTypingNotifications",
                 "",
@@ -251,6 +260,9 @@ impl AccountPreferences {
                 | "showTypingNotifications"
                 | "hideReadReceipts"
                 | "hideRedactions"
+                | "hideJoinLeaves"
+                | "hideDisplaynameChanges"
+                | "hideAvatarChanges"
                 | "sendReadReceipts"
                 | "dontSendTypingNotifications"
                 | "showTwelveHourTimestamps",

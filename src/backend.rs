@@ -34,6 +34,7 @@ mod thread_activity;
 mod threads;
 mod versions;
 mod verification_qr;
+mod timeline_filter;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
 pub use rooms::{OtherRoom, RoomAction, SpaceLink};
@@ -144,7 +145,7 @@ pub struct Row {
     pub encryption_change: Option<&'static str>,
     pub hidden_by_policy: bool,
     #[serde(skip)]
-    removable_placeholder: bool,
+    notice: timeline_filter::Notice,
     pub id: String,
     pub sender: String,
     pub body: String,
@@ -238,7 +239,7 @@ pub struct State {
         tokio::sync::watch::Sender<Option<(matrix_sdk::ruma::OwnedRoomId, std::time::Instant)>>,
     >,
     pub rows: Rows,
-    without_placeholders: std::sync::OnceLock<Rows>,
+    filtered_rows: std::sync::OnceLock<Rows>,
     pub history_at_start: bool,
     pub navigation: navigation::TimelineNavigation,
     pub poll_history: Option<polls::History>,
@@ -270,25 +271,6 @@ pub enum RoomPanel {
 }
 
 impl State {
-    fn hide_redactions(&self) -> bool {
-        self.preferences.hide_redactions.unwrap_or(self.setting_defaults.hide_redactions)
-    }
-
-    fn timeline_rows_mut(&mut self) -> &mut Rows {
-        self.without_placeholders.take();
-        &mut self.rows
-    }
-
-    pub fn timeline_rows(&self) -> &Rows {
-        if self.hide_redactions() {
-            self.without_placeholders.get_or_init(|| {
-                self.rows.iter().filter(|r| !r.removable_placeholder).cloned().collect()
-            })
-        } else {
-            &self.rows
-        }
-    }
-
     fn update_room_mutes(&mut self) {
         for room in &mut self.rooms {
             room.muted = self
@@ -858,6 +840,9 @@ impl Actor {
                 && let Some(sender) = &s.typing_sender
             {
                 sender.send_replace(None);
+            }
+            if s.timeline_filter() != timeline_filter::Filter::effective(&prefs, &s.setting_defaults) {
+                s.filtered_rows.take();
             }
             s.preferences = prefs;
         });
@@ -2841,7 +2826,9 @@ fn row(
             "Waiting for decryption keys…".into()
         } else if e.content().is_redacted() {
             // Element keeps the root of a thread accessible after redaction.
-            row.removable_placeholder = e.content().thread_summary().is_none();
+            if e.content().thread_summary().is_none() {
+                row.notice = timeline_filter::Notice::Removed;
+            }
             "Message removed".into()
         } else {
             use matrix_sdk_ui::timeline::MembershipChange;
@@ -2852,17 +2839,37 @@ fn row(
                             m.change(),
                             Some(MembershipChange::Joined | MembershipChange::InvitationAccepted)
                         );
+                    if let StateEventContentChange::Original { content, prev_content } = m.content() {
+                        use matrix_sdk::ruma::events::room::member::MembershipState;
+                        if prev_content.as_ref().is_none_or(|p| p.membership != content.membership)
+                            && (content.membership == MembershipState::Join
+                                || content.membership == MembershipState::Leave && m.user_id() == e.sender())
+                        {
+                            row.notice = timeline_filter::Notice::JoinOrLeave;
+                        }
+                    }
                     let action = match m.change() {
                         Some(MembershipChange::Joined | MembershipChange::InvitationAccepted) => {
                             "joined"
                         }
                         Some(MembershipChange::Invited) => "was invited to",
                         Some(MembershipChange::Left) => "left",
+                        Some(MembershipChange::Kicked) => "was removed from",
+                        Some(MembershipChange::Banned | MembershipChange::KickedAndBanned) => "was banned from",
                         _ => "changed membership in",
                     };
                     format!("{} {action} the room", m.user_id())
                 }
-                TimelineItemContent::ProfileChange(_) => "Updated their profile".into(),
+                TimelineItemContent::ProfileChange(p) => {
+                    let name = p.displayname_change().is_some();
+                    let picture = p.avatar_url_change().is_some();
+                    row.notice = timeline_filter::Notice::Profile { name, picture };
+                    match (name, picture) {
+                        (true, false) => "Changed their display name",
+                        (false, true) => "Changed their profile picture",
+                        _ => "Updated their profile",
+                    }.into()
+                }
                 TimelineItemContent::OtherState(state)
                     if let AnyOtherStateEventContentChange::RoomEncryption(
                         StateEventContentChange::Original {

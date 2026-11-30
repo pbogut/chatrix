@@ -23,8 +23,8 @@ pub struct Conversation {
 
 impl Conversation {
     pub fn display(&self, state: &super::State) -> serde_json::Value {
-        let rows = self.rows.iter().filter(|r| !state.hide_redactions() || !r.removable_placeholder
-            || r.event_id.as_deref() == Some(self.root.as_str()));
+        let filter = state.timeline_filter();
+        let rows = self.rows.iter().filter(|r| filter.shows(r.notice) || r.event_id.as_deref() == Some(self.root.as_str()));
         serde_json::json!({"root":self.root, "rows":rows.map(|r| state.display_row(r)).collect::<Vec<_>>(),
             "atStart":self.at_start, "draft":self.draft.text, "draftError":self.draft.error})
     }

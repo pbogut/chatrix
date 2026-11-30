@@ -1010,10 +1010,18 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
         .child(div().font_semibold().child("Timeline preferences"))
         .child(label("These preferences apply to your Matrix account."))
-        .child(button("show-redactions", `Show a placeholder for removed messages: ${p.showRedactions ? "on" : "off"}`,
-          cx => this.run(cx, "accountPreference", "hideRedactions", String(p.showRedactions))))
-        .when(!p.redactionsInherited, el => el.child(button("inherit-redactions", "Restore default removed message visibility",
-          cx => this.run(cx, "accountPreference", "hideRedactions", ""))))
+        .map(el => {
+          for (const [key, title, shown, inherited, reset] of [
+            ["hideRedactions", "Show a placeholder for removed messages", p.showRedactions, p.redactionsInherited, "Restore default removed message visibility"],
+            ["hideJoinLeaves", "Show join/leave messages", p.showJoinLeaves, p.joinLeavesInherited, "Restore default join/leave visibility"],
+            ["hideDisplaynameChanges", "Show display name changes", p.showDisplaynameChanges, p.displaynameChangesInherited, "Restore default name change visibility"],
+            ["hideAvatarChanges", "Show profile picture changes", p.showAvatarChanges, p.avatarChangesInherited, "Restore default picture change visibility"],
+          ]) {
+            el.child(button(key, title + (shown ? ": on" : ": off"), cx => this.run(cx, "accountPreference", key, String(shown))));
+            if (!inherited) el.child(button("reset-" + key, reset, cx => this.run(cx, "accountPreference", key, "")));
+          }
+          return el;
+        })
         .child(button("big-emoji", `Enable big emoji in chat: ${p.bigEmoji ? "on" : "off"}`,
           cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", String(p.bigEmoji))))
         .when(!p.bigEmojiInherited, el => el.child(button("inherit-big-emoji", "Restore default emoji size",

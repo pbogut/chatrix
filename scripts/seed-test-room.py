@@ -178,6 +178,19 @@ if sys.argv[5:] in (["--message-notifications"], ["--grouped-notifications"]):
     api("POST", "logout", {}, third["access_token"])
 api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/mention",
     {"msgtype": "m.text", "body": "Welcome " + a["user_id"], "m.mentions": {"user_ids": [a["user_id"]]}}, tokens[1])
+if sys.argv[5:] == ["--membership-events"]:
+    prefix = "rooms/" + quote(dm, safe="") + "/"
+    api("POST", prefix + "kick", {"user_id":b["user_id"]}, tokens[0])
+    for leave in [True, False]:
+        api("POST", prefix + "invite", {"user_id":b["user_id"]}, tokens[0])
+        api("POST", prefix + "join", {}, tokens[1])
+        if leave:
+            api("POST", prefix + "leave", {}, tokens[1])
+    member = prefix + "state/m.room.member/" + quote(b["user_id"], safe="")
+    original = api("GET", member, token=tokens[1])
+    api("PUT", member, {**original, "displayname":"Coriander"}, tokens[1])
+    api("PUT", member, {**original, "displayname":"Coriander", "avatar_url":room_image}, tokens[1])
+    api("PUT", prefix + "send/m.room.message/herb", {"msgtype":"m.text", "body":"Parsley"}, tokens[1])
 if sys.argv[5:] == ["--element-media"]:
     api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.sticker/flower",
         {"body": "Hibiscus", "url": upload_swatch(tokens[1], (204, 66, 113)),

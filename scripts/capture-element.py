@@ -382,6 +382,10 @@ def capture(root, output, mode):
                         from redaction_journey import element
                         element(page)
                         return
+                    if mode == "--membership-events":
+                        from membership_journey import element
+                        element(page)
+                        return
                     if mode == "--keyboard":
                         later = page.get_by_role("button", name="Later", exact=True)
                         page.add_locator_handler(later, lambda: later.click())
