@@ -1,7 +1,7 @@
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { rooms, selectedRoom, selectedSpace, selectRoom, presentation, connection, sidebar, otherRooms,
+import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace } from "chatrix";
 
 export default class Rooms extends View {
@@ -136,12 +136,21 @@ export default class Rooms extends View {
     const { colors, compact, fontDelta, messagePreviews } = presentation();
     const group = selectedSpace(), space = joined.find(r => r.id === group);
     const { allRoomsInHome } = sidebar();
-    const parents = new Set(joined.filter(r => r.space).flatMap(s => s.children));
+    const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
+    const parents = new Set([...spaces.values()].flatMap(s => s.children));
+    const descendants = new Set(), pending = space ? [...space.children] : [];
+    while (pending.length) {
+      const id = pending.pop();
+      if (descendants.has(id)) continue;
+      descendants.add(id);
+      const subspace = spaces.get(id);
+      if (subspace) for (const child of subspace.children) pending.push(child);
+    }
     const inSpace = r => {
       if (group === "home-space") return allRoomsInHome || r.direct || !parents.has(r.id);
       if (group === "orphans-space") return !r.direct && !parents.has(r.id);
       if (group === "video-rooms-space") return r.callRoom;
-      return !space || space.children.includes(r.id);
+      return !space || descendants.has(r.id);
     };
     const text = this.find.value().trim().toLowerCase();
     const unread = r => r.markedUnread || r.unread > 0;
@@ -214,7 +223,9 @@ export default class Rooms extends View {
        .child(invites ? `Manage (${invites})` : "Manage")))
       .when(!!space, el => el.child(chip("Space contents", false, cx => {
         this.contents = space.id; this.child = null; this.notice = ""; this.childSearch.set_value(""); this.invitee.set_value(""); cx.notify();
-      })))
+      })).children(space.children.filter(id => spaces.has(id) && id !== space.id).map(id =>
+        div().id("subspace-" + id).cursor_pointer().py(4).on_click(() => selectSpace(id))
+          .child("Subspace: " + spaces.get(id).name))))
       .child(Input.new(this.find).w_full().h(32).px(8).rounded(6).bg(colors.field))
       .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child("Loading rooms…")))
       .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child("Offline")))

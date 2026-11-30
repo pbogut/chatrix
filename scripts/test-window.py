@@ -139,11 +139,12 @@ class Desktop:
     def swatch(self, color):
         return self.color_area(color) >= 250
 
-    def see(self, word, buttons=False, left=0):
+    def see(self, word, buttons=False, left=0, right=None):
         def locate():
             for contrast, enlarged in ((buttons, False), (not buttons, False), (True, True)):
                 for row in self.words(contrast, enlarged=enlarged):
-                    if int(row["left"]) >= left and row["text"].casefold().strip("#.,:…") == word.casefold():
+                    x = int(row["left"])
+                    if left <= x and (right is None or x < right) and row["text"].casefold().strip("#.,:…") == word.casefold():
                         return row
         try:
             return until(f"{self.name}: {word}", locate)
@@ -153,8 +154,8 @@ class Desktop:
             print(f"Failure screenshot: {artifact}", flush=True)
             raise AssertionError(str(error) + "; visible: " + " ".join(r["text"] for r in self.words())) from error
 
-    def click(self, word, dy=0, buttons=False, left=0):
-        row = self.see(word, buttons, left)
+    def click(self, word, dy=0, buttons=False, left=0, right=None):
+        row = self.see(word, buttons, left, right)
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
                  int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
 
@@ -372,10 +373,28 @@ with ExitStack() as cleanup:
         alice.xdo("type", "0")
         alice.click("Save", left=70)
         until("subspace reordered before room", lambda: (p := positions()).get("Fern", 1000) < p.get("Outside", 0))
+        alice.click("Back", left=70)
+        alice.click("Fern", left=70)
+        until("open subspace without leaving chat", lambda: selected_space() == private and alice.selected() == ROOM)
+        alice.click("contents", left=70)
+        alice.click("Encrypted", left=70, right=438)
+        alice.click("Add", left=70, right=438)
+        alice.see("subspaces")
+        assert state(private, "m.space.child/" + quote(ROOM, safe=""))["via"]
+        alice.click("Back", left=70)
+        alice.click("Iris", right=70)
+        until("selected parent from rail", lambda: selected_space() == before)
+        alice.see("Encrypted", left=70, right=438)
+        alice.see("Outside", left=70, right=438)
+        assert "DM" not in positions()
+        alice.click("contents", left=70)
         alice.click("Fern", left=70)
         alice.click("Remove", left=70)
         alice.click("removal", left=70)
         until("removed relationship in both rooms", lambda: state(before, path) == {} and state(private, reverse) == {})
+        alice.click("Back", left=70)
+        until("unlinked subspace rooms disappear from parent", lambda: (p := positions()).get("Outside") and "Encrypted" not in p)
+        assert alice.selected() == ROOM
         print("PASS: linked a suggested room and subspace, changed their order and removed the inverse relationship", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
