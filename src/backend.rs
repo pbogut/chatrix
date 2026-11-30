@@ -690,7 +690,7 @@ impl Actor {
                 Event::OwnProfile(device) if self.matches(&device) => self.load_own_profile().await,
                 Event::IdentityServer(device) if self.matches(&device) => self.load_identity_server().await,
                 Event::Revoked(device) if self.matches(&device) => {
-                    self.command(Command::Logout).await.map(drop)
+                    self.clear_session().await
                 }
                 Event::Incoming(device, request) if self.matches(&device) => {
                     if self
@@ -714,6 +714,31 @@ impl Actor {
             .as_ref()
             .and_then(|a| a.client.device_id())
             .is_some_and(|d| d.as_str() == device)
+    }
+    async fn clear_session(&mut self) -> Result<()> {
+        let account = self.account.as_ref().context("sign in first")?;
+        account.forget_session()?;
+        let directory = account.directory.clone();
+        for task in [self.search_backfill.take(), self.sync.take()].into_iter().flatten() {
+            task.abort();
+            let _ = task.await;
+        }
+        self.active = None;
+        self.pins = None;
+        self.poll_history = None;
+        self.thread_list = None;
+        self.thread_timeline = None;
+        self.handle.media.clear();
+        self.verification = None;
+        self.pending_email = None;
+        self.pending_phone = None;
+        self.identity_reset = None;
+        self.account = None;
+        self.handle.edit(|s| {
+            *s = State { ready: true, system_dark: s.system_dark, ..Default::default() }
+        });
+        std::fs::remove_dir_all(directory)?;
+        Ok(())
     }
     async fn load_identity_server(&self) -> Result<()> {
         let client = &self.account.as_ref().context("sign in first")?.client;
@@ -938,6 +963,7 @@ impl Actor {
         }
         let activity_handle = self.handle.clone();
         client.send_queue().set_enabled(true).await;
+        let mut session_changes = client.subscribe_to_session_changes();
         self.sync = Some(tokio::spawn(async move {
             let mut unread_threads = match thread_activity::UnreadThreads::load(&client).await {
                 Ok(index) => index,
@@ -986,6 +1012,15 @@ impl Actor {
             let mut updates = client.room_info_notable_update_receiver();
             loop {
                 let response = tokio::select! {
+                    change = session_changes.recv() => {
+                        if let Ok(matrix_sdk::SessionChange::UnknownToken(info)) = change
+                            && !info.soft_logout
+                        {
+                            let _ = tx.send(Event::Revoked(device.clone()));
+                            break;
+                        }
+                        continue;
+                    }
                     Some(users) = ignored.next() => {
                         activity_handle.edit(|s| {
                             if s.device == device {
@@ -1454,34 +1489,7 @@ impl Actor {
                 } else {
                     account.logout().await?;
                 }
-                account.forget_session()?;
-                if let Some(task) = self.search_backfill.take() {
-                    task.abort();
-                    let _ = task.await;
-                }
-                if let Some(task) = self.sync.take() {
-                    task.abort();
-                    let _ = task.await;
-                }
-                self.active = None;
-                self.pins = None;
-                self.poll_history = None;
-                self.thread_list = None;
-                self.thread_timeline = None;
-                self.handle.media.clear();
-                self.verification = None;
-                self.pending_email = None;
-                self.pending_phone = None;
-                self.identity_reset = None;
-                self.account = None;
-                self.handle.edit(|s| {
-                    *s = State {
-                        ready: true,
-                        system_dark: s.system_dark,
-                        ..Default::default()
-                    }
-                });
-                std::fs::remove_dir_all(&account.directory)?;
+                self.clear_session().await?;
             }
             Command::OpenHome => {
                 self.close_timeline();

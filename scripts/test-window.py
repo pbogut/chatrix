@@ -150,6 +150,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--reference"], ["--discovery"], ["--element-notifications"], ["--oauth"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
+                or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] == ["--thread-activity"] and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -3408,8 +3409,40 @@ with ExitStack() as cleanup:
         laptop.click("Inactive")
         laptop.see("matching")
         assert not any(w["text"] == "Desk" for w in laptop.words())
-        laptop.click("Unverified", buttons=True)
+        # Seed an old last-seen time without waiting 90 days. This device
+        # never starts sync, so it stays inactive until the bulk sign-out.
+        login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
+                 "initial_device_display_name":"Archive", "password":"chatrix-test-password"}
+        with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(login).encode(),
+                             {"Content-Type":"application/json"})) as response:
+            archived = json.load(response)
+        subprocess.run(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+            "import sqlite3,sys,time; db=sqlite3.connect('/data/homeserver.db'); "
+            "assert db.execute('UPDATE devices SET last_seen=? WHERE user_id=? AND device_id=?',"
+            "(int((time.time()-91*86400)*1000),*sys.argv[1:])).rowcount==1; db.commit()",
+            archived["user_id"], archived["device_id"]], check=True)
+        laptop.press_button("Refresh sessions")
+        laptop.press_button("View all inactive sessions (1)")
+        laptop.see("Archive")
+        assert "Device details for Desk" not in json.loads(laptop.accessible_controls())
+        laptop.press_button("Select all shown")
+        laptop.press_button("About inactive sessions")
+        laptop.see("days")
+        laptop.press_button("Back to sessions")
+        assert "Sign out selected sessions (1)" in json.loads(laptop.accessible_controls())
+        from identity_journey import scroll_settings
+        scroll_settings(laptop, False)
+        token = laptop.session()["session"]["access_token"]
+        with urlopen(Request(SERVER + "/_matrix/client/v3/devices", headers={"Authorization":"Bearer " + token})) as response:
+            other_ids = {d["device_id"] for d in json.load(response)["devices"]} - {second_id}
+        assert {first_id, archived["device_id"]} <= other_ids
+        laptop.press_button(f"View all unverified sessions ({len(other_ids)})")
         laptop.see("Desk")
+        assert "Cancel selection" not in json.loads(laptop.accessible_controls())
+        laptop.press_button("About unverified sessions")
+        laptop.see("identity")
+        laptop.press_button("Back to sessions")
+        print("PASS: recommendations counted the other unverified devices and one inactive device. Each opened its matching list. Reading an explanation preserved selection; switching filters cleared it.", flush=True)
         laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 10, 5)
         laptop.click("shown")
         laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 10, 5)

@@ -13,6 +13,13 @@ const permissionNames = {
   "org.matrix.msc3401.call": "Start calls", "org.matrix.msc3401.call.member": "Join calls", "im.vector.modular.widgets": "Manage widgets",
 };
 
+function matchesSessionFilter(device, filter) {
+  if (filter === "Inactive") return !!device.lastSeen && device.lastSeen < Date.now() - 90 * 86400000;
+  if (filter === "Verified") return device.verified;
+  if (filter === "Unverified") return !device.verified;
+  return true;
+}
+
 export default class Account extends View {
   init(_props, cx) {
     this.server = InputState.new({placeholder: "Optional server name or URL"});
@@ -234,7 +241,7 @@ export default class Account extends View {
         }
         if (action === "listSessions") {
           this.sessions = result;
-          const others = new Set(result.filter(d => !d.current).map(d => d.id));
+          const others = new Set(result.filter(d => !d.current && matchesSessionFilter(d, this.sessionFilter)).map(d => d.id));
           for (const id of this.selectedDevices) if (!others.has(id)) this.selectedDevices.delete(id);
         }
         if (action === "about") this.about = result;
@@ -787,33 +794,52 @@ export default class Account extends View {
         .when(a.reporting, el => el.child(link("security", "Report a Matrix security issue", "https://matrix.org/security-disclosure-policy/")))
         .when(a.legal.length > 0, el => el.child(div().child("Legal"))
           .children(a.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
+    } else if (this.sessionPage && this.sessionHelp) {
+      content.child(div().font_semibold().child(this.sessionHelp + " sessions"))
+        .child(label(this.sessionHelp === "Inactive"
+          ? "These sessions last connected more than 90 days ago. They can still receive room keys until you sign them out."
+          : "These sessions signed in to your account, but you have not verified their identity. Verify devices you recognise and sign out any you do not recognise."))
+        .child(button("close-session-help", "Back to sessions", cx => { this.sessionHelp = null; cx.notify(); }));
     } else if (this.sessionPage) {
       const selected = this.selectedDevices;
       const devices = this.sessions ?? [];
       const filter = this.sessionFilter || "All";
-      const others = devices.filter(d => !d.current && (filter === "All" ||
-        (filter === "Inactive" ? d.lastSeen && d.lastSeen < Date.now() - 90 * 86400000 : d.verified === (filter === "Verified"))));
+      const otherDevices = devices.filter(d => !d.current);
+      const others = otherDevices.filter(d => matchesSessionFilter(d, filter));
       const clearSelection = () => { selected.clear(); this.endDevices = false; this.password.set_value(""); };
+      const showFilter = (name, cx) => {
+        if (this.busy) return;
+        this.sessionFilter = name; this.sessionEdit = null; clearSelection(); cx.notify();
+      };
       const leaveSessions = () => {
         this.sessionPage = false; this.endDevices = false; this.sessionEdit = null;
         this.sessionFilter = "All"; this.expanded = null; clearSelection();
       };
       content.child(button("back-settings", "Back to settings", cx => { leaveSessions(); cx.notify(); }))
         .child(div().font_semibold().child("Sessions"))
-        .child(button("refresh-sessions", "Refresh sessions", cx => this.run(cx, "listSessions")))
-        .child(label("Show other sessions"))
+        .child(button("refresh-sessions", "Refresh sessions", cx => this.run(cx, "listSessions")));
+      const recommendations = ["Unverified", "Inactive"].map(name => ({
+        name, count:otherDevices.filter(d => matchesSessionFilter(d, name)).length,
+      })).filter(row => row.count);
+      if (recommendations.length) {
+        content.child(div().font_semibold().child("Security recommendations"));
+        for (const {name, count} of recommendations) {
+          const category = name.toLowerCase() + " sessions";
+          content.child(h_flex().flex_wrap().gap(5)
+            .child(button("review-" + name, `View all ${category} (${count})`, cx => showFilter(name, cx)))
+            .child(button("learn-" + name, "About " + category, cx => { this.sessionHelp = name; cx.notify(); })));
+        }
+      }
+      content.child(label("Show other sessions"))
         .child(h_flex().flex_wrap().gap(5).children(["All", "Verified", "Unverified", "Inactive"].map(name =>
-          button("filter-" + name, (filter === name ? "✓ " : "") + name, cx => {
-            if (this.busy) return;
-            this.sessionFilter = name; this.sessionEdit = null; clearSelection(); cx.notify();
-          }))));
+          button("filter-" + name, (filter === name ? "✓ " : "") + name, cx => showFilter(name, cx)))));
       for (const d of [...devices.filter(d => d.current), ...others]) {
         content.child(v_flex().p(8).rounded(6).bg(c.field).gap(4)
           .child(div().font_semibold().child(d.name || d.id))
           .child(label(`${d.current ? "Current session · " : ""}${d.verified ? "Verified" : "Unverified"}`))
-          .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
-            this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
-          }))
+           .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
+             this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
+           }).accessibility_label((this.expanded === d.id ? "Hide details for " : "Device details for ") + (d.name || d.id)))
            .when(this.expanded === d.id, el => el.child(label(d.id))
             .when(!!d.manageSession, row => row.child(button("manage-" + d.id, "Manage session",
                cx => cx.open_url(d.manageSession))))
