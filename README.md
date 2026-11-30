@@ -22,6 +22,8 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 
 **Account settings > Encryption** shows the session fingerprint, whether a backup exists on the homeserver, and whether this device is backing up its keys. **Change recovery key** replaces the account's recovery key. Keep the replacement before closing settings.
 
+**Room settings > Notifications** lets you mute a room, notify only for mentions and keywords, notify for all messages, or inherit your account rules. In **Account settings > Notifications**, you can silence the whole account or enable desktop alerts on this device. Turn off **Message preview** to keep the message text out of desktop notifications. Clicking an alert opens the room.
+
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.
 
 Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left. Browser-based login and calls are still on the roadmap.

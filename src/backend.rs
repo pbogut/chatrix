@@ -122,6 +122,8 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub desktop_settings: crate::desktop::NotificationSettings,
+    pub desktop_notices: Vec<crate::desktop::Notice>,
     pub private_receipts_supported: Option<bool>,
     pub room_state_revision: u64,
     pub narrow_navigation: bool,
@@ -225,6 +227,7 @@ pub enum Command {
     ListSessions,
     About,
     AccountNotifications(String),
+    DesktopNotifications(String, bool),
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
     ChangePassword(String, String),
@@ -573,6 +576,7 @@ impl Actor {
             });
         let contacts = people::labels(&account.directory);
         let appearance = crate::appearance::Appearance::load(&account.directory);
+        let desktop = crate::desktop::NotificationSettings::load(&account.directory);
         let mut ignored = client.subscribe_to_ignore_user_list_changes();
         self.handle.edit(|s| {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
@@ -593,6 +597,10 @@ impl Actor {
                 Ok(settings) => s.appearance = settings,
                 Err(e) => s.notice = format!("Could not read appearance settings: {e}"),
             }
+            match desktop {
+                Ok(settings) => s.desktop_settings = settings,
+                Err(e) => s.notice = format!("Could not read notification settings: {e}"),
+            }
         });
         self.account = Some(account);
         if let Err(error) = self.load_preferences().await {
@@ -611,6 +619,13 @@ impl Actor {
         self.sync = Some(tokio::spawn(async move {
             client.send_queue().set_enabled(true).await;
             let settings = SyncSettings::default().timeout(Duration::from_secs(25));
+            let resuming = client
+                .state_store()
+                .get_kv_data(matrix_sdk::store::StateStoreDataKey::SyncToken)
+                .await
+                .ok()
+                .flatten()
+                .is_some();
             let mut stream = Box::pin(client.sync_stream(settings).await);
             let mut first = true;
             let mut updates = client.room_info_notable_update_receiver();
@@ -648,6 +663,17 @@ impl Actor {
                 let event = match response {
                     Ok(r) => {
                         let user = client.user_id().unwrap();
+                        if (!first || resuming) && !r.notifications.is_empty() {
+                            activity_handle.edit(|s| {
+                                if s.device == device && s.desktop_settings.enabled {
+                                    s.desktop_notices.extend(crate::desktop::collect(
+                                        &r,
+                                        user.as_str(),
+                                        s.desktop_settings.show_body,
+                                    ));
+                                }
+                            });
+                        }
                         if first && let Ok(versions) = client.supported_versions().await {
                             let private = versions
                                 .versions
@@ -934,6 +960,11 @@ impl Actor {
                 });
             }
             Command::ListSessions => return account.devices().await,
+            Command::DesktopNotifications(key, value) => {
+                let settings =
+                    crate::desktop::NotificationSettings::change(&account.directory, &key, value)?;
+                self.handle.edit(|s| s.desktop_settings = settings);
+            }
             Command::AccountNotifications(choice) => {
                 return Ok(json!(
                     notifications::account_enabled(client, &choice).await?

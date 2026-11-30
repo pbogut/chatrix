@@ -127,6 +127,8 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 
 [Notifications](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/Notifications.tsx) reads the signed-in user's Matrix push rules. The server supplies the initial rule actions and enabled flags. A notification in the server feed, a desktop alert and a sound are separate observations.
 
+`--room-notifications` checks account-wide suppression on Synapse. On Linux it also runs Dunst on a private session bus, receives a desktop notification for a DM and activates it. Another message in the open DM produces no alert. Hiding the preview survives restart; disabling desktop delivery leaves the message visible in chat.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Enable notifications for this account | Normally on; inverse of `.m.rule.master.enabled` | Account push rule | Disable and send a mention. Re-enable and send another. Compare event IDs in the account's notifications. |

@@ -53,6 +53,44 @@ pub struct ChatWindow {
     tasks: Vec<Task<()>>,
 }
 impl ChatWindow {
+    fn deliver_notifications(&self, window: &Window, cx: &App) {
+        let mut state = self.backend.state.write().unwrap();
+        for notice in std::mem::take(&mut state.desktop_notices) {
+            if !state.desktop_settings.enabled
+                || (window.is_window_active()
+                    && self.frame.is_none()
+                    && state.selection.room == notice.room
+                    && !state.narrow_navigation)
+            {
+                continue;
+            }
+            let title = state
+                .rooms
+                .iter()
+                .find(|r| r.id == notice.room)
+                .map(|r| r.name.as_str())
+                .unwrap_or("Chatrix");
+            let body = if state.desktop_settings.show_body {
+                notice.body
+            } else {
+                "New room activity".into()
+            };
+            // XDG servers may interpret the body as Pango markup.
+            #[cfg(target_os = "linux")]
+            let body = body
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            cx.show_system_notification(SystemNotification {
+                tag: serde_json::json!([state.user, state.device, notice.room])
+                    .to_string()
+                    .into(),
+                title: title.to_owned().into(),
+                body: body.into(),
+                actions: vec![],
+            });
+        }
+    }
     pub fn new(
         home: PathBuf,
         backend: Backend,
@@ -84,6 +122,27 @@ impl ChatWindow {
         )?;
         let (frame_tx, frame_rx) = async_channel::unbounded();
         let account = frame_tx.clone();
+        let chat = frame_tx.clone();
+        let handle = window.window_handle();
+        let for_notification = backend.clone();
+        cx.on_system_notification_response(move |response, cx| {
+            let Ok((user, device, room)) =
+                serde_json::from_str::<(String, String, String)>(&response.tag)
+            else {
+                return;
+            };
+            let state = for_notification.state.read().unwrap();
+            if state.user != user
+                || state.device != device
+                || !state.rooms.iter().any(|r| r.id == room)
+            {
+                return;
+            }
+            drop(state);
+            for_notification.dispatch(crate::backend::Command::SelectRoom(room));
+            let _ = chat.try_send(bridge::FramePage::Chat);
+            let _ = handle.update(cx, |_, window, _| window.activate_window());
+        });
         cx.bind_keys([KeyBinding::new("secondary-,", AccountSettings, None)]);
         App::on_action(cx, move |_: &AccountSettings, _| {
             let _ = account.try_send(bridge::FramePage::Account);
@@ -225,6 +284,7 @@ impl ChatWindow {
                         if let Err(e) = this.update_frame(window, cx) {
                             this.error = format!("{e:#}");
                         }
+                        this.deliver_notifications(window, cx);
                         for panel in this.panels.values().chain(this.profile_panel.iter()) {
                             let _ = this.runtime.refresh(&panel.root, cx);
                         }

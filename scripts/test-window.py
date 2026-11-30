@@ -84,6 +84,14 @@ class Desktop:
                                    env=self.env, stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+        if name == "bob" and sys.argv[1:] == ["--room-notifications"]:
+            bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1"], stdout=subprocess.PIPE, text=True)
+            cleanup.callback(stop, bus)
+            self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+            dunst_config = root / "dunstrc"
+            dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
+            daemon = subprocess.Popen(["dunst", "-config", str(dunst_config)], env=self.env, stderr=subprocess.DEVNULL)
+            cleanup.callback(stop, daemon)
         manager = subprocess.Popen(["openbox", "--sm-disable"], env=self.env, stderr=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL)
         cleanup.callback(stop, manager)
@@ -829,6 +837,49 @@ with ExitStack() as cleanup:
         until("new mention delivered", lambda: restored in notices())
         assert blocked not in notices()
         print("PASS: disabling the account master switch suppressed a mention; enabling it in account settings restored delivery.", flush=True)
+        bob.click("Desktop", buttons=True)
+        bob.click("chat")
+        bob.click("Encrypted", left=70, right=438)
+        until("different timeline selected", lambda: bob.selected() == ROOM)
+        def count():
+            return int(bob.run("dunstctl", "count", "displayed").stdout.strip())
+        send("Cornflower", True)
+        until("desktop displayed a notification", lambda: count() > 0)
+        bob.run("dunstctl", "action")
+        until("activating notification opened its DM", lambda: bob.selected() == dm)
+        bob.see("Cornflower", left=440)
+        def archive():
+            bob.run("dunstctl", "close-all")
+            return bob.run("dunstctl", "history").stdout
+        assert "Cornflower" in archive()
+        send("AlreadyVisible", True)
+        bob.see("AlreadyVisible", left=440)
+        assert count() == 0
+        bob.xdo("key", "ctrl+comma")
+        bob.click("Notifications", buttons=True)
+        bob.click("preview", buttons=True)
+        settings_file = bob.data / bob.session()["store"] / "notifications.json"
+        until("preview disabled on this device", lambda: json.loads(settings_file.read_text()) ==
+              {"notificationsEnabled":True,"notificationBodyEnabled":False})
+        bob.xdo("key", "alt+F4")
+        assert bob.app.wait(timeout=15) == 0
+        bob.start()
+        bob.see("AlreadyVisible", left=440)
+        bob.click("Encrypted", left=70, right=438)
+        until("left the DM", lambda: bob.selected() == ROOM)
+        send("Confidential", True)
+        until("desktop displayed a private preview", lambda: count() > 0)
+        history = archive()
+        assert "New room activity" in history and "Confidential" not in history
+        bob.xdo("key", "ctrl+comma")
+        bob.click("Notifications", buttons=True)
+        bob.click("Desktop", buttons=True)
+        send("Suppressed", True)
+        bob.click("chat")
+        bob.click("DM", left=70, right=438)
+        bob.see("Suppressed", left=440)
+        assert count() == 0 and "Suppressed" not in archive()
+        print("PASS: a native desktop notification opened its DM. Viewing the room suppressed duplicates. Hidden previews survived restart and turning off desktop notifications stopped delivery.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)

@@ -473,6 +473,7 @@ pub fn account(
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "sendReadReceipts":s.send_public_receipts(),"privateReceiptsSupported":s.private_receipts_supported,
                 "sendReceiptsInherited":s.preferences.send_receipts.is_none(),
+                "desktopNotifications":s.desktop_settings,
                 "ignoredUsers":s.ignored_users,
                 "roomStateRevision":s.room_state_revision,
                 "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),
@@ -519,6 +520,7 @@ pub fn account(
                 }),
                 "about" => Command::About,
                 "accountNotifications" => Command::AccountNotifications(arg(1)?),
+                "desktopNotifications" => Command::DesktopNotifications(arg(1)?, args.boolean(2)?),
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(
                     (2..args.len()).map(arg).collect::<Result<_, _>>()?,

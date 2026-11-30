@@ -3,6 +3,7 @@ mod appearance;
 mod backend;
 mod bridge;
 mod config;
+mod desktop;
 #[cfg(test)]
 mod live_tests;
 mod media;
@@ -37,6 +38,7 @@ fn main() -> Result<()> {
             media: backend.media.clone(),
         })
         .run(move |cx| {
+            cx.set_app_identity("org.chatrix.Chatrix", "Chatrix");
             herdr_shell::init(cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
