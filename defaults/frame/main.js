@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces } from "account";
+import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -130,7 +130,8 @@ export default class Account extends View {
         const result = await perform(action, ...args);
         if (action === "browserLogin") cx.open_url(result);
         if (action === "enableRecovery" || action === "changeRecoveryKey") {
-          this.recoveryKey = result; this.rotate = false;
+          this.recoveryKey = stageRecoveryKey(false); this.rotate = false;
+          this.info = "Recovery key saved";
         }
         if (action === "encryptionStatus") this.encryptionStatus = result;
         if (action === "directoryVisibility") this.directoryEntry = result;
@@ -173,7 +174,8 @@ export default class Account extends View {
           this.address.set_value("");
           this.deleteAlias = null;
         }
-        if (["recover", "enableRecovery", "changeRecoveryKey"].includes(action)) {
+        if (action === "keyStorage") this.deleteStorage = false;
+        if (["recover", "enableRecovery", "changeRecoveryKey", "keyStorage"].includes(action)) {
           this.encryptionStatus = await perform("encryptionStatus");
         }
         if (action === "recover") this.info = "Recovery complete.";
@@ -994,6 +996,39 @@ export default class Account extends View {
         .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {
           this.passwordPage = true; this.error = ""; this.info = ""; cx.notify();
         })));
+    } else if (this.encryption && this.recoveryKey) {
+      const back = cx => {
+        if (this.busy) return;
+        this.key.set_value(""); this.password.set_value(""); this.error = ""; this.info = "";
+        if (this.confirmRecoveryKey) this.confirmRecoveryKey = false;
+        else { this.recoveryKey = stageRecoveryKey(false); this.rotate = false; }
+        cx.notify();
+      };
+      content.child(button("back-key", "Back", back))
+        .child(div().font_semibold().child(this.confirmRecoveryKey ? "Confirm recovery key" : "Save recovery key"));
+      if (this.confirmRecoveryKey) {
+        content.child(field("Enter the key you saved", this.key))
+          .when(!this.rotate, el => el.child(field("Account password", this.password)))
+          .child(button("confirm-key", "Use saved key", cx => this.run(cx, this.rotate ? "changeRecoveryKey" : "enableRecovery", this.key.value(), this.password.value())));
+      } else {
+        content.child(label(this.rotate ? "Save the new key. Your current key still works until you confirm the replacement." : "Save this recovery key somewhere private."))
+          .child(div().child(this.recoveryKey))
+          .child(button("copy-key", "Copy recovery key", cx => cx.write_to_clipboard(this.recoveryKey)))
+          .child(button("continue-key", "Continue", cx => { this.confirmRecoveryKey = true; cx.notify(); }));
+      }
+      content.child(button("cancel-key", "Cancel", cx => {
+        if (this.busy) return;
+        this.confirmRecoveryKey = false; back(cx);
+      }));
+    } else if (this.encryption && this.deleteStorage) {
+      const cancel = cx => {
+        if (!this.busy) { this.deleteStorage = false; this.error = ""; cx.notify(); }
+      };
+      content.child(button("back-storage", "Back to Encryption", cancel))
+        .child(div().font_semibold().child("Delete key storage?"))
+        .child(label("This removes the active backup and recovery secrets from your homeserver. New devices will no longer recover your messages with the old recovery key. Your current device keeps its room keys."))
+        .child(button("delete-storage", "Confirm deletion", cx => this.run(cx, "keyStorage", false)))
+        .child(button("cancel-storage", "Cancel", cancel));
     } else if (this.encryption) {
       const status = this.encryptionStatus;
       content.child(button("back-settings", "Back to settings", cx => {
@@ -1006,20 +1041,20 @@ export default class Account extends View {
         .when(!!status, el => el.child(label(status.backedUp
           ? (status.uploading ? "Key backup active on this device" : "Server backup available; this device is not backing up")
           : "No key backup on the homeserver")).child(label("Recovery: " + status.recovery)))
-        .child(button("refresh", "Refresh status", cx => this.run(cx, "encryptionStatus")));
-      if (this.recoveryKey) {
-        content.child(label("Save this recovery key somewhere private."))
-          .child(div().child(this.recoveryKey))
-          .child(button("copy-key", "Copy recovery key", cx => cx.write_to_clipboard(this.recoveryKey)))
-          .child(button("saved", "I saved my key", cx => { this.recoveryKey = ""; cx.notify(); }));
-      } else if (status?.recovery === "Enabled") {
-        content.child(button("rotate", "Change recovery key", cx => { this.rotate = true; cx.notify(); }))
-          .when(this.rotate, el => el.child(label("The old key will no longer recover your account."))
-            .child(button("confirm-rotate", "Replace recovery key", cx => this.run(cx, "changeRecoveryKey")))
-            .child(button("cancel-rotate", "Cancel", cx => { this.rotate = false; cx.notify(); })));
-      } else if (status && !status.backedUp && status.recovery === "Disabled") {
-        content.child(field("Password to set up backup", this.password))
-          .child(button("backup", "Enable recovery", cx => this.run(cx, "enableRecovery", this.password.value())));
+        .child(button("refresh", "Refresh status", cx => this.run(cx, "encryptionStatus")))
+        .when(status?.uploading, el => el.child(button("delete-storage", "Delete key storage", cx => {
+          if (!this.busy) { this.deleteStorage = true; this.error = ""; this.info = ""; cx.notify(); }
+        })))
+        .when(!!status && !status.backedUp, el => el.child(button("allow-storage", "Allow key storage", cx => this.run(cx, "keyStorage", true))));
+      const prepareKey = (cx, rotate) => {
+        if (this.busy) return;
+        this.rotate = rotate; this.confirmRecoveryKey = false; this.recoveryKey = stageRecoveryKey(true);
+        this.info = ""; this.error = ""; this.key.set_value(""); cx.notify();
+      };
+      if (status?.recovery === "Enabled") {
+        content.child(button("rotate", "Change recovery key", cx => prepareKey(cx, true)));
+      } else if (status && (!status.backedUp || status.uploading) && status.recovery === "Disabled") {
+        content.child(button("backup", "Enable recovery", cx => prepareKey(cx, false)));
       }
       content.child(field("Recover from an existing backup", this.key))
         .child(button("recover", "Recover keys", cx => this.run(cx, "recover", this.key.value())))

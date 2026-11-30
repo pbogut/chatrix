@@ -344,7 +344,11 @@ impl Account {
         Ok(())
     }
 
-    pub async fn enable_recovery(&self, password: String) -> Result<String> {
+    pub async fn enable_recovery(
+        &self,
+        password: String,
+        key: &matrix_sdk_crypto::secret_storage::SecretStorageKey,
+    ) -> Result<String> {
         let enc = self.client.encryption();
         if let Err(e) = enc.bootstrap_cross_signing_if_needed(None).await {
             let Some(info) = e.as_uiaa_response() else {
@@ -359,7 +363,12 @@ impl Account {
             enc.bootstrap_cross_signing(Some(uiaa::AuthData::Password(auth)))
                 .await?;
         }
-        Ok(enc.recovery().enable().wait_for_backups_to_upload().await?)
+        Ok(enc
+            .recovery()
+            .enable()
+            .with_key(key)
+            .wait_for_backups_to_upload()
+            .await?)
     }
 }
 

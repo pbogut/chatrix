@@ -328,9 +328,13 @@ pub enum Command {
     Confirm(String),
     Cancel(String),
     Recover(String),
-    EnableRecovery(String),
+    EnableRecovery(
+        String,
+        Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>,
+    ),
     EncryptionStatus,
-    ChangeRecoveryKey,
+    SetKeyStorage(bool),
+    ChangeRecoveryKey(Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>),
 }
 
 #[derive(Clone)]
@@ -1515,8 +1519,16 @@ impl Actor {
                 self.request_for(&flow)?.cancel().await?;
                 self.update_verification().await?;
             }
-            Command::EnableRecovery(password) => {
-                return Ok(json!(account.enable_recovery(password).await?));
+            Command::EnableRecovery(password, key) => {
+                return Ok(json!(account.enable_recovery(password, &key).await?));
+            }
+            Command::SetKeyStorage(enable) => {
+                let recovery = client.encryption().recovery();
+                if enable {
+                    recovery.enable_backup().await?;
+                } else {
+                    recovery.disable().await?;
+                }
             }
             Command::EncryptionStatus => {
                 let encryption = client.encryption();
@@ -1528,14 +1540,14 @@ impl Actor {
                     "recovery": format!("{:?}", encryption.recovery().state()),
                 }));
             }
-            Command::ChangeRecoveryKey => {
+            Command::ChangeRecoveryKey(key) => {
                 use matrix_sdk::encryption::recovery::RecoveryState;
                 let recovery = client.encryption().recovery();
                 ensure!(
                     recovery.state() == RecoveryState::Enabled,
                     "recover this device before changing the recovery key"
                 );
-                return Ok(json!(recovery.reset_key().await?));
+                return Ok(json!(recovery.reset_key().with_key(&key).await?));
             }
             Command::Recover(key) => {
                 client.encryption().recovery().recover(key.trim()).await?;

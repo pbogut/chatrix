@@ -26,6 +26,7 @@ gpui-base = { path = "vendor/gpui-kit/crates/base", version = "0.7.1" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.8", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
 herdr-shell = { path = "crates/herdr-shell" }
 matrix-sdk = { version = "=0.20.0", features = ["local-server", "markdown"] }
+matrix-sdk-crypto = "=0.20.0"
 matrix-sdk-ui = "=0.20.0"
 mime = "0.3"
 mime_guess = "2"

@@ -450,7 +450,7 @@ async fn live_matrix() -> Result<()> {
     .await?;
 
     let old_key = alice
-        .request(Command::EnableRecovery(PASSWORD.into()))
+        .request(Command::EnableRecovery(PASSWORD.into(), Box::default()))
         .await?
         .as_str()
         .context("no recovery key")?
@@ -467,7 +467,7 @@ async fn live_matrix() -> Result<()> {
             .is_some_and(|key| !key.is_empty())
     );
     let recovery_key = alice
-        .request(Command::ChangeRecoveryKey)
+        .request(Command::ChangeRecoveryKey(Box::default()))
         .await?
         .as_str()
         .context("no replacement key")?
@@ -480,7 +480,7 @@ async fn live_matrix() -> Result<()> {
     compare_and_confirm(&alice, &paired).await?;
     println!("PASS: paired two devices by comparing and confirming matching SAS values");
 
-    bob.request(Command::EnableRecovery(PASSWORD.into()))
+    bob.request(Command::EnableRecovery(PASSWORD.into(), Box::default()))
         .await?;
     let bob_id = bob.state.read().unwrap().user.clone();
     alice.request(Command::VerifyContact(bob_id)).await?;
@@ -803,7 +803,7 @@ async fn independent_verification_peer() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let alice = login(&tmp.path().join("account"), "alice", &server, &room).await?;
     alice
-        .request(Command::EnableRecovery(PASSWORD.into()))
+        .request(Command::EnableRecovery(PASSWORD.into(), Box::default()))
         .await?;
     for initiator in ["Chatrix", "peer"] {
         verify_js_device(&alice, &server, initiator).await?;

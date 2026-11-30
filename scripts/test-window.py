@@ -2096,29 +2096,72 @@ with ExitStack() as cleanup:
         print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--rotate"]:
+        alice.send("Coriander")
+        alice.see("Coriander", left=440)
         alice.click("Settings")
         alice.click("Encryption")
-        alice.click("Password", 27)
-        alice.xdo("type", "chatrix-test-password")
         alice.click("Enable")
-        def save_key():
+        def account_api(path):
+            account = alice.session()["session"]
+            try:
+                with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, headers={"Authorization":"Bearer " + account["access_token"]})) as response:
+                    return json.load(response)
+            except HTTPError as error:
+                if error.code != 404: raise
+        data_path = "user/%40alice%3Achatrix.test/account_data/"
+        def default_key():
+            return (account_api(data_path + "m.secret_storage.default_key") or {}).get("key")
+        def save_key(previous):
             alice.click("Copy")
             value = alice.run("xclip", "-selection", "clipboard", "-o").stdout
             assert len(value.replace(" ", "")) >= 48
-            alice.click("my", buttons=True)
+            alice.click("Continue", buttons=True)
+            alice.click("Enter", 28)
+            alice.xdo("type", "wrong")
+            alice.click("Use", buttons=True)
+            alice.see("match")
+            assert default_key() == previous
+            alice.click("Enter", 28)
+            alice.xdo("key", "ctrl+v")
+            if previous is None:
+                alice.click("password", 28)
+                alice.xdo("type", "chatrix-test-password")
+            alice.click("Use", buttons=True)
+            until("new recovery key stored", lambda: default_key() and default_key() != previous)
             return value
-        original = save_key()
+        original = save_key(None)
         alice.see("active")
+        first_id = default_key()
         alice.click("Change")
         alice.click("Cancel")
+        assert default_key() == first_id
         alice.click("Change")
-        alice.click("Replace")
-        replacement = save_key()
+        replacement = save_key(first_id)
         assert replacement != original
+        print("PASS: setup and rotation rejected a mismatched key without changing secret storage. Cancelling preserved the old key; confirming the copied key changed it.", flush=True)
+        backup = account_api("room_keys/version")
+        alice.click("Delete", buttons=True)
+        alice.click("Cancel", buttons=True)
+        assert account_api("room_keys/version")["version"] == backup["version"]
+        alice.click("Delete", buttons=True)
+        alice.click("Confirm", buttons=True)
+        alice.see("Allow", buttons=True)
+        assert account_api("room_keys/version") is None and default_key() is None
+        assert account_api(data_path + "m.key_backup") == {"enabled":False}
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Coriander", left=440)
+        alice.click("Settings")
+        alice.click("Encryption")
+        alice.click("Allow", buttons=True)
+        alice.see("active")
+        assert account_api("room_keys/version")["version"] != backup["version"]
+        assert account_api(data_path + "m.key_backup") == {"enabled":True}
+        print("PASS: cancelling preserved the backup. Confirming deleted the backup and recovery key, but local encrypted history survived restart. Allow key storage created a new version.", flush=True)
         alice.click("Back")
         alice.click("chat")
         assert alice.selected() == ROOM
-        print("PASS: displayed active backup, cancelled a rotation, then copied a new recovery key", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--keys"]:
         path = root / "workshop-keys.txt"

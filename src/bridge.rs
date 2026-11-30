@@ -565,6 +565,8 @@ pub fn account(
     let backend = backend.clone();
     let keys = backend.clone();
     let key_picker = account_picker.clone();
+    let recovery_key = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let key_draft = recovery_key.clone();
     let chosen_sound = std::sync::Arc::new(std::sync::Mutex::new(None));
     let sound_draft = chosen_sound.clone();
     let sound_media = media.clone();
@@ -576,6 +578,12 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .function("stageRecoveryKey", move |args| {
+            let key = args.boolean(0)?.then(matrix_sdk_crypto::secret_storage::SecretStorageKey::new);
+            let encoded = key.as_ref().map(|k| k.to_base58());
+            *key_draft.borrow_mut() = key;
+            Ok(host(json!(encoded)))
+        })
         .function("joinedSpaces", move |_| {
             let state = space_choices.read().unwrap();
             Ok(host(json!(state.rooms.iter().filter(|r| r.space).map(|r| json!({"id":r.id,"name":r.name})).collect::<Vec<_>>())))
@@ -744,9 +752,17 @@ pub fn account(
                 "confirm" => Command::Confirm(arg(1)?),
                 "cancel" => Command::Cancel(arg(1)?),
                 "recover" => Command::Recover(arg(1)?),
-                "enableRecovery" => Command::EnableRecovery(arg(1)?),
+                "enableRecovery" | "changeRecoveryKey" => {
+                    let key = recovery_key.borrow();
+                    let key = key.as_ref().ok_or_else(|| HostError::new("generate a recovery key first"))?;
+                    if key.to_base58().split_whitespace().collect::<String>() != args.string(1)?.split_whitespace().collect::<String>() {
+                        return Err(HostError::new("The recovery key does not match. Enter the key you saved."));
+                    }
+                    if args.string(0)? == "enableRecovery" { Command::EnableRecovery(arg(2)?, Box::new(key.clone())) }
+                    else { Command::ChangeRecoveryKey(Box::new(key.clone())) }
+                }
                 "encryptionStatus" => Command::EncryptionStatus,
-                "changeRecoveryKey" => Command::ChangeRecoveryKey,
+                "keyStorage" => Command::SetKeyStorage(args.boolean(1)?),
                 "editProfile" => {
                     let target = match args.string(1)? {
                         "account" => EditTarget::Account,

@@ -1355,6 +1355,7 @@ dependencies = [
  "image",
  "imbl",
  "matrix-sdk",
+ "matrix-sdk-crypto",
  "matrix-sdk-ui",
  "mime",
  "mime_guess",

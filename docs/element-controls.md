@@ -253,11 +253,11 @@ Sources: [Encryption tab][encryption] and its [key storage, recovery and advance
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Verify this session | Starts device setup or verification | Current device needs verification | Compare both screens, cancel, then verify. Reopen settings and check the device trust state. |
-| Allow key storage | Current backup state; off opens a deletion confirmation | Server key backup | Enable on a disposable account. Compare server backup existence and whether each device can upload. |
+| Allow key storage | Current backup state; off opens a deletion confirmation | Server key backup | `--rotate` re-enables storage after restart and checks the new backup version, active upload status and `m.key_backup.enabled`. |
 | Key storage help | Deployment help URL | Key storage panel | Open the configured URL and check the current room on return. |
-| Delete key storage / cancel / back | No deletion until confirmation | Existing server backup | Cancel and recover an older message. Repeat on a disposable backup, confirm deletion, then check the server version is gone and the original device still has its local keys. |
+| Delete key storage / cancel / back | No deletion until confirmation | Existing server backup | `--rotate` checks that cancelling preserves the backup version. Confirming removes the server version and recovery key. The original device still decrypts its conversation after restart. |
 | Set up recovery / change recovery key | Depends on whether a secret storage key exists | Key storage enabled | Generate a key. Cancel a change and then rotate it. Recover encrypted history on a fresh device with all other sessions signed out. The replaced key should fail. |
-| Copy / continue / enter recovery key / confirm | Generated key must match the confirmation | Setup or change dialog | Copy the key, reject an incorrect confirmation, accept the correct key and reopen settings. |
+| Copy / continue / enter recovery key / confirm | Generated key must match the confirmation | Setup or change dialog | `--rotate` compares the server's default secret storage key ID before and after a wrong entry, cancellation and successful confirmation of the copied key. The live SDK suite recovers offline history with the replacement. |
 | Enter recovery key / forgot key | Existing key, initially blank | Device missing secrets or recovery out of sync | Supply the wrong key then the right one. Check decryption. Follow the forgotten-key route and cancel before reset. |
 | Session ID / session key | Read-only | Current device | Compare the displayed fingerprint to the device's public Ed25519 key. Sign in on a second device and check that both identifiers change. |
 | Export room keys | Passphrase and repeat; choose file | Device-local export | `--keys` selects a path in the native save dialog and checks the encrypted Megolm file. |
