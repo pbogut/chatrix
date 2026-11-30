@@ -1,5 +1,5 @@
 """Navigate to a contact, joined room and distant event through Matrix links."""
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 from pathlib import Path
 import os
 import shutil
@@ -24,6 +24,17 @@ def links(alice, bob, api, until):
     alice.click("Close", buttons=True)
     assert alice.selected() == source
     alice.see("MapleDraft", left=440)
+    def copied(desktop):
+        result = desktop.run("xclip", "-selection", "clipboard", "-o", check=False)
+        return result.stdout if result.returncode == 0 and result.stdout.startswith("https://matrix.to/#/") else None
+
+    alice.click("Room", left=440, right=1050)
+    alice.click("Copy", left=800)
+    source_link = until("room info copied the encrypted room link", lambda: copied(alice))
+    room_path, _, routing = urlsplit(source_link).fragment.partition("?")
+    assert unquote(room_path) == "/" + source and "chatrix.test" in parse_qs(routing)["via"], source_link
+    alice.click("Close", left=800)
+    alice.see("MapleDraft", left=440)
     room = api(bob, "createRoom", "POST", {
         "name":"Juniper", "room_alias_name":"juniper", "preset":"public_chat",
         "initial_state":[{"type":"m.room.history_visibility","state_key":"","content":{"history_visibility":"world_readable"}}],
@@ -35,7 +46,17 @@ def links(alice, bob, api, until):
     }})["event_id"]
     for i in range(65):
         api(bob, path+str(i), "PUT", {"msgtype":"m.text","body":"Landmark " + str(i)})
-    link = "https://matrix.to/#/" + quote("#juniper:chatrix.test", safe="") + "/" + quote(event, safe="") + "?via=chatrix.test"
+    listed = bob.see("Juniper", left=70, right=438)
+    bob.xdo("mousemove", "--window", bob.window, int(listed["left"]) + 4, int(listed["top"]) + 4, "click", 3)
+    bob.click("Copy", right=438)
+    alias_link = until("the room menu copied Juniper's alias", lambda: copied(bob))
+    assert unquote(urlsplit(alias_link).fragment) == "/#juniper:chatrix.test", alias_link
+    assert bob.selected() == source
+    visit(alias_link)
+    alice.see("Continue", right=438)
+    alice.click("Cancel", right=438)
+    print("PASS: copied a routed room ID from room info and an alias from the room list. The recipient opened the alias and cancelled joining.", flush=True)
+    link = alias_link + "/" + quote(event, safe="") + "?via=chatrix.test"
     visit(link)
     alice.click("Cancel", right=438)
     assert room not in api(alice, "joined_rooms")["joined_rooms"] and alice.selected() == source

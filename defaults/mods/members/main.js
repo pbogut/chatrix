@@ -2,7 +2,7 @@ import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { audioControl } from "./audio.js";
-import { audioPlayback, toggleAudio } from "chatrix";
+import { audioPlayback, toggleAudio, roomLink } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
@@ -55,7 +55,7 @@ export default class Members extends View {
     if (this.busy) return;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
-      try { await action(); } catch (err) { this.error = String(err); }
+      try { await action(cx); } catch (err) { this.error = String(err); }
       this.busy = false; cx.notify();
     });
   }
@@ -198,6 +198,7 @@ export default class Members extends View {
           .child(button("files", "Files", () => showRoomPanel("files")))
           .child(button("pins", `Pinned messages · ${room.pinnedEvents.length}`, () => showRoomPanel("pins")))
           .child(button("threads", "Threads", () => showRoomPanel("threads")))
+         .child(button("copy-link", "Copy link", cx => this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
          .child(button("room-settings", "Room settings", () => openRoomSettings(room.id)))
         .child(div().text_size(12).child(this.error || ""));
     }

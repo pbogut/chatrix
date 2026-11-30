@@ -1,7 +1,7 @@
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { openMatrixLink, joinLinkedRoom } from "chatrix";
+import { openMatrixLink, joinLinkedRoom, roomLink } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -26,7 +26,7 @@ export default class Rooms extends View {
     if (this.busy) return;
     this.busy = true; this.notice = ""; cx.notify();
     cx.spawn(async cx => {
-      try { await work(); } catch (e) { this.notice = String(e); }
+      try { await work(cx); } catch (e) { this.notice = String(e); }
       this.busy = false; cx.notify();
     });
   }
@@ -233,8 +233,8 @@ export default class Rooms extends View {
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
     this.creating = false;
-    const action = (title, command) => chip(title, false, cx => this.run(cx, async () => {
-      await command(); this.contextRoom = null;
+    const action = (title, command) => chip(title, false, cx => this.run(cx, async task => {
+      await command(task); this.contextRoom = null;
     }));
     const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
     const selected = selectedRoom();
@@ -272,6 +272,7 @@ export default class Rooms extends View {
         .child(action(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite)))
         .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority)))
         .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target))))
+        .child(action("Copy link", async cx => cx.write_to_clipboard(await roomLink(target.id))))
         .child(action("Room settings", () => openRoomSettings(target.id)))
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))

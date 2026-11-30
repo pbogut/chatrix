@@ -183,6 +183,7 @@ pub enum RoomAction {
     SearchMessages(String, String),
     SearchDevice(String, String),
     Join(String),
+    Permalink(String),
     OpenLink(String),
     Bridges(String),
     JoinLinkedRoom(String),
@@ -268,6 +269,13 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::Permalink(id) => {
+                let room = client
+                    .get_room(&RoomId::parse(id)?)
+                    .filter(|room| room.state() == RoomState::Joined)
+                    .context("join the room first")?;
+                return Ok(json!(room.matrix_to_permalink().await?.to_string()));
+            }
             RoomAction::Sound(id, edit) => {
                 if let crate::desktop::SoundEdit::Save { session, .. } = &edit {
                     ensure!(

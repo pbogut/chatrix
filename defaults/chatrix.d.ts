@@ -180,4 +180,5 @@ declare module "chatrix" {
   export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean, threadRoot?: string): Promise<void>;
   export function openSettings(): void;
   export function openRoomSettings(roomId: string): void;
+  export function roomLink(roomId: string): Promise<string>;
 }
