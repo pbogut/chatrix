@@ -3792,6 +3792,7 @@ with ExitStack() as cleanup:
             alice.start()
             alice.see("Studio")
             until("Home contains ungrouped rooms and DMs", lambda: {"outside", "dm"} <= sidebar_names() and "encrypted" not in sidebar_names())
+            alice.type_message("SidebarDraft", left=440)
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")],
@@ -4023,9 +4024,15 @@ with ExitStack() as cleanup:
             alice.start()
             until("selected Video group restored", lambda: "studio" in sidebar_names() and
                   {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
-            alice.click("Settings")
-            alice.press_button("Preferences")
+            home = alice.see("chats", right=68)
+            alice.xdo("mousemove", "--window", alice.window, int(home["left"]) + 4, int(home["top"]) + 4, "click", 3)
             alice.press_button("Show all rooms in Home: on")
+            until("right-clicking Home kept the Video group selected", lambda: "studio" in sidebar_names()
+                  and {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
+            alice.see("SidebarDraft", left=440)
+            alice.xdo("key", "ctrl+comma")
+            alice.press_button("Preferences")
+            assert "Show all rooms in Home: off" in json.loads(alice.accessible_controls())
             alice.press_button("Back to settings")
             alice.press_button("Sidebar")
             assert "Show all rooms in Home: off" in json.loads(alice.accessible_controls())

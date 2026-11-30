@@ -96,8 +96,16 @@ pub fn chat(
     let typing = backend.clone();
     let previews = backend.clone();
     let sorting = backend.clone();
+    let home = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("setAllRoomsInHome", move |args| {
+            let backend = home.clone();
+            let value = if args.is_empty() { String::new() } else { args.boolean(0)?.to_string() };
+            Ok(async move {
+                execute(backend, Command::AccountPreference("Spaces.allRoomsInHome".into(), value)).await
+            })
+        })
         .async_function("setRoomListSort", move |args| {
             let backend = sorting.clone();
             let value = args.string(0)?.to_owned();

@@ -90,6 +90,7 @@ declare module "chatrix" {
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
   export function connection(): "" | "syncing" | "online" | "offline";
   export function sidebar(): { home: boolean; allRoomsInHome: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean };
+  export function setAllRoomsInHome(enabled?: boolean): Promise<void>;
   export interface OtherRoom { id: string; name: string; space: boolean; direct: boolean; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
   export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
   export function otherRooms(): OtherRoom[];

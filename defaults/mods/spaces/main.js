@@ -1,10 +1,28 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, myProfile, openProfile,
+import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
+  homeContext(trigger, showAll, colors) {
+    const label = "Show all rooms in Home: " + (showAll ? "on" : "off");
+    return Popover.new("home-options").mouse_button("right").open(!!this.homeOptions)
+      .on_open_change((open, cx) => { this.homeOptions = open; this.homeError = ""; cx.notify(); })
+      .trigger(trigger)
+      .content(v_flex().w(230).p(8).rounded(8).bg(colors.field).text_color(colors.text)
+        .child(Button.new("home-show-all").accessibility_label(label).p(6).cursor_pointer().disabled(!!this.savingHome)
+          .focus(el => el.bg(colors.selected)).on_click((_, cx) => {
+            if (this.savingHome) return;
+            this.savingHome = true; cx.notify();
+            cx.spawn(async cx => {
+              try { await setAllRoomsInHome(!showAll); this.homeOptions = false; }
+              catch (error) { this.homeError = String(error); }
+              this.savingHome = false; cx.notify();
+            });
+          }).child(label))
+        .when(!!this.homeError, el => el.child(this.homeError)));
+  }
   threadMenu(colors, roomMap, notificationsOnly) {
     const unread = threadActivity().filter(a => (!notificationsOnly || a.level !== "activity") && roomMap.has(a.room));
     const rows = unread.map(a => {
@@ -51,10 +69,13 @@ export default class Spaces extends View {
             .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
-          .children(spaces.map(s => (expanded ? h_flex().items_center().gap(8) : div())
+          .children(spaces.map(s => {
+            const entry = (expanded ? h_flex().items_center().gap(8) : div())
              .id("space-" + s.id).px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
             .bg(s.id === selectedSpace() ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
-             .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name))))
+              .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name);
+            return s.id === "home-space" ? this.homeContext(entry, prefs.allRoomsInHome, colors) : entry;
+          })))
        .child(div().id("add-space").cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta).accessibility_label("Create space")
          .on_click(() => showRoomListPage("createSpace")).child(expanded ? "Create a space" : "Add"))
        .when(hasRoomPanel(), el => el.child(this.threadMenu(colors, roomMap, threadNotificationsOnly)))
