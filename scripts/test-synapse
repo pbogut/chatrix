@@ -23,6 +23,14 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --event-notifications ]]; then
+    docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
+with open("/data/homeserver.yaml", "a") as config:
+    config.write("\nrc_joins:\n  local: {per_second: 20, burst_count: 40}\n")
+    config.write("rc_invites:\n  per_user: {per_second: 20, burst_count: 40}\n")
+    config.write("rc_room_creation: {per_second: 10, burst_count: 30}\n")
+PY
+fi
 if [[ ${1:-} == --registration || ${1:-} == --registration-token ]]; then
     docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - "$1" <<'PY'
 import sys
@@ -80,7 +88,7 @@ elif [[ ${1:-} == --interop ]]; then
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
     cp scripts/test-peer.mjs "$peer/"
     CHATRIX_TEST_PEER="$peer/test-peer.mjs" cargo test --locked -p chatrix independent_verification_peer -- --ignored --nocapture
-elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-notifications|message-notifications|notification-email|registration|registration-token|addresses|upgrade|roles|requests|drafts|typing|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|sessions|attachments|element-media|element-messages|element-appearance|element-sidebar|element-notifications)$ ]]; then
+elif [[ ${1:-} =~ ^--(windows|layout|spaces|room-settings|room-notifications|message-notifications|event-notifications|keyword-notifications|notification-email|registration|registration-token|addresses|upgrade|roles|requests|drafts|typing|receipts|moderation|privacy|invites|previews|timestamps|about|account|keys|rotate|sessions|attachments|element-media|element-messages|element-appearance|element-sidebar|element-notifications)$ ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

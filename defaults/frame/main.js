@@ -31,6 +31,7 @@ export default class Account extends View {
     this.sessionName = InputState.new({placeholder: "Session name"});
     this.emailInput = InputState.new({placeholder: "name@example.org"});
     this.emailCode = InputState.new({placeholder: "Verification code"});
+    this.keyword = InputState.new({placeholder: "New keyword"});
     this.selectedDevices = new Set();
     this.password.set_masked(true);
     this.newPassword = InputState.new();
@@ -134,6 +135,7 @@ export default class Account extends View {
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "accountNotifications") this.notificationsEnabled = result;
         if (action === "notificationTargets") this.notificationTargets = result;
+        if (action === "notificationKeyword" && args[0] === "add") this.keyword.set_value("");
         if (action === "emailAddresses") {
           this.emails = result; this.removeEmail = null;
           this.emailCode.set_value("");
@@ -334,12 +336,30 @@ export default class Account extends View {
         for (const target of targets) content.child(label(target.app + " · " + target.device));
       }
       content.child(button("refresh-targets", "Refresh", cx => this.run(cx, "notificationTargets")));
+    } else if (this.keywordPage) {
+      content.child(button("back-notifications", "Back to notifications", cx => { this.keywordPage = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Keyword notifications"));
+      const keywords = s.keywordSettings;
+      if (keywords) {
+        content.child(field("New keyword", this.keyword))
+          .child(button("add-keyword", "Add keyword", cx => this.run(cx, "notificationKeyword", "add", this.keyword.value())));
+        if (keywords.words.length) content.child(label("Notify for keywords: " + keywords.mode))
+          .child(h_flex().gap(8).children(["Off", "On", "Noisy"].map(mode =>
+            button("keyword-" + mode, mode, cx => this.run(cx, "notificationKeyword", "mode", mode)))));
+        for (const word of keywords.words) content.child(h_flex().gap(8).items_center().child(div().child(word))
+          .child(button("remove-" + word, "Remove", cx => this.run(cx, "notificationKeyword", "remove", word))));
+      } else content.child(label("Waiting for notification rules…"));
     } else if (this.messageRulesPage) {
       content.child(button("back-notifications", "Back to notifications", cx => { this.messageRulesPage = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Message notifications"));
-      const names = {".m.rule.room_one_to_one":"Direct messages", ".m.rule.encrypted_room_one_to_one":"Encrypted direct messages",
-        ".m.rule.message":"Group messages", ".m.rule.encrypted":"Encrypted group messages"};
+        .child(div().font_semibold().child(this.messageRulesPage));
+      const names = this.messageRulesPage === "Mentions and events"
+        ? {".m.rule.contains_user_name":"My username", ".m.rule.contains_display_name":"My display name",
+           ".m.rule.roomnotif":"Room mentions", ".m.rule.invite_for_me":"Invitations", ".m.rule.call":"Incoming calls",
+           ".m.rule.suppress_notices":"Bot notices", ".m.rule.tombstone":"Room upgrades"}
+        : {".m.rule.room_one_to_one":"Direct messages", ".m.rule.encrypted_room_one_to_one":"Encrypted direct messages",
+           ".m.rule.message":"Group messages", ".m.rule.encrypted":"Encrypted group messages"};
       for (const [id, name] of Object.entries(names)) {
         const current = s.messageNotificationModes?.[id];
         if (!current) continue;
@@ -372,8 +392,10 @@ export default class Account extends View {
           .child(button("notification-preview", `Message preview: ${s.desktopNotifications.notificationBodyEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationBodyEnabled", !s.desktopNotifications.notificationBodyEnabled))))
         .when(this.notificationsEnabled, el => el.child(button("message-rules", "Message rules", cx => {
-          this.messageRulesPage = true; cx.notify();
-        })))
+          this.messageRulesPage = "Message notifications"; cx.notify();
+        })).child(button("mention-rules", "Mentions and events", cx => {
+          this.messageRulesPage = "Mentions and events"; cx.notify();
+        })).child(button("keyword-rules", "Keywords", cx => { this.keywordPage = true; cx.notify(); })))
         .child(button("notification-targets", "Email and push targets", cx => {
           if (this.busy) return;
           this.targetsPage = true; this.notificationTargets = null; this.run(cx, "notificationTargets");

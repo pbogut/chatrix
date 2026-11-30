@@ -12,13 +12,17 @@ use matrix_sdk::{
             set_pushrule_enabled,
         },
         push::{
-            Action, ConditionalPushRule, EventMatchConditionData, NewConditionalPushRule,
-            NewPushRule, NewSimplePushRule, PushCondition, RuleKind, Ruleset, SoundTweakValue,
-            Tweak,
+            Action, AnyPushRuleRef, ConditionalPushRule, EventMatchConditionData,
+            NewConditionalPushRule, NewPushRule, NewSimplePushRule, PushCondition, RuleKind,
+            Ruleset, SoundTweakValue, Tweak,
         },
     },
 };
 use serde_json::{Value, json};
+
+mod keywords;
+pub(super) use keywords::edit_keywords;
+pub(crate) use keywords::keyword_settings;
 
 pub(super) async fn notification_targets(
     client: &Client,
@@ -85,46 +89,120 @@ fn silent(actions: &[Action]) -> bool {
         || matches!(actions, [action] if serde_json::to_value(action).ok().as_ref().and_then(|v| v.as_str()) == Some("dont_notify"))
 }
 
-// Element's plaintext message levels also apply to any poll rules the server offers.
-const MESSAGE_RULES: &[&[&str]] = &[
-    &[
-        ".m.rule.room_one_to_one",
-        ".m.rule.poll_start_one_to_one",
-        ".org.matrix.msc3930.rule.poll_start_one_to_one",
-        ".m.rule.poll_end_one_to_one",
-        ".org.matrix.msc3930.rule.poll_end_one_to_one",
-    ],
-    &[".m.rule.encrypted_room_one_to_one"],
-    &[
-        ".m.rule.message",
-        ".m.rule.poll_start",
-        ".org.matrix.msc3930.rule.poll_start",
-        ".m.rule.poll_end",
-        ".org.matrix.msc3930.rule.poll_end",
-    ],
-    &[".m.rule.encrypted"],
-];
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Delivery {
+    Disabled,
+    Suppress,
+    Notify,
+    Sound,
+    Highlight,
+    HighlightSound,
+    Ring,
+}
 
-fn message_level(rule: &ConditionalPushRule) -> Option<usize> {
-    if !rule.enabled {
-        return None;
-    }
-    if silent(&rule.actions) {
-        return Some(0);
-    }
-    let mut notify = false;
-    let mut sound = false;
-    for action in &rule.actions {
-        match action {
-            Action::Notify => notify = true,
-            Action::SetTweak(Tweak::Sound(SoundTweakValue::Default)) => sound = true,
-            Action::SetTweak(Tweak::Highlight(matrix_sdk::ruma::push::HighlightTweakValue::No)) => {
-                ()
+use Delivery::{Disabled, Highlight, HighlightSound, Notify, Ring, Sound, Suppress};
+
+impl Delivery {
+    fn from_actions(actions: &[Action]) -> Option<Self> {
+        if silent(actions) {
+            return Some(Suppress);
+        }
+        let mut notify = false;
+        let mut sound = None;
+        let mut highlight = false;
+        for action in actions {
+            match action {
+                Action::Notify => notify = true,
+                Action::SetTweak(Tweak::Sound(value)) => sound = Some(value.as_str()),
+                Action::SetTweak(Tweak::Highlight(_)) => highlight = action.is_highlight(),
+                _ => return None,
             }
-            _ => return None,
+        }
+        match (notify, sound, highlight) {
+            (true, None, false) => Some(Notify),
+            (true, None, true) => Some(Highlight),
+            (true, Some("default"), false) => Some(Sound),
+            (true, Some("default"), true) => Some(HighlightSound),
+            (true, Some("ring"), false) => Some(Ring),
+            _ => None,
         }
     }
-    notify.then_some(if sound { 2 } else { 1 })
+
+    fn actions(self) -> Vec<Action> {
+        if matches!(self, Disabled | Suppress) {
+            return vec![];
+        }
+        let mut actions = vec![Action::Notify];
+        if matches!(self, Sound | HighlightSound | Ring) {
+            let value = if self == Ring {
+                "ring".into()
+            } else {
+                SoundTweakValue::Default
+            };
+            actions.push(Action::SetTweak(Tweak::Sound(value)));
+        }
+        if matches!(self, Highlight | HighlightSound) {
+            actions.push(Action::SetTweak(Tweak::Highlight(true.into())));
+        }
+        actions
+    }
+}
+
+const LEVELS: [&str; 3] = ["Off", "On", "Noisy"];
+// Each row gives the server rule IDs that change together and the actions for each level.
+const MESSAGE_RULES: &[(&[&str], [Delivery; 3])] = &[
+    (
+        &[
+            ".m.rule.room_one_to_one",
+            ".m.rule.poll_start_one_to_one",
+            ".org.matrix.msc3930.rule.poll_start_one_to_one",
+            ".m.rule.poll_end_one_to_one",
+            ".org.matrix.msc3930.rule.poll_end_one_to_one",
+        ],
+        [Suppress, Notify, Sound],
+    ),
+    (
+        &[".m.rule.encrypted_room_one_to_one"],
+        [Suppress, Notify, Sound],
+    ),
+    (
+        &[
+            ".m.rule.message",
+            ".m.rule.poll_start",
+            ".org.matrix.msc3930.rule.poll_start",
+            ".m.rule.poll_end",
+            ".org.matrix.msc3930.rule.poll_end",
+        ],
+        [Suppress, Notify, Sound],
+    ),
+    (&[".m.rule.encrypted"], [Suppress, Notify, Sound]),
+    (
+        &[".m.rule.contains_user_name", ".m.rule.is_user_mention"],
+        [Disabled, Notify, HighlightSound],
+    ),
+    (
+        &[".m.rule.contains_display_name"],
+        [Disabled, Notify, HighlightSound],
+    ),
+    (
+        &[".m.rule.roomnotif", ".m.rule.is_room_mention"],
+        [Disabled, Notify, Highlight],
+    ),
+    (&[".m.rule.invite_for_me"], [Disabled, Notify, Sound]),
+    (&[".m.rule.call"], [Disabled, Notify, Ring]),
+    (&[".m.rule.suppress_notices"], [Suppress, Disabled, Sound]),
+    (&[".m.rule.tombstone"], [Disabled, Notify, Highlight]),
+];
+
+fn default_rule<'a>(rules: &'a Ruleset, id: &str) -> Option<(RuleKind, AnyPushRuleRef<'a>)> {
+    [RuleKind::Override, RuleKind::Content, RuleKind::Underride]
+        .into_iter()
+        .find_map(|kind| {
+            rules
+                .get(kind.clone(), id)
+                .filter(|rule| rule.is_server_default())
+                .map(|rule| (kind, rule))
+        })
 }
 
 pub(crate) fn message_notification_modes(
@@ -132,63 +210,68 @@ pub(crate) fn message_notification_modes(
 ) -> std::collections::BTreeMap<&str, &str> {
     MESSAGE_RULES
         .iter()
-        .filter_map(|group| {
-            let main = rules.underride.get(group[0])?;
-            let level = group
+        .filter_map(|(ids, levels)| {
+            let mut found = ids
                 .iter()
-                .filter_map(|id| rules.underride.get(*id))
-                .filter_map(message_level)
+                .filter_map(|id| default_rule(rules, id).map(|(_, rule)| rule))
+                .peekable();
+            let main = *found.peek()?;
+            let level = found
+                .filter_map(|rule| {
+                    let delivery = if rule.enabled() {
+                        Delivery::from_actions(rule.actions())?
+                    } else {
+                        Disabled
+                    };
+                    levels.iter().position(|d| *d == delivery)
+                })
                 .max();
-            let mode = level
-                .map(|i| ["Off", "On", "Noisy"][i])
-                .unwrap_or(if main.enabled { "Custom" } else { "Disabled" });
-            Some((group[0], mode))
+            let fallback = if main.enabled() { "Custom" } else { "Disabled" };
+            Some((ids[0], level.map(|i| LEVELS[i]).unwrap_or(fallback)))
         })
         .collect()
 }
 
 pub(super) async fn set_message_mode(client: &Client, id: &str, mode: &str) -> Result<()> {
-    let group = MESSAGE_RULES
+    let (ids, levels) = MESSAGE_RULES
         .iter()
-        .find(|g| g[0] == id)
+        .find(|(ids, _)| ids[0] == id)
         .ok_or_else(|| anyhow::anyhow!("unknown message notification rule"))?;
-    let actions = match mode {
-        "Off" => vec![],
-        "On" => vec![Action::Notify],
-        "Noisy" => vec![
-            Action::Notify,
-            Action::SetTweak(Tweak::Sound(SoundTweakValue::Default)),
-        ],
-        _ => bail!("unknown message notification level"),
-    };
+    let index = LEVELS
+        .iter()
+        .position(|&name| name == mode)
+        .ok_or_else(|| anyhow::anyhow!("unknown notification level"))?;
+    let delivery = levels[index];
     let rules = client
         .send(get_pushrules_all::v3::Request::new())
         .await?
         .global;
-    ensure!(
-        rules.underride.contains(id),
-        "rule unavailable on this homeserver"
-    );
-    for &id in *group {
-        let Some(rule) = rules.underride.get(id) else {
+    let mut changed = false;
+    for &id in *ids {
+        let Some((kind, rule)) = default_rule(&rules, id) else {
             continue;
         };
-        client
-            .send(set_pushrule_actions::v3::Request::new(
-                RuleKind::Underride,
-                id.into(),
-                actions.clone(),
-            ))
-            .await?;
-        if !rule.enabled {
+        changed = true;
+        if delivery != Disabled {
             client
-                .send(set_pushrule_enabled::v3::Request::enable(
-                    RuleKind::Underride,
+                .send(set_pushrule_actions::v3::Request::new(
+                    kind.clone(),
                     id.into(),
+                    delivery.actions(),
+                ))
+                .await?;
+        }
+        if rule.enabled() != (delivery != Disabled) {
+            client
+                .send(set_pushrule_enabled::v3::Request::new(
+                    kind,
+                    id.into(),
+                    delivery != Disabled,
                 ))
                 .await?;
         }
     }
+    ensure!(changed, "rule unavailable on this homeserver");
     Ok(())
 }
 

@@ -143,6 +143,10 @@ With read-receipt sharing disabled, the receiver then chooses **Mark all as read
 
 `--notification-email` uses MailHog as Synapse's SMTP server. It enables email delivery to two account addresses and checks the DM text in both inboxes. After Chatrix restarts, disabling the first address removes only that pusher. The second inbox receives the next DM.
 
+`--event-notifications` compares Off, On and Noisy in the server feed for structured user and room mentions, invitations, call invites, bot notices and room upgrades. A call invite tests the notification rule; the test does not establish a call. Synapse in this fixture does not offer the legacy display-name rule.
+
+`--keyword-notifications` adds two keywords, including one while delivery is off. It checks suppression, highlight and sound actions, restarts, then removes one word. The remaining keyword still notifies, and the test checks that a custom rule from another client retains its actions.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Enable notifications for this account | Normally on; inverse of `.m.rule.master.enabled` | Account push rule | Disable and send a mention. Re-enable and send another. Compare event IDs in the account's notifications. |

@@ -820,7 +820,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--notification-email"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--notification-email"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -828,6 +828,14 @@ with ExitStack() as cleanup:
             with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, method=method, headers=headers,
                                  data=json.dumps(data).encode() if data is not None else None)) as response:
                 return json.load(response)
+        if sys.argv[1:] == ["--event-notifications"]:
+            from notification_journeys import event_rules
+            event_rules(alice, bob, api, until)
+            sys.exit(0)
+        if sys.argv[1:] == ["--keyword-notifications"]:
+            from notification_journeys import keywords
+            keywords(alice, bob, api, until)
+            sys.exit(0)
         if sys.argv[1:] == ["--notification-email"]:
             from email import message_from_string, policy
             def pushkeys():
@@ -999,6 +1007,7 @@ with ExitStack() as cleanup:
                 ("DM", "room_one_to_one"), ("Encrypted", "encrypted_room_one_to_one"),
                 ("Meadow", "message"), ("Harbor", "encrypted")]):
                 alice.click(room_name, left=70, right=438)
+                alice.see(room_name, left=440)
                 selected = alice.selected()
                 prefix = "rooms/" + quote(selected, safe="") + "/messages?dir=b&limit=8"
                 kind = "m.room.encrypted" if index in (1,3) else "m.room.message"

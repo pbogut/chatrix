@@ -5,7 +5,9 @@ mod leaving;
 mod membership;
 mod messages;
 mod notifications;
-pub(crate) use notifications::{message_notification_modes, room_notification_mode};
+pub(crate) use notifications::{
+    keyword_settings, message_notification_modes, room_notification_mode,
+};
 mod people;
 pub use messages::MessageAction;
 mod profile_editor;
@@ -247,6 +249,7 @@ pub enum Command {
     About,
     AccountNotifications(String),
     MessageNotificationMode(String, String),
+    NotificationKeyword(String, String),
     NotificationTargets(Option<(String, bool)>),
     EmailAddresses(EmailEdit),
     DesktopNotifications(String, Option<bool>),
@@ -1131,6 +1134,9 @@ impl Actor {
             }
             Command::MessageNotificationMode(id, mode) => {
                 notifications::set_message_mode(client, &id, &mode).await?
+            }
+            Command::NotificationKeyword(action, value) => {
+                notifications::edit_keywords(client, &action, &value).await?
             }
             Command::NotificationTargets(change) => {
                 return notifications::notification_targets(client, change).await;
