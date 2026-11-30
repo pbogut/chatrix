@@ -111,6 +111,13 @@ pub struct State {
     pub other_rooms: Vec<OtherRoom>,
     pub selection: Selection,
     pub members: Vec<Member>,
+    pub typing_users: std::collections::HashMap<
+        matrix_sdk::ruma::OwnedRoomId,
+        Vec<matrix_sdk::ruma::OwnedUserId>,
+    >,
+    typing_sender: Option<
+        tokio::sync::watch::Sender<Option<(matrix_sdk::ruma::OwnedRoomId, std::time::Instant)>>,
+    >,
     pub rows: imbl::Vector<Row>,
     pub draft: Option<String>,
     pub draft_error: String,
@@ -261,6 +268,22 @@ impl Backend {
             self.edit(|s| s.system_dark = dark);
         }
     }
+    pub fn typing_notice(&self, room: &str, typing: bool) -> Result<()> {
+        let state = self.state.read().unwrap();
+        ensure!(state.selection.room == room, "room is no longer open");
+        if !state.preferences.dont_send_typing
+            && state.connection == "online"
+            && let Some(sender) = &state.typing_sender
+        {
+            let notice = if typing {
+                Some((RoomId::parse(room)?, std::time::Instant::now()))
+            } else {
+                None
+            };
+            sender.send_replace(notice);
+        }
+        Ok(())
+    }
     pub fn narrow_navigation(&self, open: bool) {
         self.edit(|s| s.narrow_navigation = open);
     }
@@ -329,6 +352,7 @@ impl Actor {
                 }
                 Event::SyncError(device, message) if self.matches(&device) => {
                     self.handle.edit(|s| {
+                        s.typing_users.clear();
                         s.connection = "offline";
                         s.notice = message;
                     });
@@ -390,6 +414,11 @@ impl Actor {
                     String::new()
                 };
             }
+            if prefs.dont_send_typing
+                && let Some(sender) = &s.typing_sender
+            {
+                sender.send_replace(None);
+            }
             s.preferences = prefs;
         });
     }
@@ -398,6 +427,56 @@ impl Actor {
         self.handle.media.attach(client.clone());
         let device = client.device_id().unwrap().to_string();
         let tx = self.handle.tx.clone();
+        let (typing_tx, mut typing_rx) = tokio::sync::watch::channel(
+            None::<(matrix_sdk::ruma::OwnedRoomId, std::time::Instant)>,
+        );
+        let typing_client = client.clone();
+        tokio::spawn(async move {
+            // Keep transient requests off the draft/send queue. Coalesce keystrokes
+            // while the network is slow and never replay stale activity.
+            let mut previous: Option<matrix_sdk::Room> = None;
+            while typing_rx.changed().await.is_ok() {
+                let requested = typing_rx.borrow_and_update().clone();
+                let room = requested
+                    .filter(|(_, at)| at.elapsed() < Duration::from_secs(4))
+                    .and_then(|(id, _)| typing_client.get_room(&id));
+                if let Some(old) = &previous
+                    && room.as_ref().map(|r| r.room_id()) != Some(old.room_id())
+                {
+                    let _ = old.typing_notice(false).await;
+                }
+                if let Some(active) = &room {
+                    let _ = active.typing_notice(true).await;
+                }
+                previous = room;
+            }
+        });
+        client.add_event_handler({
+            let handle = self.handle.clone();
+            let device = device.clone();
+            move |event: matrix_sdk::ruma::events::typing::SyncTypingEvent,
+                  room: matrix_sdk::Room| {
+                let (handle, device) = (handle.clone(), device.clone());
+                async move {
+                    handle.edit(|s| {
+                        if s.device != device {
+                            return;
+                        }
+                        let users: Vec<_> = event
+                            .content
+                            .user_ids
+                            .into_iter()
+                            .filter(|user| user != room.own_user_id())
+                            .collect();
+                        if users.is_empty() {
+                            s.typing_users.remove(room.room_id());
+                        } else {
+                            s.typing_users.insert(room.room_id().into(), users);
+                        }
+                    });
+                }
+            }
+        });
         client.add_event_handler({
             let tx = tx.clone();
             let device = device.clone();
@@ -444,6 +523,7 @@ impl Actor {
         let appearance = crate::appearance::Appearance::load(&account.directory);
         self.handle.edit(|s| {
             s.selection = saved;
+            s.typing_sender = Some(typing_tx);
             s.device = device.clone();
             s.connection = "syncing";
             s.user = client.user_id().unwrap().to_string();
@@ -912,6 +992,9 @@ impl Actor {
                 return;
             }
             s.draft = Some(String::new());
+            if let Some(sender) = &s.typing_sender {
+                sender.send_replace(None);
+            }
             s.draft_error.clear();
             let _ = self.handle.wake.try_send(());
         }
@@ -960,6 +1043,9 @@ impl Actor {
         self.pins = None;
         self.handle.edit(|s| {
             s.selection.room = id.to_owned();
+            if let Some(sender) = &s.typing_sender {
+                sender.send_replace(None);
+            }
             s.draft = Some(draft);
             s.draft_error.clear();
             s.rows.clear();

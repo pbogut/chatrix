@@ -64,6 +64,8 @@ pub struct AccountPreferences {
     pub layout: MessageLayout,
     pub timestamps: bool,
     pub twelve_hour: bool,
+    pub hide_typing: bool,
+    pub dont_send_typing: bool,
 }
 
 impl AccountPreferences {
@@ -93,6 +95,10 @@ impl AccountPreferences {
             twelve_hour: read("showTwelveHourTimestamps")
                 .as_bool()
                 .unwrap_or_default(),
+            dont_send_typing: read("dontSendTypingNotifications")
+                .as_bool()
+                .unwrap_or(false),
+            hide_typing: !read("showTypingNotifications").as_bool().unwrap_or(true),
         }
     }
 
@@ -107,7 +113,14 @@ impl AccountPreferences {
 
     pub async fn change(client: &Client, key: &str, value: &str) -> Result<Self> {
         let next = match (key, value) {
-            ("Images.size" | "alwaysShowTimestamps" | "showTwelveHourTimestamps", "") => None,
+            (
+                "Images.size"
+                | "alwaysShowTimestamps"
+                | "showTwelveHourTimestamps"
+                | "showTypingNotifications"
+                | "dontSendTypingNotifications",
+                "",
+            ) => None,
             ("Images.size", value) => {
                 Some(json!(serde_json::from_value::<ImageSize>(value.into())?))
             }
@@ -118,6 +131,8 @@ impl AccountPreferences {
                 | "video-rooms-space"
                 | "Spaces.allRoomsInHome"
                 | "alwaysShowTimestamps"
+                | "showTypingNotifications"
+                | "dontSendTypingNotifications"
                 | "showTwelveHourTimestamps",
                 value,
             ) => Some(json!(value.parse::<bool>()?)),

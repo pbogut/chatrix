@@ -27,8 +27,15 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
     let attachments = media.clone();
     let discard = media.clone();
     let drafts = backend.clone();
+    let typing = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .function("setTyping", move |args| {
+            typing
+                .typing_notice(args.string(0)?, args.boolean(1)?)
+                .map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
+        })
         .function("setComposerDraft", move |args| {
             drafts
                 .set_draft(args.string(0)?, args.string(1)?)
@@ -64,6 +71,7 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
         "rooms",
         "otherRooms",
         "members",
+        "typingUsers",
         "selectedRoom",
         "composerDraft",
         "composerDraftError",
@@ -105,6 +113,13 @@ pub fn chat(backend: &Backend, frame: Sender<bool>, picker: Sender<FilePicker>) 
                 "rooms" => json!(s.rooms),
                 "otherRooms" => json!(s.other_rooms),
                 "members" => json!(s.members),
+                "typingUsers" => {
+                    let users = matrix_sdk::ruma::RoomId::parse(&s.selection.room)
+                        .ok()
+                        .filter(|_| !s.preferences.hide_typing)
+                        .and_then(|room| s.typing_users.get(&room));
+                    json!(users.into_iter().flatten().collect::<Vec<_>>())
+                }
                 "selectedRoom" => json!(s.selection.room),
                 "composerDraft" => json!(s.draft),
                 "composerDraftError" => json!(s.draft_error),
@@ -348,6 +363,7 @@ pub fn account(
             Ok(host(
                 json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
+                "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences)}),
             ))

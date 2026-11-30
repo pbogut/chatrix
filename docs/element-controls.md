@@ -58,6 +58,15 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 | System font name | Initially empty | Device, editable only with system font enabled | Compare a proportional face to a monospace face in a line containing `iiiiWWWW`; reopen settings and check the stored name. |
 | Image size in the timeline | Default or Large; initially Default | Account | `--element-appearance` changes to Large in Element, measures the same decoded picture in Chatrix, restores Default in Chatrix and reopens the control in Element. |
 
+## User settings > Preferences
+
+Source: [Preferences tab][preferences]. Other controls in this tab still need acceptance checks.
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Send typing notifications | On by default | Account; Element stores the inverse in `dontSendTypingNotifications` | `--typing` types on one device and checks the other user's composer. Turn sending off and restart; typing remains private until re-enabled. |
+| Show typing notifications | On by default | Account, `showTypingNotifications` | `--typing` checks the incoming indicator disappears after a send and stays hidden when disabled. Your own typing never appears in it. |
+
 ## User settings > Sidebar > Spaces to show
 
 Source: [Sidebar tab][sidebar]. Element writes both settings to `im.vector.web.settings`. Changing one group must preserve the other entries in `Spaces.enabledMetaSpaces`.
@@ -96,6 +105,7 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 [layout]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/LayoutSwitcher.tsx
 [font]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/FontScalingPanel.tsx
 [sidebar]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/SidebarUserSettingsTab.tsx
+[preferences]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/PreferencesUserSettingsTab.tsx
 [account]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/AccountUserSettingsTab.tsx
 [profile]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/UserProfileSettings.tsx
 [threepid]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/AddRemoveThreepids.tsx

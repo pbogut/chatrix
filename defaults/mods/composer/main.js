@@ -1,13 +1,15 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation } from "chatrix";
+import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel } from "chatrix";
 
 export default class Composer extends View {
   init() {
     this.input = InputState.new({placeholder: "Write a message…"});
     this.input.on("change", () => {
       if (this.room && this.room === selectedRoom() && composerDraft() !== null) {
-        this.lastDraft = this.input.value();
+        const text = this.input.value();
+        if (text !== composerDraft()) setTyping(this.room, !!text);
+        this.lastDraft = text;
         setComposerDraft(this.room, this.lastDraft);
       }
     });
@@ -51,6 +53,9 @@ export default class Composer extends View {
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
     const {colors, fontDelta} = presentation();
+    const typing = typingUsers();
+    const people = typing.length ? members() : [];
+    const names = typing.map(id => contactLabel(id) ?? people.find(member => member.id === id)?.name ?? id);
     return v_flex().size_full().bg(colors.background).text_color(colors.text).p(8).text_size(16 + fontDelta)
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
         .when(!!preview, row => row.child(image(preview).w(26).h(26)))
@@ -62,6 +67,8 @@ export default class Composer extends View {
           .child(Input.new(this.input).disabled(draft === null).flex_1().h(40).px(10).rounded(6).bg(colors.field))
          .child(div().id("send").p(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send")))
+       .when(names.length > 0, el => el.child(div().text_size(12 + fontDelta).text_color(colors.muted)
+         .child(names.length === 1 ? `${names[0]} is typing…` : `${names.join(", ")} are typing…`)))
        .when(!!this.error || !!composerDraftError(), el => el.child(div().text_size(11).child(this.error || composerDraftError())));
   }
 }

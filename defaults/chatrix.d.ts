@@ -36,6 +36,9 @@ declare module "chatrix" {
   export function composerDraft(): string | null;
   export function setComposerDraft(roomId: string, text: string): void;
   export function composerDraftError(): string;
+  export function setTyping(roomId: string, typing: boolean): void;
+  /** Other users typing in the selected room, empty when indicators are disabled. */
+  export function typingUsers(): string[];
   export type RoomPanel = "info" | "people" | "pins";
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;

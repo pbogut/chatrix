@@ -186,7 +186,11 @@ export default class Account extends View {
         .child(div().font_semibold().child("Timeline preferences"))
         .child(label("These preferences apply to your Matrix account."))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
-        .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour));
+        .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour))
+        .child(button("send-typing", `Send typing notifications: ${s.sendTyping ? "on" : "off"}`,
+          cx => this.run(cx, "accountPreference", "dontSendTypingNotifications", s.sendTyping ? "true" : "")))
+        .child(button("show-typing", `Show typing notifications: ${s.showTyping ? "on" : "off"}`,
+          cx => this.run(cx, "accountPreference", "showTypingNotifications", s.showTyping ? "false" : "")));
     } else if (this.keyFiles) {
       const exporting = this.keyFiles === "export";
       const title = exporting ? "Export room keys" : "Import room keys";

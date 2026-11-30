@@ -191,11 +191,14 @@ class Desktop:
                                          "-depth", "8", "rgb:-"], env=self.env)
         return pixel[:3].hex()
 
-    def send(self, body):
+    def type_message(self, body):
         button = self.see("Send")
         self.xdo("mousemove", "--window", self.window, int(button["left"]) - 45,
                  int(button["top"]) + int(button["height"]) // 2, "click", 1)
         self.xdo("type", body)
+
+    def send(self, body):
+        self.type_message(body)
         self.xdo("key", "Return")
 
     def session(self):
@@ -269,6 +272,58 @@ with ExitStack() as cleanup:
         print("Captured Chatrix room, profile and settings:", output, flush=True)
         sys.exit(0)
     alice.login()
+    if sys.argv[1:] == ["--typing"]:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        def indicator(desktop):
+            image = subprocess.check_output(["import", "-window", desktop.window, "-crop", "360x32+440+706",
+                                             "-resize", "300%", "-colorspace", "Gray", "-negate", "png:-"], env=desktop.env)
+            text = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7"], input=image, capture_output=True, check=True)
+            return "typing" in text.stdout.decode().lower()
+        def toggle(desktop, title):
+            desktop.click("Settings")
+            desktop.click("Preferences")
+            def typing_switch():
+                words = desktop.words(True, enlarged=True)
+                return next((w for w in words if w["text"] == title and any(
+                    t["text"] == "typing" and abs(int(t["top"]) - int(w["top"])) < 5 for t in words)), None)
+            switch = until(title + " typing notifications", typing_switch)
+            desktop.xdo("mousemove", "--window", desktop.window, int(switch["left"]) + 4, int(switch["top"]) + 4, "click", 1)
+            desktop.click("chat")
+        alice.type_message("Crocus")
+        alice.see("Crocus", left=440)
+        until("Bob sees Alice typing", lambda: indicator(bob))
+        assert not indicator(alice)
+        bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "bob-typing.png"))
+        alice.xdo("key", "Return")
+        until("sending clears typing", lambda: not indicator(bob))
+        toggle(bob, "Show")
+        alice.type_message("Quiet")
+        for _ in range(4):
+            assert not indicator(bob)
+        toggle(bob, "Show")
+        alice.xdo("type", "again")
+        until("re-enabled incoming notices", lambda: indicator(bob))
+        toggle(alice, "Send")
+        until("turning off outgoing notices clears typing", lambda: not indicator(bob))
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.click("Settings")
+        alice.click("Preferences")
+        send_top = int(alice.see("Send")["top"])
+        until("outgoing typing preference restored", lambda: any(
+            r["text"].lower() == "off" and abs(int(r["top"]) - send_top) < 6
+            for r in alice.words(True, enlarged=True)))
+        alice.click("chat")
+        alice.type_message("private")
+        for _ in range(4):
+            assert not indicator(bob)
+        toggle(alice, "Send")
+        alice.type_message("public")
+        until("outgoing notices restored after restart", lambda: indicator(bob))
+        print("PASS: typing is visible on the peer only; incoming and outgoing switches suppress it", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--drafts"]:
         def type_draft(text):
             send = alice.see("Send")
