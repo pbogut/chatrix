@@ -179,8 +179,8 @@ With `feature_notification_settings2`, Element uses the [new tab](https://github
 |---|---|---|
 | Default notification level | All messages; people, mentions and keywords; mentions and keywords only. Initially all messages. | Send a DM, group message and explicit mention under each setting. |
 | Play a sound for people / mentions and keywords / calls | Three independent switches. Reset selects default, default and ring respectively. | `--grouped-notifications` toggles each switch and sends a DM, structured mention or call invite. All six events produce banners. The test records a 740 Hz tone only for the three enabled cases. |
-| Invitations / room activity / bot notices | Independent switches; reset to on, off, on | Send each event type; compare its delivery with an ordinary message. |
-| `@room` / mentions of me / keywords | Three independent switches, initially on | Enable one kind at a time and compare the events in the notifications feed. |
+| Invitations / room activity / bot notices | Independent switches; reset to on, off, on | `--grouped-notifications` invites the receiver, upgrades a joined room and sends a bot notice with each switch off and on. Only enabled events reach the account feed. |
+| `@room` / mentions of me / keywords | Three independent switches, initially on | `--grouped-notifications` sends structured room and user mentions with each switch off and on, then compares event IDs. Silencing a keyword suppresses its next match. |
 | Add / remove keyword | Empty after reset | Change one keyword, preserve the others and check from another session. |
 | Proceed | Shown when existing rules need reconciliation | Compare rules before and after accepting the proposed changes. |
 | Reset | Restore the new tab's default notification rules | Compare returned rules and verify fresh delivery; unrelated room-specific settings must retain their scope. |

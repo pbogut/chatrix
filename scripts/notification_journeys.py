@@ -152,6 +152,58 @@ def grouped_notifications(alice, bob, api, until, second_device):
     assert restored == rules()
     print("PASS: turning off the notifications beta on one device survived restart. A second device on the same account kept grouped settings. Reset restored the deployment choice without changing account rules.", flush=True)
     bob.click("Activity", buttons=True)
+    grouped_invitations(alice, bob, api, until, rules, feed, notified)
+    open_notifications(bob)
+    bob.click("Activity", buttons=True)
+    def toggle_row(label):
+        def find():
+            words = bob.words(True, enlarged=True)
+            for word in words:
+                y = int(word["top"])
+                line = sorted((w for w in words if abs(int(w["top"]) - y) < 5), key=lambda w: int(w["left"]))
+                if " ".join(w["text"] for w in line).casefold().startswith(label.casefold() + ":"):
+                    return line[0]
+        word = until(label + " switch", find)
+        bob.xdo("mousemove", "--window", bob.window, int(word["left"]) + 4, int(word["top"]) + 4, "click", 1)
+
+    def notice(text):
+        return api(alice, f"rooms/{room}/send/m.room.message/{text}", "PUT",
+                   {"msgtype":"m.notice", "body":text, "m.mentions":{}})["event_id"]
+    def room_mention(text):
+        return api(alice, f"rooms/{room}/send/m.room.message/{text}", "PUT",
+                   {"msgtype":"m.text", "body":text, "m.mentions":{"room":True}})["event_id"]
+    def room_upgrade(name):
+        old = api(alice, "createRoom", "POST", {"name":name, "room_version":"10", "preset":"public_chat"})["room_id"]
+        path = "rooms/" + quote(old, safe="")
+        api(bob, "join/" + quote(old, safe=""), "POST", {})
+        api(alice, path + "/upgrade", "POST", {"new_version":"11"})
+        history = api(alice, path + "/messages?dir=b&limit=10")["chunk"]
+        return next(e["event_id"] for e in history if e["type"] == "m.room.tombstone")
+    for label, rule_id, dispatch in [
+        ("Bot notices", ".m.rule.suppress_notices", notice),
+        ("Room activity", ".m.rule.tombstone", room_upgrade),
+        ("Mentions of me", ".m.rule.is_user_mention", lambda text: send(room, text, True)),
+        ("Room mentions", ".m.rule.is_room_mention", room_mention),
+    ]:
+        def enabled():
+            rule = rules()[rule_id]
+            if label == "Bot notices":
+                return not rule["enabled"]
+            return rule["enabled"] and "notify" in rule["actions"]
+        for on in (False, True):
+            if enabled() != on:
+                toggle_row(label)
+                until(label + " rule updated", lambda: enabled() == on)
+            event = dispatch(label.replace(" ", "") + ("On" if on else "Off"))
+            if on:
+                until(label + " reached the account feed", lambda: feed().get(event))
+                assert quiet not in feed()
+            else:
+                quiet = event
+    print("PASS: bot notices, upgrades, structured user mentions and room mentions each reached the feed only with their grouped switch on.", flush=True)
+
+
+def grouped_invitations(alice, bob, api, until, rules, feed, notified):
     def invite(name):
         room = api(alice, "createRoom", "POST", {"name": name, "invite": ["@bob:chatrix.test"]})["room_id"]
         path = "rooms/" + quote(room, safe="") + "/messages?dir=b&limit=20"

@@ -40,7 +40,7 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write(f"cas_config:\n  server_url: http://127.0.0.1:{sys.argv[2]}\n")
 PY
 fi
-if [[ ${1:-} == --event-notifications ]]; then
+if [[ ${1:-} == --event-notifications || ${1:-} == --grouped-notifications ]]; then
     docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
 with open("/data/homeserver.yaml", "a") as config:
     config.write("\nrc_joins:\n  local: {per_second: 20, burst_count: 40}\n")
