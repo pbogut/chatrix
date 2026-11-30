@@ -1029,6 +1029,9 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "ctrlFForSearch", ""))))
         .child(div().font_semibold().child("Composer"))
         .child(toggle("MessageComposerInput.useMarkdown", "Enable Markdown", p.markdown))
+        .child(toggle("MessageComposerInput.surroundWith", "Surround selected text when typing special characters", p.surroundWith))
+        .when(!p.surroundWithInherited, el => el.child(button("reset-surround-with", "Restore default selection wrapping",
+          cx => this.run(cx, "accountPreference", "MessageComposerInput.surroundWith", ""))))
         .child(toggle("MessageComposerInput.autoReplaceEmoji", "Automatically replace plain text Emoji", p.autoReplaceEmoji))
         .when(!p.autoReplaceEmojiInherited, el => el.child(button("reset-auto-emoji", "Restore default emoticon replacement",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.autoReplaceEmoji", ""))))

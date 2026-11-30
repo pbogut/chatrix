@@ -304,6 +304,7 @@ impl Appearance {
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autoReplaceEmoji":account.auto_replace_emoji.unwrap_or(defaults.auto_replace_emoji),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
+            "surroundWith":account.surround_with.unwrap_or(defaults.surround_with),"surroundWithInherited":account.surround_with.is_none(),
             "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
             "insertTrailingColon":account.insert_trailing_colon.or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
             "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),

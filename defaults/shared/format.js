@@ -12,7 +12,7 @@ function formatRange(text, selection, tokens) {
   return {start, end};
 }
 
-function emphasis(original, start, marker) {
+function emphasis(original, start, prefix, suffix = prefix) {
   // Blank lines separate Markdown paragraphs. Keep their whitespace intact.
   const paragraphs = original.split(/(\n[^\S\n]*\n(?:[^\S\n]*\n)*)/);
   const edits = [];
@@ -21,9 +21,9 @@ function emphasis(original, start, marker) {
     const part = paragraphs[i];
     if (i % 2 === 0 && part.trim()) {
       const word = part.trim(), first = pos + part.indexOf(word), last = first + word.length;
-      const wrapped = word.length > 2 * marker.length && word.startsWith(marker) && word.endsWith(marker);
-      const remove = wrapped ? marker.length : 0, add = wrapped ? "" : marker;
-      edits.push({start:first, end:first + remove, add}, {start:last - remove, end:last, add});
+      const wrapped = word.length > prefix.length + suffix.length && word.startsWith(prefix) && word.endsWith(suffix);
+      edits.push(...(wrapped ? delimit(first, last, "", "", prefix.length, suffix.length)
+        : delimit(first, last, prefix, suffix)));
     }
     pos += part.length;
   }
@@ -61,7 +61,7 @@ function quote(text, start, end) {
   return edits;
 }
 
-export function formatDraft(input, style) {
+export function formatDraft(input, style, closing) {
   const text = input.value(), selection = input.selected_range(), tokens = input.tokens();
   const {start, end} = formatRange(text, selection, tokens);
   if (start === end) return;
@@ -78,7 +78,9 @@ export function formatDraft(input, style) {
       linkCaret = link ? start + link[1].length : end + 3;
       break;
     }
-    default: return;
+    default:
+      if (closing === undefined || selection.start === selection.end) return;
+      edits = emphasis(original, start, style, closing);
   }
   const replace = (start, end, value) => {
     input.set_selected_range({start, end});

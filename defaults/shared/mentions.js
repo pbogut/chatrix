@@ -8,6 +8,7 @@ import { replaceEmoticon } from "./emoticons.js";
 const markdownKeys = {
   b:"bold", i:"italics", e:"code", "shift-l":"link", ">":"quote", "shift->":"quote",
 };
+const delimiters = {'"':'"', "_":"_", "`":"`", "'":"'", "*":"*", "~":"~", "$":"$", "(":")", "[":"]", "{":"}", "<":">"};
 
 export class MentionCompletion {
   constructor(input, cx) {
@@ -116,6 +117,16 @@ export class MentionCompletion {
     if (!enabled) return wrapper;
     const markdown = presentation().markdown;
     const editorKeys = div().flex_1().min_w(0).key_context(markdown ? "ChatrixComposer ChatrixMarkdown" : "ChatrixComposer");
+    if (presentation().surroundWith) {
+      editorKeys.on_key_down((event, cx) => {
+        const prefix = event.key_char;
+        if (!Object.hasOwn(delimiters, prefix)) return;
+        const {start, end} = this.input.selected_range();
+        if (start === end) return;
+        formatDraft(this.input, prefix, delimiters[prefix]);
+        cx.stop_propagation();
+      });
+    }
     for (const direction of ["older", "newer"]) {
       editorKeys.on_action("history-" + direction, () => {
         if (thread) recallComposerDraft(selectedRoom(), direction, thread);

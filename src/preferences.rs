@@ -93,6 +93,7 @@ pub struct AccountPreferences {
     pub dont_suggest_emoji: Option<bool>,
     pub disable_big_emoji: Option<bool>,
     pub auto_replace_emoji: Option<bool>,
+    pub surround_with: Option<bool>,
     pub insert_trailing_colon: Option<bool>,
     pub ctrl_enter_to_send: Option<bool>,
     pub ctrl_f_for_search: Option<bool>,
@@ -145,6 +146,7 @@ impl AccountPreferences {
             dont_suggest_emoji: read("MessageComposerInput.dontSuggestEmoji").as_bool(),
             disable_big_emoji: read("TextualBody.disableBigEmoji").as_bool(),
             auto_replace_emoji: read("MessageComposerInput.autoReplaceEmoji").as_bool(),
+            surround_with: read("MessageComposerInput.surroundWith").as_bool(),
             insert_trailing_colon: read("MessageComposerInput.insertTrailingColon").as_bool(),
             ctrl_enter_to_send: read("MessageComposerInput.ctrlEnterToSend").as_bool(),
             ctrl_f_for_search: read("ctrlFForSearch").as_bool(),
@@ -173,6 +175,7 @@ impl AccountPreferences {
                 "Images.size"
                 | "RoomList.showSections"
                 | "MessageComposerInput.autoReplaceEmoji"
+                | "MessageComposerInput.surroundWith"
                 | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
                 | "MessageComposerInput.dontSuggestEmoji"
@@ -196,6 +199,7 @@ impl AccountPreferences {
                 "home-space"
                 | "RoomList.showSections"
                 | "MessageComposerInput.autoReplaceEmoji"
+                | "MessageComposerInput.surroundWith"
                 | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
                 | "MessageComposerInput.dontSuggestEmoji"

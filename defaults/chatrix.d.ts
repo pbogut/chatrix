@@ -9,6 +9,7 @@ declare module "chatrix" {
     useSystemFont: boolean; systemFont: string; useBundledEmojiFont: boolean;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
     roomListSort: RoomListSort;
+    surroundWith: boolean; surroundWithInherited: boolean;
     showSections: boolean; deviceSectionsOverride: boolean; sectionsInherited: boolean;
     showRoomActivity: boolean; roomActivityInherited: boolean;
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;

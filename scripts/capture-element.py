@@ -501,6 +501,11 @@ def capture(root, output, mode):
                         suggestions = dialog.get_by_role("switch", name="Enable Emoji suggestions while typing")
                         replacement_label = "Automatically replace plain text Emoji"
                         replacement = dialog.get_by_role("switch", name=replacement_label)
+                        surround_label = "Surround selected text when typing special characters"
+                        surround = dialog.get_by_role("switch", name=surround_label)
+                        expect(surround).not_to_be_checked()
+                        dialog.get_by_text(surround_label, exact=True).click()
+                        expect(surround).to_be_checked()
                         expect(replacement).not_to_be_checked()
                         dialog.get_by_text(replacement_label, exact=True).click()
                         expect(replacement).to_be_checked()
@@ -520,6 +525,7 @@ def capture(root, output, mode):
                         expect(suggestions).to_be_checked()
                         expect(replacement).not_to_be_checked()
                         print("PASS: Element read the restored emoji suggestion preference from Chatrix.", flush=True)
+                        expect(surround).not_to_be_checked()
                         page.keyboard.press("Escape")
                         expect(room.locator("code").filter(has_text="Fern *spores*")).to_be_visible(timeout=60000)
                         guide = room.get_by_role("link", name="Field guide", exact=True)
