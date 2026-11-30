@@ -96,7 +96,7 @@ User settings, one checkbox per in-scope Element tab:
 
 - [ ] **Account:** profile and status, email/phone management and discovery, password change, delegated account management, deactivation and sign-out.
 - [ ] **Sessions:** current and other sessions, device details and naming, verification, QR pairing and individual or bulk sign-out.
-- [ ] **Appearance:** theme, layout/density, fonts and scaling, message and image sizing. Changes apply to the open room.
+- [x] **Appearance:** theme, layout/density, fonts and scaling, message and image sizing. `--themes` checks system matching, inheritance and configured palettes. `--timestamps` measures compact spacing. `--element-appearance` exchanges image-size choices with Element, checks Bubbles and IRC in chat and restores a deployment default after restart. Importing theme URLs is a Labs feature.
 
 `--fonts` measures the same message at 9 and 36 px, compares bundled and system emoji, and checks the second device stays unchanged. Restart restores the selected family and size; resetting restores the original text width.
 

@@ -345,7 +345,8 @@ export default class Account extends View {
         .when(p.layout === "group", el => el.child(button("density", p.compact ? "Compact layout: on" : "Compact layout: off", cx => set(cx, "compact", !p.compact))))
         .child(label("Timeline image size · account"))
         .child(h_flex().gap(8).children([["Default", "normal"], ["Large", "large"]].map(([name, value]) =>
-          button(value, (p.imageSize === value ? "✓ " : "") + name, cx => synced(cx, "Images.size", value === "normal" ? "" : value)))))
+          button(value, (p.imageSize === value ? "✓ " : "") + name, cx => synced(cx, "Images.size", value)))))
+        .when(!p.imageSizeInherited, el => el.child(button("inherit-image-size", "Use deployment image size", cx => synced(cx, "Images.size", ""))))
         .child(button("choose-size", `Text size: ${16 + p.fontDelta} px`, cx => {
           this.showSizes = !this.showSizes; cx.notify();
         }))

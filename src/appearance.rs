@@ -224,7 +224,8 @@ impl Appearance {
         let layout = self.layout.or(account.layout).unwrap_or(defaults.layout);
         serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme == Theme::System,
             "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
-            "layout":layout,"layoutInherited":self.layout.is_none(),"imageSize":account.image_size,
+            "layout":layout,"layoutInherited":self.layout.is_none(),
+            "imageSize":account.image_size.unwrap_or(defaults.image_size),"imageSizeInherited":account.image_size.is_none(),
             "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
             "showReadReceipts":!account.hide_receipts.unwrap_or(defaults.hide_receipts),"readReceiptsInherited":account.hide_receipts.is_none(),

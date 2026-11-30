@@ -15,7 +15,7 @@ declare module "chatrix" {
     insertTrailingColon: boolean; trailingColonInherited: boolean;
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
-    layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
+    layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; imageSizeInherited: boolean; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
     colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;

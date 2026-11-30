@@ -82,7 +82,7 @@ pub struct AccountPreferences {
     pub theme: Option<crate::appearance::Theme>,
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
     pub sidebar: Sidebar,
-    pub image_size: ImageSize,
+    pub image_size: Option<ImageSize>,
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
     pub markdown: Option<bool>,
@@ -118,7 +118,7 @@ impl AccountPreferences {
                     .unwrap_or(false),
                 ..Default::default()
             },
-            image_size: serde_json::from_value(read("Images.size")).unwrap_or_default(),
+            image_size: serde_json::from_value(read("Images.size")).ok(),
             theme: serde_json::from_value(read("theme")).ok(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
                 .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),

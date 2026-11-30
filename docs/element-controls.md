@@ -146,7 +146,7 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 | Use bundled emoji font | On by default | Device, advanced section | `--fonts` compares the colored petals of a sunflower from Twemoji Mozilla to the system glyph on Linux. Ordinary text keeps its width; the second device keeps the bundled glyph. |
 | Use a system font | Off by default | Device, advanced section | `--fonts` applies DejaVu Sans Mono, restarts, then disables it. The room returns to its original proportional text width. |
 | System font name | Initially empty; accepts a comma-separated list of families | Device, editable only with system font enabled | `--fonts` puts a missing family before quoted `DejaVu Sans Mono`. The saved list survives restart. Chatrix uses the installed monospace family and the second device keeps its proportional font. |
-| Image size in the timeline | Default or Large; initially Default | Account | `--element-appearance` changes to Large in Element, measures the same decoded picture in Chatrix, restores Default in Chatrix and reopens the control in Element. |
+| Image size in the timeline | Default or Large; initially Default | Account override above deployment `Images.size` | `--element-appearance` changes to Large in Element, measures the picture in Chatrix, selects Default in Chatrix and reopens the control in Element. After restarting with a Large deployment default, the picture stays small until **Use deployment image size** removes the override. |
 
 ## User settings > Notifications
 

@@ -79,6 +79,8 @@ pub struct SettingDefaults {
     #[serde(rename = "ctrlFForSearch")]
     pub ctrl_f_for_search: bool,
     pub layout: crate::preferences::MessageLayout,
+    #[serde(rename = "Images.size")]
+    pub image_size: crate::preferences::ImageSize,
     #[serde(rename = "alwaysShowTimestamps")]
     pub timestamps: bool,
     #[serde(rename = "showTwelveHourTimestamps")]

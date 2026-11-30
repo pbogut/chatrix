@@ -3325,6 +3325,17 @@ with ExitStack() as cleanup:
             alice.click("chat")
             alice.send("Restored")
             assert peer.wait(timeout=60) == 0
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {"Images.size": "large"}}))
+            alice.start()
+            until("explicit normal size survived larger deployment default", lambda: 55000 < alice.color_area(fern) < 69000)
+            alice.xdo("key", "ctrl+comma")
+            alice.click("Appearance")
+            alice.click("deployment")
+            alice.click("chat")
+            until("image inherited larger deployment size", lambda: alice.color_area(fern) > 130000)
+            print("PASS: the explicit Default choice followed the account across restart. Removing that override enlarged the image to the deployment size.", flush=True)
             sys.exit(0)
         if element_messages:
             alice.see("Goldenrod", left=440)
