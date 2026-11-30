@@ -30,6 +30,8 @@ pub(super) async fn link_content(
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
     unread: u64,
+    #[serde(skip)]
+    pending_notifications: u64,
     mentions: u64,
     marked_unread: bool,
     favourite: bool,
@@ -39,6 +41,10 @@ pub struct Activity {
 }
 
 impl Activity {
+    pub fn is_unread(&self) -> bool {
+        self.marked_unread || self.unread > 0 || self.pending_notifications > 0
+    }
+
     pub(super) fn read(room: &matrix_sdk::Room) -> Self {
         use matrix_sdk::latest_events::LatestEventValue::*;
         let latest = room.latest_event();
@@ -76,6 +82,9 @@ impl Activity {
         };
         Self {
             unread: room.num_unread_messages(),
+            pending_notifications: room
+                .num_unread_notifications()
+                .max(room.unread_notification_counts().notification_count),
             mentions: room.num_unread_mentions(),
             marked_unread: room.is_marked_unread(),
             favourite: room.is_favourite(),
@@ -109,6 +118,7 @@ pub enum RoomAction {
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
+    MarkAllRead,
     ReadThrough(String, String),
     NotificationMode(String, String),
     MembershipList {
@@ -183,6 +193,36 @@ pub enum RoomAction {
 }
 
 impl Actor {
+    async fn read_target(
+        room: &matrix_sdk::Room,
+    ) -> Result<Option<matrix_sdk::ruma::OwnedEventId>> {
+        if let Some(cache) = room.client().event_cache() {
+            let (cache, _handle) = cache.room(room.room_id()).await?;
+            if let Some(event) = cache
+                .rfind_map_event_in_memory_by(|e| e.event_id().map(ToOwned::to_owned))
+                .await?
+            {
+                return Ok(Some(event));
+            }
+        }
+        Ok(room.latest_event().event_id())
+    }
+
+    async fn mark_read(
+        &self,
+        room: &matrix_sdk::Room,
+        target: Option<matrix_sdk::ruma::OwnedEventId>,
+    ) -> Result<()> {
+        if let Some(event) = target {
+            room.send_multiple_receipts(self.read_receipts(event))
+                .await?;
+        }
+        if room.is_marked_unread() {
+            room.set_unread_flag(false).await?;
+        }
+        Ok(())
+    }
+
     fn read_receipts(&self, event: matrix_sdk::ruma::OwnedEventId) -> matrix_sdk::room::Receipts {
         let receipts = matrix_sdk::room::Receipts::new().fully_read_marker(event.clone());
         if self.handle.state.read().unwrap().send_public_receipts() {
@@ -479,11 +519,32 @@ impl Actor {
                 let room = client
                     .get_room(&RoomId::parse(id)?)
                     .context("room not found")?;
-                if !value && let Some(event) = room.latest_event().event_id() {
-                    room.send_multiple_receipts(self.read_receipts(event))
+                if value {
+                    room.set_unread_flag(true).await?;
+                } else {
+                    self.mark_read(&room, Self::read_target(&room).await?)
                         .await?;
                 }
-                room.set_unread_flag(value).await?;
+            }
+            RoomAction::MarkAllRead => {
+                let mut targets = Vec::new();
+                for room in client.joined_rooms() {
+                    if !room.is_space()
+                        && (room.is_marked_unread()
+                            || room.num_unread_messages() > 0
+                            || room.num_unread_notifications() > 0
+                            || room.unread_notification_counts().notification_count > 0)
+                    {
+                        targets.push((Self::read_target(&room).await?, room));
+                    }
+                }
+                let count = targets.len();
+                for (event, room) in targets {
+                    self.mark_read(&room, event)
+                        .await
+                        .with_context(|| format!("marking {} as read", room.room_id()))?;
+                }
+                return Ok(json!(count));
             }
             RoomAction::Create {
                 name,

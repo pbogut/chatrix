@@ -792,6 +792,12 @@ with ExitStack() as cleanup:
         if sys.argv[1:] == ["--message-notifications"]:
             alice.click("All", right=68)
             bob.xdo("key", "ctrl+comma")
+            bob.click("Preferences")
+            bob.click("public", buttons=True)
+            bob.see("sharing", buttons=True)
+            bob.click("chat")
+            bob.xdo("key", "ctrl+comma")
+            bob.see("pairing")
             bob.click("Notifications", buttons=True)
             bob.click("rules", buttons=True)
             def choose_mode(index, mode):
@@ -809,6 +815,7 @@ with ExitStack() as cleanup:
                 bob.xdo("mousemove", "--window", bob.window, int(button["left"]) + 4, int(button["top"]) + 4, "click", 1)
             def delivered():
                 return {n["event"]["event_id"]: n["actions"] for n in api(bob, "notifications?limit=50")["notifications"]}
+            tips = {}
             for index, (room_name, rule) in enumerate([
                 ("DM", "room_one_to_one"), ("Encrypted", "encrypted_room_one_to_one"),
                 ("Meadow", "message"), ("Harbor", "encrypted")]):
@@ -836,6 +843,31 @@ with ExitStack() as cleanup:
                         until("notification with chosen actions", lambda: delivered().get(event) == expected)
                         assert muted not in delivered()
                 print("PASS: Off, On and Noisy changed delivery for " + rule, flush=True)
+                tips[selected] = event
+            original = bob.selected()
+            def room_data(room, kind):
+                return "user/%40bob%3Achatrix.test/rooms/" + quote(room, safe="") + "/account_data/" + kind
+            for room in tips:
+                api(bob, room_data(room, "m.marked_unread"), "PUT", {"unread":True})
+            bob.click("Back", buttons=True)
+            bob.click("Mark", buttons=True)
+            bob.see("Marked")
+            def read_positions():
+                sql = "select room_id,event_id from receipts_linearized where user_id='@bob:chatrix.test' and receipt_type=?"
+                def receipts(kind):
+                    return json.loads(subprocess.check_output(["docker","exec",os.environ["CHATRIX_TEST_CONTAINER"],"python","-c",
+                        "import json,sqlite3,sys; print(json.dumps(dict(sqlite3.connect('/data/homeserver.db').execute(sys.argv[1],(sys.argv[2],)))))", sql,kind]))
+                return receipts("m.read.private"), receipts("m.read")
+            private, public = read_positions()
+            for room, event in tips.items():
+                assert private.get(room) == event and public.get(room) != event
+                assert not api(bob, room_data(room, "m.marked_unread"))["unread"]
+            bob.click("chat")
+            bob.click("All", right=68)
+            bob.click("Unreads", left=70, right=438)
+            bob.see("matching")
+            assert bob.selected() == original
+            print("PASS: Mark all as read cleared four rooms and their manual flags, sent private receipts, and preserved the open chat.", flush=True)
             sys.exit(0)
         bob.click("DM", left=70, right=438)
         dm = until("opened DM", lambda: (r := bob.selected()) != ROOM and r)

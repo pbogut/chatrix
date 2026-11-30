@@ -137,6 +137,8 @@ For the sound check, the test routes the receiver's ALSA output to a WAV file. A
 
 `--message-notifications` sends twelve messages from Chatrix. The receiver changes Off, On and Noisy for each of four categories: plaintext and encrypted messages in two-person and three-person rooms. The test compares each event ID and its actions in the homeserver notification feed.
 
+With read-receipt sharing disabled, the receiver then chooses **Mark all as read**. The unread filter empties without switching rooms. Synapse stores the private read position for the last message in each room and clears the four manual unread flags.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Enable notifications for this account | Normally on; inverse of `.m.rule.master.enabled` | Account push rule | Disable and send a mention. Re-enable and send another. Compare event IDs in the account's notifications. |

@@ -129,6 +129,7 @@ export default class Account extends View {
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "accountNotifications") this.notificationsEnabled = result;
+        if (action === "markAllRead") this.info = result ? `Marked ${result} room${result === 1 ? "" : "s"} as read` : "No unread rooms";
         if (action === "sessionNotifications" && this.sessionPage) {
           this.sessions = this.sessions.map(d => d.id === args[0] ? {...d, notifications:args[1]} : d);
         }
@@ -255,6 +256,7 @@ export default class Account extends View {
         .when(this.notificationsEnabled, el => el.child(button("message-rules", "Message rules", cx => {
           this.messageRulesPage = true; cx.notify();
         })))
+        .when(s.hasUnreadRooms, el => el.child(button("mark-all-read", "Mark all as read", cx => this.run(cx, "markAllRead"))))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
