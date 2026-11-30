@@ -285,6 +285,26 @@ Desktop-only Preferences use the [pinned desktop settings handlers](https://gith
 | General / Always show window menu bar | Off by default | Linux and Windows | Toggle with the main window open; restart and inspect the menu bar. |
 | General / Warn before quitting | On by default | Desktop | Request quit, cancel, then confirm. Repeat with the warning off. |
 
+## Context menus and controls in the room view
+
+Element writes these settings outside the account settings dialog. The [room list header](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/viewmodels/room-list/RoomListHeaderViewModel.ts), [section actions](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/stores/room-list-v3/section.ts) and [space preferences dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/SpacePreferencesDialog.tsx) define the entry points. These are acceptance checks unless a passing journey is named.
+
+| Path | Choices and initial value | Scope and availability | Effect to check |
+|---|---|---|---|
+| Room Options > Sort | Latest activity (default), Unread first, A-Z | Device, `RoomList.preferredSorting` | Change order in a list with read, mentioned, invited, muted and low-priority rooms. Traverse the displayed rows with Alt+Down. Restart; check another device keeps its order. |
+| Room Options > Appearance > Show message previews | Off unless configured | Device; same `RoomList.showMessagePreview` as Preferences | Toggle in the list, inspect a decrypted preview, then open Preferences and change it back. `--previews` exercises the Preferences entry point. |
+| Space menu > Preferences > Appearance > People | On by default | Account in the selected space, `Spaces.showPeopleInSpace`; no space admin permission required | Open a DM with a member of the space whose DM is not a child. Turn People off. The DM leaves this space's list but stays on Home. Verify the same space on a second device and a different space on the first. |
+| Create section | Name or cancel; no custom sections initially | Account, sections enabled; records the space where an empty section belongs | Cancel without creating a section, then create one above Chats. Check its name and space after restart on another device. |
+| Section header > Edit section / Remove section | Rename, cancel, confirm removal | Custom sections only; `RoomList.CustomSectionData` and `RoomList.OrderedCustomSections` | Rename a populated section and check both devices. Cancel removal before confirming. Its rooms must remain joined. |
+| Drag section | Custom sections and Chats can move; Favourites and Low priority have fixed positions | Account, sections enabled | Drag a custom section below Chats; verify the order on another device. |
+| Room menu > Move to section | Chats, Favourites, Low priority or an available custom section | Per-user room tags, sections enabled | Move the room from another room's context menu; check its new heading on both devices and the original draft. |
+| Section header / Collapse all / Expand all | Expanded initially; no bulk action for a flat list | Visible grouped list; remembers expanded headers while switching spaces | Collapse a section containing an unread room. Check the header's indicator, then expand and select the unread room. |
+| Room menu > Notifications | Per-room push rule; see [Room settings > Notifications](#room-settings--notifications) | Same account override from either entry point | `--room-notifications` changes the rule on another room without leaving the open draft. |
+| IRC timeline > drag sender-column divider | 80 px by default | Room on this device before the device default, `ircDisplayNameWidth`; IRC layout only | Drag in one room and compare the column in another. Reopen the first room after restart and measure its width. |
+| Right panel > open, close or change card | No saved card initially | Device-wide cards use `RightPanel.phasesGlobal`; room cards use `RightPanel.phases` on this device | Open a thread in one room, switch rooms and return. Restart and verify room-specific cards still point to the correct room and event. |
+| Room settings > Security & Privacy > Only send messages to verified users | Inherit device setting by default | Encrypted room, on this device, `blacklistUnverifiedDevices` | Override in one encrypted room only. Send to verified and unverified devices in two rooms, then remove the override. `--recipients` covers the device-wide setting. |
+| Room widget > position and size | Starts with the room's widget layout | Personal layout in this room, `Widgets.layout`; references the room layout event it overrides | Resize and reposition a widget, reopen it on a second session, then publish a new room layout and check which placement takes effect. |
+
 ## Desktop menus
 
 The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/vectormenu.ts) and [tray menu](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/tray.ts) are separate from the Keyboard tab. These are commands; none writes a Matrix setting. The checks below are pending for the native menus.
