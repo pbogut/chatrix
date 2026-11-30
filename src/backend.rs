@@ -126,6 +126,7 @@ pub struct State {
     pub push_rules_revision: u64,
     pub push_rules: Option<matrix_sdk::ruma::push::Ruleset>,
     pub desktop_settings: crate::desktop::NotificationSettings,
+    pub device_notifications_enabled: Option<bool>,
     pub desktop_notices: Vec<crate::desktop::Notice>,
     pub private_receipts_supported: Option<bool>,
     pub room_state_revision: u64,
@@ -231,6 +232,7 @@ pub enum Command {
     About,
     AccountNotifications(String),
     DesktopNotifications(String, bool),
+    SessionNotifications(String, bool),
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
     ChangePassword(String, String),
@@ -580,6 +582,7 @@ impl Actor {
         let contacts = people::labels(&account.directory);
         let appearance = crate::appearance::Appearance::load(&account.directory);
         let desktop = crate::desktop::NotificationSettings::load(&account.directory);
+        let notification_type = crate::desktop::event_type(&device);
         let mut ignored = client.subscribe_to_ignore_user_list_changes();
         self.handle.edit(|s| {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
@@ -666,6 +669,35 @@ impl Actor {
                 let event = match response {
                     Ok(r) => {
                         let user = client.user_id().unwrap();
+                        let register = activity_handle
+                            .state
+                            .read()
+                            .unwrap()
+                            .device_notifications_enabled
+                            .is_none();
+                        let local = if let Some(event) = r.account_data.iter().find(|e| {
+                            e.get_field::<String>("type").ok().flatten().as_ref()
+                                == Some(&notification_type)
+                        }) {
+                            event
+                                .get_field::<Value>("content")
+                                .ok()
+                                .flatten()
+                                .map(|v| !v["is_silenced"].as_bool().unwrap_or(false))
+                        } else if register {
+                            crate::desktop::set_device_enabled(&client, &device, None)
+                                .await
+                                .ok()
+                        } else {
+                            None
+                        };
+                        if let Some(enabled) = local {
+                            activity_handle.edit(|s| {
+                                if s.device == device {
+                                    s.device_notifications_enabled = Some(enabled);
+                                }
+                            });
+                        }
                         if let Some(rules) = r.account_data.iter().find(|e| {
                             e.get_field::<String>("type").ok().flatten().as_deref()
                                 == Some("m.push_rules")
@@ -679,7 +711,10 @@ impl Actor {
                         }
                         if (!first || resuming) && !r.notifications.is_empty() {
                             activity_handle.edit(|s| {
-                                if s.device == device && s.desktop_settings.enabled {
+                                if s.device == device
+                                    && s.desktop_settings.enabled
+                                    && s.device_notifications_enabled == Some(true)
+                                {
                                     s.desktop_notices.extend(crate::desktop::collect(
                                         &r,
                                         user.as_str(),
@@ -974,6 +1009,14 @@ impl Actor {
                 });
             }
             Command::ListSessions => return account.devices().await,
+            Command::SessionNotifications(id, enabled) => {
+                crate::desktop::set_device_enabled(client, &id, Some(enabled)).await?;
+                self.handle.edit(|s| {
+                    if s.device == id {
+                        s.device_notifications_enabled = Some(enabled);
+                    }
+                });
+            }
             Command::DesktopNotifications(key, value) => {
                 let settings =
                     crate::desktop::NotificationSettings::change(&account.directory, &key, value)?;

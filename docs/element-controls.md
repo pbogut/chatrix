@@ -131,6 +131,8 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 
 `--room-notifications` checks account-wide suppression on Synapse. On Linux it also runs Dunst on a private session bus, receives a desktop notification for a DM and activates it. Another message in the open DM produces no alert. Hiding the preview survives restart; disabling desktop delivery leaves the message visible in chat.
 
+The same test opens the receiving device's details from another session. Silencing that device stops its desktop alerts while the other session stays enabled and the notification still appears in the account feed. Re-enabling the receiver restores its next alert.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Enable notifications for this account | Normally on; inverse of `.m.rule.master.enabled` | Account push rule | Disable and send a mention. Re-enable and send another. Compare event IDs in the account's notifications. |

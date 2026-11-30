@@ -107,11 +107,16 @@ impl Account {
                 .cmp(&a.last_seen_ts)
                 .then(a.device_id.cmp(&b.device_id))
         });
-        Ok(devices.iter().map(|d| serde_json::json!({
+        let mut rows = Vec::with_capacity(devices.len());
+        for d in devices {
+            rows.push(serde_json::json!({
             "id":d.device_id, "name":d.display_name, "ip":d.last_seen_ip,
             "lastSeen":d.last_seen_ts, "current":self.client.device_id() == Some(&d.device_id),
             "verified":keys.get(&d.device_id).is_some_and(|k| k.is_verified_with_cross_signing()),
-        })).collect())
+            "notifications":crate::desktop::device_enabled(&self.client, d.device_id.as_str()).await?,
+            }));
+        }
+        Ok(rows.into())
     }
 
     pub async fn remove_devices(&self, ids: Vec<String>, password: String) -> Result<()> {

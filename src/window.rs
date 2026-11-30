@@ -57,10 +57,11 @@ impl ChatWindow {
         let mut state = self.backend.state.write().unwrap();
         for notice in std::mem::take(&mut state.desktop_notices) {
             if !state.desktop_settings.enabled
+                || state.device_notifications_enabled != Some(true)
                 || (window.is_window_active()
                     && self.frame.is_none()
                     && state.selection.room == notice.room
-                    && !state.narrow_navigation)
+                    && (!self.narrow || !state.narrow_navigation))
             {
                 continue;
             }

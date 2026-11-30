@@ -129,6 +129,9 @@ export default class Account extends View {
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "accountNotifications") this.notificationsEnabled = result;
+        if (action === "sessionNotifications" && this.sessionPage) {
+          this.sessions = this.sessions.map(d => d.id === args[0] ? {...d, notifications:args[1]} : d);
+        }
         if (action === "membershipDecision" && this.membership) {
           this.membership.rows = this.membership.rows.filter(r => r.event !== args[2]);
           this.membership.revision = null;
@@ -226,7 +229,10 @@ export default class Account extends View {
         .when(this.notificationsEnabled != null, el => el.child(button("account-notifications",
           "Notifications for this account: " + (this.notificationsEnabled ? "on" : "off"),
           cx => this.run(cx, "accountNotifications", this.notificationsEnabled ? "off" : "on"))))
-        .when(this.notificationsEnabled, el => el
+        .when(this.notificationsEnabled && s.deviceNotificationsEnabled != null, el => el
+          .child(button("device-notifications", `Notifications for this device: ${s.deviceNotificationsEnabled ? "on" : "off"}`,
+            cx => this.run(cx, "sessionNotifications", s.device, !s.deviceNotificationsEnabled))))
+        .when(this.notificationsEnabled && s.deviceNotificationsEnabled, el => el
           .child(button("desktop-notifications", `Desktop notifications: ${s.desktopNotifications.notificationsEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationsEnabled", !s.desktopNotifications.notificationsEnabled)))
           .child(button("notification-preview", `Message preview: ${s.desktopNotifications.notificationBodyEnabled ? "on" : "off"}`,
@@ -289,6 +295,8 @@ export default class Account extends View {
             this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
           }))
           .when(this.expanded === d.id, el => el.child(label(d.id))
+            .when(d.notifications != null, row => row.child(button("notify-" + d.id, `Session notifications: ${d.notifications ? "on" : "off"}`,
+              cx => this.run(cx, "sessionNotifications", d.id, !d.notifications))))
             .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`)))
           .when(this.sessionEdit === d.id, el => el.child(field("Session name", this.sessionName))
             .child(button("save-" + d.id, "Save name", cx => this.run(cx, "renameSession", d.id, this.sessionName.value())))

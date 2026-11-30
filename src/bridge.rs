@@ -475,6 +475,7 @@ pub fn account(
                 "sendReadReceipts":s.send_public_receipts(),"privateReceiptsSupported":s.private_receipts_supported,
                 "sendReceiptsInherited":s.preferences.send_receipts.is_none(),
                 "desktopNotifications":s.desktop_settings,
+                "deviceNotificationsEnabled":s.device_notifications_enabled,
                 "ignoredUsers":s.ignored_users,
                 "roomStateRevision":s.room_state_revision,
                 "pushRulesRevision":s.push_rules_revision,
@@ -525,6 +526,7 @@ pub fn account(
                 "about" => Command::About,
                 "accountNotifications" => Command::AccountNotifications(arg(1)?),
                 "desktopNotifications" => Command::DesktopNotifications(arg(1)?, args.boolean(2)?),
+                "sessionNotifications" => Command::SessionNotifications(arg(1)?, args.boolean(2)?),
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(
                     (2..args.len()).map(arg).collect::<Result<_, _>>()?,

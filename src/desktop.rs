@@ -1,9 +1,58 @@
 use std::{fs, path::Path};
 
-use anyhow::{Result, bail};
-use matrix_sdk::{deserialized_responses::RawAnySyncOrStrippedTimelineEvent, sync::SyncResponse};
+use anyhow::{Result, bail, ensure};
+use matrix_sdk::{
+    Client, deserialized_responses::RawAnySyncOrStrippedTimelineEvent, ruma::serde::Raw,
+    sync::SyncResponse,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+pub fn event_type(device: &str) -> String {
+    format!("org.matrix.msc3890.local_notification_settings.{device}")
+}
+
+pub async fn device_enabled(client: &Client, id: &str) -> Result<Option<bool>> {
+    let data = client
+        .account()
+        .account_data_raw(event_type(id).into())
+        .await?;
+    Ok(data
+        .map(|r| r.get_field::<bool>("is_silenced"))
+        .transpose()?
+        .map(|v| !v.unwrap_or(false)))
+}
+
+/// An absent choice registers this device without changing an existing preference.
+pub async fn set_device_enabled(
+    client: &Client,
+    device: &str,
+    choice: Option<bool>,
+) -> Result<bool> {
+    let account = client.account();
+    let kind = event_type(device);
+    let stored = account.fetch_account_data(kind.as_str().into()).await?;
+    ensure!(
+        stored.is_some() || client.device_id().is_some_and(|d| d.as_str() == device),
+        "this session does not support a remote notification switch"
+    );
+    let mut content = match stored {
+        Some(raw) => {
+            let current = !raw.get_field::<bool>("is_silenced")?.unwrap_or(false);
+            if choice.is_none_or(|value| value == current) {
+                return Ok(current);
+            }
+            raw.deserialize_as_unchecked::<serde_json::Map<String, Value>>()?
+        }
+        None => Default::default(),
+    };
+    let enabled = choice.unwrap_or(true);
+    content.insert("is_silenced".into(), (!enabled).into());
+    account
+        .set_account_data_raw(kind.into(), Raw::new(&content)?.cast_unchecked())
+        .await?;
+    Ok(enabled)
+}
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(default)]
