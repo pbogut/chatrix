@@ -100,6 +100,8 @@ User settings, one checkbox per in-scope Element tab:
 
 `--identity` verifies Alice and Bob, resets Alice's cryptographic identity, and checks that Bob's signature does not carry over. After restart Alice can still read local history. A second SAS comparison signs her replacement master key.
 
+`--sso` also resets Alice's identity on a homeserver with password login disabled. She approves the reset through the CAS provider in Chromium, then finishes in Chatrix on the same device.
+
 `--recipients` checks **Never send encrypted messages to unverified devices** with two receiving devices. Only the SAS-verified device decrypts the message while the restriction is on. The sender keeps its room, draft and device ID across the change. Turning the restriction off restores delivery to both devices.
 
 - [ ] **Help & About:** version and update information, diagnostics and report submission, cache clearing, server info, legal links and sensitive session details through the account screen.

@@ -88,6 +88,47 @@ def sign_in(desktop, root, until, server):
         identity = json.load(response)
     assert identity["user_id"] == "@alice:chatrix.test" and identity["device_id"] == saved["device_id"]
     print("PASS: cancelled browser sign-in, signed in with the Synapse CAS provider and restored the same device after restart.", flush=True)
+    verify_identity_reset(desktop, opened, server, saved, until)
+
+
+def verify_identity_reset(desktop, opened, server, session, until):
+    from identity_journey import enable_recovery, open_settings, scroll_settings
+    from playwright.sync_api import sync_playwright
+
+    def master_key():
+        user = session["user_id"]
+        request = Request(server + "/_matrix/client/v3/keys/query",
+                          json.dumps({"device_keys": {user: []}}).encode(),
+                          {"Authorization": "Bearer " + session["access_token"], "Content-Type": "application/json"})
+        with urlopen(request) as response:
+            return json.load(response)["master_keys"][user]["keys"]
+
+    enable_recovery(desktop, password=None)
+    previous = master_key()
+    open_settings(desktop)
+    desktop.click("Encryption", buttons=True)
+    scroll_settings(desktop, True)
+    desktop.click("cryptographic", buttons=True)
+    desktop.click("Continue", buttons=True)
+    opened.unlink()
+    desktop.click("Open", buttons=True)
+    url = until("browser reauthentication URL", lambda: opened.exists() and opened.read_text().strip())
+    assert url.startswith(server + "/_matrix/client/v3/auth/m.login.sso/fallback/web?")
+    assert parse_qs(urlsplit(url).query)["session"] and master_key() == previous
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page()
+        page.goto(url)
+        page.get_by_role("link", name="Continue with", exact=False).click()
+        page.get_by_role("button", name="Continue as Alice").click()
+        page.get_by_role("heading", name="Thank you").wait_for()
+        browser.close()
+    desktop.click("Finish", buttons=True)
+    until("replacement identity published after browser authentication", lambda: master_key() != previous)
+    scroll_settings(desktop, False)
+    desktop.see("Disabled")
+    assert desktop.session()["session"]["device_id"] == session["device_id"]
+    print("PASS: Alice approved the cryptographic identity reset in Chromium on an SSO-only homeserver. Chatrix published her replacement key on the same device.", flush=True)
 
 
 if __name__ == "__main__":

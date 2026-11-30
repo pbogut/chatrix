@@ -12,7 +12,7 @@ def open_settings(app):
     app.see("Encryption", buttons=True)
 
 
-def enable_recovery(app):
+def enable_recovery(app, password="chatrix-test-password"):
     open_settings(app)
     app.click("Encryption", buttons=True)
     app.click("Enable", buttons=True)
@@ -20,8 +20,9 @@ def enable_recovery(app):
     app.click("Continue", buttons=True)
     app.click("Enter", 28)
     app.xdo("key", "ctrl+v")
-    app.click("password", 28)
-    app.xdo("type", "chatrix-test-password")
+    if password:
+        app.click("password", 28)
+        app.xdo("type", password)
     app.click("Use", buttons=True)
     app.see("active")
     app.click("Back", buttons=True)
