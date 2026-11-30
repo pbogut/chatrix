@@ -304,6 +304,19 @@ Element writes these settings outside the account settings dialog. The [room lis
 | Right panel > open, close or change card | No saved card initially | Device-wide cards use `RightPanel.phasesGlobal`; room cards use `RightPanel.phases` on this device | Open a thread in one room, switch rooms and return. Restart and verify room-specific cards still point to the correct room and event. |
 | Room settings > Security & Privacy > Only send messages to verified users | Inherit device setting by default | Encrypted room, on this device, `blacklistUnverifiedDevices` | Override in one encrypted room only. Send to verified and unverified devices in two rooms, then remove the override. `--recipients` covers the device-wide setting. |
 | Room widget > position and size | Starts with the room's widget layout | Personal layout in this room, `Widgets.layout`; references the room layout event it overrides | Resize and reposition a widget, reopen it on a second session, then publish a new room layout and check which placement takes effect. |
+| Room list divider > resize / collapse / expand | Starts at the layout width; remembers the last nonzero width | Device; Element stores `RoomList.panelSize` separately from `RoomList.isPanelCollapsed` | Drag the list wider, collapse it and reopen it after restart. Check the expanded width and the independent width on another device. `--layout` covers dragging and restoring the Chatrix sidebars. |
+| Search > recent results | Empty initially; up to ten distinct room IDs, most recent first | Account, `SpotlightSearch.recentSearches` | Choose two room search results, then the first again. Reopen search on another device and check each appears once with the first on top. |
+| Invite > unable to find profiles > Close / Invite anyway / Invite anyway and never warn me again | Warn by default | Only the last choice writes the account preference `promptBeforeInviteUnknownUsers` | Cancel and verify no invitation arrived. Invite once and check the next unknown profile still prompts. Choose never warn and reopen Preferences on another device. |
+
+Element's [Matrix developer tools](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/DevtoolsDialog.tsx) have their own settings. The desktop inspector in the View menu is a separate command. These checks are pending.
+
+| Developer tools control | Default | Scope and prerequisite | Effect to check |
+|---|---|---|---|
+| Developer mode | Off | Account | Enable on one device and open the developer tools entry in another device's room context menu. Turn it off and check the entry disappears. |
+| Show hidden events in timeline | Off | Device | Send an otherwise hidden state event, turn visibility on, and reopen the room. Check the same event stays hidden on the other device. |
+| Enable widget screenshots on supported widgets | Off | Account; the widget must support screenshot requests | Open the menu for a supporting widget and one without that capability. Capture an image of the former. Disable screenshots from a second device and reopen both menus. |
+| Disable bandwidth-heavy features | Off; changing it requests a reload | Device above deployment | Compare avatar requests and typing notifications on two devices. Check the warning and the active choice after reload. |
+| Settings explorer > Save setting values | Inspect explicit values by level, globally and for the current room | Each key's supported, writable levels and the user's room permissions | Change a writable room override and check the effective value in that room. Remove it and verify inheritance. Invalid JSON must leave the prior values intact. |
 
 ## Desktop menus
 
