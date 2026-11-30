@@ -1,7 +1,7 @@
 import { View, div, image } from "gpui-kit";
 import { MentionCompletion } from "./mentions.js";
 import { ShareMenu } from "./share.js";
-import { h_flex, v_flex, InputState, Input, TextareaState, Textarea, Popover } from "gpui-base";
+import { Button, h_flex, v_flex, InputState, Input, TextareaState, Textarea, Popover } from "gpui-base";
 import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel, createPoll } from "chatrix";
 
 export default class Composer extends View {
@@ -116,14 +116,16 @@ export default class Composer extends View {
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
         .when(!!preview, row => row.child(image(preview).w(26).h(26)))
         .child(div().text_size(12).child(file.name))
-        .child(div().id("discard").cursor_pointer().text_size(12).child("Remove")
+        .child(Button.new("discard").accessibility_label("Remove attachment").cursor_pointer().text_size(12).child("Remove")
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
        .child(h_flex().items_center().gap(4).text_size(13 + fontDelta)
-          .child(div().id("attach").cursor_pointer().px(4).py(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
+           .child(Button.new("attach").accessibility_label("Attach a file").disabled(!!this.busy || draft === null)
+             .cursor_pointer().px(4).py(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
          .when(!!room && draft !== null && !file, el => el.child(this.shareMenu.render(room, null, colors)))
          .when(!!room && draft !== null, el => el.child(this.pollEditor(room, colors)))
           .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null))
-          .child(div().id("send").px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
+           .child(Button.new("send").accessibility_label("Send message").disabled(!!this.busy || draft === null || (!draft.trim() && !file))
+             .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send")))
        .when(names.length > 0, el => el.child(div().text_size(12 + fontDelta).text_color(colors.muted)
          .child(names.length === 1 ? `${names[0]} is typing…` : `${names.join(", ")} are typing…`)))

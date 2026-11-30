@@ -1,0 +1,34 @@
+"""Inspect the AT-SPI tree of a disposable Chatrix window. Run with system Python."""
+import json
+import sys
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi
+
+Atspi.init()
+desktop = Atspi.get_desktop(0)
+pid = int(sys.argv[1])
+buttons = {}
+
+
+def visit(node):
+    if node.get_role() == Atspi.Role.PUSH_BUTTON:
+        buttons[node.get_name()] = node
+    for i in range(node.get_child_count()):
+        child = node.get_child_at_index(i)
+        if child:
+            visit(child)
+
+
+for i in range(desktop.get_child_count()):
+    app = desktop.get_child_at_index(i)
+    if app and app.get_process_id() == pid:
+        visit(app)
+
+if len(sys.argv) > 2:
+    node = buttons[sys.argv[2]]
+    assert node.get_n_actions() and node.do_action(0), f"no action for {sys.argv[2]}"
+else:
+    print(json.dumps(sorted(buttons)))

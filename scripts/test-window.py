@@ -148,6 +148,18 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+        if sys.argv[1:] == ["--accessibility"]:
+            runtime = root / f"{name}-runtime"
+            runtime.mkdir(mode=0o700)
+            self.env.update(XDG_RUNTIME_DIR=str(runtime), GSETTINGS_BACKEND="memory",
+                            ATSPI_DBUS_IMPLEMENTATION="dbus-daemon")
+            self.env.pop("AT_SPI_BUS_ADDRESS", None)
+            launcher = subprocess.Popen(["/usr/lib/at-spi-bus-launcher", "--launch-immediately"], env=self.env)
+            cleanup.callback(stop, launcher)
+            until("screen reader bus", lambda: self.run("gdbus", "call", "--session", "--dest", "org.a11y.Bus",
+                  "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress", check=False).returncode == 0)
+            self.run("gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
+                     "--method", "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>")
         if name == "alice" and sys.argv[1:] == ["--location"]:
             portal = subprocess.Popen(["/usr/bin/python3", "scripts/location-portal.py", str(root)], env=self.env)
             cleanup.callback(stop, portal)
@@ -573,6 +585,27 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--accessibility"]:
+        def controls(*action):
+            return alice.run("/usr/bin/python3", "scripts/accessible-controls.py", str(alice.app.pid), *action).stdout
+        expected = {"Open room settings", "Room info: Encrypted workshop", "Search this room", "People",
+                    "Send message", "Attach a file"}
+        until("named header buttons in the screen reader tree", lambda: expected <= set(json.loads(controls())))
+        controls("Room info: Encrypted workshop")
+        alice.see("Pinned", left=800)
+        controls("People")
+        alice.see("Members", left=800)
+        controls("Open room settings")
+        alice.see("General")
+        alice.click("chat")
+        assert alice.selected() == ROOM
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        alice.type_message("Calendula")
+        controls("Send message")
+        bob.see("Calendula", left=440)
+        print("PASS: AT-SPI exposed the header and composer buttons by name. Their actions opened room info, people and room settings, and sent an encrypted message that the peer decrypted.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--search-index"]:
         from search_index_journey import check_index
         check_index(alice, Desktop("bob", root, cleanup), until)
