@@ -46,7 +46,7 @@ def check_fonts(alice, laptop, until):
     alice.click("Use", buttons=True, left=350)
     scroll(True)
     alice.click("family", dy=29)
-    alice.xdo("type", "DejaVu Sans Mono")
+    alice.xdo("type", 'Absent, "DejaVu Sans Mono", Noto Sans')
     alice.click("Apply")
     back()
     mono = width(alice)
@@ -55,7 +55,7 @@ def check_fonts(alice, laptop, until):
     restart()
     assert abs(width(alice) - mono) <= 2
     advanced()
-    alice.see("DejaVu")
+    alice.see("Absent")
     alice.click("Use", buttons=True, left=350)
     back()
     until("restored proportional text width", lambda: abs(width(alice) - original) <= 2)

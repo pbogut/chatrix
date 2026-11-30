@@ -412,8 +412,15 @@ impl Appearance {
         }
     }
 
-    pub fn ui_font(&self) -> gpui::Font {
-        let mut font = gpui::font(self.font_family().to_owned());
+    pub fn ui_font(&self, available: &[String]) -> gpui::Font {
+        let mut families = self.font_family().split(',').filter_map(|value| {
+            let name = value.trim().trim_matches(['"', '\'']).trim();
+            available
+                .iter()
+                .find(|installed| installed.eq_ignore_ascii_case(name))
+                .cloned()
+        });
+        let mut font = gpui::font(families.next().unwrap_or_else(|| ".SystemUIFont".into()));
         let emoji = if self.use_bundled_emoji_font.unwrap_or(true) {
             "Twemoji Mozilla"
         } else if cfg!(target_os = "macos") {
@@ -423,7 +430,8 @@ impl Appearance {
         } else {
             "Noto Color Emoji"
         };
-        font.fallbacks = Some(gpui::FontFallbacks::from_fonts(vec![emoji.into()]));
+        let fallbacks = families.chain(std::iter::once(emoji.into())).collect();
+        font.fallbacks = Some(gpui::FontFallbacks::from_fonts(fallbacks));
         font
     }
 }
