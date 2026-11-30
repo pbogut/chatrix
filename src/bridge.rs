@@ -201,6 +201,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         "setFavourite",
         "setLowPriority",
         "markUnread",
+        "readThrough",
     ] {
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
@@ -239,6 +240,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
                 "setFavourite" => RoomAction::Favourite(id, args.boolean(1)?),
                 "setLowPriority" => RoomAction::LowPriority(id, args.boolean(1)?),
                 "markUnread" => RoomAction::MarkUnread(id, args.boolean(1)?),
+                "readThrough" => RoomAction::ReadThrough(id, args.string(1)?.into()),
                 _ => RoomAction::Forget(id),
             };
             let backend = backend.clone();
@@ -469,6 +471,8 @@ pub fn account(
                 json!({"ready":s.ready, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"verification":s.verification,"notice":s.notice,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
+                "sendReadReceipts":s.send_public_receipts(),"privateReceiptsSupported":s.private_receipts_supported,
+                "sendReceiptsInherited":s.preferences.send_receipts.is_none(),
                 "ignoredUsers":s.ignored_users,
                 "roomStateRevision":s.room_state_revision,
                 "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),

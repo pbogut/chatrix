@@ -1569,6 +1569,8 @@ const ELEMENT_METHODS: &str = r#"    /**
      * against `on_item_click`.
      */
     on_item_click<Self extends Element>(this: Self, handler: (key: string, cx: Context) => void): Self;
+    /** Measured list: the last row whose bottom edge is on screen, after paint in the active window. */
+    on_last_visible_item<Self extends Element>(this: Self, handler: (key: string, cx: Context) => void): Self;
     /**
      * `handler(key, event, cx)` on a secondary press — the right button — over
      * a row of a virtual list. `key` is what the list's `get_key(index)`
@@ -4174,6 +4176,7 @@ mod tests {
         "aria_level",
         "keep_mounted",
         "on_item_click",
+        "on_last_visible_item",
         "on_item_secondary_click",
         "on_change",
         "on_step",

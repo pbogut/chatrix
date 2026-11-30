@@ -54,7 +54,7 @@
 //! [`Scrollbar`]: gpui_base::Scrollbar
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     ops::Range,
     rc::{Rc, Weak},
 };
@@ -153,12 +153,13 @@ pub(in crate::materialize) fn virtual_list(
     let handlers = ItemHandlers {
         click: behavior.on_item_click,
         secondary_click: behavior.on_item_secondary_click,
+        visible: None,
     };
     let describe = move |_: &mut VirtualItems,
                          range: Range<usize>,
                          window: &mut Window,
                          cx: &mut Context<VirtualItems>| {
-        render_range(&weak, get_key, render_items, handlers, range, window, cx)
+        render_range(&weak, get_key, render_items, &handlers, range, window, cx)
     };
 
     let sizes = spec.sizes().clone();
@@ -229,11 +230,11 @@ fn scroll_position(
 ///
 /// Both halves are timed together because from a frame's point of view they are
 /// one cost, and both are the frame's: see [`crate::metrics`].
-pub(in crate::materialize) fn render_range(
+pub(super) fn render_range(
     runtime: &Weak<ShellRuntime>,
     get_key: CallbackId,
     render_items: CallbackId,
-    handlers: ItemHandlers,
+    handlers: &ItemHandlers,
     range: Range<usize>,
     window: &mut Window,
     cx: &mut App,
@@ -279,21 +280,27 @@ pub(in crate::materialize) fn render_range(
     })
 }
 
-/// The list-level handlers a row reports through. Both are optional, and a
-/// list that asked for neither gets its rows exactly as the renderer built
-/// them.
-#[derive(Clone, Copy, Default)]
+/// A list with no handlers gets its rows exactly as the renderer built them.
+#[derive(Default)]
 pub(in crate::materialize) struct ItemHandlers {
     /// `on_item_click`: the key, on a click.
     pub(in crate::materialize) click: Option<CallbackId>,
     /// `on_item_secondary_click`: the key and the press, on a right press.
     pub(in crate::materialize) secondary_click: Option<CallbackId>,
+    pub(super) visible: Option<VisibleItem>,
 }
 
 impl ItemHandlers {
-    fn is_empty(self) -> bool {
-        self.click.is_none() && self.secondary_click.is_none()
+    fn is_empty(&self) -> bool {
+        self.click.is_none() && self.secondary_click.is_none() && self.visible.is_none()
     }
+}
+
+#[derive(Clone)]
+pub(super) struct VisibleItem {
+    pub callback: CallbackId,
+    pub pending: Rc<RefCell<Option<String>>>,
+    pub last: Rc<RefCell<Option<String>>>,
 }
 
 /// Wraps one row in the hit box that reports its stable domain key.
@@ -317,7 +324,7 @@ impl ItemHandlers {
 fn clickable(
     item: AnyElement,
     key: String,
-    handlers: ItemHandlers,
+    handlers: &ItemHandlers,
     runtime: &Rc<ShellRuntime>,
 ) -> AnyElement {
     let mut row = div()
@@ -325,6 +332,41 @@ fn clickable(
             "gpui-shell-virtual-item:{key}"
         ))))
         .size_full();
+    if let Some(visible) = handlers.visible.clone() {
+        let runtime = Rc::downgrade(runtime);
+        let key = key.clone();
+        row = row.child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, cx| {
+                    if !window.is_window_active() {
+                        visible.last.borrow_mut().take();
+                        return;
+                    }
+                    let clip = window.content_mask().bounds;
+                    if bounds.bottom() > clip.bottom() || !bounds.intersects(&clip) {
+                        return;
+                    }
+                    // List paints in row order. Deliver just the final visible key,
+                    // outside paint, even when dozens of small rows share the viewport.
+                    if visible.pending.replace(Some(key)).is_none() {
+                        window.defer(cx, move |window, cx| {
+                            if let Some(key) = visible.pending.take()
+                                && visible.last.borrow().as_deref() != Some(&key)
+                                && window.is_window_active()
+                                && let Some(runtime) = runtime.upgrade()
+                            {
+                                visible.last.replace(Some(key.clone()));
+                                runtime.dispatch_item_key(visible.callback, &key, window, cx);
+                            }
+                        });
+                    }
+                },
+            )
+            .absolute()
+            .size_full(),
+        );
+    }
     if let Some(callback) = handlers.secondary_click {
         let runtime = Rc::downgrade(runtime);
         let key = key.clone();

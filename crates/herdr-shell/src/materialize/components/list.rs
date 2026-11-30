@@ -14,7 +14,7 @@
 //! kept under the id the list was built with. That id is also the name a
 //! `Scrollbar` pairs with, through the same shared slot a scroll area uses.
 
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     list as gpui_list, px, uniform_list, AnyElement, App, ElementId, Empty, IntoElement,
@@ -27,7 +27,7 @@ use crate::{
     materialize::{
         components::{
             scrollbar::{shared_scroll_position, SharedScroll},
-            virtual_list::{render_range, warn_lazy_list_misuse, ItemHandlers},
+            virtual_list::{render_range, warn_lazy_list_misuse, ItemHandlers, VisibleItem},
         },
         warn_ignored_key, warn_unhonoured_a11y, Behavior, Children, StateStyles,
     },
@@ -53,6 +53,7 @@ struct MeasuredItems {
     state: ListState,
     item_count: usize,
     first_index: i32,
+    last_visible: Rc<RefCell<Option<String>>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -84,9 +85,10 @@ pub(in crate::materialize) fn list(
     let weak = Rc::downgrade(runtime);
     let get_key = spec.get_key();
     let render_items = spec.render_items();
-    let handlers = ItemHandlers {
+    let mut handlers = ItemHandlers {
         click: behavior.on_item_click,
         secondary_click: behavior.on_item_secondary_click,
+        visible: None,
     };
     let item_count = spec.item_count();
 
@@ -103,7 +105,7 @@ pub(in crate::materialize) fn list(
             });
 
             let mut list = uniform_list(identity.clone(), item_count, move |range, window, cx| {
-                render_range(&weak, get_key, render_items, handlers, range, window, cx)
+                render_range(&weak, get_key, render_items, &handlers, range, window, cx)
             })
             .track_scroll(&scroll)
             // Base's virtual list fills its box unless told otherwise; the
@@ -134,6 +136,7 @@ pub(in crate::materialize) fn list(
                     state,
                     item_count,
                     first_index: spec.first_index,
+                    last_visible: Default::default(),
                 }
             });
             let state = retained.update(cx, |retained, _| {
@@ -165,13 +168,18 @@ pub(in crate::materialize) fn list(
             });
             shared_scroll_position(&identity.clone(), window, cx)
                 .update(cx, |shared, _| *shared = SharedScroll::List(state.clone()));
+            handlers.visible = behavior.on_last_visible_item.map(|callback| VisibleItem {
+                callback,
+                pending: Default::default(),
+                last: retained.read(cx).last_visible.clone(),
+            });
 
             let mut list = gpui_list(state, move |index, window, cx| {
                 render_range(
                     &weak,
                     get_key,
                     render_items,
-                    handlers,
+                    &handlers,
                     index..index + 1,
                     window,
                     cx,

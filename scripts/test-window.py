@@ -694,17 +694,24 @@ with ExitStack() as cleanup:
             headers = {"Authorization": "Bearer " + desktop.session()["session"]["access_token"], "Content-Type": "application/json"}
             with urlopen(Request(url, data=data, headers=headers)) as response:
                 return json.load(response)
-        def seen():
-            text = alice.see("Marigold", left=440)
+        def seen(body="Marigold"):
+            text = alice.see(body, left=440)
             y = int(text["top"]) + int(text["height"])
             # Bob's cyan avatar is 16px high on the receipt. Restrict the
             # sample to the line under the message, excluding the members panel.
             return alice.color_area((42, 191, 206), f"355x29+440+{y}") > 62
         alice.send("Marigold")
         bob.see("Marigold")
-        event = next(e["event_id"] for e in request(bob, room_api + "/messages?dir=b&limit=10")["chunk"]
-                     if e["type"] == "m.room.encrypted" and e["sender"] == "@alice:chatrix.test")
-        request(bob, room_api + "/receipt/m.read/" + quote(event, safe=""), b"{}")
+        def latest():
+            return next(e["event_id"] for e in request(bob, room_api + "/messages?dir=b&limit=10")["chunk"]
+                        if e["type"] == "m.room.encrypted" and e["sender"] == "@alice:chatrix.test")
+        def receipt_positions():
+            query = "select receipt_type,event_id from receipts_linearized where room_id=? and user_id=?"
+            return json.loads(subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+                "import sqlite3,json,sys; print(json.dumps(dict(sqlite3.connect('/data/homeserver.db').execute(sys.argv[1],sys.argv[2:]))))",
+                query, ROOM, "@bob:chatrix.test"], text=True))
+        event = latest()
+        until("Bob shared the read position", lambda: receipt_positions().get("m.read") == event)
         try:
             until("Bob's read receipt rendered under Marigold", seen)
         finally:
@@ -725,6 +732,34 @@ with ExitStack() as cleanup:
         alice.click("chat")
         until("reset shows the existing receipt", seen)
         print("PASS: Bob's read receipt appeared on Alice's encrypted timeline; hiding persisted after restart and resetting showed it again.", flush=True)
+        bob.click("Settings")
+        bob.click("Preferences")
+        bob.click("public", buttons=True)
+        bob.see("sharing", buttons=True)
+        assert request(bob, SERVER + "/_matrix/client/v3/user/%40bob%3Achatrix.test/account_data/im.vector.web.settings")["sendReadReceipts"] is False
+        alice.send("Coriander")
+        alice.see("Coriander", left=440)
+        private = until("new encrypted event", lambda: (e := latest()) != event and e)
+        assert private not in receipt_positions().values(), "a covered timeline sent a receipt"
+        bob.click("chat")
+        bob.see("Coriander", left=440)
+        until("private position advanced", lambda: receipt_positions().get("m.read.private") == private)
+        assert receipt_positions()["m.read"] == event and not seen("Coriander")
+        bob.xdo("key", "alt+F4")
+        assert bob.app.wait(timeout=15) == 0
+        bob.start()
+        bob.see("Coriander")
+        bob.click("Settings")
+        bob.click("Preferences")
+        bob.click("sharing", buttons=True)
+        bob.click("chat")
+        assert "sendReadReceipts" not in request(bob, SERVER + "/_matrix/client/v3/user/%40bob%3Achatrix.test/account_data/im.vector.web.settings")
+        alice.send("Hyacinth")
+        bob.see("Hyacinth")
+        event = latest()
+        until("restored public receipt reached the homeserver", lambda: receipt_positions().get("m.read") == event)
+        until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
+        print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--typing"]:
         bob = Desktop("bob", root, cleanup)

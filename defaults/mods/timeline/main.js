@@ -1,6 +1,6 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
-import { rooms, members, selectedRoom, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
+import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored } from "chatrix";
 import { avatar } from "./avatar.js";
 
@@ -183,7 +183,19 @@ export default class Timeline extends View {
         .on_click(() => loadEarlier(room)).child("Load earlier messages")))
       .child(div().flex_1().min_h(0).relative()
         .child(list(id, count, i => timelineItem(i)?.id ?? String(i), row,
-           {followTail: true, firstIndex: this.firstIndex ?? 0}).size_full()
+            {followTail: true, firstIndex: this.firstIndex ?? 0}).size_full()
+            .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {
+              if (room !== selectedRoom()) return;
+              const index = timelineIndex(key);
+              if (index === null) return;
+              for (let i = index; i >= 0; i--) {
+                const item = timelineItem(i);
+                if (item?.eventId) {
+                  cx.spawn(async () => { await readThrough(room, item.eventId); });
+                  break;
+                }
+              }
+            }))
            .on_item_click((id, cx) => {
              const i = timelineIndex(id), sender = i === null ? null : timelineItem(i)?.sender;
              if (sender) cx.spawn(async () => { await openProfile(sender); });

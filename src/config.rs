@@ -45,6 +45,8 @@ pub struct SettingDefaults {
     pub twelve_hour: bool,
     #[serde(rename = "hideReadReceipts")]
     pub hide_receipts: bool,
+    #[serde(rename = "sendReadReceipts")]
+    pub send_receipts: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]

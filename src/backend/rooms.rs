@@ -109,6 +109,7 @@ pub enum RoomAction {
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
+    ReadThrough(String, String),
     MembershipList {
         room: String,
         banned: bool,
@@ -181,6 +182,14 @@ pub enum RoomAction {
 }
 
 impl Actor {
+    fn read_receipts(&self, event: matrix_sdk::ruma::OwnedEventId) -> matrix_sdk::room::Receipts {
+        let receipts = matrix_sdk::room::Receipts::new().fully_read_marker(event.clone());
+        if self.handle.state.read().unwrap().send_public_receipts() {
+            receipts.public_read_receipt(event)
+        } else {
+            receipts.private_read_receipt(event)
+        }
+    }
     pub(super) async fn other_rooms(&self) -> Result<Vec<OtherRoom>> {
         let client = &self.account.as_ref().context("sign in first")?.client;
         let mut rooms = Vec::new();
@@ -436,17 +445,30 @@ impl Actor {
                     .set_is_low_priority(value, None)
                     .await?;
             }
+            RoomAction::ReadThrough(room, event) => {
+                let timeline = self.timeline(&room)?;
+                ensure!(
+                    self.handle
+                        .state
+                        .read()
+                        .unwrap()
+                        .rows
+                        .iter()
+                        .any(|r| r.event_id.as_deref() == Some(&event)),
+                    "message is no longer on the timeline"
+                );
+                let event = matrix_sdk::ruma::EventId::parse(event)?;
+                let receipts = self.read_receipts(event);
+                timeline.send_multiple_receipts(receipts).await?;
+                return Ok(Value::Null);
+            }
             RoomAction::MarkUnread(id, value) => {
                 let room = client
                     .get_room(&RoomId::parse(id)?)
                     .context("room not found")?;
                 if !value && let Some(event) = room.latest_event().event_id() {
-                    room.send_multiple_receipts(
-                        matrix_sdk::room::Receipts::new()
-                            .fully_read_marker(event.clone())
-                            .private_read_receipt(event),
-                    )
-                    .await?;
+                    room.send_multiple_receipts(self.read_receipts(event))
+                        .await?;
                 }
                 room.set_unread_flag(value).await?;
             }

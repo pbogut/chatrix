@@ -121,6 +121,7 @@ pub struct Row {
 
 #[derive(Default)]
 pub struct State {
+    pub private_receipts_supported: Option<bool>,
     pub room_state_revision: u64,
     pub narrow_navigation: bool,
     pub room_list_page: RoomListPage,
@@ -166,6 +167,17 @@ pub enum RoomPanel {
     Info,
     People,
     Pins,
+}
+
+impl State {
+    pub fn send_public_receipts(&self) -> bool {
+        self.private_receipts_supported == Some(false)
+            || self
+                .preferences
+                .send_receipts
+                .or(self.setting_defaults.send_receipts)
+                .unwrap_or(true)
+    }
 }
 
 type Reply = oneshot::Sender<Result<Value>>;
@@ -634,6 +646,21 @@ impl Actor {
                 let event = match response {
                     Ok(r) => {
                         let user = client.user_id().unwrap();
+                        if first && let Ok(versions) = client.supported_versions().await {
+                            let private = versions
+                                .versions
+                                .iter()
+                                .any(|v| *v >= matrix_sdk::ruma::api::MatrixVersion::V1_4)
+                                || versions
+                                    .features
+                                    .iter()
+                                    .any(|f| f.as_str() == "org.matrix.msc2285.stable");
+                            activity_handle.edit(|s| {
+                                if s.device == device {
+                                    s.private_receipts_supported = Some(private);
+                                }
+                            });
+                        }
                         let own_changed = first
                             || r.rooms.joined.values().any(|update| {
                                 use matrix_sdk::sync::State::{After, Before};

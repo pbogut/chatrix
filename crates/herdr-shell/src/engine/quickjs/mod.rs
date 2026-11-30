@@ -7506,6 +7506,7 @@ impl ShellRuntime {
                 "aria_level",
                 "keep_mounted",
                 "on_item_click",
+                "on_last_visible_item",
                 "on_item_secondary_click",
                 "on_change",
                 "token",
@@ -8507,6 +8508,7 @@ impl ShellRuntime {
             | "on_dismiss"
             | "on_step"
             | "on_item_click"
+            | "on_last_visible_item"
             | "on_item_secondary_click"
             | "on_mouse_move"
             | "on_window_mouse_move"
@@ -10530,6 +10532,7 @@ fn callback_op_name(method: &str) -> Option<&'static str> {
         "on_scroll_wheel" => "on_scroll_wheel",
         "on_pinch" => "on_pinch",
         "on_item_click" => "on_item_click",
+        "on_last_visible_item" => "on_last_visible_item",
         "on_item_secondary_click" => "on_item_secondary_click",
         "on_resize" => "on_resize",
         "on_size_change" => "on_size_change",
