@@ -569,7 +569,7 @@ async fn live_matrix() -> Result<()> {
         },
     )
     .await?;
-    let missing = original().unwrap().id;
+    let missing = original().unwrap().id.clone();
     ensure!(recovered.request(Command::Recover(old_key)).await.is_err());
     recovered.request(Command::Recover(recovery_key)).await?;
     wait(

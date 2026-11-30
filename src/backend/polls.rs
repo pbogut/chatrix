@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 pub struct History {
     pub(super) room: String,
-    pub(super) rows: imbl::Vector<super::Row>,
+    pub(super) rows: super::Rows,
     at_start: bool,
 }
 

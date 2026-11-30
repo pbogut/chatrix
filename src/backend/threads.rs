@@ -5,7 +5,7 @@ use matrix_sdk_ui::timeline::thread_list_service::{
 use serde::Serialize;
 use tokio::{sync::mpsc, task::JoinHandle};
 
-use super::{Actor, Backend, RoomPanel, Row, RowSource};
+use super::{Actor, Backend, RoomPanel, RowSource, Rows};
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{ruma::EventId, serde_helpers::extract_thread_root, sync::RoomUpdate};
 use matrix_sdk_ui::timeline::{RoomExt, TimelineFocus};
@@ -15,7 +15,7 @@ use std::{collections::HashSet, sync::Arc};
 #[serde(rename_all = "camelCase")]
 pub struct Conversation {
     pub root: String,
-    pub(super) rows: imbl::Vector<Row>,
+    pub(super) rows: Rows,
     at_start: bool,
     #[serde(flatten)]
     pub(super) draft: super::drafts::TextDraft,

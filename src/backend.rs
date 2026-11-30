@@ -153,6 +153,10 @@ pub struct Row {
     pub read_by: Vec<String>,
 }
 
+// The persistent vector moves chunks of 64 elements while growing. Store a
+// pointer per item so loading history doesn't put 64 full rows on the stack.
+type Rows = imbl::Vector<Arc<Row>>;
+
 #[derive(Default)]
 pub struct State {
     pub restart_requested: bool,
@@ -177,7 +181,7 @@ pub struct State {
     pub room_list_page: RoomListPage,
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
-    pub pinned_rows: imbl::Vector<Row>,
+    pub pinned_rows: Rows,
     pub threads: threads::ThreadPage,
     pub thread_activity: Vec<thread_activity::RoomActivity>,
     pub conversation: Option<threads::Conversation>,
@@ -205,7 +209,7 @@ pub struct State {
     typing_sender: Option<
         tokio::sync::watch::Sender<Option<(matrix_sdk::ruma::OwnedRoomId, std::time::Instant)>>,
     >,
-    pub rows: imbl::Vector<Row>,
+    pub rows: Rows,
     pub history_at_start: bool,
     pub navigation: navigation::TimelineNavigation,
     pub poll_history: Option<polls::History>,
@@ -526,7 +530,7 @@ enum RowSource {
     Thread(String),
 }
 impl RowSource {
-    fn rows<'a>(&self, s: &'a mut State) -> Option<&'a mut imbl::Vector<Row>> {
+    fn rows<'a>(&self, s: &'a mut State) -> Option<&'a mut Rows> {
         match self {
             Self::Main(generation) => {
                 (s.navigation.generation == *generation).then_some(&mut s.rows)
@@ -2307,7 +2311,11 @@ impl Row {
     }
 }
 
-fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma::UserId) -> Row {
+fn row(
+    item: &TimelineItem,
+    media: &crate::media::Media,
+    user: &matrix_sdk::ruma::UserId,
+) -> Arc<Row> {
     let mut row = Row {
         id: item.unique_id().0.clone(),
         ..Default::default()
@@ -2445,5 +2453,5 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
             _ => "Start of conversation".into(),
         };
     }
-    row
+    Arc::new(row)
 }
