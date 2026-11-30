@@ -13,6 +13,42 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone, serde::Serialize)]
+pub struct Download {
+    pub name: String,
+    #[serde(skip)]
+    source: MediaSource,
+}
+
+impl Download {
+    pub fn from_message(
+        message: &matrix_sdk::ruma::events::room::message::MessageType,
+    ) -> Option<Self> {
+        use matrix_sdk::ruma::events::room::message::MessageType::*;
+        let (name, source) = match message {
+            Image(c) => (c.filename(), &c.source),
+            Audio(c) => (c.filename(), &c.source),
+            Video(c) => (c.filename(), &c.source),
+            File(c) => (c.filename(), &c.source),
+            _ => return None,
+        };
+        let name = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
+        let name = if name.is_empty()
+            || name.starts_with('.')
+            || name.len() > 240
+            || name.contains(|c: char| c.is_control() || "<>:\"|?*".contains(c))
+        {
+            "attachment"
+        } else {
+            name
+        };
+        Some(Self {
+            name: name.to_owned(),
+            source: source.clone(),
+        })
+    }
+}
+
 /// Only sources registered by the SDK can be requested by mods. Neither the
 /// encryption descriptor nor a path to the SDK's media cache crosses the JS API.
 #[derive(Clone)]
@@ -85,6 +121,53 @@ impl Media {
 
     pub fn session_id(&self) -> Option<String> {
         self.session.lock().unwrap().as_ref().map(|s| s.id.clone())
+    }
+
+    pub async fn save_download(
+        &self,
+        session: String,
+        file: Download,
+        path: std::path::PathBuf,
+    ) -> Result<()> {
+        let client = self
+            .session
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|s| s.id == session)
+            .ok_or_else(|| anyhow::anyhow!("account changed"))?
+            .client
+            .clone();
+        let media = self.clone();
+        self.runtime
+            .spawn(async move {
+                let use_cache = matches!(&file.source, MediaSource::Plain(_));
+                let request = MediaRequestParameters {
+                    source: file.source,
+                    format: MediaFormat::File,
+                };
+                let bytes = client
+                    .media()
+                    .get_media_content(&request, use_cache)
+                    .await?;
+                tokio::task::spawn_blocking(move || {
+                    use std::io::Write;
+                    let mut temp = tempfile::NamedTempFile::new_in(
+                        path.parent()
+                            .ok_or_else(|| anyhow::anyhow!("missing destination folder"))?,
+                    )?;
+                    temp.write_all(&bytes)?;
+                    let current = media.session.lock().unwrap();
+                    ensure!(
+                        current.as_ref().is_some_and(|s| s.id == session),
+                        "account changed"
+                    );
+                    temp.persist(path)?;
+                    Ok(())
+                })
+                .await?
+            })
+            .await?
     }
 
     pub fn prepare_avatar(&self, session: &str, bytes: &[u8]) -> Result<String> {

@@ -23,12 +23,14 @@ declare module "chatrix" {
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emote: boolean; status: string;
-    eventId: string | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
+    eventId: string | null; attachment: {name: string} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
     readBy: string[] }
   /** Asset name for gpui-kit image(), or null until loaded. Updates the view when ready. */
   export function thumbnail(ref: MediaRef, avatarSize?: number): string | null;
+  /** Save the original attachment through a native dialog. False if cancelled. */
+  export function downloadAttachment(roomId: string, eventId: string): Promise<boolean>;
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];

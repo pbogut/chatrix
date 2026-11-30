@@ -263,6 +263,10 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                             if '"' in line), flush=True)
             raise AssertionError("Chooser failed; window shows: " + " ".join(r["text"] for r in self.words()))
         self.xdo("windowactivate", "--sync", picker)
+        if path is None:
+            self.xdo("key", "Escape")
+            until("file chooser cancelled", lambda: self.xdo("getactivewindow").stdout.strip() == self.window)
+            return
         if self.yad and not save:
             geometry = dict(line.split("=", 1) for line in
                             self.xdo("getwindowgeometry", "--shell", picker).stdout.splitlines())
@@ -2416,6 +2420,28 @@ with ExitStack() as cleanup:
         else:
             bob.see("Ochre")
             until("decrypted image shown in Bob's timeline", lambda: bob.swatch((183, 93, 41)))
+            def download(label, original):
+                def open_download():
+                    caption = bob.see(label, left=440)
+                    bob.xdo("mousemove", "--window", bob.window, int(caption["left"])+4, int(caption["top"])+4, "click", 3)
+                    bob.click("Download", buttons=True)
+                destination = root / ("received-" + original.name)
+                open_download()
+                bob.pick_file(None, save=True)
+                until("returned to the message", lambda: not any(w["text"] == "Forward" for w in bob.words(True, enlarged=True)))
+                assert not destination.exists()
+                open_download()
+                bob.pick_file(destination, save=True)
+                until("saved the original decrypted bytes", lambda: destination.exists() and destination.read_bytes() == original.read_bytes())
+            download("Ochre", sample)
+            document = root / "Seedling.txt"
+            document.write_text("Download the original file, including its trailing newline.\n")
+            alice.click("Attach")
+            alice.pick_file(document)
+            alice.see("Seedling.txt", left=440)
+            alice.send("Nettle")
+            download("Nettle", document)
+            print("PASS: cancelled and then saved both an encrypted image and a captioned file on the receiver. Both downloads matched the sender's original bytes.", flush=True)
         print("PASS: native file picker, preview, caption and encrypted image displayed in a second window", flush=True)
         sys.exit(0)
     until("Matrix room image", lambda: alice.swatch((237, 74, 163)))

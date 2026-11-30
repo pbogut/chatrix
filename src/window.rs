@@ -49,7 +49,7 @@ pub struct ChatWindow {
     last_notification_sound: Option<std::time::Instant>,
     frame_tx: async_channel::Sender<bridge::FramePage>,
     picker: async_channel::Sender<bridge::FilePicker>,
-    account_picker: async_channel::Sender<bridge::AccountFilePicker>,
+    native_files: async_channel::Sender<bridge::NativeFilePicker>,
     layout: Node,
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
@@ -190,8 +190,7 @@ impl ChatWindow {
             let _ = account.try_send(bridge::FramePage::Account);
         });
         let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
-        let (account_picker, account_files) =
-            async_channel::bounded::<bridge::AccountFilePicker>(1);
+        let (native_files, dialogs) = async_channel::bounded::<bridge::NativeFilePicker>(1);
         let (layouts, layout_rx) = async_channel::bounded(1);
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -228,7 +227,7 @@ impl ChatWindow {
             last_notification_sound: None,
             frame_tx,
             picker,
-            account_picker,
+            native_files,
             runtime,
             layout: serde_json::from_str(config::DEFAULT_LAYOUT)?,
             panels: BTreeMap::new(),
@@ -239,26 +238,29 @@ impl ChatWindow {
         };
         view.update_frame(window, cx)?;
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
-            while let Ok(request) = account_files.recv().await {
+            while let Ok(request) = dialogs.recv().await {
                 let result = async {
-                    if request.open_prompt.is_none() {
-                        let receiver = this.update(cx, |_, cx| {
-                            cx.prompt_for_new_path(
-                                &std::env::home_dir().unwrap_or_default(),
-                                Some("element-keys.txt"),
-                            )
-                        })?;
-                        receiver.await?
-                    } else {
-                        let receiver = this.update(cx, |_, cx| {
-                            cx.prompt_for_paths(PathPromptOptions {
-                                files: true,
-                                directories: false,
-                                multiple: false,
-                                prompt: request.open_prompt.map(Into::into),
-                            })
-                        })?;
-                        Ok(receiver.await??.and_then(|mut paths| paths.pop()))
+                    match request.dialog {
+                        bridge::FileDialog::Save(name) => {
+                            let receiver = this.update(cx, |_, cx| {
+                                cx.prompt_for_new_path(
+                                    &std::env::home_dir().unwrap_or_default(),
+                                    Some(&name),
+                                )
+                            })?;
+                            receiver.await?
+                        }
+                        bridge::FileDialog::Open(prompt) => {
+                            let receiver = this.update(cx, |_, cx| {
+                                cx.prompt_for_paths(PathPromptOptions {
+                                    files: true,
+                                    directories: false,
+                                    multiple: false,
+                                    prompt: Some(prompt.into()),
+                                })
+                            })?;
+                            Ok(receiver.await??.and_then(|mut paths| paths.pop()))
+                        }
                     }
                 }
                 .await;
@@ -408,7 +410,7 @@ impl ChatWindow {
                             self.frame_tx.clone(),
                             self.frame_page.clone(),
                             self.picker.clone(),
-                            self.account_picker.clone(),
+                            self.native_files.clone(),
                         ))?,
                 );
                 let result = self
@@ -498,6 +500,7 @@ impl ChatWindow {
                     &self.backend,
                     self.frame_tx.clone(),
                     self.picker.clone(),
+                    self.native_files.clone(),
                 ))?,
         );
         let result = self.runtime.try_load(&path, window, cx);

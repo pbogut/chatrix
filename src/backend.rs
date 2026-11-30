@@ -120,6 +120,7 @@ pub struct Row {
     pub avatar: Option<String>,
     pub image: Option<String>,
     pub large_image: Option<String>,
+    pub attachment: Option<crate::media::Download>,
     pub dimensions: Option<(u64, u64)>,
     pub timestamp: Option<u64>,
     pub event_id: Option<String>,
@@ -195,6 +196,19 @@ pub enum RoomPanel {
 }
 
 impl State {
+    pub fn download(&self, room: &str, event: &str) -> Option<&crate::media::Download> {
+        if self.selection.room != room {
+            return None;
+        }
+        self.rows
+            .iter()
+            .chain(&self.pinned_rows)
+            .chain(self.conversation.iter().flat_map(|c| &c.rows))
+            .find(|r| r.event_id.as_deref() == Some(event))?
+            .attachment
+            .as_ref()
+    }
+
     pub fn grouped_notifications(&self) -> bool {
         self.desktop_settings
             .grouped
@@ -1945,6 +1959,7 @@ fn row(item: &TimelineItem, media: &crate::media::Media, user: &matrix_sdk::ruma
         row.body = if let Some(msg) = e.content().as_message() {
             row.message = true;
             row.emote = matches!(msg.msgtype(), MessageType::Emote(_));
+            row.attachment = crate::media::Download::from_message(msg.msgtype());
             row.edited = msg.is_edited();
             row.editable = e.is_editable() && matches!(msg.msgtype(), MessageType::Text(_));
             // The SDK sanitizes the HTML and removes reply fallbacks when it

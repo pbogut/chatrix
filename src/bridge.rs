@@ -26,7 +26,12 @@ pub enum FramePage {
     Room(String),
 }
 
-pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePicker>) -> HostModule {
+pub fn chat(
+    backend: &Backend,
+    frame: Sender<FramePage>,
+    picker: Sender<FilePicker>,
+    native_files: Sender<NativeFilePicker>,
+) -> HostModule {
     let declarations = crate::config::API
         .trim()
         .strip_prefix("declare module \"chatrix\" {")
@@ -35,6 +40,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         .unwrap();
     let media = backend.media.clone();
     let attachments = media.clone();
+    let downloads = backend.clone();
     let discard = media.clone();
     let drafts = backend.clone();
     let typing = backend.clone();
@@ -62,6 +68,38 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         })
         .async_function("chooseAttachment", move |args| {
             Ok(pick_file(picker.clone(), Some(args.string(0)?.into())))
+        })
+        .async_function("downloadAttachment", move |args| {
+            let state = downloads.state.read().unwrap();
+            let file = state
+                .download(args.string(0)?, args.string(1)?)
+                .cloned()
+                .ok_or_else(|| HostError::new("attachment is no longer available"))?;
+            let media = downloads.media.clone();
+            let session = media
+                .session_id()
+                .ok_or_else(|| HostError::new("sign in first"))?;
+            let (reply, rx) = tokio::sync::oneshot::channel();
+            native_files
+                .try_send(NativeFilePicker {
+                    dialog: FileDialog::Save(file.name.clone()),
+                    reply,
+                })
+                .map_err(|_| HostError::new("file chooser busy"))?;
+            Ok(async move {
+                let Some(path) = rx
+                    .await
+                    .map_err(|_| HostError::new("window closed"))?
+                    .map_err(|e| HostError::new(e.to_string()))?
+                else {
+                    return Ok(HostValue::Bool(false));
+                };
+                media
+                    .save_download(session, file, path)
+                    .await
+                    .map_err(|e| HostError::new(format!("{e:#}")))?;
+                Ok(HostValue::Bool(true))
+            })
         })
         .function("attachment", move |args| {
             Ok(host(attachments.attachment(args.string(0)?, |f| {
@@ -497,8 +535,12 @@ async fn pick_file(
     Ok(host(json!(value)))
 }
 
-pub struct AccountFilePicker {
-    pub open_prompt: Option<&'static str>,
+pub enum FileDialog {
+    Open(&'static str),
+    Save(String),
+}
+pub struct NativeFilePicker {
+    pub dialog: FileDialog,
     pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<std::path::PathBuf>>>,
 }
 
@@ -507,7 +549,7 @@ pub fn account(
     frame: Sender<FramePage>,
     initial_page: FramePage,
     picker: Sender<FilePicker>,
-    account_picker: Sender<AccountFilePicker>,
+    account_picker: Sender<NativeFilePicker>,
 ) -> HostModule {
     let state = backend.state.clone();
     let media = backend.media.clone();
@@ -540,7 +582,8 @@ pub fn account(
             let backend = keys.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
             let (reply, rx) = tokio::sync::oneshot::channel();
-            key_picker.try_send(AccountFilePicker { open_prompt: (!export).then_some("Import room keys"), reply }).map_err(|_| HostError::new("file chooser busy"))?;
+            let dialog = if export { FileDialog::Save("element-keys.txt".into()) } else { FileDialog::Open("Import room keys") };
+            key_picker.try_send(NativeFilePicker { dialog, reply }).map_err(|_| HostError::new("file chooser busy"))?;
             Ok(async move {
                 let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
                 match path {
@@ -554,7 +597,7 @@ pub fn account(
             let session = sound_media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
             let draft = sound_draft.clone();
             let (reply, rx) = tokio::sync::oneshot::channel();
-            account_picker.try_send(AccountFilePicker { open_prompt: Some("Choose notification sound"), reply })
+            account_picker.try_send(NativeFilePicker { dialog: FileDialog::Open("Choose notification sound"), reply })
                 .map_err(|_| HostError::new("file chooser busy"))?;
             Ok(async move {
                 let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;

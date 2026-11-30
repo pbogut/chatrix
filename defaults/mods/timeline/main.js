@@ -1,7 +1,7 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll } from "chatrix";
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -66,6 +66,7 @@ export default class Timeline extends View {
     const actions = [];
     if (r.eventId) {
       if (r.message) actions.push("Reply", "Thread", "React", "Forward");
+      if (r.attachment) actions.push("Download");
       if (r.editable) actions.push("Edit");
       actions.push("Copy link");
       if (!r.own) actions.push("Report");
@@ -121,7 +122,18 @@ export default class Timeline extends View {
       .when(!!this.error, el => el.child("Could not ignore this sender: " + this.error));
     return panel
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
-        .children(actions.map(name => button(name, cx => choose(name, cx))))))
+        .children(actions.map(name => button(name, cx => {
+          if (name !== "Download") return choose(name, cx);
+          const room = this.room;
+          this.busy = true; this.error = ""; cx.notify();
+          cx.spawn(async cx => {
+            try {
+              await downloadAttachment(room, r.eventId);
+              if (this.target === r.id) this.target = null;
+            } catch (error) { this.error = String(error); }
+            this.busy = false; cx.notify();
+          });
+        })))))
       .when(this.mode === "Report", el => el.child("Reason for reporting this message")
         .child(button(this.ignoreSender ? "✓ Ignore sender" : "Ignore sender", cx => {
           this.ignoreSender = this.ignoreSender ? null : r.sender; cx.notify();
