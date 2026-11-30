@@ -11,6 +11,9 @@ export default class Account extends View {
     this.displayName = InputState.new({placeholder: "Display name"});
     this.topic = InputState.new({placeholder: "Room topic"});
     this.address = InputState.new({placeholder: "#name:server"});
+    this.roleQuery = InputState.new({placeholder: "Find a member"});
+    this.roleQuery.on("change", (_, cx) => cx.notify());
+    this.level = InputState.new({placeholder: "Power level"});
     this.font = InputState.new({placeholder: "Noto Sans"});
     this.sessionName = InputState.new({placeholder: "Session name"});
     this.selectedDevices = new Set();
@@ -100,6 +103,9 @@ export default class Account extends View {
         if (action === "roomVersion") {
           this.version = result; this.confirmUpgrade = false;
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
+        }
+        if (action === "memberRoles") {
+          this.roles = result; this.roleUser = null; this.confirmRole = null;
         }
         if (action === "visitRoom") closeSettings();
         if (action === "roomAddresses") {
@@ -321,6 +327,44 @@ export default class Account extends View {
           }
           this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
         }));
+    } else if (this.rolesPage && this.editor) {
+      const roles = this.roles;
+      const choose = (cx, member, level) => {
+        const n = Number(level);
+        if (!String(level).trim() || !Number.isSafeInteger(n) || (roles.maximum !== null && n > roles.maximum)) {
+          this.error = "Enter a whole power level within your permissions."; cx.notify(); return;
+        }
+        this.error = ""; this.confirmRole = {member, level:n}; cx.notify();
+      };
+      const title = n => n === null ? "Creator" : n === roles.defaultLevel ? "Member" : n === 50 ? "Moderator" : n === 100 ? "Administrator" : "Custom";
+      content.child(button("back-general", "Back to General", cx => {
+        if (!this.busy) { this.rolesPage = false; this.error = ""; cx.notify(); }
+      })).child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child("Roles & Permissions"));
+      if (this.confirmRole) {
+        const {member, level} = this.confirmRole;
+        content.child(label(`Change ${member.id} to ${title(level)} (${level})?`))
+          .when(member.id === s.user || level === roles.maximum, el => el.child(label("You may not be able to undo this change.")))
+          .child(button("confirm-role", "Confirm change", cx => this.run(cx, "memberRoles", this.editor.id, member.id, level)))
+          .child(button("cancel-role", "Cancel", cx => { if (!this.busy) { this.confirmRole = null; cx.notify(); } }));
+      } else if (roles && this.roleUser) {
+        const m = this.roleUser;
+        content.child(label(m.id)).child(label("Current role: " + title(m.level)))
+          .child(h_flex().gap(5).children([...new Set([roles.defaultLevel, 50, 100])].filter(n => roles.maximum === null || n <= roles.maximum)
+            .map(n => button("level-" + n, title(n), cx => choose(cx, m, n)))))
+          .child(field("Custom level", this.level))
+          .child(button("apply-level", "Use custom level", cx => choose(cx, m, this.level.value())))
+          .child(button("back-roles", "Back to members", cx => { this.roleUser = null; this.error = ""; cx.notify(); }));
+      } else if (roles) {
+        const q = this.roleQuery.value().trim().toLowerCase();
+        const matches = roles.users.filter(m => (m.id + " " + m.name).toLowerCase().includes(q));
+        content.child(button("roles-refresh", "Refresh roles", cx => this.run(cx, "memberRoles", this.editor.id)))
+          .child(field("Find member", this.roleQuery))
+          .children(matches.slice(0, 50).map(m => {
+            const text = `${m.name} · ${m.id} · ${title(m.level)}${m.level === null ? "" : " " + m.level}`;
+            return m.editable ? button("member-" + m.id, text, cx => { this.roleUser = m; this.level.set_value(String(m.level)); cx.notify(); }) : label(text);
+          })).when(matches.length > 50, el => el.child(label("Type more of a name to narrow the list.")));
+      }
     } else if (this.versionPage && this.editor) {
       const v = this.version;
       content.child(button("back-general", "Back to General", cx => {
@@ -433,6 +477,10 @@ export default class Account extends View {
            if (this.busy) return;
            this.version = null; this.versionPage = true; this.confirmUpgrade = false;
            this.run(cx, "roomVersion", this.editor.id, "read", "");
+         })).child(button("roles", "Roles & Permissions", cx => {
+           if (this.busy) return;
+           this.roles = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleQuery.set_value("");
+           this.run(cx, "memberRoles", this.editor.id);
          })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
            this.accessPage = true; this.advancedAccess = false; this.error = ""; this.info = ""; cx.notify();
          })).when(!f.space, d => d.child(button("directory", "Room directory", cx => this.openDirectory(cx)))

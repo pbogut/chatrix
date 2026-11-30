@@ -16,6 +16,12 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 | Set or clear the main address | One resolving address or none. The first local address becomes the main address if the creator can publish it. | `m.room.canonical_alias`, requires state permission. | Set and clear the main address and read the state from another account. Clearing it keeps its local directory entry. |
 | Add or unlist an alternative address | Zero or more aliases resolving to the same room. | `m.room.canonical_alias.alt_aliases`, same permission. | `--addresses` advertises a local alias, changes the main address independently, unlists the alternative and checks that it still resolves. |
 
+## Room and space settings > Roles & Permissions
+
+| Control | Choices and initial value | Scope and availability | Effect and test |
+|---|---|---|---|
+| Member role | Member (the room default), Moderator (50), Administrator (100), or a custom integer. Room-version 12 creators keep their immutable creator role. | `m.room.power_levels.users`; changes require permission to edit the target and cannot grant more power than the editor has. | `--roles` cancels a promotion, promotes a member who changes the room topic, then demotes them and checks the same request is denied. A promoted space member unlinks a child. Unrelated power-level fields survive the changes. |
+
 ## Room and space settings > Advanced
 
 | Control | Choices and initial value | Scope and availability | Effect and test |

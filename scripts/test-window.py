@@ -312,6 +312,55 @@ with ExitStack() as cleanup:
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--roles"]:
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        def state(desktop, room, kind, data=None, key=""):
+            headers = {"Authorization": "Bearer " + desktop.session()["session"]["access_token"], "Content-Type": "application/json"}
+            path = SERVER + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/state/" + kind + "/" + quote(key, safe="")
+            with urlopen(Request(path, headers=headers, method="PUT" if data is not None else "GET",
+                                 data=json.dumps(data).encode() if data is not None else None)) as response:
+                return json.load(response)
+        def change_role(label, cancel=False):
+            alice.click("bob", buttons=True)
+            alice.click(label, buttons=True)
+            alice.click("Cancel" if cancel else "Confirm", buttons=True)
+        alice.click("Info", left=800)
+        alice.click("settings", left=800)
+        alice.click("Roles")
+        levels = state(alice, ROOM, "m.room.power_levels")
+        levels["com.example.setting"] = {"keep": True}
+        state(alice, ROOM, "m.room.power_levels", levels)
+        change_role("Moderator", cancel=True)
+        assert state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test", 0) == 0
+        alice.click("Moderator", buttons=True)
+        alice.click("Confirm", buttons=True)
+        until("moderator power on the peer", lambda: state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test") == 50)
+        state(bob, ROOM, "m.room.topic", {"topic": "Calendula"})
+        assert state(alice, ROOM, "m.room.topic")["topic"] == "Calendula"
+        change_role("Member")
+        until("restored member level", lambda: state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test") == 0)
+        assert state(alice, ROOM, "m.room.power_levels")["com.example.setting"] == {"keep": True}
+        try:
+            state(bob, ROOM, "m.room.topic", {"topic": "Denied"})
+            raise AssertionError("demoted member could still edit the topic")
+        except HTTPError as e:
+            assert e.code == 403
+        alice.click("chat")
+        alice.click("Lab", right=70)
+        space = json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
+        alice.click("contents", left=70)
+        alice.click("settings", left=70, right=438)
+        alice.click("Roles")
+        change_role("Moderator")
+        until("space role reached the member", lambda: state(bob, space, "m.room.power_levels")["users"].get("@bob:chatrix.test") == 50)
+        state(bob, space, "m.space.child", {}, ROOM)
+        alice.click("chat")
+        alice.click("Back", left=70, right=438)
+        until("space no longer shows the child", lambda: all(w["text"] != "Encrypted" or int(w["left"]) > 438 for w in alice.words()))
+        assert alice.selected() == ROOM
+        print("PASS: a promoted member changed the topic and could no longer edit after demotion; a space moderator removed its child without leaving the chat", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--upgrade"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

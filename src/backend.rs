@@ -3,6 +3,7 @@ mod messages;
 mod people;
 pub use messages::MessageAction;
 mod profile_editor;
+mod roles;
 mod room_access;
 mod rooms;
 mod versions;

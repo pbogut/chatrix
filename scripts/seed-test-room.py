@@ -56,6 +56,9 @@ room = api("POST", "createRoom", {**version, "name": "Encrypted workshop", "invi
                              {"type": "m.room.avatar", "state_key": "", "content": {"url": room_image}}]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(room, safe=""), {}, tokens[1])
 space = api("POST", "createRoom", {**version, "name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
+if sys.argv[5:] == ["--roles"]:
+    api("POST", "rooms/" + quote(space, safe="") + "/invite", {"user_id": b["user_id"]}, tokens[0])
+    api("POST", "join/" + quote(space, safe=""), {}, tokens[1])
 api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(room, safe=""),
     {"via": [a["user_id"].split(":", 1)[1]]}, tokens[0])
 outside = api("POST", "createRoom", {"name": "Outside space"}, tokens[0])["room_id"]

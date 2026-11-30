@@ -109,6 +109,10 @@ pub enum RoomAction {
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
+    MemberRoles {
+        room: String,
+        change: Option<(String, i64)>,
+    },
     Version {
         room: String,
         action: String,
@@ -185,6 +189,12 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::MemberRoles { room, change } => {
+                let room = client
+                    .get_room(&RoomId::parse(room)?)
+                    .context("room not found")?;
+                return super::roles::member_roles(&room, change).await;
+            }
             RoomAction::Version {
                 room,
                 action,
