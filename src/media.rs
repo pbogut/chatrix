@@ -13,6 +13,23 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Picked and dropped files use the same upload limit.
+pub fn read_chosen_file(path: &std::path::Path) -> Result<(String, Vec<u8>)> {
+    use std::io::Read;
+    ensure!(path.metadata()?.is_file(), "select a regular file");
+    let name = path
+        .file_name()
+        .ok_or_else(|| anyhow::anyhow!("missing filename"))?
+        .to_string_lossy()
+        .into_owned();
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(MEMORY_BUDGET as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= MEMORY_BUDGET, "file exceeds 32 MiB");
+    Ok((name, bytes))
+}
+
 #[derive(Clone, serde::Serialize)]
 pub struct Download {
     pub name: String,

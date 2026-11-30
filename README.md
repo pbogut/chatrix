@@ -38,7 +38,7 @@ To use a different sound for a room, open **Room settings > Notifications > Noti
 
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.
 
-Choose **Attach** to add a file, type an optional caption, then send. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left.
+Choose **Attach**, drop a file onto the chat, or paste an image or copied file into the composer. Add a caption and send, or choose **Remove** to discard the attachment. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left.
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 

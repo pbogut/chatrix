@@ -1348,6 +1348,7 @@ dependencies = [
  "async-channel",
  "chrono",
  "futures-util",
+ "gpui-base",
  "gpui-pre",
  "gpui-pre-platform",
  "herdr-shell",

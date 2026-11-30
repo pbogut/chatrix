@@ -30,6 +30,21 @@ use std::rc::Rc;
 
 use gpui::WindowingModes;
 
+#[cfg(any(feature = "wayland", feature = "x11"))]
+fn clipboard_uri_list(text: String) -> gpui::ClipboardItem {
+    let paths: Option<smallvec::SmallVec<[_; 2]>> = text
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| url::Url::parse(line).ok()?.to_file_path().ok())
+        .collect();
+    match paths {
+        Some(paths) if !paths.is_empty() => gpui::ClipboardItem {
+            entries: vec![gpui::ClipboardEntry::ExternalPaths(gpui::ExternalPaths(paths))],
+        },
+        _ => gpui::ClipboardItem::new_string(text),
+    }
+}
+
 /// Returns the default platform implementation for the current OS.
 ///
 /// A windowed platform connects to the display server the process environment names, or starts

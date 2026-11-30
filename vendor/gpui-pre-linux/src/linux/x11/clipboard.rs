@@ -78,7 +78,7 @@ x11rb::atom_manager! {
         TEXT_MIME_UNKNOWN: b"text/plain",
 
         // HTML: b"text/html",
-        // URI_LIST: b"text/uri-list",
+        URI_LIST: b"text/uri-list",
 
         PNG__MIME: ImageFormat::mime_type(ImageFormat::Png ).as_bytes(),
         JPEG_MIME: ImageFormat::mime_type(ImageFormat::Jpeg).as_bytes(),
@@ -1041,6 +1041,7 @@ impl Clipboard {
         // format that the contents can be converted to
         let mut format_atoms = Vec::with_capacity(image_entries.len() + text_format_atoms.len());
         format_atoms.extend(image_entries.iter().map(|(atom, _)| *atom));
+        format_atoms.push(self.inner.atoms.URI_LIST);
         format_atoms.extend_from_slice(text_format_atoms);
 
         let result = self.inner.read(&format_atoms, selection)?;
@@ -1069,7 +1070,11 @@ impl Clipboard {
         } else {
             String::from_utf8(result.bytes).map_err(|_| Error::ConversionFailure)?
         };
-        Ok(ClipboardItem::new_string(text))
+        if result.format == self.inner.atoms.URI_LIST {
+            Ok(crate::linux::clipboard_uri_list(text))
+        } else {
+            Ok(ClipboardItem::new_string(text))
+        }
     }
 
     pub fn is_owner(&self, selection: ClipboardKind) -> bool {

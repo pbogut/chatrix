@@ -200,8 +200,14 @@ impl Clipboard {
             return self.contents.clone();
         }
 
-        let item = offer
-            .read_text(&self.connection)
+        let files = offer
+            .has_mime_type(FILE_LIST_MIME_TYPE)
+            .then(|| offer.read_bytes(&self.connection, FILE_LIST_MIME_TYPE))
+            .flatten()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .map(crate::linux::clipboard_uri_list);
+        let item = files
+            .or_else(|| offer.read_text(&self.connection))
             .or_else(|| offer.read_image(&self.connection))?;
 
         self.cached_read = Some(item.clone());

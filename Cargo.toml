@@ -22,6 +22,7 @@ futures-util = "0.3"
 imbl = "7"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 gpui = { package = "gpui-pre", version = "=0.3.8" }
+gpui-base = { path = "vendor/gpui-kit/crates/base", version = "0.7.1" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.8", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
 herdr-shell = { path = "crates/herdr-shell" }
 matrix-sdk = { version = "=0.20.0", features = ["local-server", "markdown"] }

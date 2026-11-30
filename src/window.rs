@@ -301,16 +301,7 @@ impl ChatWindow {
                     };
                     cx.background_executor()
                         .spawn(async move {
-                            use std::io::Read;
-                            let name = path
-                                .file_name()
-                                .context("missing filename")?
-                                .to_string_lossy()
-                                .into_owned();
-                            let file = fs::File::open(path)?;
-                            anyhow::ensure!(file.metadata()?.is_file(), "select a regular file");
-                            let mut bytes = Vec::new();
-                            file.take(32 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+                            let (name, bytes) = crate::media::read_chosen_file(&path)?;
                             Ok(Some(match request.room {
                                 Some(room) => {
                                     media.prepare_attachment(&session, room, name, bytes)?
@@ -513,6 +504,82 @@ impl ChatWindow {
             _watch: watch,
         })
     }
+    fn drop_attachment(&mut self, paths: &ExternalPaths, _: &mut Window, cx: &mut Context<Self>) {
+        let [path] = paths.paths() else {
+            self.error = "Drop one file at a time".into();
+            cx.notify();
+            return;
+        };
+        let path = path.clone();
+        self.stage_attachment(move || crate::media::read_chosen_file(&path), cx);
+    }
+
+    fn paste_attachment(
+        &mut self,
+        _: &gpui_base::input::Paste,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        for entry in item.entries {
+            match entry {
+                ClipboardEntry::Image(image) => {
+                    cx.stop_propagation();
+                    self.stage_attachment(
+                        move || {
+                            Ok((
+                                format!("clipboard.{}", image.format.extension()),
+                                image.bytes,
+                            ))
+                        },
+                        cx,
+                    );
+                    return;
+                }
+                ClipboardEntry::ExternalPaths(paths) => {
+                    cx.stop_propagation();
+                    self.drop_attachment(&paths, window, cx);
+                    return;
+                }
+                ClipboardEntry::String(_) => {}
+            }
+        }
+    }
+
+    fn stage_attachment(
+        &mut self,
+        read: impl FnOnce() -> Result<(String, Vec<u8>)> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(session) = self.backend.media.session_id() else {
+            return;
+        };
+        let room = self.backend.state.read().unwrap().selection.room.clone();
+        if room.is_empty() {
+            return;
+        }
+        let media = self.backend.media.clone();
+        self.error.clear();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let (name, bytes) = read()?;
+                    media.prepare_attachment(&session, room, name, bytes)
+                })
+                .await;
+            if let Err(e) = result {
+                let _ = this.update(cx, |this, cx| {
+                    this.error = format!("Attachment: {e:#}");
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
     fn node(
         &self,
         node: &Node,
@@ -550,6 +617,12 @@ impl ChatWindow {
                     .map(|n| self.node(n, true, details, None, cx)),
             ),
         }
+        .when(node.id == "chat", |el| {
+            el.on_drop(cx.listener(Self::drop_attachment))
+        })
+        .when(node.id == "composer", |el| {
+            el.capture_action(cx.listener(Self::paste_attachment))
+        })
         .min_w_0()
         .min_h_0()
         .overflow_hidden();

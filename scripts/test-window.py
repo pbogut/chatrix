@@ -24,6 +24,21 @@ ROOM = os.environ["CHATRIX_TEST_ROOM"]
 assert SERVER.startswith("http://127.0.0.1:")
 BINARY = Path("target/debug/chatrix").resolve()
 
+if sys.argv[1:2] == ["--drag-source"]:
+    import gi
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, Gtk
+    source = Gtk.Window(title="Drag fixture file")
+    item = Gtk.Button(label="Drag file")
+    item.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [Gtk.TargetEntry.new("text/uri-list", 0, 0)], Gdk.DragAction.COPY)
+    item.connect("drag-data-get", lambda widget, context, data, info, stamp: data.set_uris([Path(sys.argv[2]).as_uri()]))
+    source.add(item)
+    source.set_default_size(160, 80)
+    source.show_all()
+    Gtk.main()
+    sys.exit(0)
+
 
 def until(description, probe, timeout=35):
     end = time.monotonic() + timeout
@@ -2464,6 +2479,48 @@ with ExitStack() as cleanup:
                 alice.click("earlier", left=800)
             alice.see("swatch", left=800)
             print("PASS: Files listed decrypted attachments, received a new file live, cleared on room switch and found an older image beyond 65 messages.", flush=True)
+            alice.click("Encrypted", left=70, right=438)
+            alice.see("Encrypted", left=440)
+            def drop():
+                process = subprocess.Popen(["/usr/bin/python3", __file__, "--drag-source", str(sample)], env=alice.env)
+                try:
+                    source = until("drag source window", lambda: alice.run("xdotool", "search", "--onlyvisible", "--name", "^Drag fixture file$", check=False).stdout.strip())
+                    alice.xdo("windowmove", source, 40, 110, "windowactivate", "--sync", source)
+                    alice.xdo("mousemove", "--window", source, 60, 25, "mousedown", 1,
+                              "mousemove", "--window", source, 90, 25, "sleep", "0.2",
+                              "mousemove", "--window", alice.window, 600, 400, "sleep", "0.3",
+                              "mousemove", "--window", alice.window, 630, 400, "sleep", "0.3", "mouseup", 1)
+                    alice.see("ochre.png", left=440, right=800)
+                finally:
+                    stop(process)
+                    alice.xdo("windowactivate", "--sync", alice.window)
+            drop()
+            alice.click("Remove", left=440, right=800)
+            until("dropped draft removed", lambda: not any(w["text"] == "ochre.png" and 440 < int(w["left"]) < 800 for w in alice.words()))
+            drop()
+            bob.click("Encrypted", left=70, right=438)
+            alice.send("Marigold")
+            bob.see("Marigold", left=800)
+            print("PASS: dropped a file from another app, discarded it, dropped it again and sent the captioned image to the receiver's Files panel.", flush=True)
+            alice.type_message("Copper")
+            subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", str(sample)], env=alice.env, check=True)
+            alice.xdo("key", "ctrl+v")
+            alice.see("clipboard.png", left=440, right=800)
+            alice.see("Copper", left=440, right=800)
+            subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"leaf", env=alice.env, check=True)
+            alice.xdo("key", "ctrl+v")
+            alice.see("Copperleaf", left=440, right=800)
+            alice.xdo("key", "Return")
+            bob.see("Copperleaf", left=800)
+            print("PASS: pasting an image kept the caption in the composer. Pasting text extended the caption; sending delivered the image to the peer's Files panel.", flush=True)
+            subprocess.run(["xclip", "-selection", "clipboard", "-t", "text/uri-list", "-i"],
+                           input=(document.as_uri() + "\r\n").encode(), env=alice.env, check=True)
+            alice.type_message("Paper")
+            alice.xdo("key", "ctrl+v")
+            alice.see("Seedling.txt", left=440, right=800)
+            alice.xdo("key", "Return")
+            bob.see("Paper", left=800)
+            print("PASS: pasting the file manager's URI list attached the file, and its caption appeared in the recipient's gallery.", flush=True)
         print("PASS: native file picker, preview, caption and encrypted image displayed in a second window", flush=True)
         sys.exit(0)
     until("Matrix room image", lambda: alice.swatch((237, 74, 163)))
