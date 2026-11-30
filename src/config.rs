@@ -30,6 +30,10 @@ pub struct HelpLink {
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingDefaults {
+    #[serde(rename = "feature_hidebold")]
+    pub hide_bold: Option<bool>,
+    #[serde(rename = "Notifications.showbold")]
+    pub show_room_activity: bool,
     #[serde(rename = "UIFeature.thirdPartyId")]
     pub third_party_id: Option<bool>,
     #[serde(rename = "UIFeature.advancedSettings")]

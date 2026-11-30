@@ -54,6 +54,8 @@ pub struct Appearance {
     pub font: String,
     pub layout: Option<crate::preferences::MessageLayout>,
     pub message_previews: Option<bool>,
+    #[serde(rename = "feature_hidebold", skip_serializing_if = "Option::is_none")]
+    pub hide_bold: Option<bool>,
 }
 
 impl Appearance {
@@ -81,6 +83,8 @@ impl Appearance {
             "showReadReceipts":!account.hide_receipts.unwrap_or(defaults.hide_receipts),"readReceiptsInherited":account.hide_receipts.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
+            "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map_or(defaults.show_room_activity, |hidden| !hidden),
+            "roomActivityInherited":self.hide_bold.is_none(),
             "fontDelta":self.font_delta,"font":self.font_family(),"colors":colors})
     }
 
@@ -97,6 +101,13 @@ impl Appearance {
         match key {
             "theme" => next.theme = serde_json::from_value(value.into())?,
             "compact" => next.compact = value.parse()?,
+            "Notifications.showbold" => {
+                next.hide_bold = if value.is_empty() {
+                    None
+                } else {
+                    Some(!value.parse::<bool>()?)
+                }
+            }
             "RoomList.showMessagePreview" => {
                 next.message_previews = if value.is_empty() {
                     None
@@ -126,6 +137,7 @@ impl Appearance {
             "reset" => {
                 next = Self {
                     message_previews: next.message_previews,
+                    hide_bold: next.hide_bold,
                     ..Self::default()
                 }
             }

@@ -820,7 +820,7 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--notification-email"]):
+    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -839,6 +839,10 @@ with ExitStack() as cleanup:
         if sys.argv[1:] == ["--room-sound"]:
             from notification_journeys import room_sound
             room_sound(alice, bob, api, until, root)
+            sys.exit(0)
+        if sys.argv[1:] == ["--room-activity"]:
+            from notification_journeys import room_activity
+            room_activity(alice, bob, api, until)
             sys.exit(0)
         if sys.argv[1:] == ["--notification-email"]:
             from email import message_from_string, policy

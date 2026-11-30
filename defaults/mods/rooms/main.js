@@ -134,7 +134,7 @@ export default class Rooms extends View {
   }
   render() {
     const joined = rooms();
-    const { colors, compact, fontDelta, messagePreviews } = presentation();
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity } = presentation();
     const group = selectedSpace(), space = joined.find(r => r.id === group);
     const { allRoomsInHome } = sidebar();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
@@ -154,10 +154,11 @@ export default class Rooms extends View {
       return !space || descendants.has(r.id);
     };
     const text = this.find.value().trim().toLowerCase();
-    const unread = r => r.markedUnread || r.unread > 0;
+    const unread = r => r.markedUnread || r.unread > 0 || r.notificationCount > 0 || r.mentions > 0;
+    const showUnread = r => r.markedUnread || r.notificationCount > 0 || r.mentions > 0 || (showRoomActivity && r.unread > 0);
     const matches = r => {
       switch (this.filter) {
-        case "Unreads": return unread(r);
+        case "Unreads": return showUnread(r);
         case "People": return r.direct;
         case "Rooms": return !r.direct;
         case "Mentions": return r.mentions > 0;
@@ -206,12 +207,12 @@ export default class Rooms extends View {
     const selected = selectedRoom();
     const row = i => {
       const r = visible[i];
-      const badge = r.mentions ? `@${r.mentions}` : r.unread ? String(r.unread) : r.markedUnread ? "●" : "";
+      const badge = r.mentions ? `@${r.mentions}` : r.notificationCount ? String(r.notificationCount) : showUnread(r) ? "●" : "";
       return h_flex().id(r.id).items_center().gap(8).cursor_pointer().p(compact ? 3 : 6).rounded(6)
         .bg(r.id === selected ? colors.selected : colors.panel).hover(el => el.bg(colors.selected))
         .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().when(unread(r), el => el.font_semibold()).child(r.name))
+          .child(div().truncate().when(showUnread(r), el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.preview))))
         .when(!!badge, el => el.child(div().text_size(12 + fontDelta).text_color(colors.accent).child(badge)));

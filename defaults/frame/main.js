@@ -402,6 +402,10 @@ export default class Account extends View {
           this.targetsPage = true; this.notificationTargets = null; this.run(cx, "notificationTargets");
         }))
         .when(s.hasUnreadRooms, el => el.child(button("mark-all-read", "Mark all as read", cx => this.run(cx, "markAllRead"))))
+        .child(button("list-activity", "Show all room list activity: " + (p.showRoomActivity ? "on" : "off"),
+          cx => this.run(cx, "appearance", "Notifications.showbold", String(!p.showRoomActivity))))
+        .when(!p.roomActivityInherited, el => el.child(button("list-default", "Use default room list activity",
+          cx => this.run(cx, "appearance", "Notifications.showbold", ""))))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))

@@ -167,7 +167,7 @@ With read-receipt sharing disabled, the receiver then chooses **Mark all as read
 | Incoming calls | Off, On, Noisy | Account, `.m.rule.call` | Compare a call invite with a text message; check ringing separately. |
 | Bot notices | Off, On, Noisy | Account, `.m.rule.suppress_notices` | Compare `m.notice` and `m.text` events from the same sender. |
 | Room upgrades | Off, On, Noisy | Account, `.m.rule.tombstone` | Upgrade the room and check the receiver's notification. |
-| Show all activity in the room list | Off by default | Device, `Notifications.showbold` | Send a message with no notification and check the unread indicator. |
+| Show all activity in the room list | Off by default | Device, `Notifications.showbold`, stored as the inverse `feature_hidebold` | `--room-activity` sends a quiet message. Enabling activity adds the room to Unreads, including after restart. Reset hides the room until a mention arrives. The server notification feed contains only the mention. |
 | Only show notifications in the thread activity centre | On by default | Device, `Notifications.tac_only_notifications` | Compare two thread updates with only one matching a push rule. |
 | Push targets | Read-only app and device names | Account; requires a registered pusher | Compare names against the homeserver's pusher list. |
 | Mark all as read | Available with unread activity | Account read markers and manual unread flags | Mark two rooms unread, clear both from settings and check another client. |

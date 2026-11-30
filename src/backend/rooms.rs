@@ -30,7 +30,7 @@ pub(super) async fn link_content(
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
     unread: u64,
-    #[serde(skip)]
+    #[serde(rename = "notificationCount")]
     pending_notifications: u64,
     mentions: u64,
     marked_unread: bool,
