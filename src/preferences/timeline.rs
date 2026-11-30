@@ -13,6 +13,18 @@ pub struct TimelineVisibility {
 }
 
 impl TimelineVisibility {
+    pub fn set_hidden(&mut self, key: &str, value: Option<bool>) -> anyhow::Result<()> {
+        let field = match key {
+            "hideRedactions" => &mut self.hide_redactions,
+            "hideJoinLeaves" => &mut self.hide_join_leaves,
+            "hideDisplaynameChanges" => &mut self.hide_displayname_changes,
+            "hideAvatarChanges" => &mut self.hide_avatar_changes,
+            _ => anyhow::bail!("unknown timeline setting"),
+        };
+        *field = value;
+        Ok(())
+    }
+
     pub fn from_content(content: &Map<String, Value>) -> Self {
         let boolean = |key| content.get(key).and_then(Value::as_bool);
         Self {

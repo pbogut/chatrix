@@ -30,8 +30,17 @@ pub(super) struct RoomVisibility {
 }
 
 impl RoomVisibility {
-    fn effective(&self, state: &State) -> TimelineVisibility {
-        self.personal
+    fn effective(&self, state: &State, room: &str) -> TimelineVisibility {
+        state
+            .appearance
+            .timeline
+            .or(state
+                .appearance
+                .room_timelines
+                .get(room)
+                .copied()
+                .unwrap_or_default())
+            .or(self.personal)
             .or(state.preferences.timeline)
             .or(self.shared)
             .or(state.setting_defaults.timeline)
@@ -74,7 +83,7 @@ impl TimelineVisibility {
 
 impl State {
     pub(crate) fn timeline_filter(&self) -> TimelineVisibility {
-        self.room_visibility.effective(self)
+        self.room_visibility.effective(self, &self.selection.room)
     }
 
     pub(super) fn timeline_rows_mut(&mut self) -> &mut Rows {
@@ -112,7 +121,26 @@ impl Actor {
         key: &str,
         value: &str,
     ) -> Result<Value> {
-        let client = &self.account.as_ref().context("sign in first")?.client;
+        let account = self.account.as_ref().context("sign in first")?;
+        let client = &account.client;
+        let hidden = if value.is_empty() {
+            None
+        } else {
+            Some(value.parse::<bool>()?)
+        };
+        if id.is_empty() {
+            ensure!(
+                matches!(scope, "device" | "read"),
+                "choose a room for this override"
+            );
+            if scope == "device" {
+                self.change_device_timeline(&account.directory, "", key, hidden)?;
+            }
+            let state = self.handle.state.read().unwrap();
+            return Ok(
+                json!({"device":state.appearance.timeline, "effective":RoomVisibility::default().effective(&state, "")}),
+            );
+        }
         let room = client
             .get_room(&RoomId::parse(id)?)
             .filter(|r| r.state() == RoomState::Joined && !r.is_space())
@@ -122,17 +150,9 @@ impl Actor {
             .await
             .user_can_send_state(room.own_user_id(), EVENT.into());
         let mut visibility = RoomVisibility::read(&room).await?;
-        if scope != "read" {
-            ensure!(
-                matches!(
-                    key,
-                    "hideRedactions"
-                        | "hideJoinLeaves"
-                        | "hideDisplaynameChanges"
-                        | "hideAvatarChanges"
-                ),
-                "unknown timeline setting"
-            );
+        if scope == "roomDevice" {
+            self.change_device_timeline(&account.directory, id, key, hidden)?;
+        } else if scope != "read" {
             let mut content = match scope {
                 "personal" => super::media_policy::room_account_content(&room, EVENT).await?,
                 "shared" => {
@@ -155,12 +175,13 @@ impl Actor {
                 }
                 _ => anyhow::bail!("unknown timeline setting scope"),
             };
-            if value.is_empty() {
-                content.remove(key);
+            let mut updated = TimelineVisibility::from_content(&content);
+            updated.set_hidden(key, hidden)?;
+            if let Some(hidden) = hidden {
+                content.insert(key.into(), hidden.into());
             } else {
-                content.insert(key.into(), value.parse::<bool>()?.into());
+                content.remove(key);
             }
-            let updated = TimelineVisibility::from_content(&content);
             if scope == "personal" {
                 room.set_account_data_raw(EVENT.into(), Raw::new(&content)?.cast_unchecked())
                     .await?;
@@ -174,7 +195,24 @@ impl Actor {
         let state = self.handle.state.read().unwrap();
         Ok(
             json!({"personal":visibility.personal,"shared":visibility.shared,"canPublish":can_publish,
-            "effective":visibility.effective(&state)}),
+            "roomDevice":state.appearance.room_timelines.get(id).copied().unwrap_or_default(),
+            "effective":visibility.effective(&state, id)}),
         )
+    }
+
+    fn change_device_timeline(
+        &self,
+        directory: &std::path::Path,
+        room: &str,
+        key: &str,
+        hidden: Option<bool>,
+    ) -> Result<()> {
+        let appearance =
+            crate::appearance::Appearance::change_timeline(directory, room, key, hidden)?;
+        self.handle.edit(|s| {
+            s.filtered_rows.take();
+            s.appearance = appearance;
+        });
+        Ok(())
     }
 }

@@ -192,6 +192,9 @@ impl Theme {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
+    pub timeline: crate::preferences::TimelineVisibility,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub room_timelines: std::collections::BTreeMap<String, crate::preferences::TimelineVisibility>,
     pub theme: Theme,
     pub match_system_theme: Option<bool>,
     pub compact: bool,
@@ -432,11 +435,34 @@ impl Appearance {
             }
             _ => bail!("unknown appearance setting"),
         }
+        next.save(directory)
+    }
+
+    pub fn change_timeline(
+        directory: &Path,
+        room: &str,
+        key: &str,
+        hidden: Option<bool>,
+    ) -> Result<Self> {
+        let mut next = Self::load(directory)?;
+        if room.is_empty() {
+            next.timeline.set_hidden(key, hidden)?;
+        } else {
+            let settings = next.room_timelines.entry(room.into()).or_default();
+            settings.set_hidden(key, hidden)?;
+            if *settings == Default::default() {
+                next.room_timelines.remove(room);
+            }
+        }
+        next.save(directory)
+    }
+
+    fn save(self, directory: &Path) -> Result<Self> {
         write_file(
             &directory.join("appearance.json"),
-            &serde_json::to_vec(&next)?,
+            &serde_json::to_vec(&self)?,
         )?;
-        Ok(next)
+        Ok(self)
     }
 
     fn follows_system(&self) -> bool {

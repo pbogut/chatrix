@@ -40,7 +40,7 @@ def element(page):
     print("PASS: Element restored the profile notice and showed all three switches on after the independent resets in Chatrix.", flush=True)
 
 
-def chatrix(alice, until, open_element, server, open_bob):
+def chatrix(alice, until, open_element, server, new_desktop):
     alice.click("Close", left=800)
     alice.click("DM", left=70, right=438)
     alice.see("Parsley", left=440)
@@ -50,11 +50,11 @@ def chatrix(alice, until, open_element, server, open_bob):
     saved = account_data(server, session, event)
     account_data(server, session, event, {**saved, "other":{"keep":True}})
 
-    def check(joins, names, pictures, peer=None, moderation=True):
+    def check(joins, names, pictures, peer=None, moderation=True, app=alice):
         def matches():
             if peer:
                 assert peer.poll() in (None, 0), "Element exited before resetting the preferences"
-            words = {r["text"].lower().strip(".,:") for r in alice.words(region=(440, 1119)) if int(r["top"]) > 80}
+            words = {r["text"].lower().strip(".,:") for r in app.words(region=(440, 1119)) if int(r["top"]) > 80}
             return ("parsley" in words and (not moderation or {"invited", "removed"} <= words)
                     and ("joined" in words) == joins and ("left" in words) == joins
                     and ("display" in words) == names and ("picture" in words) == pictures)
@@ -132,7 +132,39 @@ def chatrix(alice, until, open_element, server, open_bob):
     assert room_data(personal) == {"other":{"keep":True}}
     print("PASS: room account data overrode account settings, which overrode shared room state. Restart kept the effective timeline and removing the personal values restored the two lower levels.", flush=True)
 
-    bob = open_bob()
+    def local_edit(scope, operation):
+        if scope == "room":
+            open_timeline_settings()
+            alice.press_button("Edit overrides for this room on this device")
+        else:
+            alice.open_settings()
+            alice.press_button("Preferences")
+            alice.press_button("Device timeline overrides")
+        alice.press_button(operation + ": Profile picture changes")
+        alice.press_button("Back to chat")
+
+    local_edit("room", "Show")
+    check(True, True, True, moderation=False)
+    laptop = new_desktop("laptop")
+    laptop.login("alice")
+    laptop.click("Close", left=800)
+    laptop.click("DM", left=70, right=438)
+    check(True, True, False, moderation=False, app=laptop)
+    local_edit("device", "Hide")
+    check(True, True, False, moderation=False)
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("MemberDraft", left=440)
+    check(True, True, False, moderation=False)
+    local_edit("device", "Inherit")
+    check(True, True, True, moderation=False)
+    local_edit("room", "Inherit")
+    check(True, True, False, moderation=False)
+    assert room_data(personal) == {"other":{"keep":True}}
+    print("PASS: this device's room setting showed the picture notice while Alice's second device followed the shared room default. The device-wide override survived restart and each reset restored the next level.", flush=True)
+
+    bob = new_desktop("bob")
     bob.login()
     bob.type_message("WorkshopDraft", left=440)
     original = bob.selected()

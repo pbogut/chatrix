@@ -981,7 +981,7 @@ export default class Account extends View {
         .child(toggle("orphans-space", "Rooms outside of a space", prefs.orphans))
         .when(prefs.videoRoomsAvailable, el => el.child(toggle("video-rooms-space", "Video rooms and conferences", prefs.videoRooms))
           .child(label(prefs.guestCalls ? "Show call rooms together. Guests can join through the configured call service." : "Show call rooms together.")));
-    } else if (this.preferences) {
+    } else if (this.preferences && !this.timelinePage) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
       content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
@@ -1011,6 +1011,9 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
         .child(div().font_semibold().child("Timeline preferences"))
         .child(label("These preferences apply to your Matrix account."))
+        .child(button("device-timeline", "Device timeline overrides", cx => {
+          this.timelinePage = {scope:"device", revision:null}; cx.notify();
+        }))
         .map(el => {
           for (const [key, title, shown, inherited, reset] of [
             ["hideRedactions", "Show a placeholder for removed messages", p.showRedactions, p.redactionsInherited, "Restore default removed message visibility"],
@@ -1266,8 +1269,8 @@ export default class Account extends View {
           this.roomSound = null; this.chosenSound = null; this.soundPage = true; this.run(cx, "roomSound", this.editor.id, "read");
         }))
         .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
-    } else if (this.timelinePage && this.editor) {
-      const page = this.timelinePage, id = this.editor.id;
+    } else if (this.timelinePage) {
+      const page = this.timelinePage, id = this.editor?.id || "";
       if (page.revision !== s.roomStateRevision && !page.loading && !this.busy) {
         page.revision = s.roomStateRevision; page.loading = true;
         cx.spawn(async cx => {
@@ -1276,16 +1279,27 @@ export default class Account extends View {
           finally { page.loading = false; cx.notify(); }
         });
       }
-      content.child(button("back-general", "Back to General", cx => { this.timelinePage = null; cx.notify(); }))
+      content.child(button("back-timeline", id ? "Back to General" : "Back to Preferences", cx => { this.timelinePage = null; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Timeline visibility"));
       if (!page.settings && !page.loading) content.child(button("retry", "Retry", cx => { page.revision = null; cx.notify(); }));
       if (page.settings) {
-        const shared = page.scope === "shared" && page.settings.canPublish;
-        const scope = shared ? "shared" : "personal";
-        content.child(label(shared ? "Room defaults apply to everyone without an override." : "These choices follow your account in this room."))
-          .when(page.settings.canPublish, el => el.child(button("scope", shared ? "Edit my room overrides" : "Edit shared room defaults",
-            cx => { page.scope = shared ? "personal" : "shared"; cx.notify(); })));
+        const scope = page.scope === "shared" && !page.settings.canPublish ? "personal" : page.scope;
+        const descriptions = {
+          personal:"These choices follow your account in this room.",
+          shared:"Room defaults apply to everyone without an override.",
+          roomDevice:"These choices apply in this room on this device. A device-wide override takes priority.",
+          device:"These choices apply to every room on this device.",
+        };
+        content.child(label(descriptions[scope]));
+        if (id) {
+          for (const [level, title] of [["personal", "Edit my room overrides"], ["roomDevice", "Edit overrides for this room on this device"],
+            ["shared", "Edit shared room defaults"]]) {
+            if (level !== scope && (level !== "shared" || page.settings.canPublish)) {
+              content.child(button(level, title, cx => { page.scope = level; cx.notify(); }));
+            }
+          }
+        }
         for (const [key, name] of [["hideRedactions", "Removed messages"], ["hideJoinLeaves", "Joins and leaves"],
           ["hideDisplaynameChanges", "Display name changes"], ["hideAvatarChanges", "Profile picture changes"]]) {
           const current = page.settings[scope][key];

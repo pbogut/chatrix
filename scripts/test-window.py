@@ -760,7 +760,7 @@ with ExitStack() as cleanup:
             chatrix(alice, until, open_element, SERVER)
         elif sys.argv[1:] == ["--membership-events"]:
             from membership_journey import chatrix
-            chatrix(alice, until, open_element, SERVER, lambda: Desktop("bob", root, cleanup))
+            chatrix(alice, until, open_element, SERVER, lambda name: Desktop(name, root, cleanup))
         else:
             from recent_search_journey import chatrix
             chatrix(alice, until, open_element)
