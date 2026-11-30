@@ -184,11 +184,13 @@ export default class Rooms extends View {
     };
     const nameMatches = r => !text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text);
     const invitations = otherRooms().filter(r => r.membership === "invited" && inSpace(r));
+    const invitedIds = new Set(invitations.map(r => r.id));
     const viewingInvites = this.filter === "Invitations";
     const visible = viewingInvites ? invitations.filter(nameMatches) :
       joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r))
         .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(a.lowPriority) - Number(b.lowPriority)
           || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
+    if (!this.filter) visible.push(...invitations.filter(nameMatches));
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.text)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const chip = (label, selected, act) => div().id(label).px(7).py(3).rounded(10)
@@ -242,12 +244,14 @@ export default class Rooms extends View {
     const selected = selectedRoom();
     const row = i => {
       const r = visible[i];
-      const badge = r.mentions ? `@${r.mentions}` : r.notificationCount ? String(r.notificationCount) : showUnread(r) ? "●" : "";
+      const invited = invitedIds.has(r.id);
+      const badge = invited ? "✉" : r.mentions ? `@${r.mentions}` : r.notificationCount ? String(r.notificationCount) : showUnread(r) ? "●" : "";
       return h_flex().id(r.id).items_center().gap(8).cursor_pointer().p(compact ? 3 : 6).rounded(6)
+        .accessibility_label(invited ? "Invitation to " + r.name : r.name)
         .bg(r.id === selected ? colors.selected : colors.panel).hover(el => el.bg(colors.selected))
         .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32, r.space))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().when(showUnread(r), el => el.font_semibold()).child(r.name))
+          .child(div().truncate().when(invited || showUnread(r), el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.preview))))
         .when(!!badge, el => el.child(div().text_size(12 + fontDelta).text_color(colors.accent).child(badge)));
@@ -291,12 +295,12 @@ export default class Rooms extends View {
         .child(list(id, visible.length, i => visible[i].id, row).size_full()
           .on_item_click((id, cx) => {
             this.contextRoom = null;
-            if (viewingInvites) { this.confirm = null; showRoomListPage({invitation:id}); }
+            if (invitedIds.has(id)) { this.confirm = null; showRoomListPage({invitation:id}); }
             else selectRoom(id);
             cx.notify();
           })
           .on_item_secondary_click((id, _, cx) => {
-            if (!viewingInvites) { this.contextRoom = id; this.notice = ""; cx.notify(); }
+            if (!invitedIds.has(id)) { this.contextRoom = id; this.notice = ""; cx.notify(); }
           }))
         .child(Scrollbar.vertical(id).absolute().inset_0()));
   }

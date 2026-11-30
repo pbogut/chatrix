@@ -104,6 +104,7 @@ pub struct OtherRoom {
     pub id: String,
     pub name: String,
     pub space: bool,
+    pub direct: bool,
     pub avatar: Option<String>,
     pub membership: &'static str,
 }
@@ -253,6 +254,7 @@ impl Actor {
                 id: room.room_id().to_string(),
                 name: room.display_name().await?.to_string(),
                 space: room.is_space(),
+                direct: room.is_direct().await?,
                 avatar: if membership == "invited" && hide_invite_avatars {
                     None
                 } else {

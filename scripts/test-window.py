@@ -2187,9 +2187,9 @@ with ExitStack() as cleanup:
                 return json.load(response)
         baseline = {"media_previews":"private", "org.example.keep":7}
         preview_data(baseline)
-        alice.click("Invitations", left=70, right=438)
         alice.click("Aster", left=70, right=438)
         alice.see("Decline")
+        assert alice.selected() == ROOM and membership(targets[0]) == "invite"
         def avatar_pixels():
             return alice.color_area((237,74,163), "372x715+68+22")
         until("invitation thumbnail", lambda: avatar_pixels() > 400)
