@@ -1,0 +1,84 @@
+"""Capture the same three conversations and window sizes on both clients."""
+import os
+import subprocess
+
+
+WIDTHS = (1120, 640)
+HEIGHT = 740
+
+
+def capture_element(page, shot):
+    from playwright.sync_api import expect
+
+    def capture_sizes(theme, view):
+        for width in WIDTHS:
+            page.set_viewport_size({"width": width, "height": HEIGHT})
+            page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            separator = page.locator(".mx_Separator").first
+            collapsed = separator.get_attribute("data-separator-type") == "bar"
+            if width == 1120 and collapsed:
+                separator.click()
+            if width == 640 and not collapsed:
+                separator.dblclick()
+            expect(separator).to_have_attribute("data-separator-type", "border" if width == 1120 else "bar")
+            page.mouse.move(width - 1, HEIGHT - 1)
+            shot(f"{theme}-{width}-{view}")
+        page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
+
+    for theme in ("dark", "light"):
+        if theme == "light":
+            page.get_by_role("button", name="User menu").first.click()
+            page.get_by_role("menuitem", name="All settings", exact=True).click()
+            dialog = page.locator(".mx_UserSettingsDialog")
+            dialog.get_by_text("Appearance", exact=True).first.click()
+            dialog.get_by_text("Light", exact=True).click()
+            expect(dialog.get_by_role("radio", name="Light", exact=True)).to_be_checked()
+            page.keyboard.press("Escape")
+        page.evaluate("location.hash = '/home'")
+        page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").wait_for()
+        capture_sizes(theme, "home")
+        page.keyboard.press("Control+k")
+        spotlight = page.locator(".mx_SpotlightDialog")
+        expect(spotlight.get_by_role("textbox")).to_be_focused()
+        page.keyboard.type("Workshop DM")
+        spotlight.locator(".mx_SpotlightDialog_option").filter(has_text="Workshop DM").first.wait_for()
+        page.keyboard.press("Enter")
+        expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
+        page.locator(".mx_EventTile").filter(has_text="Welcome").first.wait_for()
+        capture_sizes(theme, "dm")
+        page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
+        page.locator(".mx_RoomHeader").get_by_text("Encrypted workshop", exact=True).wait_for()
+        page.get_by_text("Encryption enabled", exact=True).first.wait_for()
+        capture_sizes(theme, "room")
+
+
+def capture_chatrix(app, output, until):
+    def capture_sizes(theme, view, marker):
+        for width in WIDTHS:
+            app.xdo("windowsize", "--sync", app.window, width, HEIGHT)
+            app.see(marker, left=440 if width == 1120 else 80)
+            basename = f"{theme}-{width}-{view}.png"
+            path = output / ("chatrix-" + basename)
+            app.run("import", "-window", app.window, str(path))
+            reference = output / ("element-" + basename)
+            for image in (path, reference):
+                assert subprocess.check_output(["identify", "-format", "%wx%h", image]).decode() == f"{width}x{HEIGHT}"
+            subprocess.run(["convert", reference, path, "+append", output / ("pair-" + basename)], check=True)
+        app.xdo("windowsize", "--sync", app.window, WIDTHS[0], HEIGHT)
+
+    app.click("Close", left=800)
+    for theme in ("dark", "light"):
+        if theme == "light":
+            app.xdo("key", "ctrl+comma")
+            app.click("Appearance")
+            app.click("Light")
+            until("light theme applied", lambda: app.corner() == "ffffff")
+            app.click("chat")
+        app.xdo("key", "ctrl+alt+h")
+        capture_sizes(theme, "home", "Welcome")
+        app.click("DM", left=68, right=440)
+        capture_sizes(theme, "dm", "bob")
+        app.click("Lab", right=68)
+        app.click("Encrypted", left=68, right=440)
+        capture_sizes(theme, "room", "Encryption")
+    print("Captured 12 pairs: Home, DM and encrypted room in both themes at 1120 and 640 px.", flush=True)

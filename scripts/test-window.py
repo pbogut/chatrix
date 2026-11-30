@@ -405,6 +405,11 @@ with ExitStack() as cleanup:
         from sso_journey import sign_in
         sign_in(alice, root, until, SERVER)
         sys.exit(0)
+    if sys.argv[1:] == ["--visual"]:
+        from visual_journey import capture_chatrix
+        alice.login()
+        capture_chatrix(alice, Path(os.environ["CHATRIX_TEST_ARTIFACTS"]), until)
+        sys.exit(0)
     if sys.argv[1:] in (["--registration"], ["--registration-token"]):
         alice.click("Create", buttons=True)
         for field, value in [("Homeserver", SERVER), ("Username", "orchid"), ("Password", "Fig-flower-39"), ("Repeat", "Fig-flower-39")]:

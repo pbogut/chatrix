@@ -322,6 +322,10 @@ def capture(root, output, mode):
                     page.evaluate("location.hash = '/home'")
                     page.locator(".mx_HomePage").wait_for()
                     shot("home")
+                    if mode == "--visual":
+                        from visual_journey import capture_element
+                        capture_element(page, shot)
+                        return
                     if mode is None or mode == "--reference":
                         fallback = page.get_by_role("button", name="User menu").first.locator("[data-color]").first
                         expect(fallback).to_have_css("background-color", "rgb(34, 0, 106)")
