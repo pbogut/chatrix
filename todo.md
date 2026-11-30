@@ -102,7 +102,7 @@ Start the settings store with the first theme or notification preference. Add th
 
 User settings, one checkbox per in-scope Element tab:
 
-- [ ] **Account:** profile, email/phone management, password change, delegated account management, deactivation and sign-out. Address publication in Discovery has its own checks under Security & Privacy.
+- [x] **Account:** profile, email/phone management, password change, delegated account management, deactivation and sign-out. `--windows` checks visible profile edits. `--notification-email` verifies, lists and removes an email. `--account` checks the changed password from a fresh login and both existing sessions. Address publication in Discovery has its own checks under Security & Privacy.
 
 `--phone` verifies a phone number through a disposable SMS delegate and checks it from another session. `--managed-account` opens the provider's account and device links. `--deactivate` covers both erasure choices, and `--sessions` checks the recovery warning before local sign-out. Sharing addresses with an identity server is a separate control under Security & Privacy.
 - [ ] **Sessions:** current and other sessions, device details and naming, verification, QR pairing and individual or bulk sign-out.
