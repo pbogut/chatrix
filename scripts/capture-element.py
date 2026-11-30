@@ -346,7 +346,7 @@ def capture(root, output, mode):
                         return
                     if mode == "--sections":
                         from room_order_journey import element_sections
-                        element_sections(page)
+                        element_sections(page, server, session)
                         return
                     if mode == "--keyboard":
                         later = page.get_by_role("button", name="Later", exact=True)

@@ -65,8 +65,10 @@ def chatrix(alice, until, new_device):
     print("PASS: all three orders matched Element. A-Z survived restart and affected Alt+Down; a second device kept Latest activity.", flush=True)
 
 
-def element_sections(page):
+def element_sections(page, server, session):
     from playwright.sync_api import expect
+    from urllib.parse import quote, unquote
+    from urllib.request import Request, urlopen
 
     later = page.get_by_role("button", name="Later", exact=True)
     page.add_locator_handler(later, lambda: later.click())
@@ -111,6 +113,19 @@ def element_sections(page):
     expect(renamed).to_have_count(0, timeout=60000)
     expect(maple).to_be_visible()
     print("PASS: Element showed the renamed Copse heading and kept Maple in the room list after Chatrix removed the section.", flush=True)
+    larch = page.get_by_role("row", name="Open room Larch")
+    heading = larch.locator('xpath=preceding::*[@role="row" and @aria-level="1"][1]')
+    expect(heading).to_contain_text("Grove", timeout=60000)
+    previous_url = page.url
+    larch.click()
+    page.wait_for_url(lambda url: url != previous_url and "#/room/" in url)
+    room_id = unquote(page.url.split("#/room/")[1].split("/")[0])
+    request = Request(server + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") +
+                      "/rooms/" + quote(room_id, safe="") + "/tags", headers={"Authorization":"Bearer " + session["access_token"]})
+    with urlopen(request, timeout=15) as result:
+        tags = json.load(result)["tags"]
+    assert tags["u.botany"] == {"order":0.41} and "m.lowpriority" not in tags, tags
+    print("PASS: Element placed Larch under Grove. Its unrelated u.botany tag kept its order.", flush=True)
 
 
 def chatrix_sections(alice, until, open_element):
@@ -210,7 +225,20 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Remove section")
     alice.press_button("Confirm removal")
     until("removing section kept Maple", lambda: "Edit section Copse" not in controls() and "Maple" in trees())
+    def move_larch(section):
+        row = alice.see("Larch", left=74, right=438)
+        alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+        alice.press_button("Move Larch to section")
+        alice.press_button("Move to " + section)
+    move_larch("Grove")
+    alice.press_button("Collapse Grove")
+    until("Larch moved out of Low priority into Grove", lambda: "Larch" not in trees() and "Collapse Low priority" not in controls())
+    alice.press_button("Expand Grove")
     assert peer.wait(timeout=45) == 0
+    move_larch("Chats")
+    alice.press_button("Collapse Chats")
+    until("Larch and Maple are in Chats", lambda: trees() == ["Willow"])
+    alice.press_button("Expand Chats")
     alice.see("SectionDraft", left=440)
     print("PASS: renaming kept Maple in its section across restart. Cancelling removal kept the heading, confirming removed it, and the draft survived.", flush=True)
     prefs()

@@ -117,6 +117,7 @@ pub struct SpaceLink {
 pub enum RoomAction {
     CreateSection { name: String, space: String },
     EditSection { tag: String, name: Option<String> },
+    MoveToSection { room: String, tag: String },
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
@@ -535,19 +536,26 @@ impl Actor {
                     }
                 }
             }
+            RoomAction::MoveToSection { room, tag } => {
+                let room = client.get_room(&RoomId::parse(room)?).filter(|r| r.state() == RoomState::Joined)
+                    .context("join the room first")?;
+                crate::sections::move_room(&room, &tag).await?;
+            }
             RoomAction::Favourite(id, value) => {
-                client
-                    .get_room(&RoomId::parse(id)?)
-                    .context("room not found")?
-                    .set_is_favourite(value, None)
-                    .await?;
+                let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
+                if value {
+                    crate::sections::move_room(&room, "m.favourite").await?;
+                } else {
+                    room.set_is_favourite(false, None).await?;
+                }
             }
             RoomAction::LowPriority(id, value) => {
-                client
-                    .get_room(&RoomId::parse(id)?)
-                    .context("room not found")?
-                    .set_is_low_priority(value, None)
-                    .await?;
+                let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
+                if value {
+                    crate::sections::move_room(&room, "m.lowpriority").await?;
+                } else {
+                    room.set_is_low_priority(false, None).await?;
+                }
             }
             RoomAction::ReadThrough(room, event) => {
                 let event = matrix_sdk::ruma::EventId::parse(event)?;

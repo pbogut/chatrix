@@ -95,6 +95,9 @@ if sys.argv[5:] in (["--room-order"], ["--sections"]):
             tag = "m.favourite" if name == "Willow" else "m.lowpriority"
             api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(tree, safe="") + "/tags/" + tag,
                 {}, tokens[0])
+            if name == "Larch":
+                api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(tree, safe="")
+                    + "/tags/u.botany", {"order":0.41}, tokens[0])
         if name == "Willow":
             api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(tree, safe="")
                 + "/account_data/m.marked_unread", {"unread":True}, tokens[0])

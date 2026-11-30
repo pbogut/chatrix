@@ -403,6 +403,7 @@ pub fn chat(
         "createRoomListSection",
         "renameRoomListSection",
         "removeRoomListSection",
+        "moveRoomToSection",
         "createSpace",
         "setSpaceChild",
         "removeSpaceChild",
@@ -436,6 +437,7 @@ pub fn chat(
                 },
                 "renameRoomListSection" => RoomAction::EditSection { tag: id, name: Some(args.string(1)?.into()) },
                 "removeRoomListSection" => RoomAction::EditSection { tag: id, name: None },
+                "moveRoomToSection" => RoomAction::MoveToSection { room: id, tag: args.string(1)?.into() },
                 "createSpace" => RoomAction::CreateSpace {
                     name: id,
                     public: args.boolean(1)?,

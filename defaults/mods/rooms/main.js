@@ -4,7 +4,7 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
-import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection } from "chatrix";
+import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, moveRoomToSection } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -402,8 +402,19 @@ export default class Rooms extends View {
     }
     this.creating = false;
     const action = (title, command) => chip(title, false, cx => this.run(cx, async task => {
-      await command(task); this.contextRoom = null;
+      await command(task); if (this.contextRoom === target.id) this.contextRoom = null;
     }));
+    if (showSections && target && this.movingRoom === target.id) {
+      return root.child(v_flex().id("move-room-scroll").size_full().overflow_y_scrollbar().gap(4)
+        .child(div().font_semibold().child("Move " + target.name + " to section"))
+        .children(roomListSections().map(({tag, name}) => Button.new(tag).accessibility_label("Move to " + name)
+          .disabled(!!this.busy).p(4).cursor_pointer().on_click((_, cx) => this.run(cx, async () => {
+            await moveRoomToSection(target.id, tag);
+            if (this.contextRoom === target.id) this.contextRoom = null;
+          })).child(name)))
+        .child(chip("Back", false, cx => { this.movingRoom = null; cx.notify(); }, "Back to room menu"))
+        .when(!!this.notice, el => el.child(this.notice)));
+    }
     const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
     const selected = selectedRoom();
     const revealIndex = this.revealRoom === selected ? visible.findIndex(r => r.id === selected) : -1;
@@ -472,6 +483,9 @@ export default class Rooms extends View {
         .child(div().font_semibold().child(target.name))
         .child(action(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite)))
         .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority)))
+        .when(showSections, el => el.child(chip("Move to section", false, cx => {
+          this.movingRoom = target.id; cx.notify();
+        }, "Move " + target.name + " to section")))
         .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target))))
         .child(Button.new("notifications").accessibility_label("Notifications for " + target.name).p(4).rounded(5)
           .cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
@@ -512,7 +526,7 @@ export default class Rooms extends View {
           })
           .on_item_secondary_click((id, _, cx) => {
             if (id.startsWith("section:")) return;
-            if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.notice = ""; cx.notify(); }
+            if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.movingRoom = null; this.notice = ""; cx.notify(); }
           }))
         .child(Scrollbar.vertical(id).absolute().inset_0()));
   }

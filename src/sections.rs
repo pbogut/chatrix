@@ -71,6 +71,44 @@ pub async fn room_tags(room: &Room) -> anyhow::Result<Vec<String>> {
         .collect())
 }
 
+/// Read server tags before a move: a previous request can have succeeded
+/// before its sync echo, or only some of the old tags may have been removed.
+pub async fn move_room(room: &Room, tag: &str) -> Result<()> {
+    use matrix_sdk::ruma::{
+        api::client::tag::get_tags,
+        events::tag::{TagInfo, TagName},
+    };
+    let client = room.client();
+    if tag.starts_with(PREFIX) {
+        ensure!(
+            ordered(&server_settings(&client).await?)
+                .iter()
+                .any(|s| s.tag == tag),
+            "section no longer exists"
+        );
+    } else {
+        ensure!(
+            matches!(tag, "chats" | "m.favourite" | "m.lowpriority"),
+            "unknown section"
+        );
+    }
+    let request = get_tags::v3::Request::new(room.own_user_id().into(), room.room_id().into());
+    let tags = client.send(request).await?.tags;
+    let destination = TagName::from(tag);
+    if tag != "chats" && !tags.contains_key(&destination) {
+        room.set_tag(destination.clone(), TagInfo::new()).await?;
+    }
+    for existing in tags.into_keys() {
+        if existing != destination
+            && (existing.as_ref().starts_with(PREFIX)
+                || matches!(existing, TagName::Favorite | TagName::LowPriority))
+        {
+            room.remove_tag(existing).await?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn create(
     client: &Client,
     name: &str,
