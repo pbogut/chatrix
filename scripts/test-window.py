@@ -148,7 +148,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
+        if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -729,6 +729,10 @@ with ExitStack() as cleanup:
         print("PASS: Discovery followed a second device's change during confirmation. Cancelling kept the directory; disconnect wrote an explicit opt-out that survived restart and preserved unrelated account data.", flush=True)
     else:
         alice.login()
+    if sys.argv[1:] == ["--room-order"]:
+        from room_order_journey import chatrix
+        chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
+        sys.exit(0)
     if sys.argv[1:] == ["--desktop-menus"]:
         def pick(name):
             until("menu item " + name, lambda: alice.accessible_controls("--menu-item", name).strip() == "pressed")

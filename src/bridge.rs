@@ -95,8 +95,20 @@ pub fn chat(
     let history = backend.clone();
     let typing = backend.clone();
     let previews = backend.clone();
+    let sorting = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
+        .async_function("setRoomListSort", move |args| {
+            let backend = sorting.clone();
+            let value = args.string(0)?.to_owned();
+            Ok(async move {
+                execute(
+                    backend,
+                    Command::Appearance("RoomList.preferredSorting".into(), value),
+                )
+                .await
+            })
+        })
         .async_function("setRoomListMessagePreviews", move |args| {
             let backend = previews.clone();
             let value = args.boolean(0)?.to_string();

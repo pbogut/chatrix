@@ -109,6 +109,7 @@ pub struct Room {
     pub media_preview_override:
         Option<matrix_sdk::ruma::events::media_preview_config::MediaPreviews>,
     pub direct: bool,
+    pub muted: bool,
     #[serde(rename = "dmPartner")]
     pub dm_partner: Option<String>,
     #[serde(rename = "callRoom")]
@@ -258,6 +259,14 @@ pub enum RoomPanel {
 }
 
 impl State {
+    fn update_room_mutes(&mut self) {
+        for room in &mut self.rooms {
+            room.muted = self
+                .push_rules
+                .as_ref()
+                .is_some_and(|rules| room_notification_mode(rules, &room.id) == "mute");
+        }
+    }
     pub fn space_order(&self) -> Vec<&str> {
         let sidebar = &self.preferences.sidebar;
         let mut order: Vec<_> = ["home-space", "orphans-space", "video-rooms-space"]
@@ -1152,6 +1161,7 @@ impl Actor {
                                 if s.device == device {
                                     s.push_rules_revision += 1;
                                     s.push_rules = Some(rules.global);
+                                    s.update_room_mutes();
                                 }
                             });
                         }
@@ -2491,6 +2501,7 @@ impl Actor {
                         matrix_sdk::ruma::events::StateEventType::RoomPinnedEvents,
                     ),
                     activity: rooms::Activity::read(&room),
+                    muted: false,
                     can_redact_own: power.user_can_redact_own_event(room.own_user_id()),
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
                     direct,
@@ -2541,6 +2552,7 @@ impl Actor {
                     s.selection.space.clear();
                 }
                 s.rooms = rooms;
+                s.update_room_mutes();
                 s.other_rooms = other_rooms;
                 s.hide_invite_avatars = hide_invite_avatars;
                 s.policy_lists = policies;

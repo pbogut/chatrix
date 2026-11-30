@@ -1,12 +1,14 @@
 declare module "chatrix" {
   /** Session-scoped reference to Matrix media, not a URL or filesystem path. */
   export type MediaRef = string;
+  export type RoomListSort = "Recency" | "Unread" | "Alphabetic";
   export interface Presentation {
     theme: "system" | "light" | "dark" | "light-high-contrast" | `custom-${string}`;
     preferredTheme: "light" | "dark" | "light-high-contrast" | `custom-${string}`; customThemes: string[];
     themeInherited: boolean; dark: boolean; compact: boolean; fontDelta: number; font: string;
     useSystemFont: boolean; systemFont: string; useBundledEmojiFont: boolean;
     messagePreviews: boolean; messagePreviewsInherited: boolean;
+    roomListSort: RoomListSort;
     showRoomActivity: boolean; roomActivityInherited: boolean;
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
@@ -24,6 +26,7 @@ declare module "chatrix" {
   export function presentation(): Presentation;
   /** Override the room list preview setting on this device. */
   export function setRoomListMessagePreviews(show: boolean): Promise<void>;
+  export function setRoomListSort(order: RoomListSort): Promise<void>;
   export interface RoomAccess {
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
@@ -35,7 +38,7 @@ declare module "chatrix" {
     canonicalAlias: string | null;
     activeMemberCount: number;
     canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
-    unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
+    unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; muted: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emojiOnly: boolean; emote: boolean; status: string;
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;

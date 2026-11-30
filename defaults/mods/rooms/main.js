@@ -3,9 +3,22 @@ import { v_flex, h_flex, Button, Input, InputState, Popover, Scrollbar } from "g
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
-import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews } from "chatrix";
+import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
+
+function roomRank(room, sort, showActivity) {
+  if (sort === "Unread") {
+    if (room.membership === "invited") return 0;
+    if (room.mentions > 0) return 1;
+    if (room.markedUnread || room.notificationCount > 0) return 2;
+    if (showActivity && room.unread > 0) return 3;
+    if (room.lowPriority) return 5;
+    return room.muted ? 6 : 4;
+  }
+  if (room.lowPriority) return room.muted ? 2 : 1;
+  return room.muted ? 3 : 0;
+}
 
 export default class Rooms extends View {
   init() {
@@ -48,8 +61,14 @@ export default class Rooms extends View {
       .child(Button.new("back").accessibility_label("Back to room menu").p(4).cursor_pointer()
         .on_click((_, cx) => { this.notificationRoom = null; cx.notify(); }).child("Back"));
   }
-  roomOptions(colors, previews) {
+  roomOptions(colors, previews, sort) {
     const previewLabel = "Show message previews: " + (previews ? "on" : "off");
+    const option = (id, title, active, action) => Button.new(id).accessibility_label(title)
+      .justify_start().rounded(4).p(4).hover(el => el.bg(colors.selected)).cursor_pointer()
+      .disabled(!!this.busy).on_click((_, cx) => this.run(cx, async () => {
+        await action();
+        this.optionsOpen = false;
+      })).child((active ? "✓ " : "") + title);
     return Popover.new("room-options").open(!!this.optionsOpen)
       .on_open_change((open, cx) => { this.optionsOpen = open; cx.notify(); })
       .trigger(Button.new("options").accessibility_label("Room Options").tooltip("Room Options")
@@ -57,13 +76,11 @@ export default class Rooms extends View {
         .on_mouse_down("left", (_, cx) => cx.stop_propagation())
         .on_click((_, cx) => { this.optionsOpen = !this.optionsOpen; cx.notify(); }).child("⋯"))
       .content(v_flex().w(220).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.listText)
+        .child(div().font_semibold().child("Sort"))
+        .children([["Recency", "Latest activity"], ["Unread", "Unread first"], ["Alphabetic", "A-Z"]].map(
+          ([order, title]) => option(order, title, sort === order, () => setRoomListSort(order))))
         .child(div().font_semibold().child("Appearance"))
-        .child(Button.new("toggle-previews").accessibility_label(previewLabel).justify_start().rounded(4).p(4)
-          .hover(el => el.bg(colors.selected)).cursor_pointer().disabled(!!this.busy)
-          .on_click((_, cx) => this.run(cx, async () => {
-            await setRoomListMessagePreviews(!previews);
-            this.optionsOpen = false;
-          })).child(previewLabel))
+        .child(option("toggle-previews", previewLabel, previews, () => setRoomListMessagePreviews(!previews)))
         .when(!!this.notice, el => el.child(this.notice)));
   }
   search(cx, more) {
@@ -194,7 +211,7 @@ export default class Rooms extends View {
   }
   render() {
     const joined = rooms();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity } = presentation();
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort } = presentation();
     const group = selectedSpace(), space = joined.find(r => r.id === group);
     const { allRoomsInHome } = sidebar();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
@@ -224,11 +241,17 @@ export default class Rooms extends View {
     const invitedIds = new Set(invitations.map(r => r.id));
     const viewingInvites = this.filter === "Invitations";
     const visible = viewingInvites ? invitations.filter(nameMatches) :
-      joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r))
-        .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(a.lowPriority) - Number(b.lowPriority)
-          || b.timestamp - a.timestamp || a.name.localeCompare(b.name));
+      joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r));
     if (!viewingInvites) visible.push(...invitations.filter(r => nameMatches(r) &&
       (!this.filter || this.filter === "Unreads" || matches(r))));
+    visible.sort((a, b) => {
+      if (roomListSort !== "Alphabetic") {
+        const rank = roomRank(a, roomListSort, showRoomActivity) - roomRank(b, roomListSort, showRoomActivity);
+        const recency = (b.timestamp || 0) - (a.timestamp || 0);
+        if (rank || recency) return rank || recency;
+      }
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id);
+    });
     const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.listText)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const chip = (label, selected, act, control) => (control ? Button.new(label).accessibility_label(control) : div().id(label)).px(7).py(3).rounded(10)
@@ -332,7 +355,7 @@ export default class Rooms extends View {
     return navigation(root).child(h_flex().items_center().gap(4).py(12)
       .child(div().flex_1().font_semibold().child(space?.name ?? (group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
         : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
-      .child(this.roomOptions(colors, messagePreviews))
+      .child(this.roomOptions(colors, messagePreviews, roomListSort))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
          .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
        .child(invites ? `Manage (${invites})` : "Manage")))

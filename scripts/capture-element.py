@@ -340,6 +340,10 @@ def capture(root, output, mode):
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
+                    if mode == "--room-order":
+                        from room_order_journey import element
+                        element(page)
+                        return
                     if mode == "--keyboard":
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
                         composer.focus()

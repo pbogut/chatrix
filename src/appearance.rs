@@ -189,6 +189,8 @@ pub struct Appearance {
     pub use_bundled_emoji_font: Option<bool>,
     pub layout: Option<crate::preferences::MessageLayout>,
     pub message_previews: Option<bool>,
+    #[serde(rename = "RoomList.preferredSorting")]
+    pub room_list_sort: RoomListSort,
     #[serde(
         rename = "feature_bridge_state",
         skip_serializing_if = "Option::is_none"
@@ -203,6 +205,14 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub thread_notifications_only: Option<bool>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+pub enum RoomListSort {
+    #[default]
+    Recency,
+    Alphabetic,
+    Unread,
 }
 
 impl Appearance {
@@ -286,6 +296,7 @@ impl Appearance {
             "showNsfwPublicRooms":account.show_nsfw_public_rooms.unwrap_or(defaults.show_nsfw_public_rooms),
             "nsfwPublicRoomsInherited":account.show_nsfw_public_rooms.is_none(),
             "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
+            "roomListSort":self.room_list_sort,
             "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map_or(defaults.show_room_activity, |hidden| !hidden),
             "roomActivityInherited":self.hide_bold.is_none(),
             "threadNotificationsOnly":self.thread_notifications_only.or(defaults.thread_notifications_only).unwrap_or(true),
@@ -342,6 +353,9 @@ impl Appearance {
                 } else {
                     Some(value.parse()?)
                 };
+            }
+            "RoomList.preferredSorting" => {
+                next.room_list_sort = serde_json::from_value(value.into())?
             }
             "Notifications.tac_only_notifications" => {
                 next.thread_notifications_only = if value.is_empty() {

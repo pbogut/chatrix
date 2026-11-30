@@ -86,6 +86,14 @@ if sys.argv[5:] == ["--element-directory"]:
         api("POST", "createRoom", {"name":name, "topic":topic, "visibility":"public", "preset":"public_chat"}, tokens[1])
 if sys.argv[5:] == ["--keyboard"]:
     api("POST", "createRoom", {"name":"Meadow"}, tokens[0])
+if sys.argv[5:] == ["--room-order"]:
+    for name in ("Larch", "Willow", "Maple"):
+        tree = api("POST", "createRoom", {"name":name}, tokens[0])["room_id"]
+        api("PUT", "rooms/" + quote(tree, safe="") + "/send/m.room.message/activity",
+            {"msgtype":"m.text", "body":"Latest in " + name}, tokens[0])
+        if name == "Willow":
+            api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(tree, safe="")
+                + "/account_data/m.marked_unread", {"unread":True}, tokens[0])
 api("PUT", "rooms/" + quote(outside, safe="") + "/send/m.room.message/swatch",
     {"msgtype": "m.image", "body": "Workshop swatch", "url": room_image}, tokens[0])
 for i in range(65):
