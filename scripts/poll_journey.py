@@ -55,12 +55,20 @@ def polls(alice, bob, api, until):
     bob.see("hidden", left=440)
     vote(hidden, "Supper", "Apple", content["answers"][0]["id"])
     bob.see("hidden", left=440)
-    event(bob, "end", "end", {text_key:"Closed", poll_type+"end":{},
-                                "m.relates_to":{"rel_type":"m.reference","event_id":hidden}})
+    question = bob.see("Supper", left=440)
+    bob.xdo("mousemove", "--window", bob.window, int(question["left"])+4, int(question["top"])+4, "click", 3)
+    bob.click("End", buttons=True)
+    bob.see("reveals", buttons=True)
+    bob.click("Confirm", buttons=True)
+    def ending():
+        history = api(alice, f"rooms/{dm}/messages?dir=b&limit=12")["chunk"]
+        return next((e["content"] for e in history if e["type"] == poll_type+"end"
+                     and e["content"]["m.relates_to"]["event_id"] == hidden), None)
+    assert "Apple" in until("peer received the final result", ending)[text_key]
     bob.see("ended", left=440)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.see("ended", left=440)
     bob.see("Supper", left=440)
-    print("PASS: voted in an open poll, replaced the vote, and voted in a hidden poll. Ending the hidden poll revealed its result, which survived restart.", flush=True)
+    print("PASS: voted and changed the vote in an open poll. Created a hidden poll, voted and ended it. The other account received the winning answer, and the closed poll survived restart.", flush=True)

@@ -273,6 +273,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
     for name in [
         "replyTo",
         "voteInPoll",
+        "endPoll",
         "replyInThread",
         "forwardMessage",
         "editText",
@@ -287,6 +288,7 @@ pub fn chat(backend: &Backend, frame: Sender<FramePage>, picker: Sender<FilePick
         module = module.async_function(name, move |args| {
             let action = match name {
                 "voteInPoll" => MessageAction::Vote(string_array(args.value(2)?)?),
+                "endPoll" => MessageAction::EndPoll,
                 "replyTo" => {
                     MessageAction::Reply(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?)
                 }

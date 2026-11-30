@@ -1,7 +1,7 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll } from "chatrix";
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll } from "chatrix";
 import { avatar } from "./avatar.js";
 
 function timeLabel(timestamp, twelveHour) {
@@ -29,7 +29,7 @@ export default class Timeline extends View {
     const { room, target, mode } = this;
     if (this.busy || !target || !mode) return;
     const actions = {Reply: replyTo, Thread: replyInThread, Edit: editText, React: toggleReaction,
-      Remove: redactMessage, Report: reportMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink,
+      Remove: redactMessage, Report: reportMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink, "End poll": endPoll,
       Pin: () => setMessagePinned(room, this.eventId, true), Unpin: () => setMessagePinned(room, this.eventId, false)};
     const value = this.input.value(), action = actions[mode];
     const ignore = mode === "Report" && this.ignoreSender;
@@ -37,7 +37,7 @@ export default class Timeline extends View {
     cx.spawn(async cx => {
       try {
         const args = [room, target];
-        if (!["Retry", "Cancel", "Copy link"].includes(mode)) args.push(value);
+        if (!["Retry", "Cancel", "Copy link", "End poll"].includes(mode)) args.push(value);
         if (["Reply", "Thread", "Edit"].includes(mode)) args.push(presentation().markdown);
         const result = await action(...args);
         if (mode === "Copy link") cx.write_to_clipboard(result);
@@ -70,8 +70,10 @@ export default class Timeline extends View {
       actions.push("Copy link");
       if (!r.own) actions.push("Report");
       const permissions = rooms().find(room => room.id === this.room);
+      const mayRedact = r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers;
+      if (r.poll && !r.poll.ended && mayRedact) actions.push("End poll");
       if (r.message && permissions?.canPin) actions.push(permissions.pinnedEvents.includes(r.eventId) ? "Unpin" : "Pin");
-      if (r.message && (r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers)) actions.push("Remove");
+      if ((r.message || r.poll) && mayRedact) actions.push("Remove");
     } else {
       if (r.status.startsWith("Failed:")) actions.push("Retry");
       if (r.status) actions.push("Cancel");
@@ -124,8 +126,9 @@ export default class Timeline extends View {
         .child(button(this.ignoreSender ? "✓ Ignore sender" : "Ignore sender", cx => {
           this.ignoreSender = this.ignoreSender ? null : r.sender; cx.notify();
         })))
+      .when(this.mode === "End poll", el => el.child("Ending this poll reveals the final results and closes voting."))
       .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
-         .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin"].includes(this.mode), d =>
+         .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin", "End poll"].includes(this.mode), d =>
           d.child(Input.new(this.input).flex_1().h(34).px(6).bg(colors.field)))
         .child(button("Confirm " + this.mode, cx => this.submit(cx)))))
       .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));

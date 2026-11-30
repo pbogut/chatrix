@@ -22,6 +22,7 @@ pub enum MessageAction {
     Report(String),
     Permalink,
     Vote(Vec<String>),
+    EndPoll,
     Retry,
     Cancel,
 }
@@ -174,7 +175,7 @@ impl Actor {
                 ensure!(!key.trim().is_empty(), "enter a reaction");
                 return Ok(json!(timeline.toggle_reaction(&id, &key).await?));
             }
-            MessageAction::Remove(reason) => {
+            MessageAction::EndPoll | MessageAction::Remove(_) => {
                 let room = timeline.room();
                 let power = room.power_levels().await?;
                 let allowed = if event.is_own() {
@@ -182,10 +183,21 @@ impl Actor {
                 } else {
                     power.user_can_redact_event_of_other(room.own_user_id())
                 };
-                ensure!(allowed, "your role cannot remove this message");
-                timeline
-                    .redact(&id, Some(reason.as_str()).filter(|s| !s.is_empty()))
-                    .await?;
+                if let MessageAction::Remove(reason) = action {
+                    ensure!(allowed, "your role cannot remove this message");
+                    timeline
+                        .redact(&id, Some(reason.as_str()).filter(|s| !s.is_empty()))
+                        .await?;
+                } else {
+                    ensure!(allowed, "your role cannot end this poll");
+                    let poll = event
+                        .content()
+                        .as_poll()
+                        .context("this message is not a poll")?;
+                    room.send_queue()
+                        .send(super::polls::end(poll.results(), event_id()?)?.into())
+                        .await?;
+                }
             }
             MessageAction::Permalink => {
                 return Ok(json!(

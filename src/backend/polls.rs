@@ -1,5 +1,6 @@
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use matrix_sdk::ruma::{
+    OwnedEventId, UserId,
     events::poll::{
         start::PollKind,
         unstable_response::UnstablePollResponseEventContent,
@@ -8,7 +9,6 @@ use matrix_sdk::ruma::{
             UnstablePollStartEventContent,
         },
     },
-    OwnedEventId, UserId,
 };
 use matrix_sdk_ui::timeline::PollResult;
 use serde::Serialize;
@@ -124,4 +124,24 @@ pub(super) fn response(
         "unknown or duplicate poll answer"
     );
     Ok(UnstablePollResponseEventContent::new(choices, root))
+}
+
+pub(super) fn end(
+    results: PollResult,
+    root: OwnedEventId,
+) -> Result<matrix_sdk::ruma::events::poll::unstable_end::UnstablePollEndEventContent> {
+    ensure!(results.end_time.is_none(), "this poll has already ended");
+    let highest = results.votes.values().map(Vec::len).max().unwrap_or(0);
+    let text = if highest == 0 {
+        "The poll has ended. No votes were cast.".into()
+    } else {
+        let winners: Vec<_> = results
+            .answers
+            .iter()
+            .filter(|a| results.votes.get(&a.id).is_some_and(|v| v.len() == highest))
+            .map(|a| a.text.as_str())
+            .collect();
+        format!("The poll has ended. Top answer: {}", winners.join(", "))
+    };
+    Ok(matrix_sdk::ruma::events::poll::unstable_end::UnstablePollEndEventContent::new(text, root))
 }

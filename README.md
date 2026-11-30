@@ -42,6 +42,8 @@ Right-click a timeline message to reply, start a thread, react or copy its link.
 
 **Room info > Threads** opens a room's conversations alongside its timeline. You can leave an unsent draft in a thread and a different one in the main composer. **Threads** in the spaces rail shows rooms with thread notifications. To include quiet unread replies, turn off **Only show notifications in the thread activity centre** in account notification settings.
 
+Choose **Poll** beside the message field to post a question with up to 20 answers. Click a poll in the timeline to vote or change your vote. Open polls show results after voting. Hidden polls wait until the author or a moderator chooses **End poll** in the message menu.
+
 Choose **Add** in the spaces rail to create a private or public space. Its room list includes joined rooms in nested spaces. Click a subspace name to narrow the list without leaving the open chat. **Space contents** lists direct children in order. Space admins can add joined rooms, mark them as suggested, set a sort order, or unlink them. Removing a link keeps the room and its members.
 
 ## Change the UI
