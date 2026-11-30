@@ -743,6 +743,8 @@ pub fn account(
     let backend = backend.clone();
     let keys = backend.clone();
     let key_picker = account_picker.clone();
+    let log_picker = account_picker.clone();
+    let log_backend = backend.clone();
     let recovery_key = std::rc::Rc::new(std::cell::RefCell::new(None));
     let key_draft = recovery_key.clone();
     let chosen_sound = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -757,6 +759,20 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .async_function("downloadDiagnostics", move |_| {
+            let backend = log_backend.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let (reply, rx) = tokio::sync::oneshot::channel();
+            log_picker.try_send(NativeFilePicker { dialog: FileDialog::Save("chatrix-diagnostics.log.gz".into()), reply })
+                .map_err(|_| HostError::new("file chooser busy"))?;
+            Ok(async move {
+                let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
+                match path {
+                    Some(path) => execute(backend, Command::SaveDiagnostics(session, path)).await,
+                    None => Ok(HostValue::Null),
+                }
+            })
+        })
         .function("roomPollHistory", move |args| {
             let id = args.string(0)?;
             let state = history.read().unwrap();

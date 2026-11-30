@@ -387,6 +387,7 @@ pub enum Command {
     Devices,
     ListSessions,
     About,
+    SaveDiagnostics(String, PathBuf),
     RevealAccessToken,
     AccountNotifications(String),
     MessageNotificationMode(String, String),
@@ -1725,7 +1726,16 @@ impl Actor {
                     "help":self.deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme"),
                     "legal":self.deployment.terms_and_conditions_links,
                     "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|s| !s.is_empty()),
+                    "reportEndpoint":self.deployment.bug_report_endpoint_url,
                 }));
+            }
+            Command::SaveDiagnostics(session, path) => {
+                ensure!(self.handle.media.session_id().as_deref() == Some(&session), "session changed");
+                ensure!(self.deployment.bug_report_endpoint_url.as_deref().is_some_and(|url| !url.is_empty()),
+                    "diagnostic reports are not configured");
+                let data = crate::diagnostics::archive(&self.handle.state.read().unwrap())?;
+                tokio::task::spawn_blocking(move || write_file(&path, &data)).await??;
+                return Ok(json!("Diagnostic log saved"));
             }
             Command::RenameSession(id, name) => {
                 ensure!(!name.trim().is_empty(), "enter a session name");

@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Input, InputState, v_flex, h_flex } from "gpui-base";
-import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory } from "account";
+import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -621,6 +621,21 @@ export default class Account extends View {
         .when(s.roomInvites.length > 0, el => el.child(div().font_semibold().child("Room invitations"))
           .child(button("accept-invites", `Accept all room invites (${s.roomInvites.length})`, cx => this.run(cx, "acceptInvites", ...s.roomInvites)))
           .child(button("reject-invites", `Reject all room invites (${s.roomInvites.length})`, cx => this.run(cx, "rejectInvites", ...s.roomInvites))));
+    } else if (this.report) {
+      content.child(div().font_semibold().child("Debug logs"))
+        .child(label("The report includes app and crypto versions, OS, sync status, room count and recent warning and error locations."))
+        .child(button("download", "Download logs", cx => {
+          if (this.busy) return;
+          this.busy = true; this.info = ""; this.error = ""; cx.notify();
+          cx.spawn(async cx => {
+            try { this.info = await downloadDiagnostics() || "Cancelled"; }
+            catch (error) { this.error = String(error); }
+            this.busy = false; cx.notify();
+          });
+        }))
+        .child(button("cancel-report", "Back to Help", cx => {
+          if (!this.busy) { this.report = false; this.info = ""; this.error = ""; cx.notify(); }
+        }));
     } else if (this.about) {
       const a = this.about;
       const app = `Chatrix version: ${a.version}`, crypto = `Matrix crypto version: ${a.crypto}`;
@@ -630,6 +645,9 @@ export default class Account extends View {
       content.child(button("back-settings", "Back to settings", cx => { this.about = null; this.error = ""; this.info = ""; cx.notify(); }))
         .child(div().font_semibold().child("Help & About"))
         .child(label(app)).child(label(crypto))
+        .when(a.reporting, el => el.child(button("debug-logs", "Debug logs", cx => {
+          this.report = true; this.info = ""; this.error = ""; cx.notify();
+        })))
         .child(button("copy-versions", "Copy versions", cx => {
           cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
         }))

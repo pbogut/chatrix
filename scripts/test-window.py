@@ -108,7 +108,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
+        if sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"]) or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"])):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
             desktop = root / name / "desktop"
@@ -2687,6 +2687,10 @@ with ExitStack() as cleanup:
         alice.see("BookmarkHere", left=335)
         assert alice.selected() == outside
         print("PASS: opening room info from the header and closing it kept the same archive message at the same height and restored typing to the draft.", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--diagnostics"]:
+        from diagnostic_journey import reports
+        reports(alice, root)
         sys.exit(0)
     if sys.argv[1:] == ["--about"]:
         import tomllib

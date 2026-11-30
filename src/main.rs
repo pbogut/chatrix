@@ -5,6 +5,7 @@ mod backend;
 mod bridge;
 mod config;
 mod desktop;
+mod diagnostics;
 #[cfg(test)]
 mod live_tests;
 mod media;
@@ -17,12 +18,12 @@ use anyhow::{Result, ensure};
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 
 fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "error".into()),
-        )
-        .with_writer(std::io::stderr)
+    use tracing_subscriber::{filter::LevelFilter, prelude::*};
+    let stderr = tracing_subscriber::fmt::layer().with_writer(std::io::stderr)
+        .with_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "error".into()));
+    tracing_subscriber::registry()
+        .with(stderr)
+        .with(diagnostics::DiagnosticLog.with_filter(LevelFilter::WARN))
         .init();
     let home = config::directory("CHATRIX_CONFIG_DIR", "XDG_CONFIG_HOME", ".config")?;
     let data = config::directory("CHATRIX_DATA_DIR", "XDG_DATA_HOME", ".local/share")?;
