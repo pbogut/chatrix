@@ -16,7 +16,7 @@ declare module "chatrix" {
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; imageSizeInherited: boolean; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
-    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "brand" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
+    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "accent" | "brand" | "critical" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
   export interface RoomAccess {
@@ -192,6 +192,6 @@ declare module "chatrix" {
   export function discardAttachment(roomId: string, id: MediaRef, threadRoot?: string): void;
   export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean, threadRoot?: string): Promise<void>;
   export function openSettings(): void;
-  export function openRoomSettings(roomId: string): void;
+  export function openRoomSettings(roomId: string, tab?: "general" | "security"): void;
   export function roomLink(roomId: string): Promise<string>;
 }

@@ -65,7 +65,7 @@ pub enum FramePage {
     Chat,
     Account,
     Keyboard,
-    Room(String),
+    Room { id: String, security: bool },
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
 }
@@ -665,6 +665,14 @@ pub fn chat(
         })
         .function("openRoomSettings", move |args| {
             let id = args.string(0)?;
+            let security = match args.get(1).filter(|value| !value.is_null()) {
+                Some(_) => match args.string(1)? {
+                    "security" => true,
+                    "general" => false,
+                    _ => return Err(HostError::new("unknown room settings tab")),
+                },
+                None => false,
+            };
             if !settings_rooms
                 .read()
                 .unwrap()
@@ -675,7 +683,7 @@ pub fn chat(
                 return Err(HostError::new("choose a joined room or space"));
             }
             settings_frame
-                .try_send(FramePage::Room(id.into()))
+                .try_send(FramePage::Room { id: id.into(), security })
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
@@ -761,7 +769,7 @@ pub fn account(
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
     let initial_room = match initial_page {
-        FramePage::Room(id) => Some(id),
+        FramePage::Room { id, security } => Some((id, security)),
         _ => None,
     };
     HostModule::new("account")
@@ -876,7 +884,8 @@ pub fn account(
                 "groupedOverride":s.desktop_settings.grouped.is_some(),
                 "notificationGroups":s.push_rules.as_ref().filter(|_| s.grouped_notifications() && args.len() > 1).map(crate::backend::grouped_settings),
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
-                "settingsRoom":initial_room.as_ref().and_then(|id| s.rooms.iter().find(|r| &r.id == id)).map(|r| json!({"id":r.id,"space":r.space})),
+                "settingsRoom":initial_room.as_ref().and_then(|(id, security)| s.rooms.iter().find(|r| &r.id == id)
+                    .map(|r| json!({"id":r.id,"space":r.space,"security":security}))),
                 "keyboardSettings":keyboard, "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),

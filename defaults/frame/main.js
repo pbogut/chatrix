@@ -46,12 +46,12 @@ export default class Account extends View {
     });
     const initial = details(), room = initial.settingsRoom;
     this.keyboard = initial.keyboardSettings;
-    if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings");
+    if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.security);
   }
   login(cx) {
     this.run(cx, "login", this.server.value(), this.user.value(), this.password.value());
   }
-  edit(cx, target, id, title) {
+  edit(cx, target, id, title, security = false) {
     if (this.busy) return;
     this.busy = true; this.error = ""; this.info = ""; cx.notify();
     cx.spawn(async cx => {
@@ -61,6 +61,11 @@ export default class Account extends View {
         this.displayName.set_value(this.fields.name || "");
         this.topic.set_value(this.fields.topic || "");
         this.draft = null;
+        if (security) {
+          this.accessPage = true;
+          if (!this.fields.space && roomAccess(id)?.encrypted == null)
+            await perform("roomAccess", id, "read", "");
+        }
       } catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
     });

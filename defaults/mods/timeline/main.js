@@ -65,6 +65,7 @@ function creationGroup(count, expanded, reveal) {
   const joined = rooms(), room = joined.find(r => r.id === selectedRoom());
   if (!room) return null;
   const actions = new Map();
+  const warnUnencrypted = room.access.encrypted === false && room.access.join !== "public";
   if (!room.direct) {
     if (room.access.canEditTopic) actions.set("intro-topic", {label:room.topic ? "Edit topic" : "Add a topic"});
     const spaces = new Map(joined.filter(r => r.space).map(r => [r.id, r]));
@@ -85,7 +86,8 @@ function creationGroup(count, expanded, reveal) {
   }
   const summary = "creation-summary:" + creator.id;
   const open = expanded || (reveal !== null && states.includes(reveal));
-  const entries = [...notices, start, ...actions.keys(), ...(states.length ? [summary] : []), ...(open ? states : [])];
+  const entries = [...notices, ...(warnUnencrypted ? ["intro-encryption"] : []), start,
+    ...actions.keys(), ...(states.length ? [summary] : []), ...(open ? states : [])];
   return {
     start, end, creator, summary, open, room, actions,
     offset: entries.length - (end - start),
@@ -391,6 +393,17 @@ export default class Timeline extends View {
       const index = itemAt(position);
       const action = group?.actions.get(index);
       const inset = compact ? 24 : 64;
+      if (index === "intro-encryption") {
+        const editable = info.access.canEnableEncryption;
+        return v_flex().id(index).w_full().items_center().px(16).pt(12)
+          .child(h_flex().w_full().max_w(460).items_start().gap(8).rounded(8).p(12).bg(colors.field)
+            .child(div().flex_none().font_bold().text_color(colors.critical).child("!"))
+            .child(v_flex().flex_1().min_w(0).gap(4)
+              .child(div().font_semibold().text_size(15 + fontDelta).child("End-to-end encryption isn't enabled"))
+              .child(div().text_size(14 + fontDelta).child("Messages in this private room are sent without encryption."))
+              .when(editable, el => el.child(div().cursor_pointer().underline().text_size(14 + fontDelta)
+                .child("Enable encryption in settings")))));
+      }
       if (action) return h_flex().id(index).cursor_pointer().pl(inset).pr(12).py(4)
         .accessibility_label(action.label).child(div().rounded(18).px(14).py(6)
           .border(1).border_color(colors.border).font_semibold().text_size(14 + fontDelta).child(action.label));
@@ -495,7 +508,7 @@ export default class Timeline extends View {
             {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo}).size_full()
              .when(connection() === "online" && !navigation.historical, el => el.on_last_visible_item((key, cx) => {
               if (room !== selectedRoom()) return;
-               const index = group?.actions.has(key) ? group.start :
+               const index = group && (key === "intro-encryption" || group.actions.has(key)) ? group.start :
                  group && key === group.summary ? group.end - 1 : timelineIndex(key);
               if (index === null) return;
               for (let i = index; i >= 0; i--) {
@@ -506,7 +519,11 @@ export default class Timeline extends View {
                 }
               }
             }))
-            .on_item_click((id, cx) => {
+             .on_item_click((id, cx) => {
+               if (id === "intro-encryption") {
+                 if (info?.access.canEnableEncryption) openRoomSettings(room, "security");
+                 return;
+               }
               const action = group?.actions.get(id);
               if (action) {
                 if (action.target) { this.invite = new InviteForm(action.target); cx.notify(); }

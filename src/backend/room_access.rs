@@ -23,7 +23,7 @@ pub struct RoomAccess {
     join: String,
     history: HistoryVisibility,
     guests: bool,
-    encrypted: Option<bool>,
+    pub(super) encrypted: Option<bool>,
     knock_supported: bool,
     restricted_supported: bool,
     allowed_spaces: Vec<OwnedRoomId>,
@@ -37,13 +37,17 @@ pub struct RoomAccess {
 }
 
 impl RoomAccess {
+    pub(super) fn encryption(room: &Room) -> Option<bool> {
+        let state = room.encryption_state();
+        (!state.is_unknown()).then(|| state.is_encrypted())
+    }
+
     pub fn read(
         room: &Room,
         power: &RoomPowerLevels,
         deployment: &crate::config::Deployment,
     ) -> Self {
         let can_edit = |event| power.user_can_send_state(room.own_user_id(), event);
-        let encryption = room.encryption_state();
         let rule = room.join_rule().unwrap_or(JoinRule::Invite);
         let version = room.version();
         let rules = version.as_ref().and_then(|v| v.rules());
@@ -61,7 +65,7 @@ impl RoomAccess {
                     .is_some_and(|r| r.authorization.restricted_join_rule),
             history: room.history_visibility_or_default(),
             guests: room.guest_access() == GuestAccess::CanJoin,
-            encrypted: (!encryption.is_unknown()).then(|| encryption.is_encrypted()),
+            encrypted: Self::encryption(room),
             knock_supported: deployment.feature_enabled("feature_ask_to_join")
                 && rules.is_some_and(|r| r.authorization.knocking),
             can_join_rule: can_edit(StateEventType::RoomJoinRules),

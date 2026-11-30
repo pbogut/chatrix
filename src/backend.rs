@@ -2097,6 +2097,11 @@ impl Actor {
         };
         self.active = None;
         self.handle.edit(|s| {
+            // Building the timeline resolves missing encryption state. A quiet
+            // private room may not get another sync update after we open it.
+            if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id) {
+                summary.access.encrypted = room_access::RoomAccess::encryption(&room);
+            }
             if let Some((people, draft)) = new_room {
                 self.handle.media.stop_playback();
                 s.conversation = None;

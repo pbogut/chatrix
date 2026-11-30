@@ -214,6 +214,7 @@ impl Appearance {
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
         colors["rail"] = colors["panel"].clone();
+        colors["critical"] = if dark { "#ff5b65" } else { "#bd0713" }.into();
         colors["brand"] = if dark {
             "#129a78".into()
         } else if *theme == Theme::HighContrast {
