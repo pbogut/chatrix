@@ -139,10 +139,14 @@ pub fn install(home: &Path) -> Result<()> {
             &home.join("shipped/mods").join(name).join("main.js"),
             source,
         )?;
-        if *name != "composer" {
+        install_shipped(
+            &home.join("shipped/mods").join(name).join("avatar.js"),
+            include_str!("../defaults/shared/avatar.js"),
+        )?;
+        if matches!(*name, "composer" | "members") {
             install_shipped(
-                &home.join("shipped/mods").join(name).join("avatar.js"),
-                include_str!("../defaults/shared/avatar.js"),
+                &home.join("shipped/mods").join(name).join("mentions.js"),
+                include_str!("../defaults/shared/mentions.js"),
             )?;
         }
     }

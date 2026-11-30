@@ -8,6 +8,7 @@ mod desktop;
 #[cfg(test)]
 mod live_tests;
 mod media;
+mod mentions;
 mod preferences;
 mod session;
 mod window;

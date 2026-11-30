@@ -1,10 +1,12 @@
 import { View, div, image } from "gpui-kit";
+import { MentionCompletion } from "./mentions.js";
 import { h_flex, v_flex, InputState, Input, TextareaState, Textarea, Popover } from "gpui-base";
 import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel, createPoll } from "chatrix";
 
 export default class Composer extends View {
-  init() {
+  init(_, cx) {
     this.input = TextareaState.new({placeholder: "Write a message…"});
+    this.mentions = new MentionCompletion(this.input, cx);
     this.input.set_submit_on_enter(true);
     this.input.on("change", () => {
       if (this.room && this.room === selectedRoom() && composerDraft() !== null) {
@@ -16,6 +18,7 @@ export default class Composer extends View {
     });
     this.input.on("submit", (event, cx) => {
       if (event.shift) return;
+      if (this.mentions.complete()) return;
       if (!event.secondary && presentation().ctrlEnterToSend) this.input.replace("\n");
       else this.send(cx);
     });
@@ -28,8 +31,8 @@ export default class Composer extends View {
     this.error = "";
     cx.spawn(async cx => {
       try {
-        if (file) await sendAttachment(room, file.id, body);
-        else await sendText(room, body, presentation().markdown, null, true);
+        if (file) await sendAttachment(room, file.id, body, true);
+        else await sendText(room, body, presentation().markdown, null, true, true);
         if (this.room === room && this.input.value() === body) this.input.set_value("");
       } catch (error) { this.error = String(error); }
       this.busy = false;
@@ -90,14 +93,14 @@ export default class Composer extends View {
       .trigger(div().id("poll").cursor_pointer().p(5).accessibility_label("Create poll").child("Poll"))
       .content(form);
   }
-  render() {
+  render(cx) {
     const room = selectedRoom();
     const draft = composerDraft();
     if (room !== this.room) this.poll = null;
     if (this.room !== room || this.lastDraft !== draft) {
       this.room = room;
       this.lastDraft = draft;
-      this.input.set_value(draft ?? "");
+      this.mentions.restore(draft ?? "", cx);
       this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
@@ -114,7 +117,7 @@ export default class Composer extends View {
       .child(h_flex().items_center().gap(10)
          .child(div().id("attach").cursor_pointer().p(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
          .when(!!room && draft !== null, el => el.child(this.pollEditor(room, colors)))
-           .child(Textarea.new(this.input).disabled(draft === null).flex_1().h(40).px(10).rounded(6).bg(colors.field))
+         .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40).px(10).rounded(6).bg(colors.field), colors, draft !== null))
          .child(div().id("send").p(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send")))
        .when(names.length > 0, el => el.child(div().text_size(12 + fontDelta).text_color(colors.muted)

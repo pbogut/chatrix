@@ -11,6 +11,7 @@ fn plain_text(room: &str, body: &str) -> Command {
         root: None,
         markdown: false,
         commands: false,
+        mentions: false,
     }
 }
 
@@ -184,10 +185,13 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
     alice.media.discard_attachment(room, &invalid);
     let id = stage("ochre.png", png.into_inner())?;
     ensure!(alice.media.thumbnail(&id).is_some() && bob.media.thumbnail(&id).is_none());
+    let recipient = matrix_sdk::ruma::UserId::parse(bob.state.read().unwrap().user.clone())?;
+    let caption = format!("An ochre swatch for {recipient}");
     let send = || Command::SendAttachment {
         room: room.into(),
         draft: id.clone(),
-        caption: "An ochre swatch".into(),
+        caption: format!("An ochre swatch for {}", crate::mentions::markup(&recipient)),
+        mentions: true,
     };
     alice.request(send()).await?;
     ensure!(
@@ -196,7 +200,7 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
     );
     wait(bob, "downloaded encrypted attachment", |s| {
         s.rows.iter().any(|r| {
-            r.body == "An ochre swatch"
+            r.body == caption
                 && r.image
                     .as_ref()
                     .is_some_and(|id| bob.media.thumbnail(id).is_some())
@@ -209,7 +213,7 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
         .unwrap()
         .rows
         .iter()
-        .find(|r| r.body == "An ochre swatch")
+        .find(|r| r.body == caption)
         .unwrap()
         .image
         .clone()

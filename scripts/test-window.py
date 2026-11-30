@@ -995,11 +995,37 @@ with ExitStack() as cleanup:
         if sys.argv[1:] == ["--commands"]:
             for app in (alice, bob):
                 app.click("DM", left=70, right=438)
-                app.see("DM", left=440)
+                app.click("Close", left=800)
+                app.see("Welcome", left=440)
             history = "rooms/" + quote(alice.selected(), safe="") + "/messages?dir=b&limit=20"
             def received(text):
                 return next((event["content"] for event in api(bob, history)["chunk"]
                              if event["content"].get("body") == text), None)
+            alice.type_message("Parsley @bo")
+            until("Bob's thumbnail in the completion menu",
+                  lambda: alice.color_area((42, 191, 206), "550x100+550+550") > 240)
+            alice.xdo("key", "Return")
+            alice.xdo("type", "please")
+            alice.see("please", left=440)
+            until("Bob's thumbnail inside the composer",
+                  lambda: alice.color_area((42, 191, 206), "550x70+550+650") > 90)
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.see("Parsley", left=440)
+            until("restored mention thumbnail",
+                  lambda: alice.color_area((42, 191, 206), "550x70+550+650") > 90)
+            alice.click("Send", left=440)
+            mentioned = until("restored mention sent", lambda: received("Parsley @bob:chatrix.test please"))
+            assert mentioned["m.mentions"] == {"user_ids":["@bob:chatrix.test"]}
+            assert 'href="https://matrix.to/#/@bob:chatrix.test"' in mentioned["formatted_body"]
+            bob.see("Parsley", left=440)
+            print("PASS: completed a member mention with Enter, restarted with the draft, and sent Bob's Matrix ID, profile link and explicit notification.", flush=True)
+            alice.type_message("Sorrel @")
+            alice.xdo("key", "Down", "Tab")
+            alice.xdo("type", "again")
+            alice.xdo("key", "Return")
+            until("second member selected with arrows and Tab", lambda: received("Sorrel @bob:chatrix.test again"))
             for typed, body, kind in [
                 ("/me waves", "waves", "m.emote"),
                 ("/plain **Clover**", "**Clover**", "m.text"),
@@ -1045,7 +1071,7 @@ with ExitStack() as cleanup:
             sys.exit(0)
         if sys.argv[1:] == ["--threads"]:
             bob.click("DM", left=70, right=438)
-            bob.see("DM", left=440)
+            bob.see("Welcome", left=440)
             dm = bob.selected()
             path = "rooms/" + quote(dm, safe="") + "/send/m.room.message/"
             def send_thread_event(text, thread=None):
@@ -1113,6 +1139,16 @@ with ExitStack() as cleanup:
             relation = event["content"]["m.relates_to"]
             assert relation["rel_type"] == "m.thread" and relation["event_id"] == thread
             bob.see("Reply", left=800)
+            bob.click("Reply", left=800)
+            bob.xdo("type", "Hello @ali")
+            bob.xdo("key", "Return")
+            bob.xdo("key", "ctrl+Return")
+            def thread_mention():
+                page = api(alice, "rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=10")
+                return next((e["content"] for e in page["chunk"]
+                    if e["content"].get("body", "").strip() == "Hello @alice:chatrix.test"
+                    and e["content"].get("m.mentions", {}).get("user_ids") == ["@alice:chatrix.test"]), None)
+            assert until("thread mention", thread_mention)["m.relates_to"]["event_id"] == thread
             bob.click("Close", left=800)
             bob.see("UnsentDraft", left=440)
             print("PASS: Enter inserted a line in the thread draft. After restart, Ctrl+Enter sent both lines in the original thread and preserved the room draft.", flush=True)

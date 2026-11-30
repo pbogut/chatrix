@@ -139,7 +139,11 @@ declare module "chatrix" {
   export function showRoomSearch(open: boolean): void;
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
-  export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string | null, interpretCommands?: boolean): Promise<void>;
+  export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string | null, interpretCommands?: boolean, notifyMentions?: boolean): Promise<void>;
+  /** An explicit user mention for insertion into a text draft. Only notifies when sendText opts in. */
+  export function mentionMarkup(userId: string): string;
+  /** UTF-16 offsets of explicit user links outside code in the draft. */
+  export function mentionSpans(text: string): {start:number, end:number, user:string}[];
   /** Message actions take the stable timeline row ID, including for local echoes. */
   export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function voteInPoll(roomId: string, row: string, answers: string[]): Promise<void>;
@@ -159,7 +163,7 @@ declare module "chatrix" {
   export function chooseAttachment(roomId: string): Promise<MediaRef | null>;
   export function attachment(roomId: string): AttachmentDraft | null;
   export function discardAttachment(roomId: string, id: MediaRef): void;
-  export function sendAttachment(roomId: string, id: MediaRef, caption: string): Promise<void>;
+  export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean): Promise<void>;
   export function openSettings(): void;
   export function openRoomSettings(roomId: string): void;
 }

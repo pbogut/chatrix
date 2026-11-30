@@ -297,6 +297,7 @@ pub enum Command {
         body: String,
         markdown: bool,
         commands: bool,
+        mentions: bool,
     },
     SetPin(String, String, bool),
     AccountPreference(String, String),
@@ -340,6 +341,7 @@ pub enum Command {
         room: String,
         draft: String,
         caption: String,
+        mentions: bool,
     },
     Earlier(String),
     Devices,
@@ -1267,12 +1269,16 @@ impl Actor {
                 body,
                 markdown,
                 commands,
+                mentions,
             } => {
-                let content = if commands {
+                let mut content = if commands {
                     messages::composer_content(&body, markdown)?
                 } else {
                     messages::text_content(&body, markdown)?
                 };
+                if mentions {
+                    crate::mentions::apply(&mut content);
+                }
                 let timeline = if let Some(root) = &root {
                     self.open_thread_timeline(&room, root)?
                 } else {
@@ -1402,6 +1408,7 @@ impl Actor {
                 room,
                 draft,
                 caption,
+                mentions,
             } => {
                 use matrix_sdk::ruma::events::room::message::TextMessageEventContent;
                 use matrix_sdk_ui::timeline::{AttachmentConfig, AttachmentSource};
@@ -1418,9 +1425,14 @@ impl Actor {
                     filename,
                     bytes: bytes.as_ref().clone(),
                 };
+                let mut text = TextMessageEventContent::plain(&caption);
                 let config = AttachmentConfig {
-                    caption: (!caption.trim().is_empty())
-                        .then(|| TextMessageEventContent::plain(&caption)),
+                    mentions: if mentions {
+                        crate::mentions::format_mentions(&mut text.body, &mut text.formatted)
+                    } else {
+                        None
+                    },
+                    caption: (!caption.trim().is_empty()).then_some(text),
                     ..Default::default()
                 };
                 self.live_composer_timeline(&room)

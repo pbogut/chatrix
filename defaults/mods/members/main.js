@@ -1,14 +1,16 @@
 import { View, div, list, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { MentionCompletion } from "./mentions.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent, revealPolicyMessage } from "chatrix";
 
 export default class Members extends View {
-  init() {
+  init(_, cx) {
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
+    this.mentions = new MentionCompletion(this.reply, cx);
     this.reply.set_auto_grow(1, 4);
     this.reply.set_submit_on_enter(true);
     this.reply.on("change", () => {
@@ -18,6 +20,7 @@ export default class Members extends View {
     });
     this.reply.on("submit", (event, cx) => {
       if (event.shift) return;
+      if (this.mentions.complete()) return;
       if (!event.secondary && presentation().ctrlEnterToSend) this.reply.replace("\n");
       else this.sendReply(cx);
     });
@@ -37,7 +40,7 @@ export default class Members extends View {
   }
   sendReply(cx) {
     const body = this.reply.value(), room = this.replyRoom, thread = this.replyRoot;
-    if (thread && room && body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread, true));
+    if (thread && room && body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread, true, true));
   }
   run(cx, action) {
     if (this.busy) return;
@@ -47,7 +50,7 @@ export default class Members extends View {
       this.busy = false; cx.notify();
     });
   }
-  render() {
+  render(cx) {
     const people = members();
     const {colors, compact, fontDelta} = presentation();
     const button = (id, text, action) => div().id(id).cursor_pointer().rounded(6).p(6)
@@ -80,7 +83,7 @@ export default class Members extends View {
       const thread = threadConversation();
       if (thread) {
         this.replyRoot = thread.root; this.replyRoom = room.id;
-        if (this.reply.value() !== thread.draft) this.reply.set_value(thread.draft);
+        if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
         return root.gap(8)
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Thread"))
@@ -109,7 +112,7 @@ export default class Members extends View {
             }
           })))
         .child(h_flex().items_center().gap(4)
-          .child(Textarea.new(this.reply).flex_1().min_h(40).px(6).bg(colors.field))
+          .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors))
           .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }

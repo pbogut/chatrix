@@ -519,6 +519,7 @@ pub fn chat(
                 room: args.string(0)?.into(),
                 draft: args.string(1)?.into(),
                 caption: args.string(2)?.into(),
+                mentions: args.len() > 3 && args.boolean(3)?,
             };
             let backend = upload_backend.clone();
             Ok(async move { execute(backend, command).await })
@@ -535,6 +536,11 @@ pub fn chat(
                 Ok(HostValue::Null)
             })
         })
+        .function("mentionMarkup", |args| {
+            let id = matrix_sdk::ruma::UserId::parse(args.string(0)?).map_err(|e| HostError::new(e.to_string()))?;
+            Ok(crate::mentions::markup(&id).into())
+        })
+        .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
         .async_function("sendText", move |args| {
             let request = Command::Send {
                 room: args.string(0)?.into(),
@@ -546,6 +552,7 @@ pub fn chat(
                     .map(|_| args.string(3).map(str::to_owned))
                     .transpose()?,
                 commands: args.len() > 4 && args.boolean(4)?,
+                mentions: args.len() > 5 && args.boolean(5)?,
             };
             let backend = backend.clone();
             Ok(async move { execute(backend, request).await })
