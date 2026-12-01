@@ -158,7 +158,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--space-tree"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"], ["--effects"])
+                or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--space-tree"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--timezone"], ["--send-scroll"], ["--effects"])
                 or (sys.argv[1:] in (["--room-notifications"], ["--location"]) and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
@@ -608,6 +608,10 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--effects"]:
         from effects_journey import run
         run(alice, SERVER, until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--timezone"]:
+        from timezone_journey import run
+        run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until)
         sys.exit(0)
     if sys.argv[1:] == ["--devtools"]:
         from devtools_journey import run

@@ -1889,7 +1889,12 @@ impl Actor {
                 );
                 let settings =
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
-                self.handle.edit(|s| s.appearance = settings);
+                self.handle.edit(|s| {
+                    if s.appearance.user_timezone != settings.user_timezone {
+                        s.filtered_rows.take();
+                    }
+                    s.appearance = settings;
+                });
                 if key == "feature_mjolnir" {
                     self.synced(true).await?;
                 }

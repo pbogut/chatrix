@@ -93,22 +93,43 @@ impl State {
 
     pub fn timeline_rows(&self) -> &Rows {
         let filter = self.timeline_filter();
-        if ![
-            filter.hide_redactions,
-            filter.hide_join_leaves,
-            filter.hide_displayname_changes,
-            filter.hide_avatar_changes,
-        ]
-        .contains(&Some(true))
+        let timezone = self.appearance.timezone();
+        if timezone.is_none()
+            && ![
+                filter.hide_redactions,
+                filter.hide_join_leaves,
+                filter.hide_displayname_changes,
+                filter.hide_avatar_changes,
+            ]
+            .contains(&Some(true))
         {
             return &self.rows;
         }
         self.filtered_rows.get_or_init(|| {
-            self.rows
-                .iter()
-                .filter(|r| filter.shows(r.notice))
-                .cloned()
-                .collect()
+            let visible = self.rows.iter().filter(|r| filter.shows(r.notice));
+            let Some(zone) = timezone else {
+                return visible.cloned().collect();
+            };
+            // The SDK inserts dividers at system midnight. Rebuild only those
+            // virtual rows when this device uses another zone.
+            let mut rows = Rows::new();
+            let mut last_day = None;
+            for row in visible.filter(|r| r.divider != Some("date")) {
+                if let Some(day) = row.timestamp.and_then(|ts| crate::timezone::date(ts, zone))
+                    && Some(day) != last_day
+                {
+                    rows.push_back(std::sync::Arc::new(super::Row {
+                        id: format!("date:{}", row.id),
+                        divider: Some("date"),
+                        timestamp: row.timestamp,
+                        body: day.to_string(),
+                        ..Default::default()
+                    }));
+                    last_day = Some(day);
+                }
+                rows.push_back(row.clone());
+            }
+            rows
         })
     }
 }

@@ -68,6 +68,8 @@ The room menu can also create a section for a room without opening its chat. In 
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.
 
+`--timezone` sends two backdated events two minutes apart. Honolulu puts them on different days; Tokyo puts them on the same day. The test reads the clocks in both windows, restarts the first, and resets its timezone without losing the draft.
+
 `--element-messages` sends nested text colors from Element into the encrypted workshop. Chatrix displays the outer gold on the bold word and on the text after the orchid span.
 
 With Markdown off, the same journey sends `/rainbow Gardenia` to the room and `/rainbowme sprouts!` to a thread. Element renders the second as an emote. Both have the same eight letter colors as Element's own `/rainbow Hyacinth`.

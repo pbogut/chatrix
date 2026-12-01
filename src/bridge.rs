@@ -394,6 +394,7 @@ pub fn chat(
         "spaceOrder",
         "spaceTreeOverrides",
         "timelineLength",
+        "formatTimestamp",
         "timelineIndex",
         "timelineNavigation",
         "timelineItem",
@@ -439,6 +440,8 @@ pub fn chat(
                         .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room)
                 }
                 "connection" => json!(s.connection),
+                "formatTimestamp" => json!(crate::timezone::format(args.integer(0)?, s.appearance.timezone(),
+                    s.preferences.twelve_hour.unwrap_or(s.setting_defaults.twelve_hour))),
                 "reportNotice" => json!(s.report_notice),
                 "directoryServers" => s.directory_servers(),
                 "sidebar" => json!(s.preferences.sidebar),
@@ -1156,6 +1159,7 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .function("timezones", |_| Ok(host(json!(chrono_tz::TZ_VARIANTS.iter().map(|tz| tz.name()).collect::<Vec<_>>()))))
         .function("composerInfo", move |_| Ok(composer_info.clone()))
         .async_function("confirmEmailInvite", move |_| {
             let (room, session, invitation, body) = email_invite.clone().ok_or_else(|| HostError::new("review an email invitation first"))?;

@@ -8,6 +8,7 @@ import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
 import { Effects } from "./effects.js";
 import { roomEffects } from "chatrix";
+import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
@@ -47,22 +48,8 @@ function searchRows(hits) {
   return groups.sort((a, b) => a.newest - b.newest).flatMap(group => group.rows);
 }
 
-function timeLabel(timestamp, twelveHour) {
-  const date = new Date(timestamp), hours = date.getHours(), minutes = String(date.getMinutes()).padStart(2, "0");
-  return twelveHour ? `${hours % 12 || 12}:${minutes}${hours < 12 ? "am" : "pm"}`
-    : `${String(hours).padStart(2, "0")}:${minutes}`;
-}
-
 function divider(row, colors, fontDelta) {
-  let text = row.body;
-  if (row.divider === "date") {
-    const date = new Date(row.timestamp).toDateString(), now = new Date();
-    if (date === now.toDateString()) text = "Today";
-    else {
-      now.setDate(now.getDate() - 1);
-      if (date === now.toDateString()) text = "Yesterday";
-    }
-  }
+  const text = row.divider === "date" ? formatTimestamp(row.timestamp)?.dayLabel || row.body : row.body;
   const line = () => div().h(1).flex_1().bg(row.divider === "read" ? colors.accent : colors.border);
   return h_flex().id(row.id).items_center().px(18).py(5).gap(16)
     .child(line()).child(div().text_size(13 + fontDelta).child(text)).child(line());
@@ -541,7 +528,8 @@ export default class Timeline extends View {
       const preview = visibleMedia && thumbnail(media);
       const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
       const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;
-      const heading = [grouped ? null : name, showTime ? timeLabel(r.timestamp, twelveHour) : null, r.status]
+      const clock = showTime ? formatTimestamp(r.timestamp)?.clock || "" : "";
+      const heading = [grouped ? null : name, clock, r.status]
         .filter(Boolean).join(" · ");
       const stateNotice = r.stateEventType && layout !== "irc";
       const encryption = !!r.encryptionChange && layout !== "irc";
@@ -558,12 +546,12 @@ export default class Timeline extends View {
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
             .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta))
-              .when(showTime, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(timeLabel(r.timestamp, twelveHour)))))
+              .when(showTime, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(clock))))
             .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
              .when(r.emote, el => el.child("* " + name))
              .child(stateNotice ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
-               .child((showTime ? timeLabel(r.timestamp, twelveHour) + " · " : "") +
+               .child((clock ? clock + " · " : "") +
                  (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))
                 : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, colors)
                 : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
@@ -592,7 +580,7 @@ export default class Timeline extends View {
         .when(r.id === this.highlight, el => el.bg(colors.selected))
         .when(bubble && r.own, el => el.justify_end())
          .when(layout === "irc", el => el
-           .child(div().w(clockWidth).flex_none().text_right().text_size(12 + fontDelta).text_color(colors.muted).child(timeLabel(r.timestamp, twelveHour)))
+           .child(div().w(clockWidth).flex_none().text_right().text_size(12 + fontDelta).text_color(colors.muted).child(clock))
            .child(avatar(r.avatar, name, r.sender, ircAvatar))
            .child(div().w(nameWidth).flex_none().truncate().text_right().text_size(13 + fontDelta).text_color(colors.accent).child(name)))
         .when(encryption, el => el.pl(compact ? 24 : 64).py(compact ? 4 : 12))

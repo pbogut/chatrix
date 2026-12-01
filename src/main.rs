@@ -1,6 +1,7 @@
 #![recursion_limit = "512"]
 mod activation;
 mod appearance;
+mod timezone;
 mod backend;
 mod bridge;
 mod config;

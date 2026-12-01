@@ -5,6 +5,7 @@ import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbna
 import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInvite } from "account";
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
+import { timezones } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -1351,6 +1352,19 @@ export default class Account extends View {
         .child(toggle("orphans-space", "Rooms outside of a space", prefs.orphans))
         .when(prefs.videoRoomsAvailable, el => el.child(toggle("video-rooms-space", "Video rooms and conferences", prefs.videoRooms))
           .child(label(prefs.guestCalls ? "Show call rooms together. Guests can join through the configured call service." : "Show call rooms together.")));
+    } else if (this.preferences && this.zoneSearch) {
+      const query = this.zoneSearch.value().trim().toLowerCase();
+      const matches = this.zones.filter(zone => zone.toLowerCase().includes(query));
+      content.child(button("zone-back", "Back to preferences", cx => { this.zoneSearch = null; cx.notify(); }))
+        .child(button("zone-chat", "Back to chat", () => closeSettings()))
+        .child(label("Timezone: " + (p.userTimezone || "System default")))
+        .child(field("Search timezones", this.zoneSearch))
+        .child(button("system-zone", "Use system timezone", cx => this.run(cx, "appearance", "userTimezone", "")))
+        .children(matches.slice(0, this.zoneLimit).map(zone => button("zone-" + zone, zone,
+          cx => this.run(cx, "appearance", "userTimezone", zone))))
+        .when(!matches.length, el => el.child(label("No matching timezones")))
+        .when(matches.length > this.zoneLimit, el => el.child(button("more-zones", "Show more timezones",
+          cx => { this.zoneLimit += 30; cx.notify(); })));
     } else if (this.preferences && !this.timelinePage) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
@@ -1359,6 +1373,13 @@ export default class Account extends View {
           .child(button("view-shortcuts", "View shortcuts", cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
           .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); })))
         .child(div().font_semibold().child("General"))
+        .child(button("choose-timezone", "Set timezone", cx => {
+          this.zones = timezones().sort();
+          this.zoneLimit = 30;
+          this.zoneSearch = InputState.new({placeholder:"City or timezone"});
+          this.zoneSearch.on("change", (_, cx) => { this.zoneLimit = 30; cx.notify(); });
+          cx.notify();
+        }))
         .child(field("Autocomplete delay (milliseconds)", this.delayInput))
         .child(button("apply-autocomplete-delay", "Save autocomplete delay", cx =>
           this.run(cx, "appearance", "autocompleteDelay", this.delayInput.value().trim()))

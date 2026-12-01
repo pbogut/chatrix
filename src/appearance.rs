@@ -193,6 +193,8 @@ impl Theme {
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_timezone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub autocomplete_delay: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub developer_mode: Option<bool>,
@@ -268,6 +270,10 @@ pub enum RoomListSort {
 }
 
 impl Appearance {
+    pub fn timezone(&self) -> Option<chrono_tz::Tz> {
+        self.user_timezone.as_deref()?.parse().ok()
+    }
+
     pub fn scroll_to_bottom_on_send(
         &self,
         account: &crate::preferences::AccountPreferences,
@@ -420,6 +426,7 @@ impl Appearance {
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autocompleteDelay":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
             "autocompleteDelayInherited":self.autocomplete_delay.is_none(),
+            "userTimezone":self.timezone().map(|tz| tz.name()),
             "autoReplaceEmoji":account.auto_replace_emoji.unwrap_or(defaults.auto_replace_emoji),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
             "surroundWith":account.surround_with.unwrap_or(defaults.surround_with),"surroundWithInherited":account.surround_with.is_none(),
             "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
@@ -457,6 +464,13 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
+            "userTimezone" => {
+                next.user_timezone = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse::<chrono_tz::Tz>()?.name().into())
+                };
+            }
             "autocompleteDelay" => {
                 next.autocomplete_delay = if value.is_empty() {
                     None

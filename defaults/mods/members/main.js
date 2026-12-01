@@ -11,6 +11,7 @@ import { audioControl, VideoPlayer } from "./audio.js";
 import { audioPlayback, toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
+import { formatTimestamp } from "chatrix";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
@@ -120,7 +121,7 @@ export default class Members extends View {
   }
   render(cx) {
     const people = members();
-    const {colors, compact, fontDelta, bigEmoji, showPollsButton} = presentation();
+    const {colors, compact, fontDelta, bigEmoji, showPollsButton, timestamps, layout} = presentation();
     const button = (id, text, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
@@ -239,7 +240,9 @@ export default class Members extends View {
            const preview = row.image && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && thumbnail(row.image);
            return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
-               .child(div().text_color(colors.accent).child(name)))
+               .child(div().text_color(colors.accent).child(name))
+               .when(timestamps || layout === "irc", el => el.child(div().text_size(12 + fontDelta)
+                 .text_color(colors.muted).child(formatTimestamp(row.timestamp)?.clock || ""))))
              .when(!!preview, el => el.child(image(preview).w(160).max_w_full().h(120)))
               .child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
                 .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
