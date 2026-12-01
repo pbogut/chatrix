@@ -50,6 +50,10 @@ elif sys.argv[2:3] == ["--bounds"]:
     if node:
         rect = node.get_extents(Atspi.CoordType.WINDOW)
         print(json.dumps([rect.x, rect.y, rect.width, rect.height]))
+elif sys.argv[2:3] == ["--can-press"]:
+    node = buttons.get(sys.argv[3])
+    if node:
+        print(json.dumps(bool(node.get_action_iface() and node.get_n_actions())))
 elif len(sys.argv) > 2:
     node = buttons[sys.argv[2]]
     assert node.get_n_actions() and node.do_action(0), f"no action for {sys.argv[2]}"

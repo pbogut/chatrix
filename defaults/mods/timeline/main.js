@@ -7,7 +7,7 @@ import { GlobalSearch } from "./global-search.js";
 import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
 import { Effects } from "./effects.js";
-import { roomEffects } from "chatrix";
+import { roomEffects, roomWidgets } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
@@ -589,7 +589,18 @@ export default class Timeline extends View {
     };
     const index = this.target ? timelineIndex(this.target) : null;
     const target = index === null ? null : timelineItem(index);
+    const widgets = roomWidgets();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
+      .when(!!widgets?.pinned.length, el => el.child(h_flex().gap(4).px(12).py(4)
+        .children(widgets.pinned.map(id => {
+          const widget = widgets.items.find(item => item.id === id);
+          const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(widget.name))
+            .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(widget.origin));
+          return hasRoomPanel() ? Button.new("widget-" + id).flex_1().min_w(0).p(4).cursor_pointer()
+            .accessibility_label("Pinned widget: " + widget.name).tooltip("View in Extensions")
+            .focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
+            .on_click(() => showRoomPanel("extensions")).child(title) : title.flex_1();
+        }))))
       .when(!group && !navigation.atStart, el => el.child(Button.new("older").accessibility_label("Load earlier messages")
         .cursor_pointer().justify_start().px(16).py(5).text_size(12).focus(d => d.bg(colors.selected))
          .on_click(() => loadEarlier(room)).child("Load earlier messages")))

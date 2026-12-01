@@ -3,15 +3,17 @@ use matrix_sdk::{
     Room,
     ruma::{TransactionId, html::Html},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 pub(super) const STATE_TYPE: &str = "im.vector.modular.widgets";
+const LAYOUT_EVENT: &str = "io.element.widgets.layout";
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomWidgets {
     can_edit: bool,
     items: Vec<Widget>,
+    pinned: Vec<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -22,13 +24,12 @@ struct Widget {
     name: String,
     origin: String,
     sender: String,
+    #[serde(skip)]
+    default_pinned: bool,
 }
 
-pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidgets>> {
+async fn definitions(room: &Room) -> Result<Vec<Widget>> {
     use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
-    if !enabled {
-        return Ok(None);
-    }
     let mut items = Vec::new();
     for event in room.get_state_events(STATE_TYPE.into()).await? {
         let RawAnySyncOrStrippedState::Sync(raw) = event else {
@@ -54,6 +55,7 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
             id,
             event_id,
             sender,
+            default_pinned: matches!(kind, "jitsi" | "m.jitsi"),
             name: content["name"]
                 .as_str()
                 .filter(|s| !s.is_empty())
@@ -67,11 +69,161 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
         });
     }
     items.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    Ok(items)
+}
+
+fn personal_layout<'a>(settings: &'a Value, shared: &Value) -> Option<&'a Value> {
+    let layout = settings.get("Widgets.layout")?;
+    (shared["event_id"].is_null() || layout["overrides"] == shared["event_id"]).then_some(layout)
+}
+
+fn pinned(items: &[Widget], settings: &Value, shared: &Value) -> Vec<String> {
+    let personal = personal_layout(settings, shared);
+    let mut ordered = Vec::new();
+    for widget in items {
+        let id = widget.id.as_str();
+        let shared = &shared["content"]["widgets"][id];
+        let personal = personal.map_or(&Value::Null, |v| &v["widgets"][id]);
+        let container = personal["container"]
+            .as_str()
+            .or(shared["container"].as_str());
+        if container.map_or(
+            widget.default_pinned || settings["Widgets.pinned"][id] == true,
+            |c| c == "top",
+        ) {
+            let index = personal["index"]
+                .as_f64()
+                .or(shared["index"].as_f64())
+                .unwrap_or(if widget.default_pinned {
+                    f64::MIN
+                } else {
+                    f64::MAX
+                });
+            ordered.push((index, id));
+        }
+    }
+    ordered.sort_by(|(a, x), (b, y)| a.total_cmp(b).then(x.cmp(y)));
+    ordered
+        .into_iter()
+        .take(3)
+        .map(|(_, id)| id.to_owned())
+        .collect()
+}
+
+pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidgets>> {
+    if !enabled {
+        return Ok(None);
+    }
+    let items = definitions(room).await?;
+    let pinned = if items.is_empty() {
+        Vec::new()
+    } else {
+        let settings = room
+            .account_data(crate::preferences::EVENT.into())
+            .await?
+            .map(|r| r.get_field::<Value>("content"))
+            .transpose()?
+            .flatten()
+            .unwrap_or_default();
+        let shared = match room.get_state_event(LAYOUT_EVENT.into(), "").await? {
+            Some(matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(raw)) => {
+                raw.deserialize_as_unchecked::<Value>()?
+            }
+            _ => Value::Null,
+        };
+        pinned(&items, &settings, &shared)
+    };
     let can_edit = room
         .power_levels_or_default()
         .await
         .user_can_send_state(room.own_user_id(), STATE_TYPE.into());
-    Ok(Some(RoomWidgets { can_edit, items }))
+    Ok(Some(RoomWidgets {
+        can_edit,
+        items,
+        pinned,
+    }))
+}
+
+pub(super) async fn set_pinned(room: &Room, id: &str, pin: bool) -> Result<()> {
+    use matrix_sdk::ruma::{
+        api::client::state::get_state_event_for_key::v3::{Request, StateEventFormat},
+        api::error::ErrorKind,
+        serde::Raw,
+    };
+    let items = definitions(room).await?;
+    ensure!(
+        items.iter().any(|w| w.id == id),
+        "widget is no longer in this room"
+    );
+    let mut request = Request::new(
+        room.room_id().to_owned(),
+        LAYOUT_EVENT.into(),
+        String::new(),
+    );
+    request.format = StateEventFormat::Event;
+    let shared: Value = match room.client().send(request).await {
+        Ok(response) => response.into_event().deserialize_as_unchecked()?,
+        Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => Value::Null,
+        Err(e) => return Err(e.into()),
+    };
+    let event = crate::preferences::EVENT;
+    let mut settings = Value::Object(super::media_policy::room_account_content(room, event).await?);
+    let current = pinned(&items, &settings, &shared);
+    if current.iter().any(|w| w == id) == pin {
+        return Ok(());
+    }
+    ensure!(!pin || current.len() < 3, "unpin a widget first");
+    let personal = personal_layout(&settings, &shared);
+    let stale = personal.is_none() && settings["Widgets.layout"].is_object();
+    let mut moves = Vec::new();
+    if pin {
+        for w in &items {
+            let key = w.id.as_str();
+            let position = personal
+                .and_then(|v| v["widgets"][key]["container"].as_str())
+                .or_else(|| shared["content"]["widgets"][key]["container"].as_str());
+            if position == Some("center") && key != id {
+                moves.push((key, "right"));
+            }
+        }
+    }
+    moves.push((id, if pin { "top" } else { "right" }));
+    let layout = settings
+        .as_object_mut()
+        .unwrap()
+        .entry("Widgets.layout")
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .context("invalid personal widget layout")?;
+    if let Some(event_id) = shared["event_id"].as_str() {
+        layout.insert("overrides".into(), event_id.into());
+    } else {
+        layout.remove("overrides");
+    }
+    let widgets = layout
+        .entry("widgets")
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .context("invalid widget placements")?;
+    if stale {
+        // Keep extension fields, but don't revive placements from the previous shared layout.
+        for placement in widgets.values_mut().filter_map(Value::as_object_mut) {
+            for key in ["container", "index", "width", "height"] {
+                placement.remove(key);
+            }
+        }
+    }
+    for (id, container) in moves {
+        let placement = widgets
+            .entry(id)
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .context("invalid widget placement")?;
+        placement.insert("container".into(), container.into());
+    }
+    room.set_account_data_raw(event.into(), Raw::new(&settings)?.cast_unchecked())
+        .await?;
+    Ok(())
 }
 
 pub(super) async fn remove(room: &Room, id: String, event: &str) -> Result<()> {
@@ -90,7 +242,8 @@ pub(super) async fn remove(room: &Room, id: String, event: &str) -> Result<()> {
         current.get_field::<String>("event_id")?.as_deref() == Some(event),
         "the widget changed; review it again"
     );
-    room.send_state_event_raw(STATE_TYPE, &id, json!({})).await?;
+    room.send_state_event_raw(STATE_TYPE, &id, json!({}))
+        .await?;
     Ok(())
 }
 

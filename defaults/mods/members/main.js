@@ -3,6 +3,7 @@ import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, Te
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
+import { setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
@@ -149,9 +150,16 @@ export default class Members extends View {
         .when(!widgets?.items.length, el => el.child("No widgets in this room"))
         .child(v_flex().id("widget-list").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
           .children((widgets?.items || []).map(widget => {
+            const pinned = widgets.pinned.includes(widget.id);
+            const pinAction = pinned ? "Unpin" : "Pin";
+            const full = !pinned && widgets.pinned.length >= 3;
+            const pinLabel = `${pinAction} ${widget.name} ${widget.id}` + (full ? ": unpin another widget first" : "");
             const card = v_flex().id(widget.id).gap(3).py(6).border_b(1).border_color(colors.border)
               .child(div().font_semibold().child(widget.name)).child(div().child(widget.origin))
-              .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + widget.sender));
+              .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + widget.sender))
+              .child(control("pin-" + widget.id, pinLabel, full ? "Unpin another widget first" : pinAction,
+                cx => this.run(cx, () => setRoomWidgetPinned(room.id, widget.id, !pinned)))
+                .disabled(!!this.busy || full).when(full, el => el.text_color(colors.muted)));
             if (!widgets.canEdit) return card;
             if (review?.event === widget.eventId) return card
               .child(div().child("Remove this widget for everyone in the room?"))

@@ -380,7 +380,7 @@ def capture(root, output, mode):
                         return
                     if mode == "--widgets":
                         from widget_journey import element
-                        element(page)
+                        element(page, server, session)
                         return
                     if mode == "--send-scroll":
                         from send_scroll_journey import element

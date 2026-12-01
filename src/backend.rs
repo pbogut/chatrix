@@ -455,6 +455,7 @@ pub enum Command {
     SelectSpace(String),
     SetSpaceBranchExpanded(Vec<String>, bool),
     RemoveWidget { room: String, id: String, event: String },
+    PinWidget { room: String, id: String, pinned: bool },
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
     RoomUrlPreviews(String, Option<bool>),
     DeveloperTool(String, DeveloperTool),
@@ -2031,6 +2032,10 @@ impl Actor {
             Command::RemoveWidget { room, id, event } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 widgets::remove(self.timeline(&room)?.room(), id, &event).await?;
+            }
+            Command::PinWidget { room, id, pinned } => {
+                ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
+                widgets::set_pinned(self.timeline(&room)?.room(), &id, pinned).await?;
             }
             Command::HideLinkPreviews { room, event, thread, hidden } => {
                 ensure!(self.handle.state.read().unwrap().preview_row(&room, &event, thread.as_deref()).is_some(),
