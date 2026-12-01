@@ -500,9 +500,9 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Dismiss dialog or menu | Escape | Focus in an open dialog or menu | Close the topmost dialog and check focus returns to its trigger. |
 | Activate button | Enter | Focused button | Tab to a control and activate it once. |
 | Save | Mod+S | Editor with a save action | Change a value, save, then reopen the editor. |
-| Cancel completion | Escape | Open suggestion list | Dismiss the list without sending and check the shortcode stays in the draft. |
-| Next / previous suggestion | Down / Up | Open suggestion list | Highlight a different match and check the inserted text. |
-| Accept suggestion | Enter | Open suggestion list | Accept the highlighted name without submitting the message. |
+| Cancel completion | Escape | Open suggestion list | `--commands` dismisses the sunflower suggestion and sends the literal `:sunflower` only on the next Enter. |
+| Next / previous suggestion | Down / Up | Open suggestion list | `--commands` selects Bob with Down, then selects Alice with Down followed by Up in the next draft. The peer receives the selected Matrix ID. |
+| Accept suggestion | Enter | Open suggestion list | `--commands` accepts Alice with Enter and checks Synapse before typing the next word. Only the completed message is sent. |
 | Force completion | Tab | Composer completion | `--commands` completes a member mention. The peer receives the member's Matrix ID. |
 
 The call category and the Labs shortcut for showing hidden events belong to the future milestone. The registry also defines key names used to draw key combinations, such as Delete and Space. The tab omits definitions that have no action label.

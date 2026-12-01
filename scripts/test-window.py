@@ -2074,6 +2074,22 @@ with ExitStack() as cleanup:
             alice.xdo("type", "again")
             alice.xdo("key", "Return")
             until("second member selected with arrows and Tab", lambda: received("Sorrel @bob:chatrix.test again"))
+            alice.type_message("Rosemary @")
+            until("two mention suggestions", lambda: {"Mention bob @bob:chatrix.test", "Mention alice @alice:chatrix.test"}
+                  <= set(json.loads(alice.accessible_controls())))
+            alice.xdo("key", "Down", "Up", "Return")
+            assert received("Rosemary @alice:chatrix.test") is None
+            alice.xdo("type", "again")
+            alice.xdo("key", "Return")
+            until("previous suggestion accepted", lambda: received("Rosemary @alice:chatrix.test again"))
+            alice.type_message("Keep :sunflower")
+            until("emoji completion open", lambda: any(name.startswith("Insert ") for name in json.loads(alice.accessible_controls())))
+            alice.xdo("key", "Escape")
+            until("emoji completion closed", lambda: not any(name.startswith("Insert ") for name in json.loads(alice.accessible_controls())))
+            assert received("Keep :sunflower") is None
+            alice.xdo("key", "Return")
+            until("cancelled shortcode delivered literally", lambda: received("Keep :sunflower"))
+            print("PASS: Down and Up selected different members. Enter inserted Alice without sending. Escape kept the emoji shortcode literal until the next Enter.", flush=True)
             for typed, body, kind in [
                 ("/me waves", "waves", "m.emote"),
                 ("/plain **Clover**", "**Clover**", "m.text"),

@@ -1700,6 +1700,8 @@ export default class Account extends View {
         .when(p.showStickersButton, el => el.child(label("Open sticker picker: " + modifier + "+;")))
         .child(label("Previous or next sent message: Ctrl+Alt+Up or Down"))
         .child(label("Start or end of draft: " + modifier + "+Home or " + modifier + "+End"))
+        .child(label("Choose a suggestion: Up or Down, then Enter or Tab"))
+        .child(label("Dismiss suggestions and keep typing: Escape"))
         .child(label("Undo: " + modifier + "+Z"))
         .child(label("Redo: " + (modifier === "Cmd" ? "Cmd+Shift+Z" : "Ctrl+Y")))
         .when(p.markdown, el => el.child(label("Bold: " + modifier + "+B")).child(label("Italics: " + modifier + "+I"))
