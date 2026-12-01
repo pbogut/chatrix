@@ -5450,7 +5450,8 @@ with ExitStack() as cleanup:
     alice.xdo("mousemove", "--window", alice.window, int(button["left"]) - 45,
               int(button["top"]) + 4, "click", 1, "type", "Draft")
     alice.see("Draft", left=440)
-    alice.press_button("Room info")
+    x, y, w, h = json.loads(alice.accessible_controls("--bounds", "Room info"))
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     alice.see("favourites", left=800)
     alice.click("Close", left=800)
     until("room info closed", lambda: not any(r["text"] == "Close" for r in alice.words()))
