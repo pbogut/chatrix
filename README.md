@@ -156,7 +156,7 @@ Turn on **Labs > New ways to ignore people** to open **Ignored users** in settin
 
 Choose **Search** in the room header to find text in loaded messages, including decrypted messages while offline. **Search earlier messages** loads another page of history. Select a result to read it in the timeline without losing your draft.
 
-Choose **Search all rooms**, type a phrase and press Enter to ask the homeserver for matching unencrypted messages. Results include the room name. Select one to open the conversation at that message.
+Choose **Search all rooms**, type a phrase and press Enter to search the homeserver and this device. The list includes encrypted messages that this device has indexed. Each match shows its room and the messages beside it when available. Choose a message to open it in the conversation.
 
 Choose **On this device** before submitting to search decrypted messages across rooms without contacting the homeserver. By default this index lasts for the session. **Security & Privacy > Enable encrypted index** saves it on this device and indexes older history. You can then restart Chatrix offline and search messages from other rooms. **Remove encrypted index** deletes the index and its key after confirmation. Your messages, drafts and room keys stay on the device.
 

@@ -2,7 +2,8 @@ import { View, div, list, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
-  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+import { GlobalSearch } from "./global-search.js";
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
@@ -19,7 +20,7 @@ const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
 // Show the newest group first, but read each conversation from top to bottom.
 function searchRows(hits) {
-  const matches = new Set(hits.map(hit => hit.id));
+  const matches = new Map(hits.map(hit => [hit.id, hit]));
   const groups = [];
   const lastGroup = new Map();
   for (let i = hits.length - 1; i >= 0; i--) {
@@ -34,7 +35,8 @@ function searchRows(hits) {
     for (const row of span) {
       if (group.ids.has(row.id)) continue;
       group.ids.add(row.id);
-      group.rows.push({...row, room:hit.room, match:matches.has(row.id)});
+      const match = matches.get(row.id);
+      group.rows.push({...(match || row), room:hit.room, match:!!match});
     }
   }
   return groups.sort((a, b) => a.newest - b.newest).flatMap(group => group.rows);
@@ -284,16 +286,14 @@ export default class Timeline extends View {
   }
   searchAll(cx, more) {
     const query = this.query.value().trim(), previous = this.globalResults;
-    if (!query || previous?.loading || (more && !previous?.next)) return;
-    const source = this.deviceSearch ? "device" : "server";
-    const page = {items: more ? previous.items : [], next: more ? previous.next : "", loading:true};
+    if (!query || previous?.loading || (more && !previous?.hasMore())) return;
+    const page = more ? previous : new GlobalSearch(query, this.deviceSearch);
+    page.loading = true;
     this.globalResults = page; this.searchError = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        const result = await searchMessages(query, page.next, source);
-        const seen = new Set(page.items.map(item => item.id));
-        page.items = page.items.concat(result.items.filter(item => !seen.has(item.id)));
-        page.next = result.next;
+        const error = await page.load(() => page === this.globalResults && roomSearchRequest() !== null);
+        if (page === this.globalResults) this.searchError = error || "";
       } catch (error) { if (page === this.globalResults) this.searchError = String(error); }
       finally { page.loading = false; cx.notify(); }
     });
@@ -321,8 +321,8 @@ export default class Timeline extends View {
         .when(global && !!query, el => el.child(button("run-search", "Find", cx => this.searchAll(cx, false)))))
       .when(global, el => el.child(div().text_color(colors.muted).child(this.deviceSearch
         ? "Search messages indexed on this device, including decrypted messages."
-        : "Find sends this query to your homeserver to search unencrypted messages.")))
-      .when(!!query && (!global || (page && !page.loading && !this.searchError)), el => el.child(div().text_color(colors.muted).child(items.length
+        : "Find sends the query to your homeserver and also searches messages on this device.")))
+      .when(!!query && (!global || (page && !page.loading && (!this.searchError || items.length))), el => el.child(div().text_color(colors.muted).child(items.length
         ? `${items.length} ${items.length === 1 ? "match" : "matches"}` : atStart ? "No matching messages" : "No matches in loaded messages")))
       .child(list("search-results-" + (global ? "all" : room), rows.length, i => rows[i].id, i => {
         const r = rows[i];
@@ -347,7 +347,7 @@ export default class Timeline extends View {
          this.reveal = id; this.highlight = id; this.target = null; showRoomSearch(false);
        }))
       .when(global && page?.loading, el => el.child("Searching…"))
-      .when(global && !!page?.next && !page.loading, el => el.child(button("more-global", "More results", cx => this.searchAll(cx, true))))
+      .when(global && page?.hasMore() && !page.loading, el => el.child(button("more-global", "More results", cx => this.searchAll(cx, true))))
       .when(!!query && !atStart, el => el.child(button("search-earlier", this.loadingSearch ? "Searching…" : "Search earlier messages", cx => {
         if (this.loadingSearch) return;
         this.loadingSearch = true; this.searchError = ""; cx.notify();

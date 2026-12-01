@@ -282,6 +282,10 @@ pub fn install(home: &Path) -> Result<()> {
                 &home.join("shipped/mods/timeline/home.js"),
                 include_str!("../defaults/mods/timeline/home.js"),
             )?;
+            install_shipped(
+                &home.join("shipped/mods/timeline/global-search.js"),
+                include_str!("../defaults/mods/timeline/global-search.js"),
+            )?;
         }
         if matches!(*name, "rooms" | "timeline" | "members") {
             install_shipped(
