@@ -1,0 +1,40 @@
+"""Measure the picture and an off-centre green square in the open viewer."""
+import re
+import subprocess
+
+
+def zoom_and_pan(app, until):
+    def bounds(color):
+        frame = subprocess.check_output(["import", "-window", app.window, "png:-"], env=app.env)
+        geometry = subprocess.check_output(["convert", "png:-", "-alpha", "off", "-fill", "black",
+                                            "+opaque", color, "-format", "%@", "info:"], input=frame)
+        return tuple(map(int, re.fullmatch(rb"(\d+)x(\d+)\+(\d+)\+(\d+)", geometry).groups()))
+
+    def pointer(x, y, *action):
+        app.xdo("mousemove", "--window", app.window, x, y, *action)
+
+    def marker():
+        w, h, x, y = bounds("#20bf60")
+        return (round(x + w / 2), round(y + h / 2))
+
+    until("720 px fitted image", lambda: bounds("#b75d29")[:2] == (720, 400))
+    origin = marker()
+    app.press_button("Zoom in")
+    until("one zoom step", lambda: abs(bounds("#b75d29")[0] - 792) <= 1)
+    app.press_button("Zoom out")
+    until("zoom out restored original size", lambda: bounds("#b75d29")[0] == 720)
+    pointer(*origin, "click", 4)
+    until("wheel enlarged around the pointer", lambda: bounds("#b75d29")[0] > 725)
+    assert all(abs(a - b) <= 2 for a, b in zip(marker(), origin)), (marker(), origin)
+    pointer(*origin, "mousedown", 1, "mousemove", "--window", app.window, origin[0] + 85, origin[1] - 35, "mouseup", 1)
+    until("drag translated the marker", lambda: all(abs(a - b) <= 2 for a, b in zip(marker(), (origin[0] + 85, origin[1] - 35))))
+    pointer(origin[0] + 85, origin[1] - 35, "click", 1)
+    until("click fitted the image again", lambda: bounds("#b75d29")[0] == 720 and marker() == origin)
+    pointer(*origin, "click", 1)
+    until("click magnified the fitted image", lambda: bounds("#b75d29")[0] > 800)
+    app.press_button("Close image")
+    app.press_button("Open image: Ochre")
+    until("reopening reset zoom and pan", lambda: bounds("#b75d29")[0] == 720 and marker() == origin)
+    pointer(30, 170, "click", 1)
+    app.press_button("Open image: Ochre")
+    print("PASS: button zoom, pointer-anchored wheel zoom, drag, click to fit and magnify, backdrop close and a fresh fit on reopen.", flush=True)

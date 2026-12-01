@@ -423,8 +423,8 @@ Source: [ImageView](https://github.com/element-hq/element-web/blob/a2a996ae50d80
 
 | Control | Availability and effect | Check |
 |---|---|---|
-| Zoom in / Zoom out | Change magnification by one step, around the image centre. The wheel zooms around the pointer instead. | Open an image with labelled corners. Enlarge it with the button, then zoom on a corner with the wheel and check the anchor. |
-| Drag or click the image | Click a fitted image to magnify it. Drag the magnified image to pan; a click without a drag fits it again. | Pan from one corner to the opposite corner and click to fit. Reopen the image and check the initial size. |
+| Zoom in / Zoom out | Change magnification by one step, around the image centre. The wheel zooms around the pointer instead. | `--attachments` measures a 720 px image at 792 px after Zoom in. A wheel step enlarges it while its off-centre green square stays within 2 px of the pointer. |
+| Drag or click the image | Click a fitted image to magnify it. Drag the magnified image to pan; a click without a drag fits it again. | `--attachments` drags the square 85 px right and 35 px up. Clicking fits the image again. Closing and reopening restores the original size and square position. |
 | Rotate left / Rotate right | Turn the image 90 degrees and recalculate how it fits. | Rotate a landscape image left, then right. Check its orientation and the dimensions of the displayed image. |
 | Download | Save the original when the client can download it. Mod+S in the viewer invokes this same action. | Cancel once, then save an encrypted image after rotating it. Compare the saved bytes with the original. |
 | Sender / timestamp | An event image shows the sender's avatar and name. Its timestamp opens the exact event in the room. | Open a thread reply's image, check its sender, then follow the timestamp. Check which event is highlighted. |

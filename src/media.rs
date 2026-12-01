@@ -203,8 +203,15 @@ enum Preview {
 enum Load {
     Available,
     Loading,
-    Ready { bytes: Vec<u8>, used: Instant },
+    Ready { bytes: Vec<u8>, dimensions: (u32, u32), used: Instant },
     Failed(Instant),
+}
+
+#[derive(Default, serde::Serialize)]
+pub struct ViewerPicture {
+    asset: Option<String>,
+    dimensions: Option<(u32, u32)>,
+    failed: bool,
 }
 
 const PREFIX: &str = "matrix-images/";
@@ -445,7 +452,12 @@ impl Media {
     }
 
     /// Fetch the original for the viewer; bound its display copy independently of the download.
-    pub fn viewer_image(&self, id: &str) -> Option<(Option<String>, bool)> {
+    pub fn viewer_image(&self, id: &str, animation: Option<&str>) -> Option<ViewerPicture> {
+        if let Some(id) = animation
+            && let Some(asset) = self.thumbnail(id)
+        {
+            return self.viewer_picture(id, Some(asset));
+        }
         let variant = {
             let mut guard = self.session.lock().unwrap();
             let session = guard.as_mut()?;
@@ -453,9 +465,17 @@ impl Media {
             session.register(source, Preview::Viewer)?
         };
         let asset = self.thumbnail(&variant);
-        let failed = asset.is_none() && self.session.lock().unwrap().as_ref()
-            .and_then(|s| s.images.get(&variant)).is_some_and(|entry| matches!(entry.state, Load::Failed(_)));
-        Some((asset, failed))
+        self.viewer_picture(&variant, asset)
+    }
+
+    fn viewer_picture(&self, id: &str, asset: Option<String>) -> Option<ViewerPicture> {
+        let session = self.session.lock().unwrap();
+        let entry = session.as_ref()?.images.get(id)?;
+        Some(match entry.state {
+            Load::Ready { dimensions, .. } => ViewerPicture { asset, dimensions: Some(dimensions), failed: false },
+            Load::Failed(_) => ViewerPicture { failed: true, ..Default::default() },
+            _ => ViewerPicture::default(),
+        })
     }
 }
 
@@ -524,25 +544,26 @@ impl Media {
             {
                 return;
             }
-            let result: Result<Vec<u8>> = async {
+            let result = async {
                 // SDK caches decrypted content by MXC. Files with different
                 // encryption descriptors must each pass SDK integrity checks.
                 let cache = matches!(request.source, MediaSource::Plain(_));
                 let bytes = client.media().get_media_content(&request, cache).await?;
                 tokio::task::spawn_blocking(move || match preview {
                     Preview::Gif => checked_gif(bytes),
-                    Preview::Viewer => thumbnail_png(&bytes, 2048),
-                    Preview::Avatar(edge) | Preview::Still(edge) => thumbnail_png(&bytes, edge),
+                    Preview::Viewer => display_png(&bytes, 2048),
+                    Preview::Avatar(edge) | Preview::Still(edge) => display_png(&bytes, edge),
                 }).await?
             }
             .await;
             if let Some(s) = media.session.lock().unwrap().as_mut()
                 && let Some(entry) = s.images.get_mut(&id)
             {
-                entry.state = if let Ok(bytes) = result {
+                entry.state = if let Ok((bytes, dimensions)) = result {
                     s.ready_bytes += bytes.len();
                     Load::Ready {
                         bytes,
+                        dimensions,
                         used: Instant::now(),
                     }
                 } else {
@@ -589,15 +610,21 @@ pub fn thumbnail_png(bytes: &[u8], edge: u32) -> Result<Vec<u8>> {
     Ok(image_preview(bytes, edge)?.png)
 }
 
+fn display_png(bytes: &[u8], edge: u32) -> Result<(Vec<u8>, (u32, u32))> {
+    let preview = image_preview(bytes, edge)?;
+    Ok((preview.png, preview.original))
+}
+
 /// GPUI keeps one full RGBA canvas per frame. Count them without allocating
 /// their pixels; the ordinary still preview remains usable above the budget.
-fn checked_gif(bytes: Vec<u8>) -> Result<Vec<u8>> {
+fn checked_gif(bytes: Vec<u8>) -> Result<(Vec<u8>, (u32, u32))> {
     ensure!(bytes.len() <= MEMORY_BUDGET, "GIF exceeds the media budget");
     let mut options = gif::DecodeOptions::new();
     options.skip_frame_decoding(true);
     options.check_frame_consistency(true);
     let mut reader = options.read_info(bytes.as_slice())?;
-    let pixels = u64::from(reader.width()) * u64::from(reader.height());
+    let dimensions = (u32::from(reader.width()), u32::from(reader.height()));
+    let pixels = u64::from(dimensions.0) * u64::from(dimensions.1);
     ensure!(pixels > 0, "empty GIF canvas");
     let mut frames = 0;
     while reader.read_next_frame()?.is_some() {
@@ -608,7 +635,7 @@ fn checked_gif(bytes: Vec<u8>) -> Result<Vec<u8>> {
         );
     }
     ensure!(frames > 0, "empty GIF");
-    Ok(bytes)
+    Ok((bytes, dimensions))
 }
 
 #[cfg(test)]

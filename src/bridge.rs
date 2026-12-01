@@ -1382,12 +1382,10 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
-        .function("imageViewer", move |_| {
+        .function("imageViewer", move |args| {
             let Some((title, image, animation)) = &picture else { return Ok(HostValue::Null) };
-            let animated = animation.as_ref().and_then(|id| viewer_media.thumbnail(id));
-            let (asset, failed) = animated.map(|asset| (Some(asset), false))
-                .or_else(|| viewer_media.viewer_image(image)).unwrap_or((None, true));
-            Ok(host(json!({"title":title, "asset":asset, "failed":failed})))
+            let animation = animation.as_deref().filter(|_| args.boolean(0).unwrap_or(false));
+            Ok(host(json!({"title":title, "picture":viewer_media.viewer_image(image, animation)})))
         })
         .async_function("saveViewerImage", move |_| {
             let (room, event, session, image) = viewer.as_ref().ok_or_else(|| HostError::new("open an image first"))?;

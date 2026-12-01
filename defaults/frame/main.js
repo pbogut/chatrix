@@ -7,7 +7,8 @@ import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
-import { imageViewer, saveViewerImage } from "account";
+import { imageViewer } from "account";
+import { ImageViewer } from "./image-viewer.js";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -75,14 +76,7 @@ export default class Account extends View {
       this.rememberWidget = this.widgetPermission.kind === "capabilities";
     }
     this.source = messageSource();
-    if (imageViewer()) {
-      this.viewerFocus = cx.focus_handle();
-      this.viewerFocus.focus();
-      cx.bind_keys([
-        {keystroke:"secondary-s", action:"save-image", context:"ChatrixImageViewer"},
-        {keystroke:"escape", action:"close-image", context:"ChatrixImageViewer"},
-      ]);
-    }
+    if (imageViewer(initial.presentation.autoplayGifs)) this.viewer = new ImageViewer(cx);
     this.commandInfo = composerInfo();
     this.toolbox = this.commandInfo?.developerTools;
     if (this.commandInfo?.chooseAvatar) {
@@ -407,25 +401,7 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
-    if (this.viewerFocus) {
-      const {title, asset, failed} = imageViewer();
-      const save = cx => {
-        if (this.busy) return;
-        this.busy = true; this.error = ""; cx.notify();
-        cx.spawn(async cx => {
-          try { await saveViewerImage(); } catch (e) { this.error = String(e); }
-          this.busy = false; cx.notify();
-        });
-      };
-      return v_flex().size_full().p(12).gap(8).bg(c.panel).text_color(c.text)
-        .key_context("ChatrixImageViewer").track_focus(this.viewerFocus)
-        .on_action("save-image", (_, cx) => save(cx)).on_action("close-image", () => closeSettings())
-        .child(h_flex().items_center().gap(8).child(div().flex_1().truncate().child(title))
-          .child(button("download-image", "Download image", save).disabled(!!this.busy))
-          .child(button("close-image", "Close image", () => closeSettings())))
-        .child(div().flex_1().min_h(0).child(asset ? image(asset).size_full() : label(failed ? "Image preview unavailable" : "Loading image…")))
-        .when(!!this.error, el => el.child(label(this.error)));
-    }
+    if (this.viewer) return this.viewer.render(p, button, label);
     if (this.widgetPermission) {
       const {name, room, origin, kind, requested = []} = this.widgetPermission;
       const openId = kind === "openId";

@@ -204,6 +204,10 @@ impl ChatWindow {
             &frame_dir.path().join("room-state.js"),
             include_bytes!("../defaults/frame/room-state.js"),
         )?;
+        config::write_file(
+            &frame_dir.path().join("image-viewer.js"),
+            include_bytes!("../defaults/frame/image-viewer.js"),
+        )?;
         let (frame_tx, frame_rx) = async_channel::unbounded();
         let account = frame_tx.clone();
         let chat = frame_tx.clone();

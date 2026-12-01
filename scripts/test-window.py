@@ -5469,7 +5469,8 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if element_media or sys.argv[1:] == ["--attachments"]:
         sample = root / "ochre.png"
-        subprocess.run(["convert", "-size", "720x400", "xc:#b75d29", str(sample)], check=True)
+        subprocess.run(["convert", "-size", "720x400", "xc:#b75d29", "-fill", "#20bf60",
+                        "-draw", "rectangle 220,130 259,169", str(sample)], check=True)
         alice.click("Attach")
         alice.pick_file(sample)
         until("selected picture preview", lambda: alice.swatch((183, 93, 41)))
@@ -5537,6 +5538,8 @@ with ExitStack() as cleanup:
             bob.press_button("Open image: Ochre")
             until("image viewer", lambda: "Download image" in json.loads(bob.accessible_controls()))
             until("full-size decrypted image", lambda: bob.color_area((183, 93, 41), "1120x600+0+85") > 100000)
+            from image_viewer_journey import zoom_and_pan
+            zoom_and_pan(bob, until)
             bob.xdo("key", "ctrl+s")
             bob.pick_file(None, save=True)
             until("cancel kept the viewer open", lambda: "Close image" in json.loads(bob.accessible_controls()))
