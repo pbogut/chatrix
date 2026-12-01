@@ -48,5 +48,20 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Desktop menus / tray | Open preferences, use edit/clipboard actions, zoom, manage windows, invoke help, quit | OS and configured tray/window options | 5. See the [per-command desktop checklist](element-controls.md#desktop-menus). |
 | Keyboard shortcuts | Composer editing/autocomplete, room/space movement, timeline navigation, panels, search, calls and help | Appropriate focused panel; OS-dependent modifiers | 2, 5. Drive every applicable [binding][keys] via the window system, including while typing. |
 
+### Conditional slash commands
+
+The [command registry][commands] assigns commands to room or thread composers. `/help` should list commands that the current composer can use. The following entries have separate prerequisites or acceptance checks.
+
+| Command | When Element offers it | What to check |
+|---|---|---|
+| `/invite <address> [reason]` | Room composer, invitations enabled | Try a Matrix ID, a private profile and an email address. Cancel the private-profile warning and check membership. An email invite needs an identity server. With none selected, cancel the offer to use the configured default and check that no address was sent. |
+| `/addwidget <url or embed code>` | Room composer, widgets and adding integrations enabled | Add a web URL and an iframe URL as an admin. Deny a member without permission to set the widget state. Check loading and capability consent on the receiving client. Jitsi calls belong to the calls milestone. |
+| `/devtools` | Room or thread composer | Open Matrix developer tools for the current room or thread. Closing the tools should restore the draft. The desktop application's inspector is a different control. |
+| `/confetti`, `/fireworks`, `/rainfall`, `/snowfall`, `/spaceinvaders`, `/hearts` | Room composer | With an argument, compare the [effect message type][effects] and its text on a second client. With no argument, check the fallback emote. Disable **Show chat effects** and verify the animation disappears while the text remains. Thread replies should not trigger animations. |
+| `/jumptodate <YYYY-MM-DD>` | Labs: Jump to date | Future milestone. Open the first event at or after the date. Invalid input should leave the room open. |
+| `/status <emoji> <text>` | Labs: User status | Future milestone. Compare the published emoji and status text on a second client. |
+| `/holdcall`, `/unholdcall` | Room composer, call in progress for the action to apply | Calls milestone. Verify the effect on the peer during a live call. |
+
 [commands]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/slash-commands/SlashCommands.tsx
+[effects]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/effects/index.ts
 [keys]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcuts.ts
