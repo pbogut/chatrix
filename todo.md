@@ -72,6 +72,8 @@ The room menu can also create a section for a room without opening its chat. In 
 
 `--timezone` sends two backdated events two minutes apart. Honolulu puts them on different days; Tokyo puts them on the same day. The test reads the clocks in both windows, restarts the first, and resets its timezone without losing the draft.
 
+`--read-markers` follows a public receipt and `m.fully_read` separately on Synapse. With delays set to 3.2 and 7.2 seconds, the marker advanced after 3.53 seconds in view and 7.79 seconds offscreen. Settings and minimising the window each interrupted a pending advance. A second device kept its own delays. `--thread-activity` checks that explicit bulk-read still advances the room marker and thread receipts immediately.
+
 `--element-messages` sends nested text colors from Element into the encrypted workshop. Chatrix displays the outer gold on the bold word and on the text after the orchid span.
 
 With Markdown off, the same journey sends `/rainbow Gardenia` to the room and `/rainbowme sprouts!` to a thread. Element renders the second as an emote. Both have the same eight letter colors as Element's own `/rainbow Hyacinth`.
