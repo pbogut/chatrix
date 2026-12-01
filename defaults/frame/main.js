@@ -1413,6 +1413,14 @@ export default class Account extends View {
             .when(s.urlPreviews.encryptedOverride, d => d.child(button("reset-encrypted-url-previews", "Use default encrypted previews",
               cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", ""))))))
         .child(div().font_semibold().child("Window"))
+        .when(!!s.renderer, el => el.child(button("hardware-acceleration",
+          "Enable hardware acceleration: " + (s.windowSettings.hardwareAcceleration ? "on" : "off"),
+          cx => this.run(cx, "windowPreference", "hardwareAcceleration", !s.windowSettings.hardwareAcceleration)))
+          .child(label("Restart Chatrix to apply."))
+          .map(box => {
+            const renderer = "Current renderer: " + (s.renderer.software ? "Software" : "Hardware") + " · " + s.renderer.name;
+            return box.child(label(renderer).role("status").accessibility_label(renderer));
+          }))
         .when(!!s.startup, el => el.child(label("Open when you log in"))
           .child(h_flex().gap(4).children([["disabled", "No"], ["enabled", "Yes"], ["minimised", "Minimised"]].map(
             ([value, title]) => button("startup-" + value, title, cx => this.run(cx, "startup", value))

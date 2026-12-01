@@ -666,6 +666,7 @@ impl ChatWindow {
                             self.frame_page.clone(),
                             self.picker.clone(),
                             self.native_files.clone(),
+                            window.gpu_specs(),
                         ))?,
                 );
                 let result = self

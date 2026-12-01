@@ -21,6 +21,7 @@ pub fn event_type(device: &str) -> String {
 pub struct WindowSettings {
     pub warn_before_exit: bool,
     pub always_show_menu_bar: bool,
+    pub hardware_acceleration: bool,
 }
 
 impl Default for WindowSettings {
@@ -28,6 +29,7 @@ impl Default for WindowSettings {
         Self {
             warn_before_exit: true,
             always_show_menu_bar: false,
+            hardware_acceleration: true,
         }
     }
 }
@@ -46,6 +48,7 @@ impl WindowSettings {
         match key {
             "warnBeforeExit" => next.warn_before_exit = value,
             "alwaysShowMenuBar" if !cfg!(target_os = "macos") => next.always_show_menu_bar = value,
+            "hardwareAcceleration" if cfg!(target_os = "linux") => next.hardware_acceleration = value,
             _ => bail!("unknown window preference"),
         }
         crate::config::write_file(&directory.join("window.json"), &serde_json::to_vec(&next)?)?;

@@ -464,6 +464,39 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"room_directory": {
             "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--graphics"]:
+        alice.sign_in()
+        if "Dismiss sections announcement" in json.loads(alice.accessible_controls()):
+            alice.press_button("Dismiss sections announcement")
+        x, y, _, h = json.loads(alice.accessible_controls("--bounds", "Send message"))
+        alice.xdo("mousemove", "--window", alice.window, x - 40, y + h // 2, "click", 1, "type", "Graphicsdraft")
+        def graphics(device):
+            device.open_settings()
+            device.press_button("Preferences")
+        graphics(alice)
+        alice.press_button("Enable hardware acceleration: on")
+        until("acceleration off", lambda: "Enable hardware acceleration: off" in json.loads(alice.accessible_controls()))
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Graphicsdraft")
+        graphics(alice)
+        def renderer():
+            return next((s for s in json.loads(alice.accessible_controls("--status"))
+                         if s.startswith("Current renderer: ")), None)
+        driver = until("active renderer in Preferences", renderer)
+        assert driver.startswith("Current renderer: Software · ") and driver.split(" · ")[-1].strip(), driver
+        laptop = Desktop("laptop", root, cleanup)
+        laptop.sign_in("alice")
+        graphics(laptop)
+        assert "Enable hardware acceleration: on" in json.loads(laptop.accessible_controls())
+        alice.press_button("Enable hardware acceleration: off")
+        until("acceleration on", lambda: "Enable hardware acceleration: on" in json.loads(alice.accessible_controls()))
+        alice.press_button("Back to chat")
+        alice.see("Graphicsdraft")
+        print("PASS: after disabling hardware acceleration and restarting, Preferences reported", driver,
+              "and chat restored its draft. The other device kept acceleration enabled.", flush=True)
+        sys.exit(0)
     if sys.argv[1:] == ["--startup"]:
         from startup_journey import run
         run(alice, root, until, stop)

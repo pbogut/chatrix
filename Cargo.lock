@@ -1421,6 +1421,7 @@ dependencies = [
  "gpui-base",
  "gpui-pre",
  "gpui-pre-platform",
+ "gpui-pre-wgpu",
  "herdr-shell",
  "hex",
  "html5ever 0.39.0",

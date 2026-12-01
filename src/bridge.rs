@@ -1154,6 +1154,7 @@ pub fn account(
     initial_page: FramePage,
     picker: Sender<FilePicker>,
     account_picker: Sender<NativeFilePicker>,
+    renderer: Option<gpui::GpuSpecs>,
 ) -> HostModule {
     let state = backend.state.clone();
     let media = backend.media.clone();
@@ -1407,6 +1408,9 @@ pub fn account(
                 "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"), "startup":startup,
+                "renderer":renderer.as_ref().filter(|_| cfg!(target_os = "linux")).map(|gpu| json!({
+                    "software":gpu.is_software_emulated, "name":gpu.device_name
+                })),
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,

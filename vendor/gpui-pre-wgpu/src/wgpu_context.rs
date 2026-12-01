@@ -126,7 +126,17 @@ pub struct CompositorGpuHint {
     pub device_id: u32,
 }
 
+#[cfg(not(target_family = "wasm"))]
+static PREFER_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl WgpuContext {
+    /// Try CPU adapters first for new windows. Keep the hardware fallback so the
+    /// application can still open on systems without a working software renderer.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn prefer_software_renderer(prefer: bool) {
+        PREFER_SOFTWARE.store(prefer, std::sync::atomic::Ordering::Relaxed);
+    }
+
     #[cfg(not(target_family = "wasm"))]
     pub fn new(
         instance: wgpu::Instance,
@@ -524,6 +534,10 @@ impl WgpuContext {
         }
 
         Self::sort_adapters(&mut adapters, device_id_filter, compositor_gpu);
+        let prefer_software = PREFER_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed);
+        if prefer_software {
+            adapters.sort_by_key(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu);
+        }
 
         // Log all available adapters (in sorted order)
         log::info!("Found {} GPU adapter(s):", adapters.len());
@@ -543,7 +557,7 @@ impl WgpuContext {
         for adapter in adapters {
             let info = adapter.get_info();
 
-            if reject_software && info.device_type == wgpu::DeviceType::Cpu {
+            if reject_software && !prefer_software && info.device_type == wgpu::DeviceType::Cpu {
                 log::info!(
                     "Skipping software renderer: {} ({:?})",
                     info.name,
