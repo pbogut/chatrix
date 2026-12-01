@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ORIGIN = "http://127.0.0.2:8769"
-TITLES = ["Peony", "Primrose", "Pansy", "Hyacinth"]
+TITLES = ["Peony", "Primrose", "Pansy", "Hyacinth", "Clematis"]
 
 
 def configure():
@@ -182,6 +182,54 @@ def room_and_thread(app, peer, server, session, until):
     app.press_button("Unhide preview")
     app.see("Peony", left=800)
     print("PASS: the DM override survived restart. On another device a room override enabled previews despite the account opt-out. Reset restored the first device's preference. Hiding and unhiding a thread reply left the root's card visible.", flush=True)
+    for device in (peer, app):
+        device.xdo("key", "alt+F4")
+        assert device.app.wait(timeout=15) == 0
+    (app.config / "config.json").write_text(json.dumps({"setting_defaults":{"UIFeature.urlPreviews":False}}))
+    app.start()
+    app.see("Bulbs", left=440)
+    post("vines", "Vines " + ORIGIN + "/4")
+    app.see("Vines", left=440)
+    app.open_settings()
+    app.press_button("Preferences")
+    assert not any(name.startswith("Enable previews") for name in json.loads(app.accessible_controls()))
+    app.press_button("Back to chat")
+    app.press_button("Open room settings")
+    assert not any("Link previews in this room" in name for name in json.loads(app.accessible_controls()))
+    app.press_button("Back to chat")
+    requests = subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"],
+                                        "cat", "/tmp/preview-requests"], text=True).splitlines()
+    assert "/4" not in requests
+    print("PASS: disabling UIFeature.urlPreviews removed the device and room controls despite saved preferences. The new message remained visible without a request for its URL.", flush=True)
+
+
+def server_disabled(app, server, until):
+    from urllib.request import Request, urlopen
+    app.sign_in()
+    if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
+        app.press_button("Dismiss sections announcement")
+    app.click("DM", left=70, right=438)
+    session = app.session()["session"]
+    headers = {"Authorization":"Bearer " + session["access_token"]}
+    with urlopen(Request(server + "/_matrix/client/v3/capabilities", headers=headers)) as response:
+        capabilities = json.load(response)["capabilities"]
+    assert capabilities["m.preview_url"] == {"enabled":False} and "io.element.msc4452.preview_url" not in capabilities
+    app.open_settings()
+    app.press_button("Preferences")
+    until("preview controls disabled by homeserver", lambda: not any(
+        name.startswith("Enable previews") for name in json.loads(app.accessible_controls())))
+    app.press_button("Back to chat")
+    x, y, _, h = json.loads(app.accessible_controls("--bounds", "Send message"))
+    app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1)
+    app.xdo("type", "Anemone https://anemone.invalid/flowers")
+    app.press_button("Send message")
+    app.see("Anemone", left=440)
+    app.press_button("Open room settings")
+    assert not any("Link previews in this room" in name for name in json.loads(app.accessible_controls()))
+    logs = subprocess.run(["docker", "logs", os.environ["CHATRIX_TEST_CONTAINER"]], check=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+    assert "GET /_matrix/client/v3/capabilities" in logs and "/media/preview_url" not in logs and "/v3/preview_url" not in logs
+    print("PASS: Synapse advertised only the stable m.preview_url opt-out. The room still showed the message. No settings offered previews and Synapse recorded no preview request.", flush=True)
 
 
 if __name__ == "__main__":

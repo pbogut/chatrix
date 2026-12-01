@@ -22,9 +22,10 @@ pub(super) async fn account_setting(client: &Client) -> anyhow::Result<Option<bo
 pub(super) async fn server_support(client: &Client) -> anyhow::Result<bool> {
     use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::Request;
     let capabilities = client.send(Request::new()).await?.capabilities;
-    Ok(capabilities
-        .get("io.element.msc4452.preview_url")
-        .is_none_or(|c| c["enabled"] != false))
+    Ok(capabilities.preview_url.enabled
+        && capabilities
+            .get("io.element.msc4452.preview_url")
+            .is_none_or(|c| c["enabled"] != false))
 }
 
 pub(super) fn links(plain: &str, formatted: Option<&str>) -> Vec<String> {

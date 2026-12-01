@@ -163,7 +163,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"], ["--avatar-commands"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--upgrade-commands"], ["--roles"], ["--addresses"], ["--widgets"], ["--link-previews"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--upgrade-commands"], ["--roles"], ["--addresses"], ["--widgets"], ["--link-previews"], ["--preview-policy"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -604,6 +604,10 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--effects"]:
         from effects_journey import run
         run(alice, SERVER, until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--preview-policy"]:
+        from link_preview_journey import server_disabled
+        server_disabled(alice, SERVER, until)
         sys.exit(0)
     if sys.argv[1:] == ["--sso"]:
         from sso_journey import sign_in
