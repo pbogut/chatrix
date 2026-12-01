@@ -247,24 +247,7 @@ pub enum RoomListSort {
 }
 
 impl Appearance {
-    pub fn presentation(
-        &self,
-        system_dark: bool,
-        account: &crate::preferences::AccountPreferences,
-        defaults: &crate::config::SettingDefaults,
-        timeline: crate::preferences::TimelineVisibility,
-        room: &str,
-    ) -> serde_json::Value {
-        let selected = self.selected_theme(account, defaults);
-        let theme = if self.follows_system() {
-            &Theme::System
-        } else {
-            &selected
-        };
-        let themes = account
-            .custom_themes
-            .as_deref()
-            .unwrap_or(&defaults.custom_themes);
+    fn palette(theme: &Theme, themes: &[CustomTheme], system_dark: bool) -> (bool, Value) {
         let custom = theme.custom(themes);
         let dark = matches!(theme, Theme::Dark)
             || (*theme == Theme::System && system_dark)
@@ -306,6 +289,77 @@ impl Appearance {
         if let Some(custom) = custom {
             custom.apply(&mut colors);
         }
+        (dark, colors)
+    }
+
+    pub fn apply_native_palette(
+        &self,
+        system_dark: bool,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+        cx: &mut gpui::App,
+    ) {
+        let theme = if self.follows_system() {
+            Theme::System
+        } else {
+            self.selected_theme(account, defaults)
+        };
+        let themes = account
+            .custom_themes
+            .as_deref()
+            .unwrap_or(&defaults.custom_themes);
+        let (dark, palette) = Self::palette(&theme, themes, system_dark);
+        let color = |key: &str| {
+            gpui::Hsla::from(
+                gpui::Rgba::try_from(palette[key].as_str().expect("palette color"))
+                    .expect("validated color"),
+            )
+        };
+        let mut colors = if dark {
+            gpui_base::ColorTokens::dark()
+        } else {
+            gpui_base::ColorTokens::light()
+        };
+        colors.background = color("background");
+        colors.surface = color("panel");
+        colors.foreground = color("text");
+        colors.surface_foreground = colors.foreground;
+        colors.primary = color("accent"); // TextView links
+        colors.muted_foreground = color("muted");
+        colors.accent = color("field"); // TextView code backgrounds
+        colors.border = color("border");
+        let appearance = if dark {
+            gpui_base::ThemeAppearance::Dark
+        } else {
+            gpui_base::ThemeAppearance::Light
+        };
+        let current = gpui_base::Theme::global(cx);
+        if current.appearance != appearance || current.tokens.colors != colors {
+            let current = gpui_base::Theme::global_mut(cx);
+            current.appearance = appearance;
+            current.tokens.colors = colors;
+        }
+    }
+
+    pub fn presentation(
+        &self,
+        system_dark: bool,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+        timeline: crate::preferences::TimelineVisibility,
+        room: &str,
+    ) -> serde_json::Value {
+        let selected = self.selected_theme(account, defaults);
+        let theme = if self.follows_system() {
+            &Theme::System
+        } else {
+            &selected
+        };
+        let themes = account
+            .custom_themes
+            .as_deref()
+            .unwrap_or(&defaults.custom_themes);
+        let (dark, colors) = Self::palette(theme, themes, system_dark);
         let mut names: Vec<_> = themes.iter().map(|t| &t.name).collect();
         names.sort();
         names.dedup();

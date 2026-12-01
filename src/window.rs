@@ -505,7 +505,10 @@ impl ChatWindow {
         Ok(view)
     }
     fn update_frame(&mut self, window: &mut Window, cx: &mut App) -> Result<()> {
-        let device = self.backend.state.read().unwrap().device.clone();
+        let state = self.backend.state.read().unwrap();
+        state.appearance.apply_native_palette(state.system_dark, &state.preferences, &state.setting_defaults, cx);
+        let device = state.device.clone();
+        drop(state);
         if self.device != device {
             self.drag = None;
             self.focus_before_search = None;

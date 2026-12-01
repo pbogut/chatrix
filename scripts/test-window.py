@@ -3342,9 +3342,19 @@ with ExitStack() as cleanup:
             alice.press_button("Quick settings")
             alice.press_button("Theme: " + current)
             alice.press_button(choice)
+        alice.send('/html <a href="https://matrix.org">Marjoram</a>')
+        def link_ink(color):
+            word = alice.see("Marjoram", left=440, right=800)
+            crop = "{width}x{height}+{left}+{top}".format(**word)
+            pixels = subprocess.check_output(["import", "-window", alice.window, "-crop", crop, "-depth", "8", "rgb:-"], env=alice.env)
+            ink = sum(max(abs(channel-target) for channel, target in zip(pixel, color)) <= 10
+                      for pixel in zip(pixels[::3], pixels[1::3], pixels[2::3]))
+            return ink >= 5
+        until("dark accent on the message link", lambda: link_ink((102,219,194)))
         alice.type_message("QuickDraft", left=440)
         quick_theme("Dark", "Light")
         until("quick settings repainted the rail", lambda: alice.corner() == "ffffff")
+        until("light accent on the same link", lambda: link_ink((0,118,96)))
         alice.see("QuickDraft", left=440)
         alice.click("Settings", right=68)
         alice.press_button("All settings")
@@ -3397,7 +3407,7 @@ with ExitStack() as cleanup:
         assert alice.app.wait(timeout=15) == 0
         fern = {"name":"Fern", "is_dark":True, "colors":{
             "sidebar-color":"#21483b", "roomlist-background-color":"#193831",
-            "timeline-background-color":"#122b22", "timeline-text-color":"#e8f5df"}}
+            "timeline-background-color":"#122b22", "timeline-text-color":"#e8f5df", "accent-color":"#fcba80"}}
         (alice.config / "config.json").write_text(json.dumps({
             "default_theme": "light-high-contrast", "setting_defaults": {"theme":"light", "custom_themes":[fern]}}))
         alice.start()
@@ -3413,6 +3423,8 @@ with ExitStack() as cleanup:
         until("custom rail, room list and timeline colors", fern_colors)
         restart()
         until("saved Fern palette", fern_colors)
+        until("configured link color after restart", lambda: link_ink((252,186,128)))
+        print("PASS: the same Matrix HTML link used the dark, light and configured accent colors, including after restart.", flush=True)
         alice.see("QuickDraft", left=440)
         # The synced theme list replaces the deployment list. Fern is no
         # longer available, so the account's theme takes effect.
