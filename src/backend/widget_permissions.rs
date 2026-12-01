@@ -16,11 +16,34 @@ use tokio::sync::oneshot;
 pub struct Provider {
     pub backend: Backend,
     pub room: Room,
-    pub event: String,
+    pub instance: Instance,
     pub name: String,
     pub session: String,
     pub settings: WidgetSettings,
     pub directory: PathBuf,
+}
+
+#[derive(Clone)]
+pub enum Instance {
+    Room(String),
+    Picker(super::stickers::Picker, crate::media::AttachmentTarget),
+}
+
+impl Instance {
+    pub fn active(&self, state: &super::State) -> bool {
+        match self {
+            Self::Room(event) => state
+                .room_widgets
+                .as_ref()
+                .and_then(|w| w.load_review(event))
+                .is_some_and(|r| r.allowed),
+            Self::Picker(picker, target) => {
+                target.is_open(state)
+                    && state.stickers_enabled()
+                    && state.sticker_picker.as_ref() == Some(picker)
+            }
+        }
+    }
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -100,7 +123,18 @@ impl Provider {
                     == self.room.room_id().as_str(),
             "widget is no longer open"
         );
-        widgets::check_approval(&self.room, self.settings.widget_id(), &self.event).await
+        match &self.instance {
+            Instance::Room(event) => {
+                widgets::check_approval(&self.room, self.settings.widget_id(), event).await
+            }
+            Instance::Picker(picker, target) => {
+                ensure!(
+                    target.is_open(&self.backend.state.read().unwrap()),
+                    "sticker target changed"
+                );
+                picker.check(&self.room.client()).await
+            }
+        }
     }
 
     async fn ask(&self, open_id: bool, requested: Vec<String>) -> Result<Decision> {
@@ -126,18 +160,26 @@ impl Provider {
     }
 
     async fn capabilities(&self, wanted: Capabilities) -> Result<Capabilities> {
-        let mut requested: BTreeSet<String> = serde_json::from_value(serde_json::to_value(wanted)?)?;
+        let mut requested: BTreeSet<String> =
+            serde_json::from_value(serde_json::to_value(wanted)?)?;
         // The chat widget gets room event filters. To-device traffic can include
         // encryption keys; it is not part of this room's consent.
-        requested.retain(|cap| cap == "io.element.requires_client" ||
-            cap.starts_with("org.matrix.msc2762.send.") || cap.starts_with("org.matrix.msc2762.receive."));
+        requested.retain(|cap| {
+            cap == "io.element.requires_client"
+                || cap.starts_with("org.matrix.msc2762.send.")
+                || cap.starts_with("org.matrix.msc2762.receive.")
+        });
         if requested.is_empty() {
             return Ok(Capabilities::default());
         }
         self.current().await?;
         let mut saved = self.load()?;
+        let location = match self.instance {
+            Instance::Room(_) => self.room.room_id().as_str(),
+            Instance::Picker(..) => self.room.own_user_id().as_str(),
+        };
         let key = serde_json::to_string(&(
-            self.room.room_id(),
+            location,
             self.settings.widget_id(),
             self.settings.raw_url().origin().ascii_serialization(),
         ))?;
@@ -145,6 +187,10 @@ impl Provider {
         let mut granted: BTreeSet<_> = requested.intersection(previous).cloned().collect();
         if requested.contains("io.element.requires_client") {
             granted.insert("io.element.requires_client".to_owned());
+        }
+        let sticker = "org.matrix.msc2762.send.event:m.sticker";
+        if matches!(self.instance, Instance::Picker(..)) && requested.contains(sticker) {
+            granted.insert(sticker.into());
         }
         let missing: BTreeSet<_> = requested.difference(&granted).cloned().collect();
         if !missing.is_empty() {
@@ -164,7 +210,11 @@ impl Provider {
     async fn open_id(&self) -> Result<bool> {
         self.current().await?;
         let mut saved = self.load()?;
-        let key = serde_json::to_string(&(self.room.room_id(), self.settings.raw_url().as_str()))?;
+        let location = match self.instance {
+            Instance::Room(_) => self.room.room_id().as_str(),
+            Instance::Picker(..) => self.room.own_user_id().as_str(),
+        };
+        let key = serde_json::to_string(&(location, self.settings.raw_url().as_str()))?;
         if let Some(allowed) = saved.open_id.get(&key) {
             return Ok(*allowed);
         }

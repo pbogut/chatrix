@@ -89,6 +89,7 @@ pub enum FramePage {
     Sessions,
     WidgetPermission(String),
     Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager> },
+    Stickers { target: AttachmentTarget, session: String, picker: Option<crate::backend::stickers::Picker>, manager: Option<crate::backend::IntegrationManager> },
     Room { id: String, tab: &'static str },
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
@@ -119,6 +120,8 @@ pub fn chat(
     let video = backend.clone();
     let playback = backend.clone();
     let recorder = frame.clone();
+    let stickers = frame.clone();
+    let sticker_backend = backend.clone();
     let composer_frame = frame.clone();
     let manager_frame = frame.clone();
     let manager_backend = backend.clone();
@@ -289,6 +292,15 @@ pub fn chat(
         })
         .function("openVoiceRecorder", move |args| {
             recorder.try_send(FramePage::Voice(attachment_target(args, 1)?))
+                .map_err(|_| HostError::new("window closed"))?;
+            Ok(HostValue::Null)
+        })
+        .function("openStickerPicker", move |args| {
+            let target = attachment_target(args, 1)?;
+            let state = sticker_backend.state.read().unwrap();
+            if !target.is_open(&state) || !state.stickers_enabled() { return Err(HostError::new("stickers unavailable here")); }
+            let session = sticker_backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            stickers.try_send(FramePage::Stickers { target, session, picker:state.sticker_picker.clone(), manager:state.integration_manager.clone() })
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
@@ -1258,7 +1270,13 @@ pub fn account(
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
     let sessions = matches!(initial_page, FramePage::Sessions);
-    let manager_page = matches!(initial_page, FramePage::Integrations { .. });
+    let stickers_page = matches!(initial_page, FramePage::Stickers { .. });
+    let manager_page = matches!(initial_page, FramePage::Integrations { .. }) || stickers_page;
+    let picker_launch = match &initial_page {
+        FramePage::Stickers { target, session, picker:Some(picker), .. } => Some((target.clone(), session.clone(), picker.clone())),
+        _ => None,
+    };
+    let picker_info = picker_launch.as_ref().map(|(_, _, p)| json!({"name":p.name,"origin":p.origin()}));
     let widget_prompt = match &initial_page {
         FramePage::WidgetPermission(id) => state.read().unwrap().widget_permission.as_ref()
             .filter(|prompt| prompt.id == *id).map(|p| json!(p)),
@@ -1268,6 +1286,7 @@ pub fn account(
     let permission_id = widget_prompt.as_ref().and_then(|p| p["id"].as_str()).map(str::to_owned);
     let manager_launch = match &initial_page {
         FramePage::Integrations { room, session, manager:Some(manager) } => Some((room.clone(), session.clone(), manager.clone())),
+        FramePage::Stickers { target, session, manager:Some(manager), .. } => Some((target.room.clone(), session.clone(), manager.clone())),
         _ => None,
     };
     let manager_dest = manager_launch.as_ref().map(|(_, _, m)| json!({"api":m.api_host(),"ui":m.ui_host()}));
@@ -1516,6 +1535,7 @@ pub fn account(
                 "widgetsAvailable":s.setting_defaults.widgets != Some(false),
                 "integrationProvisioning":s.integration_provisioning.unwrap_or(true),
                 "managerPage":manager_page,"managerDestination":manager_dest,
+                "stickersPage":stickers_page,"stickerPicker":picker_info,
                 "managerHost":s.integration_manager.as_ref().map(|m| m.ui_host()),
                 "managerApiHost":s.integration_manager.as_ref().map(|m| m.api_host()),
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
@@ -1609,7 +1629,11 @@ pub fn account(
                     let terms = if args.len() > 1 {
                         Some(serde_json::from_str(&arg(1)?).map_err(|_| HostError::new("invalid reviewed terms"))?)
                     } else { None };
-                    Command::LaunchManager { room, session, reviewed, terms }
+                    Command::LaunchManager { room, session, reviewed, terms, stickers:stickers_page }
+                }
+                "launchPicker" => {
+                    let (target, session, picker) = picker_launch.clone().ok_or_else(|| HostError::new("open the sticker picker first"))?;
+                    Command::LaunchPicker { target, session, picker }
                 }
                 "windowPreference" => Command::WindowPreference(arg(1)?, args.boolean(2)?),
                 #[cfg(target_os = "linux")]

@@ -1,3 +1,4 @@
+use crate::backend::widget_permissions::Instance;
 use anyhow::{Context, Result, ensure};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,7 @@ struct Page {
     name: String,
     url: String,
     manager: bool,
+    picker: bool,
 }
 
 pub fn loadable_url(url: &Url) -> bool {
@@ -49,7 +51,7 @@ pub enum Content {
 }
 
 enum Source {
-    Widget(String),
+    Widget(Instance),
     Manager(crate::backend::IntegrationManager),
 }
 
@@ -61,7 +63,7 @@ impl Viewer {
         }
     }
     pub fn is_widget(&self, event: &str) -> bool {
-        matches!(&self.content, Source::Widget(id) if id == event)
+        matches!(&self.content, Source::Widget(Instance::Room(id)) if id == event)
     }
     pub async fn open(
         room: String,
@@ -81,6 +83,7 @@ impl Viewer {
             name: name.into(),
             url: url.into(),
             manager: matches!(content, Content::Manager(_)),
+            picker: matches!(&content, Content::Widget(p) if matches!(p.instance, Instance::Picker(..))),
         })?;
         message.push(b'\n');
         child
@@ -127,13 +130,18 @@ impl Viewer {
                 (Source::Manager(manager), relay)
             }
             Content::Widget(provider) => {
-                let event = provider.event.clone();
+                let instance = provider.instance.clone();
                 let room_id = provider.room.room_id().to_owned();
+                let active = instance.clone();
+                let backend = backend.clone();
+                let session_id = session.clone();
+                let client = provider.room.client();
                 let (driver, handle) =
                     matrix_sdk::widget::WidgetDriver::new(provider.settings.clone());
                 let relay = tokio::spawn(async move {
                     let run = driver.run(provider.room.clone(), provider);
                     tokio::pin!(run);
+                    let mut selection = None;
                     loop {
                         tokio::select! {
                             _ = &mut run => break,
@@ -148,16 +156,39 @@ impl Viewer {
                                     if input.write_all((request.to_string() + "\n").as_bytes()).await.is_err() { break; }
                                     continue;
                                 }
-                                if !handle.send(message) { break; }
+                                if request["api"] == "fromWidget" && request["action"] == "send_event"
+                                    && request["data"]["type"] == "m.sticker" && request.get("response").is_none()
+                                    && let Instance::Picker(picker, target) = &active
+                                {
+                                    let prepare: Result<()> = async {
+                                        ensure!(selection.is_none(), "a sticker is already being sent");
+                                        picker.check(&client).await?;
+                                        ensure!(backend.media.session_id().as_ref() == Some(&session_id)
+                                            && active.active(&backend.state.read().unwrap()), "sticker picker has closed");
+                                        ensure!(request["data"]["state_key"].is_null(), "stickers are timeline events");
+                                        crate::backend::stickers::sticker_content(&mut request["data"]["content"], target)
+                                    }.await;
+                                    if let Err(error) = prepare {
+                                        request["response"] = json!({"error":{"message":error.to_string()}});
+                                        if input.write_all((request.to_string() + "\n").as_bytes()).await.is_err() { break; }
+                                    } else {
+                                        selection = request["requestId"].as_str().map(str::to_owned);
+                                        if !handle.send(request.to_string()) { break; }
+                                    }
+                                } else if !handle.send(message) { break; }
                             }
                             next = handle.recv() => {
                                 let Some(message) = next else { break };
+                                if let Some(id) = &selection
+                                    && let Ok(msg) = serde_json::from_str::<Value>(&message)
+                                    && msg["requestId"].as_str() == Some(id) && msg["response"]["error"].is_object()
+                                { selection = None; }
                                 if input.write_all((message + "\n").as_bytes()).await.is_err() { break; }
                             }
                         }
                     }
                 });
-                (Source::Widget(event), relay)
+                (Source::Widget(instance), relay)
             }
         };
         Ok(Self {
@@ -179,11 +210,7 @@ impl Viewer {
         Ok(backend.media.session_id().as_ref() == Some(&self.session)
             && state.selection.room == self.room
             && match &self.content {
-                Source::Widget(event) => state
-                    .room_widgets
-                    .as_ref()
-                    .and_then(|w| w.load_review(event))
-                    .is_some_and(|w| w.allowed),
+                Source::Widget(instance) => instance.active(&state),
                 Source::Manager(manager) => {
                     state.integration_provisioning != Some(false)
                         && state.integration_manager.as_ref() == Some(manager)
@@ -214,6 +241,7 @@ pub fn run() -> Result<()> {
     ensure!(loadable_url(&url), "unsupported widget URL");
     let origin = url.origin().ascii_serialization();
     let event_loop = EventLoopBuilder::<Option<Value>>::with_user_event().build();
+    let close = event_loop.create_proxy();
     let window = WindowBuilder::new()
         .with_title(format!("Chatrix widget · {} · {origin}", page.name))
         .with_inner_size(tao::dpi::LogicalSize::new(720., 480.))
@@ -236,8 +264,9 @@ pub fn run() -> Result<()> {
         r#"<!doctype html><meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src {origin}; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; base-uri 'none'">
 <style>html,body,iframe{{width:100%;height:100%;border:0;margin:0;display:block}}</style>
-<script nonce="{nonce}" data-origin="{origin}" data-key="{key}">{script}</script>
-<iframe title="Widget content" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer" src="{src}"></iframe>"#
+<script nonce="{nonce}" data-origin="{origin}" data-picker="{picker}" data-key="{key}">{script}</script>
+<iframe title="Widget content" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer" src="{src}"></iframe>"#,
+        picker = page.picker
     );
     let builder = WebViewBuilder::new()
         .with_incognito(true)
@@ -251,7 +280,9 @@ pub fn run() -> Result<()> {
             && let Ok(data) = serde_json::from_str::<Value>(message.body())
             && data["key"].as_str() == Some(&key)
         {
-            if page.manager {
+            if page.picker && data["close"] == true {
+                let _ = close.send_event(None);
+            } else if page.manager {
                 if let Ok(request) = serde_json::from_value::<ManagerRequest>(data) {
                     println!(
                         "{}",

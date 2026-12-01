@@ -238,6 +238,11 @@ pub struct Appearance {
     )]
     pub show_polls_button: Option<bool>,
     #[serde(
+        rename = "MessageComposerInput.showStickersButton",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub show_stickers_button: Option<bool>,
+    #[serde(
         rename = "scrollToBottomOnMessageSent",
         skip_serializing_if = "Option::is_none"
     )]
@@ -410,6 +415,10 @@ impl Appearance {
             .show_polls_button
             .or(defaults.show_polls_button)
             .unwrap_or(true);
+        let account_stickers = account
+            .show_stickers_button
+            .or(defaults.show_stickers_button)
+            .unwrap_or(true);
         serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme == Theme::System,
             "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),
@@ -425,6 +434,9 @@ impl Appearance {
             "showAvatarChanges":!timeline.hide_avatar_changes.unwrap_or_default(),"avatarChangesInherited":account.timeline.hide_avatar_changes.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "showPollsButton":self.show_polls_button.unwrap_or(account_polls_button),"pollsButtonDeviceOverride":self.show_polls_button.is_some(),
+            "showStickersButton":defaults.widgets != Some(false) && self.show_stickers_button.unwrap_or(account_stickers),
+            "stickersButtonDeviceOverride":self.show_stickers_button.is_some(), "accountStickersButton":account_stickers,
+            "stickersButtonInherited":account.show_stickers_button.is_none(),
             "locationSharing":defaults.location_sharing.unwrap_or(true),
             "accountPollsButton":account_polls_button,"pollsButtonInherited":account.show_polls_button.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
@@ -522,6 +534,13 @@ impl Appearance {
             }
             "MessageComposerInput.showPollsButton" => {
                 next.show_polls_button = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
+            }
+            "MessageComposerInput.showStickersButton" => {
+                next.show_stickers_button = if value.is_empty() {
                     None
                 } else {
                     Some(value.parse()?)

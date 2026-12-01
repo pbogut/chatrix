@@ -42,6 +42,7 @@ mod thread_activity;
 mod threads;
 mod versions;
 mod widgets;
+pub(crate) mod stickers;
 pub(crate) mod widget_permissions;
 mod integrations;
 mod terms;
@@ -215,6 +216,7 @@ pub struct State {
     pub integration_provisioning: Option<bool>,
     pub widget_permission: Option<widget_permissions::Prompt>,
     pub integration_manager: Option<integrations::Manager>,
+    pub sticker_picker: Option<stickers::Picker>,
     pub report_notice: Option<String>,
     pub user_notice: Option<crate::config::UserNotice>,
     pub reduced_motion: bool,
@@ -390,6 +392,11 @@ impl State {
             && !self.desktop_settings.prompt_hidden && !self.desktop_banners_enabled() && self.push_enabled())
     }
 
+    pub fn stickers_enabled(&self) -> bool {
+        self.setting_defaults.widgets != Some(false) && self.appearance.show_stickers_button
+            .or(self.preferences.show_stickers_button).or(self.setting_defaults.show_stickers_button).unwrap_or(true)
+    }
+
     pub fn send_public_receipts(&self) -> bool {
         self.private_receipts_supported == Some(false)
             || self
@@ -441,7 +448,8 @@ pub enum Command {
     SetPin(String, String, bool),
     AccountPreference(String, String),
     IntegrationProvisioning(bool),
-    LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>> },
+    LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>>, stickers:bool },
+    LaunchPicker { target:crate::media::AttachmentTarget, session:String, picker:stickers::Picker },
     ManagerRequest { viewer: String, request: Value },
     Message {
         room: String,
@@ -982,9 +990,11 @@ impl Actor {
         self.set_preferences(prefs);
         let provisioning = widgets::provisioning(client).await?;
         let manager = integrations::primary(client, &self.deployment.integration_manager, false).await?;
+        let picker = stickers::Picker::first(client, false).await?;
         self.handle.edit(|s| {
             s.integration_provisioning = provisioning;
             s.integration_manager = manager;
+            s.sticker_picker = picker;
         });
         Ok(())
     }
@@ -2036,7 +2046,7 @@ impl Actor {
                 widgets::set_provisioning(client, enabled).await?;
                 self.handle.edit(|s| s.integration_provisioning = Some(enabled));
             }
-            Command::LaunchManager { room, session, reviewed, terms } => {
+            Command::LaunchManager { room, session, reviewed, terms, stickers } => {
                 ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 reviewed.check_current(client, &self.deployment.integration_manager).await?;
@@ -2048,11 +2058,27 @@ impl Actor {
                 reviewed.check_current(client, &self.deployment.integration_manager).await?;
                 match connection {
                     integrations::Connection::Terms(terms) => return Ok(json!({"terms":terms})),
-                    integrations::Connection::Open(url) => {
+                    integrations::Connection::Open(mut url) => {
+                        if stickers { url.query_pairs_mut().append_pair("screen", "type_m.stickerpicker"); }
                         self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
                             crate::widget_viewer::Content::Manager(reviewed), session, url, "Integration manager", &self.handle).await?);
                     }
                 }
+            }
+            Command::LaunchPicker { target, session, picker } => {
+                ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");
+                let dark = {
+                    let state = self.handle.state.read().unwrap();
+                    ensure!(target.is_open(&state) && state.stickers_enabled(), "sticker picker is not available here");
+                    state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults)
+                };
+                let room = self.timeline(&target.room)?.room().clone();
+                let (url, settings) = picker.load(&room, dark).await?;
+                let name = picker.name.clone();
+                let provider = widget_permissions::Provider {room, session:session.clone(), name:name.clone(), backend:self.handle.clone(),
+                    instance:widget_permissions::Instance::Picker(picker, target.clone()), settings, directory:account.directory.clone()};
+                self.widget_viewer = Some(crate::widget_viewer::Viewer::open(target.room,
+                    crate::widget_viewer::Content::Widget(provider), session, url, &name, &self.handle).await?);
             }
             Command::ManagerRequest { viewer, request } => {
                 let window = self.widget_viewer.as_mut().context("integration manager closed")?;
@@ -2187,7 +2213,7 @@ impl Actor {
                         widgets.mark_loaded(&event);
                     }
                 });
-                let provider = widget_permissions::Provider { room:target, session:session.clone(), event:event.clone(),
+                let provider = widget_permissions::Provider { room:target, session:session.clone(), instance:widget_permissions::Instance::Room(event),
                     name:review.name.clone(), backend:self.handle.clone(), settings, directory:account.directory.clone() };
                 self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
                     crate::widget_viewer::Content::Widget(provider), session, url, &review.name, &self.handle).await?);

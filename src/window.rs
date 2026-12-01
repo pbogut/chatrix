@@ -658,6 +658,11 @@ impl ChatWindow {
             self.frame_page = bridge::FramePage::Chat;
         }
         self.share_view = None;
+        if let bridge::FramePage::Stickers { target, session, .. } = &self.frame_page
+            && (self.backend.media.session_id().as_ref() != Some(session) || !target.is_open(&self.backend.state.read().unwrap()))
+        {
+            self.frame_page = bridge::FramePage::Chat;
+        }
         let permission = self.backend.state.read().unwrap().widget_permission.as_ref().map(|p| p.id.clone());
         if let bridge::FramePage::WidgetPermission(id) = &self.frame_page
             && permission.as_ref() != Some(id)
@@ -684,6 +689,7 @@ impl ChatWindow {
                 bridge::FramePage::RoomExport { .. } => "Chatrix · Export chat",
                 bridge::FramePage::ComposerInfo { .. } => "Chatrix · Command",
                 bridge::FramePage::Integrations { .. } => "Chatrix · Integrations",
+                bridge::FramePage::Stickers { .. } => "Chatrix · Stickers",
                 bridge::FramePage::WidgetPermission(_) => "Chatrix · Widget permissions",
                 _ => "Chatrix · Account",
             });

@@ -933,6 +933,10 @@ with ExitStack() as cleanup:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
+    if sys.argv[1:] == ["--stickers"]:
+        from sticker_picker_journey import run
+        run(alice, Desktop("bob", root, cleanup), SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",

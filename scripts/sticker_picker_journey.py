@@ -1,0 +1,132 @@
+"""Install a picker from a composer, cancel it, and send room and thread stickers."""
+import json
+import subprocess
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from urllib.parse import parse_qs, quote, urlsplit
+from urllib.request import Request, urlopen
+
+from session_record_journey import account_data
+
+
+MANAGER = """<body><button style="width:220px;height:80px" onclick="install()">Add garden stickers</button>
+<script>
+function install() {
+  parent.postMessage({action:"set_widget", request_id:1, room_id:null, userWidget:true,
+    widget_id:"garden-picker", type:"m.stickerpicker", name:"Garden stickers", url:location.origin + "/picker"}, "*");
+}
+addEventListener("message", e => {
+  if (e.source === parent && e.data?.request_id === 1 && e.data.response?.success)
+    parent.postMessage({action:"close_scalar"}, "*");
+});
+</script>"""
+
+PICKER = """<body><button disabled style="width:220px;height:80px" onclick="send()">Choose FLOWER</button>
+<script>
+const widgetId = new URLSearchParams(location.search).get("widgetId");
+addEventListener("message", e => {
+  const m = e.data;
+  if (e.source !== parent || m.widgetId !== widgetId || m.api !== "toWidget" || m.response) return;
+  parent.postMessage({...m, response:m.action === "capabilities" ? {capabilities:["m.sticker"]} : {}}, "*");
+  if (m.action === "notify_capabilities" && m.data.approved.includes("m.sticker")) {
+    document.querySelector("button").disabled = false;
+    document.body.style.background = "#619a51";
+  }
+});
+function send() {
+  parent.postMessage({api:"fromWidget", widgetId, action:"m.sticker", requestId:"choose", data:{
+    description:"FLOWER", content:{url:MEDIA, info:{w:64,h:64,mimetype:"image/png"}}
+  }}, "*");
+}
+</script>"""
+
+
+def run(app, peer, server, until):
+    peer.sign_in()
+    app.click("DM", left=70, right=438)
+    app.type_message("Sorrel")
+    session = app.session()["session"]
+    room = app.selected()
+    def api(device, path, body=None):
+        req = Request(server + "/_matrix/client/v3/" + path,
+                      None if body is None else json.dumps(body).encode(),
+                      {"Authorization":"Bearer " + device.session()["session"]["access_token"],
+                       "Content-Type":"application/json"}, method="GET" if body is None else "PUT")
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
+    prefix = "rooms/" + quote(room, safe="") + "/"
+    root = api(peer, prefix + "send/m.room.message/root", {"msgtype":"m.text", "body":"Beech"})["event_id"]
+    relation = {"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}
+    api(peer, prefix + "send/m.room.message/reply", {"msgtype":"m.text", "body":"Branch", "m.relates_to":relation})
+    media = api(peer, "profile/" + quote(peer.session()["session"]["user_id"], safe="") + "/avatar_url")["avatar_url"]
+    app.press_button("Threads")
+    app.click("Beech", left=800)
+    app.type_message("Thyme", left=800)
+    def stickers():
+        return [e["content"] for e in api(peer, prefix + "messages?dir=b&limit=25")["chunk"] if e["type"] == "m.sticker"]
+    def viewer():
+        return app.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix widget", check=False).stdout.strip()
+    flower = "Hibiscus"
+    screens, loads = [], []
+    class Garden(BaseHTTPRequestHandler):
+        def reply(self, body, mime):
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.end_headers()
+            self.wfile.write(body.encode())
+        def do_POST(self):
+            assert urlsplit(self.path).path == "/api/register"
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.reply('{"scalar_token":"garden"}', "application/json")
+        def do_GET(self):
+            route = urlsplit(self.path)
+            if route.path == "/api/account":
+                self.reply(json.dumps({"user_id":session["user_id"]}), "application/json")
+            elif route.path == "/ui":
+                screens.append(parse_qs(route.query))
+                self.reply(MANAGER, "text/html")
+            elif route.path == "/picker":
+                loads.append(parse_qs(route.query))
+                self.reply(PICKER.replace("FLOWER", flower).replace("MEDIA", json.dumps(media)), "text/html")
+            else:
+                self.send_error(404)
+        def log_message(self, *args):
+            pass
+    with ThreadingHTTPServer(("127.0.0.1", 0), Garden) as service:
+        thread = Thread(target=service.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{service.server_port}"
+            manager = {"id":"garden", "content":{"type":"m.integration_manager","url":base+"/ui","data":{"api_url":base+"/api"}}}
+            account_data(server, session, "m.widgets", {"garden":manager})
+            app.xdo("key", "ctrl+semicolon")
+            app.press_button("Add some now")
+            app.press_button("Connect to manager")
+            window = until("sticker installation screen", lambda: screens and viewer())
+            assert screens[0]["screen"] == ["type_m.stickerpicker"] and screens[0]["room_id"] == [room]
+            app.xdo("mousemove", "--window", window, 95, 44, "click", 1)
+            until("picker installed and manager closed", lambda: "garden-picker" in account_data(server, session, "m.widgets") and not viewer())
+            assert not loads and not stickers()
+            app.press_button("Thread stickers")
+            app.press_button("Cancel")
+            assert not loads
+            for entry, name in (("Thread stickers", "Hibiscus"), ("Stickers", "Marigold")):
+                flower = name
+                app.press_button(entry)
+                app.press_button("Choose a sticker")
+                window = until("picker displayed", viewer)
+                def ready():
+                    pixels = subprocess.check_output(["import", "-window", window, "-depth", "8", "rgb:-"], env=app.env)
+                    return pixels.count(bytes.fromhex("619a51")) > 10000
+                until("picker received its sticker permission", ready)
+                app.xdo("mousemove", "--window", window, 95, 44, "click", 1)
+                until("picker closed after sending", lambda: not viewer())
+                received = until("recipient received " + name, lambda: next((s for s in stickers() if s["body"] == name), None))
+                assert received["url"] == media and received.get("m.relates_to") == (relation if entry == "Thread stickers" else None)
+            assert len(stickers()) == 2 and all(q["widgetId"] == ["garden-picker"] for q in loads)
+            app.see("Thyme", left=800)
+            app.see("Sorrel", left=440, right=800)
+            print("PASS: Ctrl+semicolon opened the empty thread picker. The manager installed the picker without loading it. Cancel made no request. The recipient received Hibiscus in the thread and Marigold in the room as m.sticker; both composer drafts survived.", flush=True)
+        finally:
+            service.shutdown()
+            thread.join()

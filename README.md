@@ -68,6 +68,8 @@ If a widget asks to read or send Matrix events, Chatrix lists the requested perm
 
 Under **Room info > Extensions**, choose **Add extensions** to review the integration manager for that room. **Connect to manager** shares proof of your Matrix ID with the displayed service. **Security & Privacy > Manage integrations** shows the selected service and lets you disable it for your account.
 
+Choose **Stickers** in the room or thread composer, or press Ctrl+; (Cmd+; on macOS). If you have no picker, **Add some now** opens the integration manager's sticker screen after confirmation. With a picker installed, **Choose a sticker** opens its site. Choosing an image posts it to that composer and keeps your draft.
+
 Open a pinned widget's options and choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions.
 
 With permission to manage roles, use `/op @user:server` to grant power level 50, or specify another level after the ID. `/deop @user:server` removes the override so the room default applies. Chatrix asks before lowering your own level.

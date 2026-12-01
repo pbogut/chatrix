@@ -1,4 +1,5 @@
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
+import { openStickerPicker } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -14,6 +15,7 @@ export default class Composer extends View {
     this.pollEditor = new PollEditor();
     this.linkPreview = new ComposerLinkPreview();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);
+    cx.bind_keys([{keystroke:"secondary-;", action:"open-stickers", context:"ChatrixRoomComposer"}]);
     this.input = TextareaState.new({placeholder: "Write a message…"});
     this.emoji = new EmojiPicker(this.input, cx);
     this.mentions = new MentionCompletion(this.input, cx);
@@ -79,12 +81,13 @@ export default class Composer extends View {
       this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
-    const {colors, fontDelta, showPollsButton} = presentation();
+    const {colors, fontDelta, showPollsButton, showStickersButton} = presentation();
     const typing = typingUsers();
     const people = typing.length ? members() : [];
     const names = typing.map(id => contactLabel(id) ?? people.find(member => member.id === id)?.name ?? id);
     return v_flex().size_full().bg(colors.background).text_color(colors.text).p(8).text_size(16 + fontDelta)
       .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
+      .when(!!room && draft !== null && showStickersButton, el => el.on_action("open-stickers", () => openStickerPicker(room)))
       .when(!!room && draft !== null, el => el.on_action("focus-chat", () => this.input.focus()))
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
         .when(!!preview, row => row.child(image(preview).w(26).h(26)))
@@ -98,6 +101,9 @@ export default class Composer extends View {
          .when(!!room && draft !== null && !file, el => el.child(this.shareMenu.render(room, null, colors)))
          .when(!!room && draft !== null && showPollsButton, el => el.child(this.pollEditor.render(room, null, colors)))
            .when(!!room && draft !== null, el => el.child(this.emoji.render(room, null, colors)))
+           .when(!!room && draft !== null && showStickersButton, el => el.child(Button.new("stickers")
+             .accessibility_label("Stickers").tooltip("Stickers").p(4).cursor_pointer().on_click(() => openStickerPicker(room))
+             .child(svg("shipped/icons/sticker.svg").w(18).h(18))))
            .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null))
            .child(Button.new("send").accessibility_label("Send message").disabled(!!this.busy || draft === null || (!draft.trim() && !file))
              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()

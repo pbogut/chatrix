@@ -190,6 +190,8 @@ pub struct SettingDefaults {
     pub auto_replace_emoji: bool,
     #[serde(rename = "MessageComposerInput.showPollsButton")]
     pub show_polls_button: Option<bool>,
+    #[serde(rename = "MessageComposerInput.showStickersButton")]
+    pub show_stickers_button: Option<bool>,
     #[serde(rename = "MessageComposerInput.surroundWith")]
     pub surround_with: bool,
     #[serde(rename = "MessageComposerInput.useMarkdown")]
@@ -410,6 +412,7 @@ pub fn install(home: &Path) -> Result<()> {
             include_str!("../defaults/icons/room-info.svg"),
         ),
         ("search.svg", include_str!("../defaults/icons/search.svg")),
+        ("sticker.svg", include_str!("../defaults/icons/sticker.svg")),
         (
             "invitation.svg",
             include_str!("../defaults/icons/invitation.svg"),

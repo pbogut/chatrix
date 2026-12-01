@@ -135,7 +135,7 @@ The header uses named icon buttons for Search, Threads and Room info. `--accessi
 
 `--search-index` also measures the interval between history requests while changing it in **Manage message search**. A new encrypted message increases the searchable count by one. Restart keeps the interval and reset restores the default.
 
-`--element-media` also receives a sticker in a DM with previews disabled. Chatrix shows its description until the user reveals it. Forwarding it to the encrypted room displays the same sticker in Element. Choosing new stickers from an integration remains open.
+`--element-media` also receives a sticker in a DM with previews disabled. Chatrix shows its description until the user reveals it. Forwarding it to the encrypted room displays the same sticker in Element. In `--stickers`, the thread shortcut opens the empty picker. The integration manager installs a picker without loading it. After cancellation and two selections, the recipient sees one `m.sticker` in the thread and one in the room, with independent drafts intact.
 
 `--audio` plays an encrypted WAV attachment on the receiving device, records its 625 Hz tone, pauses and resumes playback, and switches rooms while paused. `--element-media` records a voice message through Element's composer and checks the 810 Hz microphone tone at Chatrix's audio output. In the other direction, Chatrix cancels a recording, records again, listens before sending, and Element plays the 725 Hz tone from the encrypted voice message.
 
@@ -145,7 +145,7 @@ The header uses named icon buttons for Search, Threads and Room info. `--accessi
 
 - [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 
-`--widget-permissions` checks load approval and revocation in both Chatrix and Element. Chatrix opens the reviewed site in a separate window. Replacing the state event closes it. A peer decrypts the message type the user approved; the widget receives an error for the deselected type and another room. An OpenID denial creates no token, and the service verifies an approved token with Synapse. Inline rendering and sticker selection remain open.
+`--widget-permissions` checks load approval and revocation in both Chatrix and Element. Chatrix opens the reviewed site in a separate window. Replacing the state event closes it. A peer decrypts the message type the user approved; the widget receives an error for the deselected type and another room. An OpenID denial creates no token, and the service verifies an approved token with Synapse. Inline rendering remains open.
 
 `--integration-provisioning` checks the same account manager in Chatrix and Element. A cancelled connection makes no request. The manager verifies the Matrix ID with Synapse and receives the selected room. If the manager requires terms, cancelling sends no agreement. Changing a policy during review requires a new selection. Restart reuses previously accepted policy URLs.
 

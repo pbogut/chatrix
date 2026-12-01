@@ -18,6 +18,7 @@ import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
+import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
@@ -31,6 +32,7 @@ export default class Members extends View {
     this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
+    cx.bind_keys([{keystroke:"secondary-;", action:"thread-stickers", context:"ChatrixThread"}]);
     cx.bind_keys([{keystroke:"escape", action:"cancel-thread-edit", context:"ChatrixThreadEdit > Input"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.editReply = TextareaState.new({rows:2, placeholder:"Edit reply…"});
@@ -131,7 +133,7 @@ export default class Members extends View {
   }
   render(cx) {
     const people = members();
-    const {colors, compact, fontDelta, bigEmoji, showPollsButton, timestamps, layout} = presentation();
+    const {colors, compact, fontDelta, bigEmoji, showPollsButton, showStickersButton, timestamps, layout} = presentation();
     const button = (id, text, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
@@ -292,6 +294,7 @@ export default class Members extends View {
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
         return root.gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
+          .when(showStickersButton, el => el.on_action("thread-stickers", () => openStickerPicker(room.id, thread.root)))
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Thread"))
           .child(button("threads", "All threads", () => showRoomPanel("threads")))
           .child(button("close", "Close", () => closeRoomPanel())))
@@ -446,7 +449,10 @@ export default class Members extends View {
           .child(h_flex().items_center().gap(4)
              .child(button("attach-thread-file", "Attach", choose))
             .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
-            .when(showPollsButton, el => el.child(this.pollEditor.render(room.id, thread.root, colors)))
+             .when(showPollsButton, el => el.child(this.pollEditor.render(room.id, thread.root, colors)))
+             .when(showStickersButton, el => el.child(Button.new("thread-stickers").p(4).cursor_pointer()
+               .accessibility_label("Thread stickers").tooltip("Stickers").on_click(() => openStickerPicker(room.id, thread.root))
+               .child(svg("shipped/icons/sticker.svg").w(18).h(18))))
             .child(this.emoji.render(room.id, thread.root, colors)))
            .when(!file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
            .child(h_flex().items_center().gap(4)

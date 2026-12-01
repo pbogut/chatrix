@@ -21,6 +21,8 @@ declare module "chatrix" {
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
     showPollsButton: boolean; pollsButtonDeviceOverride: boolean;
     accountPollsButton: boolean; pollsButtonInherited: boolean;
+    showStickersButton: boolean; stickersButtonDeviceOverride: boolean;
+    accountStickersButton: boolean; stickersButtonInherited: boolean;
     autocompleteDelay: number; autocompleteDelayInherited: boolean;
     bigEmoji: boolean; bigEmojiInherited: boolean;
     locationSharing: boolean;
@@ -195,6 +197,7 @@ declare module "chatrix" {
   export function openRoomWidget(roomId: string, eventId: string): Promise<void>;
   export function loadRoomWidget(roomId: string, eventId: string): Promise<void>;
   export function openIntegrationManager(roomId: string): void;
+  export function openStickerPicker(roomId: string, threadRoot?: string | null): void;
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];

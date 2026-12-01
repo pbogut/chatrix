@@ -113,6 +113,7 @@ export default class Account extends View {
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.keyboard = initial.keyboardSettings;
     this.managerPage = initial.managerPage;
+    this.stickersPage = initial.stickersPage;
     if (initial.sessionSettings) {
       this.sessionPage = true;
       this.run(cx, "listSessions");
@@ -222,6 +223,7 @@ export default class Account extends View {
             this.acceptedManagerTerms = new Set();
           }
         }
+        if (action === "launchPicker") closeSettings();
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin" || action === "authorizeLoginQr") cx.open_url(result);
@@ -683,6 +685,14 @@ export default class Account extends View {
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
+    else if (this.stickersPage && s.user) {
+      const picker = s.stickerPicker;
+      content.child(div().font_semibold().child(picker ? picker.name : "No stickers yet"))
+        .when(!!picker, el => el.child(label(picker.origin || "Unsupported sticker picker URL"))
+          .child(button("choose-sticker", "Choose a sticker", cx => this.run(cx, "launchPicker")).disabled(this.busy || !picker.origin)))
+        .child(button("manage-stickers", picker ? "Manage stickers" : "Add some now", cx => { this.stickersPage = false; cx.notify(); }))
+        .child(button("cancel-stickers", "Cancel", () => closeSettings()).disabled(this.busy));
+    }
     else if (this.managerPage && s.user) {
       const dest = s.managerDestination;
       if (!dest) {
@@ -1585,6 +1595,14 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "ctrlFForSearch", ""))))
         .child(div().font_semibold().child("Composer"))
         .child(toggle("MessageComposerInput.showPollsButton", "Show polls button for this account", p.accountPollsButton))
+        .when(s.widgetsAvailable, el => el
+          .child(toggle("MessageComposerInput.showStickersButton", "Show stickers button for this account", p.accountStickersButton))
+          .when(!p.stickersButtonInherited, d => d.child(button("reset-stickers-account", "Restore default stickers button",
+            cx => this.run(cx, "accountPreference", "MessageComposerInput.showStickersButton", ""))))
+          .child(button("device-stickers", "Show stickers button on this device: " + (p.showStickersButton ? "on" : "off"),
+            cx => this.run(cx, "appearance", "MessageComposerInput.showStickersButton", String(!p.showStickersButton))))
+          .when(p.stickersButtonDeviceOverride, d => d.child(button("reset-stickers-device", "Use account stickers button setting",
+            cx => this.run(cx, "appearance", "MessageComposerInput.showStickersButton", "")))))
         .when(!p.pollsButtonInherited, el => el.child(button("reset-account-poll", "Restore default polls button",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.showPollsButton", ""))))
         .child(button("device-poll", "Show polls button on this device: " + (p.showPollsButton ? "on" : "off"),
@@ -1632,6 +1650,7 @@ export default class Account extends View {
         .child(label("Toggle room details: " + modifier + "+."))
         .child(label("Home: " + (modifier === "Cmd" ? "Ctrl+Shift+H" : "Ctrl+Alt+H")))
         .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
+        .when(p.showStickersButton, el => el.child(label("Open sticker picker: " + modifier + "+;")))
         .child(label("Previous or next sent message: Ctrl+Alt+Up or Down"))
         .child(label("Start or end of draft: " + modifier + "+Home or " + modifier + "+End"))
         .child(label("Undo: " + modifier + "+Z"))

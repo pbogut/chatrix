@@ -231,6 +231,9 @@ elif [[ ${1:-} == --sso ]]; then
     docker exec -d "$container" python /tmp/chatrix-cas.py "$cas_port" "$CHATRIX_TEST_SERVER"
     cargo build --locked -p chatrix
     "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py --sso
+elif [[ ${1:-} == --stickers ]]; then
+    cargo build --locked -p chatrix
+    CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --interop ]]; then
     peer=$(mktemp -d)
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
