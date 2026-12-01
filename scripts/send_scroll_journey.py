@@ -203,9 +203,21 @@ def chatrix(app, server, until, open_element):
     app.type_message("MarkerDraft", left=440)
     app.xdo("key", "shift+Prior")
     app.see("Sagebrush", left=440, right=800)
+    _, y, _, h = json.loads(app.accessible_controls("--bounds", "Load earlier messages"))
+    top = y + h
+    bottom = int(app.see("Return", left=440, right=800)["top"]) - 5
+    target_y = top + (bottom - top) / 3
+    def aligned_marker():
+        return next((int(r["top"]) for r in app.words(region=(440, 800))
+                     if r["text"].casefold() == "sagebrush" and -5 <= int(r["top"]) - target_y <= 35), None)
+    try:
+        marker_y = until(f"Sagebrush near one-third of the timeline (y={target_y:.0f})", aligned_marker)
+    except AssertionError:
+        print("Timeline text and y coordinates:", [(r["text"], r["top"]) for r in app.words(region=(440, 800))], flush=True)
+        raise
     app.xdo("type", "Intact")
     app.see("MarkerDraftIntact", left=440, right=800)
-    print("PASS: Shift+Page Up from Dogwood opened the account's Sagebrush read marker over 65 messages back, with typing still in the room draft.", flush=True)
+    print(f"PASS: Shift+Page Up from Dogwood opened Sagebrush over 65 messages back. Its text was at y={marker_y} in the {top}–{bottom} timeline; typing stayed in the room draft.", flush=True)
     app.xdo("key", "Escape")
     visible_message("Dogwood", 440)
     marker_url = server + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/rooms/" + quote(room, safe="") + "/account_data/m.fully_read"

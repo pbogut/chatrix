@@ -177,7 +177,7 @@ pub(in crate::materialize) fn list(
                     retained.state.splice(0..retained.item_count, item_count);
                     retained.item_count = item_count;
                 }
-                retained.state.measure_previous_page(spec.page.is_some());
+                retained.state.measure_previous_page(spec.page.is_some() || spec.viewport_fraction > 0.);
                 if let (Some(previous), Some(page)) = (retained.page, spec.page)
                     && previous != page
                 {
@@ -194,6 +194,20 @@ pub(in crate::materialize) fn list(
                             item_ix,
                             offset_in_item: px(0.),
                         });
+                        // The target and the rows above it need their actual
+                        // heights, including on the first frame of a new list.
+                        let fraction = spec.viewport_fraction;
+                        if fraction > 0. && item_ix < item_count {
+                            let state = retained.state.clone();
+                            window.on_next_frame(move |window, _| {
+                                if let Some(item) = state.bounds_for_item(item_ix) {
+                                    let viewport = state.viewport_bounds();
+                                    let distance = item.top() - viewport.top() - viewport.size.height * fraction;
+                                    state.scroll_by(distance);
+                                    window.refresh();
+                                }
+                            });
+                        }
                     }
                 }
                 retained.state.clone()

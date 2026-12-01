@@ -75,6 +75,7 @@ pub struct TimelineNavigation {
     pub(super) at_end: bool,
     revision: u64,
     target: Option<String>,
+    viewport_fraction: f32,
     #[serde(skip)]
     event: Option<String>,
     #[serde(skip)]
@@ -88,19 +89,22 @@ impl TimelineNavigation {
         self.at_start = false;
         self.at_end = false;
         self.target = None;
+        self.viewport_fraction = 0.;
         self.event = None;
         self.pending_menu = None;
     }
 
-    fn reveal(&mut self, row: String, event: String) {
+    fn reveal(&mut self, row: String, event: String, viewport_fraction: f32) {
         self.revision += 1;
         self.target = Some(row);
+        self.viewport_fraction = viewport_fraction;
         self.event = Some(event);
     }
 
     pub(super) fn reveal_end(&mut self) {
         self.revision += 1;
         self.target = None;
+        self.viewport_fraction = 0.;
         self.event = None;
     }
 }
@@ -359,7 +363,7 @@ impl Actor {
     pub(super) async fn open_read_marker(&mut self, room: &str) -> Result<()> {
         use matrix_sdk::ruma::events::fully_read::FullyReadEventContent;
         if let Some(raw) = self.timeline(room)?.room().account_data_static::<FullyReadEventContent>().await? {
-            self.open_event(room, raw.deserialize()?.content.event_id.as_str()).await?;
+            self.focus_event(room, raw.deserialize()?.content.event_id.as_str(), 1. / 3.).await?;
         }
         Ok(())
     }
@@ -378,13 +382,20 @@ impl Actor {
     }
 
     pub(super) async fn open_event(&mut self, room: &str, event: &str) -> Result<()> {
+        self.focus_event(room, event, 0.).await
+    }
+
+    async fn focus_event(&mut self, room: &str, event: &str, viewport_fraction: f32) -> Result<()> {
         let entering_room = self.timeline(room).is_err();
         let event = EventId::parse(event)?;
         let loaded = self.handle.state.read().unwrap().event_row(room, &event);
         let row = if let Some(row) = loaded {
             row
         } else {
-            Box::pin(self.open_timeline(room, Some(&event))).await?;
+            // /context splits its limit around the event. A marker needs
+            // enough later rows to fill the lower two-thirds of the viewport.
+            let context = if viewport_fraction > 0. { 64 } else { 20 };
+            Box::pin(self.open_timeline(room, Some((&event, context)))).await?;
             self.handle
                 .state
                 .read()
@@ -393,7 +404,7 @@ impl Actor {
                 .context("event is not visible in this room")?
         };
         self.handle.edit(|s| {
-            s.navigation.reveal(row, event.to_string());
+            s.navigation.reveal(row, event.to_string(), viewport_fraction);
             s.room_search_request = None;
             s.narrow_navigation = false;
         });

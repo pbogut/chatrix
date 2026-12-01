@@ -306,7 +306,7 @@ declare module "chatrix" {
   export function openTimelineEvent(roomId: string, eventId: string): Promise<void>;
   export function openReadMarker(roomId: string): Promise<void>;
   export function dismissReadMarker(roomId: string): Promise<void>;
-  export function timelineNavigation(): { target: string | null; revision: number; generation: number; historical: boolean; atStart: boolean; atEnd: boolean };
+  export function timelineNavigation(): { target: string | null; viewportFraction: number; revision: number; generation: number; historical: boolean; atStart: boolean; atEnd: boolean };
   export function loadLaterHistory(roomId: string): Promise<void>;
   export function returnToLive(roomId: string): Promise<void>;
   export function roomSearchOpen(): boolean;

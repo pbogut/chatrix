@@ -2208,6 +2208,8 @@ const ELEMENTS: &str = r#"
       followTail?: boolean; firstIndex?: number;
       /** Place this item at the top when the target changes. Pass item_count to scroll to the bottom and resume followTail. */
       scrollTo?: number | null;
+      /** Position the target this fraction of the viewport down from the top. Defaults to zero. */
+      viewportFraction?: number;
       /** Increase or decrease this counter to scroll once by 90% of the viewport in that direction. */
        page?: number;
        /** Report the last (even partly) visible key after the active list has been on screen for the delay.

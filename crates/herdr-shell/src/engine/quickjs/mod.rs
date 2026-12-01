@@ -6082,10 +6082,13 @@ globalThis.__gpui = (() => {
     const scrollTo = options.scrollTo ?? null;
     if (scrollTo !== null && (name !== "list" || !Number.isSafeInteger(scrollTo) || scrollTo < 0 || scrollTo > item_count))
       throw new TypeError("scrollTo must name an item or the end of the measured list");
+    const viewportFraction = options.viewportFraction ?? 0;
+    if (!Number.isFinite(viewportFraction) || viewportFraction < 0 || viewportFraction > 1)
+      throw new TypeError("viewportFraction must be between zero and one");
     const page = options.page ?? null;
     if (page !== null && (name !== "list" || !Number.isInteger(page) || Math.abs(page) > 2147483647))
       throw new TypeError("page must be a signed integer on a measured list");
-    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, page, reorder: options.reorder, dwell: options.dwell}));
+    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, viewportFraction, page, reorder: options.reorder, dwell: options.dwell}));
   };
 
   const finiteNonNegative = (value, name) => {
@@ -9582,6 +9585,7 @@ fn list_constructor(
                     id, kind, count, get_key, callback, follow_tail, first_index, scroll_to,
                 );
                  spec.reorder = reorder;
+                 spec.viewport_fraction = options.get("viewportFraction")?;
                  spec.dwell = options.get::<_, Option<Object>>("dwell")?
                      .map(|options| -> JsResult<_> {
                          let handler: entity_api::Handler = options.get("onElapsed")?;

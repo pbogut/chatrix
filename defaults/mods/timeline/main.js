@@ -462,8 +462,9 @@ export default class Timeline extends View {
     }
     this.lastSearchRequest = request;
     if (request !== null) return this.searchResults(room, colors, fontDelta);
-    const revealEnd = this.navRevision != null && navigation.revision !== this.navRevision && !navigation.target;
-    if (navigation.revision !== this.navRevision) {
+    const navigated = navigation.revision !== this.navRevision;
+    const revealEnd = this.navRevision != null && navigated && !navigation.target;
+    if (navigated) {
       this.navRevision = navigation.revision;
       if (navigation.target) this.reveal = this.highlight = navigation.target;
     }
@@ -686,7 +687,8 @@ export default class Timeline extends View {
           const index = itemAt(i);
           return typeof index === "number" ? timelineItem(index)?.id ?? String(index) : index;
         }, row,
-            {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo, page:this.page ?? 0, dwell}).size_full()
+             {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo, viewportFraction: navigated && navigation.target ? navigation.viewportFraction : 0,
+               page:this.page ?? 0, dwell}).size_full()
              .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
                .on_item_click((id, cx) => {
                  if (seekWithArrow(room, id)) return;

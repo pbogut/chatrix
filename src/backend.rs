@@ -3107,7 +3107,7 @@ impl Actor {
     async fn open_timeline(
         &mut self,
         id: &str,
-        target: Option<&matrix_sdk::ruma::EventId>,
+        target: Option<(&matrix_sdk::ruma::EventId, u16)>,
     ) -> Result<()> {
         let account = self.account.as_ref().unwrap();
         let room = account
@@ -3120,9 +3120,9 @@ impl Actor {
         );
         use matrix_sdk_ui::timeline::{TimelineEventFocusThreadMode, TimelineFocus};
         let focus = match target {
-            Some(target) => TimelineFocus::Event {
+            Some((target, num_context_events)) => TimelineFocus::Event {
                 target: target.to_owned(),
-                num_context_events: 20,
+                num_context_events,
                 thread_mode: TimelineEventFocusThreadMode::Automatic {
                     hide_threaded_events: true,
                 },
@@ -3134,7 +3134,7 @@ impl Actor {
         // Building a cached timeline loads thread replies. Poll it outside the
         // room-management call stack, which may already be several SDK calls deep.
         let timeline = Arc::new(tokio::spawn(builder.build()).await??);
-        if let Some(target) = target {
+        if let Some((target, _)) = target {
             ensure!(
                 timeline.item_by_event_id(target).await.is_some(),
                 "event is not visible in this room"
