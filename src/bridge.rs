@@ -837,6 +837,7 @@ pub fn chat(
         "loadEarlierHistory",
         "loadEarlierFiles",
         "loadLaterHistory",
+        "setThreadListFilter",
         "returnToLive",
         "openTimelineEvent",
     ] {
@@ -846,6 +847,7 @@ pub fn chat(
             let command = match name {
                 "openTimelineEvent" => Command::OpenEvent(room, args.string(1)?.into()),
                 "returnToLive" => Command::ReturnToLive(room),
+                "setThreadListFilter" => Command::FilterThreads { room, mine: args.boolean(1)? },
                 "loadLaterHistory" => Command::Later(room),
                 _ => Command::Earlier(room),
             };

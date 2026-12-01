@@ -439,6 +439,7 @@ pub enum Command {
     ReopenRoomPanel,
     RestoreRoomPanel,
     MoreThreads(String),
+    FilterThreads { room: String, mine: bool },
     OpenThread(String, String),
     EarlierReplies(String, String),
     Send {
@@ -1887,6 +1888,15 @@ impl Actor {
                     .context("open the thread list first")?
                     .next_page();
             }
+            Command::FilterThreads { room, mine } => {
+                let room = self.timeline(&room)?.room().clone();
+                {
+                    let state = self.handle.state.read().unwrap();
+                    ensure!(matches!(state.room_panel, Some(RoomPanel::Threads)) && state.conversation.is_none(), "open the thread list first");
+                }
+                self.thread_list = None;
+                self.thread_list = Some(threads::ThreadList::open(room, self.handle.clone(), mine));
+            }
             Command::OpenThread(room, root) => {
                 let thread = matrix_sdk::ruma::EventId::parse(&root)?;
                 Box::pin(self.open_thread(&room, &thread)).await?;
@@ -3198,6 +3208,7 @@ impl Actor {
                 self.thread_list = Some(threads::ThreadList::open(
                     active.timeline.room().clone(),
                     self.handle.clone(),
+                    false,
                 ));
             }
         } else {

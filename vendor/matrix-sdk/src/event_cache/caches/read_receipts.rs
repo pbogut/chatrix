@@ -740,6 +740,7 @@ pub(super) type ReadReceiptTuple<'a> =
 /// It is useful because it implements [`FromIterator`], similarly to
 /// [`ReceiptEventContent`], except it produces `None` if source iterator is
 /// empty instead of an empty `BTreeMap`.
+#[derive(Clone)]
 pub struct MaybeReceiptEventContent(Option<ReceiptEventContent>);
 
 impl MaybeReceiptEventContent {

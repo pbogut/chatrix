@@ -354,12 +354,12 @@ def thread_activity(alice, bob, other, api, until):
         return room_id
     quiet, noisy = room("SilentGarden"), room("Lantern")
     api(bob, "pushrules/global/room/" + quote(quiet, safe=""), "PUT", {"actions":[]})
-    def send(target, text, root=None, mention=False):
+    def send(target, text, root=None, mention=False, sender=None):
         content = {"body":text, "msgtype":"m.text", "m.mentions":{"user_ids":["@bob:chatrix.test"]} if mention else {}}
         if root:
             content["m.relates_to"] = {"rel_type":"m.thread", "event_id":root, "is_falling_back":True,
                                        "m.in_reply_to":{"event_id":root}}
-        return api(alice, "rooms/" + quote(target, safe="") + "/send/m.room.message/" + text, "PUT", content)["event_id"]
+        return api(sender or alice, "rooms/" + quote(target, safe="") + "/send/m.room.message/" + text, "PUT", content)["event_id"]
     quiet_root, noisy_root = send(quiet, "Bamboo"), send(noisy, "Candle")
     silence = send(quiet, "Sparrow", quiet_root)
     mention = send(noisy, "Nightlight", noisy_root, True)
@@ -431,6 +431,71 @@ def thread_activity(alice, bob, other, api, until):
     setting("filter")
     centre("SilentGarden")
     print("PASS: a second device kept the quiet room hidden. With a deployment that includes quiet threads, an explicit device filter hid the room; reset showed it again.", flush=True)
+
+    bob.press_button("All threads")
+    bob.see("Candle", left=800)
+    bob.click("Write", left=440, right=800)
+    bob.xdo("type", "LanternDraft")
+    bob.see("LanternDraft", left=440, right=800)
+    second = send(noisy, "Wax")
+    wick = send(noisy, "Wick", noisy_root, True)
+    latest = send(noisy, "Flame", second, True)
+    bob.see("Flame", left=800)
+    until("two unread threads in Lantern", lambda: label in json.loads(bob.accessible_controls()))
+    bob.press_button("Mark all as read")
+    import os
+    import subprocess
+    def receipts():
+        query = "select thread_id,event_id from receipts_linearized where room_id=? and user_id=? and receipt_type='m.read'"
+        data = subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+            "import json,sqlite3,sys; print(json.dumps(list(sqlite3.connect('/data/homeserver.db').execute(sys.argv[1],sys.argv[2:]))))",
+            query, noisy, "@bob:chatrix.test"])
+        return dict(json.loads(data))
+    expected = {noisy_root: wick, second: latest}
+    try:
+        until("both threads have receipts at their latest replies", lambda: expected.items() <= receipts().items())
+    except AssertionError as error:
+        raise AssertionError(f"{error}; expected {expected}, got {receipts()}") from error
+    until("header cleared without opening either thread", lambda: "Threads" in json.loads(bob.accessible_controls())
+          and bob.color_area((255, 91, 101), badge_area) == 0)
+    saved = api(bob, "user/%40bob%3Achatrix.test/rooms/" + quote(noisy, safe="") + "/account_data/m.fully_read")
+    assert saved["event_id"] == latest
+    bob.see("LanternDraft", left=440, right=800)
+    centre("SilentGarden")
+    print("PASS: marking all threads read in Lantern advanced its marker to Flame, cleared the mention indicator and kept the room draft. SilentGarden remained unread.", flush=True)
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("LanternDraft", left=440, right=800)
+    bob.see("Flame", left=800)
+    assert "Threads" in json.loads(bob.accessible_controls())
+    bob.press_button("Show: All threads")
+    bob.press_button("My threads")
+    bob.see("participated", left=800)
+    send(noisy, "Candlestick", noisy_root, sender=other)
+    bob.see("Candlestick", left=800)
+    send(noisy, "Firelight", noisy_root)
+    bob.see("Firelight", left=800)
+    assert label not in json.loads(bob.accessible_controls())
+    assert not any(w["text"] == "Wax" and int(w["left"]) > 800 for w in bob.words())
+    bob.press_button("Show: My threads")
+    bob.press_button("All threads")
+    bob.see("Wax", left=800)
+    bob.see("LanternDraft", left=440, right=800)
+    print("PASS: reading Candle did not count as participating. Replying from another device added it to My threads, where a newer reply by Alice replaced the preview. All threads restored Wax and kept the room draft.", flush=True)
+
+    authored = send(noisy, "Wildflower", sender=other)
+    send(noisy, "Cornflower", authored)
+    for i in range(12):
+        root = send(noisy, f"Petal{i}")
+        send(noisy, f"Blossom{i}", root)
+    bob.press_button("Show: All threads")
+    bob.press_button("My threads")
+    bob.press_button("More threads")
+    bob.see("Wildflower", left=800)
+    bob.see("Cornflower", left=800)
+    bob.see("LanternDraft", left=440, right=800)
+    print("PASS: My threads paged past other people's roots and found Wildflower, started on another device without a reply by the reader.", flush=True)
 
 
 def room_sound(alice, bob, api, until, root):

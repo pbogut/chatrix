@@ -10,7 +10,7 @@ import { picture } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
-import { toggleAudio, roomLink, threadLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
+import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { formatTimestamp } from "chatrix";
@@ -23,7 +23,7 @@ import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
-  roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
+  roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
   attachment, chooseAttachment, sendAttachment, discardAttachment } from "chatrix";
 
@@ -148,6 +148,7 @@ export default class Members extends View {
     const previousRoot = this.replyRoot;
     this.replyRoot = null;
     if (roomPanel() !== "threads" || threadConversation()?.root !== this.threadOptions) this.threadOptions = null;
+    if (roomPanel() !== "threads" || previousRoot || this.filterMenu !== room?.id) this.filterMenu = null;
     if (this.threadMenu && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadMenu.root)) {
       this.threadMenu = null;
     }
@@ -484,18 +485,33 @@ export default class Members extends View {
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }
       const threads = roomThreads();
+      const filterName = threads.mine ? "My threads" : "All threads";
       return root.gap(8)
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Room threads"))
           .child(button("info", "Info", () => showRoomPanel("info")))
           .child(button("close", "Close", () => closeRoomPanel())))
+        .when(threads.mine || threads.items.length > 0, el => el.child(h_flex().flex_wrap().items_center()
+          .child(button("threads-read", "Mark all as read", cx => this.run(cx, () => markUnread(room.id, false))).disabled(!!this.busy))
+          .child(button("thread-filter", "Show: " + filterName, cx => {
+            this.filterMenu = this.filterMenu ? null : room.id; cx.notify();
+          }))))
+        .when(!!room && this.filterMenu === room.id, el => el.child(h_flex().flex_wrap().children(["All threads", "My threads"].map((label, index) =>
+          button("filter-" + index, label, cx => {
+            this.filterMenu = null;
+            this.run(cx, () => setThreadListFilter(room.id, label === "My threads"));
+          }).when(label === filterName, b => b.bg(colors.selected))))))
         .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8).children(threads.items.map(t =>
-          v_flex().id(t.root).border_b(1).border_color(colors.border).py(6).cursor_pointer().hover(el => el.bg(colors.field))
+          Button.new(t.root).accessibility_label("Open thread: " + t.body).justify_start().w_full()
+            .border_b(1).border_color(colors.border).py(6).cursor_pointer()
+            .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
             .on_click((_, cx) => this.run(cx, () => openThread(room.id, t.root)))
+            .child(v_flex().min_w(0)
             .child(div().text_color(colors.accent).child(contactLabel(t.sender) || people.find(m => m.id === t.sender)?.name || t.sender))
             .child(div().font_semibold().child(t.body))
             .child(div().text_size(13 + fontDelta).child(`${t.count} ${t.count === 1 ? "reply" : "replies"}`))
-            .when(!!t.latest, el => el.child(div().truncate().child(t.latest))))))
-        .when(!threads.loading && !threads.items.length && !threads.error, el => el.child("No threads in this room"))
+            .when(!!t.latest, el => el.child(div().truncate().child(t.latest)))))))
+        .when(!threads.loading && !threads.items.length && !threads.more && !threads.error,
+          el => el.child(threads.mine ? "You haven't participated in any threads here" : "No threads in this room"))
         .when(threads.loading, el => el.child("Loading threads…"))
         .when(!!threads.error, el => el.child(threads.error))
         .when(!!this.error || this.busy, el => el.child(this.error || "Opening thread…"))

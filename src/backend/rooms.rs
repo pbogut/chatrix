@@ -669,8 +669,18 @@ impl Actor {
                     room.set_unread_flag(true).await?;
                 } else {
                     let unread = super::thread_activity::UnreadThreads::load(client).await?;
-                    let threads = unread.unread_targets(&room).await?;
-                    self.mark_read(&room, Self::read_target(&room).await?, threads).await?;
+                    // A /threads page can show a reply before its /sync
+                    // batch reaches our unread index. Include those rows too.
+                    let mut targets = {
+                        let s = self.handle.state.read().unwrap();
+                        if s.selection.room == room.room_id().as_str() {
+                            s.threads.receipt_targets()
+                        } else {
+                            Default::default()
+                        }
+                    };
+                    targets.extend(unread.unread_targets(&room).await?);
+                    self.mark_read(&room, Self::read_target(&room).await?, targets.into_iter().collect()).await?;
                 }
             }
             RoomAction::MarkAllRead => {

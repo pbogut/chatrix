@@ -218,7 +218,8 @@ declare module "chatrix" {
   /** Reveal a policy-hidden event on this device and keep the rule in effect for other messages. */
   export function revealPolicyMessage(roomId: string, eventId: string): Promise<void>;
   export interface ThreadSummary { root: string; sender: string; body: string; latest: string | null; count: number }
-  export function roomThreads(): {items: ThreadSummary[]; more: boolean; loading: boolean; error: string};
+  export function roomThreads(): {items: ThreadSummary[]; mine: boolean; more: boolean; loading: boolean; error: string};
+  export function setThreadListFilter(roomId: string, participatedOnly: boolean): Promise<void>;
   /** Rooms with unread threads, sorted by notification level then by most recent reply. */
   export function threadActivity(): {room: string; level: "activity" | "notification" | "highlight"; timestamp: number}[];
   export function loadMoreThreads(roomId: string): void;

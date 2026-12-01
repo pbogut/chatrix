@@ -39,6 +39,33 @@ use super::{
     thread::ThreadEventCacheState,
 };
 
+/// An unthreaded receipt covers the event it points to, even when that event
+/// is a thread reply. A sync receipt map can only carry one receipt per
+/// (event, type, user), so the explicit thread receipt may be absent.
+pub async fn include_unthreaded_reply_receipts(
+    own_receipts: &MaybeReceiptEventContent,
+    room: &StateLockReadGuard<'_, RoomEventCacheState>,
+    threads: &mut BTreeMap<OwnedEventId, MaybeReceiptEventContent>,
+) -> Result<()> {
+    let Some(content) = own_receipts.as_ref() else { return Ok(()) };
+    for (event_id, types) in &content.0 {
+        for (kind, users) in types {
+            for (user, receipt) in users {
+                if receipt.thread != ReceiptThread::Unthreaded {
+                    continue;
+                }
+                let Some((_, event)) = room.find_event(event_id).await? else { continue };
+                let Some(root) = extract_thread_root(event.raw()) else { continue };
+                let mut receipt = receipt.clone();
+                receipt.thread = ReceiptThread::Thread(root.clone());
+                threads.entry(root).or_insert_with(MaybeReceiptEventContent::none)
+                    .extend(once((event_id, (kind, (user.as_ref(), &receipt)))));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub async fn aggregate_timeline_and_read_receipts_for_threads<'sync, 'state>(
     timeline: &'sync Timeline,
     own_read_receipts: BTreeMap<OwnedEventId, MaybeReceiptEventContent>,

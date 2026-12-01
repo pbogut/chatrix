@@ -335,14 +335,14 @@ impl Caches {
             room_read_receipts,
             own_room_read_receipts,
             thread_read_receipts,
-            own_thread_read_receipts,
+            mut own_thread_read_receipts,
         } = EphemeralEvents::from_sync(room.own_user_id(), original_ephemeral);
 
         // Room.
         {
             room.handle_joined_room_update(
                 original_timeline.clone(),
-                own_room_read_receipts,
+                own_room_read_receipts.clone(),
                 account_data,
                 ambiguity_changes,
                 avatar_changes,
@@ -370,6 +370,11 @@ impl Caches {
                 );
                 let all_states = all_states_lock.read().await?;
 
+                if let Some(room_state) = all_states.room() {
+                    aggregator::include_unthreaded_reply_receipts(
+                        &own_room_read_receipts, &room_state, &mut own_thread_read_receipts,
+                    ).await?;
+                }
                 aggregator::aggregate_timeline_and_read_receipts_for_threads(
                     &original_timeline,
                     own_thread_read_receipts,

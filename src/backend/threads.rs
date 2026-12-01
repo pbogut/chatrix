@@ -1,15 +1,20 @@
 use futures_util::StreamExt;
 use matrix_sdk_ui::timeline::thread_list_service::{
-    ThreadListItem, ThreadListItemEvent, ThreadListPaginationState, ThreadListService,
+    ThreadListItem, ThreadListPaginationState, ThreadListService,
 };
 use serde::Serialize;
 use tokio::{sync::mpsc, task::JoinHandle};
 
 use super::{Actor, Backend, RoomPanel, RowSource, Rows};
 use anyhow::{Context, Result, ensure};
-use matrix_sdk::{ruma::EventId, serde_helpers::extract_thread_root, sync::RoomUpdate};
-use matrix_sdk_ui::timeline::{RoomExt, TimelineFocus};
-use std::{collections::HashSet, sync::Arc};
+use matrix_sdk::{
+    deserialized_responses::TimelineEvent,
+    ruma::{EventId, OwnedEventId, room_version_rules::RedactionRules},
+    serde_helpers::{extract_redaction_target, extract_thread_root},
+    sync::RoomUpdate,
+};
+use matrix_sdk_ui::timeline::{RoomExt, TimelineFocus, TimelineItemContent};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,15 +152,19 @@ impl Actor {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadSummary {
-    root: String,
+    root: OwnedEventId,
     sender: String,
     body: String,
     latest: Option<String>,
     count: u32,
+    #[serde(skip)]
+    last_activity: matrix_sdk::ruma::MilliSecondsSinceUnixEpoch,
+    #[serde(skip)]
+    latest_id: Option<OwnedEventId>,
 }
 
-fn body(event: &ThreadListItemEvent) -> String {
-    match &event.content {
+fn body(content: Option<&TimelineItemContent>) -> String {
+    match content {
         Some(c) if c.is_unable_to_decrypt() => "Waiting for decryption keys…".into(),
         Some(c) if c.is_redacted() => "Message removed".into(),
         Some(c) => c
@@ -170,21 +179,48 @@ fn body(event: &ThreadListItemEvent) -> String {
 impl From<ThreadListItem> for ThreadSummary {
     fn from(item: ThreadListItem) -> Self {
         Self {
-            root: item.root_event.event_id.to_string(),
+            root: item.root_event.event_id.clone(),
             sender: item.root_event.sender.to_string(),
-            body: body(&item.root_event),
-            latest: item.latest_event.as_ref().map(body),
+            body: body(item.root_event.content.as_ref()),
+            latest: item.latest_event.as_ref().map(|event| body(event.content.as_ref())),
             count: item.num_replies,
+            last_activity: item.latest_event.as_ref().unwrap_or(&item.root_event).timestamp,
+            latest_id: item.latest_event.map(|event| event.event_id),
         }
+    }
+}
+
+impl ThreadSummary {
+    async fn from_root(room: &matrix_sdk::Room, event: TimelineEvent) -> Option<Self> {
+        let root = event.event_id()?.to_owned();
+        let sender = event.sender()?.to_string();
+        let (last_activity, latest, count, latest_id) = match event.thread_summary_with_latest_event() {
+            Some((summary, reply)) => (
+                reply.timestamp(),
+                Some(body(TimelineItemContent::from_event(room, reply).await.as_ref())),
+                summary.num_replies,
+                summary.latest_reply,
+            ),
+            None => (event.timestamp(), None, 0, None),
+        };
+        Some(Self { root, sender, count, latest, latest_id, last_activity: last_activity?,
+            body: body(TimelineItemContent::from_event(room, event).await.as_ref()) })
     }
 }
 
 #[derive(Default, Serialize)]
 pub struct ThreadPage {
+    pub(super) mine: bool,
     items: imbl::Vector<ThreadSummary>,
     loading: bool,
     more: bool,
     error: String,
+}
+
+impl ThreadPage {
+    pub(super) fn receipt_targets(&self) -> std::collections::BTreeMap<OwnedEventId, OwnedEventId> {
+        self.items.iter().filter_map(|t| Some((t.root.clone(), t.latest_id.clone()?))).collect()
+    }
 }
 
 pub(super) struct ThreadList {
@@ -199,17 +235,22 @@ impl Drop for ThreadList {
 }
 
 impl ThreadList {
-    pub(super) fn open(room: matrix_sdk::Room, backend: Backend) -> Self {
+    pub(super) fn open(room: matrix_sdk::Room, backend: Backend, mine: bool) -> Self {
         let (paginate, mut requests) = mpsc::channel(1);
         let _ = paginate.try_send(());
         let room_id = room.room_id().to_owned();
         backend.edit(|s| {
             s.threads = ThreadPage {
+                mine,
                 loading: true,
                 ..Default::default()
             }
         });
         let listener = tokio::spawn(async move {
+            if mine {
+                participated(&room, &backend, requests).await;
+                return;
+            }
             let mut sync = room.subscribe_to_updates();
             let mut service = ThreadListService::new(room.clone());
             let (_, mut updates) = service.subscribe_to_items_updates();
@@ -244,7 +285,7 @@ impl ThreadList {
                     }
                     Some(batch) = updates.next() => {
                         backend.edit(|s| {
-                            if s.selection.room == room_id.as_str() {
+                            if s.selection.room == room_id.as_str() && !s.threads.mine {
                                 for diff in batch { diff.map(ThreadSummary::from).apply(&mut s.threads.items); }
                             }
                         });
@@ -252,7 +293,9 @@ impl ThreadList {
                     }
                     else => break,
                 }
-                backend.edit(|s| s.threads.loading = true);
+                backend.edit(|s| {
+                    if s.selection.room == room_id.as_str() && !s.threads.mine { s.threads.loading = true; }
+                });
                 // The service updates existing roots only. When sync introduces a
                 // new root, keep the old list usable until its replacement is ready.
                 let result = if refresh_depth > 0 {
@@ -275,7 +318,7 @@ impl ThreadList {
                         let (items, stream) = service.subscribe_to_items_updates();
                         updates = stream;
                         backend.edit(|s| {
-                            if s.selection.room == room_id.as_str() {
+                            if s.selection.room == room_id.as_str() && !s.threads.mine {
                                 s.threads.items = items.into_iter().map(Into::into).collect();
                             }
                         });
@@ -286,7 +329,7 @@ impl ThreadList {
                     service.paginate().await
                 };
                 backend.edit(|s| {
-                    if s.selection.room != room_id.as_str() {
+                    if s.selection.room != room_id.as_str() || s.threads.mine {
                         return;
                     }
                     s.threads.more = result.is_err()
@@ -304,5 +347,113 @@ impl ThreadList {
 
     pub(super) fn next_page(&self) {
         let _ = self.paginate.try_send(());
+    }
+}
+
+fn observe_reply(
+    own_replies: &mut HashMap<OwnedEventId, OwnedEventId>, room: &matrix_sdk::Room,
+    rules: &RedactionRules, event: &TimelineEvent,
+) -> bool {
+    if let Some(target) = extract_redaction_target(event.raw(), rules) {
+        own_replies.remove(&target);
+        return true;
+    }
+    let Some(root) = extract_thread_root(event.raw()) else { return false };
+    if event.sender().as_deref() == Some(room.own_user_id()) && let Some(id) = event.event_id() {
+        own_replies.insert(id.to_owned(), root);
+    }
+    true
+}
+
+// The SDK's observable ThreadListService always requests include=all. Ask
+// the server for participation, including replies outside the local history.
+async fn participated(
+    room: &matrix_sdk::Room, backend: &Backend, mut requests: mpsc::Receiver<()>,
+) {
+    use tokio::sync::broadcast::error::RecvError;
+    let mut sync = room.subscribe_to_updates();
+    let rules = room.clone_info().room_version_rules_or_default().redaction;
+    let mut own_replies = HashMap::new();
+    if let Some(cache) = room.client().event_cache()
+        && let Ok((cache, _)) = cache.room(room.room_id()).await
+        && let Ok(events) = cache.events().await
+    {
+        for event in events {
+            observe_reply(&mut own_replies, room, &rules, &event);
+        }
+    }
+    let mut items = imbl::Vector::new();
+    let mut cursor = None;
+    let mut pages = 0;
+    let mut refresh = true;
+    let current = |s: &super::State| s.selection.room == room.room_id().as_str() && s.threads.mine;
+    loop {
+        tokio::select! {
+            request = requests.recv() => {
+                if request.is_none() { break; }
+                if !refresh && cursor.is_none() { continue; }
+            }
+            update = sync.recv() => match update {
+                Ok(RoomUpdate::Joined { updates, .. }) => {
+                    let mut changed = false;
+                    for event in &updates.timeline.events {
+                        changed |= observe_reply(&mut own_replies, room, &rules, event);
+                    }
+                    if !changed { continue; }
+                    refresh = true;
+                }
+                Err(RecvError::Lagged(_)) => refresh = true,
+                Err(RecvError::Closed) => break,
+                _ => continue,
+            },
+        }
+        backend.edit(|s| if current(s) { s.threads.loading = true; });
+        let mut next = if refresh { imbl::Vector::new() } else { items.clone() };
+        let mut token = if refresh { None } else { cursor.clone() };
+        let target = if refresh { pages.max(1) } else { pages + 1 };
+        let mut loaded = if refresh { 0 } else { pages };
+        let result = loop {
+            let page = room.list_threads(matrix_sdk::room::ListThreadsOptions {
+                include_threads: matrix_sdk::ruma::api::client::threads::get_threads::v1::IncludeThreads::Participated,
+                from: token.take(), limit: Some(10u32.into()),
+            }).await;
+            let page = match page { Ok(page) => page, Err(error) => break Err(error) };
+            for event in page.chunk {
+                if let Some(thread) = ThreadSummary::from_root(room, event).await
+                    && !next.iter().any(|t: &ThreadSummary| t.root == thread.root)
+                {
+                    next.push_back(thread);
+                }
+            }
+            token = page.prev_batch_token;
+            loaded += 1;
+            if token.is_none() || loaded >= target { break Ok(()); }
+        };
+        if result.is_ok() {
+            // Synapse can return a cached negative participation result after
+            // another device has already sent us our own reply through sync.
+            if refresh {
+                for root in own_replies.values().collect::<HashSet<_>>() {
+                    if !next.iter().any(|t| t.root == root.as_str())
+                        && let Ok(event) = room.event(root, None).await
+                        && let Some(thread) = ThreadSummary::from_root(room, event).await
+                        && thread.count > 0
+                    {
+                        let index = next.iter().position(|t| t.last_activity < thread.last_activity).unwrap_or(next.len());
+                        next.insert(index, thread);
+                    }
+                }
+            }
+            items = next;
+            pages = loaded;
+            cursor = token;
+            refresh = false;
+        }
+        backend.edit(|s| if current(s) {
+            s.threads.items = items.clone();
+            s.threads.more = result.is_err() || cursor.is_some();
+            s.threads.error = result.err().map(|e| e.to_string()).unwrap_or_default();
+            s.threads.loading = false;
+        });
     }
 }
