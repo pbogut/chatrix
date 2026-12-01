@@ -1584,7 +1584,11 @@ export default class Account extends View {
       if (!space && access?.join === "public" && this.addressCheck?.room !== id) {
         const check = this.addressCheck = {room:id};
         cx.spawn(async cx => {
-           try { check.missing = (await perform("roomAddresses", id, "read", "")).local?.length === 0; }
+           try {
+             const addresses = await perform("roomAddresses", id, "read", "");
+             check.error = addresses.localError;
+             check.missing = addresses.local?.length === 0;
+           }
           catch (error) { check.error = String(error); }
           cx.notify();
         });
