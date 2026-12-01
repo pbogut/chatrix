@@ -235,8 +235,8 @@ declare module "chatrix" {
   /** Matches in the selected room's loaded history, newest first, with one visible message on either side when available. */
   export function searchRoomHistory(query: string): { items: (SearchMessage & { before: SearchMessage | null; after: SearchMessage | null })[]; atStart: boolean };
   export type GlobalSearchMessage = Pick<Row, "id" | "sender" | "body"> & {room: string; timestamp: number; name?: string};
-  /** Homeserver matches include a neighbouring message on either side when available. Device queries stay offline. */
-  export function searchMessages(query: string, next: string, source?: "server" | "device"): Promise<{ items: (GlobalSearchMessage & { before?: GlobalSearchMessage | null; after?: GlobalSearchMessage | null })[]; next: string | null }>;
+  /** Matches include their adjacent messages when available. Device searches only use cached history. */
+  export function searchMessages(query: string, next: string, source?: "server" | "device"): Promise<{ items: (GlobalSearchMessage & { before: GlobalSearchMessage | null; after: GlobalSearchMessage | null })[]; next: string | null }>;
   export function loadEarlierHistory(roomId: string): Promise<void>;
   /** Reveal an event in a joined room. Loads its surrounding history if needed. */
   export function openTimelineEvent(roomId: string, eventId: string): Promise<void>;

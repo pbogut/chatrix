@@ -2,17 +2,20 @@ use anyhow::{Result, ensure};
 use futures_util::{StreamExt, TryStreamExt};
 use matrix_sdk::{
     Client, RoomState,
+    deserialized_responses::TimelineEvent,
     ruma::{
+        OwnedEventId, OwnedUserId, RoomId,
         api::client::search::search_events::v3::{
             Categories, Criteria, OrderBy, Request, SearchKeys,
         },
         events::{
             AnyMessageLikeEvent, AnySyncMessageLikeEvent, AnySyncTimelineEvent, AnyTimelineEvent,
-            MessageLikeEvent, room::message::Relation,
+            MessageLikeEvent, SyncMessageLikeEvent, room::message::Relation,
         },
     },
 };
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 pub(super) const CRAWLER_DELAY_KEY: &[u8] = b"chatrix.crawlerSleepTime";
 pub(super) const DEFAULT_DELAY_MS: u32 = 3000;
@@ -84,7 +87,25 @@ pub(super) async fn backfill(
     backend.edit(|s| s.search_crawl = CrawlProgress { revision: s.search_crawl.revision + 1, room: None, completed, total });
 }
 
-pub(super) async fn search_device(client: &Client, query: String, next: String) -> Result<Value> {
+fn device_message(
+    hit: &TimelineEvent,
+    room: &RoomId,
+    state: &super::State,
+    ignored: &[OwnedUserId],
+) -> Option<(OwnedEventId, Value)> {
+    let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(event))) =
+        hit.raw().deserialize().ok()? else { return None };
+    let (id, body) = match &event.content.relates_to {
+        Some(Relation::Replacement(edit)) => (&edit.event_id, edit.new_content.msgtype.body()),
+        _ => (&event.event_id, event.content.body()),
+    };
+    if ignored.contains(&event.sender) || state.hidden_by_policy(room.as_str(), event.sender.as_str(), Some(id.as_str())) {
+        return None;
+    }
+    Some((id.clone(), json!({"id":id, "room":room, "body":body, "timestamp":event.origin_server_ts, "sender":event.sender})))
+}
+
+pub(super) async fn search_device(client: &Client, backend: &super::Backend, query: String, next: String) -> Result<Value> {
     ensure!(!query.trim().is_empty(), "enter a search term");
     let page_number: usize = if next.is_empty() { 0 } else { next.parse()? };
     let mut pages = Box::pin(client.search_messages(query).build());
@@ -99,27 +120,37 @@ pub(super) async fn search_device(client: &Client, query: String, next: String) 
         .event_cache()
         .ok_or_else(|| anyhow::anyhow!("device history is unavailable"))?;
     let ignored = client.subscribe_to_ignore_user_list_changes().get();
-    let mut items = Vec::new();
-    for (room, timestamp, id) in page {
-        let (history, _handle) = cache.room(&room).await?;
-        let Some(hit) = history.find_event(&id).await? else {
-            continue;
-        };
-        let Ok(AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(
-            matrix_sdk::ruma::events::SyncMessageLikeEvent::Original(event),
-        ))) = hit.raw().deserialize()
-        else {
-            continue;
-        };
-        if ignored.contains(&event.sender) {
-            continue;
-        }
-        let (id, body) = match &event.content.relates_to {
-            Some(Relation::Replacement(edit)) => (&edit.event_id, edit.new_content.msgtype.body()),
-            _ => (&id, event.content.body()),
-        };
-        items.push(json!({"id":id, "room":room, "body":body, "timestamp":timestamp, "sender":event.sender}));
+    let mut rooms = BTreeMap::new();
+    for (index, (room, _, id)) in page.into_iter().enumerate() {
+        rooms.entry(room).or_insert_with(Vec::new).push((index, id));
     }
+    let mut items = BTreeMap::new();
+    for (room, hits) in rooms {
+        let (history, _handle) = cache.room(&room).await?;
+        let mut matches = Vec::new();
+        for (index, id) in hits {
+            if let Some(hit) = history.find_event(&id).await?
+                && let Some((id, message)) = device_message(&hit, &room, &backend.state.read().unwrap(), &ignored)
+            {
+                matches.push((index, id, message));
+            }
+        }
+        let mut context = history.cached_event_neighbours(matches.iter().map(|(_, id, _)| id.clone()).collect()).await?;
+        let state = backend.state.read().unwrap();
+        for (index, id, mut message) in matches {
+            let pair = context.remove(&id).unwrap_or_default();
+            let [before, after] = pair.map(|event| {
+                let event = event.as_ref()?;
+                let (neighbour, value) = device_message(event, &room, &state, &ignored)?;
+                // Edits match at their original event, not at the edit's later position.
+                (event.event_id() == Some(neighbour.as_ref())).then_some(value)
+            });
+            message["before"] = json!(before);
+            message["after"] = json!(after);
+            items.insert(index, message);
+        }
+    }
+    let items = items.into_values().collect::<Vec<_>>();
     Ok(json!({"items":items, "next":more.then(|| (page_number + 1).to_string())}))
 }
 

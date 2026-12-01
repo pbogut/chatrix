@@ -13,6 +13,8 @@
 // limitations under the License.
 
 pub mod pagination;
+#[cfg(feature = "experimental-search")]
+mod search_context;
 mod state;
 mod updates;
 

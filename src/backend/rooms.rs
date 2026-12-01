@@ -348,7 +348,7 @@ impl Actor {
                 return super::search::search_messages(client, &self.handle, query, next).await;
             }
             RoomAction::SearchDevice(query, next) => {
-                return super::search::search_device(client, query, next).await;
+                return super::search::search_device(client, &self.handle, query, next).await;
             }
             RoomAction::NotificationMode(id, mode) => {
                 let room = RoomId::parse(id)?;

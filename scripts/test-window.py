@@ -1163,9 +1163,12 @@ with ExitStack() as cleanup:
         alice.click("Outside", left=70, right=438)
         alice.see("Brambleberrypie", left=440)
         print("PASS: homeserver search paged from 20 to 40 results, found messages in two rooms and opened the DM result in context. The original room kept its draft.", flush=True)
-        bob.send("Ultramarine Aster")
         alice.click("Encrypted", left=70, right=438)
-        alice.see("Ultramarine", left=440)
+        alice.see("UnsentDraft", left=440)
+        for body in ["Lupin", "Ultramarine Aster", "Dahlia"]:
+            bob.send(body)
+            alice.xdo("mousemove", "--window", alice.window, 560, 380, "click", "--repeat", 20, 5)
+            alice.see(body.split()[-1], left=440, right=800)
         alice.click("Outside", left=70, right=438)
         until("outside room opened", lambda: alice.selected() != ROOM)
         alice.press_button("Search this room")
@@ -1175,13 +1178,15 @@ with ExitStack() as cleanup:
         try:
             global_search("Ultramarine")
             alice.see("Aster", left=440)
+            alice.see("Lupin", left=440)
+            alice.see("Dahlia", left=440)
             assert alice.selected() != ROOM
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
         alice.click("Aster", left=440)
         alice.see("UnsentDraft", left=440)
         assert alice.selected() == ROOM
-        print("PASS: a search across rooms found an encrypted message on this device while the homeserver was paused. Opening it restored the encrypted room and its draft.", flush=True)
+        print("PASS: device search found Aster between Lupin and Dahlia in another encrypted room with the server paused. Opening it restored the room and its draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--message-sharing"]:
         from message_sharing_journey import run as check_message_sharing
