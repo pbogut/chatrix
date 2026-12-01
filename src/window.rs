@@ -49,6 +49,10 @@ struct NavigateRoomList(&'static str);
 
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = chatrix, no_json)]
+struct NavigateHistory { forward: bool }
+
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = chatrix, no_json)]
 struct CycleLandmark {
     backwards: bool,
 }
@@ -232,6 +236,8 @@ impl ChatWindow {
             KeyBinding::new("shift-f6", CycleLandmark { backwards: true }, None),
             KeyBinding::new("alt-up", NavigateRoomList("previous-room"), None),
             KeyBinding::new("alt-down", NavigateRoomList("next-room"), None),
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-[" } else { "alt-left" }, NavigateHistory { forward: false }, None),
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-]" } else { "alt-right" }, NavigateHistory { forward: true }, None),
             KeyBinding::new("alt-shift-up", NavigateRoomList("previous-unread-room"), None),
             KeyBinding::new("alt-shift-down", NavigateRoomList("next-unread-room"), None),
             KeyBinding::new("secondary-,", AccountSettings, None),
@@ -278,6 +284,24 @@ impl ChatWindow {
                 if this.frame.is_none() && this.share_view.is_none() && !this.device.is_empty() {
                     let open = this.backend.state.read().unwrap().account_menu_open;
                     this.backend.show_account_menu(!open);
+                }
+            });
+        });
+        let chat_window = cx.weak_entity();
+        App::on_action(cx, move |_: &ToggleRoomSwitcher, cx| {
+            let _ = chat_window.read_with(cx, |this, _| {
+                if this.frame.is_none() && this.share_view.is_none() && this.menu.is_none() && !this.device.is_empty() {
+                    this.backend.show_room_switcher(this.switcher_panel.is_none());
+                }
+            });
+        });
+        let chat_window = cx.weak_entity();
+        App::on_action(cx, move |action: &NavigateHistory, cx| {
+            let _ = chat_window.read_with(cx, |this, _| {
+                if this.frame.is_none() && this.share_view.is_none() && this.menu.is_none()
+                    && this.profile_panel.is_none() && this.switcher_panel.is_none() && !this.device.is_empty()
+                {
+                    this.backend.dispatch(Command::NavigateHistory { forward: action.forward });
                 }
             });
         });
@@ -1247,12 +1271,6 @@ impl Render for ChatWindow {
                     && let Some(panel) = this.panels.get("rooms")
                     && ShellRoot::dispatch_root_action(&panel.root, action.0, window, cx)
                 {
-                    cx.stop_propagation();
-                }
-            }))
-            .capture_action(cx.listener(|this, _: &ToggleRoomSwitcher, _, cx| {
-                if this.frame.is_none() && !this.device.is_empty() {
-                    this.backend.show_room_switcher(this.switcher_panel.is_none());
                     cx.stop_propagation();
                 }
             }))

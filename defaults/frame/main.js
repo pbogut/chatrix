@@ -1670,6 +1670,7 @@ export default class Account extends View {
         .child(label("Show keyboard shortcuts: " + modifier + "+/"))
         .child(label("Switch to a space by its position in the rail: " + modifier + "+1 to 9"))
         .child(label("Jump to room: " + modifier + "+K"))
+        .child(label("Back or forward in chat history: " + (modifier === "Cmd" ? "Cmd+[ or Cmd+]" : "Alt+Left or Alt+Right")))
         .child(label("Move through room list items: Up or Down. Home and End focus the first and last item."))
         .child(label("Collapse or expand a room list section: Left or Right"))
         .child(label("Open the focused room: Enter"))

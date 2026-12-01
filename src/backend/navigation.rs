@@ -10,6 +10,55 @@ use serde::Serialize;
 
 use super::{Actor, People, RoomListPage, State};
 
+#[derive(Clone, PartialEq)]
+pub(super) struct ChatLocation {
+    room: String,
+    space: String,
+    home: bool,
+    event: Option<String>,
+    narrow_navigation: bool,
+}
+
+impl ChatLocation {
+    pub(super) fn current(state: &State) -> Option<Self> {
+        let selection = &state.selection;
+        if state.device.is_empty() {
+            return None;
+        }
+        Some(Self {
+            room: selection.room.clone(),
+            space: selection.space.clone(),
+            home: selection.home,
+            event: state.navigation.event.clone(),
+            narrow_navigation: state.narrow_navigation,
+        })
+    }
+
+    fn available(&self, state: &State) -> bool {
+        (self.room.is_empty() || state.rooms.iter().any(|r| r.id == self.room && !r.space))
+            && (self.space.is_empty() || state.preferences.sidebar.includes_space(&self.space)
+                || state.rooms.iter().any(|r| r.id == self.space && r.space))
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ChatHistory {
+    back: Vec<ChatLocation>,
+    forward: Vec<ChatLocation>,
+}
+
+impl ChatHistory {
+    pub(super) fn visit(&mut self, before: Option<ChatLocation>, after: Option<ChatLocation>) {
+        if before != after && after.is_some() && let Some(previous) = before {
+            if self.back.len() == 100 {
+                self.back.remove(0);
+            }
+            self.back.push(previous);
+            self.forward.clear();
+        }
+    }
+}
+
 #[derive(Clone, Serialize, serde::Deserialize)]
 pub struct LinkedRoom {
     pub room: OwnedRoomId,
@@ -26,6 +75,8 @@ pub struct TimelineNavigation {
     pub(super) at_end: bool,
     revision: u64,
     target: Option<String>,
+    #[serde(skip)]
+    event: Option<String>,
 }
 
 impl TimelineNavigation {
@@ -35,16 +86,19 @@ impl TimelineNavigation {
         self.at_start = false;
         self.at_end = false;
         self.target = None;
+        self.event = None;
     }
 
-    fn reveal(&mut self, row: String) {
+    fn reveal(&mut self, row: String, event: String) {
         self.revision += 1;
         self.target = Some(row);
+        self.event = Some(event);
     }
 
     pub(super) fn reveal_end(&mut self) {
         self.revision += 1;
         self.target = None;
+        self.event = None;
     }
 }
 
@@ -150,6 +204,48 @@ impl LinkedRoom {
 }
 
 impl Actor {
+    pub(super) async fn navigate_history(&mut self, forward: bool, client: &Client) -> Result<()> {
+        let (current, index, target) = {
+            let state = self.handle.state.read().unwrap();
+            let Some(current) = ChatLocation::current(&state) else { return Ok(()) };
+            let entries = if forward { &self.chat_history.forward } else { &self.chat_history.back };
+            let Some(index) = entries.iter().rposition(|l| *l != current && l.available(&state)) else { return Ok(()) };
+            (current, index, entries[index].clone())
+        };
+        if target.room.is_empty() {
+            self.close_timeline();
+        } else if let Some(event) = &target.event {
+            self.open_event(&target.room, event).await?;
+        } else {
+            if self.timeline(&target.room).is_ok() && self.handle.state.read().unwrap().navigation.historical {
+                self.open_timeline(&target.room, None).await?;
+            }
+            if current.room != target.room {
+                self.select(&target.room).await?;
+            }
+            if current.event.is_some() && current.room == target.room {
+                self.handle.edit(|s| s.navigation.reveal_end());
+            }
+        }
+        self.handle.edit(|s| {
+            s.narrow_navigation = target.narrow_navigation;
+            s.selection.space = target.space;
+            s.selection.home = target.home;
+            s.room_switcher_open = false;
+            s.profile = None;
+            s.room_list_page = RoomListPage::Rooms;
+        });
+        if forward {
+            self.chat_history.forward.truncate(index);
+            self.chat_history.back.push(current);
+        } else {
+            self.chat_history.back.truncate(index);
+            self.chat_history.forward.push(current);
+        }
+        self.load_space_members(client);
+        self.save_selection()
+    }
+
     pub(super) async fn open_link(&mut self, link: &str) -> Result<()> {
         let (target, via) = parse_link(link.trim())?;
         if let MatrixId::User(user) = target {
@@ -239,7 +335,7 @@ impl Actor {
                 .context("event is not visible in this room")?
         };
         self.handle.edit(|s| {
-            s.navigation.reveal(row);
+            s.navigation.reveal(row, event.to_string());
             s.room_search_request = None;
             s.narrow_navigation = false;
         });

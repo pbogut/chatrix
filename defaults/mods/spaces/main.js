@@ -168,6 +168,7 @@ export default class Spaces extends View {
               .child(div().truncate().child(s.name));
             const row = h_flex().id("branch-" + key).items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
               .on_key_down((e, cx) => {
+                if (e.modifiers.alt || e.modifiers.platform || e.modifiers.control || e.modifiers.shift) return;
                 let focus;
                 if (e.key === "right" && children.length) {
                   if (open) focus = [...path, children[0]];

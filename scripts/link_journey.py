@@ -71,6 +71,13 @@ def links(alice, bob, api, until):
     visit("matrix:roomid/" + quote(source[1:], safe=":") + "?via=chatrix.test")
     alice.see("MapleDraft", left=440)
     assert alice.selected() == source
+    alice.xdo("key", "alt+Left")
+    alice.see("Obelisk", left=440)
+    assert alice.selected() == room
+    alice.xdo("key", "alt+Right")
+    alice.see("MapleDraft", left=440)
+    assert alice.selected() == source
+    print("PASS: going back reopened Obelisk after 65 later messages. Going forward returned to the encrypted room draft.", flush=True)
     print("PASS: user and room links preserved the encrypted draft. Cancelling an event link kept membership unchanged; joining opened the original marker in context.", flush=True)
     app_dir = alice.config.parent / "applications-data"
     applications = app_dir / "applications"

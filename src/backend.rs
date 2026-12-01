@@ -486,6 +486,7 @@ pub enum Command {
     ReturnToLive(String),
     Later(String),
     SelectSpace(String),
+    NavigateHistory { forward: bool },
     SetSpaceBranchExpanded(Vec<String>, bool),
     RemoveWidget { room: String, id: String, event: String },
     RevokeWidgetLoad { room: String, id: String, event: String },
@@ -631,6 +632,7 @@ impl Backend {
             state: Default::default(),
         };
         let actor = Actor {
+            chat_history: navigation::ChatHistory::default(),
             handle: handle.clone(),
             deployment,
             data,
@@ -792,6 +794,7 @@ impl Drop for ActiveRoom {
     }
 }
 struct Actor {
+    chat_history: navigation::ChatHistory,
     deployment: crate::config::Deployment,
     handle: Backend,
     data: PathBuf,
@@ -882,7 +885,13 @@ impl Actor {
                     result
                 }
                 Event::Request(command, reply) => {
+                    let before = if matches!(command, Command::NavigateHistory { .. }) { None } else {
+                        navigation::ChatLocation::current(&self.handle.state.read().unwrap())
+                    };
                     let result = self.command(command).await;
+                    if before.is_some() && self.account.is_some() {
+                        self.chat_history.visit(before, navigation::ChatLocation::current(&self.handle.state.read().unwrap()));
+                    }
                     if let Some(reply) = reply {
                         let _ = reply.send(result);
                         continue;
@@ -965,6 +974,7 @@ impl Actor {
         self.pending_sharing = None;
         self.identity_reset = None;
         self.account = None;
+        self.chat_history = Default::default();
         self.handle.edit(|s| {
             *s = State { ready: true, system_dark: s.system_dark, reduced_motion:s.reduced_motion, window_settings: s.window_settings,
                 #[cfg(target_os = "linux")]
@@ -2168,6 +2178,7 @@ impl Actor {
                 });
                 self.save_selection()?;
             }
+            Command::NavigateHistory { forward } => self.navigate_history(forward, client).await?,
             Command::SelectRoom(id) | Command::SelectSearchResult(id) => {
                 self.select(&id).await?;
                 self.handle.edit(|s| {
