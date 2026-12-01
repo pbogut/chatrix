@@ -106,6 +106,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--send-scroll` checks the viewport after sending from older history, a manually scrolled room and a thread. Disabling jump on send in Element leaves the old message in place in Chatrix. Enabling it reveals the new message. A room send while reading a historical thread reply has no thread relation.
 
+`--link-previews` serves three pages to Synapse and checks which titles appear in the timeline. Encrypted rooms send no preview request before opt-in. The journey expands and collapses the cards, hides one event across restart and resets the device and room choices. It also hides a thread reply's card while its root's card remains visible.
+
 `--roles` uses `/op` to grant the default moderator level and a custom negative level. A member's attempted promotion fails. Cancelling `/deop` keeps the member's own admin level; confirming removes the override and preserves the room's other power levels.
 
 `--invite-warning` cancels `/invite` for a private profile and checks no invitation arrived. Sending the retained command again and confirming delivers the reason in the membership event. Returning to the encrypted workshop restores its draft. `--discovery` cancels an email invitation with the identity server disconnected. Confirming connects to the reviewed server and creates `m.room.third_party_invite` in the chosen room.

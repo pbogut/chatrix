@@ -222,6 +222,8 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub encrypted_url_previews: Option<bool>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub room_url_previews: BTreeMap<String, bool>,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub hidden_link_previews: std::collections::BTreeSet<String>,
     #[serde(
@@ -637,6 +639,20 @@ impl Appearance {
             next.hidden_link_previews.insert(event);
         } else {
             next.hidden_link_previews.remove(&event);
+        }
+        next.save(directory)
+    }
+
+    pub fn change_room_url_previews(
+        directory: &Path,
+        room: String,
+        enabled: Option<bool>,
+    ) -> Result<Self> {
+        let mut next = Self::load(directory)?;
+        if let Some(enabled) = enabled {
+            next.room_url_previews.insert(room, enabled);
+        } else {
+            next.room_url_previews.remove(&room);
         }
         next.save(directory)
     }

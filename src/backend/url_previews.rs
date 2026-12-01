@@ -112,11 +112,12 @@ mod tests {
 }
 
 impl State {
-    pub fn url_preview_settings(&self) -> Value {
+    pub fn url_preview_settings(&self, room: Option<&str>) -> Value {
         json!({
             "available":self.setting_defaults.url_previews_feature != Some(false),
             "supported":self.url_preview_server,
             "enabled":self.url_previews_enabled(),
+            "roomOverride":room.and_then(|id| self.appearance.room_url_previews.get(id)),
             "overridden":self.appearance.url_previews.is_some(),
             "encrypted":self.appearance.encrypted_url_previews.unwrap_or(false),
             "encryptedOverride":self.appearance.encrypted_url_previews.is_some()
@@ -139,7 +140,12 @@ impl State {
         if self.selection.room != room
             || self.setting_defaults.url_previews_feature == Some(false)
             || self.url_preview_server != Some(true)
-            || !self.url_previews_enabled()
+            || !self
+                .appearance
+                .room_url_previews
+                .get(room)
+                .copied()
+                .unwrap_or_else(|| self.url_previews_enabled())
         {
             return None;
         }
@@ -157,7 +163,9 @@ impl State {
             .find(|r| r.event_id.as_deref() == Some(event))?;
         let encrypted = row.was_encrypted || info.access.encrypted != Some(false);
         if row.preview_urls.is_empty()
-            || (encrypted && self.appearance.encrypted_url_previews != Some(true))
+            || (encrypted
+                && (!self.url_previews_enabled()
+                    || self.appearance.encrypted_url_previews != Some(true)))
             || self.hidden_by_policy(room, &row.sender, Some(event))
         {
             return None;

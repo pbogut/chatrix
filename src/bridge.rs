@@ -1348,7 +1348,7 @@ pub fn account(
                 "deviceNotificationsEnabled":s.device_notifications_enabled,
                 "ignoredUsers":s.ignored_users,
                 "hideInviteAvatars":s.hide_invite_avatars,
-                "urlPreviews":s.url_preview_settings(),
+                "urlPreviews":s.url_preview_settings(room),
                 "invitesBlocked":s.invites_blocked,
                 "accountMediaPreviews":s.account_media_previews,
                 "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.as_ref()),
@@ -1520,6 +1520,7 @@ pub fn account(
                 "subscribePolicy" => Command::SubscribePolicy(arg(1)?, args.boolean(2)?),
                 "editPersonalRule" => Command::EditPersonalRule(arg(1)?, args.boolean(2)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
+                "roomUrlPreviews" => Command::RoomUrlPreviews(arg(1)?, args.boolean(2).ok()),
                 "roomTimelineSettings" => Command::RoomTimelineSettings {
                     room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
                 },

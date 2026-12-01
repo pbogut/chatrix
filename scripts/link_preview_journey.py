@@ -129,6 +129,59 @@ def run(app, other_device, until):
     closed(app, "Hyacinth")
     assert account_data(server, session, event) == {"disable":True, "garden":"Orchard"}
     print("PASS: the Matrix account opt-out hid the open card. A device override restored it. Resetting encrypted previews hid it again and preserved the account event.", flush=True)
+    room_and_thread(app, peer, server, session, until)
+
+
+def room_and_thread(app, peer, server, session, until):
+    from urllib.parse import quote
+    from urllib.request import Request, urlopen
+
+    def room_setting(device, control):
+        device.press_button("Open room settings")
+        device.press_button(control)
+        device.press_button("Back to chat")
+    for device in (app, peer):
+        device.click("DM", left=70, right=438)
+    room = app.selected()
+    assert room == peer.selected()
+    endpoint = server + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/send/m.room.message/"
+    def post(key, body, root=None):
+        content = {"msgtype":"m.text", "body":body}
+        if root:
+            content["m.relates_to"] = {"rel_type":"m.thread", "event_id":root, "m.in_reply_to":{"event_id":root}, "is_falling_back":True}
+        with urlopen(Request(endpoint + key, json.dumps(content).encode(), {"Content-Type":"application/json",
+                             "Authorization":"Bearer " + session["access_token"]}, method="PUT")) as response:
+            return json.load(response)["event_id"]
+    root = post("bulbs", "Bulbs " + ORIGIN + "/3")
+    post("shoots", "Shoots " + ORIGIN + "/0", root)
+    app.see("Hyacinth", left=440)
+    room_setting(app, "Link previews in this room on this device: on")
+    until("room override hid card", lambda: "Hyacinth" not in [w["text"] for w in app.words(region=(440,1120))])
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("Bulbs", left=440)
+    assert "Hyacinth" not in [w["text"] for w in app.words(region=(440,1120))]
+    room_setting(peer, "Link previews in this room on this device: off")
+    peer.see("Hyacinth", left=440)
+    room_setting(app, "Use my link preview preference")
+    app.see("Hyacinth", left=440)
+    app.press_button("Room info: Workshop DM")
+    app.press_button("Threads")
+    app.click("Bulbs", left=800)
+    app.see("Peony", left=800)
+    # The thread root also has a card. Target the reply's control by position.
+    p = app.see("Peony", left=800)
+    hides = [w for w in app.words(region=(800,1120)) if w["text"].lower() == "hide" and int(w["top"]) > int(p["top"])]
+    badge = min(hides, key=lambda w: int(w["top"]))
+    app.xdo("mousemove", "--window", app.window, int(badge["left"])+3, int(badge["top"])+4, "click", 1)
+    until("only the thread reply's preview hidden", lambda: "Peony" not in [w["text"] for w in app.words(region=(800,1120))])
+    app.see("Hyacinth", left=800)
+    p = app.see("Shoots", left=800)
+    app.xdo("mousemove", "--window", app.window, int(p["left"])+4, int(p["top"])+4, "click", 3)
+    app.press_button("Unhide preview")
+    app.see("Peony", left=800)
+    print("PASS: the DM override survived restart. On another device a room override enabled previews despite the account opt-out. Reset restored the first device's preference. Hiding and unhiding a thread reply left the root's card visible.", flush=True)
 
 
 if __name__ == "__main__":

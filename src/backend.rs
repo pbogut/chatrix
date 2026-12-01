@@ -448,6 +448,7 @@ pub enum Command {
     SetSpaceBranchExpanded(Vec<String>, bool),
     RemoveWidget { room: String, id: String, event: String },
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
+    RoomUrlPreviews(String, Option<bool>),
     CreatePoll {
         target: crate::media::AttachmentTarget,
         question: String,
@@ -2552,6 +2553,12 @@ impl Actor {
             }
             Command::MediaPreviews(room, value) => {
                 media_policy::set_previews(client, &room, &value).await?
+            }
+            Command::RoomUrlPreviews(id, enabled) => {
+                ensure!(self.deployment.setting_defaults.url_previews_feature != Some(false), "link previews disabled by deployment");
+                ensure!(client.get_room(&RoomId::parse(&id)?).is_some_and(|r| r.state() == matrix_sdk::RoomState::Joined && !r.is_space()), "join the room first");
+                let settings = crate::appearance::Appearance::change_room_url_previews(&account.directory, id, enabled)?;
+                self.handle.edit(|s| s.appearance = settings);
             }
             Command::RoomTimelineSettings { room, scope, key, value } => {
                 return self.room_timeline_settings(&room, &scope, &key, &value).await;

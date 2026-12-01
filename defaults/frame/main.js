@@ -2103,6 +2103,14 @@ export default class Account extends View {
              cx => cx.write_to_clipboard(s.user)).py(0))))
          .when(!!f.manageAccount, el => el.child(button("manage-account", "Manage account", cx => cx.open_url(f.manageAccount))))
          .when(this.editor.target === "room" && !f.space, el => el.child(previewControls(this.editor.id)))
+         .when(this.editor.target === "room" && !f.space && s.urlPreviews.available && s.urlPreviews.supported !== false, el => {
+           const id = this.editor.id, value = s.urlPreviews.roomOverride ?? s.urlPreviews.enabled;
+           return el.child(button("room-link-previews", "Link previews in this room on this device: " + (value ? "on" : "off"),
+             cx => this.run(cx, "roomUrlPreviews", id, !value)))
+             .when(s.urlPreviews.roomOverride == null, d => d.child(label("Using your link preview preference")))
+             .when(s.urlPreviews.roomOverride != null, d => d.child(button("reset-room-link-previews", "Use my link preview preference",
+               cx => this.run(cx, "roomUrlPreviews", id))));
+         })
          .when(!!current && (!roomProfile || this.draft === null), el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
         .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))
