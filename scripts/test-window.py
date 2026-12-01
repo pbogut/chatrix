@@ -155,7 +155,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -1367,7 +1367,8 @@ with ExitStack() as cleanup:
             desktop.click("Info", left=800)
             desktop.click("settings", left=800)
             desktop.click("addresses")
-            desktop.see("Create", buttons=True)
+        bob.press_button("Show local addresses")
+        alice.see("Create", buttons=True)
         alice.click("Enter", 27)
         alice.xdo("type", "meadow")
         alice.click("Create", buttons=True)
@@ -1380,9 +1381,11 @@ with ExitStack() as cleanup:
         bob.click("Confirm", buttons=True)
         bob.see("permission")
         assert resolve() == ROOM
-        alice.click("Enter", 27)
+        alice.press_button("Hide local addresses")
+        assert "Delete local address" not in json.loads(alice.accessible_controls())
+        alice.click("Alternative", 27)
         alice.xdo("type", alias)
-        alice.click("alternative", buttons=True)
+        alice.press_button("Add alternative")
         until("alternative published", lambda: alias in published().get("alt_aliases", []))
         alice.click("Clear", buttons=True)
         until("clearing main preserved alternative", lambda: (state := published()).get("alias") is None and alias in state.get("alt_aliases", []))
@@ -1390,6 +1393,9 @@ with ExitStack() as cleanup:
         until("main restored", lambda: published().get("alias") == alias)
         alice.click("Unlist", buttons=True)
         until("unlisted address still resolves", lambda: alias not in published().get("alt_aliases", []) and resolve() == ROOM)
+        alice.press_button("Back to General")
+        alice.press_button("Room addresses")
+        alice.press_button("Show local addresses")
         alice.click("Delete", buttons=True)
         alice.click("Cancel", buttons=True)
         assert resolve() == ROOM

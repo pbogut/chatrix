@@ -106,11 +106,15 @@ pub(super) async fn addresses(room: &Room, action: &str, input: &str) -> Result<
         }
         state = published(room).await?;
     }
-    let local = client
-        .send(aliases::v3::Request::new(room.room_id().to_owned()))
-        .await?
-        .aliases;
+    let (local, local_error) = if action == "read" && input == "published" && !can_publish {
+        (None, None)
+    } else {
+        match client.send(aliases::v3::Request::new(room.room_id().to_owned())).await {
+            Ok(response) => (Some(response.aliases), None),
+            Err(error) => (None, Some(error.to_string())),
+        }
+    };
     Ok(
-        json!({"main":state.alias, "alternatives":state.alt_aliases, "local":local, "canPublish":can_publish}),
+        json!({"main":state.alias, "alternatives":state.alt_aliases, "local":local, "localError":local_error, "canPublish":can_publish}),
     )
 }
