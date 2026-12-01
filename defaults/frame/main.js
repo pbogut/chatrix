@@ -401,7 +401,9 @@ export default class Account extends View {
             this.stateExplorer = new RoomState(room);
             this.stateExplorer.load(cx, "exploreRoomState");
           }).disabled(!!this.busy))
-          .map(developerModeControls);
+          .map(developerModeControls)
+          .child(button("hidden-events", "Show hidden events in timeline: " + (p.showHiddenEventsInTimeline ? "on" : "off"),
+            cx => this.run(cx, "appearance", "showHiddenEventsInTimeline", String(!p.showHiddenEventsInTimeline))).disabled(!!this.busy));
       }
       return page.when(!!this.error, el => el.child(label(this.error)));
     }

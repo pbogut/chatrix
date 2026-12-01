@@ -1910,7 +1910,8 @@ impl Actor {
                 let settings =
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
                 self.handle.edit(|s| {
-                    if s.appearance.user_timezone != settings.user_timezone {
+                    if s.appearance.user_timezone != settings.user_timezone
+                        || s.appearance.show_hidden_events_in_timeline != settings.show_hidden_events_in_timeline {
                         s.filtered_rows.take();
                     }
                     s.appearance = settings;
@@ -3409,6 +3410,17 @@ pub(crate) fn row(
                         (false, true) => "Changed their profile picture",
                         _ => "Updated their profile",
                     }.into()
+                }
+                TimelineItemContent::OtherState(state) if row.state_event_type.as_deref()
+                    .is_some_and(|kind| timeline_filter::hidden_state(kind, state.state_key())) =>
+                {
+                    row.notice = timeline_filter::Notice::HiddenState;
+                    let kind = state.content().event_type();
+                    if state.state_key().is_empty() {
+                        format!("State event: {kind}")
+                    } else {
+                        format!("State event: {kind} · {}", state.state_key())
+                    }
                 }
                 TimelineItemContent::OtherState(state)
                     if let AnyOtherStateEventContentChange::RoomEncryption(

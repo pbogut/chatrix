@@ -201,6 +201,7 @@ pub struct Appearance {
     pub autocomplete_delay: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub developer_mode: Option<bool>,
+    pub show_hidden_events_in_timeline: bool,
     #[serde(
         rename = "promptBeforeInviteUnknownUsers",
         skip_serializing_if = "Option::is_none"
@@ -441,6 +442,7 @@ impl Appearance {
             "ctrlFForSearch":account.ctrl_f_for_search.unwrap_or(defaults.ctrl_f_for_search),
             "developerMode":self.developer_mode.or(account.developer_mode).unwrap_or(defaults.developer_mode),
             "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
+            "showHiddenEventsInTimeline":self.show_hidden_events_in_timeline,
             "searchShortcutInherited":account.ctrl_f_for_search.is_none(),
             "showNsfwPublicRooms":account.show_nsfw_public_rooms.unwrap_or(defaults.show_nsfw_public_rooms),
             "nsfwPublicRoomsInherited":account.show_nsfw_public_rooms.is_none(),
@@ -571,6 +573,7 @@ impl Appearance {
                     Some(value.parse()?)
                 }
             }
+            "showHiddenEventsInTimeline" => next.show_hidden_events_in_timeline = value.parse()?,
             "RoomList.showSections" => {
                 next.show_sections = if value.is_empty() {
                     None

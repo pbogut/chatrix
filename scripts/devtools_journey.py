@@ -70,7 +70,7 @@ def run(app, server, until, other_user):
     app.see("Shoots", left=800)
     app.see("Peppermint", left=440, right=800)
     print("PASS: /devtools in a thread copied the exact root event ID and DM room ID. Closing it restored the thread next to the unsent room draft.", flush=True)
-    bob = other_user()
+    bob = other_user("bob")
     bob.sign_in()
     if "Dismiss sections announcement" in json.loads(bob.accessible_controls()):
         bob.press_button("Dismiss sections announcement")
@@ -85,6 +85,46 @@ def run(app, server, until, other_user):
     assert json.loads(bob.run("xclip", "-selection", "clipboard", "-o").stdout)["content"] == {"plant":"fennel"}
     assert "Edit state event" not in json.loads(bob.accessible_controls())
     print("PASS: the ordinary member read the owner's update but had no edit button.", flush=True)
+
+    # The thread composer is empty; opening its tools must leave the room draft alone.
+    def state_visible(device):
+        return any("Heliotrope" in word["text"] for word in device.words(enlarged=True, region=(440, 1120)))
+    app.type_message("/devtools", left=800)
+    app.xdo("key", "Return")
+    app.press_button("Show hidden events in timeline: off")
+    app.press_button("Close")
+    app.xdo("key", "ctrl+period")
+    headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
+    url = server + "/_matrix/client/v3/rooms/" + quote(dm, safe="") + "/state/org.chatrix.garden/Heliotrope"
+    with urlopen(Request(url, b'{"season":"spring"}', headers, method="PUT")) as response:
+        assert json.load(response)["event_id"]
+    post("geranium", {"msgtype":"m.text", "body":"Geranium"})
+    app.see("Geranium", left=440)
+    until("visible custom state key in the room", lambda: state_visible(app))
+    laptop = other_user("laptop")
+    laptop.sign_in("alice")
+    if "Dismiss sections announcement" in json.loads(laptop.accessible_controls()):
+        laptop.press_button("Dismiss sections announcement")
+    laptop.click("DM", left=70, right=438)
+    laptop.see("Geranium", left=440)
+    assert not state_visible(laptop)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("Geranium", left=440)
+    until("same hidden state after restart", lambda: state_visible(app))
+    app.see("Peppermint", left=440)
+    app.click("Outside", left=70, right=438)
+    until("outside room opened", lambda: app.selected() != dm)
+    compose("/devtools")
+    app.press_button("Send message")
+    app.press_button("Show hidden events in timeline: on")
+    app.press_button("Close")
+    app.click("DM", left=70, right=438)
+    app.see("Geranium", left=440)
+    app.see("Peppermint", left=440)
+    assert not state_visible(app)
+    print("PASS: the thread toolbox revealed Heliotrope beside Geranium in the room and kept it visible after restart. A second device of the same account saw only Geranium. Switching off from another room hid the state event and kept the DM draft.", flush=True)
 
 
 def state_explorer(app, server, session, room, copy):

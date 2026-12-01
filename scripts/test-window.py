@@ -615,7 +615,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--devtools"]:
         from devtools_journey import run
-        run(alice, SERVER, until, lambda: Desktop("bob", root, cleanup))
+        run(alice, SERVER, until, lambda name: Desktop(name, root, cleanup))
         sys.exit(0)
     if sys.argv[1:] == ["--preview-policy"]:
         from link_preview_journey import server_disabled

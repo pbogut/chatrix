@@ -15,12 +15,31 @@ use serde_json::{Map, Value, json};
 pub(super) enum Notice {
     #[default]
     Always,
+    HiddenState,
     Removed,
     JoinOrLeave,
     Profile {
         name: bool,
         picture: bool,
     },
+}
+
+// Named state keys are meaningful for membership, invites, widgets and
+// moderation rules. A second key on a singleton is not another room name,
+// encryption change, etc.
+pub(super) fn hidden_state(kind: &str, key: &str) -> bool {
+    match kind {
+        "m.room.avatar" | "m.room.canonical_alias" | "m.room.create" | "m.room.encryption"
+        | "m.room.guest_access" | "m.room.history_visibility" | "m.room.join_rules"
+        | "m.room.name" | "m.room.pinned_events" | "m.room.power_levels" | "m.room.server_acl"
+        | "m.room.tombstone" | "m.room.topic" | "io.element.widgets.layout" => !key.is_empty(),
+        "m.room.member" | "m.room.third_party_invite" | "im.vector.modular.widgets"
+        | "m.call.member" | "org.matrix.msc3401.call.member" | "m.beacon_info"
+        | "org.matrix.msc3672.beacon_info" => false,
+        _ => !["m.policy.rule.", "m.room.rule.", "org.matrix.mjolnir.rule."].iter().any(|prefix| {
+            matches!(kind.strip_prefix(prefix), Some("user" | "room" | "server"))
+        }),
+    }
 }
 
 #[derive(Default, PartialEq)]
@@ -68,9 +87,10 @@ impl RoomVisibility {
 }
 
 impl TimelineVisibility {
-    pub(super) fn shows(self, notice: Notice) -> bool {
+    pub(super) fn shows(self, notice: Notice, show_hidden: bool) -> bool {
         match notice {
             Notice::Always => true,
+            Notice::HiddenState => show_hidden,
             Notice::Removed => self.hide_redactions != Some(true),
             Notice::JoinOrLeave => self.hide_join_leaves != Some(true),
             Notice::Profile { name, picture } => {
@@ -94,7 +114,7 @@ impl State {
     pub fn timeline_rows(&self) -> &Rows {
         let filter = self.timeline_filter();
         let timezone = self.appearance.timezone();
-        if timezone.is_none()
+        if self.appearance.show_hidden_events_in_timeline && timezone.is_none()
             && ![
                 filter.hide_redactions,
                 filter.hide_join_leaves,
@@ -106,7 +126,7 @@ impl State {
             return &self.rows;
         }
         self.filtered_rows.get_or_init(|| {
-            let visible = self.rows.iter().filter(|r| filter.shows(r.notice));
+            let visible = self.rows.iter().filter(|r| filter.shows(r.notice, self.appearance.show_hidden_events_in_timeline));
             let Some(zone) = timezone else {
                 return visible.cloned().collect();
             };
