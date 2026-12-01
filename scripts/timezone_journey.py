@@ -1,6 +1,7 @@
 """Read two backdated Matrix messages on either side of Honolulu midnight."""
 import json
 import os
+from zoneinfo import ZoneInfo
 from datetime import datetime, timezone
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -75,7 +76,7 @@ def run(alice, other_device, server, until):
     alice.start()
     check(alice, hawaii)
     alice.see("Calendula", left=440)
-    laptop = other_device()
+    laptop = other_device("laptop")
     laptop.sign_in("alice")
     open_room(laptop)
     local = [t.astimezone().strftime("%H:%M") for t in instants]
@@ -109,6 +110,21 @@ def run(alice, other_device, server, until):
     until("public timezone follows the opted-in device", lambda: published("Europe/Paris"))
     set_zone(alice, "Pacific/Honolulu")
     assert published("Europe/Paris")
+    bob = other_device("bob")
+    bob.sign_in()
+    def open_alice():
+        if "Dismiss sections announcement" in json.loads(bob.accessible_controls()):
+            bob.press_button("Dismiss sections announcement")
+        x, y, _, h = json.loads(bob.accessible_controls("--bounds", "Send message"))
+        bob.xdo("mousemove", "--window", bob.window, x - 40, y + h // 2, "click", 1, "type", "/whois @alice:chatrix.test")
+        bob.press_button("Send message")
+        bob.see("Private")
+    def has_clock(zone):
+        words = " ".join(w["text"] for w in bob.words(enlarged=True))
+        return zone in words and datetime.now(ZoneInfo(zone)).strftime("%H:%M") in words
+    open_alice()
+    until("Alice's Paris time on Bob's contact card", lambda: has_clock("Europe/Paris"))
+    bob.press_button("Close profile")
     laptop.xdo("key", "alt+F4")
     assert laptop.app.wait(timeout=15) == 0
     laptop.start()
@@ -117,4 +133,15 @@ def run(alice, other_device, server, until):
     until("both timezone properties removed", lambda: published(None))
     laptop.press_button("Back to chat")
     check(laptop, ["10:59", "11:01"])
+    open_alice()
+    assert "Europe/Paris" not in " ".join(w["text"] for w in bob.words(enlarged=True))
+    bob.press_button("Close profile")
+    # Older clients may have published only the MSC4175 property.
+    legacy = keys[1]
+    api(session["access_token"], "PUT", profile_path + "/" + legacy, {legacy:"Asia/Tokyo"})
+    open_alice()
+    until("legacy-only timezone on the contact card", lambda: has_clock("Asia/Tokyo"))
+    bob.press_button("Close profile")
+    api(session["access_token"], "DELETE", profile_path + "/" + legacy)
+    print("PASS: Bob's contact card showed Alice's current Paris time, removed it after withdrawal, and read Tokyo from a legacy-only profile.", flush=True)
     print("PASS: a peer read both timezone properties only after opt-in. The laptop updated them from Tokyo to Paris; the other device's local timezone did not overwrite them. Turning publication off after restart removed both properties and kept the local Paris clock.", flush=True)

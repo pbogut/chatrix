@@ -10,6 +10,13 @@ use matrix_sdk::{
 
 const LEGACY: &str = "us.cloke.msc4175.tz";
 
+pub(super) fn read(
+    profile: &matrix_sdk::ruma::api::client::profile::get_profile::v3::Response,
+) -> Option<String> {
+    let value = profile.get("m.tz").or_else(|| profile.get(LEGACY))?;
+    Some(value.as_str()?.parse::<chrono_tz::Tz>().ok()?.name().into())
+}
+
 pub(super) async fn supported(client: &Client) -> Result<bool> {
     let fields = client
         .homeserver_capabilities()

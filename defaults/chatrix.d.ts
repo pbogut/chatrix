@@ -40,7 +40,7 @@ declare module "chatrix" {
   }
   export function presentation(): Presentation;
   /** Format epoch milliseconds using this device's timezone and effective clock format. */
-  export function formatTimestamp(millis: number): {clock: string; date: string; dayLabel: string} | null;
+  export function formatTimestamp(millis: number, timezone?: string): {clock: string; date: string; dayLabel: string} | null;
   export function setDeviceTheme(theme: Presentation["theme"]): Promise<void>;
   /** Override the room list preview setting on this device. */
   export function setRoomListMessagePreviews(show: boolean): Promise<void>;
@@ -224,7 +224,7 @@ declare module "chatrix" {
   export function members(limit?: number): Member[];
   /** Signed-in user's global profile, or null before the first profile fetch. */
   export function myProfile(): Member | null;
-  export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean }
+  export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean; timezone: string | null }
   export function profile(): Profile | null;
   /** Pass an empty ID to close the profile. */
   export function openProfile(userId: string): Promise<void>;

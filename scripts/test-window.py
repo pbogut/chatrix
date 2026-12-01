@@ -611,7 +611,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--timezone"]:
         from timezone_journey import run
-        run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until)
+        run(alice, lambda name: Desktop(name, root, cleanup), SERVER, until)
         sys.exit(0)
     if sys.argv[1:] == ["--devtools"]:
         from devtools_journey import run

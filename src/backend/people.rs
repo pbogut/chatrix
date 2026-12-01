@@ -41,6 +41,9 @@ pub struct Profile {
     pub shared: Vec<String>,
     pub ignored: bool,
     pub own: bool,
+    pub timezone: Option<String>,
+    #[serde(skip)]
+    lookup: matrix_sdk::ruma::OwnedTransactionId,
 }
 
 pub(super) fn labels(dir: &Path) -> Result<BTreeMap<String, String>> {
@@ -102,10 +105,13 @@ impl Actor {
                         });
                     }
                 }
+                let fetch_timezone = person.is_some();
+                let mut timezone = None;
                 let person = match person {
                     Some(member) => member,
                     None => {
                         let p = client.account().fetch_user_profile_of(&user).await?;
+                        timezone = super::timezone_profile::read(&p);
                         Member {
                             id,
                             name: p
@@ -115,13 +121,32 @@ impl Actor {
                         }
                     }
                 };
+                let lookup = matrix_sdk::ruma::TransactionId::new();
                 let profile = Profile {
                     person,
                     shared,
                     own: client.user_id() == Some(&user),
                     ignored: client.is_user_ignored(&user).await,
+                    timezone,
+                    lookup: lookup.clone(),
                 };
                 self.handle.edit(|s| s.profile = Some(profile));
+                // Cached room profiles open immediately, even when the public profile is unavailable.
+                if fetch_timezone && self.handle.state.read().unwrap().connection == "online" {
+                    let handle = self.handle.clone();
+                    let api = client.account();
+                    tokio::spawn(async move {
+                        if let Ok(public) = api.fetch_user_profile_of(&user).await
+                            && let Some(zone) = super::timezone_profile::read(&public)
+                        {
+                            handle.edit(|s| {
+                                if let Some(card) = s.profile.as_mut().filter(|card| card.lookup == lookup) {
+                                    card.timezone = Some(zone);
+                                }
+                            });
+                        }
+                    });
+                }
             }
             People::Search(query) => {
                 let query = query.trim();

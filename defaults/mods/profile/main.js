@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, Button, InputState, Input } from "gpui-base";
-import { profile, openProfile, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom,
+import { profile, openProfile, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
   startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson } from "chatrix";
 import { avatar } from "./avatar.js";
 
@@ -29,10 +29,15 @@ export default class Profile extends View {
       this.note = label.trim() ? "Contact saved" : "Contact removed";
     });
   }
-  render() {
+  render(cx) {
     const p = profile();
     if (!p) return div();
     const {colors, fontDelta} = presentation();
+    const now = Date.now();
+    const localClock = p.timezone ? formatTimestamp(now, p.timezone)?.clock : null;
+    if (localClock && !this.minuteTimer) {
+      this.minuteTimer = cx.timer.after(60000 - now % 60000, cx => { this.minuteTimer = null; cx.notify(); });
+    }
     const label = contactLabel(p.id) ?? "";
     if (p.id !== this.id || this.saved !== label) {
       this.id = p.id; this.saved = label; this.label.set_value(label);
@@ -54,6 +59,7 @@ export default class Profile extends View {
       .child(avatar(p.avatar, p.name, p.id, 64))
       .child(div().text_size(18).font_semibold().child(label || p.name))
       .when(!!label, el => el.child(div().child(p.name))).child(div().text_size(13).child(p.id))
+      .when(!!localClock, el => el.child(div().text_color(colors.muted).child(`Local time: ${localClock} · ${p.timezone}`)))
       .child(div().child("Private contact name"))
       .child(Input.new(this.label).w_full().h(36).p(6).bg(colors.field))
       .child(button("save", "Save contact", cx => this.save(cx)))
