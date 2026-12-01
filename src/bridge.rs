@@ -1107,7 +1107,8 @@ pub fn chat(
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
         .function("messageMentionImages", move |args| {
             let state = mention_images.state.read().unwrap();
-            Ok(host(state.mention_images(args.string(0)?, &mention_images.media)))
+            let show = args.len() < 2 || args.boolean(1)?;
+            Ok(host(state.mention_images(args.string(0)?, show, &mention_images.media)))
         })
         .function("messageSpoilers", |args| {
             Ok(host(crate::spoilers::render(args.string(0)?, &string_array(args.value(1)?)?)))

@@ -38,7 +38,8 @@ def run(app, server, until, open_element):
         headers = {"Content-Type":"application/json"}
         if token:
             headers["Authorization"] = "Bearer " + token
-        req = Request(server + "/_matrix/client/v3/" + path, method=method, headers=headers, data=json.dumps(body).encode())
+        req = Request(server + "/_matrix/client/v3/" + path, method=method, headers=headers,
+                      data=None if body is None else json.dumps(body).encode())
         with urlopen(req, timeout=10) as response:
             return json.load(response)
     token = request("POST", "login", {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"bob"},
@@ -86,3 +87,44 @@ def run(app, server, until, open_element):
     message("Sweetpea", "Sweetpea")
     assert peer.wait(timeout=60) == 0
     print("PASS: the room user link showed Bob's blue avatar and the thread room link showed the pink workshop avatar. Both followed Element's account change and the device override across restart.", flush=True)
+
+    app.click("Close", left=800)
+    latest = request("GET", "rooms/" + quote(workshop, safe="") + "/messages?dir=b&limit=1", None, token)["chunk"][0]
+    def event_link(target_room, event):
+        href = permalink(target_room) + "/" + quote(event, safe="")
+        return f'<a href="{href}">{href}</a>'
+    local = event_link(room, root)
+    remote = event_link(workshop, latest["event_id"])
+    unknown = event_link(room, "$not-loaded")
+    message("Fennel", "Fennel " + local)
+    message("Clover", "Clover " + remote)
+    message("Myrtle", "Myrtle " + unknown)
+    icon = (113, 132, 148)
+    until("sender on same-room event", lambda: picture("Fennel", blue, 440) > 100)
+    until("target room on cross-room event", lambda: picture("Clover", pink, 440) > 100)
+    until("unresolved event link icon", lambda: picture("Myrtle", icon, 440) > 8)
+    change("Show mention avatars on this device: on")
+    until("resolved event avatars hidden", lambda: picture("Fennel", blue, 440) == 0 and picture("Clover", pink, 440) == 0)
+    assert picture("Myrtle", icon, 440) > 8
+    app.type_message("PetalDraft")
+    label = app.see("Clover", left=440)
+    app.xdo("mousemove", "--window", app.window, int(label["left"]) + int(label["width"]) + 24,
+            int(label["top"]) + int(label["height"]) // 2, "click", 1)
+    until("event link opened workshop with pictures hidden", lambda: app.selected() == workshop)
+    app.xdo("key", "alt+Left")
+    app.see("PetalDraft", left=440)
+    change("Use account mention avatars")
+    print("PASS: resolved event links showed the sender or target room. Disabling pictures kept the unresolved link icon. The cross-room link still opened and Back restored the DM draft.", flush=True)
+
+    link = '<a href="https://matrix.to/#/@bob:chatrix.test">Bob</a>'
+    message("Yarrow", 'Yarrow <span data-mx-spoiler="Plant">' + link + '</span>')
+    message("Lupin", "Lupin <code>" + link + "</code>")
+    message("Lotus", "Lotus " + local.replace(f">{permalink(room)}", ">Custom"))
+    assert picture("Yarrow", blue, 440) == 0
+    assert picture("Lupin", blue, 440) == 0
+    assert picture("Lotus", blue, 440) == 0
+    app.press_button("Reveal spoiler: Plant")
+    until("revealed mention picture", lambda: picture("Yarrow", blue, 440) > 100)
+    app.press_button("Hide spoiler: Plant")
+    until("concealed picture removed", lambda: picture("Yarrow", blue, 440) == 0)
+    print("PASS: code and a custom-labelled event link kept their text without a picture. Revealing and concealing a spoiler added and removed Bob's inline picture.", flush=True)

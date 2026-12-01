@@ -8,7 +8,7 @@ export class Spoilers {
   }
   render(id, html, size, {colors, showMentionAvatars, showCodeLineNumbers, expandCodeByDefault, enableSyntaxHighlightLanguageDetection}) {
     const text = body => {
-      const mentions = showMentionAvatars && /matrix\.to\/#\/|matrix:/i.test(body) ? messageMentionImages(body) : null;
+      const mentions = /matrix\.to\/#\/|matrix:/i.test(body) ? messageMentionImages(body, showMentionAvatars) : null;
       const view = TextView.html(id, mentions?.html ?? body).scrollable(false).copy_code_blocks()
         .item_link("https://matrix.to/#/").item_link("matrix:")
         .code_line_numbers(showCodeLineNumbers).expandable_code_blocks(expandCodeByDefault)

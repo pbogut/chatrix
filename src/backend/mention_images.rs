@@ -1,4 +1,4 @@
-use html5ever::tree_builder::{AppendNode, TreeSink};
+use html5ever::tree_builder::{AppendNode, AppendText, TreeSink};
 use matrix_sdk::ruma::{
     html::{Html, NodeRef},
     matrix_uri::MatrixId,
@@ -21,7 +21,7 @@ fn label_text(node: &NodeRef, label: &mut String) {
 impl State {
     /// Add inline thumbnails to visible Matrix links. A custom label on an event
     /// permalink stays a plain link, as it does in Element.
-    pub fn mention_images(&self, source: &str, media: &Media) -> Value {
+    pub fn mention_images(&self, source: &str, show_avatars: bool, media: &Media) -> Value {
         let html = Html::parse(source);
         html.sanitize();
         let mut assets = Vec::new();
@@ -50,6 +50,7 @@ impl State {
                     .iter()
                     .find(|r| r.id == address || r.canonical_alias.as_deref() == Some(address))
             };
+            let mut unresolved_event = false;
             let picture = match target {
                 MatrixId::User(id) => self
                     .members
@@ -68,22 +69,46 @@ impl State {
                     if label != href.value.as_ref() {
                         continue;
                     }
-                    let Some(room) = room_by_address(address.as_str()) else {
-                        continue;
-                    };
-                    if room.id == self.selection.room {
-                        self.media_row(&room.id, event.as_str())
-                            .and_then(|r| r.avatar.as_deref())
+                    let room = room_by_address(address.as_str());
+                    let (label, avatar) = if room.is_some_and(|r| r.id == self.selection.room) {
+                        if let Some(row) = self.media_row(&self.selection.room, event.as_str()) {
+                            let name = self
+                                .contacts
+                                .get(&row.sender)
+                                .map(String::as_str)
+                                .or_else(|| (!row.name.is_empty()).then_some(row.name.as_str()))
+                                .unwrap_or(&row.sender);
+                            (format!("Message from {name}"), row.avatar.as_deref())
+                        } else {
+                            unresolved_event = true;
+                            ("Message".to_owned(), None)
+                        }
                     } else {
-                        room.avatar.as_deref()
+                        let name = room.map_or(address.as_str(), |r| r.name.as_str());
+                        (
+                            format!("Message in {name}"),
+                            room.and_then(|r| r.avatar.as_deref()),
+                        )
+                    };
+                    while let Some(child) = node.first_child() {
+                        html.remove_from_parent(&child);
                     }
+                    html.append(&node, AppendText(label.into()));
+                    avatar
                 }
                 _ => None,
             };
-            let Some(asset) = picture.and_then(|id| media.avatar_thumbnail(id, 16)) else {
+            let asset = if unresolved_event {
+                Some("shipped/icons/permalink.svg".to_owned())
+            } else if show_avatars {
+                picture.and_then(|id| media.avatar_thumbnail(id, 16))
+            } else {
+                None
+            };
+            let Some(asset) = asset else {
                 continue;
             };
-            // `asset` is a generated thumbnail handle, never the received href.
+            // Only our icon and session thumbnail handles may become embedded images.
             let img = Html::parse(&format!(
                 r#"<img src="{asset}" width="16" height="16" alt="">"#
             ));
