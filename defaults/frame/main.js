@@ -39,6 +39,7 @@ export default class Account extends View {
     this.roleQuery.on("change", (_, cx) => cx.notify());
     this.level = InputState.new({placeholder: "Power level"});
     this.font = InputState.new({placeholder: "Noto Sans"});
+    this.delayInput = InputState.new({placeholder:"Milliseconds"});
     this.sessionName = InputState.new({placeholder: "Session name"});
     this.loginCheck = InputState.new({placeholder: "00"});
     this.emailInput = InputState.new({placeholder: "name@example.org"});
@@ -193,6 +194,9 @@ export default class Account extends View {
         }
         if (action === "offlineDevice") this.offlineDevice = result;
         if (action === "crawlerDelay" && this.manageSearch) this.manageSearch.input.set_value(String(details().crawlerDelay ?? 3000));
+        if (action === "appearance" && args[0] === "autocompleteDelay") {
+          this.delayInput.set_value(String(details().presentation.autocompleteDelay));
+        }
         if (action === "disconnectIdentityServer") { this.disconnectServer = null; this.addressStatus = null; }
         if (action === "reviewIdentityServer") this.directoryReview = {result, previous:args[1] || null, lookup:args[2]};
         if (action === "addressSharingStatus") {
@@ -1187,6 +1191,12 @@ export default class Account extends View {
           .child(button("view-shortcuts", "View shortcuts", cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
           .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); })))
         .child(div().font_semibold().child("General"))
+        .child(field("Autocomplete delay (milliseconds)", this.delayInput))
+        .child(button("apply-autocomplete-delay", "Save autocomplete delay", cx =>
+          this.run(cx, "appearance", "autocompleteDelay", this.delayInput.value().trim()))
+          .disabled(this.busy || !this.delayInput.value().trim()))
+        .when(!p.autocompleteDelayInherited, el => el.child(button("reset-autocomplete-delay", "Use default autocomplete delay",
+          cx => this.run(cx, "appearance", "autocompleteDelay", ""))))
         .when(!s.inviteWarningDeviceOverride, el => el.child(toggle("promptBeforeInviteUnknownUsers", "Prompt before inviting unknown users", s.warnUnknownInvite))
           .when(!s.inviteWarningInherited, d => d.child(button("reset-invite-warning", "Use default invitation warning",
             cx => this.run(cx, "accountPreference", "promptBeforeInviteUnknownUsers", "")))))
@@ -2099,7 +2109,10 @@ export default class Account extends View {
           this.font.set_value(p.systemFont); cx.notify();
         }))
         .child(h_flex().gap(8)
-          .child(button("preferences", "Preferences", cx => { this.preferences = true; cx.notify(); }))
+          .child(button("preferences", "Preferences", cx => {
+            this.delayInput.set_value(String(p.autocompleteDelay));
+            this.preferences = true; cx.notify();
+          }))
           .child(button("keyboard", "Keyboard", cx => { this.keyboard = true; cx.notify(); })))
         .child(button("sidebar", "Sidebar", cx => { this.sidebar = true; cx.notify(); }))
         .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))

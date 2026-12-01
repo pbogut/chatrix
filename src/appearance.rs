@@ -193,6 +193,8 @@ impl Theme {
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub autocomplete_delay: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub developer_mode: Option<bool>,
     #[serde(
         rename = "promptBeforeInviteUnknownUsers",
@@ -323,6 +325,8 @@ impl Appearance {
             "showAvatarChanges":!timeline.hide_avatar_changes.unwrap_or_default(),"avatarChangesInherited":account.timeline.hide_avatar_changes.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
+            "autocompleteDelay":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
+            "autocompleteDelayInherited":self.autocomplete_delay.is_none(),
             "autoReplaceEmoji":account.auto_replace_emoji.unwrap_or(defaults.auto_replace_emoji),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
             "surroundWith":account.surround_with.unwrap_or(defaults.surround_with),"surroundWithInherited":account.surround_with.is_none(),
             "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
@@ -358,6 +362,15 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
+            "autocompleteDelay" => {
+                next.autocomplete_delay = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse().map_err(|_| {
+                        anyhow::anyhow!("Enter a nonnegative delay in milliseconds")
+                    })?)
+                };
+            }
             "theme" => {
                 next.theme = if value.is_empty() {
                     Theme::System

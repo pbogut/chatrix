@@ -29,7 +29,14 @@ export class MentionCompletion {
         this.restoredText = null;
         if (presentation().autoReplaceEmoji) replaceEmoticon(input, false);
       }
-      this.dismissed = null; this.highlight = 0; cx.notify();
+      this.dismissed = null; this.highlight = 0;
+      this.delay?.cancel();
+      this.delay = null;
+      const delay = presentation().autocompleteDelay;
+      if (!this.showing && delay && this.query()) {
+        this.delay = cx.timer.after(delay, cx => { this.delay = null; cx.notify(); });
+      }
+      cx.notify();
     });
   }
   restore(text, cx, caret = null) {
@@ -81,10 +88,11 @@ export class MentionCompletion {
     return true;
   }
   complete() {
-    return this.choose(this.choices(this.query())[this.highlight]);
+    return !this.delay && this.choose(this.choices(this.query())[this.highlight]);
   }
   editor(editor, colors, enabled = true, thread = null) {
     const choices = enabled ? this.choices(this.query()) : [];
+    this.showing = choices.length > 0 && !this.delay;
     const pill = (user, name, picture) => h_flex().items_center().gap(3).rounded(6).px(3).bg(colors.selected)
       .child(avatar(picture, name, user, 16)).child(div().text_size(13).child(name));
     editor.token(({token}) => {
@@ -94,6 +102,7 @@ export class MentionCompletion {
     const wrapper = div().id("mention-input").flex_1().min_w(0);
     if (choices.length) {
       const move = (by, cx) => {
+        this.delay?.cancel(); this.delay = null;
         this.highlight = (this.highlight + choices.length + by) % choices.length;
         cx.notify();
       };
@@ -104,7 +113,7 @@ export class MentionCompletion {
         .on_action("mention-tab", (_, cx) => { this.choose(choices[this.highlight]); cx.notify(); });
     }
     wrapper.child(Popup.new("mention-completion", editor.w_full()).anchor("bottom_left").w_full()
-      .when(choices.length > 0, el => el.content(v_flex().p(6).w(250).rounded(6).bg(colors.panel).text_color(colors.text)
+      .when(this.showing, el => el.content(v_flex().p(6).w(250).rounded(6).bg(colors.panel).text_color(colors.text)
         .children(choices.map((m, i) => {
           const name = m.emoji ? m.name : contactLabel(m.id) || m.name || m.id;
           const row = h_flex().id(m.emoji || m.id).items_center().gap(6).p(4).rounded(5).cursor_pointer()
