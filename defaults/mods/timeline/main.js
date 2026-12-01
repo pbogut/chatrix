@@ -1,7 +1,7 @@
 import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
 import { Spoilers } from "./spoilers.js";
@@ -246,6 +246,15 @@ export default class Timeline extends View {
       .when(this.mode === "React", el => el.child(this.reactionChoices.render(colors, r.ownReactions,
         rooms().find(room => room.id === this.room)?.canRedactOwn)))
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
+         .when(r.failedReactionCount > 0, bar => bar.child(button(`Resend ${r.failedReactionCount} reaction(s)`, cx => {
+           const room = this.room;
+           this.busy = true; cx.notify();
+           cx.spawn(async cx => {
+             try { await retryReactions(room, r.id); if (this.target === r.id) this.target = null; }
+             catch (error) { this.error = String(error); }
+             this.busy = false; cx.notify();
+           });
+         })))
          .children(actions.map(name => button(name, cx => {
            if (name === "Copy" || name === "Quote") {
              if (name === "Copy") cx.write_to_clipboard(this.selection.text);

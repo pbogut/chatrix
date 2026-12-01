@@ -371,8 +371,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                          "-depth", "8", "rgb:-"], env=self.env)
         return pixel[:3].hex()
 
-    def type_message(self, body, left=0):
-        button = self.see("Send", left=left)
+    def type_message(self, body, left=0, right=None):
+        button = self.see("Send", left=left, right=right)
         self.xdo("mousemove", "--window", self.window, int(button["left"]) - 45,
                  int(button["top"]) + int(button["height"]) // 2, "click", 1)
         self.xdo("type", body)

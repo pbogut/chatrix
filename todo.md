@@ -114,6 +114,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--send-queue` makes Synapse reject new messages in a room and its thread. Cancel removes the failed message locally. Once the owner restores sending permission, Retry delivers the other message once, with its original thread relation or as an ordinary room message.
 
+The same journey rejects a thumbs-up reaction on a thread reply and on a room message. Resending from each message's menu delivers one reaction to the original event and preserves both drafts.
+
 `--send-scroll` checks the viewport after sending from older history, a manually scrolled room and a thread. Disabling jump on send in Element leaves the old message in place in Chatrix. Enabling it reveals the new message. A room send while reading a historical thread reply has no thread relation.
 
 `--link-previews` serves three pages to Synapse and checks which titles appear in the timeline. Encrypted rooms send no preview request before opt-in. The journey expands and collapses the cards, hides one event across restart and resets the device and room choices. It also hides a thread reply's card while its root's card remains visible.

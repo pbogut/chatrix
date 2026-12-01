@@ -14,6 +14,18 @@ use serde_json::{Value, json};
 
 mod rainbow;
 
+pub(super) fn failed_reactions<'a>(
+    event: &'a matrix_sdk_ui::timeline::EventTimelineItem,
+    user: &'a matrix_sdk::ruma::UserId,
+) -> impl Iterator<Item = &'a String> {
+    event.reactions().iter().filter_map(move |(key, reactions)| {
+        let state = reactions.get(user)?.send_state.as_ref()?;
+        (!event.content().is_redacted() && matches!(state,
+            matrix_sdk_ui::timeline::EventSendState::SendingFailed { is_recoverable: false, .. }
+        )).then_some(key)
+    })
+}
+
 pub(super) fn source_url(event: &matrix_sdk_ui::timeline::EventTimelineItem) -> Option<String> {
     if event.content().is_redacted() {
         return None;
@@ -49,6 +61,7 @@ pub enum MessageAction {
     Vote(Vec<String>),
     EndPoll,
     Retry,
+    RetryReactions,
     Cancel,
     MediaPreview(Option<bool>),
 }
@@ -607,6 +620,11 @@ impl Actor {
                     timeline.retry_send(&id, SendTarget::Event).await?,
                     "nothing to retry"
                 );
+            }
+            MessageAction::RetryReactions => {
+                for key in failed_reactions(event, timeline.room().own_user_id()) {
+                    timeline.retry_send(&id, SendTarget::Reaction { key: key.clone() }).await?;
+                }
             }
             MessageAction::Cancel => {
                 ensure!(

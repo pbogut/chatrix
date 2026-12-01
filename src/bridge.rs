@@ -739,6 +739,7 @@ pub fn chat(
         "reportMessage",
         "messageLink",
         "retryMessage",
+        "retryReactions",
         "cancelMessage",
         "setMediaPreview",
     ] {
@@ -768,6 +769,7 @@ pub fn chat(
                 "reportMessage" => MessageAction::Report(args.string(2)?.into()),
                 "messageLink" => MessageAction::Permalink,
                 "retryMessage" => MessageAction::Retry,
+                "retryReactions" => MessageAction::RetryReactions,
                 _ => MessageAction::Cancel,
             };
             let command = Command::Message {

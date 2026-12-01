@@ -8,10 +8,10 @@ def run(alice, bob, api, until):
     bob.send("/j " + room + " chatrix.test")
     until("Bob joined Arboretum", lambda: bob.selected() == room)
     thread = api(alice, path + "send/m.room.message/root", "PUT", {"msgtype":"m.text", "body":"Mulberry"})["event_id"]
-    api(alice, path + "send/m.room.message/reply", "PUT", {
+    reply = api(alice, path + "send/m.room.message/reply", "PUT", {
         "msgtype":"m.text", "body":"Orchard", "m.relates_to":{"rel_type":"m.thread", "event_id":thread,
         "is_falling_back":True, "m.in_reply_to":{"event_id":thread}},
-    })
+    })["event_id"]
     bob.press_button("Room info")
     bob.click("Threads", left=800)
     bob.click("Mulberry", left=800)
@@ -36,7 +36,7 @@ def run(alice, bob, api, until):
         retry, discard = ("Dogwood", "Privet") if in_thread else ("Chestnut", "Sumac")
         for word in (discard, retry):
             send_permission(False)
-            bob.type_message(word, left=left)
+            bob.type_message(word, left=left, right=right)
             bob.xdo("key", "Return")
             bob.see("Failed", left=left, right=right)
             assert not messages(word)
@@ -60,3 +60,28 @@ def run(alice, bob, api, until):
                     assert "m.relates_to" not in sent[0]
             assert not messages(discard)
         print(f"PASS: the homeserver rejected both sends. Cancel removed {discard}; Retry delivered {retry} once in its original {'thread' if in_thread else 'room'}.", flush=True)
+
+    reaction_limit = {**original, "events":{**original.get("events", {}), "m.reaction":100}}
+    bob.type_message("RoomQueueDraft", left=440, right=800)
+    bob.type_message("ThreadQueueDraft", left=800)
+    def reacted(target):
+        events = api(alice, path + "messages?dir=b&limit=60")["chunk"]
+        return [e for e in events if e["type"] == "m.reaction"
+                and e["content"]["m.relates_to"] == {"rel_type":"m.annotation", "event_id":target, "key":"👍"}]
+    for word, target, left, right in [("Orchard", reply, 800, None), ("Mulberry", thread, 440, 800)]:
+        # A rejected request blocks later sends in this room until retried.
+        api(alice, path + "state/m.room.power_levels", "PUT", reaction_limit)
+        menu(word, left, right, "React")
+        bob.press_button("React with thumbs up")
+        until("reaction picker closed", lambda: "React with thumbs up" not in bob.accessible_controls())
+        row = bob.see(word, left=left, right=right)
+        bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+        until("reaction parked on " + word, lambda: "Resend 1 reaction(s)" in bob.accessible_controls())
+        assert not reacted(target)
+        api(alice, path + "state/m.room.power_levels", "PUT", original)
+        bob.press_button("Resend 1 reaction(s)")
+        until("peer received the reaction on " + word, lambda: len(reacted(target)) == 1)
+    assert len(reacted(reply)) == len(reacted(thread)) == 1
+    bob.see("RoomQueueDraft", left=440, right=800)
+    bob.see("ThreadQueueDraft", left=800)
+    print("PASS: the peer received one thumbs up on Orchard and one on Mulberry after retrying each rejected reaction in its own menu. Both drafts survived.", flush=True)

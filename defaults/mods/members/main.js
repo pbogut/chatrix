@@ -11,7 +11,7 @@ import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
-  messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, cancelMessage, setIgnored } from "chatrix";
+  messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { formatTimestamp } from "chatrix";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
@@ -429,7 +429,9 @@ export default class Members extends View {
            .when(!!target && this.threadMenu.reacting, el => el.child(v_flex().gap(4)
             .child(this.reactions.render(colors, target.ownReactions, room.canRedactOwn))
             .child(menuAction("Cancel", () => {}, "Close thread reactions"))))
-           .when(!!target && !prompt && !this.threadMenu.reacting, el => el.child(h_flex().flex_wrap().gap(4)
+            .when(!!target && !prompt && !this.threadMenu.reacting, el => el.child(h_flex().flex_wrap().gap(4)
+             .when(target.failedReactionCount > 0, bar => bar.child(menuAction(`Resend ${target.failedReactionCount} reaction(s)`,
+               () => retryReactions(room.id, target.id))))
             .when(!target.eventId && target.status.startsWith("Failed:"), bar => bar.child(menuAction("Retry",
               () => retryMessage(room.id, target.id))))
             .when(!target.eventId && !!target.status, bar => bar.child(openPrompt("Cancel send")))

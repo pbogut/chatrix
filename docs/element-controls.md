@@ -446,6 +446,8 @@ The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a99
 
 ## Message menu > Share
 
+The room and thread message menus also offer **Resend N reaction(s)** when the signed-in user's reactions on that message have failed. `--send-queue` checks that the peer receives exactly one reaction on each original event after permission is restored. Retrying a failed message has its own action.
+
 The [share dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/ShareDialog.tsx) starts with the selected event's permalink. `--message-sharing` exercises these controls in a DM.
 
 | Control | Choices and scope | Effect and test |

@@ -139,6 +139,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `createPoll(roomId, question, answers, hidden, threadRoot?)` | Queue a single-choice poll with 2 to 20 answers in the room or open thread. Set `hidden` to keep the tally hidden until the poll ends. |
 | `endPoll(roomId, row)` | Close voting and publish the final results. The sender needs permission to redact the poll. |
 | `messageLink`, `retryMessage`, `cancelMessage` | Get a routable Matrix permalink, retry a rejected send or cancel an unsent message by room and row ID. Chat mods can write a permalink to the clipboard. |
+| `retryReactions(roomId, row)` | Retry the signed-in user's failed reactions on one room or thread row. `failedReactionCount` excludes successful reactions and sends that the SDK is still retrying. |
 | `forwardMessage(roomId, row, destinationRoomId)` | Queue a standalone copy in a joined room. Forwarding preserves the selected room. |
 | `reportMessage(roomId, row, reason)` | Report a server event to the homeserver administrator. Supply a nonempty reason. Ignoring the sender is a separate account action. |
 | `reportRoom(roomId, reason)` | Report a joined room to your homeserver administrator. Requires a nonblank reason and leaves membership unchanged. |
