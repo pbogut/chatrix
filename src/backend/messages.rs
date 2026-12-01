@@ -70,6 +70,7 @@ pub(super) fn text_content(
 pub(super) enum ComposerAction {
     Send(RoomMessageEventContentWithoutRelation),
     Help,
+    DeveloperTools,
     BugReport(String),
     AddWidget(String),
     DiscardSession,
@@ -112,6 +113,7 @@ pub(super) fn composer_action(
     }
     let message = match name {
         "help" => return Ok(ComposerAction::Help),
+        "devtools" => return Ok(ComposerAction::DeveloperTools),
         "rageshake" | "bugreport" => return Ok(ComposerAction::BugReport(arg.into())),
         "addwidget" => {
             room_context.context("use this command in the room composer")?;

@@ -314,7 +314,7 @@ export default class Rooms extends View {
   }
   render() {
     const joined = rooms();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections } = presentation();
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, developerMode } = presentation();
     if (showSections !== this.showSections) {
       this.filter = "";
       this.collapsed.clear();
@@ -666,6 +666,7 @@ export default class Rooms extends View {
           this.contextRoom = null; cx.notify();
         }, "Invite to " + target.name)))
         .child(action("Room settings", () => openRoomSettings(target.id), "Settings for " + target.name))
+        .when(developerMode, el => el.child(action("Developer tools", () => openRoomSettings(target.id, "developer"), "Developer tools for " + target.name)))
         .child(chip("Leave room", false, cx => { this.contextRoom = null; cx.notify(); openRoomSettings(target.id, "leave"); }, "Leave " + target.name))
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }, "Close menu for " + target.name))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))

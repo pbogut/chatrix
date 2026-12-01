@@ -972,6 +972,7 @@ pub fn chat(
                     "security" => "security",
                     "general" => "general",
                     "leave" => "leave",
+                    "developer" => "developer",
                     _ => return Err(HostError::new("unknown room settings tab")),
                 },
                 None => "general",
@@ -1527,6 +1528,7 @@ pub fn account(
                 "editPersonalRule" => Command::EditPersonalRule(arg(1)?, args.boolean(2)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
                 "roomUrlPreviews" => Command::RoomUrlPreviews(arg(1)?, args.boolean(2).ok()),
+                "serversInRoom" => Command::ServersInRoom(arg(1)?),
                 "roomTimelineSettings" => Command::RoomTimelineSettings {
                     room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
                 },

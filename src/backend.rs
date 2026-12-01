@@ -452,6 +452,7 @@ pub enum Command {
     RemoveWidget { room: String, id: String, event: String },
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
     RoomUrlPreviews(String, Option<bool>),
+    ServersInRoom(String),
     CreatePoll {
         target: crate::media::AttachmentTarget,
         question: String,
@@ -1758,6 +1759,9 @@ impl Actor {
                             "emailInvites":self.deployment.setting_defaults.third_party_id != Some(false),
                             "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty())});
                     }
+                    messages::ComposerAction::DeveloperTools => {
+                        dialog = json!({"developerTools":{"room":room,"thread":root}});
+                    }
                     messages::ComposerAction::BugReport(text) => {
                         let endpoint = self.deployment.bug_report_endpoint_url.as_deref().filter(|url| !url.is_empty())
                             .context("diagnostic reports are not configured")?;
@@ -2566,6 +2570,16 @@ impl Actor {
                 ensure!(client.get_room(&RoomId::parse(&id)?).is_some_and(|r| r.state() == matrix_sdk::RoomState::Joined && !r.is_space()), "join the room first");
                 let settings = crate::appearance::Appearance::change_room_url_previews(&account.directory, id, enabled)?;
                 self.handle.edit(|s| s.appearance = settings);
+            }
+            Command::ServersInRoom(id) => {
+                let room = client.get_room(&RoomId::parse(&id)?)
+                    .filter(|r| r.state() == matrix_sdk::RoomState::Joined)
+                    .context("join the room first")?;
+                let mut servers = std::collections::BTreeMap::new();
+                for member in room.members(RoomMemberships::JOIN).await? {
+                    *servers.entry(member.user_id().server_name().to_owned()).or_insert(0_u64) += 1;
+                }
+                return Ok(json!(servers));
             }
             Command::RoomTimelineSettings { room, scope, key, value } => {
                 return self.room_timeline_settings(&room, &scope, &key, &value).await;

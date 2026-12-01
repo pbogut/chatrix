@@ -24,6 +24,8 @@ Each room remembers its open panel on this device, including which thread you we
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.
 
+Enter `/devtools` to copy the room or thread ID or see how many joined users belong to each homeserver. Turning on **Developer mode** also adds **Developer tools** to the room menu.
+
 To verify another session on your account by fingerprint, copy its device ID and fingerprint from **Settings > Encryption** on that device. Enter `/verify <device-id> <fingerprint>` in the room composer on a device with your signing keys. Compare the details in the confirmation before choosing **Verify session**.
 
 Use `/rainbow Gardenia` for colored text or `/rainbowme waves` for a colored emote. Both work in rooms and threads with Markdown on or off.

@@ -63,6 +63,7 @@ export default class Account extends View {
     const initial = details(), room = initial.settingsRoom;
     this.source = messageSource();
     this.commandInfo = composerInfo();
+    this.toolbox = this.commandInfo?.developerTools;
     if (this.commandInfo?.chooseAvatar) {
       const {chooseAvatar: target, id, title} = this.commandInfo;
       this.commandInfo = null;
@@ -104,6 +105,7 @@ export default class Account extends View {
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.keyboard = initial.keyboardSettings;
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
+    else if (room?.tab === "developer") this.toolbox = {room:room.id};
     else if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab === "security");
   }
   login(cx) {
@@ -255,6 +257,7 @@ export default class Account extends View {
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "roomTimelineSettings" && this.timelinePage) this.timelinePage.settings = result;
+        if (action === "serversInRoom") this.serversInRoom = result;
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
         if (action === "accountNotifications") this.notificationsEnabled = result;
         if (action === "testNotification") this.info = result;
@@ -367,6 +370,33 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
+    const developerModeControls = el => el
+      .when(!p.developerModeDeviceOverride, d => d.child(button("developer-mode", "Developer mode: " + (p.developerMode ? "on" : "off"),
+        cx => this.run(cx, "accountPreference", "developerMode", String(!p.developerMode))))
+        .when(!p.developerModeInherited, box => box.child(button("reset-developer-mode", "Use default developer mode",
+          cx => this.run(cx, "accountPreference", "developerMode", "")))))
+      .when(p.developerModeDeviceOverride, d => d.child(label("Developer mode on this device: " + (p.developerMode ? "on" : "off")))
+        .child(button("inherit-developer-mode", "Use account developer mode", cx => this.run(cx, "appearance", "developerMode", ""))));
+    if (this.toolbox) {
+      const {room, thread} = this.toolbox;
+      const page = v_flex().id("developer-tools").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
+        .child(div().font_semibold().child("Developer tools"))
+        .child(label("Room ID: " + room)).child(button("copy-room", "Copy room ID", cx => cx.write_to_clipboard(room)))
+        .when(!!thread, el => el.child(label("Thread root ID: " + thread))
+          .child(button("copy-thread", "Copy thread root ID", cx => cx.write_to_clipboard(thread))))
+        .child(button("close-tools", "Close", () => closeSettings()));
+      if (this.serversInRoom) {
+        page.child(div().font_semibold().child("Servers in room"));
+        for (const [server, count] of Object.entries(this.serversInRoom)) {
+          page.child(div().child(server + ": " + count + (count === 1 ? " joined user" : " joined users")));
+        }
+        page.child(button("back-tools", "Back to developer tools", cx => { this.serversInRoom = null; cx.notify(); }));
+      } else {
+        page.child(button("servers", "View servers in room", cx => this.run(cx, "serversInRoom", room)).disabled(!!this.busy))
+          .map(developerModeControls);
+      }
+      return page.when(!!this.error, el => el.child(label(this.error)));
+    }
     if (this.commandInfo && !this.report && !this.leave) {
       const {title, text, html, help, thread} = this.commandInfo;
       const page = v_flex().id("command-result").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
@@ -458,6 +488,7 @@ export default class Account extends View {
         ]);
         group("Advanced", [
           ["/help", "List commands."], ["/whois @user:server", "View a profile."],
+          ["/devtools", "Open developer tools for this room or thread."],
           ...(this.commandInfo.reporting ? [["/rageshake, /bugreport [description]", "Review a diagnostic report."]] : []),
           ...(!thread ? [["/discardsession", "Start a new outbound encryption session on your next send."]] : []),
           ...(!thread ? [["/verify <device-id> <fingerprint>", "Verify a session on your own account."]] : []),
@@ -1367,11 +1398,7 @@ export default class Account extends View {
         .when(!p.nsfwPublicRoomsInherited, el => el.child(button("reset-directory-filter", "Restore default directory filter",
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
         .child(div().font_semibold().child("Timeline preferences"))
-        .when(!p.developerModeDeviceOverride, el => el.child(toggle("developerMode", "Developer mode", p.developerMode))
-          .when(!p.developerModeInherited, d => d.child(button("reset-developer-mode", "Use default developer mode",
-            cx => this.run(cx, "accountPreference", "developerMode", "")))))
-        .when(p.developerModeDeviceOverride, el => el.child(label("Developer mode on this device: " + (p.developerMode ? "on" : "off")))
-          .child(button("inherit-developer-mode", "Use account developer mode", cx => this.run(cx, "appearance", "developerMode", ""))))
+        .map(developerModeControls)
         .child(label("These preferences apply to your Matrix account."))
         .when(s.reducedMotion, el => el.child(label("Chat effects are off while your system requests reduced motion.")))
         .when(!s.reducedMotion && !s.chatEffectsDeviceOverride, el => el.child(toggle("showChatEffects", "Show chat effects", s.accountChatEffects))
