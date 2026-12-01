@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ORIGIN = "http://127.0.0.2:8769"
-TITLES = ["Peony", "Primrose", "Pansy", "Hyacinth", "Clematis"]
+TITLES = ["Peony", "Primrose", "Pansy", "Hyacinth", "Clematis", "Orchid", "Salvia", "Lupine"]
 
 
 def configure():
@@ -51,10 +51,12 @@ def run(app, other_device, until):
         assert app.app.wait(timeout=15) == 0
         app.start()
         app.see("Encrypted")
-    def send(text):
+    def compose(text):
         x, y, _, h = json.loads(app.accessible_controls("--bounds", "Send message"))
         app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1)
         app.xdo("type", text)
+    def send(text):
+        compose(text)
         app.press_button("Send message")
     def menu(device, word, left=440):
         bounds = device.see(word, left=left)
@@ -66,6 +68,11 @@ def run(app, other_device, until):
     peer.sign_in("alice")
     if "Close" in json.loads(app.accessible_controls()):
         app.press_button("Close")
+    compose("Unsent " + ORIGIN + "/5")
+    app.see("Unsent", left=440)
+    closed(app, "Orchid")
+    assert not fetched()
+    app.xdo("key", "ctrl+a", "BackSpace")
     send("Plant catalog " + " ".join(f"{ORIGIN}/{n}" for n in range(3)))
     app.see("catalog", left=440)
     preferences(app)
@@ -75,6 +82,12 @@ def run(app, other_device, until):
     app.see("Peony", left=440)
     app.see("Primrose", left=440)
     assert sorted(fetched()) == ["/0", "/1"]
+    compose("`" + ORIGIN + "/6` " + ORIGIN + "/5 " + ORIGIN + "/7")
+    app.see("Orchid", left=440)
+    assert "/6" not in fetched() and "/7" not in fetched()
+    app.xdo("key", "ctrl+a", "BackSpace")
+    closed(app, "Orchid")
+    print("PASS: the encrypted composer made no request before opt-in. After opt-in it skipped a code span and showed Orchid before send without requesting the following URL. Clearing the draft removed the card.", flush=True)
     app.press_button("Show 1 more link previews")
     app.see("Pansy", left=440)
     app.press_button("Show fewer link previews")
@@ -166,10 +179,20 @@ def room_and_thread(app, peer, server, session, until):
     peer.see("Hyacinth", left=440)
     room_setting(app, "Use my link preview preference")
     app.see("Hyacinth", left=440)
+    x, y, _, h = json.loads(app.accessible_controls("--bounds", "Send message"))
+    app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "type", ORIGIN + "/5")
+    app.see("Orchid", left=440)
     app.press_button("Room info: Workshop DM")
     app.press_button("Threads")
     app.click("Bulbs", left=800)
     app.see("Peony", left=800)
+    app.type_message(ORIGIN + "/7", left=800)
+    app.see("Lupine", left=800)
+    app.see("Orchid", left=440, right=800)
+    app.xdo("key", "ctrl+a", "BackSpace")
+    until("thread draft preview cleared", lambda: "Lupine" not in [w["text"] for w in app.words(region=(800,1120))])
+    app.see("Orchid", left=440, right=800)
+    print("PASS: the DM draft showed Orchid beside the thread draft's Lupine. Clearing the thread kept the DM card.", flush=True)
     # The thread root also has a card. Target the reply's control by position.
     p = app.see("Peony", left=800)
     hides = [w for w in app.words(region=(800,1120)) if w["text"].lower() == "hide" and int(w["top"]) > int(p["top"])]

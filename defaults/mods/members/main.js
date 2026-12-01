@@ -2,7 +2,7 @@ import { View, div, list, image, svg } from "gpui-kit";
 import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
-import { LinkPreviews } from "./link-previews.js";
+import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
@@ -32,6 +32,7 @@ export default class Members extends View {
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     cx.bind_keys([{keystroke:"escape", action:"cancel-thread-edit", context:"ChatrixThreadEdit > Input"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
+    this.replyPreview = new ComposerLinkPreview();
     this.mentions = new MentionCompletion(this.reply, cx);
     this.emoji = new EmojiPicker(this.reply, cx);
     this.reactions = new EmojiChoices((emoji, cx) => {
@@ -376,12 +377,13 @@ export default class Members extends View {
               if (!this.busy) discardAttachment(room.id, file.id, thread.root);
             }))))
           .child(h_flex().items_center().gap(4)
-            .child(button("attach-thread-file", "Attach", choose))
+             .child(button("attach-thread-file", "Attach", choose))
             .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
             .when(showPollsButton, el => el.child(this.pollEditor.render(room.id, thread.root, colors)))
             .child(this.emoji.render(room.id, thread.root, colors)))
-          .child(h_flex().items_center().gap(4)
-            .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root))
+           .when(!file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
+           .child(h_flex().items_center().gap(4)
+             .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root))
             .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }

@@ -324,13 +324,6 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if matches!(*name, "timeline" | "members") {
             install_shipped(
-                &home
-                    .join("shipped/mods")
-                    .join(name)
-                    .join("link-previews.js"),
-                include_str!("../defaults/shared/link-previews.js"),
-            )?;
-            install_shipped(
                 &home.join("shipped/mods").join(name).join("spoilers.js"),
                 include_str!("../defaults/shared/spoilers.js"),
             )?;
@@ -344,6 +337,13 @@ pub fn install(home: &Path) -> Result<()> {
             )?;
         }
         if matches!(*name, "composer" | "timeline" | "members") {
+            install_shipped(
+                &home
+                    .join("shipped/mods")
+                    .join(name)
+                    .join("link-previews.js"),
+                include_str!("../defaults/shared/link-previews.js"),
+            )?;
             install_shipped(
                 &home.join("shipped/mods").join(name).join("poll.js"),
                 include_str!("../defaults/shared/poll.js"),

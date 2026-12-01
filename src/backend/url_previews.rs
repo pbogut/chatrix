@@ -132,25 +132,32 @@ impl State {
             .or(self.setting_defaults.url_previews)
             .unwrap_or(true)
     }
+    fn previews_allowed(&self, room: &str, encrypted_event: bool) -> bool {
+        let enabled = self.url_previews_enabled();
+        self.selection.room == room
+            && self.setting_defaults.url_previews_feature != Some(false)
+            && self.url_preview_server == Some(true)
+            && self
+                .appearance
+                .room_url_previews
+                .get(room)
+                .copied()
+                .unwrap_or(enabled)
+            && self.rooms.iter().find(|r| r.id == room).is_some_and(|r| {
+                !encrypted_event && r.access.encrypted == Some(false)
+                    || enabled && self.appearance.encrypted_url_previews == Some(true)
+            })
+    }
+
     pub(super) fn preview_row(
         &self,
         room: &str,
         event: &str,
         thread: Option<&str>,
     ) -> Option<&Row> {
-        if self.selection.room != room
-            || self.setting_defaults.url_previews_feature == Some(false)
-            || self.url_preview_server != Some(true)
-            || !self
-                .appearance
-                .room_url_previews
-                .get(room)
-                .copied()
-                .unwrap_or_else(|| self.url_previews_enabled())
-        {
+        if self.selection.room != room {
             return None;
         }
-        let info = self.rooms.iter().find(|r| r.id == room)?;
         let rows = match thread {
             None => &self.rows,
             Some(root) => match &self.conversation {
@@ -162,11 +169,8 @@ impl State {
             .iter()
             .rev()
             .find(|r| r.event_id.as_deref() == Some(event))?;
-        let encrypted = row.was_encrypted || info.access.encrypted != Some(false);
         if row.preview_urls.is_empty()
-            || (encrypted
-                && (!self.url_previews_enabled()
-                    || self.appearance.encrypted_url_previews != Some(true)))
+            || !self.previews_allowed(room, row.was_encrypted)
             || self.hidden_by_policy(room, &row.sender, Some(event))
         {
             return None;
@@ -176,6 +180,49 @@ impl State {
 }
 
 impl Backend {
+    pub fn composer_link_preview(&self, room: &str, thread: Option<&str>) -> Value {
+        use matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation;
+        use std::task::Poll;
+        let s = self.state.read().unwrap();
+        if !s.previews_allowed(room, false) {
+            return Value::Null;
+        }
+        let draft = match thread {
+            None => s.draft.as_ref(),
+            Some(root) => s
+                .conversation
+                .as_ref()
+                .filter(|c| c.root == root)
+                .map(|c| &c.draft),
+        };
+        let Some(text) = draft
+            .map(|d| d.text.as_str())
+            .filter(|t| t.contains("://") && !t.trim_start().starts_with('/'))
+        else {
+            return Value::Null;
+        };
+        let markdown = s
+            .preferences
+            .markdown
+            .or(s.setting_defaults.markdown)
+            .unwrap_or(true);
+        let formatted =
+            markdown.then(|| RoomMessageEventContentWithoutRelation::text_markdown(text));
+        let html = formatted.as_ref().and_then(|c| match &c.msgtype {
+            super::MessageType::Text(t) => t.formatted.as_ref().map(|f| f.body.as_str()),
+            _ => None,
+        });
+        let now = matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now().0.into();
+        for url in links(text, html) {
+            match self.media.link_preview(&url, now, s.connection == "online") {
+                Poll::Ready(None) => continue,
+                Poll::Ready(Some(card)) => return json!(card),
+                Poll::Pending => break,
+            }
+        }
+        Value::Null
+    }
+
     pub fn link_previews(
         &self,
         room: &str,
@@ -195,8 +242,13 @@ impl Backend {
             .iter()
             .take(if expanded { usize::MAX } else { 2 })
             .filter_map(|url| {
-                self.media
+                match self
+                    .media
                     .link_preview(url, row.timestamp?, s.connection == "online")
+                {
+                    std::task::Poll::Ready(card) => card,
+                    std::task::Poll::Pending => None,
+                }
             })
             .collect();
         json!({"hidden":false,"total":row.preview_urls.len(),"cards":cards})

@@ -4,6 +4,7 @@ import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu } from "./share.js";
 import { PollEditor } from "./poll.js";
+import { ComposerLinkPreview } from "./link-previews.js";
 import { Button, h_flex, v_flex, TextareaState, Textarea } from "gpui-base";
 import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, rememberComposerSelection, takeComposerCaret, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel } from "chatrix";
 
@@ -11,6 +12,7 @@ export default class Composer extends View {
   init(_, cx) {
     this.shareMenu = new ShareMenu();
     this.pollEditor = new PollEditor();
+    this.linkPreview = new ComposerLinkPreview();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);
     this.input = TextareaState.new({placeholder: "Write a message…"});
     this.emoji = new EmojiPicker(this.input, cx);
@@ -89,6 +91,7 @@ export default class Composer extends View {
         .child(div().text_size(12).child(file.name))
         .child(Button.new("discard").accessibility_label("Remove attachment").cursor_pointer().text_size(12).child("Remove")
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
+       .when(!!room && !file, el => el.child(this.linkPreview.render(cx, room, null, draft, colors)))
        .child(h_flex().items_center().gap(4).text_size(13 + fontDelta)
            .child(Button.new("attach").accessibility_label("Attach a file").disabled(!!this.busy || draft === null)
              .cursor_pointer().px(4).py(6).on_click((_, cx) => this.choose(cx)).child("Attach"))

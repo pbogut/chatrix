@@ -776,6 +776,7 @@ pub fn chat(
     let pins = backend.clone();
     let widget_backend = backend.clone();
     let preview_backend = backend.clone();
+    let draft_preview = backend.clone();
     let hide_previews = backend.clone();
     let poll_backend = backend.clone();
     let pins_to_share = backend.clone();
@@ -885,6 +886,9 @@ pub fn chat(
         })
         .function("linkPreviews", move |args| {
             Ok(host(preview_backend.link_previews(args.string(0)?, args.string(1)?, args.string(3).ok(), args.boolean(2)?)))
+        })
+        .function("composerLinkPreview", move |args| {
+            Ok(host(draft_preview.composer_link_preview(args.string(0)?, args.string(1).ok())))
         })
         .async_function("setLinkPreviewsHidden", move |args| {
             let cmd = Command::HideLinkPreviews { room:args.string(0)?.into(), event:args.string(1)?.into(),

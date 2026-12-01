@@ -3,6 +3,7 @@ use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, OwnedMxcUri, events::room::Me
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
+    task::Poll,
     time::{Duration, Instant},
 };
 
@@ -58,25 +59,31 @@ pub(super) enum Entry {
 pub(super) type Cache = HashMap<(String, u64), Entry>;
 
 impl Media {
-    pub fn link_preview(&self, url: &str, timestamp: u64, online: bool) -> Option<Card> {
+    pub fn link_preview(&self, url: &str, timestamp: u64, online: bool) -> Poll<Option<Card>> {
         let mut guard = self.session.lock().unwrap();
-        let session = guard.as_mut()?;
+        let Some(session) = guard.as_mut() else {
+            return Poll::Ready(None);
+        };
         let key = (url.to_owned(), timestamp / 3_600_000);
         match session.link_previews.get_mut(&key) {
             Some(Entry::Ready(card, used)) => {
                 *used = Instant::now();
-                return card.clone();
+                return Poll::Ready(card.clone());
             }
-            Some(Entry::Loading) => return None,
-            Some(Entry::Failed(at)) if at.elapsed() < Duration::from_secs(60) => return None,
+            Some(Entry::Loading) => return Poll::Pending,
+            Some(Entry::Failed(at)) if at.elapsed() < Duration::from_secs(60) => {
+                return Poll::Ready(None);
+            }
             _ => {}
         }
         if !online {
-            return None;
+            return Poll::Ready(None);
         }
         // A completed request wakes the window. Only start work for links still
         // visible then, rather than queueing URLs from rooms the user has left.
-        let permit = self.preview_permits.clone().try_acquire_owned().ok()?;
+        let Ok(permit) = self.preview_permits.clone().try_acquire_owned() else {
+            return Poll::Pending;
+        };
         if session.link_previews.len() >= 512 {
             let oldest = session
                 .link_previews
@@ -118,6 +125,6 @@ impl Media {
             drop(permit);
             let _ = media.changed.try_send(());
         });
-        None
+        Poll::Pending
     }
 }

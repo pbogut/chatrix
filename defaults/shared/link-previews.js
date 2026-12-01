@@ -1,6 +1,29 @@
 import { div, image } from "gpui-kit";
-import { Button, Link, v_flex } from "gpui-base";
-import { linkPreviews, mediaPreviewVisible, setLinkPreviewsHidden, thumbnail } from "chatrix";
+import { Button, Link, h_flex, v_flex } from "gpui-base";
+import { composerLinkPreview, linkPreviews, mediaPreviewVisible, setLinkPreviewsHidden, thumbnail } from "chatrix";
+
+export class ComposerLinkPreview {
+  render(cx, room, thread, draft, colors) {
+    if (room !== this.room || thread !== this.thread || draft !== this.draft) {
+      this.room = room;
+      this.thread = thread;
+      this.draft = draft;
+      this.delay?.cancel();
+      this.delay = draft?.includes("://") ? cx.timer.after(500, cx => {
+        this.delay = null;
+        cx.notify();
+      }) : null;
+    }
+    if (this.delay || !draft?.includes("://")) return div();
+    const card = thread ? composerLinkPreview(room, thread) : composerLinkPreview(room);
+    if (!card) return div();
+    const asset = card.image && thumbnail(card.image);
+    return h_flex().min_w(0).items_center().gap(4).border_l(2).border_color(colors.accent).px(4)
+      .when(!!asset, el => el.child(image(asset).w(18).h(18)))
+      .child(div().truncate().text_size(13).font_semibold().child(card.title || card.url))
+      .when(!!card.description, el => el.child(div().truncate().text_size(12).text_color(colors.muted).child(card.description)));
+  }
+}
 
 export class LinkPreviews {
   constructor() {
