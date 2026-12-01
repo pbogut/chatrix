@@ -354,6 +354,10 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if matches!(*name, "timeline" | "members") {
             install_shipped(
+                &home.join("shipped/mods").join(name).join("picture.js"),
+                include_str!("../defaults/shared/picture.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("spoilers.js"),
                 include_str!("../defaults/shared/spoilers.js"),
             )?;

@@ -58,10 +58,11 @@ def run(app, peer, server, until):
     root = api(peer, prefix + "send/m.room.message/root", {"msgtype":"m.text", "body":"Beech"})["event_id"]
     relation = {"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}
     api(peer, prefix + "send/m.room.message/reply", {"msgtype":"m.text", "body":"Branch", "m.relates_to":relation})
-    media = api(peer, "profile/" + quote(peer.session()["session"]["user_id"], safe="") + "/avatar_url")["avatar_url"]
-    app.press_button("Threads")
-    app.click("Beech", left=800)
-    app.type_message("Thyme", left=800)
+    color = (189, 71, 139)
+    sample = subprocess.check_output(["convert", "-size", "64x64", "xc:#bd478b", "png:-"])
+    with urlopen(Request(server + "/_matrix/media/v3/upload", sample, {
+        "Authorization":"Bearer " + session["access_token"], "Content-Type":"image/png"})) as response:
+        media = json.load(response)["content_uri"]
     def stickers():
         return [e["content"] for e in api(peer, prefix + "messages?dir=b&limit=25")["chunk"] if e["type"] == "m.sticker"]
     def viewer():
@@ -99,6 +100,12 @@ def run(app, peer, server, until):
             base = f"http://127.0.0.1:{service.server_port}"
             manager = {"id":"garden", "content":{"type":"m.integration_manager","url":base+"/ui","data":{"api_url":base+"/api"}}}
             account_data(server, session, "m.widgets", {"garden":manager})
+            api(peer, prefix + "send/m.room.message/ready", {"msgtype":"m.text", "body":"Rosemary"})
+            app.see("Rosemary", left=440)
+            app.press_button("Room info")
+            app.press_button("Threads")
+            app.click("Beech", left=800)
+            app.type_message("Thyme", left=800)
             app.xdo("key", "ctrl+semicolon")
             app.press_button("Add some now")
             app.press_button("Connect to manager")
@@ -123,10 +130,26 @@ def run(app, peer, server, until):
                 until("picker closed after sending", lambda: not viewer())
                 received = until("recipient received " + name, lambda: next((s for s in stickers() if s["body"] == name), None))
                 assert received["url"] == media and received.get("m.relates_to") == (relation if entry == "Thread stickers" else None)
+            thread_area = "320x600+800+70"
+            room_area = "360x600+440+70"
+            def sticker_visible(area):
+                return 3950 <= app.color_area(color, area) <= 64 * 64
+            until("one 64 px sticker in each conversation", lambda: sticker_visible(thread_area) and sticker_visible(room_area))
+            pixels = subprocess.check_output(["import", "-window", app.window, "-crop", thread_area, "-depth", "8", "rgb:-"], env=app.env)
+            y, x = divmod(pixels.index(bytes(color) * 4) // 3, 320)
+            app.xdo("mousemove", "--window", app.window, 800 + x + 3, 70 + y + 3, "click", 3)
+            app.press_button("Hide preview")
+            app.see("Hibiscus", left=800)
+            assert app.color_area(color, thread_area) == 0 and sticker_visible(room_area)
+            label = app.see("Hibiscus", left=800)
+            app.xdo("mousemove", "--window", app.window, int(label["left"]) + 4, int(label["top"]) + 4, "click", 3)
+            app.press_button("Use room setting")
+            until("restored thread sticker", lambda: sticker_visible(thread_area))
             assert len(stickers()) == 2 and all(q["widgetId"] == ["garden-picker"] for q in loads)
             app.see("Thyme", left=800)
             app.see("Sorrel", left=440, right=800)
             print("PASS: Ctrl+semicolon opened the empty thread picker. The manager installed the picker without loading it. Cancel made no request. The recipient received Hibiscus in the thread and Marigold in the room as m.sticker; both composer drafts survived.", flush=True)
+            print("PASS: the room and thread each displayed one 64 px sticker. Hiding the thread preview showed Hibiscus and kept the room image visible. Resetting that event restored the thread image.", flush=True)
         finally:
             service.shutdown()
             thread.join()

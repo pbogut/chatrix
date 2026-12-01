@@ -1,4 +1,4 @@
-import { View, div, list, image, svg } from "gpui-kit";
+import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
@@ -12,6 +12,7 @@ import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft } from 
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
+import { picture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
@@ -54,14 +55,6 @@ function divider(row, colors, fontDelta) {
   const line = () => div().h(1).flex_1().bg(row.divider === "read" ? colors.accent : colors.border);
   return h_flex().id(row.id).items_center().px(18).py(5).gap(16)
     .child(line()).child(div().text_size(13 + fontDelta).child(text)).child(line());
-}
-
-function picture(asset, dimensions, large) {
-  const [width, height] = dimensions || [0, 0];
-  const maxWidth = large ? 800 : height > width ? 183 : 324, maxHeight = large ? 600 : 324;
-  const scale = width && height ? Math.min(1, maxWidth / width, maxHeight / height) : 1;
-  return image(asset).w(width ? Math.max(1, Math.round(width * scale)) : maxWidth)
-    .h(height ? Math.max(1, Math.round(height * scale)) : maxHeight).max_w_full();
 }
 
 function encryptionNotice(row, room, colors, fontDelta) {
@@ -551,8 +544,7 @@ export default class Timeline extends View {
           .when(!bubble && highlighted, el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && !!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
-            .when(!!preview, el => el.child(r.sticker ? div().tooltip(r.body).accessibility_label(r.body)
-              .child(picture(preview, r.dimensions, large)) : picture(preview, r.dimensions, large)))
+             .when(!!preview, el => el.child(picture(preview, r, large)))
            .when(media && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))

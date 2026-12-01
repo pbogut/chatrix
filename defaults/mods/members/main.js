@@ -6,6 +6,7 @@ import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
+import { picture } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
@@ -133,7 +134,7 @@ export default class Members extends View {
   }
   render(cx) {
     const people = members();
-    const {colors, compact, fontDelta, bigEmoji, showPollsButton, showStickersButton, timestamps, layout} = presentation();
+    const {colors, compact, fontDelta, bigEmoji, showPollsButton, showStickersButton, timestamps, layout, imageSize} = presentation();
     const button = (id, text, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
@@ -307,19 +308,20 @@ export default class Members extends View {
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
            const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
            const reactions = Object.entries(row.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
-           const preview = row.image && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && thumbnail(row.image);
+           const large = imageSize === "large", media = large ? row.largeImage : row.image;
+           const preview = media && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && thumbnail(media);
            return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
                .child(div().text_color(colors.accent).child(name))
                .when(timestamps || layout === "irc", el => el.child(div().text_size(12 + fontDelta)
                  .text_color(colors.muted).child(formatTimestamp(row.timestamp)?.clock || ""))))
-             .when(!!preview, el => el.child(image(preview).w(160).max_w_full().h(120)))
-              .child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
+              .when(!!preview, el => el.child(picture(preview, row, large)))
+              .when(!row.sticker || !preview, el => el.child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
                 .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
                .when(row.emote, el => el.child("* " + name))
                 .child(row.formattedBody ? this.spoilers.render("reply-" + row.id, row.formattedBody,
                   row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta, colors) :
-                 SelectableText.new("reply-" + row.id, row.body, i).min_w(0)))
+                  SelectableText.new("reply-" + row.id, row.body, i).min_w(0))))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
               .when(row.hasPreviewLinks && !!row.eventId, el => el.child(this.linkPreviews.render(room.id, row, thread.root, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, room.id, colors)))
