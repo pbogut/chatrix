@@ -84,7 +84,7 @@ Choose **Share** from the message menu to copy or scan a link to that event. Tur
 
 **Room info > Share room** starts with the room link. Select **Link to most recent message** to share the latest event instead.
 
-**Room info > Export chat** saves the current timeline as HTML, plain text or JSON. The saved file contains readable copies of messages this device can decrypt. Unsent drafts stay in the composer.
+**Room info > Export chat** saves the current timeline, the last N messages, or the room history from the beginning. Choose HTML, plain text or JSON. The file contains readable copies of messages this device can decrypt. Unsent drafts stay in the composer. Stopping an export leaves the destination untouched.
 
 **Room info > Report room** sends your reason to your homeserver administrator. You can stay in the room. Selecting **Leave room** asks for confirmation after the report is sent. Deployments can add instructions to the report form with `report_event.admin_message_md` in `config.json`.
 

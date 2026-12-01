@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
-import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, saveRoomExport } from "account";
+import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, saveRoomExport, cancelRoomExport } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -61,6 +61,9 @@ export default class Account extends View {
     this.source = messageSource();
     this.exportName = exportRoomName();
     this.exportFormat = "html";
+    this.exportRange = "current";
+    this.exportCount = InputState.new();
+    this.exportCount.set_value("100");
     this.keyboard = initial.keyboardSettings;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.security);
   }
@@ -324,21 +327,33 @@ export default class Account extends View {
     if (this.exportName != null) {
       return v_flex().size_full().p(16).gap(8).bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)
         .child(div().font_semibold().child("Export chat: " + this.exportName))
-        .child(label("Save the current timeline. Messages that this device can decrypt will be readable in the file."))
+        .child(label("Messages that this device can decrypt will be readable in the file."))
         .child(h_flex().flex_wrap().gap(6).children([["html","HTML"], ["text","Plain text"], ["json","JSON"]].map(([value, name]) =>
           button("format-" + value, name, cx => { this.exportFormat = value; this.info = ""; cx.notify(); })
             .disabled(!!this.busy).when(this.exportFormat === value, el => el.child(" ✓")))))
+        .child(label("Export range"))
+        .child(h_flex().flex_wrap().gap(6).children([["current","Current timeline"], ["last","Last number of messages"], ["beginning","From the beginning"]].map(([value, name]) =>
+          button("range-" + value, name, cx => { this.exportRange = value; this.info = ""; cx.notify(); })
+            .disabled(!!this.busy).when(this.exportRange === value, el => el.child(" ✓")))))
+        .when(this.exportRange === "last", el => el.child(label("Number of messages")).child(Input.new(this.exportCount)
+          .disabled(!!this.busy).h(36).w(160).p(7).bg(c.field).text_color(c.text)))
         .child(button("save-export", "Save chat export", cx => {
           if (this.busy) return;
           this.busy = true; this.error = ""; this.info = ""; cx.notify();
           cx.spawn(async cx => {
             try {
-              const count = await saveRoomExport(this.exportFormat);
+              const count = await saveRoomExport(this.exportFormat, this.exportRange, this.exportCount.value());
               this.info = count === null ? "Export cancelled" : `Exported ${count} events`;
             } catch (e) { this.error = String(e); }
-            this.busy = false; cx.notify();
+            this.confirmStopExport = false; this.busy = false; cx.notify();
           });
         }).disabled(!!this.busy))
+        .when(this.busy && !this.confirmStopExport, el => el.child(button("cancel-export", "Cancel export", cx => {
+          this.confirmStopExport = true; cx.notify();
+        })))
+        .when(this.busy && this.confirmStopExport, el => el.child(label("Stop exporting this room?"))
+          .child(button("continue-export", "Continue export", cx => { this.confirmStopExport = false; cx.notify(); }))
+          .child(button("stop-export", "Stop export", () => cancelRoomExport())))
         .when(this.busy || !!this.info || !!this.error, el => el.child(label(this.error || this.info || "Exporting…")))
         .child(button("close-export", "Close", () => closeSettings()).disabled(!!this.busy));
     }

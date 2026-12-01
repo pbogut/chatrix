@@ -1058,6 +1058,7 @@ pub fn account(
     let export_name = export.as_ref().map(|(_, _, name)| name.clone());
     let export_backend = backend.clone();
     let export_picker = account_picker.clone();
+    let (cancel_export, export_cancelled) = tokio::sync::watch::channel(());
     let source = match &initial_page {
         FramePage::MessageSource { source, .. } => Some(host(source.clone())),
         _ => None,
@@ -1068,10 +1069,26 @@ pub fn account(
     };
     HostModule::new("account")
         .function("exportRoomName", move |_| Ok(host(json!(export_name))))
+        .function("cancelRoomExport", move |_| {
+            cancel_export.send_replace(());
+            Ok(HostValue::Null)
+        })
         .async_function("saveRoomExport", move |args| {
             let (room, session, _) = export.clone().ok_or_else(|| HostError::new("open Export chat first"))?;
             let format: crate::media::ExportFormat = serde_json::from_value(json!(args.string(0)?))
                 .map_err(|_| HostError::new("unknown export format"))?;
+            let range = match args.string(1)? {
+                "current" => crate::media::ExportRange::Current,
+                "beginning" => crate::media::ExportRange::Beginning,
+                "last" => {
+                    let count = args.string(2)?.parse::<usize>().ok().filter(|n| (1..=100_000_000).contains(n))
+                        .ok_or_else(|| HostError::new("Enter a message count between 1 and 100000000"))?;
+                    crate::media::ExportRange::Last(count)
+                }
+                _ => return Err(HostError::new("unknown export range")),
+            };
+            let mut cancel = export_cancelled.clone();
+            cancel.borrow_and_update();
             let backend = export_backend.clone();
             let (reply, rx) = tokio::sync::oneshot::channel();
             export_picker.try_send(NativeFilePicker { dialog: FileDialog::Save(format!("chat-export.{}", format.extension())), reply })
@@ -1080,7 +1097,7 @@ pub fn account(
                 let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
                 let Some(path) = path else { return Ok(HostValue::Null); };
                 if backend.state.read().unwrap().selection.room != room { return Err(HostError::new("room changed")); }
-                let count = backend.media.export_room(session, room, path, format).await.map_err(|e| HostError::new(e.to_string()))?;
+                let count = backend.media.export_room(session, room, path, format, range, cancel).await.map_err(|e| HostError::new(e.to_string()))?;
                 Ok(host(json!(count)))
             })
         })

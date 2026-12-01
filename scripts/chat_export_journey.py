@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -61,3 +63,51 @@ def run(alice, bob, until, directory, server):
     alice.press_button("Close")
     alice.see("DraftFern", left=440)
     print("PASS: the default HTML file retained bold text and escaped literal markup. The plain-text file kept the literal characters, sender and message order.", flush=True)
+
+    alice.press_button("Jump to room")
+    until("open room picker", lambda: "Close room switcher" in json.loads(alice.accessible_controls()))
+    alice.xdo("type", "Outside space")
+    alice.xdo("key", "Return")
+    alice.see("Newest", left=440)
+    if "Export chat" not in json.loads(alice.accessible_controls()):
+        alice.press_button("Room info: Outside space")
+    alice.press_button("Export chat")
+    alice.press_button("JSON")
+    alice.press_button("From the beginning")
+    container = os.environ["CHATRIX_TEST_CONTAINER"]
+    subprocess.run(["docker", "pause", container], check=True)
+    cancelled = directory / "cancelled.json"
+    try:
+        alice.press_button("Save chat export")
+        alice.pick_file(cancelled, save=True)
+        alice.press_button("Cancel export")
+        alice.press_button("Continue export")
+        alice.press_button("Cancel export")
+        alice.press_button("Stop export")
+        alice.see("cancelled")
+        assert not cancelled.exists()
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True)
+
+    alice.press_button("Last number of messages")
+    def set_count(before, value):
+        alice.click(before, left=10, right=175)
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", value)
+    set_count("100", "0")
+    alice.press_button("Save chat export")
+    alice.see("between")
+    set_count("0", "3")
+    def save(name):
+        path = directory / name
+        alice.press_button("Save chat export")
+        alice.pick_file(path, save=True)
+        until("saved " + name, path.exists)
+        return [e["content"].get("body") for e in json.loads(path.read_text())["messages"]]
+    assert save("last-three.json") == ["Archive entry 62", "Archive entry 63", "Newest"]
+    alice.press_button("From the beginning")
+    bodies = save("whole-room.json")
+    assert bodies.count("Beginning") == bodies.count("Newest") == 1
+    assert bodies[bodies.index("Beginning"):bodies.index("Newest") + 1] == [
+        "Beginning", *(f"Archive entry {i}" for i in range(1, 64)), "Newest"]
+    print("PASS: stopping a history export with Synapse paused wrote no file. After reconnect, the last-three export had exactly three messages and the full export contained all 65 seeded messages in order.", flush=True)

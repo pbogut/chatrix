@@ -1,9 +1,10 @@
 use super::Media;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use matrix_sdk::{Room, RoomState, ruma::{RoomId, UserId}};
 use matrix_sdk_ui::timeline::{EventTimelineItem, RoomExt};
 use serde_json::{Value, json};
-use std::{io::{BufWriter, Write}, path::PathBuf};
+use std::{collections::HashSet, io::{BufWriter, Write}, path::PathBuf};
+use tokio::sync::watch;
 
 #[derive(Clone, Copy, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -11,6 +12,13 @@ pub enum ExportFormat {
     Html,
     Text,
     Json,
+}
+
+#[derive(Clone, Copy)]
+pub enum ExportRange {
+    Current,
+    Last(usize),
+    Beginning,
 }
 
 impl ExportFormat {
@@ -51,15 +59,43 @@ async fn member_name(room: &Room, id: &UserId) -> Result<String> {
 }
 
 impl Media {
-    pub async fn export_room(&self, session: String, id: String, path: PathBuf, format: ExportFormat) -> Result<usize> {
+    pub async fn export_room(&self, session: String, id: String, path: PathBuf, format: ExportFormat,
+                             range: ExportRange, mut cancel: watch::Receiver<()>) -> Result<usize> {
         let room = self.session_client(&session)?.get_room(&RoomId::parse(id)?)
             .filter(|room| room.state() == RoomState::Joined && !room.is_space())
             .context("choose a joined chat room")?;
         let media = self.clone();
         self.runtime.spawn(async move {
             // Room info exports the live timeline even when the chat is showing a search result.
-            let timeline = room.timeline().await?;
-            let items = timeline.items().await;
+            let history = async {
+                let client = room.client();
+                let cache = client.event_cache().context("room history unavailable")?;
+                let (room_cache, _handle) = cache.room(room.room_id()).await?;
+                let (events, _subscriber) = room_cache.subscribe().await?;
+                let limit = match range {
+                    ExportRange::Current => events.len(),
+                    ExportRange::Last(n) => n,
+                    ExportRange::Beginning => usize::MAX,
+                };
+                let mut ids: HashSet<_> = events.iter().rev().filter_map(|e| e.event_id()).take(limit).map(ToOwned::to_owned).collect();
+                if !matches!(range, ExportRange::Current) {
+                    let pagination = room_cache.pagination();
+                    while ids.len() < limit {
+                        let page = pagination.run_backwards_once((limit - ids.len()).min(100) as u16).await?;
+                        for id in page.events.iter().filter_map(|e| e.event_id()) {
+                            ids.insert(id.to_owned());
+                            if ids.len() == limit { break; }
+                        }
+                        if page.reached_start { break; }
+                    }
+                }
+                let items = room.timeline().await?.items().await;
+                Ok::<_, anyhow::Error>((items, ids))
+            };
+            let (items, ids) = tokio::select! {
+                result = history => result?,
+                _ = cancel.changed() => anyhow::bail!("Export cancelled"),
+            };
             let name = room.display_name().await?.to_string();
             let creator = match room.create_content() {
                 Some(content) => Some(member_name(&room, &content.creator).await?),
@@ -82,7 +118,9 @@ impl Media {
                     }
                     let mut messages = Vec::new();
                     for item in &items {
-                        let Some(event) = item.as_event().filter(|e| e.original_json().is_some()) else { continue };
+                        ensure!(matches!(cancel.has_changed(), Ok(false)), "Export cancelled");
+                        let Some(event) = item.as_event().filter(|e| e.original_json().is_some()
+                            && e.event_id().is_some_and(|id| ids.contains(id))) else { continue };
                         if format == ExportFormat::Json {
                             if let Some(value) = effective_event(room.room_id(), event)? {
                                 messages.push(value);
@@ -107,7 +145,9 @@ impl Media {
                         metadata["messages"] = Value::Array(messages);
                         serde_json::to_writer_pretty(&mut out, &metadata)?;
                     }
-                    Ok(out.flush()?)
+                    out.flush()?;
+                    ensure!(matches!(cancel.has_changed(), Ok(false)), "Export cancelled");
+                    Ok(())
                 })?;
                 Ok(count)
             }).await?
