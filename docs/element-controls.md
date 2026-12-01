@@ -408,6 +408,20 @@ Element's [Matrix developer tools](https://github.com/element-hq/element-web/blo
 
 `--devtools` also shows a custom reply in its thread. Editing an ordinary reply replaces its text, and reacting updates its count. Neither the reaction nor the edit fallback appears as a separate room message. Ignoring the sender of a custom room event removes that row and suppresses their next event. In `--mjolnir`, subscribing to a moderation list conceals the custom Jasmine event; unsubscribing reveals it again.
 
+## Image viewer
+
+Source: [ImageView](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/elements/ImageView.tsx). These controls belong to the open image. Reopening it starts a new view. An avatar has no message timestamp or message menu.
+
+| Control | Availability and effect | Check |
+|---|---|---|
+| Zoom in / Zoom out | Change magnification by one step, around the image centre. The wheel zooms around the pointer instead. | Open an image with labelled corners. Enlarge it with the button, then zoom on a corner with the wheel and check the anchor. |
+| Drag or click the image | Click a fitted image to magnify it. Drag the magnified image to pan; a click without a drag fits it again. | Pan from one corner to the opposite corner and click to fit. Reopen the image and check the initial size. |
+| Rotate left / Rotate right | Turn the image 90 degrees and recalculate how it fits. | Rotate a landscape image left, then right. Check its orientation and the dimensions of the displayed image. |
+| Download | Save the original when the client can download it. Mod+S in the viewer invokes this same action. | Cancel once, then save an encrypted image after rotating it. Compare the saved bytes with the original. |
+| Sender / timestamp | An event image shows the sender's avatar and name. Its timestamp opens the exact event in the room. | Open a thread reply's image, check its sender, then follow the timestamp. Check which event is highlighted. |
+| Options | Opens the message menu for this event, subject to the same permissions as in the timeline. | Open Options from a reply image and copy its link. Compare it with the link from the reply's menu. |
+| Close / Escape / click the backdrop | Close the viewer and return focus. Clicking the image itself handles zoom or pan. | Try each way of closing, then continue typing in the original draft. |
+
 ## Desktop menus
 
 The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/vectormenu.ts) and [tray menu](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/tray.ts) are separate from the Keyboard tab. `--desktop-menus` exercises the Linux application menu: Alt and F10, arrow navigation, Escape back to the draft, Cut, Undo, Redo and Paste, View > Preferences, fullscreen, minimize and close. It checks the window manager's fullscreen and hidden states and restores the draft after close. Help > Chatrix Help opens the README by default. After restart with `help_url` configured, the same menu command opens the deployment's support page. The tray, macOS and Windows still need platform checks.
@@ -501,7 +515,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Next / previous landmark | F6 / Shift+F6 | Desktop main window | `--keyboard` wraps in both directions through the active space, room search, selected or first room row, and composer or Home. Chatrix skips a collapsed or removed room list. Opening People does not add a stop. |
 | Dismiss dialog or menu | Escape | Focus in an open dialog or menu | Close the topmost dialog and check focus returns to its trigger. |
 | Activate button | Enter | Focused button | Tab to a control and activate it once. |
-| Save | Mod+S | Editor with a save action | Change a value, save, then reopen the editor. |
+| Save | Mod+S | Focus in the [image viewer](#image-viewer), with a downloadable image | Save the image from the keyboard. Compare it with the original and check that cancelling the chooser keeps the viewer open. |
 | Cancel completion | Escape | Open suggestion list | `--commands` dismisses the sunflower suggestion and sends the literal `:sunflower` only on the next Enter. |
 | Next / previous suggestion | Down / Up | Open suggestion list | `--commands` selects Bob with Down, then selects Alice with Down followed by Up in the next draft. The peer receives the selected Matrix ID. |
 | Accept suggestion | Enter | Open suggestion list | `--commands` accepts Alice with Enter and checks Synapse before typing the next word. Only the completed message is sent. |
