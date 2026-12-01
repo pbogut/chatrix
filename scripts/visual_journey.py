@@ -27,6 +27,9 @@ def capture_element(page, shot):
             if view == "dm":
                 line = page.locator(".mx_EventTile_highlight").filter(has_text="Welcome").locator(".mx_EventTile_line").first
                 expect(line).to_have_css("background-color", "rgb(37, 39, 31)" if theme == "dark" else "rgb(255, 248, 224)")
+                expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_have_count(0)
+            if view == "room":
+                expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_contain_text("2")
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -68,6 +71,10 @@ def capture_chatrix(app, output, until):
                 area = f"300x24+{message['left']}+{int(message['top']) - 3}"
                 color = (37, 39, 31) if theme == "dark" else (255, 248, 224)
                 until("received mention highlighted in the conversation", lambda: app.color_area(color, area) > 1200)
+            if view == "room":
+                left = 515 if width == 1120 else 144
+                until("Bob's photo in the group header",
+                      lambda: app.color_area((42,191,206), f"{width-left}x60+{left}+0") > 120)
             if width == 1120 and view == "home":
                 dm = app.see("DM", left=70, right=410)
                 badge_area = f"52x28+377+{int(dm['top']) - 6}"

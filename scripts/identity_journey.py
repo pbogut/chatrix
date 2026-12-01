@@ -139,7 +139,7 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     alice.start()
     alice.see("Coriander", left=440)
     assert alice.selected() == room and alice.session()["session"]["device_id"] == session
-    alice.click("People", left=440)
+    alice.open_room_people()
     verify_peers(alice, bob, until)
     until("Bob signed the replacement identity", signed_by_bob)
     print("PASS: Bob's signature on the retired identity did not carry over. A new SAS comparison signed Alice's replacement master key.", flush=True)

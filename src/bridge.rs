@@ -481,7 +481,12 @@ pub fn chat(
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
                 "rooms" => json!(s.rooms),
                 "otherRooms" => json!(s.other_rooms),
-                "members" => json!(s.members),
+                "members" => {
+                    let limit = if args.len() == 0 { s.members.len() } else {
+                        usize::try_from(args.integer(0)?).map_err(|_| HostError::new("member limit must be nonnegative"))?
+                    };
+                    json!(&s.members[..limit.min(s.members.len())])
+                }
                 "typingUsers" => {
                     let users = matrix_sdk::ruma::RoomId::parse(&s.selection.room)
                         .ok()

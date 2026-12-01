@@ -345,7 +345,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
 
     def login(self, user=None, server=SERVER):
         self.sign_in(user, server)
-        self.click("People", left=440)
+        self.open_room_people()
         self.see("Members")
         # Use the same fixed theme for screenshots, regardless of the desktop
         # portal's reported system appearance. Exercise both choices in the UI.
@@ -397,6 +397,10 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("mousemove", "--window", self.window, self.member_text_x() + int(row["left"]) // 2 + 3,
                  90 + int(row["top"]) // 2 + 4, "click", 1)
         self.see("Private")
+
+    def open_room_people(self):
+        self.click("info", left=440)
+        self.click("People", left=710)
 
     def member_text_x(self):
         layout = json.loads((self.config / "layout.json").read_text())
@@ -1054,12 +1058,15 @@ with ExitStack() as cleanup:
         print("PASS: the peer decrypted messages after access token expiry, both before and after a cold start. Chatrix kept the device, rotated the stored refresh token and restored the draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--accessibility"]:
-        expected = {"Open room settings", "Room info: Encrypted workshop", "Search this room", "People",
+        expected = {"Open room settings", "Room info: Encrypted workshop", "Search this room", "2 members",
                     "Send message", "Attach a file", "Threads"}
         until("named header buttons in the screen reader tree", lambda: expected <= set(json.loads(alice.accessible_controls())))
+        x, y, w, h = json.loads(alice.accessible_controls("--bounds", "2 members"))
+        until("Bob's photo inside the header's member control",
+              lambda: alice.color_area((42,191,206), f"{w}x{h}+{x}+{y}") > 120)
         alice.press_button("Room info: Encrypted workshop")
         alice.see("Pinned", left=800)
-        alice.press_button("People")
+        alice.press_button("2 members")
         alice.see("Members", left=800)
         alice.press_button("Threads")
         alice.see("threads", left=800)
@@ -1089,6 +1096,13 @@ with ExitStack() as cleanup:
         alice.see("Calendula", left=440)
         alice.press_button("Send message")
         bob.see("Calendula", left=440)
+        alice.click("DM", left=70, right=438)
+        until("DM header", lambda: "Room info: Workshop DM" in json.loads(alice.accessible_controls()))
+        assert "2 members" not in json.loads(alice.accessible_controls())
+        alice.press_button("Room info: Workshop DM")
+        alice.press_button("People")
+        alice.see("Members", left=800)
+        print("PASS: the group header displayed Bob's photo inside its labelled two-member control. The DM left the avatars out and kept its people list under Room info.", flush=True)
         print("PASS: AT-SPI exposed the header and composer buttons by name. Their actions opened room info, people and room settings, and sent an encrypted message that the peer decrypted.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--search-index"]:
@@ -3778,7 +3792,7 @@ with ExitStack() as cleanup:
         alice.xdo("mousemove", "--window", alice.window, 332, 360)
         alice.xdo("mouseup", 1)
         until("drag narrowed sidebar", lambda: 340 < history_x() < 360)
-        alice.click("People", left=440)
+        alice.open_room_people()
         def members_x():
             return int(alice.see("Members", left=700)["left"])
         assert 808 <= members_x() <= 820
@@ -3787,7 +3801,7 @@ with ExitStack() as cleanup:
         # The details panel stops halfway across the room view (1120 - 335).
         until("right panel stopped at half of room view", lambda: 735 <= members_x() <= 746)
         alice.click("Close", left=710)
-        alice.click("People", left=440)
+        alice.open_room_people()
         until("right panel width retained on reopen", lambda: 735 <= members_x() <= 746)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
@@ -5433,7 +5447,7 @@ with ExitStack() as cleanup:
     alice.xdo("type", " preserved")
     alice.xdo("key", "Return")
     bob.see("preserved")
-    alice.click("People", left=1000)
+    alice.open_room_people()
     print("PASS: room info closed with the composer draft and keyboard focus intact", flush=True)
     alice.open_member("bob")
     alice.click("Private", 31)

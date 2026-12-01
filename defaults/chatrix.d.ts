@@ -218,7 +218,7 @@ declare module "chatrix" {
   export function expandSpaceRail(expanded: boolean): void;
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
-  export function members(): Member[];
+  export function members(limit?: number): Member[];
   /** Signed-in user's global profile, or null before the first profile fetch. */
   export function myProfile(): Member | null;
   export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean }
