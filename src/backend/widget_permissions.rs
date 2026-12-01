@@ -66,13 +66,34 @@ pub struct Prompt {
     name: String,
     origin: String,
     room: String,
-    open_id: bool,
-    requested: Vec<String>,
+    #[serde(flatten)]
+    kind: PromptKind,
     #[serde(skip)]
     reply: oneshot::Sender<Decision>,
 }
 
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PromptKind {
+    OpenId,
+    Capabilities { requested: Vec<String> },
+    ManagerIdentity,
+    OwnPower { level: i64 },
+}
+
 impl Backend {
+    pub async fn ask_widget(&self, name: String, origin: String, room: String, kind: PromptKind) -> Result<Decision> {
+        let id = TransactionId::new().to_string();
+        let _pending = Pending(self, id.clone());
+        let (reply, result) = oneshot::channel();
+        self.edit(|s| {
+            if s.widget_permission.is_none() {
+                s.widget_permission = Some(Prompt { id, name, origin, room, kind, reply });
+            }
+        });
+        Ok(result.await?)
+    }
+
     pub fn answer_widget(&self, id: &str, decision: Decision) -> Result<()> {
         let mut prompt = None;
         self.edit(|s| {
@@ -137,24 +158,9 @@ impl Provider {
         }
     }
 
-    async fn ask(&self, open_id: bool, requested: Vec<String>) -> Result<Decision> {
-        let id = TransactionId::new().to_string();
-        let _pending = Pending(&self.backend, id.clone());
-        let (reply, result) = oneshot::channel();
-        self.backend.edit(|s| {
-            if s.widget_permission.is_none() {
-                s.widget_permission = Some(Prompt {
-                    id,
-                    name: self.name.clone(),
-                    origin: self.settings.raw_url().origin().ascii_serialization(),
-                    room: self.room.room_id().to_string(),
-                    open_id,
-                    requested,
-                    reply,
-                });
-            }
-        });
-        let decision = result.await?;
+    async fn ask(&self, kind: PromptKind) -> Result<Decision> {
+        let decision = self.backend.ask_widget(self.name.clone(), self.settings.raw_url().origin().ascii_serialization(),
+            self.room.room_id().to_string(), kind).await?;
         self.current().await?;
         Ok(decision)
     }
@@ -194,7 +200,7 @@ impl Provider {
         }
         let missing: BTreeSet<_> = requested.difference(&granted).cloned().collect();
         if !missing.is_empty() {
-            let decision = self.ask(false, missing.iter().cloned().collect()).await?;
+            let decision = self.ask(PromptKind::Capabilities { requested:missing.iter().cloned().collect() }).await?;
             if decision.approve {
                 let selected = decision.selected.intersection(&missing);
                 granted.extend(selected.clone().cloned());
@@ -218,7 +224,7 @@ impl Provider {
         if let Some(allowed) = saved.open_id.get(&key) {
             return Ok(*allowed);
         }
-        let decision = self.ask(true, Vec::new()).await?;
+        let decision = self.ask(PromptKind::OpenId).await?;
         if decision.remember {
             saved.open_id.insert(key, decision.approve);
             self.save(&saved)?;

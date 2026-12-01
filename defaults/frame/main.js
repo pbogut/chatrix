@@ -67,7 +67,7 @@ export default class Account extends View {
     this.widgetPermission = widgetPermission();
     if (this.widgetPermission) {
       this.widgetChoices = new Set(this.widgetPermission.requested);
-      this.rememberWidget = !this.widgetPermission.openId;
+      this.rememberWidget = this.widgetPermission.kind === "capabilities";
     }
     this.source = messageSource();
     this.commandInfo = composerInfo();
@@ -393,8 +393,19 @@ export default class Account extends View {
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
     if (this.widgetPermission) {
-      const {name, room, origin, openId, requested} = this.widgetPermission;
+      const {name, room, origin, kind, requested = []} = this.widgetPermission;
+      const openId = kind === "openId";
       const answer = allow => answerWidget(allow, JSON.stringify([...this.widgetChoices]), this.rememberWidget);
+      if (kind === "managerIdentity" || kind === "ownPower") {
+        const role = kind === "ownPower";
+        return v_flex().p(20).gap(8).size_full().bg(c.panel).text_color(c.text)
+          .child(div().font_semibold().child(role ? "Change your own power level?" : "Share proof of your Matrix ID with this manager page?"))
+          .child(label(origin)).child(label("Room: " + room))
+          .child(label(role ? `The manager wants to set your power level to ${this.widgetPermission.level}. You may lose the ability to change it back.`
+            : "The page will receive a new OpenID token for this request."))
+          .child(button("deny-manager-request", "Cancel", () => answer(false)))
+          .child(button("allow-manager-request", role ? "Change my power level" : "Share identity", () => answer(true)));
+      }
       const titles = {
         "org.matrix.msc2762.send.event":"Send events", "org.matrix.msc2762.receive.event":"Read events",
         "org.matrix.msc2762.send.state_event":"Change room state", "org.matrix.msc2762.receive.state_event":"Read room state",
@@ -718,7 +729,7 @@ export default class Account extends View {
       } else {
         content.child(div().font_semibold().child(dest.widget ? "Edit widget: " + dest.widget : "Connect to integration manager"))
           .child(label("Share proof of your Matrix ID with " + dest.api + " and open " + dest.ui + " for this room?"))
-          .child(label("The manager can read room information, manage widgets and change integration, bot and plumbing settings. It can invite or remove people from this room. Your room permissions apply."))
+          .child(label("The manager can read room information, manage widgets and change integration, bot and plumbing settings. It can invite or remove people and change their power levels in this room. Your room permissions apply."))
           .child(button("connect-manager", this.busy ? "Connecting to manager…" : "Connect to manager",
             cx => this.run(cx, "launchManager")).disabled(this.busy));
       }

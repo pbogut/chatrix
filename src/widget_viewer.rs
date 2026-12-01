@@ -1,4 +1,4 @@
-use crate::backend::widget_permissions::Instance;
+use crate::backend::widget_permissions::{Instance, PromptKind};
 use anyhow::{Context, Result, ensure};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -109,15 +109,30 @@ impl Viewer {
             Content::Manager(manager) => {
                 let backend = backend.clone();
                 let viewer_id = id.clone();
+                let host = manager.ui_host().to_owned();
+                let selected_room = room.clone();
+                let own = backend.state.read().unwrap().user.clone();
                 let relay = tokio::spawn(async move {
                     while let Ok(Some(line)) = lines.next_line().await {
                         let Ok(message) = serde_json::from_str::<ManagerRequest>(&line) else {
                             break;
                         };
+                        let req = &message.request;
+                        let prompt = match req["action"].as_str() {
+                            Some("get_open_id_token") if req["room_id"].is_null() => Some(PromptKind::ManagerIdentity),
+                            Some("set_bot_power") if req["room_id"] == selected_room && req["user_id"] == own && req["ignoreIfGreater"] != true =>
+                                req["level"].as_i64().filter(|n| *n >= 0).map(|level| PromptKind::OwnPower { level }),
+                            _ => None,
+                        };
+                        let approved = if let Some(prompt) = prompt {
+                            backend.ask_widget("Integration manager".into(), host.clone(), selected_room.clone(), prompt)
+                                .await.is_ok_and(|d| d.approve)
+                        } else { false };
                         let result = backend
                             .request(crate::backend::Command::ManagerRequest {
                                 viewer: viewer_id.clone(),
                                 request: message.request,
+                                approved,
                             })
                             .await
                             .unwrap_or_else(|e| json!({"error":{"message":e.to_string()}}));

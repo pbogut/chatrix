@@ -450,7 +450,7 @@ pub enum Command {
     IntegrationProvisioning(bool),
     LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>>, screen:ManagerScreen },
     LaunchPicker { target:crate::media::AttachmentTarget, session:String, picker:stickers::Picker },
-    ManagerRequest { viewer: String, request: Value },
+    ManagerRequest { viewer: String, request: Value, approved: bool },
     Message {
         room: String,
         row: String,
@@ -2093,18 +2093,22 @@ impl Actor {
                 self.widget_viewer = Some(crate::widget_viewer::Viewer::open(target.room,
                     crate::widget_viewer::Content::Widget(provider), session, url, &name, &self.handle).await?);
             }
-            Command::ManagerRequest { viewer, request } => {
+            Command::ManagerRequest { viewer, request, approved } => {
                 let window = self.widget_viewer.as_mut().context("integration manager closed")?;
                 ensure!(window.active(&self.handle)?, "integration manager no longer active");
                 let (room, manager) = window.manager(&viewer).context("integration manager changed")?;
                 let room = room.to_owned();
                 if request["action"] == "close_scalar" {
                     self.widget_viewer = None;
+                } else if request["action"] == "get_open_id_token" {
+                    ensure!(request["room_id"].is_null() && approved, "OpenID request not approved");
+                    manager.check_current(client, &self.deployment.integration_manager).await?;
+                    return integrations::identity_proof(client).await;
                 } else {
-                    if matches!(request["action"].as_str(), Some("set_widget" | "send_event" | "set_bot_options" | "set_plumbing_state" | "invite" | "kick")) {
+                    if matches!(request["action"].as_str(), Some("set_widget" | "send_event" | "set_bot_options" | "set_plumbing_state" | "invite" | "kick" | "set_bot_power")) {
                         manager.check_current(client, &self.deployment.integration_manager).await?;
                     }
-                    return integrations::manager_action(self.timeline(&room)?.room(), &request).await;
+                    return integrations::manager_action(self.timeline(&room)?.room(), &request, approved).await;
                 }
             }
             Command::AccountPreference(key, value) => {

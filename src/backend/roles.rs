@@ -111,6 +111,18 @@ fn user_overrides(content: &mut Value) -> Result<&mut serde_json::Map<String, Va
         .as_object_mut().context("invalid user levels")
 }
 
+pub(super) async fn set_bot_power(room: &Room, user: &UserId, level: Int, ignore_if_greater: bool, confirmed: bool) -> Result<()> {
+    let (mut content, levels) = read_levels(room).await?;
+    let current = levels.for_user(user);
+    if ignore_if_greater && current >= level { return Ok(()); }
+    let own = room.own_user_id();
+    check_member_level(&levels, own, user, level)?;
+    ensure!(user != own || confirmed, "change to your own power level not approved");
+    user_overrides(&mut content)?.insert(user.to_string(), json!(level));
+    room.send_state_event_raw("m.room.power_levels", "", content).await?;
+    Ok(())
+}
+
 pub(super) async fn command_role(
     room: &Room,
     target: &UserId,

@@ -17,7 +17,7 @@ pub enum ManagerScreen {
     Edit { id: String, event: String, name: String },
 }
 
-pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value) -> Result<Value> {
+pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value, approved: bool) -> Result<Value> {
     let has_room = !request["room_id"].is_null();
     ensure!(
         !has_room || request["room_id"] == room.room_id().as_str(),
@@ -46,6 +46,12 @@ pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value) -> 
             }
         }
         Some("read_events") => read_state(room, request).await,
+        Some("set_bot_power") => {
+            let user = matrix_sdk::ruma::UserId::parse(request["user_id"].as_str().context("missing user ID")?)?;
+            let level = request["level"].as_i64().filter(|n| *n >= 0).context("expected a nonnegative integer power level")?.try_into()?;
+            super::roles::set_bot_power(room, &user, level, request["ignoreIfGreater"] == true, approved).await?;
+            Ok(json!({"success":true}))
+        }
         Some(action @ ("invite" | "kick")) => {
             manager_membership(room, action, request).await?;
             Ok(json!({"success":true}))
@@ -345,11 +351,7 @@ impl Manager {
             .redirect(reqwest::redirect::Policy::none())
             .build()?;
         let endpoint = |path| format!("{}/{}?v=1.1", self.api.as_str().trim_end_matches('/'), path);
-        let identity = client.account().request_openid_token().await?;
-        let registration = response(http.post(endpoint("register")).json(&json!({
-            "access_token":identity.access_token, "token_type":identity.token_type,
-            "matrix_server_name":identity.matrix_server_name, "expires_in":identity.expires_in.as_secs()
-        }))).await?;
+        let registration = response(http.post(endpoint("register")).json(&identity_proof(&client).await?)).await?;
         let token = registration["scalar_token"]
             .as_str()
             .filter(|s| !s.is_empty())
@@ -413,6 +415,12 @@ impl Manager {
             .append_pair("scalar_token", token);
         Ok(Connection::Open(ui))
     }
+}
+
+pub(super) async fn identity_proof(client: &Client) -> Result<Value> {
+    let token = client.account().request_openid_token().await?;
+    Ok(json!({"access_token":token.access_token, "token_type":token.token_type,
+        "matrix_server_name":token.matrix_server_name, "expires_in":token.expires_in.as_secs()}))
 }
 
 async fn response(request: reqwest::RequestBuilder) -> Result<Value> {

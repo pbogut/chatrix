@@ -21,7 +21,10 @@ def interactive_manager(server, session, room):
       <button style="width:160px;height:80px" onclick="change(false)">Install widgets</button>
        <button style="width:160px;height:80px" onclick="change(true)">Remove widgets</button>
        <div><button style="width:160px;height:70px" onclick="member('invite')">Invite Ivy</button>
-       <button style="width:160px;height:70px" onclick="member('kick')">Remove Ivy</button></div>
+       <button style="width:160px;height:70px" onclick="member('kick')">Remove Ivy</button>
+       <button style="width:160px;height:70px" onclick="identity()">Verify identity</button></div>
+       <div><button style="width:160px;height:70px" onclick="power(false)">Set bot role</button>
+       <button style="width:160px;height:70px" onclick="power(true)">Change own role</button></div>
       <p>Garden integrations</p><output></output><script>
       const room = new URLSearchParams(location.search).get("room_id");
       let next = 0;
@@ -98,6 +101,34 @@ def interactive_manager(server, session, room):
          document.querySelector("output").textContent = reply.success ? "Member updated" : reply.error.message;
          document.body.style.background = reply.success ? (action === "invite" ? "#619a51" : "#91569a") : "#b85c26";
        }
+       async function identity() {
+         const proof = await ask("get_open_id_token", {room_id:null});
+         if (proof.error) {
+           document.body.style.background = "#c2803e";
+         } else if (proof.token_type === "Bearer" && proof.expires_in > 0) {
+           const response = await fetch("/verify-identity", {method:"POST", body:JSON.stringify(proof)});
+           if (response.ok && (await response.json()).sub === MATRIX_USER) {
+             document.body.style.background = "#7291cc";
+             document.querySelector("output").textContent = "Identity verified";
+           }
+         }
+       }
+       async function power(self) {
+         const user_id = self ? MATRIX_USER : "@ivy:chatrix.test";
+         const level = self ? 49 : MATRIX_USER.startsWith("@alice:") ? 5 : 7;
+         const changed = await ask("set_bot_power", {user_id, level});
+         if (!changed.success) {
+           document.body.style.background = "#826737";
+           return;
+         }
+         if (!self) {
+           const kept = await ask("set_bot_power", {user_id, level:2, ignoreIfGreater:true});
+           const invalid = await ask("set_bot_power", {user_id, level:-1});
+           if (!kept.success || !invalid?.error?.message) throw Error("wrong bot power response");
+         }
+         document.body.style.background = self ? "#879399" : "#6e8c8a";
+         document.querySelector("output").textContent = "Role saved";
+       }
       run().catch(e => document.querySelector("output").textContent = String(e));
       </script>""".replace("EXPECTED", str(count)).replace("MATRIX_USER", json.dumps(session["user_id"]))
 
@@ -136,6 +167,8 @@ def element(page, session):
             route.fulfill(json={"scalar_token":"garden"})
         elif path == "/account":
             route.fulfill(json={"user_id":session["user_id"]})
+        elif path == "/verify-identity":
+            route.fulfill(json=verify_proof(os.environ["CHATRIX_TEST_SERVER"], route.request.post_data_json))
         else:
             query = parse_qs(urlsplit(route.request.url).query)
             assert query["room_id"] == [os.environ["CHATRIX_TEST_ROOM"]]
@@ -180,12 +213,21 @@ def element(page, session):
     expect(frame.get_by_text("Widgets installed")).to_be_visible(timeout=20000)
     frame.get_by_role("button", name="Invite Ivy").click()
     expect(frame.get_by_text("Member updated")).to_be_visible(timeout=20000)
+    frame.get_by_role("button", name="Verify identity").click()
+    expect(frame.get_by_text("Identity verified")).to_be_visible(timeout=20000)
+    frame.get_by_role("button", name="Set bot role").click()
+    expect(frame.get_by_text("Role saved")).to_be_visible(timeout=20000)
     frame.get_by_role("button", name="Close manager").click()
     expect(page.locator("iframe[title='Integration manager']")).to_have_count(0)
     print("PASS: Element's disabled dialog made no manager request. After Chatrix enabled provisioning, Element registered, checked the account and displayed the room's integration manager.", flush=True)
 
 
 EVENT = "im.vector.setting.integration_provisioning"
+
+
+def verify_proof(server, proof):
+    with urlopen(server + "/_matrix/federation/v1/openid/userinfo?" + urlencode({"access_token":proof["access_token"]})) as result:
+        return json.load(result)
 
 
 def run(member, server, until, open_element, other_device):
@@ -297,6 +339,10 @@ def test_manager_window(app, server, until, owner):
             self.wfile.write(body.encode())
         def do_POST(self):
             path = urlsplit(self.path)
+            if path.path == "/verify-identity":
+                proof = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self.reply(json.dumps(verify_proof(server, proof)))
+                return
             if path.path == "/_matrix/integrations/v1/terms":
                 assert self.headers["Authorization"] == "Bearer garden-ticket"
                 accepted = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["user_accepts"]
@@ -306,8 +352,7 @@ def test_manager_window(app, server, until, owner):
                 return
             assert path.path == "/api/register" and parse_qs(path.query)["v"] == ["1.1"]
             token = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            with urlopen(server + "/_matrix/federation/v1/openid/userinfo?" + urlencode({"access_token":token["access_token"]})) as result:
-                assert json.load(result)["sub"] == session["user_id"]
+            assert verify_proof(server, token)["sub"] == session["user_id"]
             requests.append("register")
             self.reply(json.dumps({"scalar_token":"garden-ticket"}))
         def do_GET(self):
@@ -414,8 +459,9 @@ def test_manager_window(app, server, until, owner):
             assert len(agreements) == 1 and account_data(server, session, "m.accepted_terms") == expected
             print("PASS: cancelling terms sent no agreement. A policy version change cleared the selection. Only the manager's two policy URLs reached its terms endpoint. The accepted translation and other account fields survived restart, and previously accepted policies needed no second selection.", flush=True)
             until("manager verified the SDK replies on its page", lambda: painted("37914a"))
-            def widget_button(x):
-                app.xdo("mousemove", "--window", window, str(x), "45", "click", "1")
+            def manager_button(x, y=45):
+                # App-owned confirmations raise the chat window above the manager.
+                app.xdo("windowactivate", "--sync", window, "mousemove", "--window", window, x, y, "click", 1)
             def state(path, value=None):
                 url = server + "/_matrix/client/v3/rooms/" + quote(room_id, safe="") + "/state/" + path
                 headers = {"Authorization":"Bearer " + owner["access_token"], "Content-Type":"application/json"}
@@ -427,12 +473,28 @@ def test_manager_window(app, server, until, owner):
             bot = "m.room.bot.options/_%40ivy%3Achatrix.test"
             ivy = "m.room.member/%40ivy%3Achatrix.test"
             assert state(ivy)["membership"] == "invite"
-            def bot_button(x):
-                app.xdo("mousemove", "--window", window, x, 125, "click", 1)
-            bot_button(230)
+            def token_count():
+                return int(subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+                    "import sqlite3,sys; print(sqlite3.connect('/data/homeserver.db').execute("
+                    "'SELECT COUNT(*) FROM open_id_tokens WHERE user_id = ?', (sys.argv[1],)).fetchone()[0])", session["user_id"]]))
+            before_proof = token_count()
+            manager_button(390, 125)
+            app.press_button("Cancel")
+            until("manager received the identity denial", lambda: painted("c2803e"))
+            assert token_count() == before_proof
+            manager_button(390, 125)
+            app.press_button("Share identity")
+            until("manager verified the fresh proof at Synapse", lambda: painted("7291cc"))
+            assert token_count() == before_proof + 1
+            print("PASS: the page in Element verified an OpenID identity token. Cancelling the manager's separate identity request in Chatrix issued no token. Approval issued one token, which the page verified with Synapse.", flush=True)
+            ivy_user = "@ivy:chatrix.test"
+            manager_button(75, 193)
+            until("role change denied", lambda: painted("826737"))
+            assert state("m.room.power_levels/")["users"][ivy_user] == 5
+            manager_button(230, 125)
             until("ordinary member could not remove Ivy", lambda: painted("b85c26"))
             assert state(ivy)["membership"] == "invite"
-            widget_button(230)
+            manager_button(230)
             until("room update denied; personal picker saved", lambda: painted("d9aa67"))
             assert state(shared)["name"] == "Garden " + owner["user_id"]
             for path in (installation, bot):
@@ -441,25 +503,41 @@ def test_manager_window(app, server, until, owner):
             assert account_data(server, session, "m.widgets")["garden-picker"]["content"]["creatorUserId"] == session["user_id"]
             levels = state("m.room.power_levels/")
             levels.setdefault("users", {})[session["user_id"]] = 50
+            levels.setdefault("events", {})["m.room.power_levels"] = 50
+            levels["org.example.garden"] = {"keep":True}
             state("m.room.power_levels/", levels)
-            bot_button(230)
+            manager_button(75, 193)
+            until("role change succeeded", lambda: painted("6e8c8a"))
+            levels = state("m.room.power_levels/")
+            assert levels["users"][ivy_user] == 7 and levels["org.example.garden"] == {"keep":True}
+            manager_button(230, 193)
+            app.press_button("Cancel")
+            until("self-demotion cancelled", lambda: painted("826737"))
+            assert state("m.room.power_levels/") == levels
+            manager_button(230, 193)
+            app.press_button("Change my power level")
+            until("self-demotion applied", lambda: painted("879399"))
+            assert state("m.room.power_levels/")["users"][session["user_id"]] == 49
+            state("m.room.power_levels/", levels)
+            print("PASS: Element set Ivy's role to 5. The ordinary Chatrix member could not change it; after promotion they set 7 and a lower ignoreIfGreater request kept 7. A cancelled self-demotion kept the full power-level event content; confirming set 49 and preserved the unrelated field.", flush=True)
+            manager_button(230, 125)
             until("moderator withdrew the invitation", lambda: painted("91569a"))
             assert state(ivy)["membership"] == "leave" and state(ivy)["reason"] == "The garden integration was removed"
-            bot_button(75)
+            manager_button(75, 125)
             until("moderator invited Ivy", lambda: painted("619a51"))
             assert state(ivy)["membership"] == "invite"
-            widget_button(230)
+            manager_button(230)
             until("permitted update reached the manager's list", lambda: painted("ab74b2"))
             assert state(shared)["name"] == "Garden " + session["user_id"]
             for path in (installation, bot):
                 assert state(path) == {"garden":session["user_id"]}
             assert state("m.room.plumbing/") == {"status":session["user_id"]}
-            widget_button(390)
+            manager_button(390)
             until("manager removed both widgets", lambda: painted("c94c87"))
             assert state(shared) == {} and account_data(server, session, "m.widgets") == {"garden":widget}
             assert state(installation) == {} and state(bot) == {} and state("m.room.plumbing/") == {"status":"disabled"}
             assert "garden-picker" in account_data(server, owner, "m.widgets")
-            app.xdo("mousemove", "--window", window, "70", "45", "click", "1")
+            manager_button(70)
             until("the manager closed itself", lambda: not viewer())
             print("PASS: the same manager page in Element and Chatrix read the current member count, encryption state and message permission, received an error for another room and closed from its own button.", flush=True)
             print("PASS: both managers read the join rule and their user's membership, got null for missing bot options and limited member state to one or zero events. A missing member returned no events; a disallowed type and a timeline read returned errors.", flush=True)
@@ -498,7 +576,7 @@ def test_manager_window(app, server, until, owner):
                            screens[-1].get("integ_id") == ["fern-card"] and viewer())
             assert screens[-1]["screen"] == ["type_m.custom"]
             until("widget-specific manager checked the room", lambda: painted("37914a"))
-            widget_button(70)
+            manager_button(70)
             until("widget editor closed", lambda: not viewer())
             print("PASS: only the managed widget offered Edit. Cancelling, replacing its event or losing the editing role before confirmation made no manager request. After promotion, Edit opened the manager with the correct widget type, ID and room.", flush=True)
         finally:
