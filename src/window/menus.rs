@@ -60,7 +60,7 @@ pub(super) fn install(cx: &mut App) {
         MenuItem::os_action("Cut", input::Cut, OsAction::Cut),
         MenuItem::os_action("Copy", input::Copy, OsAction::Copy),
         MenuItem::os_action("Paste", input::Paste, OsAction::Paste),
-        MenuItem::action("Paste and Match Style", input::Paste),
+        MenuItem::action("Paste and Match Style", input::PasteAndMatchStyle),
         MenuItem::action("Delete", input::Delete),
         MenuItem::os_action("Select All", input::SelectAll, OsAction::SelectAll),
     ]);
@@ -94,7 +94,14 @@ pub(super) fn install(cx: &mut App) {
             KeyBinding::new("alt-f4", QuitApplication, None),
         ]);
     }
-    cx.bind_keys([KeyBinding::new("secondary-q", QuitApplication, None)]);
+    cx.bind_keys([
+        KeyBinding::new("secondary-q", QuitApplication, None),
+        KeyBinding::new(
+            if cfg!(target_os = "macos") { "alt-cmd-shift-v" } else { "ctrl-shift-v" },
+            input::PasteAndMatchStyle,
+            Some("Input"),
+        ),
+    ]);
     cx.bind_keys([KeyBinding::new(
         if cfg!(target_os = "macos") {
             "ctrl-cmd-f"

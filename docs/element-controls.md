@@ -382,11 +382,11 @@ The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a99
 | Edit > Undo | Focused editor with an edit | Undo typing in a reply and check the reply target survives. |
 | Edit > Redo | Focused editor with an undone edit | Restore the same text and selection. |
 | Edit > Cut | Editable selection | Cut part of a draft. Paste into another field and compare both fields. |
-| Edit > Copy | Selected text | Copy a selection without modifying the original. |
+| Edit > Copy | Selected text | `--desktop-menus` copies the selected word from a DM draft, then deletes the selection and checks the clipboard still contains the word. |
 | Edit > Paste | Focused editor and clipboard | Paste text at the caret; in the composer also check an image from the clipboard. |
-| Edit > Paste and Match Style | Focused editor and styled clipboard text | Paste styled text, send and check whether the destination's formatting was used. |
-| Edit > Delete | Focused editor | Delete the selected words. Check the clipboard still contains its previous text. |
-| Edit > Select All | Focused editor | Replace the selection in a settings field; the room draft should survive. |
+| Edit > Paste and Match Style | Focused editor and clipboard text | `--desktop-menus` offers both plain and bold Mulberry on the clipboard. The menu inserts the plain word and the homeserver receives a text message without HTML. Ctrl+Shift+V with only an image on the clipboard keeps the text selected and stages no attachment. |
+| Edit > Delete | Focused editor | `--desktop-menus` deletes Elm from the DM draft. The clipboard retains Elm. |
+| Edit > Select All | Focused editor | `--desktop-menus` selects the whole DM draft, copies it and returns to a different draft in the workshop. |
 | Edit > Speech > Start Speaking | macOS, selected text | Listen for that selection using the OS speech service. |
 | Edit > Speech > Stop Speaking | macOS, speech in progress | Stop a long selection before it finishes. |
 | View > Zoom In | Current window | Enlarge both the room list and composer. Repeat with the numeric keypad shortcut. |

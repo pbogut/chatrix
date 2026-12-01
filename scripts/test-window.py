@@ -907,6 +907,8 @@ with ExitStack() as cleanup:
         menu("Edit")
         alice.click("Paste", right=230)
         alice.see("Leaves", left=440)
+        from desktop_edit_journey import run as edit_menu
+        edit_menu(alice, root, SERVER, until, menu, pick)
         menu("View")
         pick("Preferences")
         alice.see("Account")

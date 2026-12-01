@@ -106,6 +106,7 @@ actions!(
         Copy,
         Cut,
         Paste,
+        PasteAndMatchStyle,
         Undo,
         Redo,
         MoveToStartOfLine,
@@ -2805,11 +2806,19 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     pub(super) fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        self.paste_from_clipboard(false, window, cx);
+    }
+
+    fn paste_and_match_style(&mut self, _: &PasteAndMatchStyle, window: &mut Window, cx: &mut Context<Self>) {
+        self.paste_from_clipboard(true, window, cx);
+    }
+
+    fn paste_from_clipboard(&mut self, text_only: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_editable() {
             return;
         }
         if let Some(clipboard) = cx.read_from_clipboard() {
-            self.insert_clipboard(clipboard, window, cx);
+            self.insert_clipboard(clipboard, text_only, window, cx);
             return;
         }
         // The synchronous read is empty on platforms whose clipboard is
@@ -2831,7 +2840,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                         && this.focus_handle.is_focused(window)
                         && this.paste_target() == target
                     {
-                        this.insert_clipboard(clipboard, window, cx);
+                        this.insert_clipboard(clipboard, text_only, window, cx);
                     }
                 })
                 .ok();
@@ -2859,12 +2868,18 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// nothing.
     fn insert_clipboard(
         &mut self,
-        clipboard: ClipboardItem,
+        mut clipboard: ClipboardItem,
+        text_only: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if text_only {
+            clipboard.entries.retain(|entry| matches!(entry, gpui::ClipboardEntry::String(_)));
+        }
         let Some(mut new_text) = clipboard.text().filter(|text| !text.is_empty()) else {
-            cx.emit(InputEvent::PasteWithoutText);
+            if !text_only {
+                cx.emit(InputEvent::PasteWithoutText);
+            }
             return;
         };
         // A paste is one atomic edit, never part of a typing run.
@@ -4650,6 +4665,7 @@ impl<M: InputModeKind> Render for InputBaseState<M> {
                     .on_action(window.listener_for(&entity, InputBaseState::enter))
                     .on_action(window.listener_for(&entity, InputBaseState::escape))
                     .on_action(window.listener_for(&entity, InputBaseState::paste))
+                    .on_action(window.listener_for(&entity, InputBaseState::paste_and_match_style))
                     .on_action(window.listener_for(&entity, InputBaseState::cut))
                     .on_action(window.listener_for(&entity, InputBaseState::undo))
                     .on_action(window.listener_for(&entity, InputBaseState::redo))
