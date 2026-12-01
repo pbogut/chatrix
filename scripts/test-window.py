@@ -156,7 +156,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
-                or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
+                or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
@@ -1047,8 +1047,13 @@ with ExitStack() as cleanup:
         check_index(alice, Desktop("bob", root, cleanup), until)
         sys.exit(0)
     if sys.argv[1:] == ["--search"]:
+        def result(text):
+            name = until("accessible search result " + text, lambda: next((b for b in
+                json.loads(alice.accessible_controls()) if b.startswith("Show message from ") and text in b), None))
+            alice.press_button(name)
+            return name
         def search(query):
-            alice.click("Search", left=440)
+            alice.press_button("Search this room")
             alice.click("Find", left=440, right=800)
             alice.xdo("type", query)
         bob = Desktop("bob", root, cleanup)
@@ -1060,7 +1065,7 @@ with ExitStack() as cleanup:
         subprocess.run(["docker", "pause", container], check=True)
         try:
             search("sCaRlEt")
-            alice.click("Primrose", left=440)
+            result("Scarlet Primrose")
             alice.see("earlier", left=440)
             alice.see("Primrose", left=440)
             alice.see("UnsentDraft", left=440)
@@ -1117,8 +1122,8 @@ with ExitStack() as cleanup:
         alice.xdo("type", "pie")
         alice.see("Brambleberrypie", left=440)
         print("PASS: Ctrl+F focused room search after restart. Escape returned typing to the draft. Reset restored the default shortcut behavior.", flush=True)
-        alice.click("Search", left=440)
-        alice.click("all", left=440)
+        alice.press_button("Search this room")
+        alice.press_button("Search all rooms")
         def global_search(term):
             close = alice.see("Close", left=440)
             alice.xdo("mousemove", "--window", alice.window, 540,
@@ -1128,11 +1133,11 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Return")
         global_search("Archive")
         alice.see("20", left=440)
-        alice.click("More", left=440)
+        alice.press_button("More results")
         alice.see("40", left=440)
         global_search("Amber")
         alice.see("Sycamore", left=440)
-        alice.click("Sequoia", left=440)
+        assert "Workshop DM" in result("Sequoia")
         alice.see("Sequoia", left=440)
         alice.see("Welcome", left=440)
         alice.click("Outside", left=70, right=438)
@@ -1142,9 +1147,10 @@ with ExitStack() as cleanup:
         alice.click("Encrypted", left=70, right=438)
         alice.see("Ultramarine", left=440)
         alice.click("Outside", left=70, right=438)
-        alice.click("Search", left=440)
-        alice.click("all", left=440)
-        alice.click("device", left=440)
+        until("outside room opened", lambda: alice.selected() != ROOM)
+        alice.press_button("Search this room")
+        alice.press_button("Search all rooms")
+        alice.press_button("On this device")
         subprocess.run(["docker", "pause", container], check=True)
         try:
             global_search("Ultramarine")

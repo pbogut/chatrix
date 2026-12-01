@@ -273,8 +273,9 @@ export default class Timeline extends View {
     const global = this.allRooms, page = this.globalResults;
     const {items, atStart} = global ? {items:page?.items ?? [], atStart:true} : searchRoomHistory(query);
     const names = global ? new Map(rooms().map(r => [r.id, r.name])) : null;
-    const button = (id, text, action) => div().id(id).p(6).rounded(5).cursor_pointer()
-      .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
+    const button = (id, text, action) => Button.new(id).accessibility_label(text).p(6).rounded(5).cursor_pointer()
+      .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+      .on_click((_, cx) => action(cx)).child(text);
     return v_flex().size_full().px(12).py(8).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
       .child(h_flex().items_center().gap(4)
          .child(Input.new(this.query).flex_1().h(36).px(6).bg(colors.field))
@@ -294,11 +295,15 @@ export default class Timeline extends View {
         ? `${items.length} ${items.length === 1 ? "match" : "matches"}` : atStart ? "No matching messages" : "No matches in loaded messages")))
       .child(list("search-results-" + (global ? "all" : room), items.length, i => items[i].id, i => {
         const r = items[i];
-        return v_flex().id(r.id).cursor_pointer().py(6).gap(3).border_b(1).border_color(colors.border)
-           .accessibility_label("Show message from " + (r.name || r.sender))
-           .when(global, el => el.child(div().font_semibold().child(names.get(r.room) || r.room)))
-          .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
-          .child(div().child(r.body));
+         const sender = contactLabel(r.sender) || r.name || r.sender;
+         const roomName = global ? names.get(r.room) || r.room : "";
+         return Button.new(r.id).item_action(r.id).w_full().justify_start().cursor_pointer()
+           .accessibility_label(`Show message from ${sender}${global ? " in " + roomName : ""}: ${r.body}`)
+           .focus(el => el.bg(colors.selected)).border_b(1).border_color(colors.border)
+           .child(v_flex().min_w(0).py(6).gap(3)
+             .when(global, el => el.child(div().font_semibold().child(roomName)))
+             .child(div().text_color(colors.accent).child(sender))
+             .child(div().child(r.body)));
        }).flex_1().min_h(0).on_item_click((id, cx) => {
          if (global) {
            const hit = items.find(item => item.id === id);
