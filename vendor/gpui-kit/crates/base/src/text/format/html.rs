@@ -438,6 +438,32 @@ fn parse_node(
             ref attrs,
             ..
         } => match name.local {
+            local_name!("pre") => {
+                fn append_text(node: &Node, text: &mut String) {
+                    match &node.data {
+                        NodeData::Text { contents } => text.push_str(&contents.borrow()),
+                        NodeData::Element { name, .. } if name.local == local_name!("br") => text.push('\n'),
+                        NodeData::Element { .. } => {
+                            for child in node.children.borrow().iter() {
+                                append_text(child, text);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let mut code = String::new();
+                append_text(node, &mut code);
+                let language = node.children.borrow().iter().find_map(|child| {
+                    let NodeData::Element { name, attrs, .. } = &child.data else { return None };
+                    if name.local != local_name!("code") { return None; }
+                    attr_value(attrs, local_name!("class"))?.split_whitespace()
+                        .find_map(|class| class.strip_prefix("language-")).map(str::to_owned)
+                });
+                let mut children = Vec::new();
+                consume_paragraph(&mut children, paragraph);
+                children.push(BlockNode::CodeBlock(node::CodeBlock::from_code(code, language)));
+                Some(BlockNode::Root { children, span: None })
+            }
             local_name!("br") => Some(BlockNode::Break {
                 html: true,
                 span: None,

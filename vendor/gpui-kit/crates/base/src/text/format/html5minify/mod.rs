@@ -6,8 +6,9 @@
 use std::{cell::RefCell, io, rc::Rc, str};
 
 use html5ever::{
-    Attribute, ParseOpts, QualName, parse_document,
-    tendril::{Tendril, TendrilSink, fmt::UTF8},
+    parse_document,
+    tendril::{fmt::UTF8, Tendril, TendrilSink},
+    Attribute, ParseOpts, QualName,
 };
 use markup5ever_rcdom::{Node, NodeData, RcDom};
 
@@ -63,6 +64,7 @@ pub struct Minifier<'a, W: io::Write> {
 /// Holds node positional context.
 struct Context<'a> {
     parent: &'a Node,
+    preserve_spaces: bool,
     parent_context: Option<&'a Context<'a>>,
     left: Option<&'a [Rc<Node>]>,
     right: Option<&'a [Rc<Node>]>,
@@ -187,27 +189,16 @@ where
                 let contents = contents.borrow();
                 let contents = contents.as_ref();
 
+                if ctx.as_ref().is_some_and(|c| c.preserve_spaces) {
+                    return self.write(contents.as_bytes(), reserved_entity);
+                }
                 if !self.collapse_whitespace {
                     return self.w.write_all(contents.as_bytes());
                 }
 
-                // Check if parent is whitespace preserving element or contains code (<script>, <style>)
-                let (skip_collapse_whitespace, contains_code) =
-                    ctx.as_ref().map_or((false, false), |ctx| {
-                        if let NodeData::Element { name, .. } = &ctx.parent.data {
-                            let name = name.local.as_ref();
-
-                            (preserve_whitespace(name), contains_code(name))
-                        } else {
-                            (false, false)
-                        }
-                    });
-
-                if skip_collapse_whitespace {
-                    return self.w.write_all(contents.as_bytes());
-                }
-
-                if contains_code {
+                if ctx.as_ref().is_some_and(|c|
+                    matches!(&c.parent.data, NodeData::Element { name, .. } if contains_code(name.local.as_ref()))
+                ) {
                     return self
                         .w
                         .write_all(contents.trim_matches(is_ascii_whitespace).as_bytes());
@@ -271,6 +262,13 @@ where
                     self.write_start_tag(name, &attrs)?;
                 }
 
+                // HTML parsing consumes the first newline just inside <pre>
+                // or <textarea>. Keep a literal leading blank line on reparse.
+                if preserve_whitespace(tag) && node.children.borrow().first().is_some_and(|n|
+                    matches!(&n.data, NodeData::Text { contents } if contents.borrow().starts_with('\n'))
+                ) {
+                    self.w.write_all(b"\n")?;
+                }
                 self.minify_children(ctx, node)?;
 
                 if !omit_end_tag {
@@ -453,6 +451,8 @@ where
     fn minify_children(&mut self, ctx: &Option<Context>, node: &Node) -> io::Result<()> {
         let children = node.children.borrow();
         let l = children.len();
+        let preserve_spaces = ctx.as_ref().is_some_and(|c| c.preserve_spaces)
+            || matches!(&node.data, NodeData::Element { name, .. } if preserve_whitespace(name.local.as_ref()));
 
         children.iter().enumerate().try_for_each(|(i, child)| {
             if self.preceding_whitespace && is_block_element(child) {
@@ -462,6 +462,7 @@ where
             self.minify_node(
                 &Some(Context {
                     parent: node,
+                    preserve_spaces,
                     parent_context: ctx.as_ref(),
                     left: if i > 0 { Some(&children[..i]) } else { None },
                     right: if i + 1 < l {
