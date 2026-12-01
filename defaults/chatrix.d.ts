@@ -191,6 +191,8 @@ declare module "chatrix" {
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;
   export function hasWidgetPanel(): boolean;
+  export function openWidgetEvent(): string | null;
+  export function openRoomWidget(roomId: string, eventId: string): Promise<void>;
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];

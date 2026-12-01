@@ -3,7 +3,7 @@ import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, Te
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
-import { setRoomWidgetPinned } from "chatrix";
+import { hasWidgetPanel, maximiseRoomWidget, openRoomWidget, openWidgetEvent, setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
@@ -151,6 +151,24 @@ export default class Members extends View {
         .focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field)).cursor_pointer()
         .on_click((_, cx) => action(cx)).child(text);
       const review = this.removeWidget;
+      const event = openWidgetEvent();
+      const opened = event && widgets?.items.find(widget => widget.eventId === event);
+      if (opened) {
+        return root.gap(8)
+          .child(control("back", "Back to Extensions", "Back to Extensions", () => showRoomPanel("extensions")))
+          .child(div().font_semibold().child(opened.name)).child(div().child(opened.origin))
+          .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + opened.sender))
+          .child(div().child("Widget content has not been loaded."))
+          .child(control("pin", "Pin " + opened.name, "Pin", cx => this.run(cx, async () => {
+            await setRoomWidgetPinned(room.id, opened.id, true);
+            if (selectedRoom() === room.id && roomPanel() === "extensions") showRoomPanel("extensions");
+          })).disabled(!!this.busy || widgets.pinned.length >= 3))
+          .when(hasWidgetPanel(), el => el.child(control("maximise", "Maximise " + opened.name, "Maximise", cx => this.run(cx, async () => {
+            await maximiseRoomWidget(room.id, opened.id);
+            if (selectedRoom() === room.id) closeRoomPanel();
+          })).disabled(!!this.busy)))
+          .when(!!this.error, el => el.child(this.error));
+      }
       return root.gap(8)
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Extensions"))
           .child(control("info", "Room info", "Info", () => showRoomPanel("info")))
@@ -164,7 +182,11 @@ export default class Members extends View {
             const full = !pinned && widgets.pinned.length >= 3;
             const pinLabel = `${pinAction} ${widget.name} ${widget.id}` + (full ? ": unpin another widget first" : "");
             const card = v_flex().id(widget.id).gap(3).py(6).border_b(1).border_color(colors.border)
-              .child(div().font_semibold().child(widget.name)).child(div().child(widget.origin))
+              .child(control("open-" + widget.id, "Open " + widget.name + " " + widget.id, widget.name,
+                cx => this.run(cx, () => openRoomWidget(room.id, widget.eventId)))
+                .font_semibold().disabled(pinned || maximised)
+                .when(pinned || maximised, el => el.tooltip(pinned ? "Unpin to view in the right panel" : "Minimise to view in the right panel")))
+              .child(div().child(widget.origin))
               .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + widget.sender))
               .child(control("pin-" + widget.id, pinLabel, full ? "Unpin another widget first" : pinAction,
                 cx => this.run(cx, () => setRoomWidgetPinned(room.id, widget.id, !pinned)))

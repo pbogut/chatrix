@@ -82,11 +82,19 @@ def run(app, server, until, open_element, other_device):
     def unpin_button():
         return next((name for name in json.loads(bob.accessible_controls()) if name.startswith("Unpin Custom ")), None)
     unpin = until("Element pin reached Bob's other window", unpin_button)
+    selected = unpin.removeprefix("Unpin Custom ")
+    other = next(id for id in saved if id != selected)
+    assert bob.accessible_controls("--can-press", "Open Custom " + selected).strip() == "false"
+    bob.press_button("Open Custom " + other)
+    bob.see("loaded", left=800)
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("loaded", left=800)
+    bob.press_button("Back to Extensions")
     bob.see("Custom", left=440, right=800)
     assert not any(name.startswith("Pinned widget:") for name in json.loads(app.accessible_controls()))
     bob.press_button(unpin)
-    selected = unpin.removeprefix("Unpin Custom ")
-    other = next(id for id in saved if id != selected)
     def put(path, content, auth):
         with urlopen(Request(server + path, json.dumps(content).encode(), {**auth, "Content-Type":"application/json"}, method="PUT")) as response:
             return json.load(response)
@@ -294,6 +302,21 @@ def run(app, server, until, open_element, other_device):
     app.press_button("Extensions")
     assert all("Pin " + saved[id]["name"] + " " + id in json.loads(app.accessible_controls()) for id in saved)
     print("PASS: maximising Birch moved it to the centre and the draft to the right. Alice's other session and restart restored that layout. Unmaximise pinned only Birch; Minimise returned all four widgets to Extensions. Bob kept his pins.", flush=True)
+    app.press_button("Open Birch Birch")
+    app.press_button("Maximise Birch")
+    until("maximised the open Extensions widget", lambda: centred(app))
+    app.press_button("Minimise")
+    app.press_button("Room info: Encrypted workshop")
+    app.press_button("Extensions")
+    app.press_button("Open Birch Birch")
+    app.press_button("Pin Birch")
+    app.press_button("Unpin Birch Birch")
+    app.press_button("Open Birch Birch")
+    put(path.rsplit("/", 1)[0] + "/Birch", {**saved["Birch"], "name":"Holly"}, headers)
+    saved["Birch"]["name"] = "Holly"
+    until("replaced definition closed its card", lambda: "Open Holly Birch" in json.loads(app.accessible_controls()))
+    app.see("Widgetdraft", left=440)
+    print("PASS: Bob reopened the same widget after restart and could not open his pinned widget a second time. Alice pinned and maximised from its card. Replacing the widget returned her to Extensions with the room draft intact.", flush=True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     config = app.config / "config.json"

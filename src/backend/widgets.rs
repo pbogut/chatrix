@@ -21,6 +21,23 @@ pub struct RoomWidgets {
     default_height_px: u32,
 }
 
+impl RoomWidgets {
+    pub(super) fn available_in_panel(&self, event: &matrix_sdk::ruma::EventId) -> bool {
+        self.items.iter().any(|w| w.event_id == event.as_str()
+            && self.maximised.as_ref() != Some(&w.id) && !self.pinned.contains(&w.id))
+    }
+}
+
+impl super::State {
+    pub fn open_widget_event(&self) -> Option<&matrix_sdk::ruma::EventId> {
+        if !matches!(self.room_panel, Some(super::RoomPanel::Extensions)) {
+            return None;
+        }
+        let event = self.selection.room_panels.get(&self.selection.room)?.widget.as_deref()?;
+        self.room_widgets.as_ref()?.available_in_panel(event).then_some(event)
+    }
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Widget {

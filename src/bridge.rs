@@ -441,6 +441,7 @@ pub fn chat(
         "recentlyViewedRooms",
         "pinnedMessages",
         "roomWidgets",
+        "openWidgetEvent",
         "roomEffects",
         "roomFiles",
         "mediaPreviewVisible",
@@ -489,6 +490,7 @@ pub fn chat(
                 "recentlyViewedRooms" => json!(s.viewed_rooms()),
                 "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
                 "roomWidgets" => json!(s.room_widgets),
+                "openWidgetEvent" => json!(s.open_widget_event()),
                 "roomEffects" => json!(s.effect_names()),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
                     && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>(),
@@ -797,6 +799,7 @@ pub fn chat(
     let home = backend.clone();
     let pins = backend.clone();
     let widget_backend = backend.clone();
+    let open_widget = backend.clone();
     let widget_layout = backend.clone();
     let maximise_widget = backend.clone();
     let widget_order = backend.clone();
@@ -927,6 +930,12 @@ pub fn chat(
         .async_function("removeRoomWidget", move |args| {
             let command = Command::RemoveWidget { room: args.string(0)?.into(), id: args.string(1)?.into(), event: args.string(2)?.into() };
             let backend = widget_backend.clone();
+            Ok(async move { execute(backend, command).await })
+        })
+        .async_function("openRoomWidget", move |args| {
+            let event = matrix_sdk::ruma::EventId::parse(args.string(1)?).map_err(|e| HostError::new(e.to_string()))?;
+            let command = Command::OpenRoomWidget(args.string(0)?.into(), event);
+            let backend = open_widget.clone();
             Ok(async move { execute(backend, command).await })
         })
         .async_function("setRoomWidgetPinned", move |args| {

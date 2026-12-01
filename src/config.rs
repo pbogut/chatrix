@@ -570,6 +570,8 @@ pub struct SavedRoomPanel {
     pub open: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<matrix_sdk::ruma::OwnedEventId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub widget: Option<matrix_sdk::ruma::OwnedEventId>,
 }
 
 #[cfg(test)]

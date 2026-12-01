@@ -415,6 +415,7 @@ pub enum Command {
     PanelWidth(String, crate::config::PanelWidth),
     IrcDisplayNameWidth(String, Option<u16>),
     ShowRoomPanel(Option<RoomPanel>),
+    OpenRoomWidget(String, matrix_sdk::ruma::OwnedEventId),
     ReopenRoomPanel,
     RestoreRoomPanel,
     MoreThreads(String),
@@ -1762,7 +1763,7 @@ impl Actor {
                     }
                     let panels = &mut s.selection.room_panels;
                     if let Some(page) = page {
-                        panels.insert(s.selection.room.clone(), SavedRoomPanel { page, open: true, thread: None });
+                        panels.insert(s.selection.room.clone(), SavedRoomPanel { page, open: true, thread: None, widget: None });
                     } else if let Some(saved) = panels.get_mut(&s.selection.room) {
                         saved.open = false;
                     }
@@ -1774,7 +1775,7 @@ impl Actor {
                 self.handle.edit(|s| {
                     if s.has_room_panel && !s.selection.room.is_empty() {
                         let card = s.selection.room_panels.entry(s.selection.room.clone())
-                            .or_insert(SavedRoomPanel { page: RoomPanel::Info, open: true, thread: None });
+                            .or_insert(SavedRoomPanel { page: RoomPanel::Info, open: true, thread: None, widget: None });
                         card.open = true;
                     }
                 });
@@ -1782,6 +1783,19 @@ impl Actor {
                 Box::pin(self.restore_room_panel()).await?;
             }
             Command::RestoreRoomPanel => {
+                Box::pin(self.restore_room_panel()).await?;
+            }
+            Command::OpenRoomWidget(room, event) => {
+                {
+                    let mut state = self.handle.state.write().unwrap();
+                    ensure!(state.has_room_panel && state.selection.room == room, "the room panel is unavailable");
+                    ensure!(state.room_widgets.as_ref().is_some_and(|w| w.available_in_panel(&event)),
+                        "the widget is no longer available in Extensions");
+                    state.selection.room_panels.insert(room, SavedRoomPanel {
+                        page: RoomPanel::Extensions, open: true, widget: Some(event), thread: None,
+                    });
+                }
+                self.save_selection()?;
                 Box::pin(self.restore_room_panel()).await?;
             }
             Command::MoreThreads(id) => {
@@ -1796,7 +1810,7 @@ impl Actor {
                 Box::pin(self.open_thread(&room, &thread)).await?;
                 self.handle.edit(|s| {
                     s.selection.room_panels.insert(room, SavedRoomPanel {
-                        page: RoomPanel::Threads, open: true, thread: Some(thread),
+                        page: RoomPanel::Threads, open: true, thread: Some(thread), widget: None,
                     });
                 });
                 self.save_selection()?;
