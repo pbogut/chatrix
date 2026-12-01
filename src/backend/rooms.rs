@@ -63,7 +63,7 @@ impl Activity {
                     .flatten()
                     .unwrap_or_default();
                 match kind.as_str() {
-                    "m.room.message" => content["body"].as_str().unwrap_or("Message").to_owned(),
+                    "m.room.message" => crate::spoilers::preview(&content, "Message"),
                     "m.room.encrypted" => "Encrypted message".into(),
                     _ => String::new(),
                 }
@@ -73,9 +73,9 @@ impl Activity {
                     .content
                     .raw()
                     .0
-                    .get_field::<String>("body")
+                    .deserialize_as_unchecked::<Value>()
                     .ok()
-                    .flatten()
+                    .map(|content| crate::spoilers::preview(&content, ""))
                     .unwrap_or_default()
             }
             _ => String::new(),

@@ -1,6 +1,7 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { quotedSelection } from "./format.js";
+import { Spoilers } from "./spoilers.js";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
@@ -152,6 +153,7 @@ export default class Members extends View {
     if (roomPanel() === "threads") {
       const thread = threadConversation();
       if (thread) {
+        if (previousRoot !== thread.root || this.replyRoom !== room.id) this.spoilers = new Spoilers();
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
         this.replyRoot = thread.root; this.replyRoom = room.id;
@@ -206,8 +208,8 @@ export default class Members extends View {
               .child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
                 .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
                .when(row.emote, el => el.child("* " + name))
-               .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody)
-                 .scrollable(false).text_color(colors.text).text_size(row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta) :
+                .child(row.formattedBody ? this.spoilers.render("reply-" + row.id, row.formattedBody,
+                  row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta, colors) :
                  SelectableText.new("reply-" + row.id, row.body, i).min_w(0)))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
@@ -222,8 +224,9 @@ export default class Members extends View {
             this.threadMenu = {root:thread.root, key, selection:event.selection};
             cx.notify();
           })
-          .on_item_click((key, cx) => {
-            const row = rows.find(r => r.id === key);
+           .on_item_click((key, cx) => {
+             if (this.spoilers.toggle(key, cx)) return;
+             const row = rows.find(r => r.id === key);
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
               else if (row?.attachment?.audio && row.eventId) toggleAudio(room.id, row.eventId);
                else if (row?.attachment?.video && row.eventId) this.video.open(cx, room.id, row.eventId);

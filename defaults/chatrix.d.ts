@@ -63,6 +63,8 @@ declare module "chatrix" {
     canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; muted: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
+  /** Render Matrix HTML with unrevealed spoiler spans masked. Keys belong to this version of the HTML. */
+  export function messageSpoilers(html: string, revealed: string[]): {html: string; controls: {key: string; reason: string; visible: boolean}[]};
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emojiOnly: boolean; emote: boolean; status: string;
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
     encryptionChange: "enabled" | "changed" | "unsupported" | null;

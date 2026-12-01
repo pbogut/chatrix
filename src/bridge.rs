@@ -886,6 +886,9 @@ pub fn chat(
             Ok(crate::mentions::markup(&id).into())
         })
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
+        .function("messageSpoilers", |args| {
+            Ok(host(crate::spoilers::render(args.string(0)?, &string_array(args.value(1)?)?)))
+        })
         .function("emojiSuggestions", |args| Ok(host(emoji_suggestions(args.string(0)?))))
         .function("emojiCatalog", |_| Ok(host(emoji_catalog())))
         .function("frequentEmoji", move |_| {

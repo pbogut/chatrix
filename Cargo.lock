@@ -1422,6 +1422,7 @@ dependencies = [
  "gpui-pre-platform",
  "herdr-shell",
  "hex",
+ "html5ever 0.39.0",
  "image",
  "imbl",
  "matrix-sdk",

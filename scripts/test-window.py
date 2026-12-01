@@ -269,6 +269,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             image = subprocess.run(["convert", "png:-", *background, *scale, "-colorspace", "gray",
                                     "-threshold", "65%" if enlarged else "55%", "-negate", "-depth", "8", "PNG24:-"],
                                    input=image, capture_output=True, check=True).stdout
+        elif enlarged:
+            image = subprocess.run(["convert", "png:-", "-resize", "200%", "png:-"],
+                                   input=image, capture_output=True, check=True).stdout
         result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "6" if member_list else "11", "tsv"], input=image,
                                 capture_output=True, check=True)
         rows = [row for row in csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t",
@@ -2659,6 +2662,15 @@ with ExitStack() as cleanup:
         def count():
             return int(bob.run("dunstctl", "count", "displayed").stdout.strip())
         bob.run("dunstctl", "close-all")
+        api(alice, "rooms/" + path + "/send/m.room.message/spoiler", "PUT",
+            {"msgtype":"m.text", "body":"Petals Daffodil", "format":"org.matrix.custom.html",
+             "formatted_body":"Petals <span data-mx-spoiler><strong>Daffodil</strong></span>",
+             "m.mentions":{"user_ids":["@bob:chatrix.test"]}})
+        until("desktop received a spoiler", lambda: count() > 0)
+        bob.run("dunstctl", "close-all")
+        history = bob.run("dunstctl", "history").stdout
+        assert "Petals [Spoiler]" in history and "Daffodil" not in history, history
+        print("PASS: the native notification kept Petals and replaced the concealed word with [Spoiler].", flush=True)
         send("Cornflower", True)
         until("desktop displayed a notification", lambda: count() > 0)
         bob.run("dunstctl", "action")
@@ -2753,7 +2765,7 @@ with ExitStack() as cleanup:
         send("BannerOnly", True)
         until("desktop alert with sound disabled", lambda: count() > 0)
         archive()
-        bob.click("DM", left=70, right=438)
+        until("open the room with the silent banner", select_dm)
         bob.see("BannerOnly", left=440)
         assert not bob.audio_capture.exists()
         print("PASS: recorded the notification tone with banners off, then disabled sound, restarted, and received a silent banner.", flush=True)
@@ -3397,13 +3409,13 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--previews"]:
         def sidebar_has(desktop, word):
-            return any(r["text"] == word and 68 < int(r["left"]) < 435 for r in desktop.words())
+            return any(r["text"] == word for r in desktop.words(enlarged=True, region=(68, 438)))
         def preview_setting(desktop, word):
             desktop.open_settings()
             desktop.click("Preferences")
             desktop.click(word)
             desktop.click("chat")
-        alice.click("All")
+        alice.click("All", right=68)
         alice.send("Clematis")
         alice.see("Clematis", left=440)
         assert not sidebar_has(alice, "Clematis")
@@ -3441,6 +3453,13 @@ with ExitStack() as cleanup:
         preview_setting(alice, "default")
         until("reset restores deployment value", lambda: sidebar_has(alice, "Marigold"))
         print("PASS: room list previews followed device and deployment choices across restart and reset", flush=True)
+        laptop.send("/html Petals <span data-mx-spoiler>Magnolia</span>")
+        until("sidebar shows the visible part of a spoiler", lambda: sidebar_has(alice, "Petals"))
+        assert not sidebar_has(alice, "Magnolia")
+        alice.press_button("Reveal spoiler")
+        alice.see("Magnolia", left=440)
+        assert not sidebar_has(alice, "Magnolia")
+        print("PASS: revealing Magnolia in the encrypted timeline kept it concealed in the sidebar preview.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--timestamps"]:
         laptop = Desktop("laptop", root, cleanup)
@@ -4905,6 +4924,18 @@ with ExitStack() as cleanup:
             print("PASS: the explicit Default choice followed the account across restart. Removing that override enlarged the image to the deployment size.", flush=True)
             sys.exit(0)
         if element_messages:
+            alice.see("Petals", left=440, right=800)
+            def spoiler_words():
+                return {w["text"] for w in alice.words() if 440 < int(w["left"]) < 800}
+            alice.press_button("Reveal spoiler 1: Bloom")
+            alice.see("Crocus", left=440, right=800)
+            assert "Damson" not in spoiler_words()
+            alice.press_button("Hide spoiler 1: Bloom")
+            alice.press_button("Reveal spoiler 2: Fruit")
+            alice.see("Damson", left=440, right=800)
+            assert "Crocus" not in spoiler_words()
+            alice.press_button("Hide spoiler 2: Fruit")
+            print("PASS: Element's two spoilers kept their reasons and the surrounding text. Revealing either left the other hidden.", flush=True)
             for word, color in [("Goldenrod", (250, 193, 72)), ("Orchid", (238, 132, 243)), ("Aster", (250, 193, 72))]:
                 until("Element's color on " + word, lambda: alice.word_ink(word, color, 440, 800))
             print("PASS: Chatrix rendered Element's gold bold text, orchid inner span and gold text after the inner span.", flush=True)
@@ -4931,7 +4962,9 @@ with ExitStack() as cleanup:
             alice.send("**Literal**")
             alice.see("**Literal**", left=440)
             alice.send("/rainbow Gardenia")
-            alice.send("/html <strong>Dogwood</strong>")
+            alice.see("Gardenia", left=440, right=800)
+            alice.type_message("/html <strong>Dogwood</strong>", left=440)
+            alice.press_button("Send message")
             row = alice.see("Birch", left=440)
             alice.see("Edited")
             assert not any(r["text"] == "Maple" for r in alice.words())
@@ -4956,11 +4989,17 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Return")
             until("rainbow emote cleared the thread composer", lambda:
                   all("rainbowme" not in w["text"] for w in alice.words() if int(w["left"]) >= 800))
+            alice.type_message("/spoiler Elderberry <Bud>", left=800)
+            alice.xdo("key", "Return")
+            alice.press_button("Reveal spoiler")
+            alice.see("Elderberry", left=800)
             alice.type_message("Blossom", left=800)
             alice.xdo("key", "Return")
             alice.see("Blossom", left=800)
             alice.click("Close", left=800)
-            row = alice.see("Branch", left=440)
+            until("room composer expanded after closing the thread", lambda:
+                  json.loads(alice.accessible_controls("--bounds", "Send message") or "[0]")[0] > 800)
+            row = alice.see("Branch", left=440, right=800)
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
             alice.click("Forward", left=440)

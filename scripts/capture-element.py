@@ -121,6 +121,8 @@ def exchange_image(page, root, output):
 def exchange_messages(page, output):
     room = page.locator(".mx_RoomView_body")
     composer = room.get_by_role("textbox").last
+    composer.fill('/html Petals <span data-mx-spoiler="Bloom"><b>Crocus</b></span> <span data-mx-spoiler="Fruit">Damson</span>')
+    composer.press("Enter")
     composer.fill('/html <font color="#fac148"><strong>Goldenrod</strong> <span data-mx-color="#ee84f3">Orchid</span> Aster</font>')
     composer.press("Enter")
     room.locator("strong").filter(has_text="Goldenrod").first.wait_for(timeout=60000)
@@ -165,6 +167,13 @@ def exchange_messages(page, output):
     reply.press("Enter")
     panel.get_by_text("Blossom", exact=True).wait_for(timeout=90000)
     assert colors(panel, ".mx_MEmoteBody", "sprouts!") == reference
+    spoiler = panel.locator("button.mx_EventTile_spoiler").filter(has_text="Elderberry")
+    expect(spoiler).to_have_count(1)
+    assert spoiler.text_content().strip() == "Elderberry <Bud>"
+    expect(spoiler).not_to_have_class(re.compile(r"\bvisible\b"))
+    spoiler.click()
+    expect(spoiler).to_have_class(re.compile(r"\bvisible\b"))
+    print("PASS: Element revealed the literal text of Chatrix's /spoiler inside its encrypted thread.", flush=True)
     print("PASS: Chatrix's /rainbow message and /rainbowme thread emote matched Element's eight letter colors with Markdown off.", flush=True)
     print("PASS: Element received the reply sent from Chatrix's encrypted thread panel.", flush=True)
     page.get_by_role("button", name="Room info", exact=True).first.click()

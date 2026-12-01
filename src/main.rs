@@ -10,6 +10,7 @@ mod diagnostics;
 mod live_tests;
 mod media;
 mod mentions;
+mod spoilers;
 mod preferences;
 mod session;
 mod sections;

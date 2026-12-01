@@ -295,6 +295,10 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if matches!(*name, "timeline" | "members") {
             install_shipped(
+                &home.join("shipped/mods").join(name).join("spoilers.js"),
+                include_str!("../defaults/shared/spoilers.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("forward.js"),
                 include_str!("../defaults/shared/forward.js"),
             )?;

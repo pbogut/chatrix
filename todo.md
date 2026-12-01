@@ -72,6 +72,8 @@ The room menu can also create a section for a room without opening its chat. In 
 
 With Markdown off, the same journey sends `/rainbow Gardenia` to the room and `/rainbowme sprouts!` to a thread. Element renders the second as an emote. Both have the same eight letter colors as Element's own `/rainbow Hyacinth`.
 
+Chatrix reveals Element's two spoilers independently, with their reasons. Element receives `/spoiler Elderberry <Bud>` in the encrypted thread and reveals the angle brackets as literal text. `--previews` reveals Magnolia in the encrypted room while the sidebar keeps it hidden. `--room-notifications` checks the native banner contains `Petals [Spoiler]` without the concealed word.
+
 ### 3. Avatars, room images and editable contacts
 
 - [x] Add typed media references to room, member and timeline records. Rust should fetch authenticated Matrix media and thumbnails, decrypt encrypted attachments, cache by account and invalidate changed images. Give mods renderable image handles without exposing access tokens, local file paths or arbitrary network access. The live fixture checks the decrypted pixel color, broken-image fallback and rejection of another account's image reference.

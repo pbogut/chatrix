@@ -354,9 +354,7 @@ pub fn collect(sync: &SyncResponse, user: &str, previews: bool) -> Vec<Notice> {
                         .ok()
                         .flatten()
                         .unwrap_or_default();
-                    content["body"]
-                        .as_str()
-                        .unwrap_or("New message")
+                    crate::spoilers::preview(&content, "New message")
                         .chars()
                         .take(256)
                         .collect()

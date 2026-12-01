@@ -226,6 +226,11 @@ pub(super) fn composer_action(
             }));
         }
         "plain" => text_content(arg, false),
+        "spoiler" => {
+            ensure!(!arg.trim().is_empty(), "Usage: /spoiler <message>");
+            let html = arg.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\n', "<br>");
+            Ok(Content::text_html(arg, format!("<span data-mx-spoiler>{html}</span>")))
+        }
         "rainbow" | "rainbowme" => {
             ensure!(!arg.trim().is_empty(), "Usage: /{name} <message>");
             let html = rainbow::html(arg);

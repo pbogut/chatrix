@@ -1,0 +1,40 @@
+import { Button, TextView, v_flex } from "gpui-base";
+import { messageSpoilers } from "chatrix";
+
+// Bound to one timeline. An edit replaces the old HTML and conceals it again.
+export class Spoilers {
+  constructor() {
+    this.rows = new Map();
+  }
+  render(id, html, size, colors) {
+    const text = body => TextView.html(id, body).scrollable(false).text_size(size).text_color(colors.text);
+    if (!/data-mx-spoiler/i.test(html)) {
+      this.rows.delete(id);
+      return text(html);
+    }
+    let row = this.rows.get(id);
+    if (!row || row.html !== html) {
+      row = {html, keys:[], result:messageSpoilers(html, [])};
+      this.rows.set(id, row);
+    }
+    const {controls} = row.result;
+    return v_flex().min_w(0).gap(2).child(text(row.result.html)).children(controls.map(({key, reason, visible}, i) => {
+      const number = controls.length > 1 ? ` ${i + 1}` : "";
+      const label = (visible ? "Hide spoiler" : "Reveal spoiler") + number + (reason ? ": " + reason : "");
+      const action = `spoiler:${key}:${id}`;
+      return Button.new(action).item_action(action).accessibility_label(label).cursor_pointer().px(5).py(2)
+        .text_size(size).text_color(colors.accent).child(label);
+    }));
+  }
+  toggle(action, cx) {
+    if (!action.startsWith("spoiler:")) return false;
+    const separator = action.indexOf(":", 8), key = action.slice(8, separator);
+    const row = this.rows.get(action.slice(separator + 1));
+    if (row && row.result.controls.some(c => c.key === key)) {
+      row.keys = row.keys.includes(key) ? row.keys.filter(k => k !== key && !k.startsWith(key + ".")) : [...row.keys, key];
+      row.result = messageSpoilers(row.html, row.keys);
+      cx.notify();
+    }
+    return true;
+  }
+}

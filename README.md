@@ -28,6 +28,8 @@ To verify another session on your account by fingerprint, copy its device ID and
 
 Use `/rainbow Gardenia` for colored text or `/rainbowme waves` for a colored emote. Both work in rooms and threads with Markdown on or off.
 
+Use `/spoiler <message>` in a room or thread to send concealed text. Choose **Reveal spoiler** to read it. When a message has several spoilers, each has its own control. A reason appears on the control if the sender supplied one.
+
 If diagnostic reports are configured, `/bugreport [description]` or `/rageshake [description]` opens the report form. You can review it, download the logs or return to chat. Sending logs requires a configured collector and a separate confirmation.
 
 `/query @user:server` opens your DM with that person. `/msg @user:server hello` also sends the supplied text there. To list the current room under People for your account, use `/converttodm`. `/converttoroom` removes it from People without changing membership or history.

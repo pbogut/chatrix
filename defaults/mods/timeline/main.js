@@ -4,6 +4,7 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
+import { Spoilers } from "./spoilers.js";
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
@@ -420,6 +421,7 @@ export default class Timeline extends View {
     this.home = null;
     let roomMembers;
     if (room !== this.room) {
+      this.spoilers = new Spoilers();
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
       this.showCreation = false;
       this.invite = null;
@@ -555,8 +557,7 @@ export default class Timeline extends View {
              .child(stateNotice ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                .child((showTime ? timeLabel(r.timestamp, twelveHour) + " · " : "") +
                  (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))
-               : r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
-              .scrollable(false).text_size(bodySize).text_color(colors.text)
+                : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, colors)
                 : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
                 : div().min_w(0).text_size(bodySize).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
@@ -616,8 +617,9 @@ export default class Timeline extends View {
                 }
               }
             }))
-             .on_item_click((id, cx) => {
-               if (id === "intro-enable") {
+              .on_item_click((id, cx) => {
+                if (this.spoilers.toggle(id, cx)) return;
+                if (id === "intro-enable") {
                  if (info?.access.canEnableEncryption) openRoomSettings(room, "security");
                  return;
                }
