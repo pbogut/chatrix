@@ -2,6 +2,7 @@
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from pathlib import Path
 import os
+import json
 import shutil
 import subprocess
 
@@ -46,8 +47,10 @@ def links(alice, bob, api, until):
     }})["event_id"]
     for i in range(65):
         api(bob, path+str(i), "PUT", {"msgtype":"m.text","body":"Landmark " + str(i)})
-    listed = bob.see("Juniper", left=70, right=438)
-    bob.xdo("mousemove", "--window", bob.window, int(listed["left"]) + 4, int(listed["top"]) + 4, "click", 3)
+    def room_menu(desktop, name):
+        x, y, w, h = until("room row " + name, lambda: json.loads(desktop.accessible_controls("--bounds", name).strip() or "null"))
+        desktop.xdo("mousemove", "--window", desktop.window, x + w // 2, y + h // 2, "click", 3)
+    room_menu(bob, "Juniper")
     bob.click("Copy", right=438)
     alias_link = until("the room menu copied Juniper's alias", lambda: copied(bob))
     assert unquote(urlsplit(alias_link).fragment) == "/#juniper:chatrix.test", alias_link
@@ -107,8 +110,7 @@ def links(alice, bob, api, until):
     person = "@alice:chatrix.test"
     garden_path = "rooms/" + quote(garden, safe="")
     bob.type_message("Iris")
-    listed = bob.see("Foxglove", left=70, right=438)
-    bob.xdo("mousemove", "--window", bob.window, int(listed["left"]) + 4, int(listed["top"]) + 4, "click", 3)
+    room_menu(bob, "Foxglove")
     bob.click("Invite", left=70, right=438)
     bob.click("Name", left=70, right=438)
     bob.xdo("type", "alice")
@@ -163,7 +165,8 @@ def links(alice, bob, api, until):
     assert set(api(alice, "joined_rooms")["joined_rooms"]) == before | {dm}
     visit("matrix:roomid/" + quote(dm[1:], safe=":"))
     until("originating composer restored", lambda: alice.selected() == dm)
-    assert not any("Mango" in row["text"] for row in alice.words())
+    until("Charlie's composer no longer contains /msg", lambda: all("Mango" not in row["text"]
+          for row in alice.words(region=(440, 800)) if int(row["top"]) > 600))
     print("PASS: /query opened the existing DM. /msg sent literal text to that DM and retained its separate unsent draft. Neither command created another room.", flush=True)
 
     clover = api(bob, "createRoom", "POST", {
@@ -206,3 +209,14 @@ def links(alice, bob, api, until):
     visit("matrix:roomid/" + quote(source[1:], safe=":"))
     alice.see("MapleDraft", left=440)
     print("PASS: cancelled leaving the current room, rejected an unknown alias, then confirmed /part #clover from a DM. Only Clover was left.", flush=True)
+    alice.click("All", right=68)
+    for action in ("Cancel", "Confirm leave"):
+        room_menu(alice, "Juniper")
+        alice.press_button("Leave Juniper")
+        alice.see("Juniper?")
+        assert room in api(alice, "joined_rooms")["joined_rooms"]
+        alice.press_button(action)
+        alice.see("MapleDraft", left=440)
+        assert alice.selected() == source
+    until("Juniper no longer joined", lambda: room not in api(alice, "joined_rooms")["joined_rooms"])
+    print("PASS: Juniper's room menu opened the leave confirmation from the encrypted workshop. Cancel kept membership; Confirm left Juniper and kept the workshop draft.", flush=True)

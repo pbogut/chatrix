@@ -158,7 +158,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
-                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"])
+                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"]) and name == "bob")):
@@ -1625,9 +1625,17 @@ with ExitStack() as cleanup:
         alice.click("removal", left=70)
         until("removed relationship in both rooms", lambda: state(before, path) == {} and state(private, reverse) == {})
         alice.click("Back", left=70)
-        until("unlinked subspace rooms disappear from parent", lambda: (p := positions()).get("Outside") and "Encrypted" not in p)
+        until("unlinked subspace rooms disappear from parent", lambda: "Outside space" in (rows := json.loads(alice.accessible_controls())) and "Encrypted workshop" not in rows)
         assert alice.selected() == ROOM
         print("PASS: linked a suggested room and subspace, changed their order and removed the inverse relationship", flush=True)
+        alice.press_button("Open space menu")
+        alice.press_button("Leave Iris")
+        alice.see("Iris?")
+        alice.click("Choose", buttons=True)
+        alice.see("Outside")
+        alice.click("Cancel", buttons=True)
+        alice.see("contents", left=70, right=438)
+        assert selected_space() == before and alice.selected() == ROOM
         def space_settings():
             alice.click("contents", left=70, right=438)
             alice.click("settings", left=70, right=438)

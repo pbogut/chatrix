@@ -607,7 +607,8 @@ export default class Rooms extends View {
           .child(chip("Preferences", false, cx => {
             this.spaceMenu = null; this.spacePreferences = space.id; this.notice = ""; cx.notify();
           }, "Space preferences"))
-          .child(chip("Space settings", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id); }, "Space settings"))))
+          .child(chip("Space settings", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id); }, "Space settings"))
+          .child(chip("Leave space", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id, "leave"); }, "Leave " + space.name))))
         : div().flex_1().font_semibold().child(group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
           : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms"))
       .child(this.roomOptions(colors, messagePreviews, roomListSort, sections, showSections))
@@ -648,6 +649,7 @@ export default class Rooms extends View {
           this.contextRoom = null; cx.notify();
         })))
         .child(action("Room settings", () => openRoomSettings(target.id)))
+        .child(chip("Leave room", false, cx => { this.contextRoom = null; cx.notify(); openRoomSettings(target.id, "leave"); }, "Leave " + target.name))
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
       .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))

@@ -81,7 +81,8 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.keyboard = initial.keyboardSettings;
-    if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.security);
+    if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
+    else if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab === "security");
   }
   login(cx) {
     this.run(cx, "login", this.server.value(), this.user.value(), this.password.value());
@@ -1465,7 +1466,7 @@ export default class Account extends View {
         .child(h_flex().gap(5).child(button("confirm-leave", "Confirm leave", cx => this.run(cx, "leaveSelection", entry.id, ...checked)))
           .child(button("cancel", "Cancel", cx => {
             if (this.busy) return;
-            if (this.commandInfo?.leave) { closeSettings(); return; }
+            if (this.commandInfo?.leave || s.settingsRoom?.tab === "leave") { closeSettings(); return; }
             this.leave = null; this.error = ""; cx.notify();
           })))
         .when(this.pickChildren, el => el.children(entry.children.map(r => button("leave-" + r.id, (checked.has(r.id) ? "✓ " : "") + r.name, cx => toggle(cx,r.id)))));

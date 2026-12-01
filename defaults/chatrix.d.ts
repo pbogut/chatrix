@@ -285,6 +285,6 @@ declare module "chatrix" {
   export function discardAttachment(roomId: string, id: MediaRef, threadRoot?: string): void;
   export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean, threadRoot?: string): Promise<void>;
   export function openSettings(): void;
-  export function openRoomSettings(roomId: string, tab?: "general" | "security"): void;
+  export function openRoomSettings(roomId: string, tab?: "general" | "security" | "leave"): void;
   export function roomLink(roomId: string): Promise<string>;
 }
