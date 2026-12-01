@@ -1067,6 +1067,12 @@ pub fn account(
         FramePage::ComposerInfo { info, .. } => host(info.clone()),
         _ => HostValue::Null,
     };
+    let fingerprint_review = match &initial_page {
+        FramePage::ComposerInfo { session, info, .. } => info["device"].as_str().zip(info["fingerprint"].as_str())
+            .map(|(device, fingerprint)| (session.clone(), device.to_owned(), fingerprint.to_owned())),
+        _ => None,
+    };
+    let verification_backend = backend.clone();
     let export = match &initial_page {
         FramePage::RoomExport { room, session, name } => Some((room.clone(), session.clone(), name.clone())),
         _ => None,
@@ -1093,6 +1099,11 @@ pub fn account(
     };
     HostModule::new("account")
         .function("composerInfo", move |_| Ok(composer_info.clone()))
+        .async_function("confirmDeviceFingerprint", move |_| {
+            let (session, device, fingerprint) = fingerprint_review.clone().ok_or_else(|| HostError::new("open a device verification first"))?;
+            let backend = verification_backend.clone();
+            Ok(async move { execute(backend, Command::VerifyFingerprint { session, device, fingerprint }).await })
+        })
         .function("exportRoomName", move |_| Ok(host(json!(export_name))))
         .function("roomExportLocks", move |_| Ok(host(json!(locks))))
         .function("roomExportProgress", move |_| Ok(host(json!(*export_progress.borrow()))))

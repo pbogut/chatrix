@@ -493,6 +493,7 @@ pub enum Command {
         export: bool,
     },
     Pair(String),
+    VerifyFingerprint { session: String, device: String, fingerprint: String },
     PairQr(String),
     ShowVerificationQr(String),
     ScanVerificationQr(String, PathBuf),
@@ -1704,6 +1705,9 @@ impl Actor {
                     messages::ComposerAction::DiscardSession => {
                         timeline.room().discard_room_key().await?;
                     }
+                    messages::ComposerAction::ReviewDevice { device, fingerprint } => {
+                        dialog = json!({"title":"Verify this session?", "device":device, "fingerprint":fingerprint});
+                    }
                     messages::ComposerAction::MarkDirect(direct) => {
                         people::mark_direct_chat(timeline.room(), direct).await?;
                     }
@@ -2214,6 +2218,16 @@ impl Actor {
                     .await?;
             }
             Command::EndSessions(ids, pass) => account.remove_devices(ids, pass).await?,
+            Command::VerifyFingerprint { session, device, fingerprint } => {
+                ensure!(self.handle.media.session_id().as_deref() == Some(&session), "account changed");
+                let target = client.encryption()
+                    .get_device(client.user_id().context("sign in first")?, device.as_str().into()).await?
+                    .context("device not found on your account")?;
+                let key = target.ed25519_key().context("device has no fingerprint")?;
+                ensure!(key.to_base64() == fingerprint, "fingerprint does not match this device");
+                ensure!(!target.is_verified(), "this session is already verified");
+                target.verify().await?;
+            }
             Command::Pair(_) | Command::PairQr(_) | Command::VerifyContact(_) => {
                 ensure!(
                     self.verification

@@ -158,7 +158,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
-                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"])
+                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"]) and name == "bob")):
@@ -464,13 +464,52 @@ with ExitStack() as cleanup:
         from directory_journey import run
         run(alice, root, SERVER, until)
         sys.exit(0)
-    if sys.argv[1:] == ["--pairing-qr"]:
+    if sys.argv[1:] in (["--pairing-qr"], ["--manual-verification"]):
         from identity_journey import enable_recovery, scroll_settings
         alice.login()
         enable_recovery(alice)
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice")
         new_device = laptop.session()["session"]["device_id"]
+        if sys.argv[1:] == ["--manual-verification"]:
+            laptop.open_settings()
+            laptop.click("Encryption", buttons=True)
+            laptop.click("fingerprint", buttons=True)
+            fingerprint = laptop.run("xclip", "-selection", "clipboard", "-o").stdout
+            session = laptop.session()["session"]
+            user = session["user_id"]
+            def signed():
+                request = Request(SERVER + "/_matrix/client/v3/keys/query",
+                                  json.dumps({"device_keys": {user: [new_device]}}).encode(),
+                                  {"Authorization": "Bearer " + session["access_token"], "Content-Type": "application/json"})
+                with urlopen(request) as response:
+                    keys = json.load(response)
+                device = keys["device_keys"][user][new_device]
+                assert device["keys"]["ed25519:" + new_device] == fingerprint
+                return bool(device["signatures"][user].keys() & keys["self_signing_keys"][user]["keys"].keys())
+            def review(key):
+                alice.send(f"/verify {new_device} {key}")
+                alice.see("Compare")
+            assert not signed()
+            review(fingerprint)
+            alice.press_button("Cancel")
+            assert not signed()
+            review(fingerprint[::-1])
+            alice.press_button("Verify session")
+            alice.see("match")
+            assert not signed()
+            alice.press_button("Cancel")
+            review(fingerprint)
+            alice.press_button("Verify session")
+            alice.see("verified")
+            until("device cross-signature on Synapse", signed)
+            alice.press_button("Close")
+            review(fingerprint)
+            alice.press_button("Verify session")
+            alice.see("already")
+            alice.press_button("Cancel")
+            print("PASS: /verify cancellation and a wrong fingerprint left the second device unsigned. Confirming the fingerprint copied from Encryption published its cross-signature. A repeat showed it was already verified.", flush=True)
+            sys.exit(0)
         alice.xdo("key", "ctrl+comma")
         laptop.xdo("key", "ctrl+comma")
         alice.press_button("Find my other devices")

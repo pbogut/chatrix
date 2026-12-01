@@ -72,6 +72,7 @@ pub(super) enum ComposerAction {
     Help,
     BugReport(String),
     DiscardSession,
+    ReviewDevice { device: String, fingerprint: String },
     Topic,
     SetTopic(String),
     MarkDirect(bool),
@@ -139,6 +140,14 @@ pub(super) fn composer_action(
             room_context.context("use this command in the room composer")?;
             ensure!(arg.is_empty(), "Usage: /discardsession");
             return Ok(ComposerAction::DiscardSession);
+        }
+        "verify" => {
+            room_context.context("use this command in the room composer")?;
+            let mut args = arg.split_whitespace();
+            let (Some(device), Some(fingerprint), None) = (args.next(), args.next(), args.next()) else {
+                anyhow::bail!("Usage: /verify <device-id> <device-fingerprint>");
+            };
+            return Ok(ComposerAction::ReviewDevice { device: device.into(), fingerprint: fingerprint.into() });
         }
         "nick" | "myroomnick" | "roomnick" | "roomname" => {
             let room = room_context.context("use this command in the room composer")?;

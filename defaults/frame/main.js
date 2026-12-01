@@ -2,7 +2,7 @@ import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
-import { sendSourceEdit, composerInfo } from "account";
+import { sendSourceEdit, composerInfo, confirmDeviceFingerprint } from "account";
 import { TextView } from "gpui-base";
 
 const permissionNames = {
@@ -348,7 +348,24 @@ export default class Account extends View {
       const page = v_flex().id("command-result").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
         .child(div().font_semibold().child(title));
       const close = button("close-command", "Close", () => closeSettings());
-      if (help) {
+      if (this.commandInfo.fingerprint) {
+        page.child(label("Compare this fingerprint with Encryption settings on the device you want to verify."))
+          .child(div().child("Device: " + this.commandInfo.device))
+          .child(div().child(this.commandInfo.fingerprint))
+          .when(!!this.error, el => el.child(label(this.error)))
+          .child(button("verify-fingerprint", "Verify session", cx => {
+            if (this.busy) return;
+            this.busy = true; this.error = ""; cx.notify();
+            cx.spawn(async cx => {
+              try {
+                await confirmDeviceFingerprint();
+                this.commandInfo = {title:"Session verified", text:"Verified device " + this.commandInfo.device};
+              } catch (e) { this.error = String(e); }
+              this.busy = false; cx.notify();
+            });
+          }).disabled(!!this.busy))
+          .child(button("cancel-verification", "Cancel", () => closeSettings()).disabled(!!this.busy));
+      } else if (help) {
         page.child(close);
         const group = (title, rows) => {
           page.child(div().font_semibold().child(title));
@@ -380,6 +397,7 @@ export default class Account extends View {
           ["/help", "List commands."], ["/whois @user:server", "View a profile."],
           ...(this.commandInfo.reporting ? [["/rageshake, /bugreport [description]", "Review a diagnostic report."]] : []),
           ...(!thread ? [["/discardsession", "Start a new outbound encryption session on your next send."]] : []),
+          ...(!thread ? [["/verify <device-id> <fingerprint>", "Verify a session on your own account."]] : []),
         ]);
       } else {
         page.child(html ? TextView.html("room-topic", html).scrollable(false).text_color(c.text) : div().child(text)).child(close);
