@@ -82,6 +82,8 @@ Select message text and right-click to copy it. If the selection is within one m
 
 Right-click a thread reply to copy its link, share it or inspect its source. The source viewer shows the reply's event ID and thread root ID.
 
+In **View source**, **Edit source** opens the event type and JSON content for an editable message or state event. Sending a message edit creates a replacement event; the original event ID stays in its relation. Changing room state requires permission for the chosen state event type.
+
 Choose **Share** from the message menu to copy or scan a link to that event. Turn off **Link to this message** to share the room instead.
 
 **Room info > Share room** starts with the room link. Select **Link to most recent message** to share the latest event instead.

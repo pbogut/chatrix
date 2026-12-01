@@ -22,6 +22,7 @@ pub enum MessageAction {
     Report(String),
     Permalink,
     ViewSource,
+    EditSource(super::source_editor::SourceEdit),
     Vote(Vec<String>),
     EndPoll,
     Retry,
@@ -392,6 +393,7 @@ impl Actor {
                 let id = raw.get_field::<OwnedEventId>("event_id")?.context("missing event ID")?;
                 let local_source = serde_json::to_string_pretty(&local)?;
                 let mut source = json!({"event":id, "room":room});
+                source["editor"] = json!(super::source_editor::template(timeline.room(), event, &local).await);
                 if let Some(content) = event.original_json().and_then(|e| e.get_field::<Value>("content").ok().flatten())
                     && content["m.relates_to"]["rel_type"] == "m.thread"
                 {
@@ -424,6 +426,10 @@ impl Actor {
                     }
                 }
                 return Ok(source);
+            }
+            MessageAction::EditSource(edit) => {
+                ensure!(self.handle.media.session_id().as_deref() == Some(&edit.session), "session changed");
+                return edit.send(timeline.room(), event).await;
             }
             MessageAction::Report(reason) => {
                 ensure!(!reason.trim().is_empty(), "enter a reason for the report");

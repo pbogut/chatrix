@@ -1,7 +1,8 @@
 import { View, div, image } from "gpui-kit";
-import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
+import { Button, Input, InputState, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
+import { sendSourceEdit } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -370,6 +371,28 @@ export default class Account extends View {
     }
     if (this.source) {
       const source = this.source;
+      if (this.editContent) {
+        return v_flex().id("edit-source").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
+          .child(div().font_semibold().child("Edit event source"))
+          .child(label("Room: " + source.room))
+          .child(field("Event type", this.editType))
+          .when(!!this.editStateKey, el => el.child(field("State key", this.editStateKey)))
+          .child(label("Event content (JSON)"))
+          .child(Textarea.new(this.editContent).h(250).w_full().p(7).bg(c.field).text_color(c.text).disabled(!!this.busy))
+          .child(button("send-source", "Send event", cx => {
+            if (this.busy) return;
+            this.busy = true; this.error = ""; cx.notify();
+            cx.spawn(async cx => {
+              try {
+                this.sentSource = await sendSourceEdit(this.editType.value(), this.editStateKey?.value() ?? null, this.editContent.value());
+                this.editContent = null;
+              } catch (e) { this.error = String(e); }
+              this.busy = false; cx.notify();
+            });
+          }).disabled(!!this.busy))
+          .child(button("cancel-source-edit", "Back to source", cx => { this.editContent = null; this.error = ""; cx.notify(); }).disabled(!!this.busy))
+          .when(!!this.error, el => el.child(label(this.error)));
+      }
       const copy = (name, value) => button("copy-" + name, "Copy " + name, cx => cx.write_to_clipboard(value));
       const section = (name, value, open) => v_flex().gap(4)
         .child(button(name, (open ? "Hide " : "Show ") + name, cx => {
@@ -379,7 +402,17 @@ export default class Account extends View {
       return v_flex().id("source-scroll").size_full().overflow_y_scrollbar().p(16).gap(8)
         .bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("View source"))
-          .child(button("close-source", "Close", () => closeSettings())))
+           .when(!!source.editor && !this.sentSource, el => el.child(button("edit-source", "Edit source", cx => {
+             this.editType = InputState.new(); this.editType.set_value(source.editor.type);
+             this.editStateKey = null;
+             if (source.editor.stateKey != null) {
+               this.editStateKey = InputState.new(); this.editStateKey.set_value(source.editor.stateKey);
+             }
+             this.editContent = TextareaState.new(); this.editContent.set_value(JSON.stringify(source.editor.content, null, 2));
+             this.error = ""; cx.notify();
+           })))
+           .child(button("close-source", "Close", () => closeSettings())))
+         .when(!!this.sentSource, el => el.child(label("Event sent: " + this.sentSource)))
         .child(label("Room ID: " + source.room)).child(copy("room ID", source.room))
         .child(label("Event ID: " + source.event)).child(copy("event ID", source.event))
         .when(!!source.thread, el => el.child(label("Thread root ID: " + source.thread)).child(copy("thread root ID", source.thread)))

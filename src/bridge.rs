@@ -89,7 +89,7 @@ pub enum FramePage {
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
     Share { room: String, session: String, event_link: Option<String>, room_link: String, from_message: bool },
-    MessageSource { room: String, session: String, source: Value },
+    MessageSource { room: String, row: String, session: String, source: Value },
     RoomExport { room: String, session: String, name: String },
 }
 
@@ -294,9 +294,9 @@ pub fn chat(
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
             Ok(async move {
                 let source = backend.request(Command::Message {
-                    room: room.clone(), row, action: MessageAction::ViewSource,
+                    room: room.clone(), row: row.clone(), action: MessageAction::ViewSource,
                 }).await.map_err(|e| HostError::new(format!("{e:#}")))?;
-                frame.try_send(FramePage::MessageSource { room, session, source })
+                frame.try_send(FramePage::MessageSource { room, row, session, source })
                     .map_err(|_| HostError::new("source window unavailable"))?;
                 Ok(HostValue::Null)
             })
@@ -1065,6 +1065,12 @@ pub fn account(
         FramePage::MessageSource { source, .. } => Some(host(source.clone())),
         _ => None,
     };
+    let editable_source = match &initial_page {
+        FramePage::MessageSource { room, row, session, source } if !source["editor"].is_null() =>
+            source["event"].as_str().map(|id| (room.clone(), row.clone(), session.clone(), id.to_owned())),
+        _ => None,
+    };
+    let source_backend = backend.clone();
     let initial_room = match initial_page {
         FramePage::Room { id, security } => Some((id, security)),
         _ => None,
@@ -1102,6 +1108,16 @@ pub fn account(
             })
         })
         .function("messageSource", move |_| Ok(source.clone().unwrap_or(HostValue::Null)))
+        .async_function("sendSourceEdit", move |args| {
+            let (room, row, session, expected) = editable_source.clone().ok_or_else(|| HostError::new("no editable event is open"))?;
+            let content = serde_json::from_str(args.string(2)?).map_err(|e| HostError::new(format!("Invalid JSON: {e}")))?;
+            let edit = crate::backend::source_editor::SourceEdit {
+                session, expected, kind: args.string(0)?.to_owned(),
+                state_key: if args.value(1)?.is_null() { None } else { Some(args.string(1)?.to_owned()) }, content,
+            };
+            let backend = source_backend.clone();
+            Ok(async move { execute(backend, Command::Message { room, row, action: MessageAction::EditSource(edit) }).await })
+        })
         .component("LoginCode", move |_, _, _| {
             use gpui::{IntoElement, ParentElement, Styled};
             let state = login_image.read().unwrap();

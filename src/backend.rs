@@ -34,6 +34,7 @@ mod room_creation;
 mod rooms;
 mod space_people;
 mod search;
+pub(crate) mod source_editor;
 mod thread_activity;
 mod threads;
 mod versions;

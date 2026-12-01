@@ -1,11 +1,21 @@
 import json
+import os
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
 def run(alice, bob, until, server):
     def menu(app, text, action=None):
-        bounds = app.see(text, left=440)
+        if text == "Changed the room topic":
+            def topic_change():
+                words = [w for w in app.words() if int(w["left"]) >= 440]
+                return next((w for w in reversed(words) if w["text"].lower() == "topic"
+                             and any(t["text"].lower() == "changed" and abs(int(t["top"]) - int(w["top"])) < 5
+                                     for t in words)), None)
+            bounds = until("topic change in timeline", topic_change)
+        else:
+            bounds = app.see(text, left=440)
         app.xdo("mousemove", "--window", app.window, int(bounds["left"]) + 4, int(bounds["top"]) + 4, "click", 3)
         if action:
             app.press_button(action)
@@ -21,6 +31,7 @@ def run(alice, bob, until, server):
         alice.see("source")
         event = copy("event ID")
         clear = json.loads(copy("decrypted event source"))
+        assert "Edit source" not in json.loads(alice.accessible_controls())
         alice.press_button("Show original event source")
         original = json.loads(copy("original event source"))
         assert original["type"] == "m.room.encrypted" and original["event_id"] == event
@@ -50,6 +61,50 @@ def run(alice, bob, until, server):
     assert second != first and edit["m.relates_to"] == {"rel_type":"m.replace", "event_id":first}
     assert edit["m.new_content"]["body"] == "Clementine"
     print("PASS: View source showed decrypted JSON and Synapse's ciphertext for the same event. After Bob's edit it showed the replacement ID, replacement content and relation to the original.", flush=True)
+
+    def content_field(app):
+        app.click("content", dy=38)
+        app.xdo("key", "ctrl+a")
+    menu(bob, "Clementine", "View source")
+    bob.press_button("Edit source")
+    content_field(bob)
+    bob.xdo("key", "ctrl+c")
+    replacement = json.loads(bob.run("xclip", "-selection", "clipboard", "-o").stdout)
+    assert replacement["m.new_content"]["body"] == "Clementine" and replacement["m.relates_to"]["event_id"] == first
+    bob.xdo("type", "{")
+    bob.press_button("Send event")
+    bob.see("Invalid")
+    bob.press_button("Back to source")
+    alice.see("Clementine", left=440)
+    bob.press_button("Edit source")
+    content_field(bob)
+    replacement["body"] = " * Mandarin"
+    replacement["m.new_content"].update(body="Mandarin", format="org.matrix.custom.html", formatted_body="<b>Mandarin</b>")
+    bob.xdo("type", json.dumps(replacement))
+    bob.press_button("Send event")
+    bob.press_button("Close")
+    second, edit = read_encrypted("Mandarin")
+    assert edit["m.new_content"]["formatted_body"] == "<b>Mandarin</b>" and edit["m.relates_to"]["event_id"] == first
+    print("PASS: the sender's source editor rejected invalid JSON. Its replacement targeted the original event, and the peer decrypted the new formatted content. The peer had no Edit source action.", flush=True)
+
+    topic_url = server + "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="") + "/state/m.room.topic"
+    auth = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
+    with urlopen(Request(topic_url, data=b'{"topic":"Orchards"}', method="PUT", headers=auth)) as response:
+        topic_id = json.load(response)["event_id"]
+    menu(bob, "Changed the room topic", "View source")
+    assert "Edit source" not in json.loads(bob.accessible_controls())
+    bob.press_button("Close")
+    menu(alice, "Changed the room topic", "View source")
+    assert copy("event ID") == topic_id
+    alice.press_button("Edit source")
+    content_field(alice)
+    alice.xdo("type", '{"topic":"Glasshouses"}')
+    alice.press_button("Send event")
+    alice.see("sent")
+    alice.press_button("Close")
+    with urlopen(Request(topic_url, headers=auth)) as response:
+        assert json.load(response)["topic"] == "Glasshouses"
+    print("PASS: the owner changed a room topic in the state source editor. The member could read its source but had no edit control.", flush=True)
 
     alice.click("DM", left=70, right=438)
     until("opened Workshop DM", lambda: "Room info: Workshop DM" in json.loads(alice.accessible_controls()))
@@ -104,3 +159,42 @@ def run(alice, bob, until, server):
     alice.press_button("Use default developer mode")
     until("removed developer mode override", lambda: "developerMode" not in account_data(server, session, "im.vector.web.settings"))
     print("PASS: the reply's related-event action appeared after enabling developer mode and restarting. It revealed Huckleberry 35 messages earlier and kept the draft. The root had no related-event action; reset removed the account override.", flush=True)
+
+    alice.press_button("Back to chat")
+    alice.press_button("Jump to room")
+    until("room picker", lambda: "Close room switcher" in json.loads(alice.accessible_controls()))
+    alice.xdo("type", "Encrypted workshop")
+    alice.xdo("key", "Return")
+    alice.see("Mandarin", left=440)
+    room_url = server + "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="")
+    headers = {"Authorization":"Bearer " + bob.session()["session"]["access_token"], "Content-Type":"application/json"}
+    with urlopen(Request(room_url + "/event/" + quote(first, safe=""), headers=headers)) as response:
+        encrypted = json.load(response)["content"]
+    # Model a sender whose outbound Megolm session was never shared with this device.
+    import base64
+    encrypted["session_id"] = base64.b64encode(os.urandom(32)).decode().rstrip("=")
+    with urlopen(Request(room_url + "/send/m.room.encrypted/no-key", data=json.dumps(encrypted).encode(),
+                         headers=headers, method="PUT")) as response:
+        missing = json.load(response)["event_id"]
+    menu(alice, "decryption", "View source")
+    alice.see("unavailable")
+    alice.press_button("Show original event source")
+    assert copy("event ID") == missing
+    assert json.loads(copy("original event source"))["content"] == encrypted
+    assert "Copy decrypted event source" not in json.loads(alice.accessible_controls())
+    alice.press_button("Close")
+    print("PASS: for a message with no decryption key the source viewer showed the ciphertext and identified the unavailable decrypted source.", flush=True)
+
+    container = os.environ["CHATRIX_TEST_CONTAINER"]
+    subprocess.run(["docker", "stop", "-t", "1", container], check=True)
+    try:
+        menu(alice, "Mandarin", "View source")
+        cached = json.loads(copy("cached event source"))
+        assert cached["event_id"] == second and cached["content"]["m.new_content"]["body"] == "Mandarin"
+        controls = json.loads(alice.accessible_controls())
+        assert all("original event source" not in key for key in controls)
+        alice.press_button("Close")
+        alice.see("DraftWillow", left=440)
+    finally:
+        subprocess.run(["docker", "start", container], check=True)
+    print("PASS: with Synapse stopped, View source labelled the edited message as cached and kept the draft.", flush=True)
