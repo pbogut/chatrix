@@ -278,7 +278,7 @@ def capture(root, output, mode):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media") else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     with urlopen(login, timeout=15) as response:
@@ -376,6 +376,10 @@ def capture(root, output, mode):
                     shot("room")
                     if mode == "--poll-buttons":
                         from poll_buttons_journey import element
+                        element(page)
+                        return
+                    if mode == "--widgets":
+                        from widget_journey import element
                         element(page)
                         return
                     if mode == "--send-scroll":

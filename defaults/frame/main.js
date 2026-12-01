@@ -440,6 +440,7 @@ export default class Account extends View {
            ["/goto, /view <room>", "Open a room or preview it before joining."],
           ["/part [#room:server]", "Review leaving this room or another joined room."],
           ["/invite @user:server [reason]", "Invite someone to this room."],
+          ...(this.commandInfo.widgets ? [["/addwidget <url or iframe>", "Add a custom widget to this room."]] : []),
           ...(this.commandInfo.emailInvites ? [["/invite email@example.org", "Review an invitation through an identity server."]] : []),
           ["/nick <name>", "Change your account display name."], ["/myroomnick <name>, /roomnick <name>", "Change your name in this room."],
           ["/myavatar, /myroomavatar, /roomavatar [mxc_url]", "Set your account, room profile or room picture. Omit the URL to choose a file."],

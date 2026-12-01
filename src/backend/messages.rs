@@ -71,6 +71,7 @@ pub(super) enum ComposerAction {
     Send(RoomMessageEventContentWithoutRelation),
     Help,
     BugReport(String),
+    AddWidget(String),
     DiscardSession,
     ReviewDevice { device: String, fingerprint: String },
     Topic,
@@ -108,6 +109,10 @@ pub(super) fn composer_action(
     let message = match name {
         "help" => return Ok(ComposerAction::Help),
         "rageshake" | "bugreport" => return Ok(ComposerAction::BugReport(arg.into())),
+        "addwidget" => {
+            room_context.context("use this command in the room composer")?;
+            return Ok(ComposerAction::AddWidget(arg.to_owned()));
+        }
         "join" | "j" | "goto" | "view" => {
             room_context.context("use this command in the room composer")?;
             return Ok(ComposerAction::OpenRoom {

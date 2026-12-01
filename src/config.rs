@@ -137,6 +137,8 @@ pub struct SettingDefaults {
     pub third_party_id: Option<bool>,
     #[serde(rename = "UIFeature.locationSharing")]
     pub location_sharing: Option<bool>,
+    #[serde(rename = "UIFeature.widgets")]
+    pub widgets: Option<bool>,
     #[serde(rename = "UIFeature.deactivate")]
     pub deactivate: Option<bool>,
     #[serde(rename = "UIFeature.advancedSettings")]

@@ -163,7 +163,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"], ["--avatar-commands"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--upgrade-commands"], ["--roles"], ["--addresses"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--upgrade-commands"], ["--roles"], ["--addresses"], ["--widgets"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -849,7 +849,7 @@ with ExitStack() as cleanup:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
-    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--send-scroll"]):
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--send-scroll"], ["--widgets"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -871,6 +871,9 @@ with ExitStack() as cleanup:
         elif sys.argv[1:] == ["--invite-warning"]:
             from invite_warning_journey import run
             run(alice, SERVER, until, open_element)
+        elif sys.argv[1:] == ["--widgets"]:
+            from widget_journey import run
+            run(alice, SERVER, until, open_element, lambda: Desktop("bob", root, cleanup))
         elif sys.argv[1:] == ["--poll-buttons"]:
             from poll_buttons_journey import chatrix
             chatrix(alice, SERVER, until, open_element, root)

@@ -39,6 +39,7 @@ pub(crate) mod source_editor;
 mod thread_activity;
 mod threads;
 mod versions;
+mod widgets;
 mod verification_qr;
 pub(crate) use verification_qr::render as qr_image;
 pub(crate) mod login_qr;
@@ -1688,6 +1689,7 @@ impl Actor {
                             .user_can_send_state(context.own_user_id(), matrix_sdk::ruma::events::StateEventType::RoomPowerLevels);
                         dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some(),
                             "canChangeRoles":can_change_roles,
+                            "widgets":self.deployment.setting_defaults.widgets != Some(false),
                             "emailInvites":self.deployment.setting_defaults.third_party_id != Some(false),
                             "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty())});
                     }
@@ -1695,6 +1697,10 @@ impl Actor {
                         let endpoint = self.deployment.bug_report_endpoint_url.as_deref().filter(|url| !url.is_empty())
                             .context("diagnostic reports are not configured")?;
                         dialog = json!({"reportEndpoint":endpoint,"text":text});
+                    }
+                    messages::ComposerAction::AddWidget(input) => {
+                        ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
+                        widgets::add(timeline.room(), &input).await?;
                     }
                     messages::ComposerAction::Send(mut content) => {
                         if mentions {
