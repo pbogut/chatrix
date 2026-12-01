@@ -243,7 +243,8 @@ declare module "chatrix" {
   export function timelineIndex(id: string): number | null;
   export function timelineItem(index: number): Row | null;
   /** Loads preview metadata from the homeserver for links in this event when its room and device settings permit it. */
-  export function linkPreviews(roomId: string, eventId: string, expanded: boolean, threadRoot?: string): { total: number; cards: { url: string; title: string; description: string; image: MediaRef | null }[] } | null;
+  export function linkPreviews(roomId: string, eventId: string, expanded: boolean, threadRoot?: string): { hidden: boolean; total: number; cards: { url: string; title: string; description: string; image: MediaRef | null }[] } | null;
+  export function setLinkPreviewsHidden(roomId: string, eventId: string, hidden: boolean, threadRoot?: string): Promise<void>;
   export type SearchMessage = Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">;
   /** Matches in the selected room's loaded history, newest first, with one visible message on either side when available. */
   export function searchRoomHistory(query: string): { items: (SearchMessage & { before: SearchMessage | null; after: SearchMessage | null })[]; atStart: boolean };

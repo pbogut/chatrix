@@ -1,4 +1,4 @@
-use super::{Backend, State};
+use super::{Backend, Row, State};
 use linkify::{LinkFinder, LinkKind};
 use matrix_sdk::{
     Client,
@@ -130,6 +130,40 @@ impl State {
             .or(self.setting_defaults.url_previews)
             .unwrap_or(true)
     }
+    pub(super) fn preview_row(
+        &self,
+        room: &str,
+        event: &str,
+        thread: Option<&str>,
+    ) -> Option<&Row> {
+        if self.selection.room != room
+            || self.setting_defaults.url_previews_feature == Some(false)
+            || self.url_preview_server != Some(true)
+            || !self.url_previews_enabled()
+        {
+            return None;
+        }
+        let info = self.rooms.iter().find(|r| r.id == room)?;
+        let rows = match thread {
+            None => &self.rows,
+            Some(root) => match &self.conversation {
+                Some(c) if c.root == root => &c.rows,
+                _ => return None,
+            },
+        };
+        let row = rows
+            .iter()
+            .rev()
+            .find(|r| r.event_id.as_deref() == Some(event))?;
+        let encrypted = row.was_encrypted || info.access.encrypted != Some(false);
+        if row.preview_urls.is_empty()
+            || (encrypted && self.appearance.encrypted_url_previews != Some(true))
+            || self.hidden_by_policy(room, &row.sender, Some(event))
+        {
+            return None;
+        }
+        Some(row)
+    }
 }
 
 impl Backend {
@@ -141,35 +175,11 @@ impl Backend {
         expanded: bool,
     ) -> Value {
         let s = self.state.read().unwrap();
-        if s.selection.room != room
-            || s.setting_defaults.url_previews_feature == Some(false)
-            || s.url_preview_server != Some(true)
-            || !s.url_previews_enabled()
-        {
-            return Value::Null;
-        }
-        let Some(info) = s.rooms.iter().find(|r| r.id == room) else {
+        let Some(row) = s.preview_row(room, event, thread) else {
             return Value::Null;
         };
-        let rows = match thread {
-            None => &s.rows,
-            Some(root) => match &s.conversation {
-                Some(c) if c.root == root => &c.rows,
-                _ => return Value::Null,
-            },
-        };
-        let Some(row) = rows
-            .iter()
-            .rev()
-            .find(|r| r.event_id.as_deref() == Some(event))
-        else {
-            return Value::Null;
-        };
-        if (row.was_encrypted || info.access.encrypted != Some(false))
-            && s.appearance.encrypted_url_previews != Some(true)
-            || s.hidden_by_policy(room, &row.sender, Some(event))
-        {
-            return Value::Null;
+        if s.appearance.hidden_link_previews.contains(event) {
+            return json!({"hidden":true, "total":row.preview_urls.len(),"cards":[]});
         }
         let cards: Vec<_> = row
             .preview_urls
@@ -180,6 +190,6 @@ impl Backend {
                     .link_preview(url, row.timestamp?, s.connection == "online")
             })
             .collect();
-        json!({"total":row.preview_urls.len(),"cards":cards})
+        json!({"hidden":false,"total":row.preview_urls.len(),"cards":cards})
     }
 }

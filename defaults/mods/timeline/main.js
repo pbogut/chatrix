@@ -6,6 +6,7 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
 import { GlobalSearch } from "./global-search.js";
 import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
+import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
@@ -200,6 +201,7 @@ export default class Timeline extends View {
     if (this.selection?.text) actions.push("Copy");
     if (this.canQuote) actions.push("Quote");
     if (r.eventId) {
+      if (r.hasPreviewLinks && linkPreviews(this.room, r.eventId, false)?.hidden) actions.push("Unhide preview");
       if (r.message) actions.push("Reply", "Thread", "React", "Forward");
       if (r.attachment) actions.push("Download");
       if (r.attachment?.audio || r.attachment?.video || r.location) actions.push("View profile");
@@ -258,12 +260,13 @@ export default class Timeline extends View {
             cx.spawn(async () => { await openProfile(r.sender); });
             return;
           }
-            if (!["Download", "Share", "View source", "View related event", "Hide preview", "Show preview", "Use room setting"].includes(name)) return choose(name, cx);
+            if (!["Download", "Share", "View source", "View related event", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) return choose(name, cx);
           const room = this.room;
           this.busy = true; this.error = ""; cx.notify();
           cx.spawn(async cx => {
             try {
                 if (name === "Share") await openMessageShare(room, r.id);
+                else if (name === "Unhide preview") await setLinkPreviewsHidden(room, r.eventId, false);
                 else if (name === "View source") await openMessageSource(room, r.id);
                 else if (name === "View related event") await openTimelineEvent(room, r.relatedEvent);
                else if (name === "Download") await downloadAttachment(room, r.eventId);
@@ -621,7 +624,7 @@ export default class Timeline extends View {
               }
             }))
               .on_item_click((id, cx) => {
-                if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx)) return;
+                if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx, room)) return;
                 if (id === "intro-enable") {
                  if (info?.access.canEnableEncryption) openRoomSettings(room, "security");
                  return;

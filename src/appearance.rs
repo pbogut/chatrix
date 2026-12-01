@@ -222,6 +222,8 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub encrypted_url_previews: Option<bool>,
+    #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub hidden_link_previews: std::collections::BTreeSet<String>,
     #[serde(
         rename = "MessageComposerInput.showPollsButton",
         skip_serializing_if = "Option::is_none"
@@ -625,6 +627,16 @@ impl Appearance {
             next.irc_display_name_widths.insert(room, width);
         } else {
             next.irc_display_name_widths.remove(&room);
+        }
+        next.save(directory)
+    }
+
+    pub fn hide_link_previews(directory: &Path, event: String, hidden: bool) -> Result<Self> {
+        let mut next = Self::load(directory)?;
+        if hidden {
+            next.hidden_link_previews.insert(event);
+        } else {
+            next.hidden_link_previews.remove(&event);
         }
         next.save(directory)
     }

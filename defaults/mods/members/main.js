@@ -3,6 +3,7 @@ import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, Te
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
+import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
@@ -261,7 +262,7 @@ export default class Members extends View {
             cx.notify();
           })
            .on_item_click((key, cx) => {
-             if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx)) return;
+             if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;
              const row = rows.find(r => r.id === key);
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
               else if (row?.attachment?.audio && row.eventId) toggleAudio(room.id, row.eventId);
@@ -343,6 +344,8 @@ export default class Members extends View {
                   cx.notify();
                 })))
               .when(!!pinAction, b => b.child(openPrompt(pinAction)))
+              .when(target.hasPreviewLinks && !!linkPreviews(room.id, target.eventId, false, thread.root)?.hidden,
+                b => b.child(menuAction("Unhide preview", () => setLinkPreviewsHidden(room.id, target.eventId, false, thread.root))))
               .when(target.message, b => b.child(openPrompt("Forward")))
               .when(!!target.attachment, b => b.child(menuAction("Download",
                 () => downloadAttachment(room.id, target.eventId))))

@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { Button, Link, v_flex } from "gpui-base";
-import { linkPreviews, mediaPreviewVisible, thumbnail } from "chatrix";
+import { linkPreviews, mediaPreviewVisible, setLinkPreviewsHidden, thumbnail } from "chatrix";
 
 export class LinkPreviews {
   constructor() {
@@ -10,7 +10,7 @@ export class LinkPreviews {
     const expanded = this.expanded.has(row.eventId);
     const result = thread ? linkPreviews(room, row.eventId, expanded, thread) : linkPreviews(room, row.eventId, expanded);
     const group = v_flex().min_w(0).gap(3);
-    if (!result) return group;
+    if (!result || result.hidden) return group;
     for (const card of result.cards) {
       const asset = card.image && mediaPreviewVisible(room, row.sender, row.eventId) && thumbnail(card.image);
       group.child(v_flex().border_l(2).border_color(colors.accent).px(6).min_w(0)
@@ -24,9 +24,27 @@ export class LinkPreviews {
       const action = "preview-limit:" + row.eventId;
       group.child(Button.new(action).item_action(action).accessibility_label(label).text_color(colors.accent).child(label));
     }
+    if (result.cards.length) {
+      const action = "hide-links:" + row.eventId;
+      group.child(Button.new(action).item_action(action).accessibility_label("Hide link previews for this message")
+        .text_color(colors.muted).child("Hide preview"));
+    }
+    if (this.error?.event === row.eventId) group.child(div().child(this.error.text));
     return group;
   }
-  toggle(action, cx) {
+  toggle(action, cx, room, thread) {
+    if (action.startsWith("hide-links:")) {
+      const event = action.slice("hide-links:".length);
+      this.error = null;
+      cx.spawn(async cx => {
+        try {
+          if (thread) await setLinkPreviewsHidden(room, event, true, thread);
+          else await setLinkPreviewsHidden(room, event, true);
+        } catch (e) { this.error = {event, text:String(e.message || e)}; }
+        cx.notify();
+      });
+      return true;
+    }
     if (!action.startsWith("preview-limit:")) return false;
     const event = action.slice("preview-limit:".length);
     if (this.expanded.has(event)) this.expanded.delete(event);

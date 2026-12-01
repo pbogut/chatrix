@@ -447,6 +447,7 @@ pub enum Command {
     SelectSpace(String),
     SetSpaceBranchExpanded(Vec<String>, bool),
     RemoveWidget { room: String, id: String, event: String },
+    HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
     CreatePoll {
         target: crate::media::AttachmentTarget,
         question: String,
@@ -1975,6 +1976,12 @@ impl Actor {
             Command::RemoveWidget { room, id, event } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 widgets::remove(self.timeline(&room)?.room(), id, &event).await?;
+            }
+            Command::HideLinkPreviews { room, event, thread, hidden } => {
+                ensure!(self.handle.state.read().unwrap().preview_row(&room, &event, thread.as_deref()).is_some(),
+                    "link previews are unavailable for this message");
+                let settings = crate::appearance::Appearance::hide_link_previews(&account.directory, event, hidden)?;
+                self.handle.edit(|s| s.appearance = settings);
             }
             Command::SelectSpace(id) => {
                 {
