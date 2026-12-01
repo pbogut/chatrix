@@ -414,7 +414,7 @@ Source: [AudioPlayerView](https://github.com/element-hq/element-web/blob/a2a996a
 
 | Control | Availability and effect | Check |
 |---|---|---|
-| Play / Pause | The focused player is one tab stop. Space toggles playback. Controls are disabled while decoding. | Tab to a room attachment, press Space twice and compare the elapsed time and recorded audio. Press Space in the composer and check that it inserts a space. |
+| Play / Pause | The focused player is one tab stop. Space toggles playback. Controls are disabled while decoding. | `--audio` presses Space twice on the focused encrypted attachment and records the resumed 625 Hz tone. The clock, decoding controls and composer focus still need checks. |
 | Seek | Drag the slider to a percentage of the track. Left and Right on the focused player seek backward or forward five seconds. | Seek across a tone change while paused, then play. Check the sound and clock. Seek past each end and check the position stays within the track. |
 
 ## Image viewer
