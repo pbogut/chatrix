@@ -22,7 +22,7 @@ def element(page):
     print("PASS: Element read Chatrix's opt-in and disabled analytics in the same account.", flush=True)
 
 
-def run(alice, server, until, open_element):
+def run(alice, server, until, open_element, new_member):
     session = alice.session()["session"]
     event_type = "im.vector.analytics"
     original = {"other": {"keep": True}}
@@ -107,4 +107,38 @@ def run(alice, server, until, open_element):
         alice.see("CedarDraft", left=440)
         assert "Enable analytics" not in controls() and len(visits) == count
         print("PASS: Element's opt-out stopped room visits after restart. Chatrix kept the draft and unrelated account data.", flush=True)
+
+        # Older deployments had a separate device/config opt-in. It must not
+        # authorize pseudonymous reports without a new account decision.
+        account_data(server, session, event_type, original)
+        config["setting_defaults"] = {"analyticsOptIn": False}
+        (alice.config / "config.json").write_text(json.dumps(config))
+        restart()
+        visit("DM")
+        visit("Encrypted")
+        assert not {"Continue analytics", "Enable analytics"} & set(controls())
+        assert read() == original and len(visits) == count
+        config["setting_defaults"]["analyticsOptIn"] = True
+        (alice.config / "config.json").write_text(json.dumps(config))
+        restart()
+        alice.press_button("Learn more about analytics")
+        alice.press_button("Close")
+        assert read() == original
+        alice.press_button("Learn more about analytics")
+        alice.press_button("Stop sending analytics")
+        until("migration refusal", lambda: read().get("pseudonymousAnalyticsOptIn") is False)
+        assert read() == {**original, "pseudonymousAnalyticsOptIn": False} and len(visits) == count
+
+        bob = new_member()
+        bob.xdo("key", "alt+F4")
+        assert bob.app.wait(timeout=15) == 0
+        (bob.config / "config.json").write_text(json.dumps(config))
+        bob.start()
+        bob.sign_in()
+        bob.press_button("Continue analytics")
+        bob_session = bob.session()["session"]
+        until("second account's migration opt-in", lambda:
+              account_data(server, bob_session, event_type).get("pseudonymousAnalyticsOptIn") is True)
+        assert read()["pseudonymousAnalyticsOptIn"] is False
+        print("PASS: a legacy opt-out suppressed the prompt. Two accounts with old opt-ins stopped and continued separately; opening the explanation changed neither choice.", flush=True)
         collector.shutdown()

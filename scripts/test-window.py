@@ -952,7 +952,7 @@ with ExitStack() as cleanup:
             chatrix(alice, until, open_element)
         elif sys.argv[1:] == ["--analytics"]:
             from analytics_journey import run
-            run(alice, SERVER, until, open_element)
+            run(alice, SERVER, until, open_element, lambda: Desktop("bob", root, cleanup))
         elif sys.argv[1:] == ["--session-records"]:
             from session_record_journey import chatrix
             chatrix(alice, until, open_element, SERVER)
