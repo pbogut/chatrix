@@ -446,8 +446,8 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Scroll up / down | Page Up / Page Down | Timeline | Scroll several messages in both directions without changing rooms. |
 | First / last downloaded message | Ctrl+Home / Ctrl+End | Timeline | Compare the first and last visible events with the loaded history. |
 | Select room | Enter | Focused room-list item | `--keyboard` filters out the workshop, focuses the first DM without leaving the workshop, then opens the DM with Enter. |
-| Collapse / expand section | Left / Right | Room-list section | Collapse and reopen it, then move into its first room. |
-| Next / previous room-list item | Down / Up | Focus in room list | Move the highlight without opening the item until Enter. |
+| Collapse / expand section | Left / Right | Focused section heading | `--sections` collapses Favourites and expands it again in Element and Chatrix. Right on the expanded heading focuses Willow. Left on Willow returns to the heading. The workshop draft stays open. |
+| Next / previous room-list item | Down / Up | Focus in room list | `--keyboard` checks the focused row while the open room stays selected. Home and End focus the first and last displayed items. Chatrix repeats the check with a personal room list in reverse order. |
 | Toggle user menu | Mod+backtick | Main window | `--keyboard` opens and closes the menu in both clients. In Chatrix, typing continues in the same draft. |
 | Toggle right panel | Mod+period | Open room with a details panel | `--layout` reopens People and restores typing to the draft on close. |
 | Toggle spaces panel | Mod+Shift+D | Main window | `--keyboard` expands and collapses the rail in both apps without changing rooms. In Element the fixture measures 69 and 182 px. Chatrix shows the account name and creation label in its expanded rail and returns the width to chat on collapse. |

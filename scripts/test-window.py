@@ -3771,6 +3771,13 @@ with ExitStack() as cleanup:
             print(f"Chatrix keyboard room order: {displayed}", flush=True)
             index = displayed.index("Encrypted")
             alice.type_message("")
+            focus_key("shift+F6", "Encrypted workshop")
+            labels = {"Encrypted": "Encrypted workshop", "Outside": "Outside space",
+                      "Meadow": "Meadow", "Invitation": "Invitation to Workshop invitation"}
+            for key, i in [("Home", 0), ("Down", 1), ("Up", 0), ("End", -1)]:
+                focus_key(key, labels[displayed[i]])
+                assert alice.selected() == ROOM
+            alice.xdo("key", "F6")
             for delta in [1] * len(displayed) + [-1] * len(displayed):
                 index = (index + delta) % len(displayed)
                 alice.xdo("key", "alt+Down" if delta == 1 else "alt+Up")

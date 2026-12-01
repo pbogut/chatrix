@@ -489,6 +489,12 @@ def capture(root, output, mode):
                         names = rows.get_by_test_id("room-name").all_text_contents()
                         assert "Meadow" in names and len(names) >= 2
                         index = names.index("Outside space")
+                        rows.nth(index).focus()
+                        keys = [] if index == 0 else [("Home", 0)]
+                        for key, i in keys + [("ArrowDown", 1), ("ArrowUp", 0), ("End", len(names) - 1), ("Home", 0)]:
+                            page.keyboard.press(key)
+                            expect(rows.nth(i)).to_be_focused()
+                            expect(header).to_contain_text("Outside space")
                         for delta in [1] * len(names) + [-1] * len(names):
                             if names[index] != "Workshop invitation":
                                 composer.focus()

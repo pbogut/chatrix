@@ -27,6 +27,9 @@ export default class Rooms extends View {
   init(_, cx) {
     this.searchFocus = cx.focus_handle();
     this.roomFocus = cx.focus_handle();
+    cx.bind_keys(["up", "down", "left", "right", "home", "end"].map(key => ({
+      keystroke:key, action:"list-" + key, context:"ChatrixRoomRows",
+    })));
     this.query = InputState.new({placeholder: "Name, room ID or alias"});
     this.query.on("submit", (_, cx) => this.search(cx, false));
     this.query.on("change", (_, cx) => { this.page = null; cx.notify(); });
@@ -519,8 +522,35 @@ export default class Rooms extends View {
     const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
     const selected = selectedRoom();
     const selectedIndex = visible.findIndex(r => r.id === selected && !r.key);
-    const focusIndex = selectedIndex >= 0 ? selectedIndex : visible.findIndex(r => !r.key);
+    const landmarkIndex = selectedIndex >= 0 ? selectedIndex : visible.findIndex(r => !r.key);
+    const cursor = visible.findIndex(r => r.id === this.focusedRow);
+    const focusIndex = cursor >= 0 ? cursor : Math.max(0, landmarkIndex);
     const revealIndex = this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
+    const moveFocus = (index, cx) => {
+      if (!visible[index]) return;
+      this.focusedRow = visible[index].id;
+      this.roomFocus.focus();
+      cx.notify();
+    };
+    const rowKeys = el => el.key_context("ChatrixRoomRows")
+      .on_action("list-up", (_, cx) => moveFocus(focusIndex - 1, cx))
+      .on_action("list-down", (_, cx) => moveFocus(focusIndex + 1, cx))
+      .on_action("list-home", (_, cx) => moveFocus(0, cx))
+      .on_action("list-end", (_, cx) => moveFocus(visible.length - 1, cx))
+      .on_action("list-left", (_, cx) => {
+        const row = visible[focusIndex];
+        if (row?.key) { this.collapsed.add(row.key); cx.notify(); }
+        else if (visible[focusIndex - 1]?.key) moveFocus(focusIndex - 1, cx);
+      })
+      .on_action("list-right", (_, cx) => {
+        const header = visible[focusIndex];
+        if (!header?.key) return;
+        if (this.collapsed.delete(header.key)) cx.notify();
+        else if (visible[focusIndex + 1] && !visible[focusIndex + 1].key) moveFocus(focusIndex + 1, cx);
+      });
+    const rowFocus = (button, i) => button.tab_stop(i === focusIndex)
+      .when(i === focusIndex, el => el.track_focus(this.roomFocus))
+      .focus(el => el.border(2).border_color(colors.accent));
     const movable = sections.filter(section => section.custom || section.tag === "chats");
     const reorder = movable.length > 1 ? {
       labels: Object.fromEntries(movable.map(section => [section.id, section.title])),
@@ -530,7 +560,7 @@ export default class Rooms extends View {
       const r = visible[i];
       if (r.key) {
         const collapsed = this.collapsed.has(r.key);
-        const header = Button.new(r.id).item_action(r.id).flex_1().min_w(0).justify_start().px(16).py(5).cursor_pointer()
+        const header = rowFocus(Button.new(r.id), i).item_action(r.id).flex_1().min_w(0).justify_start().px(16).py(5).cursor_pointer()
           .accessibility_label((collapsed ? "Expand " : "Collapse ") + r.title)
           .hover(el => el.bg(colors.field)).child((collapsed ? "▸ " : "▾ ") + r.title + (collapsed && r.unread ? " •" : ""));
         return h_flex().w_full().child(header).when(r.custom, el => el.child(Button.new("edit-" + r.tag)
@@ -558,17 +588,14 @@ export default class Rooms extends View {
             .rounded(12).bg(colors.brand).text_color(colors.background).font_semibold().text_size(12 + fontDelta)
             .child(count > 99 ? "99+" : String(count))))
           .when(!count && !invited && bold, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted))));
-      return Button.new(r.id).item_action(r.id).relative().w_full()
-        .when(i === focusIndex, el => el.track_focus(this.roomFocus))
+      return rowFocus(Button.new(r.id), i).item_action(r.id).relative().w_full()
         .pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
-        .cursor_pointer().accessibility_label(label).focus(el => el.border(2).border_color(colors.accent)).child(content.flex_1().min_w(0))
+        .cursor_pointer().accessibility_label(label).child(content.flex_1().min_w(0))
         .when(active, el => el.child(div().absolute().left(0).top(i && !compact ? 9 : 5)
           .bottom(i < visible.length - 1 && !compact ? 9 : 5).w(4).rounded(2).bg(colors.brand)));
     };
     return navigation(root).on_action("focus-room-search", () => this.searchFocus.focus())
-      .when(focusIndex >= 0, el => el.on_action("focus-room-row", (_, cx) => {
-        this.roomFocus.focus(); cx.notify();
-      }))
+      .when(landmarkIndex >= 0, el => el.on_action("focus-room-row", (_, cx) => moveFocus(landmarkIndex, cx)))
       .child(h_flex().items_center().gap(4).py(12)
       .child(space ? div().flex_1().child(Popover.new("space-menu-" + space.id)
         .open(this.spaceMenu === space.id).on_open_change((open, cx) => { this.spaceMenu = open ? space.id : null; cx.notify(); })
@@ -624,7 +651,7 @@ export default class Rooms extends View {
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
       .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))
-      .child(div().relative().flex_1().min_h(0).mx(-12)
+      .child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12)
         .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex, reorder}).size_full()
           .on_item_click((id, cx) => {
             if (id.startsWith("edit:")) {
@@ -637,7 +664,8 @@ export default class Rooms extends View {
               cx.notify();
               return;
             }
-            const section = sections.find(s => s.id === id);
+             this.focusedRow = id;
+             const section = sections.find(s => s.id === id);
             if (section) {
               if (this.collapsed.has(section.key)) this.collapsed.delete(section.key);
               else this.collapsed.add(section.key);
