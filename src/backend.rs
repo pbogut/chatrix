@@ -60,7 +60,7 @@ pub(crate) mod login_qr;
 mod timeline_filter;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
-pub use rooms::{OtherRoom, RoomAction, SpaceLink};
+pub use rooms::{OtherRoom, ReadPosition, RoomAction, SpaceLink};
 
 use crate::{
     config::{SavedRoomPanel, Selection, write_file},

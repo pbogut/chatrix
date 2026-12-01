@@ -42,7 +42,11 @@ export default class Account extends View {
     this.roleQuery.on("change", (_, cx) => cx.notify());
     this.level = InputState.new({placeholder: "Power level"});
     this.font = InputState.new({placeholder: "Noto Sans"});
-    this.delayInput = InputState.new({placeholder:"Milliseconds"});
+    this.delays = [
+      ["autocompleteDelay", "Autocomplete delay"],
+      ["readMarkerInViewThresholdMs", "Read marker lifetime in view"],
+      ["readMarkerOutOfViewThresholdMs", "Read marker lifetime offscreen"],
+    ].map(([key, title]) => ({key, title, input:InputState.new({placeholder:"Milliseconds"})}));
     this.sessionName = InputState.new({placeholder: "Session name"});
     this.loginCheck = InputState.new({placeholder: "00"});
     this.emailInput = InputState.new({placeholder: "name@example.org"});
@@ -250,8 +254,9 @@ export default class Account extends View {
         }
         if (action === "offlineDevice") this.offlineDevice = result;
         if (action === "crawlerDelay" && this.manageSearch) this.manageSearch.input.set_value(String(details().crawlerDelay ?? 3000));
-        if (action === "appearance" && args[0] === "autocompleteDelay") {
-          this.delayInput.set_value(String(details().presentation.autocompleteDelay));
+        if (action === "appearance") {
+          const delay = this.delays.find(({key}) => key === args[0]);
+          if (delay) delay.input.set_value(String(details().presentation[delay.key]));
         }
         if (action === "disconnectIdentityServer") { this.disconnectServer = null; this.addressStatus = null; }
         if (action === "reviewIdentityServer") this.directoryReview = {result, previous:args[1] || null, lookup:args[2]};
@@ -1517,12 +1522,12 @@ export default class Account extends View {
           this.zoneSearch.on("change", (_, cx) => { this.zoneLimit = 30; cx.notify(); });
           cx.notify();
         }))
-        .child(field("Autocomplete delay (milliseconds)", this.delayInput))
-        .child(button("apply-autocomplete-delay", "Save autocomplete delay", cx =>
-          this.run(cx, "appearance", "autocompleteDelay", this.delayInput.value().trim()))
-          .disabled(this.busy || !this.delayInput.value().trim()))
-        .when(!p.autocompleteDelayInherited, el => el.child(button("reset-autocomplete-delay", "Use default autocomplete delay",
-          cx => this.run(cx, "appearance", "autocompleteDelay", ""))))
+        .children(this.delays.map(({key, title, input}) => v_flex().gap(4)
+          .child(field(title + " (milliseconds)", input))
+          .child(button("apply-" + key, "Save " + title.toLowerCase(), cx =>
+            this.run(cx, "appearance", key, input.value().trim())).disabled(this.busy || !input.value().trim()))
+          .when(!p[key + "Inherited"], el => el.child(button("reset-" + key, "Use default " + title.toLowerCase(),
+            cx => this.run(cx, "appearance", key, ""))))))
         .when(!s.inviteWarningDeviceOverride, el => el.child(toggle("promptBeforeInviteUnknownUsers", "Prompt before inviting unknown users", s.warnUnknownInvite))
           .when(!s.inviteWarningInherited, d => d.child(button("reset-invite-warning", "Use default invitation warning",
             cx => this.run(cx, "accountPreference", "promptBeforeInviteUnknownUsers", "")))))
@@ -2523,7 +2528,7 @@ export default class Account extends View {
         }))
         .child(h_flex().gap(8)
           .child(button("preferences", "Preferences", cx => {
-            this.delayInput.set_value(String(p.autocompleteDelay));
+            for (const {key, input} of this.delays) input.set_value(String(p[key]));
             this.preferences = true; cx.notify();
           }))
           .child(button("keyboard", "Keyboard", cx => { this.keyboard = true; cx.notify(); })))

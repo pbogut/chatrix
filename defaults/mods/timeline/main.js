@@ -1,6 +1,6 @@
 import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
-import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
+import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
@@ -477,6 +477,23 @@ export default class Timeline extends View {
     this.timelineEdge = null;
     this.reveal = null;
     const id = "messages-" + room + "-" + navigation.generation;
+    const reading = connection() === "online" && !navigation.historical;
+    const readPosition = (key, cx, send) => {
+      if (room !== selectedRoom() || timelineNavigation().generation !== navigation.generation) return;
+      const index = group && (key === "intro-encryption" || key === "intro-invites" || group.actions.has(key)) ? group.start :
+        group && key === group.summary ? group.end - 1 : timelineIndex(key);
+      if (index === null) return;
+      for (let i = index; i >= 0; i--) {
+        const item = timelineItem(i);
+        if (item?.eventId && !item.threadRoot) {
+          cx.spawn(async () => { await send(room, item.eventId); });
+          break;
+        }
+      }
+    };
+    const dwell = reading ? {watchKey:readMarkerRow(), visibleMs:prefs.readMarkerInViewThresholdMs,
+      offscreenMs:prefs.readMarkerOutOfViewThresholdMs, idleMs:120000,
+      onElapsed:(key, cx) => readPosition(key, cx, advanceReadMarker)} : undefined;
     const info = group?.room;
     if (this.invite) {
       const target = rooms().find(r => r.id === this.invite.roomId);
@@ -654,20 +671,8 @@ export default class Timeline extends View {
           const index = itemAt(i);
           return typeof index === "number" ? timelineItem(index)?.id ?? String(index) : index;
         }, row,
-            {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo, page:this.page ?? 0}).size_full()
-             .when(connection() === "online" && !navigation.historical, el => el.on_last_visible_item((key, cx) => {
-              if (room !== selectedRoom()) return;
-               const index = group && (key === "intro-encryption" || key === "intro-invites" || group.actions.has(key)) ? group.start :
-                 group && key === group.summary ? group.end - 1 : timelineIndex(key);
-              if (index === null) return;
-              for (let i = index; i >= 0; i--) {
-                const item = timelineItem(i);
-                if (item?.eventId && !item.threadRoot) {
-                  cx.spawn(async () => { await readThrough(room, item.eventId); });
-                  break;
-                }
-              }
-            }))
+            {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo, page:this.page ?? 0, dwell}).size_full()
+             .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
               .on_item_click((id, cx) => {
                 if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx, room)) return;
                 if (id === "intro-enable") {

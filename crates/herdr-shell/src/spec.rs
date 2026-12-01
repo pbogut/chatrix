@@ -610,7 +610,17 @@ pub struct ListSpec {
     pub first_index: i32,
     pub scroll_to: Option<usize>,
     pub page: Option<i32>,
+    pub(crate) dwell: Option<Rc<ListDwell>>,
     pub(crate) reorder: Option<Rc<ListReorder>>,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) struct ListDwell {
+    pub watch_key: Option<String>,
+    pub visible_ms: u32,
+    pub offscreen_ms: u32,
+    pub idle_ms: Option<u32>,
+    pub callback: CallbackId,
 }
 
 #[derive(Debug, PartialEq)]
@@ -640,6 +650,7 @@ impl ListSpec {
             first_index,
             scroll_to,
             page: None,
+            dwell: None,
             reorder: None,
         }
     }

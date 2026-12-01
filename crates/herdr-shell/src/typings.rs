@@ -2205,7 +2205,11 @@ const ELEMENTS: &str = r#"
       /** Place this item at the top when the target changes. Pass item_count to scroll to the bottom and resume followTail. */
       scrollTo?: number | null;
       /** Increase or decrease this counter to scroll once by 90% of the viewport in that direction. */
-      page?: number;
+       page?: number;
+       /** Report the last (even partly) visible key after the active list has been on screen for the delay.
+        * A visible watchKey selects visibleMs; otherwise offscreenMs applies. Leaving the list cancels the timer. */
+       dwell?: { watchKey?: string | null; visibleMs: number; offscreenMs: number; idleMs?: number;
+         onElapsed(key: string, cx: Context): void };
       /** Only the listed keys can be dragged or receive a drop within this list. Each value labels its drag preview. */
       reorder?: { labels: Record<string, string>; onDrop(source: string, target: string, cx: Context): void };
     },

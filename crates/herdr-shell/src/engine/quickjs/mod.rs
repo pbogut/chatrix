@@ -6083,7 +6083,7 @@ globalThis.__gpui = (() => {
     const page = options.page ?? null;
     if (page !== null && (name !== "list" || !Number.isInteger(page) || Math.abs(page) > 2147483647))
       throw new TypeError("page must be a signed integer on a measured list");
-    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, page, reorder: options.reorder}));
+    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, page, reorder: options.reorder, dwell: options.dwell}));
   };
 
   const finiteNonNegative = (value, name) => {
@@ -9575,7 +9575,18 @@ fn list_constructor(
                 let mut spec = crate::spec::ListSpec::new(
                     id, kind, count, get_key, callback, follow_tail, first_index, scroll_to,
                 );
-                spec.reorder = reorder;
+                 spec.reorder = reorder;
+                 spec.dwell = options.get::<_, Option<Object>>("dwell")?
+                     .map(|options| -> JsResult<_> {
+                         let handler: entity_api::Handler = options.get("onElapsed")?;
+                         Ok(Rc::new(crate::spec::ListDwell {
+                             watch_key: options.get("watchKey")?,
+                             visible_ms: options.get("visibleMs")?,
+                             offscreen_ms: options.get("offscreenMs")?,
+                             idle_ms: options.get("idleMs")?,
+                             callback: list_callback(&store, handler.0),
+                         }))
+                     }).transpose()?;
                 spec.page = options.get("page")?;
                 Ok(store.push_node(Component::List(Rc::new(spec))))
             },

@@ -114,6 +114,11 @@ pub struct SpaceLink {
     pub order: Option<String>,
 }
 
+pub enum ReadPosition {
+    Receipt,
+    FullyRead,
+}
+
 pub enum RoomAction {
     Report { room: String, reason: String },
     CreateSection { name: String, space: String },
@@ -125,7 +130,7 @@ pub enum RoomAction {
     LowPriority(String, bool),
     MarkUnread(String, bool),
     MarkAllRead,
-    ReadThrough(String, String),
+    ReadThrough(String, String, ReadPosition),
     ReadThread(String, String, String),
     NotificationMode(String, String),
     Sound(String, crate::desktop::SoundEdit),
@@ -248,7 +253,7 @@ impl Actor {
             ReceiptType::ReadPrivate
         };
         if let Some(event) = target {
-            room.send_multiple_receipts(self.read_receipts(event))
+            room.send_multiple_receipts(self.read_receipts(event.clone()).fully_read_marker(event))
                 .await?;
         }
         for (root, latest) in threads {
@@ -262,7 +267,7 @@ impl Actor {
     }
 
     fn read_receipts(&self, event: matrix_sdk::ruma::OwnedEventId) -> matrix_sdk::room::Receipts {
-        let receipts = matrix_sdk::room::Receipts::new().fully_read_marker(event.clone());
+        let receipts = matrix_sdk::room::Receipts::new();
         if self.handle.state.read().unwrap().send_public_receipts() {
             receipts.public_read_receipt(event)
         } else {
@@ -638,7 +643,7 @@ impl Actor {
                     room.set_is_low_priority(false, None).await?;
                 }
             }
-            RoomAction::ReadThrough(room, event) => {
+            RoomAction::ReadThrough(room, event, position) => {
                 let event = matrix_sdk::ruma::EventId::parse(event)?;
                 {
                     let state = self.handle.state.read().unwrap();
@@ -653,7 +658,10 @@ impl Actor {
                     }
                 }
                 let timeline = self.timeline(&room)?;
-                let receipts = self.read_receipts(event);
+                let receipts = match position {
+                    ReadPosition::Receipt => self.read_receipts(event),
+                    ReadPosition::FullyRead => matrix_sdk::room::Receipts::new().fully_read_marker(event),
+                };
                 timeline.send_multiple_receipts(receipts).await?;
                 return Ok(Value::Null);
             }

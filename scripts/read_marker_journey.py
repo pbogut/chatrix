@@ -1,0 +1,106 @@
+"""Time the fully-read marker independently of a visible message's receipt."""
+import json
+import os
+import subprocess
+import time
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+
+def run(app, laptop, until, server):
+    def api(path, method="GET", data=None, token=None):
+        headers = {"Content-Type":"application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        with urlopen(Request(server + "/_matrix/client/v3/" + path, method=method, headers=headers,
+                             data=json.dumps(data).encode() if data is not None else None), timeout=10) as response:
+            return json.load(response)
+
+    peer = api("login", "POST", {"type":"m.login.password", "identifier":{"type":"m.id.user", "user":"bob"},
+                                 "password":"chatrix-test-password"})["access_token"]
+    app.click("DM", left=70, right=438)
+    app.see("Welcome", left=440)
+    room = app.selected()
+    session = app.session()["session"]
+    path = "rooms/" + quote(room, safe="") + "/"
+    marker_path = "user/" + quote(session["user_id"], safe="") + "/" + path + "account_data/m.fully_read"
+    def marker():
+        return api(marker_path, token=session["access_token"])["event_id"]
+    def post(word):
+        return api(path + "send/m.room.message/" + word, "PUT", {"msgtype":"m.text", "body":word}, peer)["event_id"]
+    def receipt():
+        query = "select event_id from receipts_linearized where room_id=? and user_id=? and receipt_type='m.read'"
+        return subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+            "import sqlite3,sys; print(sqlite3.connect('/data/homeserver.db').execute(sys.argv[1],sys.argv[2:]).fetchone())",
+            query, room, session["user_id"]], text=True)
+    def preferences(device):
+        device.xdo("key", "ctrl+comma")
+        device.press_button("Preferences")
+    def save_delay(label, value):
+        save = "Save read marker lifetime " + label
+        x, y, width, _ = until(save, lambda: json.loads(app.accessible_controls("--bounds", save).strip() or "null"))
+        app.xdo("mousemove", "--window", app.window, x + width // 2, y - 18, "click", 1, "key", "ctrl+a", "type", str(value))
+        app.press_button(save)
+        until("saved " + label, lambda: "Use default read marker lifetime " + label in json.loads(app.accessible_controls()))
+    app.type_message("MarkerGardenDraft", left=440)
+    preferences(app)
+    save_delay("in view", 3200)
+    save_delay("offscreen", 7200)
+    preferences(laptop)
+    laptop.see("3000")
+    laptop.see("30000")
+    base = post("Clover")
+    api(path + "read_markers", "POST", {"m.fully_read":base}, session["access_token"])
+    near = post("Lavender")
+    start = time.monotonic()
+    app.press_button("Back to chat")
+    until("receipt before fully-read", lambda: near in receipt())
+    assert marker() == base
+    app.see("Lavender", left=440)
+    until("visible read marker advanced", lambda: marker() == near)
+    near_time = time.monotonic() - start
+    assert 3.0 <= near_time < 6.7, near_time
+    print(f"PASS: the public receipt arrived first. With Clover's divider visible, m.fully_read advanced to Lavender after {near_time:.2f}s.", flush=True)
+
+    # Hide the list after its timer has started.
+    interrupted = post("Mimosa")
+    until("receipt before covering chat", lambda: interrupted in receipt())
+    app.xdo("key", "ctrl+comma")
+    app.see("Appearance", buttons=True)
+    time.sleep(3.4)
+    assert marker() == near, "a timer advanced the covered room"
+    for i in range(36):
+        post("Fern" + str(i))
+    far = post("Dogwood")
+    start = time.monotonic()
+    app.press_button("Back to chat")
+    app.see("Dogwood", left=440)
+    until("read receipt for Dogwood", lambda: far in receipt())
+    assert marker() == near
+    until("offscreen read marker advanced", lambda: marker() == far)
+    far_time = time.monotonic() - start
+    assert far_time > near_time + 2.4 and 6.9 <= far_time < 12, (near_time, far_time)
+    print(f"PASS: Settings cancelled the visible timer. With Lavender offscreen, Dogwood's receipt arrived before its fully-read marker at {far_time:.2f}s.", flush=True)
+
+    hidden = post("Chicory")
+    until("receipt before minimising window", lambda: hidden in receipt())
+    app.xdo("windowminimize", app.window)
+    time.sleep(3.5)
+    assert marker() == far
+    app.xdo("windowactivate", "--sync", app.window)
+    until("marker resumed after restoring the window", lambda: marker() == hidden)
+    print("PASS: minimising the window cancelled the pending marker. Restoring it advanced Chicory after the window became active again.", flush=True)
+
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    (app.config / "config.json").write_text(json.dumps({"setting_defaults":{
+        "readMarkerInViewThresholdMs":1600, "readMarkerOutOfViewThresholdMs":4800}}))
+    app.start()
+    app.see("MarkerGardenDraft", left=440)
+    preferences(app)
+    app.see("3200")
+    app.see("7200")
+    for label, default in [("in view", "1600"), ("offscreen", "4800")]:
+        app.press_button("Use default read marker lifetime " + label)
+        app.see(default)
+    print("PASS: both lifetimes survived restart on the first device. The other device kept its 3000/30000 ms defaults; resetting restored the deployment's 1600/4800 ms.", flush=True)

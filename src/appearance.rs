@@ -200,6 +200,10 @@ pub struct Appearance {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub autocomplete_delay: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_marker_in_view_threshold_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_marker_out_of_view_threshold_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub developer_mode: Option<bool>,
     pub show_hidden_events_in_timeline: bool,
     #[serde(
@@ -459,6 +463,10 @@ impl Appearance {
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autocompleteDelay":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
             "autocompleteDelayInherited":self.autocomplete_delay.is_none(),
+            "readMarkerInViewThresholdMs":self.read_marker_in_view_threshold_ms.or(defaults.read_marker_in_view_threshold_ms).unwrap_or(3000),
+            "readMarkerInViewThresholdMsInherited":self.read_marker_in_view_threshold_ms.is_none(),
+            "readMarkerOutOfViewThresholdMs":self.read_marker_out_of_view_threshold_ms.or(defaults.read_marker_out_of_view_threshold_ms).unwrap_or(30000),
+            "readMarkerOutOfViewThresholdMsInherited":self.read_marker_out_of_view_threshold_ms.is_none(),
             "userTimezone":self.timezone().map(|tz| tz.name()),
             "autoReplaceEmoji":account.auto_replace_emoji.unwrap_or(defaults.auto_replace_emoji),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
             "surroundWith":account.surround_with.unwrap_or(defaults.surround_with),"surroundWithInherited":account.surround_with.is_none(),
@@ -520,8 +528,17 @@ impl Appearance {
                     Some(value.parse::<chrono_tz::Tz>()?.name().into())
                 };
             }
-            "autocompleteDelay" => {
-                next.autocomplete_delay = if value.is_empty() {
+            "autocompleteDelay"
+            | "readMarkerInViewThresholdMs"
+            | "readMarkerOutOfViewThresholdMs" => {
+                let delay = match key {
+                    "readMarkerInViewThresholdMs" => &mut next.read_marker_in_view_threshold_ms,
+                    "readMarkerOutOfViewThresholdMs" => {
+                        &mut next.read_marker_out_of_view_threshold_ms
+                    }
+                    _ => &mut next.autocomplete_delay,
+                };
+                *delay = if value.is_empty() {
                     None
                 } else {
                     Some(value.parse().map_err(|_| {

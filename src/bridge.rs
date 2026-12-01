@@ -431,6 +431,7 @@ pub fn chat(
         "spaceOrder",
         "spaceTreeOverrides",
         "timelineLength",
+        "readMarkerRow",
         "formatTimestamp",
         "timelineIndex",
         "timelineNavigation",
@@ -560,6 +561,7 @@ pub fn chat(
                 "spaceOrder" => json!(s.space_order()),
                 "spaceTreeOverrides" => json!(s.selection.space_tree_overrides),
                 "timelineLength" => json!(s.timeline_rows().len()),
+                "readMarkerRow" => json!(s.timeline_rows().iter().find(|r| r.divider == Some("read")).map(|r| &r.id)),
                 "timelineNavigation" => json!(s.navigation),
                 "timelineIndex" => {
                     let id = args.string(0)?;
@@ -638,6 +640,7 @@ pub fn chat(
         "setRoomNotificationMode",
         "markUnread",
         "readThrough",
+        "advanceReadMarker",
     ] {
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
@@ -720,7 +723,8 @@ pub fn chat(
                 "readThrough" if args.len() > 2 => {
                     RoomAction::ReadThread(id, args.string(2)?.into(), args.string(1)?.into())
                 }
-                "readThrough" => RoomAction::ReadThrough(id, args.string(1)?.into()),
+                "readThrough" => RoomAction::ReadThrough(id, args.string(1)?.into(), crate::backend::ReadPosition::Receipt),
+                "advanceReadMarker" => RoomAction::ReadThrough(id, args.string(1)?.into(), crate::backend::ReadPosition::FullyRead),
                 _ => RoomAction::Forget(id),
             };
             let backend = backend.clone();

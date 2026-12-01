@@ -99,6 +99,7 @@ pub(in crate::materialize) fn list(
             (list.entity_id(), reorder.clone())
         }),
         visible: None,
+        dwell: None,
     };
     let item_count = spec.item_count();
 
@@ -204,6 +205,9 @@ pub(in crate::materialize) fn list(
                 pending: Default::default(),
                 last: retained.read(cx).last_visible.clone(),
             });
+            handlers.dwell = spec.dwell.clone().map(|options| super::list_dwell::Observation::new(
+                identity.clone(), options, weak.clone(), window, cx
+            ));
 
             let mut list = gpui_list(state, move |index, window, cx| {
                 render_range(

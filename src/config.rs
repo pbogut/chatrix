@@ -164,6 +164,10 @@ pub struct SettingDefaults {
     pub desktop_notifications: Option<bool>,
     #[serde(rename = "autocompleteDelay")]
     pub autocomplete_delay: Option<u32>,
+    #[serde(rename = "readMarkerInViewThresholdMs")]
+    pub read_marker_in_view_threshold_ms: Option<u32>,
+    #[serde(rename = "readMarkerOutOfViewThresholdMs")]
+    pub read_marker_out_of_view_threshold_ms: Option<u32>,
     #[serde(rename = "developerMode")]
     pub developer_mode: bool,
     #[serde(rename = "promptBeforeInviteUnknownUsers")]

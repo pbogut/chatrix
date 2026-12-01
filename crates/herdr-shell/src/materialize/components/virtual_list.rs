@@ -152,6 +152,7 @@ pub(in crate::materialize) fn virtual_list(
             .map(|callback| (callback, host.entity_id())),
         reorder: None,
         visible: None,
+        dwell: None,
     };
     let describe = move |_: &mut VirtualItems,
                          range: Range<usize>,
@@ -297,6 +298,7 @@ pub(in crate::materialize) struct ItemHandlers {
     /// `on_item_secondary_click`: the key and the press, on a right press.
     pub(in crate::materialize) secondary_click: Option<(CallbackId, EntityId)>,
     pub(super) visible: Option<VisibleItem>,
+    pub(super) dwell: Option<super::list_dwell::Observation>,
     pub(super) reorder: Option<(EntityId, Rc<crate::spec::ListReorder>)>,
 }
 
@@ -305,6 +307,7 @@ impl ItemHandlers {
         self.click.is_none()
             && self.secondary_click.is_none()
             && self.visible.is_none()
+            && self.dwell.is_none()
             && self.reorder.is_none()
     }
 }
@@ -387,18 +390,24 @@ fn clickable(
                 }
             });
     }
-    if let Some(visible) = handlers.visible.clone() {
+    if handlers.visible.is_some() || handlers.dwell.is_some() {
+        let visible = handlers.visible.clone();
+        let dwell = handlers.dwell.clone();
         let runtime = Rc::downgrade(runtime);
         let key = key.clone();
         row = row.child(
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, cx| {
+                    let clip = window.content_mask().bounds;
+                    if let Some(dwell) = dwell && bounds.intersects(&clip) {
+                        dwell.paint(&key, window, cx);
+                    }
+                    let Some(visible) = visible else { return };
                     if !window.is_window_active() {
                         visible.last.borrow_mut().take();
                         return;
                     }
-                    let clip = window.content_mask().bounds;
                     if bounds.bottom() > clip.bottom() || !bounds.intersects(&clip) {
                         return;
                     }

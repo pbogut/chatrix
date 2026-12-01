@@ -1241,6 +1241,8 @@ pub struct Window {
     #[cfg(feature = "profiler")]
     window_profiler: profiler::WindowProfiler,
     last_input_modality: InputModality,
+    last_user_activity: Instant,
+    refresh_on_activity: Cell<bool>,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
@@ -1956,6 +1958,9 @@ impl Window {
                 handle
                     .update(&mut cx, |_, window, cx| {
                         window.active.set(active);
+                        if active {
+                            window.last_user_activity = Instant::now();
+                        }
                         window.modifiers = window.platform_window.modifiers();
                         window.capslock = window.platform_window.capslock();
                         window
@@ -2136,6 +2141,8 @@ impl Window {
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
             last_input_modality: InputModality::Mouse,
+            last_user_activity: Instant::now(),
+            refresh_on_activity: Cell::new(false),
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
                     .gestures()
@@ -3337,6 +3344,16 @@ impl Window {
     /// This is used for focus-visible styling to show focus indicators only for keyboard navigation.
     pub fn last_input_was_keyboard(&self) -> bool {
         self.last_input_modality == InputModality::Keyboard
+    }
+
+    /// Time left before the current input is considered idle. An idle reader
+    /// gets a new paint when the next user input arrives.
+    pub fn remaining_active_time(&self, timeout: Duration) -> Duration {
+        let left = timeout.saturating_sub(self.last_user_activity.elapsed());
+        if left.is_zero() {
+            self.refresh_on_activity.set(true);
+        }
+        left
     }
 
     pub(crate) fn last_input_was_touch(&self) -> bool {
@@ -5643,6 +5660,13 @@ impl Window {
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_input(event.kind_name());
         let update_count_before = self.invalidator.update_count();
+        if matches!(&event, PlatformInput::KeyDown(_) | PlatformInput::MouseDown(_) |
+            PlatformInput::MouseMove(_) | PlatformInput::ScrollWheel(_) | PlatformInput::Touch(_)) {
+            self.last_user_activity = Instant::now();
+            if self.refresh_on_activity.replace(false) {
+                self.refresh();
+            }
+        }
         // Track input modality for focus-visible styling and hover suppression.
         // Hover is suppressed during keyboard modality so that keyboard navigation
         // doesn't show hover highlights on the item under the mouse cursor.

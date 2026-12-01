@@ -28,6 +28,8 @@ declare module "chatrix" {
     showStickersButton: boolean; stickersButtonDeviceOverride: boolean;
     accountStickersButton: boolean; stickersButtonInherited: boolean;
     autocompleteDelay: number; autocompleteDelayInherited: boolean;
+    readMarkerInViewThresholdMs: number; readMarkerInViewThresholdMsInherited: boolean;
+    readMarkerOutOfViewThresholdMs: number; readMarkerOutOfViewThresholdMsInherited: boolean;
     bigEmoji: boolean; bigEmojiInherited: boolean;
     locationSharing: boolean;
     /** Visibility is effective for the open room. The inherited flags report whether the account has an explicit global choice. */
@@ -161,8 +163,10 @@ declare module "chatrix" {
   export function roomNotificationMode(id: string): RoomNotificationMode | "custom" | null;
   export function setRoomNotificationMode(id: string, mode: RoomNotificationMode): Promise<RoomNotificationMode>;
   export function markUnread(id: string, unread: boolean): Promise<void>;
-  /** Advance read markers to a displayed event in the open room using the account's receipt preference. */
+  /** Send a public or private receipt for a displayed event. The fully-read marker advances separately. */
   export function readThrough(roomId: string, eventId: string, threadRoot?: string): Promise<void>;
+  export function readMarkerRow(): string | null;
+  export function advanceReadMarker(roomId: string, eventId: string): Promise<void>;
   export function selectedRoom(): string;
   /** Show Home. The selected room becomes empty; its draft remains saved. */
   export function openHome(): void;
