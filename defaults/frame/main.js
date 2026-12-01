@@ -63,6 +63,10 @@ export default class Account extends View {
     const initial = details(), room = initial.settingsRoom;
     this.source = messageSource();
     this.commandInfo = composerInfo();
+    if (this.commandInfo?.leave) {
+      this.leave = this.commandInfo.leave;
+      this.leaveChildren = new Set();
+    }
     if (this.commandInfo?.reportEndpoint) {
       this.openReport(this.commandInfo.reportEndpoint, cx);
       this.report.context.set_value(this.commandInfo.text);
@@ -339,7 +343,7 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
-    if (this.commandInfo && !this.report) {
+    if (this.commandInfo && !this.report && !this.leave) {
       const {title, text, html, help, thread} = this.commandInfo;
       const page = v_flex().id("command-result").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
         .child(div().font_semibold().child(title));
@@ -363,7 +367,8 @@ export default class Account extends View {
         ]);
         if (!thread) group("Room and profile", [
           ["/join, /j <room>", "Join a room by ID, alias or link."],
-          ["/goto, /view <room>", "Open a room or preview it before joining."],
+           ["/goto, /view <room>", "Open a room or preview it before joining."],
+           ["/part [#room:server]", "Review leaving this room or another joined room."],
           ["/nick <name>", "Change your account display name."], ["/myroomnick <name>, /roomnick <name>", "Change your name in this room."],
           ["/roomname <name>", "Rename this room."], ["/topic [topic]", "Read or change the room topic."],
           ["/converttodm, /converttoroom", "Change whether this room appears under People."],
@@ -1401,7 +1406,7 @@ export default class Account extends View {
           }
           this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
         }));
-    } else if (this.leave && this.editor) {
+    } else if (this.leave) {
       const entry = this.leave, checked = this.leaveChildren;
       const toggle = (cx, id) => { if (!this.busy) { if (!checked.delete(id)) checked.add(id); cx.notify(); } };
       content.child(div().font_semibold().child("Leave " + entry.name + "?"))
@@ -1413,7 +1418,11 @@ export default class Account extends View {
             .child(button("all", "All", cx => { this.leaveChildren = new Set(entry.children.map(r => r.id)); this.pickChildren = false; cx.notify(); }))
             .child(button("specific", "Choose rooms", cx => { this.pickChildren = true; cx.notify(); }))))
         .child(h_flex().gap(5).child(button("confirm-leave", "Confirm leave", cx => this.run(cx, "leaveSelection", entry.id, ...checked)))
-          .child(button("cancel", "Cancel", cx => { if (!this.busy) { this.leave = null; this.error = ""; cx.notify(); } })))
+          .child(button("cancel", "Cancel", cx => {
+            if (this.busy) return;
+            if (this.commandInfo?.leave) { closeSettings(); return; }
+            this.leave = null; this.error = ""; cx.notify();
+          })))
         .when(this.pickChildren, el => el.children(entry.children.map(r => button("leave-" + r.id, (checked.has(r.id) ? "✓ " : "") + r.name, cx => toggle(cx,r.id)))));
     } else if (this.membership && this.editor) {
       const page = this.membership, room = this.editor.id;

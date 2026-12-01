@@ -63,6 +63,21 @@ fn parse_link(link: &str) -> Result<(MatrixId, Vec<OwnedServerName>)> {
     }
 }
 
+fn room_alias(client: &Client, address: &str) -> Result<matrix_sdk::ruma::OwnedRoomAliasId> {
+    if address.contains(':') {
+        return Ok(RoomAliasId::parse(address)?);
+    }
+    let domain = client.user_id().context("sign in first")?.server_name();
+    Ok(RoomAliasId::parse(format!("{address}:{domain}"))?)
+}
+
+pub(super) fn joined_room_by_alias(client: &Client, address: &str) -> Result<Room> {
+    let alias = room_alias(client, address)?;
+    client.joined_rooms().into_iter()
+        .find(|room| room.canonical_alias().as_ref() == Some(&alias) || room.alt_aliases().contains(&alias))
+        .with_context(|| format!("no joined room advertises {alias}"))
+}
+
 impl LinkedRoom {
     pub(super) async fn from_command(client: &Client, args: &str) -> Result<Self> {
         let mut words = args.split_whitespace();
@@ -77,13 +92,7 @@ impl LinkedRoom {
         } else {
             ensure!(words.next().is_none(), "expected one room address");
             if address.starts_with('#') {
-                let alias = if address.contains(':') {
-                    RoomAliasId::parse(address)?
-                } else {
-                    let domain = client.user_id().context("sign in first")?.server_name();
-                    RoomAliasId::parse(format!("{address}:{domain}"))?
-                };
-                (MatrixId::RoomAlias(alias), vec![])
+                (MatrixId::RoomAlias(room_alias(client, address)?), vec![])
             } else {
                 parse_link(address)?
             }

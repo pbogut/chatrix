@@ -74,6 +74,7 @@ pub(super) enum ComposerAction {
     SetTopic(String),
     MarkDirect(bool),
     OpenRoom { address: String, join: bool },
+    ReviewLeave(Option<String>),
     DirectChat(matrix_sdk::ruma::OwnedUserId, String),
     People(super::People),
     Rename(super::EditTarget, String),
@@ -110,6 +111,12 @@ pub(super) fn composer_action(
             room_context.context("use this command in the room composer")?;
             ensure!(arg.is_empty(), "Usage: /{name}");
             return Ok(ComposerAction::MarkDirect(name == "converttodm"));
+        }
+        "part" => {
+            room_context.context("use this command in the room composer")?;
+            let alias = arg.trim();
+            ensure!(alias.is_empty() || (alias.starts_with('#') && !alias.contains(char::is_whitespace)), "Usage: /part [#room:server]");
+            return Ok(ComposerAction::ReviewLeave((!alias.is_empty()).then(|| alias.to_owned())));
         }
         "query" | "msg" => {
             let (id, message) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));

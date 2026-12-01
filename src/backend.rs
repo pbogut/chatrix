@@ -1672,6 +1672,14 @@ impl Actor {
                         let joined = if join { link.join_if_needed(client).await? } else { None };
                         room_link = Some((link, joined));
                     }
+                    messages::ComposerAction::ReviewLeave(alias) => {
+                        let target = match alias {
+                            Some(alias) => navigation::joined_room_by_alias(client, &alias)?.room_id().to_string(),
+                            None => room.clone(),
+                        };
+                        let options = Box::pin(self.leave_from_settings(target, None)).await?;
+                        dialog = json!({"leave":options});
+                    }
                     messages::ComposerAction::DirectChat(user, text) => {
                         let destination = people::direct_chat(client, &user).await?;
                         if !text.is_empty() {

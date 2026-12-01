@@ -28,6 +28,8 @@ If diagnostic reports are configured, `/bugreport [description]` or `/rageshake 
 
 Use `/goto #garden` to preview a room on your homeserver, or `/join #garden` to join it. Both accept full aliases, room IDs and Matrix event links. For a room ID, you can list routing servers after the ID. `/view` and `/j` are aliases for `/goto` and `/join`.
 
+Use `/part` to leave the current room, or `/part #garden` to leave another joined room by its advertised alias. The confirmation shows which room you are leaving.
+
 In the room composer, `/nick Holly` changes your account display name. `/myroomnick Holly` or `/roomnick Holly` changes it only in that room. Use `/roomname Conservatory` to rename a room if your role permits it.
 
 Enter `/topic` to read the room topic, or `/topic **New topic**` to change it if your role allows. `/ignore @user:server` hides that user's new messages across your account. `/unignore @user:server` shows their new messages again. In an encrypted room, `/discardsession` starts a new outbound encryption session on your next send.

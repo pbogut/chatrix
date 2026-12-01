@@ -184,3 +184,25 @@ def links(alice, bob, api, until):
     alice.see("MapleDraft", left=440)
     assert alice.selected() == source
     print("PASS: /view previewed a short alias without joining. /j joined by routed ID. /goto opened the historical event and restored the encrypted room's own draft.", flush=True)
+
+    visit("matrix:roomid/" + quote(clover[1:], safe=":"))
+    until("ready to leave Clover", lambda: alice.selected() == clover)
+    alice.send("/part")
+    alice.see("Clover?")
+    alice.click("Cancel")
+    assert alice.selected() == clover and clover in api(alice, "joined_rooms")["joined_rooms"]
+    visit("matrix:roomid/" + quote(dm[1:], safe=":"))
+    until("back in Charlie's chat", lambda: alice.selected() == dm)
+    alice.send("/part #missing")
+    alice.see("advertises", left=440)
+    assert clover in api(alice, "joined_rooms")["joined_rooms"]
+    alice.type_message("")
+    alice.xdo("key", "ctrl+a", "BackSpace")
+    alice.send("/part #clover")
+    alice.see("Clover?")
+    alice.click("Confirm")
+    until("left only Clover", lambda: clover not in api(alice, "joined_rooms")["joined_rooms"])
+    assert alice.selected() == dm and dm in api(alice, "joined_rooms")["joined_rooms"]
+    visit("matrix:roomid/" + quote(source[1:], safe=":"))
+    alice.see("MapleDraft", left=440)
+    print("PASS: cancelled leaving the current room, rejected an unknown alias, then confirmed /part #clover from a DM. Only Clover was left.", flush=True)
