@@ -7,7 +7,7 @@ export class Spoilers {
     this.rows = new Map();
   }
   render(id, html, size, colors) {
-    const text = body => TextView.html(id, body).scrollable(false).text_size(size).text_color(colors.text);
+    const text = body => TextView.html(id, body).scrollable(false).copy_code_blocks().text_size(size).text_color(colors.text);
     if (!/data-mx-spoiler/i.test(html)) {
       this.rows.delete(id);
       return text(html);

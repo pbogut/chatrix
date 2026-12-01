@@ -316,6 +316,7 @@ struct Behavior {
     disabled: bool,
     selectable: Option<bool>,
     text_scrollable: Option<bool>,
+    copy_code_blocks: bool,
     /// HERDR: `raw_html(false)` keeps a TextView's Markdown HTML as text.
     raw_html: Option<bool>,
     on_link_click: Option<CallbackId>,
@@ -1250,6 +1251,29 @@ fn materialize_text_view(
     }
     if let Some(scrollable) = behavior.text_scrollable {
         view = view.scrollable(scrollable);
+    }
+    if behavior.copy_code_blocks && spec.policy.capabilities().is_clipboard_writable() {
+        view = view.code_block_actions(|block, _, _| {
+            let code = block.code();
+            let label = block
+                .lang()
+                .map_or_else(|| "Copy code".to_owned(), |lang| format!("Copy {lang} code"));
+            div()
+                .flex()
+                .gap_1()
+                .items_center()
+                .children(block.lang().map(|lang| div().min_w_0().truncate().child(lang)))
+                .child(
+                    Button::new("copy-code")
+                        .px_1()
+                        .accessibility_label(label)
+                        .child("Copy")
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(code.to_string()));
+                        }),
+                )
+        });
     }
     if let Some(raw_html) = behavior.raw_html {
         view = view.markdown_raw_html(raw_html);
@@ -3976,6 +4000,7 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
             _ => tracing::warn!("highlight_range(start, end, color) ignored: bad offsets"),
         },
         "scrollable" => behavior.text_scrollable = Some(flag.unwrap_or(true)),
+        "copy_code_blocks" => behavior.copy_code_blocks = flag.unwrap_or(true),
         "raw_html" => behavior.raw_html = Some(flag.unwrap_or(true)),
         "selected" => behavior.selected = flag.unwrap_or(true),
         "checked" => behavior.checked = flag.unwrap_or(true),

@@ -2218,6 +2218,20 @@ impl CodeBlock {
                     .child(lang)
             });
 
+        let scroll = matches!(style.code_block().overflow.y, Some(Overflow::Scroll));
+        let actions = node_cx.code_block_actions.as_ref().map(|actions| {
+            div()
+                .id("actions")
+                .flex()
+                .justify_end()
+                .min_w_0()
+                .when(scroll, |el| el.absolute().top_2().right_2())
+                .bg(style.code_background())
+                .rounded(cx.theme().tokens.radius.md)
+                .child(actions(self, window, cx))
+        });
+        let (header, pinned_actions) = if scroll { (None, actions) } else { (actions, None) };
+        let interactive = node_cx.code_block_actions.is_some();
         let block = div()
             .w_full()
             .min_w_0()
@@ -2236,6 +2250,7 @@ impl CodeBlock {
             .line_height(relative(1.6))
             .relative()
             .refine_style(&style.code_block())
+            .children(header)
             .child(
                 Inline::new(
                     self.state.clone(),
@@ -2256,20 +2271,10 @@ impl CodeBlock {
                 .range_backgrounds(node_cx.range_backgrounds(leaf_key).to_vec())
                 .reveal(node_cx.reveal_at(leaf_key, 0, self.code().len())),
             );
-        let actions = node_cx.code_block_actions.clone().map(|actions| {
-            div()
-                .id("actions")
-                .absolute()
-                .top_2()
-                .right_2()
-                .bg(style.code_background())
-                .rounded(cx.theme().tokens.radius.md)
-                .child(actions(&self, window, cx))
-        });
         // The id scopes the caller's action ids per code block, so plain ids
         // like `"copy"` don't collide across blocks.
         let id = block_element_id("codeblock", self.span, options.ix);
-        let block = if matches!(style.code_block().overflow.y, Some(Overflow::Scroll)) {
+        let block = if scroll {
             let scroll_handle = window
                 .use_keyed_state(
                     block_element_id("codeblock-scroll", self.span, options.ix),
@@ -2297,14 +2302,15 @@ impl CodeBlock {
                         .inset_0()
                         .child(Scrollbar::vertical(&scroll_handle)),
                 )
-                .children(actions)
+                .children(pinned_actions)
                 .children(lang_label)
                 .into_any_element()
         } else {
             // Without actions nothing under the block needs element state.
-            match actions {
-                Some(actions) => block.id(id).child(actions).into_any_element(),
-                None => block.children(lang_label).into_any_element(),
+            if interactive {
+                block.id(id).into_any_element()
+            } else {
+                block.children(lang_label).into_any_element()
             }
         };
 

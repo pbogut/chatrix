@@ -104,9 +104,9 @@ Chatrix reveals Element's two spoilers independently, with their reasons. Elemen
 
 `--message-selection` copies parts of two messages in display order. It quotes a word at the saved room caret and a formatted reply in its own thread. The peer receives both edits, and the room draft survives the thread send. Whitespace can be copied but not quoted.
 
-`--code-blocks` measures the indentation and blank lines of a formatted Python block in the room. A thread reply without a language label keeps its indentation through nested HTML.
-
 The same journey pins, unpins, reacts to and forwards a thread reply. Bob receives the forward in the encrypted workshop. Alice edits a multiline reply and removes it with a reason. The edit targets the reply's original event ID. Both drafts survive.
+
+`--code-blocks` measures the indentation and blank lines of a formatted Python block in the room. A thread reply without a language label keeps its indentation through nested HTML. Copying either block preserves its original text, including angle brackets, emoji and the final newline.
 
 `--send-queue` makes Synapse reject new messages in a room and its thread. Cancel removes the failed message locally. Once the owner restores sending permission, Retry delivers the other message once, with its original thread relation or as an ordinary room message.
 
