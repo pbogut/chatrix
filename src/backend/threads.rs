@@ -31,19 +31,18 @@ impl Conversation {
 }
 
 impl Actor {
-    pub(super) async fn open_thread(&mut self, room: &str, root: &str) -> Result<()> {
+    pub(super) async fn open_thread(&mut self, room: &str, root: &EventId) -> Result<()> {
         ensure!(
             self.handle.state.read().unwrap().has_room_panel,
             "this layout has no room panel"
         );
-        let root_id = EventId::parse(root)?;
         let room = self.timeline(room)?.room();
-        let draft = super::drafts::TextDraft::load(room, Some(&root_id)).await?;
+        let draft = super::drafts::TextDraft::load(room, Some(root)).await?;
         let (cache, _handles) = room
             .client()
             .event_cache()
             .context("thread event cache unavailable")?
-            .thread(room.room_id(), &root_id)
+            .thread(room.room_id(), root)
             .await?;
         // A stored thread can end in an empty chunk after restart. A single
         // pagination may load only that chunk, leaving the panel blank.
@@ -58,21 +57,21 @@ impl Actor {
             .track_read_marker_and_receipts(
                 matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
             )
-            .with_focus(TimelineFocus::Thread { thread_id: root_id });
+            .with_focus(TimelineFocus::Thread { thread_id: root.to_owned() });
         let timeline = tokio::spawn(builder.build()).await??;
         self.handle
             .edit(|s| s.room_panel = Some(RoomPanel::Threads));
         self.refresh_room_panel().await?;
         self.handle.edit(|s| {
             s.conversation = Some(Conversation {
-                root: root.into(),
+                root: root.to_string(),
                 at_start,
                 draft,
                 ..Default::default()
             })
         });
         self.thread_timeline = Some(
-            self.subscribe_rows(Arc::new(timeline), RowSource::Thread(root.into()))
+            self.subscribe_rows(Arc::new(timeline), RowSource::Thread(root.to_string()))
                 .await,
         );
         Ok(())

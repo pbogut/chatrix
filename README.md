@@ -20,6 +20,8 @@ Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises O
 
 Use **Room info** or **People** in the header to open the right panel. Click a sender or member to see their profile, open a DM or save a contact name that only this device uses. Search the member list and press Enter to search the homeserver directory. Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 
+Each room remembers its open panel on this device, including which thread you were reading. Close the panel to keep it closed on return. Press Ctrl+. or Cmd+. to reopen the last card.
+
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.
 
 If diagnostic reports are configured, `/bugreport [description]` or `/rageshake [description]` opens the report form. You can review it, download the logs or return to chat. Sending logs requires a configured collector and a separate confirmation.

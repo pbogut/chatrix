@@ -1,5 +1,5 @@
 use crate::{
-    backend::Backend,
+    backend::{Backend, Command},
     bridge,
     config::{self, Kind, Node, PanelWidth, Resize, Size},
 };
@@ -68,7 +68,6 @@ pub struct ChatWindow {
     frame_page: bridge::FramePage,
     pending_link: Option<String>,
     details_open: bool,
-    previous_panels: BTreeMap<String, crate::backend::RoomPanel>,
     focus_before_details: Option<FocusHandle>,
     focus_before_search: Option<FocusHandle>,
     focus_before_press: Option<FocusHandle>,
@@ -301,7 +300,6 @@ impl ChatWindow {
             frame_page: bridge::FramePage::Chat,
             pending_link: None,
             details_open: false,
-            previous_panels: BTreeMap::new(),
             focus_before_details: None,
             focus_before_search: None,
             focus_before_press: None,
@@ -512,7 +510,6 @@ impl ChatWindow {
         if self.device != device {
             self.drag = None;
             self.focus_before_search = None;
-            self.previous_panels.clear();
             self.panels.clear();
             self.profile_panel = None;
             self.focus_before_profile = None;
@@ -659,10 +656,6 @@ impl ChatWindow {
             window.focus(&focus, cx);
         }
         let state = self.backend.state.read().unwrap();
-        if let Some(page) = state.room_panel {
-            self.previous_panels
-                .insert(state.selection.room.clone(), page);
-        }
         let details_open = state.room_panel.is_some();
         let searching = state.room_search_request.is_some();
         let switching = state.room_switcher_open && self.frame.is_none();
@@ -1164,19 +1157,14 @@ impl Render for ChatWindow {
                 {
                     return;
                 }
-                let page = if state.room_panel.is_some() {
-                    None
+                let command = if state.room_panel.is_some() {
+                    Command::ShowRoomPanel(None)
                 } else {
                     this.focus_before_press = window.focused(cx);
-                    Some(
-                        this.previous_panels
-                            .get(&state.selection.room)
-                            .copied()
-                            .unwrap_or(crate::backend::RoomPanel::Info),
-                    )
+                    Command::ReopenRoomPanel
                 };
                 drop(state);
-                this.backend.show_room_panel(page);
+                this.backend.dispatch(command);
             }))
             .on_mouse_move(cx.listener(Self::drag_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::drag_end))

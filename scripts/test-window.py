@@ -296,11 +296,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             for contrast, enlarged in ((buttons, False), (not buttons, False), (True, True)):
                 for row in self.words(contrast, enlarged=enlarged):
                     x = int(row["left"])
-                    if left <= x and (right is None or x < right) and row["text"].casefold().strip("#.,:…") == word.casefold():
+                    if left <= x and (right is None or x < right) and row["text"].casefold().strip().strip("#.,:…") == word.casefold():
                         return row
             if right:
                 return next((row for row in self.words(region=(left, right)) if
-                             row["text"].casefold().strip("#.,:…") == word.casefold()), None)
+                             row["text"].casefold().strip().strip("#.,:…") == word.casefold()), None)
         try:
             return until(f"{self.name}: {word}", locate)
         except AssertionError as error:
@@ -1755,7 +1755,6 @@ with ExitStack() as cleanup:
             print("PASS: converting the workshop to a DM added it to Alice's People filter. Converting back restored the original DM mapping and left Bob's account and the open chat unchanged.", flush=True)
             for app in (alice, bob):
                 app.click("DM", left=70, right=438)
-                app.click("Close", left=800)
                 app.see("Welcome", left=440)
             history = "rooms/" + quote(alice.selected(), safe="") + "/messages?dir=b&limit=20"
             def received(text):
@@ -1972,6 +1971,22 @@ with ExitStack() as cleanup:
             bob.xdo("key", "Return")
             bob.xdo("type", "SecondLine <3")
             bob.see("SecondLine", left=800)
+            bob.click("Encrypted", left=70, right=438)
+            bob.see("Members", left=800)
+            bob.click("DM", left=70, right=438)
+            bob.see("SecondLine", left=800)
+            bob.see("OrchardReply", left=800)
+            bob.xdo("key", "alt+F4")
+            assert bob.app.wait(timeout=15) == 0
+            bob.start()
+            bob.see("OrchardReply", left=800)
+            bob.see("SecondLine", left=800)
+            bob.see("UnsentDraft", left=440, right=800)
+            bob.xdo("key", "ctrl+period")
+            bob.see("UnsentDraft", left=440)
+            bob.xdo("key", "ctrl+period")
+            bob.see("SecondLine", left=800)
+            print("PASS: returning to the DM restored its thread and draft; the workshop kept People. Restart and the panel shortcut reopened the same reply composer.", flush=True)
             bob.click("threads", left=800)
             bob.see("OrchardReply", left=800)
             bob.click("Close", left=800)
@@ -2065,6 +2080,9 @@ with ExitStack() as cleanup:
             bob.see("OldestBlossom", left=800)
             bob.click("threads", left=800)
             bob.click("Encrypted", left=70, right=438)
+            bob.see("Members", left=800)
+            bob.click("Info", left=800)
+            bob.click("Threads", left=800)
             bob.see("No", left=800)
             bob.click("DM", left=70, right=438)
             bob.see("Cedar", left=800)
@@ -3533,12 +3551,37 @@ with ExitStack() as cleanup:
         assert alice.app.wait(timeout=15) == 0
         alice.start()
         until("resized sidebar restored", lambda: 340 < history_x() < 360)
-        alice.click("People", left=440)
         until("right panel width restored after restart", lambda: 735 <= members_x() <= 746)
+        layout = alice.config / "layout.json"
+        original_layout = layout.read_text()
+        tree = json.loads(original_layout)
+        room_view = next(n for n in tree["children"] if n["id"] == "room-view")
+        room_view["children"] = [n for n in room_view["children"] if n["id"] != "members"]
+        layout.write_text(json.dumps(tree))
+        until("panel removed from the layout", lambda: not any(
+            w["text"] == "Members" for w in alice.words()))
+        alice.see("AshTree", left=335)
+        layout.write_text(original_layout)
+        until("restored layout reopens People", lambda: 735 <= members_x() <= 746)
+        print("PASS: removing the panel from the layout hid People. Adding it back restored People at its saved width and kept the draft.", flush=True)
         alice.xdo("mousemove", "--window", alice.window, 730, 360, "mousedown", 1,
                   "mousemove", "--window", alice.window, 860, 360, "mouseup", 1)
         until("right panel minimum width", lambda: 808 <= members_x() <= 820)
         alice.click("Close", left=800)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("AshTree", left=335)
+        assert not any(w["text"] == "Members" for w in alice.words())
+        laptop = Desktop("laptop", root, cleanup)
+        laptop.login("alice")
+        laptop.see("Members", left=800)
+        assert not any(w["text"] == "Members" for w in alice.words())
+        alice.xdo("key", "ctrl+period")
+        alice.see("Members", left=800)
+        alice.click("Close", left=800)
+        laptop.see("Members", left=800)
+        print("PASS: a closed panel stayed closed after restart. Ctrl+. reopened People. Closing it on this device left the same account's other window open.", flush=True)
         alice.xdo("mousemove", "--window", alice.window, 332, 360, "click", "--repeat", 2, 1)
         until("double click collapsed sidebar", lambda: 90 < history_x() < 110)
         alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
@@ -4835,7 +4878,6 @@ with ExitStack() as cleanup:
         alice.send("Ochre")
         if element_media:
             alice.click("DM", left=70, right=438)
-            alice.click("Close", left=800)
             alice.see("Hibiscus", left=440)
             assert not alice.swatch((204, 66, 113))
             def sticker_menu():

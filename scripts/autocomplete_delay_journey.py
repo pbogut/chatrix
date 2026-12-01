@@ -6,7 +6,6 @@ import time
 def run(alice, laptop, until):
     for app in (alice, laptop):
         app.click("DM", left=70, right=438)
-        app.click("Close", left=800)
         app.see("Welcome", left=440)
 
     def measure(app):

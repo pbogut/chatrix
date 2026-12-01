@@ -47,7 +47,7 @@ pub use profile_editor::{EditTarget, ProfileEdit};
 pub use rooms::{OtherRoom, RoomAction, SpaceLink};
 
 use crate::{
-    config::{Selection, write_file},
+    config::{SavedRoomPanel, Selection, write_file},
     session::Account,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -380,6 +380,8 @@ pub enum Command {
     PanelWidth(String, crate::config::PanelWidth),
     IrcDisplayNameWidth(String, Option<u16>),
     ShowRoomPanel(Option<RoomPanel>),
+    ReopenRoomPanel,
+    RestoreRoomPanel,
     MoreThreads(String),
     OpenThread(String, String),
     EarlierReplies(String, String),
@@ -641,15 +643,20 @@ impl Backend {
         });
     }
     pub fn set_room_panel_available(&self, available: bool) {
-        if !available && self.state.read().unwrap().room_panel.is_some() {
-            self.show_room_panel(None);
+        let mut state = self.state.write().unwrap();
+        if state.has_room_panel == available {
+            return;
         }
-        self.edit(|s| {
-            s.has_room_panel = available;
-            if !available {
-                s.room_panel = None;
-            }
-        });
+        state.has_room_panel = available;
+        if !available {
+            state.room_panel = None;
+        }
+        let has_room = !state.selection.room.is_empty();
+        drop(state);
+        let _ = self.wake.try_send(());
+        if has_room {
+            self.dispatch(Command::RestoreRoomPanel);
+        }
     }
     fn edit(&self, change: impl FnOnce(&mut State)) {
         change(&mut self.state.write().unwrap());
@@ -1600,9 +1607,33 @@ impl Actor {
                 ));
             }
             Command::ShowRoomPanel(page) => {
-                self.handle
-                    .edit(|s| s.room_panel = page.filter(|_| s.has_room_panel));
-                self.refresh_room_panel().await?;
+                self.handle.edit(|s| {
+                    if !s.has_room_panel || s.selection.room.is_empty() {
+                        return;
+                    }
+                    let panels = &mut s.selection.room_panels;
+                    if let Some(page) = page {
+                        panels.insert(s.selection.room.clone(), SavedRoomPanel { page, open: true, thread: None });
+                    } else if let Some(saved) = panels.get_mut(&s.selection.room) {
+                        saved.open = false;
+                    }
+                });
+                self.save_selection()?;
+                Box::pin(self.restore_room_panel()).await?;
+            }
+            Command::ReopenRoomPanel => {
+                self.handle.edit(|s| {
+                    if s.has_room_panel && !s.selection.room.is_empty() {
+                        let card = s.selection.room_panels.entry(s.selection.room.clone())
+                            .or_insert(SavedRoomPanel { page: RoomPanel::Info, open: true, thread: None });
+                        card.open = true;
+                    }
+                });
+                self.save_selection()?;
+                Box::pin(self.restore_room_panel()).await?;
+            }
+            Command::RestoreRoomPanel => {
+                Box::pin(self.restore_room_panel()).await?;
             }
             Command::MoreThreads(id) => {
                 self.timeline(&id)?;
@@ -1611,7 +1642,16 @@ impl Actor {
                     .context("open the thread list first")?
                     .next_page();
             }
-            Command::OpenThread(room, root) => self.open_thread(&room, &root).await?,
+            Command::OpenThread(room, root) => {
+                let thread = matrix_sdk::ruma::EventId::parse(&root)?;
+                Box::pin(self.open_thread(&room, &thread)).await?;
+                self.handle.edit(|s| {
+                    s.selection.room_panels.insert(room, SavedRoomPanel {
+                        page: RoomPanel::Threads, open: true, thread: Some(thread),
+                    });
+                });
+                self.save_selection()?;
+            }
             Command::EarlierReplies(room, root) => self.earlier_replies(&room, &root).await?,
             Command::Send {
                 room,
@@ -2571,6 +2611,7 @@ impl Actor {
             if let Some((people, draft, visibility)) = new_room {
                 self.handle.media.stop_playback();
                 s.conversation = None;
+                s.room_panel = None;
                 s.threads = Default::default();
                 s.selection.room = id.to_owned();
                 s.selection.home = false;
@@ -2594,9 +2635,29 @@ impl Actor {
         );
         if !same_room {
             self.save_selection()?;
-            self.refresh_room_panel().await?;
+            Box::pin(self.restore_room_panel()).await?;
         }
         Ok(())
+    }
+    async fn restore_room_panel(&mut self) -> Result<()> {
+        let Some(active) = &self.active else { return Ok(()) };
+        let room = active.timeline.room().room_id().to_owned();
+        let saved = {
+            let s = self.handle.state.read().unwrap();
+            s.selection.room_panels.get(room.as_str())
+                .filter(|card| s.has_room_panel && card.open).cloned()
+        };
+        self.handle.edit(|s| s.room_panel = saved.as_ref().map(|card| card.page));
+        if let Some(SavedRoomPanel { page: RoomPanel::Threads, thread: Some(root), .. }) = saved {
+            if self.open_thread_timeline(room.as_str(), root.as_str()).is_ok() {
+                return Ok(());
+            }
+            match self.open_thread(room.as_str(), &root).await {
+                Ok(()) => return Ok(()),
+                Err(e) => self.handle.edit(|s| s.notice = format!("Could not restore the open thread: {e}")),
+            }
+        }
+        self.refresh_room_panel().await
     }
     async fn refresh_room_panel(&mut self) -> Result<()> {
         self.thread_timeline = None;

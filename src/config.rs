@@ -491,6 +491,16 @@ pub struct Selection {
     pub home: bool,
     pub space: String,
     pub widths: BTreeMap<String, PanelWidth>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub room_panels: BTreeMap<String, SavedRoomPanel>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct SavedRoomPanel {
+    pub page: crate::backend::RoomPanel,
+    pub open: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread: Option<matrix_sdk::ruma::OwnedEventId>,
 }
 
 #[cfg(test)]
