@@ -155,7 +155,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -1224,6 +1224,7 @@ with ExitStack() as cleanup:
             desktop.click("Advanced")
             desktop.see("Internal")
         target = request("capabilities")["capabilities"]["m.room_versions"]["default"]
+        request("rooms/" + quote(ROOM, safe="") + "/invite", {"user_id":"@charlie:chatrix.test"})
         for desktop in [alice, bob]:
             desktop.click("Info", left=800)
             advanced(desktop)
@@ -1232,6 +1233,7 @@ with ExitStack() as cleanup:
             assert desktop.run("xclip", "-selection", "clipboard", "-o").stdout == ROOM
         assert not any(w["text"].lower() == "upgrade" for w in bob.words(True, enlarged=True))
         alice.click("Upgrade")
+        alice.press_button("Invite members to the replacement: on")
         alice.click("Cancel")
         try:
             state(ROOM, "m.room.tombstone")
@@ -1239,13 +1241,16 @@ with ExitStack() as cleanup:
         except HTTPError as error:
             assert error.code == 404
         alice.click("Upgrade")
+        until("fresh upgrade includes invitations by default", lambda: "Invite members to the replacement: on" in json.loads(alice.accessible_controls()))
         alice.click("Confirm")
-        alice.see("replacement")
+        until("replacement room available", lambda: "Open replacement" in json.loads(alice.accessible_controls()))
         room = state(ROOM, "m.room.tombstone")["replacement_room"]
+        for user in ["@bob:chatrix.test", "@charlie:chatrix.test"]:
+            assert state(room, "m.room.member", user)["membership"] == "invite"
         assert state(room, "m.room.create")["room_version"] == target
         predecessor = state(room, "m.room.create")["predecessor"]
         assert predecessor["room_id"] == ROOM
-        alice.click("replacement")
+        alice.press_button("Open replacement")
         until("opened the replacement", lambda: alice.selected() == room)
         advanced(alice)
         alice.click("Copy", buttons=True)
@@ -1257,17 +1262,23 @@ with ExitStack() as cleanup:
             print("PASS: the predecessor link opened the old event in timeline context.", flush=True)
         alice.click("Lab", right=70)
         space = selected_space()
+        request("rooms/" + quote(space, safe="") + "/invite", {"user_id":"@bob:chatrix.test"})
         assert state(space, "m.space.child", room)["via"] and not state(space, "m.space.child", ROOM).get("via")
         alice.click("contents", left=70)
         alice.click("settings", left=70, right=438)
         alice.click("Advanced")
         alice.click("Upgrade")
+        alice.press_button("Invite members to the replacement: on")
+        until("space member invitations turned off", lambda: "Invite members to the replacement: off" in json.loads(alice.accessible_controls()))
         alice.click("Confirm")
-        alice.click("replacement", buttons=True)
+        alice.press_button("Open replacement")
         new_space = state(space, "m.room.tombstone")["replacement_room"]
         assert state(new_space, "m.room.create")["type"] == "m.space"
         until("selected the replacement space", lambda: selected_space() == new_space)
         assert state(new_space, "m.space.child", room)["via"]
+        assert not any(e["type"] == "m.room.member" and e["state_key"] == "@bob:chatrix.test"
+                       for e in request("rooms/" + quote(new_space, safe="") + "/state"))
+        print("PASS: the replacement room invited both Bob and the pending invitee Charlie. Turning invitations off for the space left Bob uninvited there.", flush=True)
         assert alice.selected() == ROOM
         print("PASS: upgraded an unstable room and its parent space; preserved child links, opened the replacement and returned to predecessor history", flush=True)
         outside = next(r for r in request("joined_rooms")["joined_rooms"] if state(r, "m.room.name")["name"] == "Outside space")

@@ -175,7 +175,7 @@ if [[ ${1:-} == --oauth || ${1:-} == --login-qr ]]; then
     exit
 fi
 users=(alice bob)
-if [[ ${1:-} == --links || ${1:-} == --account || ${1:-} == --creation-policy ]]; then users+=(charlie); fi
+if [[ ${1:-} == --links || ${1:-} == --account || ${1:-} == --creation-policy || ${1:-} == --upgrade ]]; then users+=(charlie); fi
 if [[ ${1:-} == --invite-warning ]]; then users+=(fern mint sage); fi
 for user in "${users[@]}"; do
     docker exec "$container" register_new_matrix_user --no-admin -u "$user" -p chatrix-test-password \

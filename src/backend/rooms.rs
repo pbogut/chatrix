@@ -150,6 +150,7 @@ pub enum RoomAction {
         room: String,
         action: String,
         target: String,
+        invite: bool,
     },
     Addresses {
         room: String,
@@ -369,11 +370,12 @@ impl Actor {
                 room,
                 action,
                 target,
+                invite,
             } => {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
-                return super::versions::version_page(&room, &action, &target).await;
+                return super::versions::version_page(&room, &action, &target, invite).await;
             }
             RoomAction::Addresses {
                 room,

@@ -1453,12 +1453,18 @@ export default class Account extends View {
           .when(!v.federated, el => el.child(label("This room cannot federate with other homeservers.")))
           .when(v.predecessor, el => el.child(button("predecessor", "Open predecessor", cx => this.run(cx, "visitPredecessor", v.predecessor))))
           .when(v.successor, el => el.child(button("replacement", "Open replacement", cx => this.run(cx, "visitRoom", v.successor)))
+            .when(v.inviteError, d => d.child(label("Upgraded, but invitations could not be completed: " + v.inviteError)))
             .when(v.linkError, d => d.child(label("Upgraded, but some space links could not be updated: " + v.linkError)))
             .child(button("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", ""))))
           .when(!v.successor && v.recommended, el => el.child(label("Recommended version: " + v.target))
-            .when(v.canUpgrade && !this.confirmUpgrade, d => d.child(button("upgrade", "Upgrade", cx => { this.confirmUpgrade = true; cx.notify(); })))
+            .when(v.canUpgrade && !this.confirmUpgrade, d => d.child(button("upgrade", "Upgrade", cx => {
+              this.inviteAfterUpgrade = v.offerInvites; this.confirmUpgrade = true; cx.notify();
+            })))
             .when(this.confirmUpgrade, d => d.child(label("This creates a new room. History stays here. Members must join the new room."))
-              .child(button("confirm-upgrade", "Confirm upgrade to " + v.target, cx => this.run(cx, "roomVersion", v.id, "upgrade", v.target)))
+              .when(v.offerInvites, box => box.child(button("invite-members", "Invite members to the replacement: " + (this.inviteAfterUpgrade ? "on" : "off"), cx => {
+                if (!this.busy) { this.inviteAfterUpgrade = !this.inviteAfterUpgrade; cx.notify(); }
+              })))
+              .child(button("confirm-upgrade", "Confirm upgrade to " + v.target, cx => this.run(cx, "roomVersion", v.id, "upgrade", v.target, this.inviteAfterUpgrade)))
               .child(button("cancel-upgrade", "Cancel", cx => { this.confirmUpgrade = false; cx.notify(); }))));
       }
     } else if (this.aliasPage && this.editor) {

@@ -1,10 +1,11 @@
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
-    Room, RoomState,
+    Room, RoomMemberships, RoomState,
     ruma::{
-        RoomId,
+        OwnedUserId, RoomId,
         api::client::{discovery::get_capabilities::v3::RoomVersionStability, room::upgrade_room},
         events::StateEventType,
+        room::JoinRule,
     },
 };
 use serde_json::{Value, json};
@@ -52,7 +53,34 @@ async fn replace_space_links(room: &Room, replacement: &RoomId) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn version_page(room: &Room, action: &str, target: &str) -> Result<Value> {
+async fn invite_to_replacement(
+    room: &Room,
+    replacement: &RoomId,
+    users: &[OwnedUserId],
+) -> Result<()> {
+    let client = room.client();
+    let next = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        client.await_room_remote_echo(replacement),
+    )
+    .await
+    .context("the replacement room has not synced yet")?;
+    let mut failures = Vec::new();
+    for user in users {
+        if let Err(error) = next.invite_user_by_id(user).await {
+            failures.push(format!("{user}: {error}"));
+        }
+    }
+    ensure!(failures.is_empty(), "{}", failures.join("; "));
+    Ok(())
+}
+
+pub(super) async fn version_page(
+    room: &Room,
+    action: &str,
+    target: &str,
+    invite: bool,
+) -> Result<Value> {
     ensure!(
         room.state() == RoomState::Joined,
         "join the room to manage its version"
@@ -69,6 +97,11 @@ pub(super) async fn version_page(room: &Room, action: &str, target: &str) -> Res
         .await
         .user_can_send_state(room.own_user_id(), StateEventType::RoomTombstone);
     let mut successor = room.successor_room().map(|r| r.room_id);
+    let offer_invites = matches!(
+        room.join_rule().unwrap_or(JoinRule::Invite),
+        JoinRule::Invite | JoinRule::Knock
+    );
+    let mut invite_error = None;
     if action == "upgrade" {
         ensure!(
             recommended && can_upgrade && successor.is_none(),
@@ -78,9 +111,26 @@ pub(super) async fn version_page(room: &Room, action: &str, target: &str) -> Res
             target == versions.default.as_str(),
             "the recommended version changed; reopen Advanced"
         );
+        let invitees: Vec<_> = if invite && offer_invites {
+            room.members(RoomMemberships::JOIN | RoomMemberships::INVITE)
+                .await?
+                .into_iter()
+                .map(|m| m.user_id().to_owned())
+                .filter(|id| id != room.own_user_id())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let request =
             upgrade_room::v3::Request::new(room.room_id().to_owned(), versions.default.clone());
-        successor = Some(client.send(request).await?.replacement_room);
+        let next = client.send(request).await?.replacement_room;
+        if !invitees.is_empty() {
+            invite_error = invite_to_replacement(room, &next, &invitees)
+                .await
+                .err()
+                .map(|e| e.to_string());
+        }
+        successor = Some(next);
     }
     let mut link_error = None;
     if matches!(action, "upgrade" | "relink") {
@@ -105,6 +155,7 @@ pub(super) async fn version_page(room: &Room, action: &str, target: &str) -> Res
     Ok(json!({
         "id":room.room_id(), "version":create.room_version, "federated":create.federate,
         "target":versions.default, "recommended":recommended, "canUpgrade":can_upgrade,
+        "offerInvites":offer_invites, "inviteError":invite_error,
         "predecessor":predecessor.map(|link| link.to_string()), "successor":successor, "linkError":link_error
     }))
 }
