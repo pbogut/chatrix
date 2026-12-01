@@ -375,9 +375,9 @@ def capture(root, output, mode):
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
-                    if mode == "--poll-buttons":
-                        from poll_buttons_journey import element
-                        element(page)
+                    if mode in ("--poll-buttons", "--sticker-buttons"):
+                        from composer_buttons_journey import element
+                        element(page, mode == "--sticker-buttons")
                         return
                     if mode == "--widgets":
                         from widget_journey import element

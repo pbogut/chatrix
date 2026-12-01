@@ -1,4 +1,4 @@
-"""Check poll-button visibility at the device, account and deployment levels."""
+"""Check composer button visibility at the device, account and deployment levels."""
 import json
 import os
 from pathlib import Path
@@ -7,16 +7,14 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
-KEY = "MessageComposerInput.showPollsButton"
-
-
-def element(page):
+def element(page, stickers):
     from playwright.sync_api import expect
     composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
     composer.fill("/devtools")
     composer.press("Enter")
     page.get_by_text("Settings explorer", exact=True).click()
-    page.locator(".mx_DevTools_SettingsExplorer input").fill(KEY)
+    key = "MessageComposerInput.showStickersButton" if stickers else "MessageComposerInput.showPollsButton"
+    page.locator(".mx_DevTools_SettingsExplorer input").fill(key)
     page.locator(".mx_DevTools_SettingsExplorer_edit").click()
     fields = page.locator(".mx_DevTools_content textarea")
     fields.nth(0).fill(json.dumps({"account":False}))
@@ -29,16 +27,21 @@ def element(page):
     page.locator(".mx_MessageComposer_buttonMenu").click()
     menu = page.locator(".mx_MessageComposer_Menu")
     expect(menu.get_by_text("Voice Message", exact=True)).to_be_visible()
-    poll = menu.get_by_text("Poll", exact=True)
-    expect(poll).to_have_count(0)
-    Path(os.environ["CHATRIX_POLL_MENU_READY"]).touch()
-    expect(poll).to_be_visible(timeout=120000)
-    poll.click()
-    expect(page.get_by_role("dialog").last).to_contain_text("poll", ignore_case=True)
-    print("PASS: Element's open composer menu gained Poll after Chatrix changed the account setting. Selecting it opened the poll editor.", flush=True)
+    action = menu.get_by_text("Sticker" if stickers else "Poll", exact=True)
+    expect(action).to_have_count(0)
+    Path(os.environ["CHATRIX_COMPOSER_MENU_READY"]).touch()
+    expect(action).to_be_visible(timeout=120000)
+    action.click()
+    if stickers:
+        expect(page.locator(".mx_Stickers_contentPlaceholder")).to_be_visible()
+    else:
+        expect(page.get_by_role("dialog").last).to_contain_text("poll", ignore_case=True)
+    print("PASS: changing the account setting in Chatrix restored Element's menu action and it opened.", flush=True)
 
 
-def chatrix(app, server, until, open_element, root):
+def chatrix(app, server, until, open_element, root, stickers):
+    kind = "stickers" if stickers else "polls"
+    key = "MessageComposerInput.showStickersButton" if stickers else "MessageComposerInput.showPollsButton"
     app.click("DM", left=70, right=438)
     app.type_message("Sorrel")
     def api(path, data=None):
@@ -58,9 +61,10 @@ def chatrix(app, server, until, open_element, root):
     def shown(expected):
         def check():
             buttons = json.loads(app.accessible_controls())
+            entries = ("Stickers", "Thread stickers") if stickers else ("Create poll", "Create thread poll")
             return "Send message" in buttons and "Choose thread emoji" in buttons and all(
-                (key in buttons) == expected for key in ("Create poll", "Create thread poll"))
-        until(f"both composers show poll button: {expected}", check)
+                (entry in buttons) == expected for entry in entries)
+        until(f"both composers show {kind} button: {expected}", check)
     def change(button):
         app.xdo("key", "ctrl+comma")
         app.press_button("Preferences")
@@ -74,28 +78,28 @@ def chatrix(app, server, until, open_element, root):
         if e.code != 404: raise
         prefs = {}
     api(path, {**prefs, "org.example.keep":{"key":"pear"}})
-    ready = root / "element-poll-menu-open"
-    peer = open_element("--poll-buttons", CHATRIX_POLL_MENU_READY=str(ready))
+    ready = root / "element-composer-menu-open"
+    peer = open_element("--sticker-buttons" if stickers else "--poll-buttons", CHATRIX_COMPOSER_MENU_READY=str(ready))
     until("Element changed its account setting", lambda: ready.exists() or peer.poll() is not None, timeout=90)
     assert ready.exists()
     shown(False)
-    change("Show polls button on this device: off")
+    change(f"Show {kind} button on this device: off")
     shown(True)
-    assert api(path)[KEY] is False
+    assert api(path)[key] is False
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
-    (app.config / "config.json").write_text(json.dumps({"setting_defaults":{KEY:False}}))
+    (app.config / "config.json").write_text(json.dumps({"setting_defaults":{key:False}}))
     app.start()
     shown(True)
-    change("Use account polls button")
+    change(f"Use account {kind} button" + (" setting" if stickers else ""))
     shown(False)
-    change("Show polls button for this account: off")
+    change(f"Show {kind} button for this account: off")
     shown(True)
     assert peer.wait(timeout=40) == 0
-    change("Restore default polls button")
+    change(f"Restore default {kind} button")
     shown(False)
     final = api(path)
-    assert KEY not in final and final["org.example.keep"] == {"key":"pear"}
+    assert key not in final and final["org.example.keep"] == {"key":"pear"}
     app.see("Thyme", left=800)
     app.see("Sorrel", left=440, right=800)
-    print("PASS: a device override restored both Poll buttons without changing Element. Restart kept it; resetting the account override inherited the disabled deployment default and preserved both drafts.", flush=True)
+    print(f"PASS: a device override restored both {kind} buttons without changing Element. Restart kept it; resetting the account override inherited the disabled deployment default and preserved both drafts.", flush=True)

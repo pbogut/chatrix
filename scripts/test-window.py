@@ -937,7 +937,7 @@ with ExitStack() as cleanup:
         from sticker_picker_journey import run
         run(alice, Desktop("bob", root, cleanup), SERVER, until)
         sys.exit(0)
-    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"]):
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--sticker-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -969,9 +969,9 @@ with ExitStack() as cleanup:
         elif sys.argv[1:] == ["--integration-provisioning"]:
             from integration_provisioning_journey import run
             run(alice, SERVER, until, open_element, lambda: Desktop("bob", root, cleanup))
-        elif sys.argv[1:] == ["--poll-buttons"]:
-            from poll_buttons_journey import chatrix
-            chatrix(alice, SERVER, until, open_element, root)
+        elif sys.argv[1:] in (["--poll-buttons"], ["--sticker-buttons"]):
+            from composer_buttons_journey import chatrix
+            chatrix(alice, SERVER, until, open_element, root, sys.argv[1] == "--sticker-buttons")
         elif sys.argv[1:] == ["--send-scroll"]:
             from send_scroll_journey import chatrix
             chatrix(alice, SERVER, until, open_element)
