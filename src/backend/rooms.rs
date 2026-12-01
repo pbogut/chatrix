@@ -115,6 +115,7 @@ pub struct SpaceLink {
 }
 
 pub enum RoomAction {
+    Report { room: String, reason: String },
     CreateSection { name: String, space: String },
     EditSection { tag: String, name: Option<String> },
     ReorderSection { source: String, target: String },
@@ -283,6 +284,14 @@ impl Actor {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
         match action {
+            RoomAction::Report { room, reason } => {
+                ensure!(!reason.trim().is_empty(), "enter a reason for reporting this room");
+                let room = client.get_room(&RoomId::parse(room)?)
+                    .filter(|room| room.state() == RoomState::Joined)
+                    .context("join the room first")?;
+                room.report_room(reason).await?;
+                return Ok(Value::Null);
+            }
             RoomAction::SpacePeople(id, enabled) => {
                 super::space_people::SpacePeople::save(client, &id, enabled).await?;
             }

@@ -23,6 +23,7 @@ pub struct Deployment {
     pub help_encryption_url: Option<String>,
     pub help_key_storage_url: Option<String>,
     pub bug_report_endpoint_url: Option<String>,
+    pub report_event: ReportEvent,
     pub posthog: Option<PosthogConfig>,
     pub update_feed_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,
@@ -32,6 +33,31 @@ pub struct Deployment {
 pub struct RoomDirectory {
     #[serde(default)]
     pub servers: Vec<String>,
+}
+
+#[derive(Default, Deserialize)]
+pub struct ReportEvent {
+    #[serde(default, alias = "adminMessageMD")]
+    admin_message_md: String,
+}
+
+impl ReportEvent {
+    pub fn notice(&self) -> Option<String> {
+        use matrix_sdk::ruma::html::{sanitize_html, HtmlSanitizerMode, RemoveReplyFallback};
+        if self.admin_message_md.trim().is_empty() {
+            return None;
+        }
+        let mut html = String::new();
+        pulldown_cmark::html::push_html(
+            &mut html,
+            pulldown_cmark::Parser::new(&self.admin_message_md),
+        );
+        Some(sanitize_html(
+            &html,
+            HtmlSanitizerMode::Strict,
+            RemoveReplyFallback::No,
+        ))
+    }
 }
 
 #[derive(Default, Deserialize)]

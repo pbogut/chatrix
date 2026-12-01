@@ -103,6 +103,8 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `messageLink`, `retryMessage`, `cancelMessage` | Get a routable Matrix permalink, retry a rejected send or cancel an unsent message by room and row ID. Chat mods can write a permalink to the clipboard. |
 | `forwardMessage(roomId, row, destinationRoomId)` | Queue a standalone copy in a joined room. Forwarding preserves the selected room. |
 | `reportMessage(roomId, row, reason)` | Report a server event to the homeserver administrator. Supply a nonempty reason. Ignoring the sender is a separate account action. |
+| `reportRoom(roomId, reason)` | Report a joined room to your homeserver administrator. Requires a nonblank reason and leaves membership unchanged. |
+| `reportNotice()` | Read the deployment's instructions for reporting a room or message, as sanitized HTML. Returns `null` when no notice is configured. |
 | `setMessagePinned(roomId, eventId, pinned)`, `pinnedMessages()` | Pin or unpin by Matrix event ID, which is shared between the main timeline and pinned messages. `showRoomPanel("pins")` subscribes to decrypted pins until the panel is closed or switched. `Room.canPin` reflects the current user's power level. |
 | `showRoomPanel("threads")`, `roomThreads()`, `loadMoreThreads(roomId)` | Read the paged thread list, including each root event ID, its text and the latest reply. The host keeps the list subscribed while the panel is open. |
 | `openThread(roomId, rootEventId)`, `threadConversation()`, `loadEarlierReplies(roomId, rootEventId)` | Open a thread timeline alongside the room. Its rows use the same message and media types as the main timeline. Showing the thread list again releases the thread timeline. |

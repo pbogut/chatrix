@@ -380,6 +380,7 @@ pub fn chat(
         "contactLabel",
         "presentation",
         "connection",
+        "reportNotice",
         "sidebar",
         "accountMenuOpen",
         "spaceRailExpanded",
@@ -414,6 +415,7 @@ pub fn chat(
                         .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room)
                 }
                 "connection" => json!(s.connection),
+                "reportNotice" => json!(s.report_notice),
                 "directoryServers" => s.directory_servers(),
                 "sidebar" => json!(s.preferences.sidebar),
                 "accountMenuOpen" => json!(s.account_menu_open),
@@ -551,6 +553,7 @@ pub fn chat(
         "searchMessages",
         "joinRoom",
         "roomLink",
+        "reportRoom",
         "openMatrixLink",
         "joinLinkedRoom",
         "knockRoom",
@@ -630,6 +633,7 @@ pub fn chat(
                 "setSpacePeople" => RoomAction::SpacePeople(id, if args.len() > 1 { Some(args.boolean(1)?) } else { None }),
                 "joinRoom" => RoomAction::Join(id, via(1)?),
                 "roomLink" => RoomAction::Permalink(id),
+                "reportRoom" => RoomAction::Report { room: id, reason: args.string(1)?.into() },
                 "openMatrixLink" => RoomAction::OpenLink(id),
                 "joinLinkedRoom" => RoomAction::JoinLinkedRoom(id),
                 "knockRoom" => RoomAction::Knock(id, args.string(1)?.into(), via(2)?),

@@ -265,6 +265,8 @@ declare module "chatrix" {
   export function toggleReaction(roomId: string, row: string, key: string): Promise<boolean>;
   export function redactMessage(roomId: string, row: string, reason: string): Promise<void>;
   export function reportMessage(roomId: string, row: string, reason: string): Promise<void>;
+  export function reportRoom(roomId: string, reason: string): Promise<void>;
+  export function reportNotice(): string | null;
   export function messageLink(roomId: string, row: string): Promise<string>;
   /** Open the share dialog for a sent event in the active timeline. */
   export function openMessageShare(roomId: string, row: string): Promise<void>;

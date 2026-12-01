@@ -4,7 +4,7 @@ import { quotedSelection } from "./format.js";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
-import { audioPlayback, toggleAudio, roomLink, openRoomShare, showRoomSearch } from "chatrix";
+import { audioPlayback, toggleAudio, roomLink, openRoomShare, showRoomSearch, reportRoom, reportNotice, leaveRoom } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -61,6 +61,36 @@ export default class Members extends View {
     if (file) this.run(cx, () => sendAttachment(room, file.id, body, true, thread));
     else if (body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread, true, true));
   }
+  reportForm(report, room, colors) {
+    const control = (id, label, action) => Button.new(id).accessibility_label(label).disabled(!!this.busy)
+      .p(6).rounded(6).cursor_pointer().hover(el => el.bg(colors.field))
+      .on_click((_, cx) => action(cx)).child(label);
+    const close = cx => { this.report = null; cx.notify(); };
+    const form = v_flex().gap(10);
+    if (report.sent) {
+      return form.child("Report sent to your homeserver")
+        .when(report.leave, el => el.child("Leave " + room.name + "?")
+          .child(control("confirm-leave", "Confirm leave room", cx => this.run(cx, async () => {
+            await leaveRoom(room.id);
+            if (this.report === report) this.report = null;
+          }))))
+        .child(control("close-report", report.leave ? "Stay in room" : "Done", close))
+        .when(!!this.error, el => el.child(this.error));
+    }
+    return form.child(div().font_semibold().child("Report " + room.name))
+      .child("Why are you reporting this room?")
+      .child(Textarea.new(report.reason).disabled(!!this.busy).h(90).px(6).bg(colors.field))
+      .child("Your homeserver administrator will receive this report.")
+      .when(!!reportNotice(), el => el.child(TextView.html("report-notice", reportNotice()).scrollable(false).text_color(colors.text)))
+      .child(control("leave-after-report", "Leave room: " + (report.leave ? "on" : "off"),
+        cx => { report.leave = !report.leave; cx.notify(); }))
+      .child(control("send-report", "Send report", cx => this.run(cx, async () => {
+        await reportRoom(room.id, report.reason.value());
+        report.sent = true;
+      })).disabled(!!this.busy || !report.reason.value().trim()))
+      .child(control("cancel-report", "Cancel report", close))
+      .when(!!this.error, el => el.child(this.error));
+  }
   run(cx, action) {
     if (this.busy) return;
     this.busy = true; this.error = ""; cx.notify();
@@ -78,6 +108,7 @@ export default class Members extends View {
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     const room = rooms().find(r => r.id === selectedRoom());
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
+    if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
     this.replyRoot = null;
     if (this.threadSelection && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadSelection.root)) {
       this.threadSelection = null;
@@ -222,6 +253,7 @@ export default class Members extends View {
     if (roomPanel() === "info") {
       if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));
       if (this.invite) return root.child(this.invite.render(room, colors, cx => { this.invite = null; cx.notify(); }));
+      if (this.report) return root.child(this.reportForm(this.report, room, colors));
       const history = {shared: "New members see history", joined: "New members don't see history",
         invited: "New members don't see history", world_readable: "Anyone can see history"}[room.access.history];
       const badge = (label, secure = false) => h_flex().items_center().gap(4).px(12).py(4).rounded(16)
@@ -264,7 +296,13 @@ export default class Members extends View {
           .child(section().child(entry("copy-link", "Copy link", cx =>
             this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
             .child(entry("share-room", "Share room", cx => this.run(cx, () => openRoomShare(room.id))))
-            .child(entry("room-settings", "Room settings", () => openRoomSettings(room.id))))
+            .child(entry("room-settings", "Room settings", () => openRoomSettings(room.id)))
+            .child(entry("report-room", "Report room", cx => {
+              const reason = TextareaState.new({placeholder:"Reason"});
+              reason.on("change", (_, cx) => cx.notify());
+              this.report = {roomId: room.id, reason, leave:false, sent:false};
+              this.error = ""; cx.notify();
+            })))
           .when(!!this.error, el => el.child(div().text_size(12).child(this.error))));
     }
     const query = this.search.value().trim().toLowerCase();

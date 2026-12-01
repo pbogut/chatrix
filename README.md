@@ -82,6 +82,8 @@ Choose **Share** from the message menu to copy or scan a link to that event. Tur
 
 **Room info > Share room** starts with the room link. Select **Link to most recent message** to share the latest event instead.
 
+**Room info > Report room** sends your reason to your homeserver administrator. You can stay in the room. Selecting **Leave room** asks for confirmation after the report is sent. Deployments can add instructions to the report form with `report_event.admin_message_md` in `config.json`.
+
 Choose **View source** on a sent message to inspect or copy its Matrix event. For an encrypted message, you can compare the decrypted JSON with the original encrypted event. For an edit, the viewer shows the replacement event and its ID.
 
 In **Manage > Network**, choose a directory on your homeserver, or enter another homeserver's name and choose **Add directory server**. Your saved servers follow your account. Each device remembers which server you last browsed.

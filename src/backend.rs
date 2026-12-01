@@ -192,6 +192,7 @@ type Rows = imbl::Vector<Arc<Row>>;
 #[derive(Default)]
 pub struct State {
     pub analytics_available: bool,
+    pub report_notice: Option<String>,
     pub window_settings: crate::desktop::WindowSettings,
     pub restart_requested: bool,
     pub trusted_recipients_only: bool,
@@ -1026,6 +1027,7 @@ impl Actor {
                 .deployment
                 .feature_enabled("feature_notification_settings2");
             s.setting_defaults = self.deployment.setting_defaults.clone();
+            s.report_notice = self.deployment.report_event.notice();
             s.configured_directories.clone_from(&self.deployment.room_directory.servers);
             s.bridge_state_config = self.deployment.feature_override("feature_bridge_state");
             s.mjolnir_config = self.deployment.feature_override("feature_mjolnir");

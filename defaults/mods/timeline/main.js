@@ -2,7 +2,7 @@ import { View, div, list, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
-  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
@@ -263,6 +263,7 @@ export default class Timeline extends View {
           });
         })))))
       .when(this.mode === "Report", el => el.child("Reason for reporting this message")
+        .when(!!reportNotice(), d => d.child(TextView.html("report-notice", reportNotice()).scrollable(false).text_color(colors.text)))
         .child(button(this.ignoreSender ? "✓ Ignore sender" : "Ignore sender", cx => {
           this.ignoreSender = this.ignoreSender ? null : r.sender; cx.notify();
         })))
