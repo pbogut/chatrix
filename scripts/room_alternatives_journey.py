@@ -106,7 +106,7 @@ def run(alice, server, original, until):
     alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
     alice.click("topic", 28)
     alice.xdo("type", "Maidenhair")
-    alice.press_button("Save topic")
+    alice.press_button("Save changes")
     def encrypted_topic():
         events = api("rooms/" + quote(fernery, safe="") + "/state", owner)
         assert not any(e["type"] == "m.room.topic" and "Maidenhair" in str(e["content"]) for e in events)

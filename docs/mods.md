@@ -54,6 +54,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `selectedRoom()`, `selectRoom(id)`, `openHome()` | Read or change the selected room in this window. Opening Home clears the selection and keeps the room's draft. |
 | `roomListPage()`, `showRoomListPage(page)` | Open the rooms, directory or create-space page, or pass `{invitation: roomId}` for one invitation. Activating an invitation banner opens that page in the current room-list mod. |
 | `roomCreationPolicy()` | Read the encryption default (`enabled`) and whether the server requires that choice (`locked`) for `private`, `public` and `direct` chats. `createRoom(name, public, encrypted)` rejects a choice that conflicts with the server requirement. |
+| `Room.topic`, `Room.formattedTopic` | Room summaries include the plain topic and, when available, sanitized Matrix HTML for `TextView.html`. Use the plain text in an editor. |
 | `setRoomListMessagePreviews(show)` | Set this device's message preview preference. Read the effective value from `presentation().messagePreviews`. Reset the override in Preferences. |
 | `setRoomListSort(order)` | Set `Recency`, `Unread` or `Alphabetic` on this device. Read the choice from `presentation().roomListSort`. Room summaries include `muted` for sorting quiet rooms. |
 | `presentation().showSections` | Whether to group the room list. The shipped mod uses each room's `favourite` and `lowPriority` flags and sorts within each section. With grouping off it offers those tags as filters. |

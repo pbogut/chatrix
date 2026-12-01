@@ -2520,16 +2520,30 @@ with ExitStack() as cleanup:
         alice.see("General")
         alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
         alice.click("topic", 28)
-        alice.xdo("type", "Wildflowers")
-        label_y = int(alice.see("topic")["top"])
-        save_topic = until("Save topic button", lambda: next((w for w in alice.words(True, enlarged=True)
-                           if w["text"] == "topic" and int(w["top"]) > label_y + 40), None))
-        alice.xdo("mousemove", "--window", alice.window, int(save_topic["left"]) + 4, int(save_topic["top"]) + 4, "click", 1)
+        alice.xdo("type", "Unsaved topic")
+        alice.press_button("Remove picture")
+        alice.press_button("Cancel")
+        until("original room picture restored", lambda: alice.swatch((237, 74, 163)))
+        assert not any(w["text"] == "Unsaved" for w in alice.words())
+        alice.click("topic", 28)
+        alice.xdo("type", "Wildflowers **Crocus**")
+        alice.press_button("Save changes")
         alice.xdo("mousemove", "--window", alice.window, 560, 320, "click", "--repeat", 12, 4)
         alice.click("chat")
         alice.see("Unsaved", left=440)
         bob.click("Info", left=800)
         bob.see("Wildflowers", left=800)
+        topic_url = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/state/m.room.topic/"
+        owner_headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
+        with urlopen(Request(topic_url, headers=owner_headers)) as response:
+            topic = json.load(response)
+        assert topic["topic"].endswith("Wildflowers **Crocus**")
+        assert any("<strong>Crocus</strong>" in t["body"] for t in topic["m.topic"]["m.text"] if t.get("mimetype") == "text/html")
+        # A distinct HTML rendering lets us distinguish it from the plain fallback on screen.
+        topic["m.topic"]["m.text"] = [{"body":topic["topic"]}, {"mimetype":"text/html", "body":"Wildflowers <b>Primrose</b>"}]
+        with urlopen(Request(topic_url, json.dumps(topic).encode(), owner_headers, method="PUT")):
+            pass
+        bob.see("Primrose", left=800)
         bob.see("history", left=800)
         assert not any(w["text"] == "Edit" and int(w["left"]) >= 800 for w in bob.words(True, enlarged=True))
         bob.click("settings", left=800)

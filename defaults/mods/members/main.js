@@ -224,7 +224,9 @@ export default class Members extends View {
               .when(!room.direct && room.access.join === "public", el => el.child(badge("Public room")))
               .when(room.access.encrypted != null, el => el.child(room.access.encrypted ? badge("Encrypted", true) : badge("Unencrypted")))
               .when(!!history, el => el.child(badge(history))))
-            .when(!!room.topic, el => el.child(div().text_size(14 + fontDelta).child(room.topic)))
+            .when(!!room.topic, el => el.child(room.formattedTopic ?
+              TextView.html("room-topic-" + room.id, room.formattedTopic).scrollable(false).text_size(14 + fontDelta).text_color(colors.text) :
+              div().text_size(14 + fontDelta).child(room.topic)))
             .when(room.access.canEditTopic, el => el.child(control("topic", room.topic ? "Edit topic" : "Add topic",
               () => openRoomSettings(room.id)).text_size(13 + fontDelta))))
           .child(section().child(entry("favourite", room.favourite ? "Remove from favourites" : "Add to favourites",

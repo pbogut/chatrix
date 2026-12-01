@@ -3,7 +3,11 @@ use anyhow::{Context, Result, bail, ensure};
 use matrix_sdk::ruma::{
     OwnedMxcUri, RoomId,
     api::client::profile::{AvatarUrl, DisplayName},
-    events::{StateEventType, room::member::RoomMemberEventContent},
+    events::{
+        StateEventType,
+        room::{member::RoomMemberEventContent, topic::RoomTopicEventContent},
+    },
+    html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html},
 };
 use serde_json::{Value, json};
 use std::future::IntoFuture;
@@ -19,6 +23,19 @@ pub enum ProfileEdit {
     Name(String),
     Topic(String),
     Avatar(Option<String>),
+}
+
+pub(super) async fn formatted_topic(room: &matrix_sdk::Room) -> Result<Option<String>> {
+    let event = room
+        .get_state_event_static::<RoomTopicEventContent>()
+        .await?
+        .and_then(|raw| raw.deserialize().ok());
+    Ok(event
+        .as_ref()
+        .and_then(|e| e.as_sync()?.as_original())
+        .map(|e| &e.content)
+        .and_then(|content| content.topic_block.text.find_html())
+        .map(|html| sanitize_html(html, HtmlSanitizerMode::Strict, RemoveReplyFallback::No)))
 }
 
 impl Actor {
@@ -69,7 +86,11 @@ impl Actor {
                     ProfileEdit::Read => {
                         let p = account.fetch_user_profile().await?;
                         let caps = client.homeserver_capabilities();
-                        let management = client.oauth().cached_server_metadata().await.ok()
+                        let management = client
+                            .oauth()
+                            .cached_server_metadata()
+                            .await
+                            .ok()
                             .and_then(|metadata| metadata.account_management_uri);
                         return Ok(
                             json!({"name":p.get_static::<DisplayName>()?.unwrap_or_default(),
@@ -157,7 +178,8 @@ impl Actor {
                     room.set_name(name.trim().into()).await?;
                 }
                 ProfileEdit::Topic(topic) if can_topic => {
-                    room.set_room_topic(&topic).await?;
+                    room.send_state_event(RoomTopicEventContent::markdown(topic))
+                        .await?;
                 }
                 ProfileEdit::Avatar(Some(id)) if can_avatar => {
                     let uri = self.upload_avatar(client, &id).await?;

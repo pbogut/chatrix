@@ -1636,6 +1636,7 @@ export default class Account extends View {
     } else if (this.editor) {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
+      const roomProfile = this.editor.target === "room";
       const changes = [];
       if (f.canName && this.displayName.value().trim() !== (f.name || "")) changes.push(["name", this.displayName.value()]);
       if (f.canTopic && this.topic.value() !== (f.topic || "")) changes.push(["topic", this.topic.value()]);
@@ -1683,25 +1684,24 @@ export default class Account extends View {
              cx => cx.write_to_clipboard(s.user)).py(0))))
          .when(!!f.manageAccount, el => el.child(button("manage-account", "Manage account", cx => cx.open_url(f.manageAccount))))
          .when(this.editor.target === "room" && !f.space, el => el.child(previewControls(this.editor.id)))
-        .when(!!current && (!f.space || this.draft === null), el => el.child(image(current).w(72).h(72)))
+         .when(!!current && (!roomProfile || this.draft === null), el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
         .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))
         .when(f.canAvatar, el => el.child(button("choose-avatar", "Choose picture", cx => this.choose(cx)))
-          .when(!f.space && !!this.draft, row => row.child(button("publish-avatar", "Save picture", cx => this.update(cx, ["avatar", this.draft]))))
-          .when((!!f.avatar || (f.space && !!this.draft)) && this.draft !== "", row => row.child(button("remove-avatar", "Remove picture", cx => {
-            if (this.busy) return;
-            if (f.space) { this.draft = f.avatar ? "" : null; cx.notify(); }
-            else this.update(cx, ["avatar", ""]);
-          }))))
-        .when(f.canName, el => el.child(field("Display name", this.displayName))
-          .when(!f.space, d => d.child(button("save-name", "Save name", cx => this.update(cx, ["name", this.displayName.value()])))))
-        .when(!f.canName, el => el.child(label(f.name)))
-        .when(f.canTopic, el => el.child(field("Room topic", this.topic))
-          .when(!f.space, d => d.child(button("save-topic", "Save topic", cx => this.update(cx, ["topic", this.topic.value()])))))
-        .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
-        .when(f.space && changes.length > 0, el => el.child(h_flex().gap(6)
-          .child(button("save-space", "Save changes", cx => this.update(cx, ...changes)))
-          .child(button("cancel-space", "Cancel", cx => {
+           .when(!roomProfile && !!this.draft, row => row.child(button("publish-avatar", "Save picture", cx => this.update(cx, ["avatar", this.draft]))))
+           .when((!!f.avatar || (roomProfile && !!this.draft)) && this.draft !== "", row => row.child(button("remove-avatar", "Remove picture", cx => {
+             if (this.busy) return;
+             if (roomProfile) { this.draft = f.avatar ? "" : null; cx.notify(); }
+             else this.update(cx, ["avatar", ""]);
+           }))))
+         .when(f.canName, el => el.child(field("Display name", this.displayName))
+           .when(!roomProfile, d => d.child(button("save-name", "Save name", cx => this.update(cx, ["name", this.displayName.value()])))))
+         .when(!f.canName, el => el.child(label(f.name)))
+         .when(f.canTopic, el => el.child(field("Room topic", this.topic)))
+         .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
+         .when(roomProfile && changes.length > 0, el => el.child(h_flex().gap(6)
+           .child(button("save-profile", "Save changes", cx => this.update(cx, ...changes)))
+           .child(button("cancel-profile", "Cancel", cx => {
             if (this.busy) return;
             this.displayName.set_value(f.name || ""); this.topic.set_value(f.topic || "");
             this.draft = null; this.info = ""; this.error = ""; cx.notify();

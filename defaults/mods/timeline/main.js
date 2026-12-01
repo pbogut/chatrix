@@ -492,7 +492,9 @@ export default class Timeline extends View {
           .child(div().text_size(15 + fontDelta).text_color(colors.muted).child(detail))
           .when(info.direct && info.activeMemberCount === 2, el => el.child(div().text_size(15 + fontDelta).text_color(colors.muted)
             .child("Only the two of you are in this conversation, unless either of you invites anyone to join.")))
-          .when(!info.direct && !!info.topic, el => el.child(div().child(info.topic)));
+          .when(!info.direct && !!info.topic, el => el.child(info.formattedTopic ?
+            TextView.html("intro-topic-" + info.id, info.formattedTopic).scrollable(false).text_size(16 + fontDelta).text_color(colors.text) :
+            div().child(info.topic)));
       }
       if (r.divider) return divider(r, colors, fontDelta);
       if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12 + fontDelta).text_color(colors.muted).child(r.body);

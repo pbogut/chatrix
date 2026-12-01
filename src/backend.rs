@@ -110,6 +110,8 @@ pub struct Room {
     pub can_invite: bool,
     pub avatar: Option<String>,
     pub topic: String,
+    #[serde(rename = "formattedTopic")]
+    pub formatted_topic: Option<String>,
     #[serde(rename = "canonicalAlias")]
     pub canonical_alias: Option<String>,
     #[serde(rename = "activeMemberCount")]
@@ -2651,6 +2653,10 @@ impl Actor {
                 let power = room.power_levels_or_default().await;
                 let (show_media_previews, media_preview_override) =
                     media_policy::room_policy(&room, account_media_previews.as_ref()).await?;
+                let topic = room.topic().unwrap_or_default();
+                let formatted_topic = if topic.is_empty() { None } else {
+                    profile_editor::formatted_topic(&room).await?
+                };
                 rooms.push(Room {
                     show_media_previews,
                     media_preview_override,
@@ -2678,7 +2684,8 @@ impl Actor {
                         .room_type()
                         .is_some_and(|t| t.as_str() == "org.matrix.msc3417.call"),
                     avatar: self.handle.media.avatar(avatar),
-                    topic: room.topic().unwrap_or_default(),
+                    topic,
+                    formatted_topic,
                     canonical_alias: room.canonical_alias().map(|alias| alias.to_string()),
                     active_member_count: room.active_members_count(),
                     id: room.room_id().to_string(),

@@ -51,6 +51,7 @@ declare module "chatrix" {
     spacePeople: {enabled: boolean; inherited: boolean; dmPartners: string[]} | null;
     access: RoomAccess;
     canonicalAlias: string | null;
+    formattedTopic: string | null;
     activeMemberCount: number;
     canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; muted: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
