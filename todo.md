@@ -187,6 +187,9 @@ User settings, one checkbox per in-scope Element tab:
 - [x] **Notifications:** desktop, sound and email delivery; push rules, keywords, mentions, DMs, encrypted messages, per-room overrides and notification testing. The [notification journeys](docs/element-controls.md#user-settings--notifications) compare delivered and suppressed events in the account feed, desktop banners, recorded audio and two email inboxes. The device test covers independent channels, session silence and account mute.
 - [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
 - [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
+
+`--edit-keys` checks Up and Down in a room and its open thread. Each composer kept its draft. The peer received one replacement of the older room message and one of the older thread reply.
+
 - [x] **Sidebar:** Home, space filters and sidebar options. `scripts/test-synapse --element-sidebar` re-enables Home, changes the all-rooms and outside-space controls, and filters the conditional video group. It checks DM, ordinary room, space child and call room membership, restart, and account-data preservation against Element Desktop.
 - [x] **Security & Privacy:** `--privacy`, `--invites` and `--element-previews` check ignored messages, invitation policy and media visibility. `--widget-permissions` and `--integration-provisioning` check consent and revocation against the service. `--analytics` checks both clients and the collector after opt-out. `--search-index` removes the encrypted index and its key without losing history or drafts. See the [control checklist](docs/element-controls.md#user-settings--security--privacy).
 

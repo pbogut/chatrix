@@ -8,7 +8,8 @@ import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
 import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
-import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft } from "chatrix";
+import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
+import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
@@ -129,6 +130,7 @@ export default class Timeline extends View {
     this.effects = cx.new(Effects);
     this.widgetBar = new PinnedWidgets(cx);
     this.homeFocus = cx.focus_handle();
+    bindEditKeys(cx, "ChatrixMessageEdit", true);
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
@@ -224,6 +226,11 @@ export default class Timeline extends View {
         .on_action("cancel-message-edit", (_, cx) => {
           if (this.busy) return;
           close(cx); focusComposer(this.room);
+        }))
+      .when(this.mode === "Edit" && !this.busy, el => el
+        .on_action("edit-previous", (_, cx) => editKey(this.input, this.room, null, r.eventId, "previous", cx))
+        .on_action("edit-next", (_, cx) => {
+          if (editKey(this.input, this.room, null, r.eventId, "next", cx) === "composer") focusComposer(this.room);
         }))
       .child(h_flex().items_center().gap(8).child(div().flex_1().child(r.body.slice(0, 80)))
           .child(button(this.mode === "Edit" ? "Cancel edit" : "Close", close)));
@@ -628,9 +635,11 @@ export default class Timeline extends View {
     if (this.mode === "Edit" && !edit?.rowId) {
       this.target = null; this.mode = "";
     }
-    if (edit?.rowId && (!this.target || this.mode === "Edit" && this.eventId === edit.eventId && this.target !== edit.rowId)) {
+    const focusEdit = edit?.rowId && takeMessageEditFocus(room, edit.eventId);
+    if (edit?.rowId && (focusEdit || !this.target || this.mode === "Edit" && this.eventId === edit.eventId && this.target !== edit.rowId)) {
       this.mode = "Edit"; this.eventId = edit.eventId; this.target = edit.rowId; this.error = "";
       this.input.set_value(edit.text);
+      if (focusEdit) this.input.focus();
     }
     const index = this.target ? timelineIndex(this.target) : null;
     const target = index === null ? null : timelineItem(index);

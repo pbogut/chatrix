@@ -20,7 +20,8 @@ import { ShareMenu, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
-import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft } from "chatrix";
+import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
+import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -35,6 +36,7 @@ export default class Members extends View {
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     cx.bind_keys([{keystroke:"secondary-;", action:"thread-stickers", context:"ChatrixThread"}]);
     cx.bind_keys([{keystroke:"escape", action:"cancel-thread-edit", context:"ChatrixThreadEdit > Input"}]);
+    bindEditKeys(cx, "ChatrixThreadEdit", true);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.editReply = TextareaState.new({rows:2, placeholder:"Edit reply…"});
     this.editReply.on("change", (_, cx) => {
@@ -263,9 +265,11 @@ export default class Members extends View {
         if (this.threadMenu?.prompt === "Edit" && this.threadMenu.key !== edit?.rowId) {
           this.threadMenu = null;
         }
-        if (!this.threadMenu && edit?.rowId) {
-          this.editReply.set_value(edit.text);
+        const focusEdit = edit?.rowId && takeMessageEditFocus(room.id, edit.eventId, thread.root);
+        if (edit?.rowId && (focusEdit || !this.threadMenu)) {
           this.threadMenu = {root:thread.root, key:edit.rowId, prompt:"Edit", eventId:edit.eventId, input:this.editReply};
+          this.editReply.set_value(edit.text);
+          if (focusEdit) this.editReply.focus();
         }
         const target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
         const selection = this.threadMenu?.selection;
@@ -274,6 +278,19 @@ export default class Members extends View {
           : null;
         const prompt = this.threadMenu?.prompt;
         const promptInput = this.threadMenu?.input;
+        const moveEdit = (direction, cx) => {
+          const result = editKey(this.editReply, room.id, thread.root, target.eventId, direction, cx);
+          if (result === "composer") {
+            this.threadMenu = null;
+            this.reply.focus();
+          } else if (result === "edit") {
+            const next = messageEditDraft(thread.root);
+            this.threadMenu = {root:thread.root, key:next.rowId, prompt:"Edit", eventId:next.eventId, input:this.editReply};
+            takeMessageEditFocus(room.id, next.eventId, thread.root);
+            this.editReply.set_value(next.text);
+            this.editReply.focus();
+          }
+        };
         const mayRemove = target?.own ? room.canRedactOwn : room.canRedactOthers;
         const openPrompt = (label, text) => Button.new("thread-" + label).accessibility_label(label)
           .p(6).cursor_pointer().child(label).on_click((_, cx) => {
@@ -378,11 +395,14 @@ export default class Members extends View {
           .when(prompt === "Reported", el => el.child("Report sent to the homeserver")
             .child(menuAction("Done", () => {})))
           .when(!!target && !!prompt && prompt !== "Reported", el => el.child(v_flex().gap(4)
-            .when(prompt === "Edit", bar => bar.key_context("ChatrixThreadEdit").on_action("cancel-thread-edit", (_, cx) => {
+             .when(prompt === "Edit", bar => bar.key_context("ChatrixThreadEdit").on_action("cancel-thread-edit", (_, cx) => {
               if (this.busy) return;
               setMessageEditDraft(room.id, target.eventId, null, thread.root);
               this.threadMenu = null; this.reply.focus(); cx.notify();
-            }))
+             }))
+             .when(prompt === "Edit" && !this.busy, bar => bar
+               .on_action("edit-previous", (_, cx) => moveEdit("previous", cx))
+               .on_action("edit-next", (_, cx) => moveEdit("next", cx)))
             .when(prompt === "Report", bar => bar.child("Reason for reporting this message")
               .when(!!reportNotice(), d => d.child(TextView.html("thread-report-notice", reportNotice()).scrollable(false).text_color(colors.text)))
               .child(Button.new("ignore-reported").accessibility_label("Ignore sender: " + (this.threadMenu.ignore ? "on" : "off"))

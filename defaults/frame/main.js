@@ -1703,6 +1703,7 @@ export default class Account extends View {
         .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
         .when(p.showStickersButton, el => el.child(label("Open sticker picker: " + modifier + "+;")))
         .child(label("Previous or next sent message: Ctrl+Alt+Up or Down"))
+        .child(label("Edit the previous message: Up at the start of the draft or unchanged edit. Edit the next: Down at the end of an unchanged edit."))
         .child(label("Start or end of draft: " + modifier + "+Home or " + modifier + "+End"))
         .child(label("Outside the editor: " + modifier + "+Home shows the first loaded message; " + modifier + "+End shows the latest message."))
         .child(label("Scroll the room or focused thread: Page Up or Page Down"))

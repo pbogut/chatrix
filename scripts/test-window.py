@@ -1362,6 +1362,12 @@ with ExitStack() as cleanup:
         bob.login()
         check_message_selection(alice, bob, until, SERVER)
         sys.exit(0)
+    if sys.argv[1:] == ["--edit-keys"]:
+        from edit_keys_journey import run as check_edit_keys
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        check_edit_keys(alice, bob, until, SERVER)
+        sys.exit(0)
     if sys.argv[1:] == ["--autocomplete-delay"]:
         from autocomplete_delay_journey import run as check_delay
         laptop = Desktop("laptop", root, cleanup)

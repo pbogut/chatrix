@@ -407,6 +407,13 @@ pub fn install(home: &Path) -> Result<()> {
                 &home
                     .join("shipped/mods")
                     .join(name)
+                    .join("edit-navigation.js"),
+                include_str!("../defaults/shared/edit-navigation.js"),
+            )?;
+            install_shipped(
+                &home
+                    .join("shipped/mods")
+                    .join(name)
                     .join("link-previews.js"),
                 include_str!("../defaults/shared/link-previews.js"),
             )?;

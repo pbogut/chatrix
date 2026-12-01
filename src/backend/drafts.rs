@@ -17,6 +17,8 @@ pub struct TextDraft {
     #[serde(skip)]
     edit: Option<EditDraft>,
     #[serde(skip)]
+    focus_edit: Option<OwnedEventId>,
+    #[serde(skip)]
     history: Option<HistoryPosition>,
     #[serde(skip)]
     selection: Option<std::ops::Range<usize>>,
@@ -104,10 +106,54 @@ impl Backend {
         if draft.edit == edit {
             return Ok(());
         }
-        state.open_draft(room, root.as_deref()).unwrap().edit.clone_from(&edit);
+        self.store_open_edit(&mut state, room, root, edit, false);
+        Ok(())
+    }
+
+    fn store_open_edit(&self, state: &mut State, room: &str, root: Option<OwnedEventId>, edit: Option<EditDraft>, focus: bool) {
+        let draft = state.open_draft(room, root.as_deref()).unwrap();
+        draft.focus_edit = edit.as_ref().filter(|_| focus).map(|edit| edit.event.clone());
+        draft.edit.clone_from(&edit);
         self.dispatch(Command::StoreMessageEdit { device:state.device.clone(), room:room.into(), root, edit });
         let _ = self.wake.try_send(());
-        Ok(())
+    }
+
+    pub fn take_edit_focus(&self, room: &str, thread: Option<&str>, event: &str) -> bool {
+        let mut state = self.state.write().unwrap();
+        let Ok(root) = thread.map(EventId::parse).transpose() else { return false };
+        let Some(draft) = state.open_draft(room, root.as_deref()) else { return false };
+        draft.focus_edit.take_if(|target| target.as_str() == event).is_some()
+    }
+
+    pub fn move_message_edit(&self, room: &str, thread: Option<&str>, from: Option<&str>, forward: bool) -> Result<Option<&'static str>> {
+        let root = thread.map(EventId::parse).transpose()?;
+        let mut state = self.state.write().unwrap();
+        let Some((draft, rows)) = state.edit_context(thread) else { return Ok(None) };
+        if state.selection.room != room || draft.edit.as_ref().map(|edit| edit.event.as_str()) != from {
+            return Ok(None);
+        }
+        let start = if let Some(edit) = &draft.edit {
+            let Some(i) = rows.iter().position(|row| row.event_id.as_deref() == Some(edit.event.as_str())) else { return Ok(None) };
+            if rows[i].body != edit.text { return Ok(None); }
+            if forward { i + 1 } else { i }
+        } else if forward {
+            return Ok(None);
+        } else {
+            rows.len()
+        };
+        // Element looks up to 100 events away; dates and read markers are not events.
+        let candidates: Box<dyn Iterator<Item = _> + '_> = if forward {
+            Box::new(rows.iter().skip(start))
+        } else {
+            Box::new(rows.iter().take(start).rev())
+        };
+        let next = candidates.filter_map(|row| row.event_id.as_ref().map(|id| (row, id))).take(100)
+            .find(|(row, _)| row.own && row.editable && state.display_row(row).editable)
+            .map(|(row, id)| EventId::parse(id).map(|event| EditDraft { event, text:row.body.clone() })).transpose()?;
+        if next.is_none() && !forward { return Ok(None); }
+        let destination = if next.is_some() { "edit" } else { "composer" };
+        self.store_open_edit(&mut state, room, root, next, true);
+        Ok(Some(destination))
     }
 
     /// The editor reports UTF-16 offsets; keep a byte range for edits to the Rust draft.

@@ -4,6 +4,7 @@ import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, p
 import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
 import { replaceEmoticon } from "./emoticons.js";
+import { bindEditKeys, editKey } from "./edit-navigation.js";
 
 const markdownKeys = {
   b:"bold", i:"italics", e:"code", "shift-l":"link", ">":"quote", "shift->":"quote",
@@ -14,6 +15,7 @@ export class MentionCompletion {
   constructor(input, cx) {
     this.input = input;
     this.highlight = 0;
+    bindEditKeys(cx, "ChatrixComposer", false);
     cx.bind_keys([
       {keystroke:"ctrl-alt-up", action:"history-older", context:"ChatrixComposer > Input"},
       {keystroke:"ctrl-alt-down", action:"history-newer", context:"ChatrixComposer > Input"},
@@ -127,7 +129,11 @@ export class MentionCompletion {
          })))));
     if (!enabled) return wrapper;
     const markdown = presentation().markdown;
-    const editorKeys = div().flex_1().min_w(0).key_context(markdown ? "ChatrixComposer ChatrixMarkdown" : "ChatrixComposer");
+    const editorKeys = div().flex_1().min_w(0).key_context(markdown ? "ChatrixComposer ChatrixMarkdown" : "ChatrixComposer")
+      .on_action("edit-previous", (_, cx) => {
+        if (choices.length) { cx.propagate(); return; }
+        editKey(this.input, selectedRoom(), thread, null, "previous", cx);
+      });
     if (presentation().surroundWith) {
       editorKeys.on_key_down((event, cx) => {
         const prefix = event.key_char;

@@ -142,6 +142,8 @@ pub fn chat(
     let discard = media.clone();
     let drafts = backend.clone();
     let edits = backend.clone();
+    let adjacent = backend.clone();
+    let edit_focus = backend.clone();
     let selection = backend.clone();
     let insert = backend.clone();
     let caret = backend.clone();
@@ -249,6 +251,20 @@ pub fn chat(
             edits.set_message_edit(args.string(0)?, args.string(3).ok(), args.string(1)?, text)
                 .map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
+        })
+        .function("moveMessageEdit", move |args| {
+            let forward = match args.string(1)? {
+                "next" => true,
+                "previous" => false,
+                _ => return Err(HostError::new("expected previous or next")),
+            };
+            let from = if args.value(2)?.is_null() { None } else { Some(args.string(2)?) };
+            let result = adjacent.move_message_edit(args.string(0)?, args.string(3).ok(), from, forward)
+                .map_err(|e| HostError::new(e.to_string()))?;
+            Ok(host(json!(result)))
+        })
+        .function("takeMessageEditFocus", move |args| {
+            Ok(HostValue::Bool(edit_focus.take_edit_focus(args.string(0)?, args.string(2).ok(), args.string(1)?)))
         })
         .function("rememberComposerSelection", move |args| {
             let offset = |index| {
