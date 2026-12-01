@@ -645,25 +645,29 @@ export default class Rooms extends View {
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
       .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
         .child(div().font_semibold().child(target.name))
-        .child(action(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite)))
-        .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority)))
+        .child(action(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite),
+          (target.favourite ? "Unfavourite " : "Favourite ") + target.name))
+        .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority),
+          (target.lowPriority ? "Restore priority for " : "Set low priority for ") + target.name))
         .when(showSections, el => el.child(chip("Move to section", false, cx => {
           this.movingRoom = target.id; cx.notify();
         }, "Move " + target.name + " to section")))
         .when(!!currentSection, el => el.child(action("Remove from section", () => moveRoomToSection(target.id, "chats"),
           "Remove " + target.name + " from " + currentSection.name)))
-        .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target))))
+        .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target)),
+          "Mark " + target.name + (unread(target) ? " as read" : " as unread")))
         .child(Button.new("notifications").accessibility_label("Notifications for " + target.name).p(4).rounded(5)
           .cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
           .on_click((_, cx) => { this.notificationRoom = target.id; this.notice = ""; cx.notify(); }).child("Notifications"))
-        .child(action("Copy link", async cx => cx.write_to_clipboard(await roomLink(target.id))))
-        .when(target.canInvite, el => el.child(chip("Invite", false, cx => {
+        .when(!target.direct, el => el.child(action("Copy link", async cx => cx.write_to_clipboard(await roomLink(target.id)),
+          "Copy link to " + target.name)))
+        .when(target.canInvite && !target.direct, el => el.child(chip("Invite", false, cx => {
           this.invite = new InviteForm(target.id); this.inviteOrigin = selectedRoom(); this.inviteSpace = group;
           this.contextRoom = null; cx.notify();
-        })))
-        .child(action("Room settings", () => openRoomSettings(target.id)))
+        }, "Invite to " + target.name)))
+        .child(action("Room settings", () => openRoomSettings(target.id), "Settings for " + target.name))
         .child(chip("Leave room", false, cx => { this.contextRoom = null; cx.notify(); openRoomSettings(target.id, "leave"); }, "Leave " + target.name))
-        .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }))))
+        .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }, "Close menu for " + target.name))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
       .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))
       .child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12)

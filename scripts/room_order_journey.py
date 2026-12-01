@@ -297,6 +297,7 @@ def chatrix_sections(alice, until, open_element):
     def larch_menu():
         row = alice.see("Larch", left=74, right=438)
         alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+        until("Larch menu opened", lambda: "Close menu for Larch" in controls())
     def move_menu():
         larch_menu()
         alice.press_button("Move Larch to section")
@@ -331,6 +332,45 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Expand Chats")
     alice.see("SectionDraft", left=440)
     print("PASS: Larch moved to the new Hazel section without opening its chat. Removing it returned it to Chats and kept the workshop draft.", flush=True)
+    def room_action(name):
+        larch_menu()
+        alice.press_button(name)
+        until("Larch menu closed", lambda: "Close menu for Larch" not in controls())
+    room_action("Copy link to Larch")
+    from urllib.parse import quote, unquote, urlsplit
+    from urllib.request import Request, urlopen
+    link = alice.run("xclip", "-selection", "clipboard", "-o").stdout
+    room_id = unquote(urlsplit(link).fragment.split("?", 1)[0]).removeprefix("/")
+    assert room_id.startswith("!") and room_id != alice.selected(), link
+    def room_data(path):
+        url = server + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/rooms/" + quote(room_id, safe="") + "/" + path
+        with urlopen(Request(url, headers={"Authorization":"Bearer " + session["access_token"]}), timeout=10) as response:
+            return json.load(response)
+    room_action("Favourite Larch")
+    assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.favourite":{}}
+    room_action("Set low priority for Larch")
+    assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.lowpriority":{}}
+    room_action("Restore priority for Larch")
+    assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}}
+    larch_menu()
+    if "Mark Larch as read" in controls():
+        alice.press_button("Mark Larch as read")
+        until("Larch menu closed", lambda: "Close menu for Larch" not in controls())
+        larch_menu()
+    alice.press_button("Mark Larch as unread")
+    until("Larch menu closed", lambda: "Close menu for Larch" not in controls())
+    assert room_data("account_data/m.marked_unread")["unread"]
+    room_action("Mark Larch as read")
+    assert not room_data("account_data/m.marked_unread")["unread"]
+    alice.see("SectionDraft", left=440)
+    print("PASS: the room menu copied Larch's link, switched its tags and marked it unread then read. Synapse kept the unrelated botany tag and the workshop stayed open.", flush=True)
+    alice.press_button("Filter by People")
+    row = alice.see("DM", left=74, right=438)
+    alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+    until("direct chat menu", lambda: "Close menu for Workshop DM" in controls())
+    assert {"Copy link to Workshop DM", "Invite to Workshop DM"}.isdisjoint(controls())
+    alice.press_button("Close menu for Workshop DM")
+    alice.press_button("Filter by People")
     print("PASS: renaming kept Maple in its section across restart. Cancelling removal kept the heading, confirming removed it, and the draft survived.", flush=True)
     prefs()
     alice.press_button("Use default room sections")
