@@ -96,6 +96,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--polls` cancels a poll in the thread composer, posts another, votes for Fern and ends voting from the reply menu. The peer receives the thread relation and the final result. Both composers keep their drafts.
 
+`--poll-buttons` hides Poll in Element and both Chatrix composers. A Chatrix device override survives restart without changing Element. Resetting the account override restores the deployment default and preserves unrelated account data.
+
 The Threads button in the room header opens and closes the right panel. `--thread-activity` checks the header's red indicator and screen-reader label for an unread mention. Reading the reply clears both.
 - [ ] **Media and search:** attach by picker, paste or drop; preview, caption, send, cancel, retry and download images, files, audio and video. Add gallery, voice messages, stickers, location sharing, room and global search, jump to result and local encrypted-history search. `scripts/test-synapse --element-media` verifies an encrypted image round trip with Element Desktop, including the native picker, caption and decoded pixels.
 

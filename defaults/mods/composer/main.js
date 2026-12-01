@@ -78,7 +78,7 @@ export default class Composer extends View {
       this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
-    const {colors, fontDelta} = presentation();
+    const {colors, fontDelta, showPollsButton} = presentation();
     const typing = typingUsers();
     const people = typing.length ? members() : [];
     const names = typing.map(id => contactLabel(id) ?? people.find(member => member.id === id)?.name ?? id);
@@ -93,7 +93,7 @@ export default class Composer extends View {
            .child(Button.new("attach").accessibility_label("Attach a file").disabled(!!this.busy || draft === null)
              .cursor_pointer().px(4).py(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
          .when(!!room && draft !== null && !file, el => el.child(this.shareMenu.render(room, null, colors)))
-         .when(!!room && draft !== null, el => el.child(this.pollEditor.render(room, null, colors)))
+         .when(!!room && draft !== null && showPollsButton, el => el.child(this.pollEditor.render(room, null, colors)))
            .when(!!room && draft !== null, el => el.child(this.emoji.render(room, null, colors)))
            .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null))
            .child(Button.new("send").accessibility_label("Send message").disabled(!!this.busy || draft === null || (!draft.trim() && !file))

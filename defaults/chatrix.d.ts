@@ -17,6 +17,8 @@ declare module "chatrix" {
     timestampsInherited: boolean; twelveHourInherited: boolean;
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
+    showPollsButton: boolean; pollsButtonDeviceOverride: boolean;
+    accountPollsButton: boolean; pollsButtonInherited: boolean;
     autocompleteDelay: number; autocompleteDelayInherited: boolean;
     bigEmoji: boolean; bigEmojiInherited: boolean;
     /** Visibility is effective for the open room. The inherited flags report whether the account has an explicit global choice. */

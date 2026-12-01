@@ -115,7 +115,7 @@ export default class Members extends View {
   }
   render(cx) {
     const people = members();
-    const {colors, compact, fontDelta, bigEmoji} = presentation();
+    const {colors, compact, fontDelta, bigEmoji, showPollsButton} = presentation();
     const button = (id, text, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
@@ -325,7 +325,7 @@ export default class Members extends View {
           .child(h_flex().items_center().gap(4)
             .child(button("attach-thread-file", "Attach", choose))
             .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
-            .child(this.pollEditor.render(room.id, thread.root, colors))
+            .when(showPollsButton, el => el.child(this.pollEditor.render(room.id, thread.root, colors)))
             .child(this.emoji.render(room.id, thread.root, colors)))
           .child(h_flex().items_center().gap(4)
             .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root))

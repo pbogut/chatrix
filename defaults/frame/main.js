@@ -1321,6 +1321,13 @@ export default class Account extends View {
         .when(!p.searchShortcutInherited, el => el.child(button("inherit-search-shortcut", "Restore default search shortcut",
           cx => this.run(cx, "accountPreference", "ctrlFForSearch", ""))))
         .child(div().font_semibold().child("Composer"))
+        .child(toggle("MessageComposerInput.showPollsButton", "Show polls button for this account", p.accountPollsButton))
+        .when(!p.pollsButtonInherited, el => el.child(button("reset-account-poll", "Restore default polls button",
+          cx => this.run(cx, "accountPreference", "MessageComposerInput.showPollsButton", ""))))
+        .child(button("device-poll", "Show polls button on this device: " + (p.showPollsButton ? "on" : "off"),
+          cx => this.run(cx, "appearance", "MessageComposerInput.showPollsButton", String(!p.showPollsButton))))
+        .when(p.pollsButtonDeviceOverride, el => el.child(button("reset-device-poll", "Use account polls button",
+          cx => this.run(cx, "appearance", "MessageComposerInput.showPollsButton", ""))))
         .child(toggle("MessageComposerInput.useMarkdown", "Enable Markdown", p.markdown))
         .child(toggle("MessageComposerInput.surroundWith", "Surround selected text when typing special characters", p.surroundWith))
         .when(!p.surroundWithInherited, el => el.child(button("reset-surround-with", "Restore default selection wrapping",

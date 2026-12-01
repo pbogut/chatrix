@@ -142,6 +142,8 @@ pub struct SettingDefaults {
     pub disable_big_emoji: bool,
     #[serde(rename = "MessageComposerInput.autoReplaceEmoji")]
     pub auto_replace_emoji: bool,
+    #[serde(rename = "MessageComposerInput.showPollsButton")]
+    pub show_polls_button: Option<bool>,
     #[serde(rename = "MessageComposerInput.surroundWith")]
     pub surround_with: bool,
     #[serde(rename = "MessageComposerInput.useMarkdown")]

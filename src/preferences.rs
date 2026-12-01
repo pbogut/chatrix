@@ -116,6 +116,7 @@ pub struct AccountPreferences {
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
     pub markdown: Option<bool>,
+    pub show_polls_button: Option<bool>,
     pub dont_suggest_emoji: Option<bool>,
     pub disable_big_emoji: Option<bool>,
     pub auto_replace_emoji: Option<bool>,
@@ -178,6 +179,7 @@ impl AccountPreferences {
             layout: serde_json::from_value(read("layout")).unwrap_or_default(),
             timestamps: read("alwaysShowTimestamps").as_bool(),
             markdown: read("MessageComposerInput.useMarkdown").as_bool(),
+            show_polls_button: read("MessageComposerInput.showPollsButton").as_bool(),
             dont_suggest_emoji: read("MessageComposerInput.dontSuggestEmoji").as_bool(),
             disable_big_emoji: read("TextualBody.disableBigEmoji").as_bool(),
             auto_replace_emoji: read("MessageComposerInput.autoReplaceEmoji").as_bool(),
@@ -229,6 +231,7 @@ impl AccountPreferences {
                 | "MessageComposerInput.surroundWith"
                 | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
+                | "MessageComposerInput.showPollsButton"
                 | "MessageComposerInput.dontSuggestEmoji"
                 | "MessageComposerInput.insertTrailingColon"
                 | "MessageComposerInput.ctrlEnterToSend"
@@ -260,6 +263,7 @@ impl AccountPreferences {
                 | "MessageComposerInput.surroundWith"
                 | "TextualBody.disableBigEmoji"
                 | "MessageComposerInput.useMarkdown"
+                | "MessageComposerInput.showPollsButton"
                 | "MessageComposerInput.dontSuggestEmoji"
                 | "MessageComposerInput.insertTrailingColon"
                 | "MessageComposerInput.ctrlEnterToSend"

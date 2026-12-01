@@ -215,6 +215,11 @@ pub struct Appearance {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub irc_display_name_widths: BTreeMap<String, u16>,
     pub message_previews: Option<bool>,
+    #[serde(
+        rename = "MessageComposerInput.showPollsButton",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub show_polls_button: Option<bool>,
     #[serde(rename = "RoomList.preferredSorting")]
     pub room_list_sort: RoomListSort,
     #[serde(
@@ -364,6 +369,10 @@ impl Appearance {
         names.sort();
         names.dedup();
         let layout = self.layout.or(account.layout).unwrap_or(defaults.layout);
+        let account_polls_button = account
+            .show_polls_button
+            .or(defaults.show_polls_button)
+            .unwrap_or(true);
         serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme == Theme::System,
             "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),
@@ -378,6 +387,8 @@ impl Appearance {
             "showDisplaynameChanges":!timeline.hide_displayname_changes.unwrap_or_default(),"displaynameChangesInherited":account.timeline.hide_displayname_changes.is_none(),
             "showAvatarChanges":!timeline.hide_avatar_changes.unwrap_or_default(),"avatarChangesInherited":account.timeline.hide_avatar_changes.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
+            "showPollsButton":self.show_polls_button.unwrap_or(account_polls_button),"pollsButtonDeviceOverride":self.show_polls_button.is_some(),
+            "accountPollsButton":account_polls_button,"pollsButtonInherited":account.show_polls_button.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autocompleteDelay":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
             "autocompleteDelayInherited":self.autocomplete_delay.is_none(),
@@ -434,6 +445,13 @@ impl Appearance {
                 next.match_system_theme = Some(false);
             }
             "use_system_theme" => next.match_system_theme = Some(value.parse()?),
+            "MessageComposerInput.showPollsButton" => {
+                next.show_polls_button = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
+            }
             "compact" => next.compact = value.parse()?,
             "feature_bridge_state" => {
                 next.bridge_state = if value.is_empty() {
