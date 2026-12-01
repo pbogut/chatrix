@@ -88,7 +88,7 @@ pub enum FramePage {
     Room { id: String, security: bool },
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
-    ShareMessage { room: String, session: String, event_link: String, room_link: String },
+    Share { room: String, session: String, event_link: Option<String>, room_link: String, from_message: bool },
 }
 
 pub fn chat(
@@ -114,6 +114,8 @@ pub fn chat(
     let location = frame.clone();
     let share = frame.clone();
     let share_backend = backend.clone();
+    let room_share = frame.clone();
+    let room_share_backend = backend.clone();
     let discard = media.clone();
     let drafts = backend.clone();
     let selection = backend.clone();
@@ -263,23 +265,10 @@ pub fn chat(
             Ok(HostValue::Null)
         })
         .async_function("openMessageShare", move |args| {
-            let room = args.string(0)?.to_owned();
-            let row = args.string(1)?.to_owned();
-            let backend = share_backend.clone();
-            let frame = share.clone();
-            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-            Ok(async move {
-                let event = execute(backend.clone(), Command::Message {
-                    room: room.clone(), row, action: MessageAction::Permalink,
-                }).await?;
-                let destination = execute(backend, Command::Room(RoomAction::Permalink(room.clone()))).await?;
-                let (HostValue::Str(event_link), HostValue::Str(room_link)) = (event, destination) else {
-                    return Err(HostError::new("could not create a shareable link"));
-                };
-                frame.try_send(FramePage::ShareMessage { room, session, event_link, room_link })
-                    .map_err(|_| HostError::new("share window unavailable"))?;
-                Ok(HostValue::Null)
-            })
+            Ok(open_share(share_backend.clone(), share.clone(), args.string(0)?.to_owned(), Some(args.string(1)?.to_owned())))
+        })
+        .async_function("openRoomShare", move |args| {
+            Ok(open_share(room_share_backend.clone(), room_share.clone(), args.string(0)?.to_owned(), None))
         })
         .function("toggleAudio", move |args| {
             let event = args.string(1)?;
@@ -933,6 +922,26 @@ fn string_array(value: &HostValue) -> Result<Vec<String>, HostError> {
                 .ok_or_else(|| HostError::new("expected text in list"))
         })
         .collect()
+}
+
+async fn open_share(backend: Backend, frame: Sender<FramePage>, room: String, row: Option<String>) -> Result<HostValue, HostError> {
+    let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+    let from_message = row.is_some();
+    let command = match row {
+        Some(row) => Command::Message { room: room.clone(), row, action: MessageAction::Permalink },
+        None => Command::Room(RoomAction::LatestEventLink(room.clone())),
+    };
+    let event_link = match execute(backend.clone(), command).await? {
+        HostValue::Str(link) => Some(link),
+        HostValue::Null if !from_message => None,
+        _ => return Err(HostError::new("could not create an event link")),
+    };
+    let HostValue::Str(room_link) = execute(backend, Command::Room(RoomAction::Permalink(room.clone()))).await? else {
+        return Err(HostError::new("could not create a room link"));
+    };
+    frame.try_send(FramePage::Share { room, session, event_link, room_link, from_message })
+        .map_err(|_| HostError::new("share window unavailable"))?;
+    Ok(HostValue::Null)
 }
 
 async fn execute(backend: Backend, command: Command) -> Result<HostValue, HostError> {

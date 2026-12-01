@@ -151,7 +151,7 @@ impl Actor {
         let row = if let Some(row) = loaded {
             row
         } else {
-            self.open_timeline(room, Some(&event)).await?;
+            Box::pin(self.open_timeline(room, Some(&event))).await?;
             self.handle
                 .state
                 .read()

@@ -4,7 +4,7 @@ import { quotedSelection } from "./format.js";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
-import { audioPlayback, toggleAudio, roomLink, showRoomSearch } from "chatrix";
+import { audioPlayback, toggleAudio, roomLink, openRoomShare, showRoomSearch } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -263,6 +263,7 @@ export default class Members extends View {
             .child(entry("files", "Files", () => showRoomPanel("files"))))
           .child(section().child(entry("copy-link", "Copy link", cx =>
             this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
+            .child(entry("share-room", "Share room", cx => this.run(cx, () => openRoomShare(room.id))))
             .child(entry("room-settings", "Room settings", () => openRoomSettings(room.id))))
           .when(!!this.error, el => el.child(div().text_size(12).child(this.error))));
     }

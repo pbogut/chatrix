@@ -196,6 +196,7 @@ pub enum RoomAction {
     SearchDevice(String, String),
     Join(String, Option<OwnedServerName>),
     Permalink(String),
+    LatestEventLink(String),
     OpenLink(String),
     Bridges(String),
     JoinLinkedRoom(String),
@@ -305,6 +306,19 @@ impl Actor {
                     .filter(|room| room.state() == RoomState::Joined)
                     .context("join the room first")?;
                 return Ok(json!(room.matrix_to_permalink().await?.to_string()));
+            }
+            RoomAction::LatestEventLink(id) => {
+                let id = RoomId::parse(id)?;
+                let room = client.get_room(&id).filter(|r| r.state() == RoomState::Joined)
+                    .context("join the room first")?;
+                let cache = client.event_cache().context("room history unavailable")?;
+                let (history, _handle) = cache.room(&id).await?;
+                let events = history.events().await?;
+                let latest = events.iter().rev().find_map(|e| e.event_id());
+                return match latest {
+                    Some(event) => Ok(json!(room.matrix_to_event_permalink(event).await?.to_string())),
+                    None => Ok(Value::Null),
+                };
             }
             RoomAction::Sound(id, edit) => {
                 if let crate::desktop::SoundEdit::Save { session, .. } = &edit {

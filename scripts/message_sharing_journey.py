@@ -53,6 +53,15 @@ def run(alice, bob, until):
     assert unquote(urlsplit(room_link).fragment.partition("?")[0]) == "/" + room, room_link
     alice.xdo("key", "Escape")
     alice.see("MapleDraft", left=440)
+    alice.press_button("Room info")
+    alice.press_button("Share room")
+    assert copy_link() == room_link
+    alice.press_button("Link to most recent message: off")
+    assert copy_link() == event_link
+    alice.press_button("Close")
+    alice.see("MapleDraft", left=440)
+    until("original room info", lambda: "Share room" in json.loads(alice.accessible_controls()))
+    print("PASS: Room info shared the room by default. Selecting the most recent message copied Larkspur's event link; closing kept the panel and draft.", flush=True)
     bob.click("Manage", right=438)
     field = bob.see("Name", right=438)
     bob.xdo("mousemove", "--window", bob.window, int(field["left"]) + 4, int(field["top"]) + 4, "click", 1)

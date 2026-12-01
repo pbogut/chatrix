@@ -23,11 +23,12 @@ impl Link {
 }
 
 pub(super) struct ShareMessage {
-    event_link: Link,
+    event_link: Option<Link>,
     room_link: Link,
     show_qr: bool,
     show_social: bool,
     specific_event: bool,
+    from_message: bool,
     copied: bool,
     focus: FocusHandle,
     close: async_channel::Sender<FramePage>,
@@ -35,8 +36,9 @@ pub(super) struct ShareMessage {
 
 impl ShareMessage {
     pub fn new(
-        event_link: String,
+        event_link: Option<String>,
         room_link: String,
+        from_message: bool,
         defaults: &crate::config::SettingDefaults,
         close: async_channel::Sender<FramePage>,
         window: &mut Window,
@@ -46,11 +48,12 @@ impl ShareMessage {
         focus.focus(window, cx);
         let show_qr = defaults.share_qr_code.unwrap_or(true);
         Self {
-            event_link: Link::new(event_link, show_qr),
+            event_link: event_link.map(|url| Link::new(url, show_qr)),
             room_link: Link::new(room_link, show_qr),
             show_qr,
             show_social: defaults.share_social.unwrap_or(true),
-            specific_event: true,
+            specific_event: from_message,
+            from_message,
             copied: false,
             focus,
             close,
@@ -59,7 +62,7 @@ impl ShareMessage {
 
     fn link(&self) -> &Link {
         if self.specific_event {
-            &self.event_link
+            self.event_link.as_ref().unwrap_or(&self.room_link)
         } else {
             &self.room_link
         }
@@ -77,10 +80,11 @@ impl Render for ShareMessage {
                 .px_2()
                 .child(label)
         };
-        let choice = if self.specific_event {
-            "Link to this message: on"
-        } else {
-            "Link to this message: off"
+        let choice = match (self.from_message, self.specific_event) {
+            (true, true) => "Link to this message: on",
+            (true, false) => "Link to this message: off",
+            (false, true) => "Link to most recent message: on",
+            (false, false) => "Link to most recent message: off",
         };
         div()
             .flex()
@@ -102,7 +106,11 @@ impl Render for ShareMessage {
                     .gap_3()
                     .w(px(480.))
                     .max_w_full()
-                    .child(div().text_xl().child("Share message"))
+                    .child(div().text_xl().child(if self.from_message {
+                        "Share message"
+                    } else {
+                        "Share room"
+                    }))
                     .when_some(self.link().qr.clone(), |el, code| {
                         el.child(img(code).size(px(200.)))
                     })
@@ -110,13 +118,15 @@ impl Render for ShareMessage {
                         el.child("QR code unavailable for this link")
                     })
                     .child(self.link().url.clone())
-                    .child(
-                        button("link-target", choice).on_click(cx.listener(|this, _, _, cx| {
-                            this.specific_event = !this.specific_event;
-                            this.copied = false;
-                            cx.notify();
-                        })),
-                    )
+                    .when(self.event_link.is_some(), |el| {
+                        el.child(button("link-target", choice).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.specific_event = !this.specific_event;
+                                this.copied = false;
+                                cx.notify();
+                            },
+                        )))
+                    })
                     .child(
                         button(
                             "copy-link",

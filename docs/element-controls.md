@@ -406,6 +406,7 @@ The [share dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d802
 | Control | Choices and scope | Effect and test |
 |---|---|---|
 | Link to this message | On each time the message dialog opens; off selects the room | Bob opens Alice's event link from another room. Turning it off removes the event ID. |
+| Room info > Share room > Link to most recent message | Off when opened from Room info; available when the live timeline has an event | The initial link contains only the room. Selecting the checkbox copies the same event link as sharing the latest message directly. |
 | Copy link | Current dialog selection | The clipboard contains the event or room permalink. Closing the dialog preserves the draft. |
 | QR code | Deployment `UIFeature.shareQrCode`, on by default | Both on-screen codes decode to the copied links. Turning the feature off removes the code but keeps Copy link. |
 | Facebook / Twitter / LinkedIn / Reddit / Email | Deployment `UIFeature.shareSocial`, on by default | The system URL handler receives the chosen permalink in the service's query or email body. Disabling these buttons leaves the QR code available. |
