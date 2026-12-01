@@ -32,8 +32,8 @@ pub struct RoomAccess {
     can_history: bool,
     can_guests: bool,
     can_enable_encryption: bool,
-    element_call: Option<bool>,
     encryption_force_disabled: bool,
+    element_call: Option<bool>,
     can_change_element_call: bool,
 }
 
@@ -47,8 +47,8 @@ impl RoomAccess {
         room: &Room,
         power: &RoomPowerLevels,
         deployment: &crate::config::Deployment,
-    ) -> Self {
         encryption_force_disabled: bool,
+    ) -> Self {
         let can_edit = |event| power.user_can_send_state(room.own_user_id(), event);
         let rule = room.join_rule().unwrap_or(JoinRule::Invite);
         let version = room.version();
@@ -119,11 +119,11 @@ impl RoomAccess {
             }
             "encryption" => {
                 ensure!(
-                    value == "enable" && access.can_enable_encryption,
-                ensure!(
                     !access.encryption_force_disabled,
                     "your server requires encryption to stay disabled"
                 );
+                ensure!(
+                    value == "enable" && access.can_enable_encryption,
                     "your role cannot enable encryption in this room"
                 );
                 room.enable_encryption().await?;

@@ -705,8 +705,6 @@ with ExitStack() as cleanup:
             alice.see("https://directory.example.org")
             alice.click("Back")
             alice.click("chat")
-        discovered_identity()
-        alice.xdo("key", "alt+F4")
         def discovery_policy():
             alice.click("All", right=70)
             alice.click("DM", left=70, right=438)
@@ -716,14 +714,14 @@ with ExitStack() as cleanup:
             assert "Enable encryption" not in json.loads(alice.accessible_controls())
             alice.press_button("Back to chat")
             alice.click("Encrypted", left=70, right=438)
-        assert alice.app.wait(timeout=15) == 0
+        discovered_identity()
         discovery_policy()
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
         alice.start()
         alice.see("Encrypted")
         assert alice.session()["session"]["device_id"] == saved["session"]["device_id"]
         discovered_identity()
-        print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
-        other_login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
         discovery_policy()
         headers = {"Authorization":"Bearer " + saved["session"]["access_token"]}
         def ciphertext():
@@ -735,6 +733,8 @@ with ExitStack() as cleanup:
         alice.send("Fennel")
         until("Alice's new encrypted workshop event", lambda: ciphertext() - before_send)
         print("PASS: the owner's unencrypted DM retained the discovered encryption lock after an offline discovery restart. The previously encrypted workshop still sent ciphertext.", flush=True)
+        print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
+        other_login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
                        "password":"chatrix-test-password"}
         with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(other_login).encode(),
                              {"Content-Type":"application/json"})) as response:
