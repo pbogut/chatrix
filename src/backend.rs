@@ -194,6 +194,7 @@ type Rows = imbl::Vector<Arc<Row>>;
 pub struct State {
     pub analytics_available: bool,
     pub report_notice: Option<String>,
+    pub user_notice: Option<crate::config::UserNotice>,
     pub window_settings: crate::desktop::WindowSettings,
     pub restart_requested: bool,
     pub trusted_recipients_only: bool,
@@ -476,6 +477,7 @@ pub enum Command {
     SetIdentityServer { expected: Option<String>, review: Option<DirectoryReview> },
     DesktopNotifications(String, Option<bool>),
     WindowPreference(String, bool),
+    AcknowledgeNotice,
     TestNotification,
     PlayNotificationSound {
         device: String,
@@ -1017,6 +1019,10 @@ impl Actor {
         let media_overrides = media_policy::event_overrides(&client).await;
         let reveals = mjolnir::reveals(&client).await;
         let desktop = crate::desktop::NotificationSettings::load(&account.directory);
+        let user_notice = self.deployment.user_notice.as_ref().filter(|notice| {
+            !(notice.title.is_empty() && notice.description.is_empty())
+                && (!notice.show_once || !notice.acknowledgement(&self.data).is_file())
+        }).cloned();
         let notification_type = crate::desktop::event_type(&device);
         let stored_rules = client
             .account()
@@ -1039,6 +1045,7 @@ impl Actor {
                 .feature_enabled("feature_notification_settings2");
             s.setting_defaults = self.deployment.setting_defaults.clone();
             s.report_notice = self.deployment.report_event.notice();
+            s.user_notice = user_notice;
             s.configured_directories.clone_from(&self.deployment.room_directory.servers);
             s.bridge_state_config = self.deployment.feature_override("feature_bridge_state");
             s.mjolnir_config = self.deployment.feature_override("feature_mjolnir");
@@ -2044,6 +2051,12 @@ impl Actor {
             Command::WindowPreference(key, value) => {
                 let settings = crate::desktop::WindowSettings::change(&self.data, &key, value)?;
                 self.handle.edit(|s| s.window_settings = settings);
+            }
+            Command::AcknowledgeNotice => {
+                if let Some(notice) = &self.deployment.user_notice {
+                    crate::config::write_file(&notice.acknowledgement(&self.data), b"1")?;
+                    self.handle.edit(|s| s.user_notice = None);
+                }
             }
             Command::TestNotification => {
                 let (banners, sound) = {

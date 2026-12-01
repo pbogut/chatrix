@@ -155,7 +155,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"])
+                or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
@@ -330,7 +330,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("key", "ctrl+comma")
         self.see("Appearance", buttons=True)
 
-    def login(self, user=None, server=SERVER):
+    def sign_in(self, user=None, server=SERVER):
         self.click("Homeserver", 30)
         self.xdo("type", server)
         self.click("Matrix", 30)
@@ -339,6 +339,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
         self.see("Encrypted")
+
+    def login(self, user=None, server=SERVER):
+        self.sign_in(user, server)
         self.click("People", left=440)
         self.see("Members")
         # Use the same fixed theme for screenshots, regardless of the desktop
@@ -4068,6 +4071,7 @@ with ExitStack() as cleanup:
         cleanup.callback(feed.shutdown)
         (alice.config / "config.json").write_text(json.dumps({
             "help_url": SERVER + "/faq", "help_key_storage_url": SERVER + "/recovery", "terms_and_conditions_links": links,
+            "user_notice":{"title":"Orchard", "description":"Pruning guide https://garden.example/guide", "show_once":True},
             "update_feed_url": f"http://127.0.0.1:{feed.server_port}/latest",
             "default_server_config": {"m.homeserver": {"base_url": SERVER}, "m.identity_server": {"base_url": identity_server}}
         }))
@@ -4079,6 +4083,13 @@ with ExitStack() as cleanup:
         opened = root / "opened"
         alice.env.update(PATH=str(bin_dir) + ":" + alice.env["PATH"], CHATRIX_OPENED_URLS=str(opened))
         alice.start()
+        alice.see("Orchard")
+        link = alice.see("https://garden.example/guide")
+        alice.xdo("mousemove", "--window", alice.window, int(link["left"]) + int(link["width"]) // 2,
+                  int(link["top"]) + int(link["height"]) // 2, "mousedown", 1, "sleep", "0.12", "mouseup", 1)
+        until("notice link opened", lambda: opened.exists() and "https://garden.example/guide" in opened.read_text().splitlines())
+        alice.press_button("Acknowledge notice")
+        until("notice dismissed", lambda: "Acknowledge notice" not in json.loads(alice.accessible_controls()))
         alice.open_settings()
         alice.click("About")
         alice.see(identity_server)
@@ -4119,6 +4130,31 @@ with ExitStack() as cleanup:
         alice.click("chat")
         assert alice.selected() == ROOM
         print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
+        alice.type_message("QuinceDraft", left=440)
+        def reopen(app, config=None):
+            app.xdo("key", "alt+F4")
+            assert app.app.wait(timeout=15) == 0
+            if config is not None:
+                (app.config / "config.json").write_text(json.dumps(config))
+            app.start()
+        reopen(alice)
+        alice.see("QuinceDraft", left=440)
+        assert "Acknowledge notice" not in json.loads(alice.accessible_controls())
+        config = json.loads((alice.config / "config.json").read_text())
+        laptop = Desktop("laptop", root, cleanup)
+        reopen(laptop, config)
+        laptop.sign_in("alice")
+        laptop.see("Orchard")
+        laptop.press_button("Acknowledge notice")
+        config["user_notice"].update(title="Hedgerow", show_once=False)
+        reopen(alice, config)
+        alice.see("Hedgerow")
+        alice.press_button("Acknowledge notice")
+        until("repeatable notice dismissed", lambda: "Acknowledge notice" not in json.loads(alice.accessible_controls()))
+        reopen(alice)
+        alice.see("Hedgerow")
+        alice.see("QuinceDraft", left=440)
+        print("PASS: the notice opened its link. Acknowledging Orchard survived restart on only one device. The repeatable Hedgerow notice reappeared with the draft intact.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--room-alternatives"]:
         from room_alternatives_journey import run

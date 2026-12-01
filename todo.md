@@ -179,6 +179,8 @@ The same journey restricts recipients in one encrypted room. The other room and 
 
 Room, space and platform settings:
 
+`--about` opens a deployment notice link and dismisses the notice. Restart keeps it dismissed on that device. A second device still shows it. A notice with `show_once` off reappears on restart above the saved draft.
+
 - [x] **Room settings:** General; People and join requests; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. `--addresses`, `--room-settings` and `--room-alternatives` compare what the owner and an ordinary member can change. `--requests` tests knocks and bans; `--roles` follows promotions on the member's open settings page. `--upgrade` reopens Security on the replacement and checks its version and join rule. The [room controls](docs/element-controls.md#room-settings--notifications) cover notification rules and sounds. `--recipients`, `--redactions` and `--membership-events` cover personal overrides.
 
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.

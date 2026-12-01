@@ -24,6 +24,7 @@ pub struct Deployment {
     pub help_key_storage_url: Option<String>,
     pub bug_report_endpoint_url: Option<String>,
     pub report_event: ReportEvent,
+    pub user_notice: Option<UserNotice>,
     pub force_chat_export_parameters: crate::media::ExportLocks,
     pub posthog: Option<PosthogConfig>,
     pub update_feed_url: Option<String>,
@@ -40,6 +41,22 @@ pub struct RoomDirectory {
 pub struct ReportEvent {
     #[serde(default, alias = "adminMessageMD")]
     admin_message_md: String,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct UserNotice {
+    pub title: String,
+    pub description: String,
+    pub show_once: bool,
+}
+
+impl UserNotice {
+    pub fn acknowledgement(&self, data: &Path) -> PathBuf {
+        use sha2::{Digest, Sha256};
+        data.join("acknowledged-notices")
+            .join(hex::encode(Sha256::digest(self.title.as_bytes())))
+    }
 }
 
 impl ReportEvent {
