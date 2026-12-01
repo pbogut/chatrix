@@ -73,6 +73,7 @@ declare module "chatrix" {
     /** The receiving user's push rules marked this message for highlighting. */
     highlighted: boolean;
     hiddenByPolicy: boolean;
+    hasPreviewLinks: boolean;
     location: [number, number] | null;
     eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[];
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
@@ -241,6 +242,8 @@ declare module "chatrix" {
   export function timelineLength(): number;
   export function timelineIndex(id: string): number | null;
   export function timelineItem(index: number): Row | null;
+  /** Loads preview metadata from the homeserver for links in this event when its room and device settings permit it. */
+  export function linkPreviews(roomId: string, eventId: string, expanded: boolean, threadRoot?: string): { total: number; cards: { url: string; title: string; description: string; image: MediaRef | null }[] } | null;
   export type SearchMessage = Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">;
   /** Matches in the selected room's loaded history, newest first, with one visible message on either side when available. */
   export function searchRoomHistory(query: string): { items: (SearchMessage & { before: SearchMessage | null; after: SearchMessage | null })[]; atStart: boolean };

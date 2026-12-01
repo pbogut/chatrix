@@ -40,6 +40,7 @@ mod thread_activity;
 mod threads;
 mod versions;
 mod widgets;
+mod url_previews;
 mod verification_qr;
 pub(crate) use verification_qr::render as qr_image;
 pub(crate) mod login_qr;
@@ -161,6 +162,11 @@ pub struct Row {
     pub sender: String,
     pub body: String,
     pub formatted_body: Option<String>,
+    #[serde(skip)]
+    preview_urls: Vec<String>,
+    pub has_preview_links: bool,
+    #[serde(skip)]
+    was_encrypted: bool,
     pub emoji_only: bool,
     pub highlighted: bool,
     pub emote: bool,
@@ -220,6 +226,8 @@ pub struct State {
     pub device_notifications_enabled: Option<bool>,
     pub desktop_notices: Vec<crate::desktop::Notice>,
     pub private_receipts_supported: Option<bool>,
+    url_preview_server: Option<bool>,
+    account_url_previews: Option<bool>,
     pub room_state_revision: u64,
     pub narrow_navigation: bool,
     pub room_list_page: RoomListPage,
@@ -1200,6 +1208,7 @@ impl Actor {
             let resuming = has_token && !needs_summaries;
             let mut stream = Box::pin(client.sync_stream(settings).await);
             let mut first = true;
+            let mut retry_preview_policy = None;
             let mut retry_client_info = None;
             let client_info_event = crate::session::client_information::event_type(&device);
             let mut updates = client.room_info_notable_update_receiver();
@@ -1351,6 +1360,22 @@ impl Actor {
                                         user.as_str(),
                                         s.desktop_settings.show_body,
                                     ));
+                                }
+                            });
+                        }
+                        if first || retry_preview_policy.is_some_and(|at| std::time::Instant::now() >= at)
+                            || r.account_data.iter().any(|e| e.get_field::<String>("type").ok().flatten().as_deref() == Some(url_previews::ACCOUNT_EVENT)) {
+                            let enabled = url_previews::account_setting(&client).await;
+                            let mut supported = activity_handle.state.read().unwrap().url_preview_server;
+                            if supported.is_none() {
+                                supported = url_previews::server_support(&client).await.ok();
+                            }
+                            retry_preview_policy = (supported.is_none() || enabled.is_err())
+                                .then(|| std::time::Instant::now() + Duration::from_secs(60));
+                            activity_handle.edit(|s| {
+                                if s.device == device {
+                                    s.url_preview_server = supported.filter(|_| enabled.is_ok());
+                                    s.account_url_previews = enabled.unwrap_or(None);
                                 }
                             });
                         }
@@ -3233,6 +3258,11 @@ pub(crate) fn row(
                 .map(|f| f.body.clone());
             row.emoji_only = matches!(msg.msgtype(), MessageType::Text(_) | MessageType::Notice(_))
                 && crate::appearance::emoji_only(row.formatted_body.as_deref().unwrap_or_else(|| msg.body()));
+            if matches!(msg.msgtype(), MessageType::Text(_) | MessageType::Notice(_) | MessageType::Emote(_)) {
+                row.preview_urls = url_previews::links(msg.body(), row.formatted_body.as_deref());
+                row.has_preview_links = !row.preview_urls.is_empty();
+                row.was_encrypted = e.encryption_info().is_some();
+            }
             if let MessageType::Image(content) = msg.msgtype() {
                 row.set_image(media, content.source.clone(), content.info.as_deref());
             }

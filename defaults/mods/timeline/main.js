@@ -5,6 +5,7 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
 import { Spoilers } from "./spoilers.js";
+import { LinkPreviews } from "./link-previews.js";
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
@@ -422,6 +423,7 @@ export default class Timeline extends View {
     let roomMembers;
     if (room !== this.room) {
       this.spoilers = new Spoilers();
+      this.linkPreviews = new LinkPreviews();
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
       this.showCreation = false;
       this.invite = null;
@@ -561,6 +563,7 @@ export default class Timeline extends View {
                 : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
                 : div().min_w(0).text_size(bodySize).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
+            .when(r.hasPreviewLinks && !!r.eventId, el => el.child(this.linkPreviews.render(room, r, null, colors)))
              .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, playback, colors)))
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
             .when(!!r.location, el => el.child(mapLink(r, colors)))
@@ -618,7 +621,7 @@ export default class Timeline extends View {
               }
             }))
               .on_item_click((id, cx) => {
-                if (this.spoilers.toggle(id, cx)) return;
+                if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx)) return;
                 if (id === "intro-enable") {
                  if (info?.access.canEnableEncryption) openRoomSettings(room, "security");
                  return;

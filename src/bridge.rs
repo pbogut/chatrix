@@ -760,6 +760,7 @@ pub fn chat(
     let home = backend.clone();
     let pins = backend.clone();
     let widget_backend = backend.clone();
+    let preview_backend = backend.clone();
     let poll_backend = backend.clone();
     let pins_to_share = backend.clone();
     for name in [
@@ -865,6 +866,9 @@ pub fn chat(
                 .map_err(|_| HostError::new("unknown room panel"))?;
             panels.show_room_panel(Some(page));
             Ok(HostValue::Null)
+        })
+        .function("linkPreviews", move |args| {
+            Ok(host(preview_backend.link_previews(args.string(0)?, args.string(1)?, args.string(3).ok(), args.boolean(2)?)))
         })
         .async_function("removeRoomWidget", move |args| {
             let command = Command::RemoveWidget { room: args.string(0)?.into(), id: args.string(1)?.into(), event: args.string(2)?.into() };
@@ -1337,6 +1341,7 @@ pub fn account(
                 "deviceNotificationsEnabled":s.device_notifications_enabled,
                 "ignoredUsers":s.ignored_users,
                 "hideInviteAvatars":s.hide_invite_avatars,
+                "urlPreviews":s.url_preview_settings(),
                 "invitesBlocked":s.invites_blocked,
                 "accountMediaPreviews":s.account_media_previews,
                 "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.as_ref()),

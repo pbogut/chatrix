@@ -2,6 +2,7 @@ import { View, div, list, image, svg } from "gpui-kit";
 import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
+import { LinkPreviews } from "./link-previews.js";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
@@ -184,7 +185,10 @@ export default class Members extends View {
     if (roomPanel() === "threads") {
       const thread = threadConversation();
       if (thread) {
-        if (previousRoot !== thread.root || this.replyRoom !== room.id) this.spoilers = new Spoilers();
+        if (previousRoot !== thread.root || this.replyRoom !== room.id) {
+          this.spoilers = new Spoilers();
+          this.linkPreviews = new LinkPreviews();
+        }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
         this.replyRoot = thread.root; this.replyRoom = room.id;
@@ -243,6 +247,7 @@ export default class Members extends View {
                   row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta, colors) :
                  SelectableText.new("reply-" + row.id, row.body, i).min_w(0)))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
+              .when(row.hasPreviewLinks && !!row.eventId, el => el.child(this.linkPreviews.render(room.id, row, thread.root, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
                 .when(!!row.location, el => el.child(mapLink(row, colors)))
@@ -256,7 +261,7 @@ export default class Members extends View {
             cx.notify();
           })
            .on_item_click((key, cx) => {
-             if (this.spoilers.toggle(key, cx)) return;
+             if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx)) return;
              const row = rows.find(r => r.id === key);
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
               else if (row?.attachment?.audio && row.eventId) toggleAudio(room.id, row.eventId);

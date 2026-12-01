@@ -15,6 +15,7 @@ use std::{
 
 mod audio;
 mod chat_export;
+mod link_preview;
 pub use chat_export::ExportLocks;
 mod video;
 pub mod voice;
@@ -86,6 +87,7 @@ pub struct Media {
     runtime: tokio::runtime::Handle,
     changed: async_channel::Sender<()>,
     permits: Arc<tokio::sync::Semaphore>,
+    preview_permits: Arc<tokio::sync::Semaphore>,
 }
 
 struct Session {
@@ -93,6 +95,7 @@ struct Session {
     client: Client,
     by_source: HashMap<String, String>,
     images: HashMap<String, Entry>,
+    link_previews: link_preview::Cache,
     ready_bytes: usize,
     draft: Option<(String, Vec<u8>)>,
     attachments: HashMap<AttachmentTarget, Attachment>,
@@ -205,6 +208,7 @@ impl Media {
             runtime,
             changed,
             permits: Arc::new(tokio::sync::Semaphore::new(4)),
+            preview_permits: Arc::new(tokio::sync::Semaphore::new(4)),
         }
     }
 
@@ -214,6 +218,7 @@ impl Media {
             client,
             by_source: Default::default(),
             images: Default::default(),
+            link_previews: Default::default(),
             ready_bytes: 0,
             draft: None,
             attachments: HashMap::new(),

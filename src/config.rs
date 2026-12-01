@@ -139,6 +139,10 @@ pub struct SettingDefaults {
     pub location_sharing: Option<bool>,
     #[serde(rename = "UIFeature.widgets")]
     pub widgets: Option<bool>,
+    #[serde(rename = "UIFeature.urlPreviews")]
+    pub url_previews_feature: Option<bool>,
+    #[serde(rename = "urlPreviewsEnabled")]
+    pub url_previews: Option<bool>,
     #[serde(rename = "UIFeature.deactivate")]
     pub deactivate: Option<bool>,
     #[serde(rename = "UIFeature.advancedSettings")]
@@ -315,6 +319,13 @@ pub fn install(home: &Path) -> Result<()> {
             )?;
         }
         if matches!(*name, "timeline" | "members") {
+            install_shipped(
+                &home
+                    .join("shipped/mods")
+                    .join(name)
+                    .join("link-previews.js"),
+                include_str!("../defaults/shared/link-previews.js"),
+            )?;
             install_shipped(
                 &home.join("shipped/mods").join(name).join("spoilers.js"),
                 include_str!("../defaults/shared/spoilers.js"),

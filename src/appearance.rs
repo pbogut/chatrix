@@ -215,6 +215,13 @@ pub struct Appearance {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub irc_display_name_widths: BTreeMap<String, u16>,
     pub message_previews: Option<bool>,
+    #[serde(rename = "urlPreviewsEnabled", skip_serializing_if = "Option::is_none")]
+    pub url_previews: Option<bool>,
+    #[serde(
+        rename = "urlPreviewsEnabled_e2ee",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub encrypted_url_previews: Option<bool>,
     #[serde(
         rename = "MessageComposerInput.showPollsButton",
         skip_serializing_if = "Option::is_none"
@@ -464,6 +471,18 @@ impl Appearance {
                 next.match_system_theme = Some(false);
             }
             "use_system_theme" => next.match_system_theme = Some(value.parse()?),
+            "urlPreviewsEnabled" | "urlPreviewsEnabled_e2ee" => {
+                let target = if key == "urlPreviewsEnabled" {
+                    &mut next.url_previews
+                } else {
+                    &mut next.encrypted_url_previews
+                };
+                *target = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
+            }
             "scrollToBottomOnMessageSent" => {
                 next.scroll_to_bottom_on_send = if value.is_empty() {
                     None

@@ -1331,6 +1331,18 @@ export default class Account extends View {
         .when(s.inviteWarningDeviceOverride, el => el.child(label("Prompt before inviting unknown users on this device: " + (s.warnUnknownInvite ? "on" : "off")))
           .child(button("inherit-invite-warning", "Use account invitation warning",
             cx => this.run(cx, "appearance", "promptBeforeInviteUnknownUsers", ""))))
+        .when(s.urlPreviews.available, el => el.child(div().font_semibold().child("Link previews"))
+          .when(s.urlPreviews.supported === false, box => box.child(label("Disabled by the homeserver")))
+          .when(s.urlPreviews.supported !== false, box => box
+            .child(button("url-previews", "Enable previews: " + (s.urlPreviews.enabled ? "on" : "off"),
+              cx => this.run(cx, "appearance", "urlPreviewsEnabled", String(!s.urlPreviews.enabled))))
+            .when(s.urlPreviews.overridden, d => d.child(button("reset-url-previews", "Use account preview setting",
+              cx => this.run(cx, "appearance", "urlPreviewsEnabled", ""))))
+            .child(button("encrypted-url-previews", "Enable previews in encrypted rooms: " + (s.urlPreviews.encrypted ? "on" : "off"),
+              cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", String(!s.urlPreviews.encrypted))).disabled(!s.urlPreviews.enabled))
+            .child(label("Enabling previews in encrypted rooms sends those links to your homeserver."))
+            .when(s.urlPreviews.encryptedOverride, d => d.child(button("reset-encrypted-url-previews", "Use default encrypted previews",
+              cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", ""))))))
         .child(div().font_semibold().child("Window"))
         .when(s.hasWindowMenuBar, el => el.child(button("window-menu-bar", "Always show the window menu bar: " + (s.windowSettings.alwaysShowMenuBar ? "on" : "off"),
           cx => this.run(cx, "windowPreference", "alwaysShowMenuBar", !s.windowSettings.alwaysShowMenuBar))))

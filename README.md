@@ -30,6 +30,8 @@ Use `/rainbow Gardenia` for colored text or `/rainbowme waves` for a colored emo
 
 Use `/spoiler <message>` in a room or thread to send concealed text. Choose **Reveal spoiler** to read it. When a message has several spoilers, each has its own control. A reason appears on the control if the sender supplied one.
 
+**Preferences > Link previews** controls whether the homeserver looks up links from messages. Previews in encrypted rooms require a separate opt-in on each device. A message shows up to two link cards until you choose to show more.
+
 If diagnostic reports are configured, `/bugreport [description]` or `/rageshake [description]` opens the report form. You can review it, download the logs or return to chat. Sending logs requires a configured collector and a separate confirmation.
 
 `/query @user:server` opens your DM with that person. `/msg @user:server hello` also sends the supplied text there. To list the current room under People for your account, use `/converttodm`. `/converttoroom` removes it from People without changing membership or history.
