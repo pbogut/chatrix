@@ -1385,7 +1385,8 @@ pub fn account(
         .function("imageViewer", move |args| {
             let Some((title, image, animation)) = &picture else { return Ok(HostValue::Null) };
             let animation = animation.as_deref().filter(|_| args.boolean(0).unwrap_or(false));
-            Ok(host(json!({"title":title, "picture":viewer_media.viewer_image(image, animation)})))
+            let turns = args.integer(1)?.rem_euclid(4) as u8;
+            Ok(host(json!({"title":title, "picture":viewer_media.viewer_image(image, animation, turns)})))
         })
         .async_function("saveViewerImage", move |_| {
             let (room, event, session, image) = viewer.as_ref().ok_or_else(|| HostError::new("open an image first"))?;

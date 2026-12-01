@@ -76,7 +76,7 @@ export default class Account extends View {
       this.rememberWidget = this.widgetPermission.kind === "capabilities";
     }
     this.source = messageSource();
-    if (imageViewer(initial.presentation.autoplayGifs)) this.viewer = new ImageViewer(cx);
+    if (imageViewer(initial.presentation.autoplayGifs, 0)) this.viewer = new ImageViewer(cx);
     this.commandInfo = composerInfo();
     this.toolbox = this.commandInfo?.developerTools;
     if (this.commandInfo?.chooseAvatar) {

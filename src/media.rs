@@ -16,6 +16,7 @@ use std::{
 mod audio;
 mod chat_export;
 mod link_preview;
+mod rotation;
 pub use chat_export::ExportLocks;
 mod video;
 pub mod voice;
@@ -452,11 +453,11 @@ impl Media {
     }
 
     /// Fetch the original for the viewer; bound its display copy independently of the download.
-    pub fn viewer_image(&self, id: &str, animation: Option<&str>) -> Option<ViewerPicture> {
+    pub fn viewer_image(&self, id: &str, animation: Option<&str>, turns: u8) -> Option<ViewerPicture> {
         if let Some(id) = animation
             && let Some(asset) = self.thumbnail(id)
         {
-            return self.viewer_picture(id, Some(asset));
+            return self.viewer_picture(id, Some(asset), turns);
         }
         let variant = {
             let mut guard = self.session.lock().unwrap();
@@ -465,14 +466,20 @@ impl Media {
             session.register(source, Preview::Viewer)?
         };
         let asset = self.thumbnail(&variant);
-        self.viewer_picture(&variant, asset)
+        self.viewer_picture(&variant, asset, turns)
     }
 
-    fn viewer_picture(&self, id: &str, asset: Option<String>) -> Option<ViewerPicture> {
+    fn viewer_picture(&self, id: &str, asset: Option<String>, turns: u8) -> Option<ViewerPicture> {
         let session = self.session.lock().unwrap();
         let entry = session.as_ref()?.images.get(id)?;
         Some(match entry.state {
-            Load::Ready { dimensions, .. } => ViewerPicture { asset, dimensions: Some(dimensions), failed: false },
+            Load::Ready { dimensions: (w, h), .. } => {
+                let dimensions = if turns % 2 == 1 { (h, w) } else { (w, h) };
+                let asset = asset.map(|path| if turns == 0 { path } else {
+                    format!("{PREFIX}{turns}/{}", path.trim_start_matches(PREFIX))
+                });
+                ViewerPicture { asset, dimensions: Some(dimensions), failed: false }
+            }
             Load::Failed(_) => ViewerPicture { failed: true, ..Default::default() },
             _ => ViewerPicture::default(),
         })
@@ -700,20 +707,32 @@ impl AssetSource for Assets {
         let Some(name) = path.strip_prefix(PREFIX) else {
             return self.app.load(path);
         };
+        let (turns, name) = match name.split_once('/') {
+            None => (0, name),
+            Some(("1", name)) => (1, name),
+            Some(("2", name)) => (2, name),
+            Some(("3", name)) => (3, name),
+            _ => return Ok(None),
+        };
         let Some(id) = name.strip_suffix(".png").or_else(|| name.strip_suffix(".gif")) else {
             return Ok(None);
         };
-        let guard = self.media.session.lock().unwrap();
-        if let Some(png) = guard.as_ref().and_then(|s| s.local_preview(id)) {
-            return Ok(Some(Cow::Owned(png.clone())));
-        }
-        Ok(guard
-            .as_ref()
-            .and_then(|s| s.images.get(id))
-            .and_then(|e| match &e.state {
-                Load::Ready { bytes, .. } => Some(Cow::Owned(bytes.clone())),
-                _ => None,
-            }))
+        let (bytes, preview) = {
+            let guard = self.media.session.lock().unwrap();
+            let Some(session) = guard.as_ref() else { return Ok(None) };
+            if turns == 0 && let Some(bytes) = session.local_preview(id) {
+                return Ok(Some(Cow::Owned(bytes.clone())));
+            }
+            let Some(Entry { state: Load::Ready { bytes, .. }, preview, .. }) = session.images.get(id) else { return Ok(None) };
+            (bytes.clone(), *preview)
+        };
+        let bytes = match (turns, preview) {
+            (0, _) => bytes,
+            (_, Preview::Gif) => rotation::gif(&bytes, turns)?,
+            (_, Preview::Viewer) => rotation::png(&bytes, turns)?,
+            _ => return Ok(None),
+        };
+        Ok(Some(Cow::Owned(bytes)))
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {

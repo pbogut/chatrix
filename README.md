@@ -134,6 +134,8 @@ To move room keys between devices using a file, choose **Export room keys** on t
 
 Choose **Attach**, drop a file onto the chat, or paste an image or copied file into the composer. Add a caption and send, or choose **Remove** to discard the attachment. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left.
 
+Click an image in a room or thread to open the viewer. Use the wheel to zoom around the pointer and drag to pan. Rotate left or right to turn the picture. **Download image** or Ctrl+S (Cmd+S on macOS) saves the original, regardless of rotation. Escape returns to chat.
+
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 
 Select message text and right-click to copy it. If the selection is within one message, **Quote** inserts it at the cursor in the room or thread draft. You can edit the quote before sending.

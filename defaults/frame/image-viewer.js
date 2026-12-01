@@ -11,6 +11,7 @@ export class ImageViewer {
       {keystroke:"escape", action:"close-image", context:"ChatrixImageViewer"},
     ]);
     this.viewport = {width:0, height:0};
+    this.turns = 0;
     this.zoom = null; // null tracks the fitted size as the window changes.
     this.x = 0;
     this.y = 0;
@@ -26,7 +27,7 @@ export class ImageViewer {
   }
 
   render(prefs, button, label) {
-    const {title, picture} = imageViewer(prefs.autoplayGifs);
+    const {title, picture} = imageViewer(prefs.autoplayGifs, this.turns);
     const {width, height} = this.viewport;
     const [iw, ih] = picture?.dimensions || [0, 0];
     const ready = !!picture?.asset && iw > 0 && ih > 0 && width > 0 && height > 0;
@@ -37,6 +38,11 @@ export class ImageViewer {
     const left = (width - iw * zoom) / 2 + this.x, top = (height - ih * zoom) / 2 + this.y;
     const inside = point => ready && point && point.x >= left && point.y >= top
       && point.x < left + iw * zoom && point.y < top + ih * zoom;
+    const turn = (step, cx) => {
+      this.turns = (this.turns + step + 4) % 4;
+      this.drag = null;
+      cx.notify();
+    };
     const magnify = (value, cx, anchor = {x:width / 2, y:height / 2}) => {
       const next = Math.max(fit, Math.min(value, max));
       const ratio = next / zoom;
@@ -77,9 +83,11 @@ export class ImageViewer {
     return v_flex().size_full().p(12).gap(8).bg(prefs.colors.panel).text_color(prefs.colors.text)
       .key_context("ChatrixImageViewer").track_focus(this.focus)
       .on_action("save-image", (_, cx) => this.save(cx)).on_action("close-image", () => closeSettings())
-      .child(h_flex().items_center().gap(8).child(div().flex_1().truncate().child(title))
+      .child(h_flex().flex_wrap().items_center().gap(8).child(div().flex_1().truncate().child(title))
         .child(button("zoom-out", "Zoom out", cx => magnify(zoom - 0.1, cx)).disabled(!ready || zoom <= fit))
         .child(button("zoom-in", "Zoom in", cx => magnify(zoom + 0.1, cx)).disabled(!ready || zoom >= max))
+        .child(button("rotate-left", "Rotate left", cx => turn(-1, cx)).disabled(!ready))
+        .child(button("rotate-right", "Rotate right", cx => turn(1, cx)).disabled(!ready))
         .child(button("download-image", "Download image", cx => this.save(cx)).disabled(!!this.saving))
         .child(button("close-image", "Close image", () => closeSettings())))
       .child(pane).when(!!this.error, el => el.child(label(this.error)));

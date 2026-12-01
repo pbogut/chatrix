@@ -38,3 +38,14 @@ def zoom_and_pan(app, until):
     pointer(30, 170, "click", 1)
     app.press_button("Open image: Ochre")
     print("PASS: button zoom, pointer-anchored wheel zoom, drag, click to fit and magnify, backdrop close and a fresh fit on reopen.", flush=True)
+    app.press_button("Rotate left")
+    def green_quadrant(right, lower):
+        w, h, x, y = bounds("#b75d29")
+        mx, my = marker()
+        return h > w and (mx > x + w / 2) == right and (my > y + h / 2) == lower
+    until("90 degrees counterclockwise", lambda: green_quadrant(False, True))
+    app.press_button("Rotate right")
+    until("back in landscape", lambda: bounds("#b75d29")[0] == 720 and marker() == origin)
+    app.press_button("Rotate right")
+    until("90 degrees clockwise", lambda: green_quadrant(True, False))
+    print("PASS: left and right rotation swapped the picture dimensions and moved its off-centre square to opposite corners.", flush=True)
