@@ -1528,7 +1528,10 @@ pub fn account(
                 "editPersonalRule" => Command::EditPersonalRule(arg(1)?, args.boolean(2)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
                 "roomUrlPreviews" => Command::RoomUrlPreviews(arg(1)?, args.boolean(2).ok()),
-                "serversInRoom" => Command::ServersInRoom(arg(1)?),
+                "serversInRoom" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::Servers),
+                "exploreRoomState" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::State),
+                "readStateSource" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::StateEvent(
+                    matrix_sdk::ruma::EventId::parse(args.string(2)?).map_err(|e| HostError::new(e.to_string()))?)),
                 "roomTimelineSettings" => Command::RoomTimelineSettings {
                     room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
                 },

@@ -4,6 +4,7 @@ import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInvite } from "account";
 import { TextView } from "gpui-base";
+import { RoomState } from "./room-state.js";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -385,7 +386,9 @@ export default class Account extends View {
         .when(!!thread, el => el.child(label("Thread root ID: " + thread))
           .child(button("copy-thread", "Copy thread root ID", cx => cx.write_to_clipboard(thread))))
         .child(button("close-tools", "Close", () => closeSettings()));
-      if (this.serversInRoom) {
+      if (this.stateExplorer) {
+        return this.stateExplorer.render(page, button, label, field, cx => { this.stateExplorer = null; cx.notify(); });
+      } else if (this.serversInRoom) {
         page.child(div().font_semibold().child("Servers in room"));
         for (const [server, count] of Object.entries(this.serversInRoom)) {
           page.child(div().child(server + ": " + count + (count === 1 ? " joined user" : " joined users")));
@@ -393,6 +396,10 @@ export default class Account extends View {
         page.child(button("back-tools", "Back to developer tools", cx => { this.serversInRoom = null; cx.notify(); }));
       } else {
         page.child(button("servers", "View servers in room", cx => this.run(cx, "serversInRoom", room)).disabled(!!this.busy))
+          .child(button("room-state", "Explore room state", cx => {
+            this.stateExplorer = new RoomState(room);
+            this.stateExplorer.load(cx, "exploreRoomState");
+          }).disabled(!!this.busy))
           .map(developerModeControls);
       }
       return page.when(!!this.error, el => el.child(label(this.error)));

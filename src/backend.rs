@@ -42,6 +42,8 @@ mod versions;
 mod widgets;
 mod url_previews;
 mod effects;
+mod developer_tools;
+pub use developer_tools::Tool as DeveloperTool;
 mod verification_qr;
 pub(crate) use verification_qr::render as qr_image;
 pub(crate) mod login_qr;
@@ -452,7 +454,7 @@ pub enum Command {
     RemoveWidget { room: String, id: String, event: String },
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
     RoomUrlPreviews(String, Option<bool>),
-    ServersInRoom(String),
+    DeveloperTool(String, DeveloperTool),
     CreatePoll {
         target: crate::media::AttachmentTarget,
         question: String,
@@ -2571,16 +2573,7 @@ impl Actor {
                 let settings = crate::appearance::Appearance::change_room_url_previews(&account.directory, id, enabled)?;
                 self.handle.edit(|s| s.appearance = settings);
             }
-            Command::ServersInRoom(id) => {
-                let room = client.get_room(&RoomId::parse(&id)?)
-                    .filter(|r| r.state() == matrix_sdk::RoomState::Joined)
-                    .context("join the room first")?;
-                let mut servers = std::collections::BTreeMap::new();
-                for member in room.members(RoomMemberships::JOIN).await? {
-                    *servers.entry(member.user_id().server_name().to_owned()).or_insert(0_u64) += 1;
-                }
-                return Ok(json!(servers));
-            }
+            Command::DeveloperTool(id, tool) => return developer_tools::read(client, &id, tool).await,
             Command::RoomTimelineSettings { room, scope, key, value } => {
                 return self.room_timeline_settings(&room, &scope, &key, &value).await;
             }

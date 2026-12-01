@@ -41,6 +41,7 @@ def run(app, server, until):
     words = [w["text"] for w in app.words()]
     assert "2" in words and any("chatrix.test" in word for word in words), words
     app.press_button("Back to developer tools")
+    state_explorer(app, server, session, dm, copy)
     app.press_button("Use default developer mode")
     until("removed account override", lambda: "developerMode" not in account_data(server, session, "im.vector.web.settings"))
     app.press_button("Close")
@@ -69,3 +70,34 @@ def run(app, server, until):
     app.see("Shoots", left=800)
     app.see("Peppermint", left=440, right=800)
     print("PASS: /devtools in a thread copied the exact root event ID and DM room ID. Closing it restored the thread next to the unsent room draft.", flush=True)
+
+
+def state_explorer(app, server, session, room, copy):
+    kind = "org.chatrix.garden"
+    url = server + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/state/" + kind + "/"
+    headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
+    def put(key, value):
+        with urlopen(Request(url + key, json.dumps(value).encode(), headers, method="PUT")) as response:
+            return json.load(response)["event_id"]
+    first = put("border", {"plant":"lavender"})
+    second = put("border", {"plant":"thyme"})
+    put("retired", {})
+    app.press_button("Explore room state")
+    app.press_button(kind)
+    app.press_button("Show empty content: on")
+    assert "retired" not in json.loads(app.accessible_controls())
+    app.press_button("border")
+    source = json.loads(copy("Copy state event"))
+    assert source["type"] == kind and source["state_key"] == "border"
+    assert source["event_id"] == second and source["content"] == {"plant":"thyme"}
+    if source.get("unsigned", {}).get("replaces_state"):
+        app.press_button("Previous state event")
+        previous = json.loads(copy("Copy state event"))
+        assert previous["event_id"] == first and previous["content"] == {"plant":"lavender"}
+        app.press_button("Newer state event")
+    app.press_button("Back to state keys")
+    app.press_button("Show empty content: off")
+    app.press_button("retired")
+    assert json.loads(copy("Copy state event"))["content"] == {}
+    app.press_button("Back to developer tools")
+    print("PASS: the room state explorer showed a custom event type and both state keys. Hiding empty content removed only the retired key. Copied JSON matched the latest event ID and content.", flush=True)
