@@ -22,7 +22,8 @@ fn decode(bytes: Vec<u8>) -> Result<Box<dyn Source + Send>> {
         return Ok(Box::new(opus_source(bytes)?));
     }
     Ok(Box::new(
-        Decoder::try_from(Cursor::new(bytes)).context("unsupported audio format")?,
+        Decoder::builder().with_byte_len(bytes.len() as u64).with_data(Cursor::new(bytes))
+            .build().context("unsupported audio format")?,
     ))
 }
 
@@ -80,6 +81,7 @@ pub(super) struct Playback {
     room: String,
     event: String,
     voice: bool,
+    duration_ms: Option<u64>,
     offset: Duration,
     request: String,
     sink: Option<Arc<Sink>>,
@@ -179,7 +181,7 @@ impl Media {
             if let Some((room, event)) = target {
                 let position = session.voice_clocks.position(room, event);
                 if position > 0 {
-                    return json!({"event":event, "status":"paused", "error":null, "positionMs":position});
+                    return json!({"event":event, "status":"paused", "error":null, "positionMs":position, "durationMs":null});
                 }
             }
             return Value::Null;
@@ -195,7 +197,8 @@ impl Media {
                 .sink
                 .as_ref()
                 .map_or(Duration::ZERO, |s| s.get_pos());
-        json!({"event":playback.event, "status":status, "error": playback.error, "positionMs":position.as_millis() as u64})
+        json!({"event":playback.event, "status":status, "error": playback.error, "positionMs":position.as_millis() as u64,
+            "durationMs":playback.duration_ms})
     }
 
     pub fn stop_playback(&self) {
@@ -257,6 +260,7 @@ impl Media {
             room: room.to_owned(),
             event: event.to_owned(),
             voice: file.voice,
+            duration_ms: file.duration_ms,
             offset,
             request,
             sink: None,
@@ -288,7 +292,9 @@ impl Media {
         let media = self.clone();
         let request = request.to_owned();
         tokio::task::spawn_blocking(move || {
-            let decoder = decode(bytes)?.skip_duration(offset);
+            let decoder = decode(bytes)?;
+            let duration = decoder.total_duration();
+            let decoder = decoder.skip_duration(offset);
             let mut output =
                 OutputStreamBuilder::open_default_stream().context("open audio output")?;
             output.log_on_drop(false);
@@ -303,7 +309,15 @@ impl Media {
                     return Ok(());
                 };
                 current.sink = Some(sink.clone());
-                sink.append(decoder);
+                if current.voice {
+                    sink.append(decoder);
+                } else {
+                    current.duration_ms = duration.and_then(|d| d.as_millis().try_into().ok()).or(current.duration_ms);
+                    let changed = media.changed.clone();
+                    sink.append(decoder.periodic_access(Duration::from_millis(500), move |_| {
+                        let _ = changed.try_send(());
+                    }));
+                }
             }
             let _ = media.changed.try_send(());
             sink.sleep_until_end();

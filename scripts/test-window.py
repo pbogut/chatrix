@@ -5435,9 +5435,17 @@ with ExitStack() as cleanup:
         bob.see("Play", left=440)
         assert not bob.audio_capture.exists()
         bob.click("Play", left=440)
-        bob.see("Pause", left=440)
+        def timers():
+            return json.loads(bob.accessible_controls("--timers"))
+        until("audio clock advanced within the decoded eight seconds", lambda:
+              any(re.fullmatch(r"0:0[1-7] / 0:08", value) for value in timers()))
         bob.xdo("key", "space")
         bob.see("Resume", left=440)
+        paused_clock = timers()
+        until("visible paused clock matches its accessible label", lambda:
+              paused_clock[0].replace(" ", "") in "".join(w["text"] for w in bob.words()))
+        time.sleep(1.1)
+        assert timers() == paused_clock
         bob.xdo("key", "space")
         bob.see("Pause", left=440)
         bob.see("Play", left=440)
@@ -5460,8 +5468,8 @@ with ExitStack() as cleanup:
         bob.see("unsupported", left=440)
         bob.click("Retry", left=440)
         bob.see("unsupported", left=440)
-        bob.click("Bluebell", left=440)
-        bob.click("Pause", left=440)
+        bob.press_button("Play audio: Chime.wav")
+        bob.press_button("Pause audio: Chime.wav")
         bob.xdo("key", "alt+F4")
         assert bob.app.wait(timeout=15) == 0
         print("PASS: a bad recording showed a decoder error and a retry action. Another recording still played and the window closed while paused.", flush=True)

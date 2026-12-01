@@ -88,7 +88,7 @@ declare module "chatrix" {
     hiddenByPolicy: boolean;
     hasPreviewLinks: boolean;
     location: [number, number] | null;
-    eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
+    eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean; durationMs:number|null} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
     readBy: string[] }
@@ -100,7 +100,7 @@ declare module "chatrix" {
   export function openImage(roomId: string, eventId: string, threadRoot?: string): void;
   /** Consume a viewer's request to open this timeline's message menu. Returns its current row ID, or null. */
   export function takeMessageMenuRequest(roomId: string, threadRoot?: string): string | null;
-  export interface AudioPlayback { event:string; status:"loading"|"playing"|"paused"|"failed"; error:string|null; positionMs:number }
+  export interface AudioPlayback { event:string; status:"loading"|"playing"|"paused"|"failed"; error:string|null; positionMs:number; durationMs:number|null }
   export function audioPlayback(): AudioPlayback | null;
   /** Includes a voice message paused earlier on this device. */
   export function audioPlayback(roomId: string, eventId: string): AudioPlayback | null;

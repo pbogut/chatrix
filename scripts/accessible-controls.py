@@ -13,7 +13,8 @@ desktop = Atspi.get_desktop(0)
 pid = int(sys.argv[1])
 buttons = {}
 focused = []
-role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR, "--splitter-bounds": Atspi.Role.SEPARATOR}.get(
+role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
+        "--timers": Atspi.Role.TIMER, "--splitter-bounds": Atspi.Role.SEPARATOR}.get(
     sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
 
 
@@ -46,7 +47,7 @@ for i in range(desktop.get_child_count()):
 
 if sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
-elif sys.argv[2:3] == ["--status"]:
+elif sys.argv[2:3] in (["--status"], ["--timers"]):
     print(json.dumps(sorted(buttons)))
 elif sys.argv[2:3] == ["--focus-if-present"]:
     node = buttons.get(sys.argv[3])

@@ -44,6 +44,8 @@ pub struct Download {
     pub audio: bool,
     pub video: bool,
     pub voice: bool,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: Option<u64>,
     #[serde(skip)]
     source: MediaSource,
 }
@@ -75,6 +77,10 @@ impl Download {
             audio: matches!(message, Audio(_)),
             video: matches!(message, Video(_)),
             voice: matches!(message, Audio(c) if c.voice.is_some()),
+            duration_ms: match message {
+                Audio(c) => c.info.as_ref().and_then(|i| i.duration).and_then(|d| d.as_millis().try_into().ok()),
+                _ => None,
+            },
             source: source.clone(),
         })
     }
