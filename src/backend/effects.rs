@@ -48,23 +48,28 @@ const EFFECTS: &[Effect] = &[
     },
 ];
 
-/// Keep the SDK's normal timeline entries plus the message types used by
-/// Element's effects. Their text stays readable even when animations are off.
+/// Keep custom events in the subscription so the developer switch can reveal
+/// them without rebuilding a timeline. Effects keep their normal text row.
 pub(super) fn timeline_event(
     event: &matrix_sdk::ruma::events::AnySyncTimelineEvent,
     rules: &matrix_sdk::ruma::room_version_rules::RoomVersionRules,
 ) -> bool {
     use matrix_sdk::ruma::events::{
-        AnySyncMessageLikeEvent, AnySyncTimelineEvent, SyncMessageLikeEvent,
+        AnySyncMessageLikeEvent, AnySyncTimelineEvent, SyncMessageLikeEvent, TimelineEventType,
         room::message::Relation,
     };
     matrix_sdk_ui::timeline::default_event_filter(event, rules)
+        || matches!(event, AnySyncTimelineEvent::MessageLike(_) if matches!(event.event_type(), TimelineEventType::_Custom(_)))
         || matches!(
             event,
             AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(ev)))
                 if !matches!(ev.content.relates_to, Some(Relation::Replacement(_)))
-                    && EFFECTS.iter().any(|e| ev.content.msgtype() == e.msgtype)
+                    && matches!(ev.content.msgtype, MessageType::_Custom(_))
         )
+}
+
+pub(super) fn is_effect(msgtype: &str) -> bool {
+    EFFECTS.iter().any(|effect| effect.msgtype == msgtype)
 }
 
 pub(super) fn command(

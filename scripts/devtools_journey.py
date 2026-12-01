@@ -93,14 +93,35 @@ def run(app, server, until, other_user):
     app.xdo("key", "Return")
     app.press_button("Show hidden events in timeline: off")
     app.press_button("Close")
+    post("diagnostic-reply", {"msgtype":"org.chatrix.Verbena", "body":"Diagnostic reply",
+         "m.relates_to":{"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
+    def contains(device, name, left, right):
+        return any(name.lower() in w["text"].lower() for w in device.words(enlarged=True, region=(left, right)))
+    until("custom message type in the thread", lambda: contains(app, "Verbena", 800, 1120))
+    assert not contains(app, "Verbena", 440, 780)
     app.xdo("key", "ctrl+period")
     headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
+    peer_headers = {**headers, "Authorization":"Bearer " + bob.session()["session"]["access_token"]}
+    def peer_event(kind):
+        url = server + "/_matrix/client/v3/rooms/" + quote(dm, safe="") + "/send/org.chatrix." + kind + "/test"
+        with urlopen(Request(url, b'{"value":12}', peer_headers, method="PUT")) as response:
+            assert json.load(response)["event_id"]
+    peer_event("Mimosa")
+    until("custom room event visible", lambda: contains(app, "Mimosa", 440, 1120))
+    ignore_url = server + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/m.ignored_user_list"
+    ignored = {"ignored_users":{bob.session()["session"]["user_id"]:{}}}
+    with urlopen(Request(ignore_url, json.dumps(ignored).encode(), headers, method="PUT")):
+        pass
+    until("ignored sender's custom event hidden", lambda: not contains(app, "Mimosa", 440, 1120))
+    peer_event("Wisteria")
     url = server + "/_matrix/client/v3/rooms/" + quote(dm, safe="") + "/state/org.chatrix.garden/Heliotrope"
     with urlopen(Request(url, b'{"season":"spring"}', headers, method="PUT")) as response:
         assert json.load(response)["event_id"]
     post("geranium", {"msgtype":"m.text", "body":"Geranium"})
     app.see("Geranium", left=440)
     until("visible custom state key in the room", lambda: state_visible(app))
+    assert not contains(app, "Wisteria", 440, 1120) and not contains(app, "Verbena", 440, 1120)
+    print("PASS: the thread showed the custom Verbena reply without adding it to the room. Ignoring the sender removed their Mimosa event and suppressed Wisteria while hidden events were enabled.", flush=True)
     laptop = other_user("laptop")
     laptop.sign_in("alice")
     if "Dismiss sections announcement" in json.loads(laptop.accessible_controls()):

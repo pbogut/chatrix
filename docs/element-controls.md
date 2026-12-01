@@ -393,6 +393,8 @@ Element's [Matrix developer tools](https://github.com/element-hq/element-web/blo
 | Disable bandwidth-heavy features | Off; changing it requests a reload | Device above deployment | Compare avatar requests and typing notifications on two devices. Check the warning and the active choice after reload. |
 | Settings explorer > Save setting values | Inspect explicit values by level, globally and for the current room | Each key's supported, writable levels and the user's room permissions | Change a writable room override and check the effective value in that room. Remove it and verify inheritance. Invalid JSON must leave the prior values intact. |
 
+`--devtools` also sends an unknown message type in a thread. Turning on hidden events shows its type in the thread without adding it to the room. Ignoring the sender of a custom room event removes that row and suppresses their next event.
+
 ## Desktop menus
 
 The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/vectormenu.ts) and [tray menu](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/src/tray.ts) are separate from the Keyboard tab. `--desktop-menus` exercises the Linux application menu: Alt and F10, arrow navigation, Escape back to the draft, Cut, Undo, Redo and Paste, View > Preferences, fullscreen, minimize and close. It checks the window manager's fullscreen and hidden states and restores the draft after close. Help > Chatrix Help opens the README by default. After restart with `help_url` configured, the same menu command opens the deployment's support page. The tray, macOS and Windows still need platform checks.

@@ -38,7 +38,7 @@ impl State {
     }
 
     pub fn display_row<'a>(&self, row: &'a Row) -> Cow<'a, Row> {
-        if !(row.message || row.poll.is_some() || matches!(row.notice, super::timeline_filter::Notice::HiddenState))
+        if !(row.message || row.poll.is_some() || matches!(row.notice, super::timeline_filter::Notice::HiddenEvent))
             || !self.hidden_by_policy(&self.selection.room, &row.sender, row.event_id.as_deref())
         {
             return Cow::Borrowed(row);

@@ -25,7 +25,8 @@ pub struct Conversation {
 impl Conversation {
     pub fn display(&self, state: &super::State) -> serde_json::Value {
         let filter = state.timeline_filter();
-        let rows = self.rows.iter().filter(|r| filter.shows(r.notice, state.appearance.show_hidden_events_in_timeline) || r.event_id.as_deref() == Some(self.root.as_str()));
+        let rows = self.rows.iter().filter(|r| state.shows_event(filter, r, true)
+            || !matches!(r.notice, super::timeline_filter::Notice::HiddenEvent) && r.event_id.as_deref() == Some(self.root.as_str()));
         serde_json::json!({"root":self.root, "rows":rows.map(|r| state.display_row(r)).collect::<Vec<_>>(),
             "atStart":self.at_start, "sendRevision":self.send_revision, "draft":self.draft.text, "draftError":self.draft.error})
     }

@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 pub(super) enum Notice {
     #[default]
     Always,
-    HiddenState,
+    HiddenEvent,
     Removed,
     JoinOrLeave,
     Profile {
@@ -86,22 +86,22 @@ impl RoomVisibility {
     }
 }
 
-impl TimelineVisibility {
-    pub(super) fn shows(self, notice: Notice, show_hidden: bool) -> bool {
-        match notice {
+impl State {
+    pub(super) fn shows_event(&self, filter: TimelineVisibility, row: &super::Row, thread: bool) -> bool {
+        match row.notice {
             Notice::Always => true,
-            Notice::HiddenState => show_hidden,
-            Notice::Removed => self.hide_redactions != Some(true),
-            Notice::JoinOrLeave => self.hide_join_leaves != Some(true),
+            Notice::HiddenEvent => self.appearance.show_hidden_events_in_timeline
+                && (thread || row.thread_root.is_none())
+                && !self.ignored_users.contains(&row.sender),
+            Notice::Removed => filter.hide_redactions != Some(true),
+            Notice::JoinOrLeave => filter.hide_join_leaves != Some(true),
             Notice::Profile { name, picture } => {
-                !(name && self.hide_displayname_changes == Some(true)
-                    || picture && self.hide_avatar_changes == Some(true))
+                !(name && filter.hide_displayname_changes == Some(true)
+                    || picture && filter.hide_avatar_changes == Some(true))
             }
         }
     }
-}
 
-impl State {
     pub(crate) fn timeline_filter(&self) -> TimelineVisibility {
         self.room_visibility.effective(self, &self.selection.room)
     }
@@ -114,19 +114,8 @@ impl State {
     pub fn timeline_rows(&self) -> &Rows {
         let filter = self.timeline_filter();
         let timezone = self.appearance.timezone();
-        if self.appearance.show_hidden_events_in_timeline && timezone.is_none()
-            && ![
-                filter.hide_redactions,
-                filter.hide_join_leaves,
-                filter.hide_displayname_changes,
-                filter.hide_avatar_changes,
-            ]
-            .contains(&Some(true))
-        {
-            return &self.rows;
-        }
         self.filtered_rows.get_or_init(|| {
-            let visible = self.rows.iter().filter(|r| filter.shows(r.notice, self.appearance.show_hidden_events_in_timeline));
+            let visible = self.rows.iter().filter(|r| self.shows_event(filter, r, false));
             let Some(zone) = timezone else {
                 return visible.cloned().collect();
             };

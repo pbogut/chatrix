@@ -1258,6 +1258,7 @@ impl Actor {
                         activity_handle.edit(|s| {
                             if s.device == device {
                                 s.ignored_users = users.iter().map(ToString::to_string).collect();
+                                s.filtered_rows.take();
                                 if let Some(person) = &mut s.profile {
                                     person.ignored = s.ignored_users.contains(&person.person.id);
                                 }
@@ -3308,7 +3309,13 @@ pub(crate) fn row(
             }
             row.avatar = media.avatar(profile.avatar_url.clone());
         }
-        row.body = if let Some(msg) = e.content().as_message() {
+        row.body = if let Some(msg) = e.content().as_message()
+            && matches!(msg.msgtype(), MessageType::_Custom(_))
+            && !effects::is_effect(msg.msgtype().msgtype())
+        {
+            row.notice = timeline_filter::Notice::HiddenEvent;
+            format!("Room message: {}", msg.msgtype().msgtype())
+        } else if let Some(msg) = e.content().as_message() {
             row.message = true;
             row.highlighted = !row.own && e.is_highlighted();
             row.emote = matches!(msg.msgtype(), MessageType::Emote(_));
@@ -3431,7 +3438,7 @@ pub(crate) fn row(
                 TimelineItemContent::OtherState(state) if row.state_event_type.as_deref()
                     .is_some_and(|kind| timeline_filter::hidden_state(kind, state.state_key())) =>
                 {
-                    row.notice = timeline_filter::Notice::HiddenState;
+                    row.notice = timeline_filter::Notice::HiddenEvent;
                     let kind = state.content().event_type();
                     if state.state_key().is_empty() {
                         format!("State event: {kind}")
@@ -3459,6 +3466,11 @@ pub(crate) fn row(
                     };
                     row.encryption_change = Some(change);
                     body.into()
+                }
+                TimelineItemContent::MsgLike(msg) if matches!(msg.kind, matrix_sdk_ui::timeline::MsgLikeKind::Other(_)) => {
+                    row.notice = timeline_filter::Notice::HiddenEvent;
+                    row.thread_root = e.original_json().and_then(matrix_sdk::serde_helpers::extract_thread_root).map(|id| id.to_string());
+                    format!("Room event: {}", e.content().event_type_str().unwrap_or_default())
                 }
                 _ => match e.content().event_type_str().as_deref() {
                     Some("m.room.create") => "Created the room".into(),
