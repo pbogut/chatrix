@@ -36,6 +36,7 @@ The [room Security & Privacy tab][room-security] also distinguishes these read-o
 - `--account` advertises `io.element.e2ee.force_disable: true` and a conflicting legacy value. The owner's unencrypted DM shows the server restriction, including after restart with discovery offline. A new workshop message still reaches the server as ciphertext. Without the policy, `--room-settings` lets the owner enable encryption. The legacy `im.vector.riot.e2ee` object applies when the newer one is absent.
 - `--room-alternatives` checks that only Fernery, which encrypts room state, shows the read-only **State encryption enabled** indicator. Saving its topic writes an encrypted state event rather than a plaintext `m.room.topic`. General displays the decrypted topic after restart.
 - A public room with world-readable history warns that making the room private will also restrict future history. `--room-alternatives` adds an address from the warning in Glasshouse and resolves it as Bob. With the address warning gone, choosing world-readable history shows the history warning. Restoring shared history removes it.
+- In the same journey Alice can edit Pavilion's join rule but cannot edit its history. Her attempt to make it private leaves both server settings unchanged. After Bob grants her history permission, the same action sets the join rule to `invite` and history to `shared`.
 
 [room-security]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/SecurityRoomSettingsTab.tsx
 

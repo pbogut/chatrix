@@ -5,10 +5,10 @@ from urllib.request import Request, urlopen
 
 
 def run(alice, server, original, until):
-    def api(path, token=None, body=None):
+    def api(path, token=None, body=None, method=None):
         req = Request(server + "/_matrix/client/v3/" + path,
                       data=None if body is None else json.dumps(body).encode(),
-                      headers={"Content-Type":"application/json"})
+                      headers={"Content-Type":"application/json"}, method=method)
         if token:
             req.add_header("Authorization", "Bearer " + token)
         with urlopen(req, timeout=10) as response:
@@ -124,3 +124,27 @@ def run(alice, server, original, until):
     alice.press_button("Security & Privacy")
     until("restored state encryption indicator", shows_encrypted_state)
     print("PASS: only Fernery showed state encryption. Saving its topic sent an encrypted state event; after restart General displayed Maidenhair.", flush=True)
+
+    alice.press_button("Back to chat")
+    pavilion = api("createRoom", bob, {"name":"Pavilion", "preset":"public_chat",
+        "power_level_content_override":{"events":{"m.room.join_rules":0, "m.room.history_visibility":50}},
+        "initial_state":[{"type":"m.room.history_visibility", "state_key":"", "content":{"history_visibility":"world_readable"}}]})["room_id"]
+    api("join/" + quote(pavilion, safe=""), owner, {})
+    alice.click("Pavilion", left=70, right=438)
+    until("Pavilion header", lambda: "Room info: Pavilion" in json.loads(alice.accessible_controls()))
+    open_access()
+    alice.press_button("Invitation only")
+    alice.see("cannot")
+    before = state(pavilion)
+    assert before["m.room.join_rules"]["join_rule"] == "public"
+    assert before["m.room.history_visibility"]["history_visibility"] == "world_readable"
+    powers = before["m.room.power_levels"]
+    powers["events"]["m.room.history_visibility"] = 0
+    api("rooms/" + quote(pavilion, safe="") + "/state/m.room.power_levels/", bob, powers, "PUT")
+    until("permission to edit history arrived", lambda: "All members" in json.loads(alice.accessible_controls()))
+    alice.press_button("Invitation only")
+    def private():
+        settings = state(pavilion)
+        return settings["m.room.join_rules"]["join_rule"] == "invite" and settings["m.room.history_visibility"]["history_visibility"] == "shared"
+    until("private join rule and shared history on server", private)
+    print("PASS: without history permission the public room stayed world-readable. After Bob granted that permission, making the room invitation-only also restricted its history.", flush=True)
