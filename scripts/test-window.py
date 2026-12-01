@@ -1129,6 +1129,13 @@ with ExitStack() as cleanup:
         alice.xdo("type", "pie")
         alice.see("Brambleberrypie", left=440)
         print("PASS: Ctrl+F focused room search after restart. Escape returned typing to the draft. Reset restored the default shortcut behavior.", flush=True)
+        alice.click("Encrypted", left=70, right=438)
+        alice.see("UnsentDraft", left=440)
+        alice.xdo("mousemove", "--window", alice.window, 560, 380, "click", "--repeat", 20, 5)
+        bob.send("Amber Persimmon")
+        alice.see("Persimmon", left=440)
+        alice.click("Outside", left=70, right=438)
+        alice.see("Brambleberrypie", left=440)
         alice.press_button("Search this room")
         alice.press_button("Search all rooms")
         def global_search(term):
@@ -1156,13 +1163,18 @@ with ExitStack() as cleanup:
         alice.see("40", left=440)
         check_archive_context(23)
         global_search("Amber")
-        alice.see("Sycamore", left=440)
+        alice.see("Persimmon", left=440)
+        def amber_matches():
+            return [name for name in json.loads(alice.accessible_controls()) if name.startswith("Show message from ") and ": Amber " in name]
+        until("combined encrypted and plaintext hits", lambda: sorted(name.split(": Amber ")[-1] for name in amber_matches()) ==
+              ["Persimmon", "Sequoia", "Sycamore"])
+        alice.see("3", left=440)
         assert "Workshop DM" in result("Sequoia")
         alice.see("Sequoia", left=440)
         alice.see("Welcome", left=440)
         alice.click("Outside", left=70, right=438)
         alice.see("Brambleberrypie", left=440)
-        print("PASS: homeserver search paged from 20 to 40 results, found messages in two rooms and opened the DM result in context. The original room kept its draft.", flush=True)
+        print("PASS: all-room search paged from 20 to 40 matches. Amber returned one encrypted workshop message and two plaintext messages, once each. Opening the DM result kept the other drafts.", flush=True)
         alice.click("Encrypted", left=70, right=438)
         alice.see("UnsentDraft", left=440)
         for body in ["Lupin", "Ultramarine Aster", "Dahlia"]:
