@@ -5407,6 +5407,7 @@ impl ShellRuntime {
     fn fill_slot(&self, ctx: &Ctx<'_>, id: SpecId, name: &str, element: SpecId) -> JsResult<()> {
         let interned = match name {
             "content" => "content",
+            "interaction_content" => "interaction_content",
             "image" => "image",
             "fallback" => "fallback",
             "header" => "header",
@@ -5941,6 +5942,7 @@ globalThis.__gpui = (() => {
     };
 
   methods.content = slot("content");
+  methods.interaction_content = slot("interaction_content");
   methods.trigger = slot("trigger");
 
   // A number input's three. Every element carries them, as it carries `content`
@@ -8344,6 +8346,7 @@ impl ShellRuntime {
                 | "trigger"
                 | "input"
                 | "decrement_button"
+                | "interaction_content"
                 | "increment_button"
                 | "image"
                 | "fallback"
@@ -8430,7 +8433,7 @@ impl ShellRuntime {
                     })? as SpecId;
                 self.attach(ctx, id, child)
             }
-            "content" | "trigger" | "input" | "decrement_button" | "increment_button" | "image"
+            "content" | "interaction_content" | "trigger" | "input" | "decrement_button" | "increment_button" | "image"
             | "fallback" | "header" | "footer" | "panel" => {
                 let element = args
                     .first_value()

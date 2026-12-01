@@ -62,8 +62,8 @@ def run(app, server, until, open_element):
                        for x, y, z in zip(raw[::3], raw[1::3], raw[2::3])) > 25
         return {color for color in colors if matches(color)}
     regions = [(room_colors, "350x570+440+65"), (thread_colors, "300x500+810+100")]
-    def playback(playing):
-        for colors, crop in regions:
+    def playback(playing, checks=regions):
+        for colors, crop in checks:
             try:
                 # The homeserver chooses which frame to use for its still thumbnail.
                 frame = until("GIF visible in " + crop, lambda: colors_in(app, colors, crop))
@@ -88,6 +88,24 @@ def run(app, server, until, open_element):
         app.start()
         app.see("IrisDraft", left=440)
     playback(False)
+    control = "Open image: Clover"
+    x, y, w, h = json.loads(app.accessible_controls("--bounds", control))
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2)
+    playback(True, regions[1:])
+    playback(False, regions[:1])
+    app.xdo("mousemove", "--window", app.window, 25, 30)
+    playback(False, regions[1:])
+    until("focus reply image", lambda: app.accessible_controls("--focus-if-present", control).strip() == "focused")
+    until("accessible image owns focus", lambda: control in json.loads(app.accessible_controls("--focused")))
+    playback(True, regions[1:])
+    app.xdo("key", "Tab")
+    until("Tab left the reply image", lambda: control not in json.loads(app.accessible_controls("--focused")))
+    playback(False, regions[1:])
+    app.xdo("key", "shift+Tab")
+    until("tab returned to reply image", lambda: control in json.loads(app.accessible_controls("--focused")))
+    playback(True, regions[1:])
+    app.xdo("key", "Tab")
+    print("PASS: hovering or tabbing to Clover played its two frames with autoplay off. Moving away or tabbing out restored the still.", flush=True)
     event = "im.vector.web.settings"
     prefs = account_data(server, session, event)
     account_data(server, session, event, {**prefs, "org.example.keep":{"iris":True}})

@@ -1337,6 +1337,8 @@ const ELEMENT_METHODS: &str = r#"    /**
      * around it.
      */
     content<Self extends Element>(this: Self, element: Element): Self;
+    /** A Button displays this instead of its children while its preview is hovered or the button has focus. */
+    interaction_content<Self extends Element>(this: Self, element: Element): Self;
     /**
      * Fills an `Avatar`'s `image` slot, which takes an `AvatarImage`.
      *
@@ -4171,6 +4173,7 @@ mod tests {
         "child",
         "children",
         "content",
+        "interaction_content",
         "trigger",
         "input",
         "decrement_button",

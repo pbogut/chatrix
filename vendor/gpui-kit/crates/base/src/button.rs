@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, InteractiveElement, Interactivity,
-    IntoElement, MouseButton, ParentElement, Refineable as _, RenderOnce, Role, SharedString,
-    Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, relative,
+    div, prelude::FluentBuilder as _, relative, AnyElement, App, AppContext, ClickEvent, Div,
+    ElementId, FocusHandle, InteractiveElement, Interactivity, IntoElement, MouseButton,
+    ParentElement, Refineable as _, RenderOnce, Role, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window,
 };
 use smallvec::SmallVec;
 
@@ -25,6 +25,7 @@ pub struct Button {
     selected: bool,
     disabled: bool,
     children: SmallVec<[AnyElement; 2]>,
+    interaction_content: Option<AnyElement>,
     on_click: Option<ClickHandler>,
     accessibility_label: Option<SharedString>,
     role: RoleOverride,
@@ -45,6 +46,7 @@ impl Button {
             selected: false,
             disabled: false,
             children: SmallVec::new(),
+            interaction_content: None,
             on_click: None,
             accessibility_label: None,
             role: RoleOverride::Implicit,
@@ -93,6 +95,12 @@ impl Button {
     /// Uses a caller-owned focus handle instead of creating keyed state.
     pub fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {
         self.provided_focus_handle = Some(focus_handle.clone());
+        self
+    }
+
+    /// Replace the usual contents while the pointer is over the preview or the button has focus.
+    pub fn interaction_content(mut self, content: impl IntoElement) -> Self {
+        self.interaction_content = Some(content.into_any_element());
         self
     }
 
@@ -210,6 +218,25 @@ impl RenderOnce for Button {
         let disabled = self.disabled;
         let style = self.resolved_style();
         let on_click = self.on_click;
+        let mut children = self.children;
+        if let Some(preview) = self.interaction_content.filter(|_| !disabled) {
+            let hovered =
+                window.use_keyed_state((self.id.clone(), "preview-hover"), cx, |_, _| false);
+            let active = *hovered.read(cx) || focus_handle.is_focused(window);
+            let contents = div().id("button-preview").on_hover(move |over, _, cx| {
+                hovered.update(cx, |hovered, cx| {
+                    *hovered = *over;
+                    cx.notify();
+                });
+            });
+            let contents = if active {
+                contents.child(preview)
+            } else {
+                contents.children(children.drain(..))
+            };
+            children.clear();
+            children.push(contents.into_any_element());
+        }
 
         self.base
             // Centering is part of Button's control geometry. Without a flex
@@ -253,7 +280,7 @@ impl RenderOnce for Button {
                     })
                 },
             )
-            .children(self.children)
+            .children(children)
             .refine_style(&style)
     }
 }
@@ -269,8 +296,8 @@ mod tests {
     };
 
     use gpui::{
-        ClickEvent, Context, Element as _, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, Render,
-        TestAppContext, VisualTestContext, accesskit, canvas, point, px,
+        accesskit, canvas, point, px, ClickEvent, Context, Element as _, KeyDownEvent, KeyUpEvent,
+        Keystroke, Modifiers, Render, TestAppContext, VisualTestContext,
     };
 
     struct ButtonHarness {

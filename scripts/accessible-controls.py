@@ -48,6 +48,11 @@ if sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
 elif sys.argv[2:3] == ["--status"]:
     print(json.dumps(sorted(buttons)))
+elif sys.argv[2:3] == ["--focus-if-present"]:
+    node = buttons.get(sys.argv[3])
+    with while_present():
+        if node and node.grab_focus():
+            print("focused")
 elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"], ["--link"]):
     node = buttons.get(sys.argv[3])
     # A rerender can retire the node after the walk. The caller waits for

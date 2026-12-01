@@ -868,6 +868,7 @@ fn materialize_node(
         component,
         Component::Registered(_)
             | Component::Collapsible
+            | Component::Button(_)
             | Component::Popover(_)
             | Component::HoverCard(_)
             | Component::Popup(_)
@@ -1373,6 +1374,7 @@ fn materialize_button(
         behavior,
         states,
         children,
+        mut slots,
         ..
     } = *parts;
     warn_ignored_key(&behavior, "Button");
@@ -1384,6 +1386,10 @@ fn materialize_button(
     let mut button = Button::new(SharedString::from(id))
         .disabled(behavior.disabled)
         .selected(behavior.selected);
+    if let Some(preview) = take_slot(&mut slots, "interaction_content") {
+        button = button.interaction_content(preview);
+    }
+    warn_unread_slots(&slots, "Button");
 
     if let Some(label) = behavior.accessibility_label.clone() {
         button = button.accessibility_label(label);
