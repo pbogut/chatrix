@@ -132,7 +132,8 @@ def exchange_messages(page, output):
     plain.get_by_text("PlainOak", exact=True).first.wait_for(timeout=60000)
     assert plain.locator("em").count() == 0
     room.get_by_text("**Literal**", exact=True).wait_for(timeout=90000)
-    print("PASS: Chatrix rendered Element HTML and Element received bold Markdown and literal asterisks", flush=True)
+    room.locator("strong").filter(has_text="Dogwood").first.wait_for(timeout=60000)
+    print("PASS: Chatrix rendered Element HTML. Element received bold Markdown, literal asterisks with Markdown off, and bold text from /html with Markdown still off.", flush=True)
     original = room.locator(".mx_EventTile").filter(has_text="Maple")
     original.hover()
     original.get_by_role("button", name="Edit", exact=True).click()

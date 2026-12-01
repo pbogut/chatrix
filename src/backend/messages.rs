@@ -79,6 +79,12 @@ pub(super) fn composer_action(
             return Ok(ComposerAction::Profile(user.to_string()));
         }
         "plain" => text_content(arg, false),
+        "html" => {
+            use matrix_sdk::ruma::html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html};
+            ensure!(!arg.trim().is_empty(), "Usage: /html <message>");
+            let html = sanitize_html(arg, HtmlSanitizerMode::Strict, RemoveReplyFallback::No);
+            Ok(Content::text_html(arg, html))
+        }
         "me" => {
             ensure!(!arg.is_empty(), "enter an action after /me");
             Ok(if markdown {

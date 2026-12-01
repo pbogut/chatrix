@@ -4489,6 +4489,8 @@ with ExitStack() as cleanup:
             assert alice.app.wait(timeout=15) == 0
             alice.start()
             alice.send("**Literal**")
+            alice.see("**Literal**", left=440)
+            alice.send("/html <strong>Dogwood</strong>")
             row = alice.see("Birch", left=440)
             alice.see("Edited")
             assert not any(r["text"] == "Maple" for r in alice.words())
