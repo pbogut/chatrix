@@ -23,7 +23,7 @@ from urllib.request import Request, urlopen
 SERVER = os.environ["CHATRIX_TEST_SERVER"]
 ROOM = os.environ["CHATRIX_TEST_ROOM"]
 assert SERVER.startswith("http://127.0.0.1:")
-BINARY = Path("target/debug/chatrix").resolve()
+BUILD_BINARY = Path("target/debug/chatrix").resolve()
 
 if sys.argv[1:2] == ["--drag-source"]:
     import gi
@@ -213,7 +213,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         return self.run("xdotool", *map(str, args))
 
     def accessible_controls(self, *args):
-        result = self.run("/usr/bin/python3", "scripts/accessible-controls.py", str(self.app.pid), *args, check=False)
+        pid = str(self.app.pid) if self.app is not None else self.xdo("getwindowpid", self.window).stdout.strip()
+        result = self.run("/usr/bin/python3", "scripts/accessible-controls.py", pid, *args, check=False)
         assert result.returncode == 0, result.stderr
         return result.stdout
 
@@ -421,6 +422,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
 
 
 with ExitStack() as cleanup:
+    # GPUI restarts the running executable by path. Keep this build available
+    # for the whole journey, even if a concurrent cargo build replaces it.
+    binary_dir = cleanup.enter_context(tempfile.TemporaryDirectory(prefix="window-test-", dir=BUILD_BINARY.parent))
+    BINARY = Path(binary_dir) / "chatrix"
+    BINARY.hardlink_to(BUILD_BINARY)
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
     if sys.argv[1:] == ["--room-settings"]:
         config = root / "alice" / "config"
