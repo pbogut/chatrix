@@ -291,6 +291,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def swatch(self, color):
         return self.color_area(color) >= 250
 
+    def word_ink(self, word, color, left, right):
+        bounds = self.see(word, left=left, right=right)
+        crop = "{width}x{height}+{left}+{top}".format(**bounds)
+        pixels = subprocess.check_output(["import", "-window", self.window, "-crop", crop, "-depth", "8", "rgb:-"], env=self.env)
+        return sum(max(abs(channel-target) for channel, target in zip(pixel, color)) <= 10
+                   for pixel in zip(pixels[::3], pixels[1::3], pixels[2::3])) >= 5
+
     def see(self, word, buttons=False, left=0, right=None):
         def locate():
             for contrast, enlarged in ((buttons, False), (not buttons, False), (True, True)):
@@ -3392,12 +3399,7 @@ with ExitStack() as cleanup:
             alice.press_button(choice)
         alice.send('/html <a href="https://matrix.org">Marjoram</a>')
         def link_ink(color):
-            word = alice.see("Marjoram", left=440, right=800)
-            crop = "{width}x{height}+{left}+{top}".format(**word)
-            pixels = subprocess.check_output(["import", "-window", alice.window, "-crop", crop, "-depth", "8", "rgb:-"], env=alice.env)
-            ink = sum(max(abs(channel-target) for channel, target in zip(pixel, color)) <= 10
-                      for pixel in zip(pixels[::3], pixels[1::3], pixels[2::3]))
-            return ink >= 5
+            return alice.word_ink("Marjoram", color, 440, 800)
         until("dark accent on the message link", lambda: link_ink((102,219,194)))
         alice.type_message("QuickDraft", left=440)
         quick_theme("Dark", "Light")
@@ -4727,7 +4729,9 @@ with ExitStack() as cleanup:
             print("PASS: the explicit Default choice followed the account across restart. Removing that override enlarged the image to the deployment size.", flush=True)
             sys.exit(0)
         if element_messages:
-            alice.see("Goldenrod", left=440)
+            for word, color in [("Goldenrod", (250, 193, 72)), ("Orchid", (238, 132, 243)), ("Aster", (250, 193, 72))]:
+                until("Element's color on " + word, lambda: alice.word_ink(word, color, 440, 800))
+            print("PASS: Chatrix rendered Element's gold bold text, orchid inner span and gold text after the inner span.", flush=True)
             alice.see("Maple")
             alice.type_message("Present")
             alice.xdo("key", "ctrl+a", "ctrl+b", "Return")

@@ -276,6 +276,10 @@ fn trim_text(text: &str) -> String {
 }
 
 fn parse_paragraph(paragraph: &mut Paragraph, node: &Rc<Node>) {
+    parse_inline(paragraph, node, None);
+}
+
+fn parse_inline(paragraph: &mut Paragraph, node: &Rc<Node>, inherited_color: Option<Hsla>) {
     fn push_merged(
         paragraph: &mut Paragraph,
         text: String,
@@ -300,17 +304,25 @@ fn parse_paragraph(paragraph: &mut Paragraph, node: &Rc<Node>) {
         paragraph.push(node);
     }
 
-    fn merge_children_with_mark(
-        node: &Node,
-        paragraph: &mut Paragraph,
-        new_mark: Option<TextMark>,
-    ) {
+    let color = match &node.data {
+        NodeData::Element { name, attrs, .. } if name.local == local_name!("span") => {
+            attr_value(attrs, "data-mx-color".into())
+        }
+        NodeData::Element { name, attrs, .. } if name.local == local_name!("font") => {
+            attr_value(attrs, "data-mx-color".into()).or_else(|| attr_value(attrs, local_name!("color")))
+        }
+        _ => None,
+    }
+    .and_then(|hex| gpui::Rgba::try_from(hex.as_str()).ok())
+    .map(Hsla::from)
+    .or(inherited_color);
+    let mut merge_children = |new_mark: Option<TextMark>| {
         let mut merged_text = String::new();
         let mut merged_marks = Vec::new();
 
         for child in node.children.borrow().iter() {
             let mut child_paragraph = Paragraph::default();
-            parse_paragraph(&mut child_paragraph, &child);
+            parse_inline(&mut child_paragraph, child, color);
 
             for node in child_paragraph.children {
                 let offset = merged_text.len();
@@ -337,40 +349,33 @@ fn parse_paragraph(paragraph: &mut Paragraph, node: &Rc<Node>) {
         }
 
         push_merged(paragraph, merged_text, merged_marks, new_mark.clone());
-    }
+    };
 
     match &node.data {
         NodeData::Text { contents } => {
             let part = &contents.borrow();
-            paragraph.push_str(&part);
+            let mark = TextMark { foreground: color, ..Default::default() };
+            paragraph.push(InlineNode::new(part.to_string()).marks(vec![(0..part.len(), mark)]));
         }
         NodeData::Element { name, attrs, .. } => match name.local {
             local_name!("em") | local_name!("i") => {
-                merge_children_with_mark(node, paragraph, Some(TextMark::default().italic()));
+                merge_children(Some(TextMark::default().italic()));
             }
             local_name!("strong") | local_name!("b") => {
-                merge_children_with_mark(node, paragraph, Some(TextMark::default().bold()));
+                merge_children(Some(TextMark::default().bold()));
             }
             local_name!("del") | local_name!("s") => {
-                merge_children_with_mark(
-                    node,
-                    paragraph,
-                    Some(TextMark::default().strikethrough()),
-                );
+                merge_children(Some(TextMark::default().strikethrough()));
             }
             local_name!("u") => {
-                merge_children_with_mark(node, paragraph, Some(TextMark::default().underline()));
+                merge_children(Some(TextMark::default().underline()));
             }
             local_name!("code") => {
-                merge_children_with_mark(node, paragraph, Some(TextMark::default().code()));
+                merge_children(Some(TextMark::default().code()));
             }
             local_name!("mark") => {
                 let color = mark_color(&attrs).unwrap_or_else(default_mark_color);
-                merge_children_with_mark(
-                    node,
-                    paragraph,
-                    Some(TextMark::default().highlight(color)),
-                );
+                merge_children(Some(TextMark::default().highlight(color)));
             }
             local_name!("a") => {
                 let link_mark = LinkMark {
@@ -381,11 +386,7 @@ fn parse_paragraph(paragraph: &mut Paragraph, node: &Rc<Node>) {
                     ..Default::default()
                 };
 
-                merge_children_with_mark(
-                    node,
-                    paragraph,
-                    Some(TextMark::default().link(link_mark)),
-                );
+                merge_children(Some(TextMark::default().link(link_mark)));
             }
             local_name!("img") => {
                 let Some(src) = attr_value(attrs, local_name!("src")) else {
@@ -409,11 +410,11 @@ fn parse_paragraph(paragraph: &mut Paragraph, node: &Rc<Node>) {
                 });
             }
             _ => {
-                merge_children_with_mark(node, paragraph, None);
+                merge_children(None);
             }
         },
         _ => {
-            merge_children_with_mark(node, paragraph, None);
+            merge_children(None);
         }
     }
 }

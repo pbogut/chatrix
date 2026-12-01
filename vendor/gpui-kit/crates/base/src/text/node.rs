@@ -598,6 +598,7 @@ pub struct LinkMark {
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TextMark {
+    pub foreground: Option<Hsla>,
     pub bold: bool,
     pub italic: bool,
     pub strikethrough: bool,
@@ -648,6 +649,7 @@ impl TextMark {
     }
 
     pub fn merge(&mut self, other: TextMark) {
+        self.foreground = other.foreground.or(self.foreground);
         self.bold |= other.bold;
         self.italic |= other.italic;
         self.strikethrough |= other.strikethrough;
@@ -2390,6 +2392,7 @@ impl PartialEq for NodeContext {
 /// the caller, which also has to record the link range.
 fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -> InlineHighlight {
     let mut highlight = HighlightStyle::default();
+    highlight.color = mark.foreground;
     if mark.bold {
         highlight.font_weight = Some(FontWeight::BOLD);
     }

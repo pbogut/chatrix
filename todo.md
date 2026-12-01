@@ -66,6 +66,8 @@ The same journey follows Alt+Up and Alt+Down around each client's filtered list,
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.
 
+`--element-messages` sends nested text colors from Element into the encrypted workshop. Chatrix displays the outer gold on the bold word and on the text after the orchid span.
+
 ### 3. Avatars, room images and editable contacts
 
 - [x] Add typed media references to room, member and timeline records. Rust should fetch authenticated Matrix media and thumbnails, decrypt encrypted attachments, cache by account and invalidate changed images. Give mods renderable image handles without exposing access tokens, local file paths or arbitrary network access. The live fixture checks the decrypted pixel color, broken-image fallback and rejection of another account's image reference.
