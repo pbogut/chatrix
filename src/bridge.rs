@@ -392,6 +392,7 @@ pub fn chat(
         "composerDraftError",
         "selectedSpace",
         "spaceOrder",
+        "spaceTreeOverrides",
         "timelineLength",
         "timelineIndex",
         "timelineNavigation",
@@ -498,6 +499,7 @@ pub fn chat(
                 ),
                 "selectedSpace" => json!(s.selection.space),
                 "spaceOrder" => json!(s.space_order()),
+                "spaceTreeOverrides" => json!(s.selection.space_tree_overrides),
                 "timelineLength" => json!(s.timeline_rows().len()),
                 "timelineNavigation" => json!(s.navigation),
                 "timelineIndex" => {
@@ -783,7 +785,13 @@ pub fn chat(
     let emoji_history = backend.state.clone();
     let account_menu = backend.clone();
     let rail = backend.clone();
+    let tree = backend.clone();
     module
+        .async_function("setSpaceBranchExpanded", move |args| {
+            let command = Command::SetSpaceBranchExpanded(string_array(args.value(0)?)?, args.boolean(1)?);
+            let backend = tree.clone();
+            Ok(async move { execute(backend, command).await })
+        })
         .function("expandSpaceRail", move |args| {
             rail.expand_space_rail(args.boolean(0)?);
             Ok(HostValue::Null)

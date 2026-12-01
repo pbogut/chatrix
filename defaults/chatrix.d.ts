@@ -196,7 +196,11 @@ declare module "chatrix" {
   export function setMessagePinned(roomId: string, eventId: string, pinned: boolean): Promise<void>;
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
   export function selectedSpace(): string;
+  /** Enabled room groups and root spaces, in number-shortcut order. */
   export function spaceOrder(): string[];
+  /** Paths whose expansion differs from the default: roots collapsed, nested spaces expanded. */
+  export function spaceTreeOverrides(): string[][];
+  export function setSpaceBranchExpanded(path: string[], expanded: boolean): Promise<void>;
   export function showRoomSwitcher(open: boolean): void;
   export function recentRoomSearches(): string[];
   /** Rooms visited on this account, newest first. Includes the current room if visited. */

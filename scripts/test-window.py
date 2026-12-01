@@ -158,7 +158,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"])
+                or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--space-tree"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"])
                 or (sys.argv[1:] in (["--room-notifications"], ["--location"]) and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
@@ -591,6 +591,11 @@ with ExitStack() as cleanup:
         fallback = palette[sum(map(ord, "@yarrow:chatrix.test")) % len(palette)]
         until("broken profile photo uses Element fallback", lambda: alice.color_area(fallback) > 2400)
         print("PASS: the DM showed its partner's picture. People scrolled to the last member with Synapse paused, then loaded their picture in place. A broken picture opened the correct profile.", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--space-tree"]:
+        from space_tree_journey import run
+        alice.sign_in()
+        run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until)
         sys.exit(0)
     if sys.argv[1:] == ["--sso"]:
         from sso_journey import sign_in

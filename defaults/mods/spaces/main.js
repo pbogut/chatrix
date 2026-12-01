@@ -2,11 +2,15 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { setDeviceTheme } from "chatrix";
-import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
+import { rooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
-  init(_, cx) { this.activeSpace = cx.focus_handle(); }
+  init(_, cx) {
+    this.activeSpace = cx.focus_handle();
+    this.branchFocus = cx.focus_handle();
+    this.treeLimit = 128;
+  }
   quickSettings({colors, theme, customThemes}) {
     const themes = [["system", "Match system theme"], ["light", "Light"], ["dark", "Dark"],
       ...customThemes.map(name => ["custom-" + name, name])];
@@ -79,7 +83,34 @@ export default class Spaces extends View {
         .when(!unread.length, el => el.child(notificationsOnly ? "No thread notifications" : "No unread threads"))
         .child(v_flex().id("thread-rooms").max_h(300).overflow_y_scrollbar().children(rows)));
   }
-  render() {
+  spaceTree(spaces, roomMap, expanded) {
+    const overrides = new Set(spaceTreeOverrides().map(path => JSON.stringify(path)));
+    const pending = spaces.map(s => ({space:s, path:[s.id]})).reverse();
+    const rows = [];
+    while (pending.length && rows.length < this.treeLimit) {
+      const {space, path} = pending.pop();
+      const key = JSON.stringify(path);
+      const children = (space.children || []).filter(id => roomMap.get(id)?.space && !path.includes(id));
+      const open = expanded && ((path.length > 1) !== overrides.has(key));
+      rows.push({space, path, key, open, children});
+      if (open) {
+        for (let i = children.length - 1; i >= 0; i--) {
+          const id = children[i];
+          pending.push({space:roomMap.get(id), path:[...path, id]});
+        }
+      }
+    }
+    return {rows, hasMore:pending.length > 0};
+  }
+  toggleBranch(path, open, cx) {
+    this.treeError = "";
+    cx.spawn(async cx => {
+      try { await setSpaceBranchExpanded(path, open); }
+      catch (error) { this.treeError = String(error); }
+      cx.notify();
+    });
+  }
+  render(cx) {
     const prefs = sidebar();
     const roomMap = new Map(rooms().map(r => [r.id, r]));
     const names = {"home-space": prefs.allRoomsInHome ? "All chats" : "Home", "orphans-space": "Other", "video-rooms-space": "Video", "": "All"};
@@ -89,10 +120,26 @@ export default class Spaces extends View {
     const { colors, fontDelta, threadNotificationsOnly } = appearance;
     const me = myProfile();
     const expanded = spaceRailExpanded(), toggleLabel = expanded ? "Collapse spaces" : "Expand spaces";
+    const {rows, hasMore} = this.spaceTree(spaces, roomMap, expanded);
+    // When the selected space is hidden inside a collapsed branch, F6 lands
+    // on a visible ancestor. Only one path to a shared subspace is the F6 stop.
+    let activeRow = rows.find(row => row.space.id === active);
+    if (!activeRow && roomMap.has(active)) {
+      const ancestors = new Set([active]);
+      for (const id of ancestors) {
+        activeRow = rows.find(row => row.children.includes(id));
+        if (activeRow) break;
+        for (const space of roomMap.values()) {
+          if (space.space && space.children.includes(id)) ancestors.add(space.id);
+        }
+      }
+    }
     const item = (id, title, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.selected)).on_click((_, cx) => { showAccountMenu(false); action(cx); }).child(title);
     return v_flex().size_full().bg(colors.rail).border_r(1).border_color(colors.border)
-      .when(spaces.some(s => s.id === active), el => el.on_action("focus-active-space", () => this.activeSpace.focus()))
+      .when(!!activeRow, el => el.on_action("focus-active-space", () => {
+        (this.branchKey === activeRow.key ? this.branchFocus : this.activeSpace).focus();
+      }))
        .p(8).gap(8).text_color(colors.text).text_size(16 + fontDelta)
         .child(h_flex().items_center().justify_between().child(Popover.new("user-menu").open(accountMenuOpen())
           .on_open_change(open => showAccountMenu(open))
@@ -109,16 +156,45 @@ export default class Spaces extends View {
             .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
-          .children(spaces.map(s => {
-            const entry = Button.new("space-" + s.id).accessibility_label(s.name)
-             .when(s.id === active, el => el.track_focus(this.activeSpace))
+          .children(rows.map(({space:s, path, key, open, children}) => {
+            const entry = Button.new("space-" + key).accessibility_label(s.name)
+             .when(key === this.branchKey || key === activeRow?.key,
+               el => el.track_focus(key === this.branchKey ? this.branchFocus : this.activeSpace))
              .when(expanded, el => el.gap(8)).when(!expanded, el => el.flex_col().items_start())
-             .w_full().justify_start().px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
+             .flex_1().min_w(0).justify_start().px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
              .bg(s.id === active ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
              .focus(el => el.border(2).border_color(colors.accent))
-              .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name);
-            return s.id === "home-space" ? this.homeContext(entry, prefs.allRoomsInHome, colors) : entry;
+              .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, path.length > 1 ? 24 : 30, true)))
+              .child(div().truncate().child(s.name));
+            const row = h_flex().id("branch-" + key).items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
+              .on_key_down((e, cx) => {
+                let focus;
+                if (e.key === "right" && children.length) {
+                  if (open) focus = [...path, children[0]];
+                  else this.toggleBranch(path, true, cx);
+                } else if (e.key === "left") {
+                  if (open && children.length) this.toggleBranch(path, false, cx);
+                  else if (path.length > 1) focus = path.slice(0, -1);
+                } else return;
+                if (focus) {
+                  const key = JSON.stringify(focus);
+                  if (key === this.branchKey) this.branchFocus.focus();
+                  else if (key === activeRow?.key) this.activeSpace.focus();
+                  else { this.branchKey = key; cx.notify(); cx.timer.after(0, () => this.branchFocus.focus()); }
+                }
+                cx.stop_propagation();
+              });
+            if (children.length) {
+              const label = (open ? "Collapse " : "Expand ") + path.map(id => roomMap.get(id).name).join(" / ");
+              row.child(Button.new("toggle-" + key).w(14).flex_none().cursor_pointer().accessibility_label(label).tooltip(label)
+                .focus(el => el.bg(colors.selected)).on_click((_, cx) => this.toggleBranch(path, !open, cx)).child(open ? "⌄" : "›"));
+            }
+            return row.child(s.id === "home-space" ? this.homeContext(entry, prefs.allRoomsInHome, colors) : entry);
+          }))
+          .when(hasMore, el => el.child(Button.new("more-spaces").child("More spaces").on_click((_, cx) => {
+            this.treeLimit += 128; cx.notify();
           })))
+          .when(!!this.treeError, el => el.child(this.treeError)))
        .child(div().id("add-space").cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta).accessibility_label("Create space")
          .on_click(() => showRoomListPage("createSpace")).child(expanded ? "Create a space" : "Add"))
        .when(hasRoomPanel(), el => el.child(this.threadMenu(colors, roomMap, threadNotificationsOnly)))

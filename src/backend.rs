@@ -33,6 +33,7 @@ mod room_access;
 mod room_creation;
 mod rooms;
 mod space_people;
+mod space_tree;
 mod search;
 pub(crate) mod source_editor;
 mod thread_activity;
@@ -309,7 +310,7 @@ impl State {
         if !sidebar.home || !sidebar.all_rooms_in_home || self.selection.space.is_empty() {
             order.push("");
         }
-        order.extend(self.rooms.iter().filter(|r| r.space).map(|r| r.id.as_str()));
+        order.extend(space_tree::roots(&self.rooms));
         order
     }
 
@@ -431,6 +432,7 @@ pub enum Command {
     ReturnToLive(String),
     Later(String),
     SelectSpace(String),
+    SetSpaceBranchExpanded(Vec<String>, bool),
     CreatePoll {
         target: crate::media::AttachmentTarget,
         question: String,
@@ -1907,6 +1909,7 @@ impl Actor {
                     self.open_timeline(&room, None).await?;
                 }
             }
+            Command::SetSpaceBranchExpanded(path, expanded) => self.set_space_branch_expanded(path, expanded)?,
             Command::SelectSpace(id) => {
                 {
                     let s = self.handle.state.read().unwrap();

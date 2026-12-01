@@ -1,7 +1,7 @@
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     io::Write,
     path::{Path, PathBuf},
@@ -515,7 +515,7 @@ impl Node {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Selection {
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -525,6 +525,8 @@ pub struct Selection {
     pub pending_visits: Vec<String>,
     pub home: bool,
     pub space: String,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub space_tree_overrides: BTreeSet<Vec<String>>,
     pub widths: BTreeMap<String, PanelWidth>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub room_panels: BTreeMap<String, SavedRoomPanel>,
