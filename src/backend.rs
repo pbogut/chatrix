@@ -1,4 +1,5 @@
 mod aliases;
+mod analytics;
 mod breadcrumbs;
 mod recent_emoji;
 mod bridges;
@@ -213,7 +214,10 @@ type Rows = imbl::Vector<Arc<Row>>;
 
 #[derive(Default)]
 pub struct State {
-    pub analytics_available: bool,
+    pub analytics_host: Option<String>,
+    pub analytics_owner: String,
+    pub privacy_policy_url: Option<String>,
+    pub analytics: Option<analytics::Consent>,
     pub integration_provisioning: Option<bool>,
     pub widget_permission: Option<widget_permissions::Prompt>,
     pub integration_manager: Option<integrations::Manager>,
@@ -448,6 +452,7 @@ pub enum Command {
     },
     SetPin(String, String, bool),
     AccountPreference(String, String),
+    SetAnalyticsConsent { device: String, enabled: bool, prompt: bool },
     IntegrationProvisioning(bool),
     LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>>, screen:ManagerScreen },
     LaunchPicker { target:crate::media::AttachmentTarget, session:String, picker:stickers::Picker },
@@ -1179,7 +1184,12 @@ impl Actor {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
             s.selection = saved;
             s.trusted_recipients_only = account.trusted_recipients_only;
-            s.analytics_available = self.deployment.posthog.as_ref().is_some_and(|p| p.enabled());
+            s.analytics_host = self.deployment.posthog.as_ref().and_then(|p| p.collector())
+                .map(|url| url.origin().ascii_serialization());
+            s.analytics_owner = self.deployment.analytics_owner.as_ref().or(self.deployment.brand.as_ref())
+                .cloned().unwrap_or_else(|| "Chatrix".into());
+            s.privacy_policy_url = self.deployment.privacy_policy_url.clone().filter(|url|
+                reqwest::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()));
             s.persistent_search = account.persistent_search;
             s.search_storage_error.clone_from(&account.search_error);
             s.push_rules = stored_rules.map(|content| content.global);
@@ -1381,6 +1391,14 @@ impl Actor {
                 };
                 let event = match response {
                     Ok(r) => {
+                        if first || r.account_data.iter().any(|e|
+                            e.get_field::<String>("type").ok().flatten().as_deref() == Some(analytics::EVENT))
+                        {
+                            let consent = analytics::Consent::cached(&client).await;
+                            activity_handle.edit(|s| if s.device == device {
+                                s.analytics = consent.ok();
+                            });
+                        }
                         for event in &r.account_data {
                             let kind = event.get_field::<String>("type").ok().flatten();
                             if kind.as_deref() == Some("m.identity_server") {
@@ -2132,6 +2150,12 @@ impl Actor {
                     crate::preferences::AccountPreferences::change(client, &key, &value).await?;
                 self.set_preferences(prefs);
             }
+            Command::SetAnalyticsConsent { device, enabled, prompt } => {
+                ensure!(self.matches(&device), "account changed");
+                ensure!(self.handle.state.read().unwrap().analytics_host.is_some(), "analytics are not configured");
+                let consent = analytics::Consent::save(client, enabled, prompt).await?;
+                self.handle.edit(|s| s.analytics = Some(consent));
+            }
             Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
             Command::People(action) => return self.people(action).await,
             Command::ReviewLogout => {
@@ -2180,7 +2204,9 @@ impl Actor {
             }
             Command::NavigateHistory { forward } => self.navigate_history(forward, client).await?,
             Command::SelectRoom(id) | Command::SelectSearchResult(id) => {
+                let entering = self.timeline(&id).is_err();
                 self.select(&id).await?;
+                if entering { self.record_room_view(&id); }
                 self.handle.edit(|s| {
                     s.narrow_navigation = false;
                     if s.room_switcher_open {

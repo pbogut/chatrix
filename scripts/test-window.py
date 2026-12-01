@@ -937,7 +937,7 @@ with ExitStack() as cleanup:
         from sticker_picker_journey import run
         run(alice, Desktop("bob", root, cleanup), SERVER, until)
         sys.exit(0)
-    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--sticker-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"], ["--code-blocks"]):
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--sticker-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"], ["--code-blocks"], ["--analytics"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -950,6 +950,9 @@ with ExitStack() as cleanup:
         elif sys.argv[1:] == ["--space-people"]:
             from space_people_journey import chatrix
             chatrix(alice, until, open_element)
+        elif sys.argv[1:] == ["--analytics"]:
+            from analytics_journey import run
+            run(alice, SERVER, until, open_element)
         elif sys.argv[1:] == ["--session-records"]:
             from session_record_journey import chatrix
             chatrix(alice, until, open_element, SERVER)

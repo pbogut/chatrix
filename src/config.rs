@@ -30,6 +30,9 @@ pub struct Deployment {
     pub user_notice: Option<UserNotice>,
     pub force_chat_export_parameters: crate::media::ExportLocks,
     pub posthog: Option<PosthogConfig>,
+    pub analytics_owner: Option<String>,
+    pub brand: Option<String>,
+    pub privacy_policy_url: Option<String>,
     pub update_feed_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,
 }
@@ -102,13 +105,28 @@ impl ReportEvent {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct PosthogConfig {
-    project_api_key: String,
+    pub project_api_key: String,
     api_host: String,
 }
 
 impl PosthogConfig {
-    pub fn enabled(&self) -> bool {
-        !self.project_api_key.is_empty() && !self.api_host.is_empty()
+    pub fn collector(&self) -> Option<reqwest::Url> {
+        let mut url = reqwest::Url::parse(&self.api_host).ok()?;
+        if self.project_api_key.is_empty()
+            || !matches!(url.scheme(), "http" | "https")
+            || !url.has_host()
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return None;
+        }
+        url.set_query(None);
+        url.set_fragment(None);
+        url.path_segments_mut()
+            .ok()?
+            .pop_if_empty()
+            .extend(["capture", ""]);
+        Some(url)
     }
 }
 
@@ -140,6 +158,8 @@ impl ServerConfig {
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingDefaults {
+    #[serde(rename = "analyticsOptIn")]
+    pub legacy_analytics: Option<bool>,
     #[serde(rename = "notificationsEnabled")]
     pub desktop_notifications: Option<bool>,
     #[serde(rename = "autocompleteDelay")]

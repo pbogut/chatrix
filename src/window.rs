@@ -1243,6 +1243,11 @@ impl Render for ChatWindow {
         let update = state.update.clone();
         let session_reminder = state.session_reminders.current();
         let notification_prompt = state.notification_prompt();
+        let analytics_prompt = state.analytics_host.is_some() && state.connection == "online"
+            && state.setting_defaults.legacy_analytics != Some(false)
+            && state.analytics.as_ref().is_some_and(|c| c.enabled.is_none());
+        let analytics_owner = state.analytics_owner.clone();
+        let legacy_analytics = state.setting_defaults.legacy_analytics == Some(true);
         let dark = state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults);
         let font = state.appearance.ui_font(&self.available_fonts);
         let base_size = 16. + f32::from(state.appearance.font_delta);
@@ -1343,6 +1348,7 @@ impl Render for ChatWindow {
                     .when_some(update, |el, update| el.child(user_notice::update_banner(update, dark, cx)))
                     .when_some(session_reminder, |el, reminder| el.child(user_notice::sessions(reminder, dark, cx)))
                     .when_some(notification_prompt, |el, title| el.child(user_notice::notifications(title, dark, cx)))
+                    .when(analytics_prompt, |el| el.child(user_notice::analytics(analytics_owner, legacy_analytics, dark, cx)))
                     .when(requested, |el| {
                         el.child(
                             div().flex().h(px(26.)).justify_end().px_2().child(

@@ -50,6 +50,63 @@ pub(super) fn sessions(
         .child(button(dismiss, false))
 }
 
+pub(super) fn analytics(
+    owner: String,
+    previously_enabled: bool,
+    dark: bool,
+    cx: &mut Context<super::ChatWindow>,
+) -> Div {
+    let answer = |label: &'static str, enabled| {
+        Button::new(label)
+            .accessibility_label(label)
+            .px_2()
+            .py_1()
+            .on_click(cx.listener(move |this, _, _, _| {
+                this.backend.dispatch(Command::SetAnalyticsConsent {
+                    device: this.device.clone(),
+                    enabled,
+                    prompt: true,
+                });
+            }))
+            .child(label)
+    };
+    let prompt = if previously_enabled {
+        format!("Continue sharing usage analytics with {owner}?")
+    } else {
+        format!("Send usage analytics to {owner}?")
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .bg(rgb(if dark { 0x24292d } else { 0xf0f3f5 }))
+        .child(div().flex_1().child(prompt))
+        .child(answer(
+            if previously_enabled {
+                "Continue analytics"
+            } else {
+                "Enable analytics"
+            },
+            true,
+        ))
+        .when(!previously_enabled, |el| {
+            el.child(answer("Decline analytics", false))
+        })
+        .child(
+            Button::new("analytics-info")
+                .accessibility_label("Learn more about analytics")
+                .px_2()
+                .py_1()
+                .on_click(cx.listener(|this, _, _, _| {
+                    let _ = this.frame_tx.try_send(crate::bridge::FramePage::Analytics);
+                }))
+                .child("Learn more"),
+        )
+}
+
 pub(super) fn notifications(
     title: &'static str,
     dark: bool,

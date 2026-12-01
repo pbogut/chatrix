@@ -224,6 +224,7 @@ export default class Account extends View {
           }
         }
         if (action === "launchPicker") closeSettings();
+        if (action === "analyticsConsent" && details("").analyticsPrompt) closeSettings();
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin" || action === "authorizeLoginQr") cx.open_url(result);
@@ -696,7 +697,19 @@ export default class Account extends View {
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
-    else if (this.stickersPage && s.user) {
+    else if (s.analyticsAvailable && (s.analyticsPrompt || this.analyticsDetails) && s.user) {
+      content.child(div().font_semibold().child("Usage analytics"))
+        .child(label(`${s.analyticsOwner} uses ${s.analyticsHost} to count room visits. Chatrix sends a random account ID, app version, platform and whether the room is a DM.`))
+        .child(label("Messages, room names and Matrix IDs are excluded. You can turn analytics off in Security & Privacy."))
+        .when(!!s.privacyPolicyUrl, el => el.child(button("analytics-policy", "Privacy policy", cx => cx.open_url(s.privacyPolicyUrl))))
+        .when(s.analyticsPrompt && s.analyticsConsent == null, el => el
+          .child(button("analytics-enable", "Enable analytics", cx => this.run(cx, "analyticsConsent", true, s.device)))
+          .when(s.legacyAnalytics === true, row => row.child(button("analytics-stop", "Stop sending analytics", cx => this.run(cx, "analyticsConsent", false, s.device)))))
+        .child(button("analytics-close", s.analyticsPrompt ? "Close" : "Back to Security & Privacy", cx => {
+          if (s.analyticsPrompt) closeSettings();
+          else { this.analyticsDetails = false; cx.notify(); }
+        }));
+    } else if (this.stickersPage && s.user) {
       const picker = s.stickerPicker;
       content.child(div().font_semibold().child(picker ? picker.name : "No stickers yet"))
         .when(!!picker, el => el.child(label(picker.origin || "Unsupported sticker picker URL"))
@@ -1225,7 +1238,11 @@ export default class Account extends View {
           .child(label("Integration managers can configure widgets, invite users and change room power levels on your behalf."))
           .child(button("provisioning", "Enable the integration manager: " + (s.integrationProvisioning ? "on" : "off"),
             cx => this.run(cx, "integrationProvisioning", String(!s.integrationProvisioning)))))
-        .when(s.analyticsAvailable, el => el.child(div().font_semibold().child("Sessions"))
+        .when(s.analyticsAvailable, el => el.child(div().font_semibold().child("Analytics"))
+          .child(button("analytics-consent", "Send analytics data: " + (s.analyticsConsent ? "on" : "off"),
+            cx => this.run(cx, "analyticsConsent", !s.analyticsConsent, s.device)))
+          .child(button("analytics-details", "Learn more about analytics", cx => { this.analyticsDetails = true; cx.notify(); }))
+          .child(div().font_semibold().child("Sessions"))
           .child(button("record-client-info", "Record session application details: " + (s.recordClientInfo ? "on" : "off"),
             cx => this.run(cx, "accountPreference", "deviceClientInformationOptIn", String(!s.recordClientInfo))))
           .child(label("Show the client name, version and web address, when available, in your session manager."))

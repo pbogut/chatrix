@@ -86,6 +86,7 @@ pub enum FramePage {
     FocusComposer { room: String, session: String },
     Account,
     Keyboard,
+    Analytics,
     Sessions,
     WidgetPermission(String),
     Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager>, screen:crate::backend::ManagerScreen },
@@ -1276,6 +1277,7 @@ pub fn account(
     let history = state.clone();
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
+    let analytics_prompt = matches!(initial_page, FramePage::Analytics);
     let sessions = matches!(initial_page, FramePage::Sessions);
     let stickers_page = matches!(initial_page, FramePage::Stickers { .. });
     let manager_page = matches!(initial_page, FramePage::Integrations { .. }) || stickers_page;
@@ -1589,7 +1591,11 @@ pub fn account(
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),
                 "policyLists":(args.string(1).ok() == Some("policies")).then_some(&s.policy_lists),
                 "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
-                "analyticsAvailable":s.analytics_available, "recordClientInfo":s.preferences.record_client_info,
+                "analyticsAvailable":s.analytics_host.is_some(),
+                "analyticsConsent":s.analytics.as_ref().and_then(|c| c.enabled),
+                "analyticsPrompt":analytics_prompt, "analyticsHost":s.analytics_host, "analyticsOwner":s.analytics_owner,
+                "legacyAnalytics":s.setting_defaults.legacy_analytics, "privacyPolicyUrl":s.privacy_policy_url,
+                "recordClientInfo":s.preferences.record_client_info,
                 "identityServer":s.identity_server,
                 "allowDeactivation":s.setting_defaults.deactivate.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
@@ -1631,6 +1637,9 @@ pub fn account(
                 "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
+                "analyticsConsent" => Command::SetAnalyticsConsent {
+                    device: arg(2)?, enabled: args.boolean(1)?, prompt: analytics_prompt,
+                },
                 "integrationProvisioning" => Command::IntegrationProvisioning(arg(1)?.parse().map_err(|_| HostError::new("expected true or false"))?),
                 "launchManager" => {
                     let (room, session, reviewed, screen) = manager_launch.clone().ok_or_else(|| HostError::new("review the integration manager first"))?;
