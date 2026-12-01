@@ -252,6 +252,7 @@ impl ChatWindow {
             KeyBinding::new("secondary-end", JumpTimeline("latest-message"), None),
             KeyBinding::new("pageup", JumpTimeline("page-up"), None),
             KeyBinding::new("shift-pageup", JumpTimeline("oldest-unread"), None),
+            KeyBinding::new("escape", JumpTimeline("dismiss-read-marker"), None),
             KeyBinding::new("pagedown", JumpTimeline("page-down"), None),
             KeyBinding::new("secondary-home", gpui_base::input::MoveToStart, Some("ChatrixComposer > Input")),
             KeyBinding::new("secondary-end", gpui_base::input::MoveToEnd, Some("ChatrixComposer > Input")),
@@ -954,7 +955,12 @@ impl ChatWindow {
 
     fn scroll_timeline(&self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let contexts = window.context_stack();
-        let paging_composer = matches!(name, "page-up" | "page-down" | "oldest-unread")
+        if name == "dismiss-read-marker" && !["timeline", "composer"].iter().any(|id|
+            self.panels.get(*id).is_some_and(|p| p.focus.contains_focused(window, cx)))
+        {
+            return;
+        }
+        let paging_composer = matches!(name, "page-up" | "page-down" | "oldest-unread" | "dismiss-read-marker")
             && contexts.iter().any(|key| key.contains("ChatrixComposer"));
         if self.frame.is_some() || self.share_view.is_some() || self.menu.is_some()
             || self.switcher_panel.is_some() || self.profile_panel.is_some()

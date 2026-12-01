@@ -2,7 +2,7 @@ import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
-  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
 import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
@@ -616,6 +616,11 @@ export default class Timeline extends View {
         try { await openReadMarker(room); } catch (error) { this.navError = String(error); }
         cx.notify();
       }))
+      .when(!this.target, el => el.on_action("dismiss-read-marker", (_, cx) => cx.spawn(async cx => {
+        this.navError = "";
+        try { await dismissReadMarker(room); } catch (error) { this.navError = String(error); }
+        cx.notify();
+      })))
       .on_action("page-up", (_, cx) => { this.page = (this.page ?? 0) - 1; cx.notify(); })
       .on_action("page-down", (_, cx) => { this.page = (this.page ?? 0) + 1; cx.notify(); })
       .on_action("latest-message", (_, cx) => {

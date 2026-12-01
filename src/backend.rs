@@ -487,6 +487,7 @@ pub enum Command {
     RecordEmoji(String),
     OpenEvent(String, String),
     OpenReadMarker(String),
+    DismissReadMarker(String),
     OpenPollHistory(String),
     EarlierPolls(String),
     VoteFromHistory(String, String, Vec<String>),
@@ -2238,6 +2239,7 @@ impl Actor {
             }
             Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
             Command::OpenReadMarker(room) => self.open_read_marker(&room).await?,
+            Command::DismissReadMarker(room) => self.dismiss_read_marker(&room).await?,
             Command::OpenPollHistory(room) => self.open_poll_history(room).await?,
             Command::EarlierPolls(room) => self.earlier_polls(&room).await?,
             Command::VoteFromHistory(room, event, answers) => {

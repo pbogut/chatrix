@@ -206,6 +206,15 @@ def chatrix(app, server, until, open_element):
     app.xdo("type", "Intact")
     app.see("MarkerDraftIntact", left=440, right=800)
     print("PASS: Shift+Page Up from Dogwood opened the account's Sagebrush read marker over 65 messages back, with typing still in the room draft.", flush=True)
+    app.xdo("key", "Escape")
+    visible_message("Dogwood", 440)
+    marker_url = server + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/rooms/" + quote(room, safe="") + "/account_data/m.fully_read"
+    def fully_read():
+        with urlopen(Request(marker_url, headers={"Authorization":"Bearer " + session["access_token"]}), timeout=10) as response:
+            return json.load(response)["event_id"]
+    until("dismissed marker reached the read receipt", lambda: fully_read() == newest)
+    app.see("MarkerDraftIntact", left=440, right=800)
+    print("PASS: Escape brought the room back to live Dogwood, advanced m.fully_read and preserved the draft.", flush=True)
     app.click("All", right=68)
     app.press_button("Encrypted workshop")
     app.see("Sorrel", left=440)

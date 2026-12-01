@@ -841,6 +841,7 @@ pub fn chat(
         "returnToLive",
         "openTimelineEvent",
         "openReadMarker",
+        "dismissReadMarker",
     ] {
         let history = backend.clone();
         module = module.async_function(name, move |args| {
@@ -848,6 +849,7 @@ pub fn chat(
             let command = match name {
                 "openTimelineEvent" => Command::OpenEvent(room, args.string(1)?.into()),
                 "openReadMarker" => Command::OpenReadMarker(room),
+                "dismissReadMarker" => Command::DismissReadMarker(room),
                 "returnToLive" => Command::ReturnToLive(room),
                 "setThreadListFilter" => Command::FilterThreads { room, mine: args.boolean(1)? },
                 "loadLaterHistory" => Command::Later(room),

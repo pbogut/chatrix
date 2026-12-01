@@ -1702,6 +1702,7 @@ export default class Account extends View {
         .child(label("Outside the editor: " + modifier + "+Home shows the first loaded message; " + modifier + "+End shows the latest message."))
         .child(label("Scroll the room or focused thread: Page Up or Page Down"))
         .child(label("Jump to the room's oldest unread message: Shift+Page Up"))
+        .child(label("Dismiss the room's read marker and return to live messages: Escape"))
         .child(label("Choose a suggestion: Up or Down, then Enter or Tab"))
         .child(label("Dismiss suggestions and keep typing: Escape"))
         .child(label("Undo: " + modifier + "+Z"))

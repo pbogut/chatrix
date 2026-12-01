@@ -288,6 +288,7 @@ declare module "chatrix" {
   /** Reveal an event in a joined room. Loads its surrounding history if needed. */
   export function openTimelineEvent(roomId: string, eventId: string): Promise<void>;
   export function openReadMarker(roomId: string): Promise<void>;
+  export function dismissReadMarker(roomId: string): Promise<void>;
   export function timelineNavigation(): { target: string | null; revision: number; generation: number; historical: boolean; atStart: boolean; atEnd: boolean };
   export function loadLaterHistory(roomId: string): Promise<void>;
   export function returnToLive(roomId: string): Promise<void>;

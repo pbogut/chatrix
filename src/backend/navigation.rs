@@ -327,6 +327,19 @@ impl Actor {
         Ok(())
     }
 
+    pub(super) async fn dismiss_read_marker(&mut self, room: &str) -> Result<()> {
+        let timeline = self.timeline(room)?;
+        if let Some((event, _)) = timeline.latest_user_read_receipt(timeline.room().own_user_id()).await {
+            let marker = matrix_sdk::room::Receipts::new().fully_read_marker(event);
+            timeline.send_multiple_receipts(marker).await?;
+        }
+        if self.handle.state.read().unwrap().navigation.historical {
+            self.open_timeline(room, None).await?;
+        }
+        self.handle.edit(|s| s.navigation.reveal_end());
+        Ok(())
+    }
+
     pub(super) async fn open_event(&mut self, room: &str, event: &str) -> Result<()> {
         let entering_room = self.timeline(room).is_err();
         let event = EventId::parse(event)?;
