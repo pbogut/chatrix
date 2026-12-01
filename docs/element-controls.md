@@ -33,7 +33,7 @@ The [room Security & Privacy tab][room-security] also distinguishes these read-o
 
 - If client discovery advertises `io.element.e2ee.force_disable: true`, an unencrypted room explains why the owner cannot enable encryption. Element falls back to `im.vector.riot.e2ee` if the newer object is absent. Test the same owner with and without the policy and verify an existing encrypted room still sends ciphertext.
 - A room whose *state* is encrypted shows a separate checked, disabled indicator. Ordinary message encryption alone must not show it.
-- A public room with world-readable history warns that nonmembers can read its history. A public room without a local alias shows an address warning. Test each condition separately.
+- A public room with world-readable history warns that making the room private will also restrict future history. `--room-alternatives` adds an address from the warning in Glasshouse and resolves it as Bob. With the address warning gone, choosing world-readable history shows the history warning. Restoring shared history removes it.
 
 [room-security]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/SecurityRoomSettingsTab.tsx
 

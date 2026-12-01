@@ -239,6 +239,7 @@ export default class Account extends View {
         if (action === "leaveSelection") closeSettings();
         if (action === "roomAddresses") {
           this.aliases = result;
+          if (this.addressCheck?.room === args[0]) this.addressCheck.missing = !result.local.length;
           this.address.set_value("");
           this.deleteAlias = null;
         }
@@ -1463,7 +1464,7 @@ export default class Account extends View {
     } else if (this.aliasPage && this.editor) {
       const a = this.aliases;
       const change = (cx, action, address = "") => this.run(cx, "roomAddresses", this.editor.id, action, address);
-      content.child(button("back", this.fields.space ? "Back to Visibility" : "Back to General", cx => {
+      content.child(button("back", this.fields.space ? "Back to Visibility" : this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
         if (!this.busy) { this.aliasPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room addresses"))
@@ -1500,6 +1501,14 @@ export default class Account extends View {
         .child(button("refresh", "Refresh listing", cx => this.run(cx, "directoryVisibility", this.editor.id)));
     } else if (this.accessPage && this.editor) {
       const id = this.editor.id, space = this.fields.space, access = roomAccess(id);
+      if (!space && access?.join === "public" && this.addressCheck?.room !== id) {
+        const check = this.addressCheck = {room:id};
+        cx.spawn(async cx => {
+          try { check.missing = !(await perform("roomAddresses", id, "read", "")).local.length; }
+          catch (error) { check.error = String(error); }
+          cx.notify();
+        });
+      }
       const set = (cx, key, value) => this.run(cx, "roomAccess", id, key, String(value));
       const createInstead = (isPublic, cx) => {
         this.newRoom = {name:InputState.new({placeholder:"Room name"}), public:isPublic, encrypted:!isPublic};
@@ -1580,6 +1589,13 @@ export default class Account extends View {
               .child(option("recipients", "all", "Allow unverified devices", choice === false, true));
           })
           .child(label("Who can join · " + access.join))
+          .when(!space && access.join === "public", el => el
+            .when(access.history === "world_readable", d => d.child(label("Making this room private also restricts who can read new messages.")))
+            .when(!!this.addressCheck?.missing, d => d.child(label("This public room has no local address."))
+              .child(button("add-room-address", "Add a room address", cx => this.openAliases(cx))))
+            .when(!!this.addressCheck?.error, d => d.child(button("retry-addresses", "Could not check room addresses. Retry", cx => {
+              this.addressCheck = null; cx.notify();
+            }))))
           .child(option("join", "invite", "Invitation only", access.join === "invite", access.canJoinRule))
           .child(option("join", "public", "Anyone can join", access.join === "public", access.canJoinRule))
           .when(access.restrictedSupported || access.join === "restricted", el => {
@@ -1632,7 +1648,7 @@ export default class Account extends View {
            this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleQuery.set_value("");
            this.run(cx, "memberRoles", this.editor.id);
          })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
-           this.accessPage = true; this.allowed = null; this.confirmEncryption = null; this.advancedAccess = false; this.error = ""; this.info = "";
+            this.accessPage = true; this.addressCheck = null; this.allowed = null; this.confirmEncryption = null; this.advancedAccess = false; this.error = ""; this.info = "";
            if (!f.space && roomAccess(this.editor.id)?.encrypted == null) this.run(cx, "roomAccess", this.editor.id, "read", "");
            else cx.notify();
           })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
