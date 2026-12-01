@@ -106,6 +106,10 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.keyboard = initial.keyboardSettings;
+    if (initial.sessionSettings) {
+      this.sessionPage = true;
+      this.run(cx, "listSessions");
+    }
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
     else if (room?.tab === "developer") this.toolbox = {room:room.id};
     else if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab === "security");

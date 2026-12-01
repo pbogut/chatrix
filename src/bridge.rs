@@ -86,6 +86,7 @@ pub enum FramePage {
     FocusComposer { room: String, session: String },
     Account,
     Keyboard,
+    Sessions,
     Room { id: String, tab: &'static str },
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
@@ -1187,6 +1188,7 @@ pub fn account(
     let history = state.clone();
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
+    let sessions = matches!(initial_page, FramePage::Sessions);
     let composer_info = match &initial_page {
         FramePage::ComposerInfo { info, .. } => host(info.clone()),
         _ => HostValue::Null,
@@ -1458,7 +1460,7 @@ pub fn account(
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|(id, tab)| s.rooms.iter().find(|r| &r.id == id)
                     .map(|r| json!({"id":r.id,"space":r.space,"tab":tab}))),
-                "keyboardSettings":keyboard, "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
+                "keyboardSettings":keyboard, "sessionSettings":sessions, "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),

@@ -5,6 +5,8 @@ mod bridges;
 mod dehydration;
 mod directory;
 mod drafts;
+mod session_reminders;
+pub use session_reminders::SessionReminder;
 mod third_party_ids;
 pub use third_party_ids::{IdentifierEdit, PasswordReset};
 mod identity;
@@ -290,6 +292,7 @@ pub struct State {
     pub identity: Option<Member>,
     pub device: String,
     pub devices: Vec<String>,
+    pub session_reminders: session_reminders::Reminders,
     pub verified: bool,
     pub can_pair_qr: bool,
     pub can_grant_login: bool,
@@ -400,6 +403,7 @@ enum Event {
     OwnProfile(String),
 }
 pub enum Command {
+    DismissSessionReminder { device: String, reminder: SessionReminder, later: bool },
     OpenHome,
     PanelWidth(String, crate::config::PanelWidth),
     IrcDisplayNameWidth(String, Option<u16>),
@@ -603,6 +607,7 @@ impl Backend {
             sync: None,
             search_backfill: None,
             update_checks: None,
+            session_watch: None,
             crawler_delay: tokio::sync::watch::Sender::new(search::DEFAULT_DELAY_MS),
             publishing_visits: None,
             space_members: None,
@@ -751,6 +756,7 @@ struct Actor {
     sync: Option<JoinHandle<()>>,
     search_backfill: Option<JoinHandle<()>>,
     update_checks: Option<JoinHandle<()>>,
+    session_watch: Option<JoinHandle<()>>,
     crawler_delay: tokio::sync::watch::Sender<u32>,
     publishing_visits: Option<JoinHandle<()>>,
     space_members: Option<JoinHandle<()>>,
@@ -885,7 +891,7 @@ impl Actor {
         let account = self.account.as_ref().context("sign in first")?;
         account.forget_session()?;
         let directory = account.directory.clone();
-        for task in [self.publishing_visits.take(), self.search_backfill.take(), self.space_members.take(), self.sync.take(), self.update_checks.take()].into_iter().flatten() {
+        for task in [self.publishing_visits.take(), self.search_backfill.take(), self.space_members.take(), self.sync.take(), self.update_checks.take(), self.session_watch.take()].into_iter().flatten() {
             task.abort();
             let _ = task.await;
         }
@@ -1177,6 +1183,14 @@ impl Actor {
                 }
             }));
         }
+        let watcher = client.clone();
+        let handle = self.handle.clone();
+        let directory = account.directory.clone();
+        self.session_watch = Some(tokio::spawn(async move {
+            if let Err(e) = session_reminders::watch(watcher, handle.clone(), &directory).await {
+                handle.edit(|s| s.notice = format!("Checking unverified sessions: {e}"));
+            }
+        }));
         self.account = Some(account);
         if let Err(error) = self.load_identity_server().await {
             self.handle.edit(|s| s.notice = format!("Reading identity server: {error:#}"));
@@ -2220,6 +2234,12 @@ impl Actor {
                     crate::config::write_file(&notice.acknowledgement(&self.data), b"1")?;
                     self.handle.edit(|s| s.user_notice = None);
                 }
+            }
+            Command::DismissSessionReminder { device, reminder, later } => {
+                ensure!(self.matches(&device), "the signed-in session has changed");
+                let mut state = self.handle.state.write().unwrap();
+                state.session_reminders.dismiss(reminder, later, &account.directory)?;
+                let _ = self.handle.wake.try_send(());
             }
             Command::DismissUpdate(version) => {
                 ensure!(self.handle.state.read().unwrap().update.as_ref().is_some_and(|u| u.version == version), "available update changed");

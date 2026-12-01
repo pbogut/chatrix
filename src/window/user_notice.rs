@@ -3,6 +3,53 @@ use gpui::{prelude::*, *};
 use gpui_base::{Button, Link};
 use linkify::{LinkFinder, LinkKind};
 
+pub(super) fn sessions(
+    reminder: crate::backend::SessionReminder,
+    dark: bool,
+    cx: &mut Context<super::ChatWindow>,
+) -> Div {
+    use crate::backend::SessionReminder;
+    let (title, review, dismiss) = match &reminder {
+        SessionReminder::New { id, name } => (
+            format!("New login. Was this you? {name} · {id}"),
+            "No",
+            "Yes, it was me",
+        ),
+        SessionReminder::Existing(_) => {
+            ("You have unverified sessions".to_owned(), "Review", "Later")
+        }
+    };
+    let button = |label: &'static str, review: bool| {
+        let reminder = reminder.clone();
+        Button::new(label)
+            .accessibility_label(format!("{label}: {title}"))
+            .px_2()
+            .py_1()
+            .on_click(cx.listener(move |this, _, _, _| {
+                this.backend.dispatch(Command::DismissSessionReminder {
+                    device: this.device.clone(),
+                    reminder: reminder.clone(),
+                    later: !review,
+                });
+                if review {
+                    let _ = this.frame_tx.try_send(crate::bridge::FramePage::Sessions);
+                }
+            }))
+            .child(label)
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .bg(rgb(if dark { 0x24292d } else { 0xf0f3f5 }))
+        .child(div().flex_1().child(title.clone()))
+        .child(button(review, true))
+        .child(button(dismiss, false))
+}
+
 pub(super) fn update_banner(
     update: crate::updates::Update,
     dark: bool,

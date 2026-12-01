@@ -1161,6 +1161,7 @@ impl Render for ChatWindow {
         let notice = state.notice.clone();
         let user_notice = state.user_notice.clone();
         let update = state.update.clone();
+        let session_reminder = state.session_reminders.current();
         let dark = state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults);
         let font = state.appearance.ui_font(&self.available_fonts);
         let base_size = 16. + f32::from(state.appearance.font_delta);
@@ -1263,6 +1264,7 @@ impl Render for ChatWindow {
                 None => root
                     .when_some(user_notice, |el, notice| el.child(user_notice::banner(notice, dark, cx)))
                     .when_some(update, |el, update| el.child(user_notice::update_banner(update, dark, cx)))
+                    .when_some(session_reminder, |el, reminder| el.child(user_notice::sessions(reminder, dark, cx)))
                     .when(requested, |el| {
                         el.child(
                             div().flex().h(px(26.)).justify_end().px_2().child(
