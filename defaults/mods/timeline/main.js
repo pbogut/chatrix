@@ -1,11 +1,12 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
-  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
+  replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
+import { ForwardPicker } from "./forward.js";
 import { EmojiChoices } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
@@ -119,8 +120,6 @@ export default class Timeline extends View {
     this.reactionChoices = new EmojiChoices((emoji, cx) => {
       if (this.mode === "React" && !this.busy) { this.input.set_value(emoji); this.submit(cx); }
     }, cx);
-    this.search = InputState.new({placeholder: "Find a destination room…"});
-    this.search.on("change", (_, cx) => cx.notify());
     this.query = InputState.new({placeholder: "Find messages…"});
     this.query.on("change", (_, cx) => {
       this.globalResults = null; this.searchError = ""; cx.notify();
@@ -160,7 +159,7 @@ export default class Timeline extends View {
     const choose = (name, cx) => {
       this.mode = name; this.eventId = r.eventId; this.error = "";
       this.ignoreSender = null;
-      if (name === "Forward") { this.search.set_value(""); this.forwarded = new Set(); }
+      if (name === "Forward") this.forwardPicker = new ForwardPicker(this.room, r.id);
       this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
       if (name === "React") this.reactionChoices.start(cx);
       if (name === "Copy link" || name === "Retry") this.submit(cx);
@@ -215,20 +214,7 @@ export default class Timeline extends View {
         })))
         .when(!!this.error, el => el.child(this.error));
     }
-    if (this.mode === "Forward") {
-      const query = this.search.value().trim().toLowerCase();
-      const destinations = rooms().filter(room => !room.space && (room.name.toLowerCase().includes(query) || room.id.includes(query)));
-      return panel.child(Input.new(this.search).h(34).px(6).bg(colors.field))
-        .child(list("forward-destinations", destinations.length, i => destinations[i].id, i => {
-          const to = destinations[i];
-          return h_flex().id(to.id).items_center().gap(6).cursor_pointer()
-            .child(v_flex().flex_1().min_w(0).child(div().truncate().child(to.name))
-              .child(div().truncate().text_size(11).text_color(colors.muted).child(to.id)))
-            .child(div().p(6).child(this.forwarded.has(to.id) ? "Queued" : "Send here"));
-        }).h(120).on_item_click((destination, cx) => this.forward(cx, r.id, destination)))
-        .when(!destinations.length, el => el.child("No matching rooms"))
-        .when(!!this.error, el => el.child(this.error));
-    }
+    if (this.mode === "Forward") return panel.child(this.forwardPicker.render(colors));
     if (this.mode === "Reported") return panel.child("Report sent to the homeserver")
       .when(!!this.error, el => el.child("Could not ignore this sender: " + this.error));
     return panel
@@ -273,16 +259,6 @@ export default class Timeline extends View {
           d.child(Input.new(this.input).flex_1().h(34).px(6).bg(colors.field)))
         .child(button("Confirm " + this.mode, cx => this.submit(cx)))))
       .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));
-  }
-  forward(cx, row, destination) {
-    if (this.busy || this.forwarded.has(destination)) return;
-    this.busy = true; this.error = "";
-    const source = this.room;
-    cx.spawn(async cx => {
-      try { await forwardMessage(source, row, destination); this.forwarded.add(destination); }
-      catch (e) { this.error = String(e); }
-      this.busy = false; cx.notify();
-    });
   }
   searchAll(cx, more) {
     const query = this.query.value().trim(), previous = this.globalResults;

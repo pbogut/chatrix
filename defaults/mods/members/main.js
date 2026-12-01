@@ -3,9 +3,10 @@ import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, Te
 import { quotedSelection } from "./format.js";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
+import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { audioPlayback, toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
-  messageLink, openMessageSource, openMessageShare, toggleReaction } from "chatrix";
+  messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -154,6 +155,19 @@ export default class Members extends View {
         const pinAction = target?.message && target.eventId && !target.hiddenByPolicy && room.canPin
           ? room.pinnedEvents.includes(target.eventId) ? "Unpin" : "Pin"
           : null;
+        const prompt = this.threadMenu?.prompt;
+        const promptInput = this.threadMenu?.input;
+        const mayRemove = target?.own ? room.canRedactOwn : room.canRedactOthers;
+        const openPrompt = (label, text) => Button.new("thread-" + label).accessibility_label(label)
+          .p(6).cursor_pointer().child(label).on_click((_, cx) => {
+            this.threadMenu.prompt = label;
+            if (label === "Forward") this.threadMenu.forward = new ForwardPicker(room.id, target.id);
+            if (text !== undefined) {
+              this.threadMenu.input = TextareaState.new({value:text, rows:2, placeholder:label === "Remove" ? "Optional reason" : "Enter text…"});
+              this.threadMenu.input.focus();
+            }
+            cx.notify();
+          });
         const menuAction = (label, action, accessible = label) => Button.new("thread-" + label).accessibility_label(accessible)
           .cursor_pointer().p(6).child(label).on_click((_, cx) => {
             this.threadMenu = null;
@@ -206,14 +220,20 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
-          .when(!!target && !!this.threadMenu.confirmPin, el => el.child(h_flex().flex_wrap().gap(4)
-            .when(pinAction === this.threadMenu.confirmPin, bar => bar.child(menuAction("Confirm " + pinAction,
+          .when(!!target && !!prompt, el => el.child(v_flex().gap(4)
+            .when(prompt === "Forward", bar => bar.child(this.threadMenu.forward.render(colors)))
+            .when(!!promptInput, bar => bar.child(Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)))
+            .when(prompt === pinAction, bar => bar.child(menuAction("Confirm " + pinAction,
               () => setMessagePinned(room.id, target.eventId, pinAction === "Pin"))))
-            .child(menuAction("Cancel", () => {}, "Cancel thread pin change"))))
+            .when(prompt === "Edit" && target.editable, bar => bar.child(menuAction("Confirm Edit",
+              () => editText(room.id, target.id, promptInput.value(), presentation().markdown))))
+            .when(prompt === "Remove" && mayRemove, bar => bar.child(menuAction("Confirm Remove",
+              () => redactMessage(room.id, target.id, promptInput.value()))))
+            .child(menuAction("Cancel", () => {}, prompt === pinAction ? "Cancel thread pin change" : "Cancel thread " + prompt))))
           .when(!!target && this.threadMenu.reacting, el => el.child(v_flex().gap(4)
             .child(this.reactions.render(colors, target.ownReactions, room.canRedactOwn))
             .child(menuAction("Cancel", () => {}, "Close thread reactions"))))
-          .when(!!target && !this.threadMenu.confirmPin && !this.threadMenu.reacting, el => el.child(h_flex().flex_wrap().gap(4)
+          .when(!!target && !prompt && !this.threadMenu.reacting, el => el.child(h_flex().flex_wrap().gap(4)
             .when(!!selection?.text, bar => bar.child(menuAction("Copy", cx => cx.write_to_clipboard(selection.text), "Copy thread selection")))
             .when(selection?.row != null && rows[selection.row]?.message && !!selection.text.trim(), bar =>
               bar.child(menuAction("Quote", () => {
@@ -226,11 +246,10 @@ export default class Members extends View {
                   this.reactions.start(cx);
                   cx.notify();
                 })))
-              .when(!!pinAction, b => b.child(Button.new("thread-pin").accessibility_label(pinAction)
-                .p(6).cursor_pointer().child(pinAction).on_click((_, cx) => {
-                  this.threadMenu.confirmPin = pinAction;
-                  cx.notify();
-                })))
+              .when(!!pinAction, b => b.child(openPrompt(pinAction)))
+              .when(target.message, b => b.child(openPrompt("Forward")))
+              .when(target.editable, b => b.child(openPrompt("Edit", target.body)))
+              .when((target.message || target.poll) && mayRemove, b => b.child(openPrompt("Remove", "")))
               .child(menuAction("Copy link", async cx => cx.write_to_clipboard(await messageLink(room.id, target.id))))
               .child(menuAction("Share", () => openMessageShare(room.id, target.id)))
               .child(menuAction("View source", () => openMessageSource(room.id, target.id)))

@@ -65,17 +65,24 @@ def run(alice, bob, until, server):
     assert content["body"] == "Start\n> Willow\n\n NewEnd", content
     print("PASS: Quote inserted the selected word at the saved room caret; new typing followed it and the peer received the original draft around it.", flush=True)
     alice.type_message("RoomDraft")
-    reply = {"msgtype":"m.text", "body":"Green fern", "format":"org.matrix.custom.html",
-             "formatted_body":"Green <strong>fern</strong>", "m.relates_to":{"rel_type":"m.thread",
+    reply = {"msgtype":"m.text", "body":"Green fern leaf", "format":"org.matrix.custom.html",
+             "formatted_body":"Green <strong>fern</strong> leaf", "m.relates_to":{"rel_type":"m.thread",
              "event_id":first, "is_falling_back":True, "m.in_reply_to":{"event_id":first}}}
     reply_id = api("/send/m.room.message/three", reply)["event_id"]
     alice.click("Info", left=440)
     alice.click("Threads", left=800)
     alice.click("Willow", left=800)
     alice.see("fern", left=800)
-    def thread_menu(action):
-        alice.xdo("mousemove", "--window", alice.window, *edge("fern", thread=True), "click", 3)
+    def thread_menu(action, word="fern"):
+        alice.xdo("mousemove", "--window", alice.window, *edge(word, thread=True), "click", 3)
         alice.press_button(action)
+    thread_menu("Forward")
+    alice.click("Encrypted", left=800)
+    bob.see("fern", left=440, right=800)
+    alice.see("Queued", left=800)
+    alice.press_button("Cancel thread Forward")
+    alice.see("RoomDraft", left=440, right=800)
+    print("PASS: Bob received the forwarded thread reply in the encrypted workshop. Alice stayed in the DM thread with her room draft.", flush=True)
     thread_menu("Pin")
     alice.press_button("Cancel thread pin change")
     def pins():
@@ -111,7 +118,7 @@ def run(alice, bob, until, server):
     alice.press_button("Copy thread root ID")
     assert clipboard() == first
     alice.press_button("Copy original event source")
-    assert json.loads(clipboard())["content"]["body"] == "Green fern"
+    assert json.loads(clipboard())["content"]["body"] == reply["body"]
     alice.press_button("Close")
     alice.see("fern", left=800)
     thread_menu("Copy link")
@@ -145,6 +152,34 @@ def run(alice, bob, until, server):
     assert threaded["m.relates_to"]["event_id"] == first and threaded["m.relates_to"]["rel_type"] == "m.thread"
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: Copy and Quote used rendered text from a formatted thread reply. Sending the quote left the room draft intact.", flush=True)
+    thread_id = next(e["event_id"] for e in api("/messages?dir=b&limit=12")["chunk"] if e["content"].get("body") == threaded["body"])
+    alice.type_message("NextReply", left=800)
+    thread_menu("Edit", "Frond")
+    def prompt_input(label):
+        x, y, width, _ = until("thread prompt", lambda: json.loads(alice.accessible_controls("--bounds", label).strip() or "null"))
+        alice.xdo("mousemove", "--window", alice.window, x + width // 2, y - 18, "click", 1)
+    prompt_input("Confirm Edit")
+    alice.xdo("key", "ctrl+End", "type", " Violet")
+    alice.press_button("Confirm Edit")
+    edit = until("thread edit delivered", lambda: sent("Violet"))
+    assert edit["m.relates_to"] == {"rel_type":"m.replace", "event_id":thread_id}
+    assert edit["m.new_content"]["body"] == threaded["body"] + " Violet", edit
+    thread_menu("Remove", "Violet")
+    alice.press_button("Cancel thread Remove")
+    alice.see("Violet", left=800)
+    thread_menu("Remove", "Violet")
+    prompt_input("Confirm Remove")
+    alice.xdo("type", "Duplicate reply")
+    alice.press_button("Confirm Remove")
+    def redacted():
+        return api("/event/" + quote(thread_id, safe=""))["unsigned"].get("redacted_because")
+    reason = until("thread reply redacted", redacted)
+    assert reason["content"]["reason"] == "Duplicate reply"
+    alice.click("Send", left=800)
+    next_reply = until("preserved thread draft delivered", lambda: sent("NextReply"))
+    assert next_reply["body"] == "NextReply" and next_reply["m.relates_to"]["event_id"] == first
+    alice.see("RoomDraft", left=440, right=800)
+    print("PASS: edited a multiline thread reply, cancelled its removal, then redacted it with a reason. Both composers kept their drafts.", flush=True)
     api("/send/m.room.message/spaces", {"msgtype":"m.text", "body":"Rook        Wren"})
     drag(edge("Rook", True), edge("Wren"))
     alice.xdo("click", 3)

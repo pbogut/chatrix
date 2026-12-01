@@ -287,6 +287,10 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if matches!(*name, "timeline" | "members") {
             install_shipped(
+                &home.join("shipped/mods").join(name).join("forward.js"),
+                include_str!("../defaults/shared/forward.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("audio.js"),
                 include_str!("../defaults/shared/audio.js"),
             )?;

@@ -88,6 +88,8 @@ The same journey follows Alt+Up and Alt+Down around each client's filtered list,
 
 `--message-selection` copies parts of two messages in display order. It quotes a word at the saved room caret and a formatted reply in its own thread. The peer receives both edits, and the room draft survives the thread send. Whitespace can be copied but not quoted.
 
+The same journey pins, unpins, reacts to and forwards a thread reply. Bob receives the forward in the encrypted workshop. Alice edits a multiline reply and removes it with a reason. The edit targets the reply's original event ID. Both drafts survive.
+
 The Threads button in the room header opens and closes the right panel. `--thread-activity` checks the header's red indicator and screen-reader label for an unread mention. Reading the reply clears both.
 - [ ] **Media and search:** attach by picker, paste or drop; preview, caption, send, cancel, retry and download images, files, audio and video. Add gallery, voice messages, stickers, location sharing, room and global search, jump to result and local encrypted-history search. `scripts/test-synapse --element-media` verifies an encrypted image round trip with Element Desktop, including the native picker, caption and decoded pixels.
 
