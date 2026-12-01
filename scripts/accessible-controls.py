@@ -14,7 +14,7 @@ pid = int(sys.argv[1])
 buttons = {}
 focused = []
 role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
-        "--timers": Atspi.Role.TIMER, "--splitter-bounds": Atspi.Role.SEPARATOR}.get(
+        "--timers": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER, "--splitter-bounds": Atspi.Role.SEPARATOR}.get(
     sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
 
 
@@ -61,7 +61,7 @@ elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"], ["--link"]):
     with while_present():
         if node and node.get_n_actions() and node.do_action(0):
             print("pressed")
-elif sys.argv[2:3] in (["--bounds"], ["--splitter-bounds"]):
+elif sys.argv[2:3] in (["--bounds"], ["--splitter-bounds"], ["--slider-bounds"]):
     node = buttons.get(sys.argv[3])
     if node:
         with while_present():

@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, v_flex } from "gpui-base";
-import { audioPlayback, playVideo, seekAudio } from "chatrix";
+import { AudioSeekBar, audioPlayback, playVideo, seekAudio } from "chatrix";
 
 function clock(ms) {
   const seconds = Math.floor(ms / 1000);
@@ -16,10 +16,16 @@ export function audioControl(row, room, colors) {
   const control = row.attachment.voice ? v_flex() : Button.new("audio-" + row.id).item_action(row.id)
     .item_key_action("left", "audio-back:" + row.eventId).item_key_action("right", "audio-forward:" + row.eventId)
     .flex_col().items_start().focus(el => el.bg(colors.selected));
-  return control.cursor_pointer().gap(2).accessibility_label(label + ": " + row.attachment.name)
+  const player = control.cursor_pointer().gap(2).accessibility_label(label + ": " + row.attachment.name)
     .child(div().text_color(colors.accent).child(label))
     .when(!row.attachment.voice, el => el.child(div().role("timer").accessibility_label(time).text_color(colors.muted).child(time)))
     .when(!!current?.error, el => el.child(div().text_color(colors.muted).child(current.error)));
+  if (row.attachment.voice) return player;
+  return v_flex().items_start().child(player).child(AudioSeekBar.new("seek-" + row.id, {
+    roomId:room, eventId:row.eventId, label:"Seek " + row.attachment.name,
+    percent:duration > 0 && current?.status !== "loading" ? Math.round((current?.positionMs || 0) * 100 / duration) : null,
+    accent:colors.accent, track:colors.muted
+  }));
 }
 
 export function seekWithArrow(room, key) {

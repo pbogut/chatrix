@@ -106,6 +106,8 @@ declare module "chatrix" {
   export function audioPlayback(roomId: string, eventId: string): AudioPlayback | null;
   /** Seek an ordinary audio attachment. Keeps paused audio paused and prepares idle audio without playing it. */
   export function seekAudio(roomId: string, eventId: string, positionMs: number): void;
+  /** Percentage slider for an ordinary attachment in the open room or thread. */
+  export const AudioSeekBar: { new: (id: string, props: {roomId: string; eventId: string; label?: string; percent: number | null; accent?: string; track?: string}) => import("gpui-kit").NativeElement };
   /** Play, pause or resume this audio message. Toggling while loading cancels. */
   export function toggleAudio(roomId: string, eventId: string): void;
   export function playVideo(roomId: string, eventId: string): Promise<void>;

@@ -172,7 +172,7 @@ Turn on **Automatically replace plain text Emoji** to replace faces like `:-)` w
 
 Open **Room info > Files** to browse attachments or load older ones. Choose a file there, or right-click its timeline message and choose **Download**, to save the decrypted original.
 
-Click **Play audio** on an audio attachment in the timeline or a thread. Click again to pause or resume. Opening another room stops playback.
+Click **Play audio** on an audio attachment in the timeline or a thread. Space pauses or resumes the focused player. Use Left or Right to seek five seconds, or drag the slider to a position. Opening another room stops playback.
 
 Choose **Play video** to watch a video attachment. This opens mpv, which must be installed on your `PATH`. Press Space to pause or resume, use the arrow keys to seek, and press Q to close. Switching rooms closes the player.
 

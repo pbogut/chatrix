@@ -2,11 +2,11 @@ use crate::TestSupportExt as _;
 use std::ops::Range;
 
 use gpui::{
-    AccessibleAction, Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div,
-    DragMoveEvent, Empty, Entity, EntityId, EventEmitter, HitboxBehavior, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, Orientation, ParentElement, Pixels, Point, Render,
-    RenderOnce, Role, StatefulInteractiveElement, StyleRefinement, Styled, TouchDragEvent,
-    TouchPhase, Window, div, prelude::FluentBuilder as _, px,
+    div, prelude::FluentBuilder as _, px, AccessibleAction, Along, AnyElement, App,
+    AppContext as _, Axis, Bounds, Context, Div, DragMoveEvent, Empty, Entity, EntityId,
+    EventEmitter, HitboxBehavior, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    Orientation, ParentElement, Pixels, Point, Render, RenderOnce, Role,
+    StatefulInteractiveElement, StyleRefinement, Styled, TouchDragEvent, TouchPhase, Window,
 };
 
 use crate::{element_ext::ElementExt, geometry::AxisExt};
@@ -286,6 +286,11 @@ impl SliderState {
         self.value
     }
 
+    /// True between a pointer press and its release.
+    pub fn is_dragging(&self) -> bool {
+        self.dragging
+    }
+
     /// Get the minimum value.
     pub fn min_value(&self) -> f32 {
         self.min
@@ -443,16 +448,23 @@ pub struct Slider {
     state: Entity<SliderState>,
     axis: Axis,
     disabled: bool,
+    label: Option<gpui::SharedString>,
     base: Div,
     children: Vec<AnyElement>,
 }
 
 impl Slider {
+    pub fn accessibility_label(mut self, label: impl Into<gpui::SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
     pub fn new(state: &Entity<SliderState>) -> Self {
         Self {
             state: state.clone(),
             axis: Axis::Horizontal,
             disabled: false,
+            label: None,
             base: div(),
             children: Vec::new(),
         }
@@ -502,6 +514,7 @@ impl RenderOnce for Slider {
             .id(("slider", entity_id))
             .test_support()
             .role(Role::Slider)
+            .when_some(self.label, |this, label| this.aria_label(label))
             .aria_numeric_value(state.value().end() as f64)
             .aria_min_numeric_value(state.min_value() as f64)
             .aria_max_numeric_value(state.max_value() as f64)
@@ -511,25 +524,30 @@ impl RenderOnce for Slider {
             } else {
                 Orientation::Horizontal
             })
-            .on_a11y_action(AccessibleAction::Increment, {
-                let state = slider_state.clone();
-                move |_, window, cx| {
-                    state.update(cx, |state, cx| {
-                        let value =
-                            (state.value().end() + state.step_value()).min(state.max_value());
-                        state.set_value(value, window, cx);
-                    });
-                }
-            })
-            .on_a11y_action(AccessibleAction::Decrement, {
-                let state = slider_state.clone();
-                move |_, window, cx| {
-                    state.update(cx, |state, cx| {
-                        let value =
-                            (state.value().end() - state.step_value()).max(state.min_value());
-                        state.set_value(value, window, cx);
-                    });
-                }
+            .aria_disabled(self.disabled)
+            .when(!self.disabled, |this| {
+                this.on_a11y_action(AccessibleAction::Increment, {
+                    let state = slider_state.clone();
+                    move |_, window, cx| {
+                        state.update(cx, |state, cx| {
+                            let value =
+                                (state.value().end() + state.step_value()).min(state.max_value());
+                            state.set_value(value, window, cx);
+                            cx.emit(SliderEvent::Release(state.value()));
+                        });
+                    }
+                })
+                .on_a11y_action(AccessibleAction::Decrement, {
+                    let state = slider_state.clone();
+                    move |_, window, cx| {
+                        state.update(cx, |state, cx| {
+                            let value =
+                                (state.value().end() - state.step_value()).max(state.min_value());
+                            state.set_value(value, window, cx);
+                            cx.emit(SliderEvent::Release(state.value()));
+                        });
+                    }
+                })
             })
             .when(!self.disabled, |this| {
                 this.on_mouse_up(
