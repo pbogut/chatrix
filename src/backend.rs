@@ -2055,11 +2055,15 @@ impl Actor {
             Command::ManagerRequest { viewer, request } => {
                 let window = self.widget_viewer.as_mut().context("integration manager closed")?;
                 ensure!(window.active(&self.handle)?, "integration manager no longer active");
-                let room = window.manager_room(&viewer).context("integration manager changed")?.to_owned();
+                let (room, manager) = window.manager(&viewer).context("integration manager changed")?;
+                let room = room.to_owned();
                 if request["action"] == "close_scalar" {
                     self.widget_viewer = None;
                 } else {
-                    return integrations::room_query(self.timeline(&room)?.room(), &request).await;
+                    if request["action"] == "set_widget" {
+                        manager.check_current(client, &self.deployment.integration_manager).await?;
+                    }
+                    return integrations::manager_action(self.timeline(&room)?.room(), &request).await;
                 }
             }
             Command::AccountPreference(key, value) => {

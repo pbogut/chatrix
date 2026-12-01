@@ -49,8 +49,11 @@ pub enum Content {
 }
 
 impl Viewer {
-    pub fn manager_room(&self, id: &str) -> Option<&str> {
-        (self.id == id && matches!(self.content, Content::Manager(_))).then_some(&self.room)
+    pub fn manager(&self, id: &str) -> Option<(&str, &crate::backend::IntegrationManager)> {
+        match &self.content {
+            Content::Manager(manager) if self.id == id => Some((&self.room, manager)),
+            _ => None,
+        }
     }
     pub fn is_widget(&self, event: &str) -> bool {
         matches!(&self.content, Content::Widget(id) if id == event)

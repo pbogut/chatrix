@@ -18,6 +18,8 @@ def interactive_manager(server, session, room):
         count = len(json.load(result)["joined"])
     return """<body style="background:#427cbb"><button style="width:160px;height:80px"
       onclick="parent.postMessage({action:'close_scalar'}, '*')">Close manager</button>
+      <button style="width:160px;height:80px" onclick="change(false)">Install widgets</button>
+      <button style="width:160px;height:80px" onclick="change(true)">Remove widgets</button>
       <p>Garden integrations</p><output></output><script>
       const room = new URLSearchParams(location.search).get("room_id");
       let next = 0;
@@ -44,8 +46,30 @@ def interactive_manager(server, session, room):
         document.querySelector("output").textContent = "Room checks passed";
         document.body.style.background = "#37914a";
       }
+      async function change(remove) {
+        try {
+          const personal = {userWidget:true, room_id:null, widget_id:"garden-picker", type:"m.stickerpicker",
+            name:"Garden stickers", url:remove ? null : "https://widgets.example/stickers"};
+          const shared = {widget_id:"garden-room", type:"m.custom", name:"Garden " + MATRIX_USER,
+            url:remove ? null : "https://widgets.example/room", data:{garden:"shared"}};
+          const saved = await ask("set_widget", personal);
+          if (!saved?.success) throw Error(JSON.stringify(saved));
+          const changed = await ask("set_widget", shared);
+          const mine = await ask("get_widgets", {room_id:null});
+          const all = await ask("get_widgets");
+          const picker = mine.find(w => w.id === personal.widget_id);
+          const widget = all.find(w => w.state_key === shared.widget_id);
+          if (remove === Boolean(picker) || (!remove && picker.content.creatorUserId !== MATRIX_USER) ||
+              mine.some(w => w.state_key === shared.widget_id)) throw Error("wrong personal widget list");
+          if (changed?.success) {
+            if (remove === Boolean(widget) || (!remove && widget.content.name !== shared.name)) throw Error("wrong room widget");
+          } else if (!changed?.error?.message || !widget || widget.content.name === shared.name) throw Error("wrong denied update");
+          document.querySelector("output").textContent = remove ? "Widgets removed" : "Widgets installed";
+          document.body.style.background = remove ? "#c94c87" : changed.success ? "#ab74b2" : "#d9aa67";
+        } catch (e) { document.querySelector("output").textContent = String(e); }
+      }
       run().catch(e => document.querySelector("output").textContent = String(e));
-      </script>""".replace("EXPECTED", str(count))
+      </script>""".replace("EXPECTED", str(count)).replace("MATRIX_USER", json.dumps(session["user_id"]))
 
 
 def discovered_login(member, server):
@@ -122,6 +146,8 @@ def element(page, session):
     assert "/register" in requests and "/account" in requests and "/ui" in requests
     frame = page.frame_locator("iframe[title='Integration manager']")
     expect(frame.get_by_text("Room checks passed")).to_be_visible()
+    frame.get_by_role("button", name="Install widgets").click()
+    expect(frame.get_by_text("Widgets installed")).to_be_visible(timeout=20000)
     frame.get_by_role("button", name="Close manager").click()
     expect(page.locator("iframe[title='Integration manager']")).to_have_count(0)
     print("PASS: Element's disabled dialog made no manager request. After Chatrix enabled provisioning, Element registered, checked the account and displayed the room's integration manager.", flush=True)
@@ -175,7 +201,8 @@ def run(member, server, until, open_element, other_device):
     member.press_button(off)
     until("Chatrix enabled provisioning", lambda: account_data(server, session, EVENT) == {"enabled":True, "garden":{"preserve":True}})
     assert peer.wait(timeout=55) == 0
-    account_data(server, session, "m.widgets", {})
+    installed = account_data(server, session, "m.widgets")["garden-picker"]
+    account_data(server, session, "m.widgets", {"garden-picker":installed})
     sees_host(member, "fern.example")
     member.press_button("Back to chat")
     member.see("Dahlia", left=440)
@@ -208,10 +235,10 @@ def run(member, server, until, open_element, other_device):
         if api_url:
             sees_host(other, "api.example")
     print("PASS: account widget IDs selected the same manager in Element and Chatrix. Removing the account entries restored homeserver discovery after its endpoint went offline. A different device displayed the deployment default, configured UI and API hosts, and explicit no-manager state.", flush=True)
-    test_manager_window(other, server, until)
+    test_manager_window(other, server, until, session)
 
 
-def test_manager_window(app, server, until):
+def test_manager_window(app, server, until, owner):
     session = app.session()["session"]
     app.press_button("Back to chat")
     app.press_button("Room info: Encrypted workshop")
@@ -353,9 +380,33 @@ def test_manager_window(app, server, until):
             assert len(agreements) == 1 and account_data(server, session, "m.accepted_terms") == expected
             print("PASS: cancelling terms sent no agreement. A policy version change cleared the selection. Only the manager's two policy URLs reached its terms endpoint. The accepted translation and other account fields survived restart, and previously accepted policies needed no second selection.", flush=True)
             until("manager verified the SDK replies on its page", lambda: painted("37914a"))
+            def widget_button(x):
+                app.xdo("mousemove", "--window", window, str(x), "45", "click", "1")
+            def state(path, value=None):
+                url = server + "/_matrix/client/v3/rooms/" + quote(room_id, safe="") + "/state/" + path
+                headers = {"Authorization":"Bearer " + owner["access_token"], "Content-Type":"application/json"}
+                with urlopen(Request(url, None if value is None else json.dumps(value).encode(), headers,
+                                     method="GET" if value is None else "PUT")) as response:
+                    return json.load(response)
+            shared = "im.vector.modular.widgets/garden-room"
+            widget_button(230)
+            until("room update denied; personal picker saved", lambda: painted("d9aa67"))
+            assert state(shared)["name"] == "Garden " + owner["user_id"]
+            assert account_data(server, session, "m.widgets")["garden-picker"]["content"]["creatorUserId"] == session["user_id"]
+            levels = state("m.room.power_levels/")
+            levels.setdefault("users", {})[session["user_id"]] = 50
+            state("m.room.power_levels/", levels)
+            widget_button(230)
+            until("permitted update reached the manager's list", lambda: painted("ab74b2"))
+            assert state(shared)["name"] == "Garden " + session["user_id"]
+            widget_button(390)
+            until("manager removed both widgets", lambda: painted("c94c87"))
+            assert state(shared) == {} and account_data(server, session, "m.widgets") == {"garden":widget}
+            assert "garden-picker" in account_data(server, owner, "m.widgets")
             app.xdo("mousemove", "--window", window, "70", "45", "click", "1")
             until("the manager closed itself", lambda: not viewer())
             print("PASS: the same manager page in Element and Chatrix read the current member count, encryption state and message permission, received an error for another room and closed from its own button.", flush=True)
+            print("PASS: Element installed a room widget and personal picker. The Chatrix member could list both scopes and install their own picker but could not replace the room widget until promoted. Removing both from Chatrix kept the manager and the owner's picker.", flush=True)
         finally:
             service.shutdown()
             thread.join()

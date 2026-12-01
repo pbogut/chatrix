@@ -677,6 +677,7 @@ export default class Account extends View {
       } else {
         content.child(div().font_semibold().child("Connect to integration manager"))
           .child(label("Share proof of your Matrix ID with " + dest.api + " and open " + dest.ui + " for this room?"))
+          .child(label("The manager can read room information and add, change or remove personal widgets and widgets in this room. Your room permissions apply."))
           .child(button("connect-manager", this.busy ? "Connecting to manager…" : "Connect to manager",
             cx => this.run(cx, "launchManager")).disabled(this.busy));
       }

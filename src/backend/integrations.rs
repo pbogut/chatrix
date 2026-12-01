@@ -10,15 +10,24 @@ pub(super) enum Connection {
     Terms(Vec<Term>),
 }
 
-pub(super) async fn room_query(room: &matrix_sdk::Room, request: &Value) -> Result<Value> {
+pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value) -> Result<Value> {
+    let has_room = !request["room_id"].is_null();
     ensure!(
-        request["room_id"] == room.room_id().as_str(),
+        !has_room || request["room_id"] == room.room_id().as_str(),
         "the requested room is not open"
     );
     ensure!(
         room.state() == matrix_sdk::RoomState::Joined,
         "join the room first"
     );
+    match request["action"].as_str() {
+        Some("get_widgets") => return manager_widgets(room, has_room).await,
+        Some("set_widget") => {
+            set_widget(room, request, has_room).await?;
+            return Ok(json!({"success":true}));
+        }
+        _ => ensure!(has_room, "missing room ID"),
+    }
     match request["action"].as_str() {
         Some("get_membership_count") => Ok(room.joined_members_count().into()),
         Some("get_room_enc_state") => Ok(super::room_access::RoomAccess::encryption(room)
@@ -39,6 +48,120 @@ pub(super) async fn room_query(room: &matrix_sdk::Room, request: &Value) -> Resu
         }
         _ => anyhow::bail!("unsupported integration manager action"),
     }
+}
+
+async fn account_widgets(client: &Client) -> Result<serde_json::Map<String, Value>> {
+    Ok(client
+        .account()
+        .fetch_account_data("m.widgets".into())
+        .await?
+        .map(|r| r.deserialize_as_unchecked())
+        .transpose()?
+        .unwrap_or_default())
+}
+
+async fn manager_widgets(room: &matrix_sdk::Room, with_room: bool) -> Result<Value> {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync;
+    let mut list = Vec::new();
+    if with_room {
+        for event in room
+            .get_state_events(super::widgets::STATE_TYPE.into())
+            .await?
+        {
+            if let Sync(raw) = event {
+                let mut event = raw.deserialize_as_unchecked::<Value>()?;
+                let content = &event["content"];
+                if content["url"].as_str().is_some_and(|s| !s.is_empty())
+                    && content["type"].as_str().is_some_and(|s| !s.is_empty())
+                {
+                    event["room_id"] = json!(room.room_id());
+                    list.push(event);
+                }
+            }
+        }
+    }
+    list.extend(account_widgets(&room.client()).await?.into_values());
+    Ok(list.into())
+}
+
+async fn set_widget(room: &matrix_sdk::Room, request: &Value, with_room: bool) -> Result<()> {
+    use matrix_sdk::{deserialized_responses::RawAnySyncOrStrippedState::Sync, ruma::serde::Raw};
+    let personal = request["userWidget"].as_bool() == Some(true);
+    ensure!(personal || with_room, "a room widget needs a room ID");
+    let id = request["widget_id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .context("missing widget ID")?;
+    let url = request.get("url").context("missing widget URL")?;
+    let mut content = json!({});
+    if !url.is_null() {
+        let url = url.as_str().context("expected a widget URL or null")?;
+        ensure!(loadable_url(&Url::parse(url)?), "unsupported widget URL");
+        let kind = request["type"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .context("missing widget type")?;
+        let kind = match (personal, kind) {
+            (true, "jitsi") => "m.jitsi",
+            (false, "m.jitsi") => "jitsi",
+            _ => kind,
+        };
+        content = json!({"url":url, "type":kind});
+        for key in ["name", "data", "avatar_url"] {
+            if let Some(value) = request.get(key) {
+                ensure!(
+                    if key == "data" {
+                        value.is_object()
+                    } else {
+                        value.is_string()
+                    },
+                    "invalid widget {key}"
+                );
+                if !personal || key != "avatar_url" {
+                    content[key] = value.clone();
+                }
+            }
+        }
+    }
+    if personal {
+        let client = room.client();
+        let mut widgets = account_widgets(&client).await?;
+        if url.is_null() {
+            widgets.remove(id);
+        } else {
+            content["creatorUserId"] = json!(room.own_user_id());
+            content["id"] = id.into();
+            widgets.insert(id.into(), json!({
+                "id":id, "sender":room.own_user_id(), "state_key":id, "type":"m.widget", "content":content
+            }));
+        }
+        client
+            .account()
+            .set_account_data_raw("m.widgets".into(), Raw::new(&widgets)?.cast_unchecked())
+            .await?;
+        return Ok(());
+    }
+    let kind = super::widgets::STATE_TYPE;
+    let (_, levels) = super::roles::read_levels(room).await?;
+    ensure!(
+        levels.user_can_send_state(room.own_user_id(), kind.into()),
+        "your role cannot change room widgets"
+    );
+    let mut updates = room.subscribe_to_updates();
+    let sent = room.send_state_event_raw(kind, id, content).await?.event_id;
+    // The manager can ask for its list immediately after receiving success.
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            if let Some(Sync(raw)) = room.get_state_event(kind.into(), id).await?
+                && raw.get_field::<String>("event_id")?.as_deref() == Some(sent.as_str())
+            {
+                return Ok(());
+            }
+            updates.recv().await?;
+        }
+    })
+    .await
+    .context("widget saved; still waiting for sync")?
 }
 
 #[derive(Clone, Debug, PartialEq)]
