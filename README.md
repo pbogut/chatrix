@@ -68,7 +68,7 @@ On Linux, press Alt or F10 to open the application menu. Use the arrow keys to c
 
 To offer a color palette, put an Element `custom_themes` list in `config.json` under `setting_defaults`. Set `default_theme` to `custom-` followed by its name. Chatrix reads hex colors for the rail, room list, timeline, text and controls, including Compound color tokens. A palette can refer to another hex token it defines. Web stylesheets and downloadable theme fonts are unsupported.
 
-Distributors can set `update_feed_url` in `config.json` to a GitHub-compatible latest-release endpoint. **Help & About > Check for updates** compares its `tag_name` (for example, `v1.2.0`) with the installed version. If the release is newer, **View release** opens its `html_url` in the system browser. No check runs until requested.
+Distributors can set `update_feed_url` in `config.json` to a GitHub-compatible latest-release endpoint. Chatrix checks after sign-in and hourly while signed in. Accounts created on this device get their first automatic check after 24 hours. **View release** opens the newer version's release page in the system browser. **Dismiss** hides that version on this device until 08:00 tomorrow. **Help & About > Check for updates** clears the deferral and checks immediately.
 
 To show a notice above the chat, set `user_notice` in `config.json` with a `title` and a plain-text `description`. Readers can open links in the description. Set `show_once` to `true` to remember acknowledgement of that title on this device. Otherwise the notice reappears after restart.
 

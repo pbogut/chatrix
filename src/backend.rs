@@ -197,6 +197,7 @@ pub struct State {
     pub analytics_available: bool,
     pub report_notice: Option<String>,
     pub user_notice: Option<crate::config::UserNotice>,
+    pub update: Option<crate::updates::Update>,
     pub window_settings: crate::desktop::WindowSettings,
     pub restart_requested: bool,
     pub trusted_recipients_only: bool,
@@ -371,6 +372,7 @@ enum Event {
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
     Synced(String, bool),
+    LatestRelease(String, Option<crate::updates::Update>),
     VisitsSaved(String, Vec<String>, Result<Vec<String>>),
     SpaceMembers(String),
     Incoming(String, VerificationRequest),
@@ -486,6 +488,8 @@ pub enum Command {
     DesktopNotifications(String, Option<bool>),
     WindowPreference(String, bool),
     AcknowledgeNotice,
+    DismissUpdate(String),
+    ClearUpdateDeferral,
     TestNotification,
     PlayNotificationSound {
         device: String,
@@ -573,6 +577,7 @@ impl Backend {
             account: None,
             sync: None,
             search_backfill: None,
+            update_checks: None,
             crawler_delay: tokio::sync::watch::Sender::new(search::DEFAULT_DELAY_MS),
             publishing_visits: None,
             space_members: None,
@@ -718,6 +723,7 @@ struct Actor {
     account: Option<Arc<Account>>,
     sync: Option<JoinHandle<()>>,
     search_backfill: Option<JoinHandle<()>>,
+    update_checks: Option<JoinHandle<()>>,
     crawler_delay: tokio::sync::watch::Sender<u32>,
     publishing_visits: Option<JoinHandle<()>>,
     space_members: Option<JoinHandle<()>>,
@@ -793,6 +799,11 @@ impl Actor {
                     self.synced(changed).await
                 }
                 Event::VisitsSaved(device, visits, result) if self.matches(&device) => self.visits_saved(visits, result),
+                Event::LatestRelease(device, update) if self.matches(&device) => {
+                    let visible = update.filter(|u| !crate::updates::deferred(&self.data, &u.version));
+                    self.handle.edit(|s| s.update = visible);
+                    Ok(())
+                }
                 Event::SyncError(device, message) if self.matches(&device) => {
                     self.handle.edit(|s| {
                         s.typing_users.clear();
@@ -838,7 +849,7 @@ impl Actor {
         let account = self.account.as_ref().context("sign in first")?;
         account.forget_session()?;
         let directory = account.directory.clone();
-        for task in [self.publishing_visits.take(), self.search_backfill.take(), self.space_members.take(), self.sync.take()].into_iter().flatten() {
+        for task in [self.publishing_visits.take(), self.search_backfill.take(), self.space_members.take(), self.sync.take(), self.update_checks.take()].into_iter().flatten() {
             task.abort();
             let _ = task.await;
         }
@@ -1108,6 +1119,22 @@ impl Actor {
             self.search_backfill = Some(tokio::spawn(search::backfill(
                 cache.clone(), self.handle.clone(), self.crawler_delay.subscribe(),
             )));
+        }
+        if let Some(feed) = self.handle.update_feed.clone() {
+            let delay = crate::updates::initial_delay(&account.directory);
+            let tx = tx.clone();
+            let device = device.clone();
+            self.update_checks = Some(tokio::spawn(async move {
+                tokio::time::sleep(delay).await;
+                loop {
+                    if let Ok(release) = feed.check().await
+                        && tx.send(Event::LatestRelease(device.clone(), release)).is_err()
+                    {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
+            }));
         }
         self.account = Some(account);
         if let Err(error) = self.load_identity_server().await {
@@ -1540,7 +1567,7 @@ impl Actor {
             if let Some(challenge) = registration.advance(token).await? {
                 return Ok(challenge);
             }
-            let account = self.registration.take().unwrap().session.save(&self.data)?;
+            let account = self.registration.take().unwrap().session.save_registration(&self.data)?;
             self.password_reset = None;
             self.attach(account).await;
             return Ok(Value::Null);
@@ -2088,6 +2115,12 @@ impl Actor {
                     self.handle.edit(|s| s.user_notice = None);
                 }
             }
+            Command::DismissUpdate(version) => {
+                ensure!(self.handle.state.read().unwrap().update.as_ref().is_some_and(|u| u.version == version), "available update changed");
+                crate::updates::defer(&self.data, &version)?;
+                self.handle.edit(|s| s.update = None);
+            }
+            Command::ClearUpdateDeferral => crate::updates::clear_deferral(&self.data)?,
             Command::TestNotification => {
                 let (banners, sound) = {
                     let state = self.handle.state.read().unwrap();

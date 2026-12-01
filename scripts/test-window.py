@@ -607,6 +607,12 @@ with ExitStack() as cleanup:
         capture_chatrix(alice, Path(os.environ["CHATRIX_TEST_ARTIFACTS"]), until)
         sys.exit(0)
     if sys.argv[1:] in (["--registration"], ["--registration-token"]):
+        from update_feed_fixture import ReleaseFeed
+        feed = ReleaseFeed(cleanup, SERVER, "v99.1.0")
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        (alice.config / "config.json").write_text(json.dumps({"update_feed_url":feed.url}))
+        alice.start()
         alice.click("Create", buttons=True)
         alice.click("Homeserver", 28)
         alice.xdo("type", SERVER)
@@ -639,6 +645,15 @@ with ExitStack() as cleanup:
         alice.open_settings()
         alice.see("pairing")
         assert whoami()["device_id"] == saved["device_id"]
+        assert feed.requests == []
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        registered = alice.data / alice.session()["store"] / "registered_at"
+        registered.write_text(str(int(registered.read_text()) - 86401))
+        alice.start()
+        alice.click("Dismiss", buttons=True)
+        assert feed.requests == [feed.tag]
+        print("PASS: registration and restart made no automatic update request in the first 24 hours. An older registration received the release banner.", flush=True)
         print("PASS: created the Matrix account from a signed-out window and restored its device after restart", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--reference"]:
@@ -4036,8 +4051,8 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--about"]:
         import tomllib
-        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        from threading import Thread
+        from datetime import date, datetime, timedelta
+        from update_feed_fixture import ReleaseFeed
         versions = {p["name"]: p["version"] for p in tomllib.loads(Path("Cargo.lock").read_text())["package"]}
         alice.open_settings()
         alice.click("About")
@@ -4064,26 +4079,11 @@ with ExitStack() as cleanup:
         assert alice.app.wait(timeout=15) == 0
         links = [{"text": t, "url": SERVER + "/" + t} for t in ["Terms", "Policy"]]
         identity_server = "https://contacts.example.org"
-        checks = []
-        class ReleaseFeed(BaseHTTPRequestHandler):
-            def do_GET(self):
-                assert self.path == "/latest" and self.headers.get("Authorization") is None
-                checks.append(self.path)
-                if len(checks) == 2:
-                    self.send_error(503)
-                    return
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                tag = versions["chatrix"] if len(checks) == 1 else "v99.10.0"
-                self.wfile.write(json.dumps({"tag_name": tag, "html_url": SERVER + "/releases/" + tag}).encode())
-        feed = cleanup.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), ReleaseFeed))
-        Thread(target=feed.serve_forever, daemon=True).start()
-        cleanup.callback(feed.shutdown)
+        feed = ReleaseFeed(cleanup, SERVER, "v99.9.0")
         (alice.config / "config.json").write_text(json.dumps({
             "help_url": SERVER + "/faq", "help_key_storage_url": SERVER + "/recovery", "terms_and_conditions_links": links,
             "user_notice":{"title":"Orchard", "description":"Pruning guide https://garden.example/guide", "show_once":True},
-            "update_feed_url": f"http://127.0.0.1:{feed.server_port}/latest",
+            "update_feed_url": feed.url,
             "default_server_config": {"m.homeserver": {"base_url": SERVER}, "m.identity_server": {"base_url": identity_server}}
         }))
         bin_dir = root / "bin"
@@ -4103,18 +4103,37 @@ with ExitStack() as cleanup:
               opened.read_text().splitlines().count("https://garden.example/guide") == 2)
         alice.press_button("Acknowledge notice")
         until("notice dismissed", lambda: "Acknowledge notice" not in json.loads(alice.accessible_controls()))
+        dismiss = "Dismiss update until tomorrow"
+        until("available release link", lambda: alice.accessible_controls("--link", "View available release").strip() == "pressed")
+        until("banner opened the release page", lambda: SERVER + "/releases/v99.9.0" in opened.read_text().splitlines())
+        alice.press_button(dismiss)
+        deferral = alice.data / "mx_defer_update"
+        until("deferral saved", deferral.exists)
+        version, end = json.loads(deferral.read_text())
+        morning = datetime.fromtimestamp(end / 1000)
+        assert version == "99.9.0" and morning.date() == date.today() + timedelta(days=1)
+        assert (morning.hour, morning.minute, morning.second) == (8, 0, 0)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Encrypted")
+        assert dismiss not in json.loads(alice.accessible_controls())
         alice.open_settings()
         alice.click("About")
         alice.see(identity_server)
-        assert not checks
+        assert feed.requests == ["v99.9.0"] * 2
+        feed.tag = versions["chatrix"]
         alice.click("updates")
         alice.see("date")
+        assert not deferral.exists()
+        feed.tag = None
         alice.click("updates")
         alice.see("failed")
+        feed.tag = "v99.10.0"
         alice.click("updates")
         alice.click("release")
         until("opened the newer release", lambda: opened.exists() and SERVER + "/releases/v99.10.0" in opened.read_text().splitlines())
-        assert len(checks) == 3
+        assert len(feed.requests) == 5
         print("PASS: Help compared the installed version to the release feed, reported an unavailable feed, and opened the newer release after retry.", flush=True)
         def identity_preference(value):
             path = "/_matrix/client/v3/user/%40alice%3Achatrix.test/account_data/m.identity_server"
@@ -4153,20 +4172,29 @@ with ExitStack() as cleanup:
         reopen(alice)
         alice.see("QuinceDraft", left=440)
         assert "Acknowledge notice" not in json.loads(alice.accessible_controls())
+        alice.press_button(dismiss)
+        until("second release deferred", lambda: deferral.exists() and json.loads(deferral.read_text())[0] == "99.10.0")
         config = json.loads((alice.config / "config.json").read_text())
         laptop = Desktop("laptop", root, cleanup)
         reopen(laptop, config)
         laptop.sign_in("alice")
         laptop.see("Orchard")
         laptop.press_button("Acknowledge notice")
+        laptop.press_button(dismiss)
+        feed.tag = "v99.11.0"
         config["user_notice"].update(title="Hedgerow", show_once=False)
         reopen(alice, config)
         alice.see("Hedgerow")
         alice.press_button("Acknowledge notice")
+        alice.press_button(dismiss)
+        until("newer release could prompt", lambda: json.loads(deferral.read_text())[0] == "99.11.0")
+        deferral.write_text(json.dumps(["99.11.0", 1]))
         until("repeatable notice dismissed", lambda: "Acknowledge notice" not in json.loads(alice.accessible_controls()))
         reopen(alice)
         alice.see("Hedgerow")
         alice.see("QuinceDraft", left=440)
+        alice.press_button(dismiss)
+        print("PASS: dismissal lasted until tomorrow at 08:00 on this device. A manual check cleared it. Another device, a later release and an expired deadline all allowed the banner.", flush=True)
         print("PASS: the notice opened its link. Acknowledging Orchard survived restart on only one device. The repeatable Hedgerow notice reappeared with the draft intact.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--room-alternatives"]:

@@ -3,6 +3,46 @@ use gpui::{prelude::*, *};
 use gpui_base::{Button, Link};
 use linkify::{LinkFinder, LinkKind};
 
+pub(super) fn update_banner(
+    update: crate::updates::Update,
+    dark: bool,
+    cx: &mut Context<super::ChatWindow>,
+) -> Div {
+    let version = update.version;
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .bg(rgb(if dark { 0x24292d } else { 0xf0f3f5 }))
+        .child(
+            div()
+                .flex_1()
+                .child(format!("Chatrix {version} is available")),
+        )
+        .child(
+            Link::new("update-release")
+                .href(update.page)
+                .accessibility_label("View available release")
+                .underline()
+                .open_with(|url, _, _, cx| cx.open_url(url))
+                .child("View release"),
+        )
+        .child(
+            Button::new("dismiss-update")
+                .accessibility_label("Dismiss update until tomorrow")
+                .px_2()
+                .py_1()
+                .on_click(cx.listener(move |this, _, _, _| {
+                    this.backend
+                        .dispatch(Command::DismissUpdate(version.clone()));
+                }))
+                .child("Dismiss"),
+        )
+}
+
 pub(super) fn banner(notice: UserNotice, dark: bool, cx: &mut Context<super::ChatWindow>) -> Div {
     let accent = rgb(if dark { 0x7adfd1 } else { 0x006d60 });
     let finder = LinkFinder::new();

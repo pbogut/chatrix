@@ -1085,7 +1085,7 @@ pub fn account(
     let log_picker = account_picker.clone();
     let log_backend = backend.clone();
     let submission = backend.clone();
-    let update_feed = backend.update_feed.clone();
+    let update_backend = backend.clone();
     let recovery_key = std::rc::Rc::new(std::cell::RefCell::new(None));
     let key_draft = recovery_key.clone();
     let chosen_sound = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -1226,8 +1226,12 @@ pub fn account(
             })
         })
         .async_function("checkUpdates", move |_| {
-            let feed = update_feed.clone().ok_or_else(|| HostError::new("No update feed configured"))?;
-            Ok(async move { feed.check().await.map(|update| host(json!(update))).map_err(|e| HostError::new(e.to_string())) })
+            let backend = update_backend.clone();
+            let feed = backend.update_feed.clone().ok_or_else(|| HostError::new("No update feed configured"))?;
+            Ok(async move {
+                execute(backend, Command::ClearUpdateDeferral).await?;
+                feed.check().await.map(|update| host(json!(update))).map_err(|e| HostError::new(e.to_string()))
+            })
         })
         .async_function("sendDiagnostics", move |args| {
             let collector = submission.collector.clone().ok_or_else(|| HostError::new("remote reporting is disabled"))?;

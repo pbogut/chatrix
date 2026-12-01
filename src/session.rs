@@ -49,6 +49,7 @@ pub struct NewSession {
 
 pub struct BrowserCallback {
     session: NewSession,
+    register: bool,
     login: BrowserResponse,
 }
 
@@ -71,7 +72,11 @@ impl BrowserCallback {
                 self.session.client.oauth().finish_login(query).await?
             }
         }
-        self.session.save(data)
+        if self.register {
+            self.session.save_registration(data)
+        } else {
+            self.session.save(data)
+        }
     }
 }
 
@@ -152,6 +157,7 @@ impl NewSession {
                 tokio::spawn(async move {
                     Ok(BrowserCallback {
                         session,
+                        register,
                         login: BrowserResponse::OAuth(callback.await?.into()),
                     })
                 }),
@@ -185,6 +191,7 @@ impl NewSession {
                 .login_with_sso_callback(UrlOrQuery::Url(redirect))?;
             Ok(BrowserCallback {
                 session,
+                register: false,
                 login: BrowserResponse::Matrix(login),
             })
         };
@@ -213,6 +220,11 @@ impl NewSession {
             directory,
             passphrase,
         })
+    }
+
+    pub fn save_registration(self, data: &Path) -> Result<Arc<Account>> {
+        crate::updates::mark_registration(self.directory.path())?;
+        self.save(data)
     }
 
     pub fn save(self, data: &Path) -> Result<Arc<Account>> {
