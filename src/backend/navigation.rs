@@ -70,6 +70,8 @@ pub struct LinkedRoom {
 #[serde(rename_all = "camelCase")]
 pub struct TimelineNavigation {
     pub(super) generation: u64,
+    /// Displayable peer events received by sync since the room opened.
+    pub(super) received: u64,
     pub(super) historical: bool,
     pub(crate) at_start: bool,
     pub(super) at_end: bool,

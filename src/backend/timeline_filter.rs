@@ -87,6 +87,50 @@ impl RoomVisibility {
 }
 
 impl State {
+    pub(super) fn count_room_arrivals(
+        &mut self,
+        client: &matrix_sdk::Client,
+        sync: &matrix_sdk::sync::SyncResponse,
+    ) {
+        use matrix_sdk::ruma::events::{
+            AnySyncStateEvent, AnySyncTimelineEvent, SyncStateEvent, TimelineEventType,
+            room::member::MembershipChange,
+        };
+        let Some((id, update)) = sync.rooms.joined.get_key_value(self.selection.room.as_str()) else {
+            return;
+        };
+        if update.timeline.events.is_empty() { return; }
+        let Some(room) = client.get_room(id) else { return };
+        let rules = room.clone_info().room_version_rules_or_default();
+        let filter = self.timeline_filter();
+        let count = update.timeline.events.iter().filter(|item| {
+            let raw = item.raw();
+            if matrix_sdk::serde_helpers::extract_thread_root(raw).is_some() { return false; }
+            let Ok(event) = raw.deserialize() else { return false };
+            if event.sender() == room.own_user_id()
+                || self.ignored_users.iter().any(|id| id == event.sender().as_str())
+                || !super::effects::timeline_event(&event, &rules)
+            {
+                return false;
+            }
+            if event.is_redacted() { return filter.hide_redactions != Some(true); }
+            match &event {
+                AnySyncTimelineEvent::State(AnySyncStateEvent::RoomMember(SyncStateEvent::Original(ev))) => match ev.membership_change() {
+                    MembershipChange::Joined | MembershipChange::Left | MembershipChange::InvitationAccepted => filter.hide_join_leaves != Some(true),
+                    MembershipChange::ProfileChanged { displayname_change, avatar_url_change } =>
+                        !(displayname_change.is_some() && filter.hide_displayname_changes == Some(true)
+                            || avatar_url_change.is_some() && filter.hide_avatar_changes == Some(true)),
+                    _ => true,
+                },
+                AnySyncTimelineEvent::State(state) if hidden_state(&state.event_type().to_string(), state.state_key()) =>
+                    self.appearance.show_hidden_events_in_timeline,
+                _ if matches!(event.event_type(), TimelineEventType::_Custom(_)) => self.appearance.show_hidden_events_in_timeline,
+                _ => true,
+            }
+        }).count();
+        self.navigation.received += count as u64;
+    }
+
     pub(super) fn shows_event(&self, filter: TimelineVisibility, row: &super::Row, thread: bool) -> bool {
         match row.notice {
             Notice::Always => true,

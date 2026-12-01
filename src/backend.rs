@@ -1476,6 +1476,13 @@ impl Actor {
                                 .set_custom_value_no_read(SUMMARY_FILTER, vec![1])
                                 .await;
                         }
+                        if (!first || resuming) && !r.rooms.joined.is_empty() {
+                            activity_handle.edit(|s| {
+                                if s.device == device {
+                                    s.count_room_arrivals(&client, &r);
+                                }
+                            });
+                        }
                         match unread_threads.update(&client, &r).await {
                             Ok(true) => activity_handle.edit(|s| {
                                 if s.device == device {
@@ -3178,6 +3185,7 @@ impl Actor {
                 s.room_panel = None;
                 s.threads = Default::default();
                 s.selection.room = id.to_owned();
+                s.navigation.received = 0;
                 s.room_effect = None;
                 s.selection.home = false;
                 if let Some(sender) = &s.typing_sender {

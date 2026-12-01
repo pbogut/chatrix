@@ -1,11 +1,27 @@
 """Exercise jump on send in a historical room timeline, the live room, and a thread."""
 import json
+import os
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
 
 KEY = "scrollToBottomOnMessageSent"
+
+def remote_sender(server, room, user):
+    base = server + "/_matrix/client/v3/"
+    def api(path, body, method, token=None):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        with urlopen(Request(base + path, json.dumps(body).encode(), headers, method=method), timeout=10) as response:
+            return json.load(response)
+    token = api("login", {"type":"m.login.password", "identifier":{"type":"m.id.user", "user":user},
+                          "password":"chatrix-test-password"}, "POST")["access_token"]
+    def send(word, content=None):
+        return api("rooms/" + quote(room, safe="") + "/send/m.room.message/" + word,
+                   content or {"msgtype":"m.text", "body":word}, "PUT", token)["event_id"]
+    return send
 
 
 def element(page):
@@ -21,6 +37,25 @@ def element(page):
     expect(toggle).not_to_be_checked()
     expect(toggle).to_be_checked(timeout=150000)
     print("PASS: Element's open Preferences restored jump on send after the account reset in Chatrix.", flush=True)
+    page.keyboard.press("Escape")
+    panel = page.locator(".mx_RoomView_messagePanel")
+    panel.hover()
+    page.mouse.wheel(0, -600)
+    down = page.locator(".mx_JumpToBottomButton_scrollDown")
+    badge = page.locator(".mx_JumpToBottomButton_badge")
+    expect(down).to_be_visible()
+    expect(badge).to_have_count(0)
+    server, room = os.environ["CHATRIX_TEST_SERVER"], os.environ["CHATRIX_TEST_ROOM"]
+    peer = remote_sender(server, room, "bob")
+    peer("ElementMoss")
+    expect(badge).to_have_text("1")
+    remote_sender(server, room, "alice")("ElementIvy")
+    peer("ElementRose")
+    expect(badge).to_have_text("2")
+    assert down.bounding_box()["height"] == 38
+    down.click()
+    expect(down).to_have_count(0)
+    print("PASS: Element's 38 px jump control counted Bob's two new messages, skipped Alice's own and disappeared on return to live.", flush=True)
 
 
 def chatrix(app, server, until, open_element):
@@ -52,6 +87,15 @@ def chatrix(app, server, until, open_element):
         assert app.app.wait(timeout=15) == 0
         app.start()
     root = post("root", "Arboretum")
+    peer_send = remote_sender(server, room, "bob")
+    def badge(count):
+        label = f"{count} new message" + ("s" if count != 1 else "")
+        try:
+            until(label + " in jump badge", lambda: label in json.loads(app.accessible_controls("--status")))
+        except AssertionError:
+            print("Status:", app.accessible_controls("--status"), "buttons:", app.accessible_controls(),
+                  "visible:", [r["text"] for r in app.words(region=(440, 1120))], flush=True)
+            raise
     reply = post("reply", "Sundial", root)
     for i in range(70):
         post(str(i), f"Seedling {i}")
@@ -64,6 +108,8 @@ def chatrix(app, server, until, open_element):
     app.send("/goto https://matrix.to/#/" + quote(room, safe="") + "/" + quote(reply, safe=""))
     app.see("live", left=440)
     position = int(app.see("Sundial", left=440)["top"])
+    peer_send("HistoricalPeer")
+    badge(1)
     def sent(body):
         return next((e["content"] for e in request("messages?dir=b&limit=5")["chunk"]
                      if e["content"].get("body") == body), None)
@@ -76,6 +122,7 @@ def chatrix(app, server, until, open_element):
     assert "m.relates_to" not in until("room send while reading old thread reply", lambda: sent("Fern"))
     assert abs(int(app.see("Sundial", left=440)["top"]) - position) < 3
     app.see("live", left=440)
+    badge(1)
     change("Restore default jump on send")
     assert peer.wait(timeout=30) == 0
     settings = account_data(server, session, event)
@@ -142,10 +189,19 @@ def chatrix(app, server, until, open_element):
     assert abs(int(app.see(anchor, left=440)["top"]) - top) < 3
     jump = "Scroll to most recent messages"
     x, y, w, h = until("jump button above the room composer", lambda: json.loads(app.accessible_controls("--bounds", jump).strip() or "null"))
-    assert w >= 36 and h == 36
+    assert w == 38 and h == 38
+    assert not any("new message" in label for label in json.loads(app.accessible_controls("--status")))
+    event_id = peer_send("LivePeer")
+    badge(1)
+    peer_send("EditedPeer", {"body":"* Edited", "msgtype":"m.text", "m.new_content":{"msgtype":"m.text","body":"Edited"},
+                             "m.relates_to":{"rel_type":"m.replace","event_id":event_id}})
+    post("other-device", "MyOtherDevice")
+    peer_send("LivePeerAgain")
+    badge(2)
     app.xdo("mousemove", "--window", app.window, x+w//2, y+h//2, "click", 1)
     visible_message("RoomDraft", 440)
     until("jump button hidden at live end", lambda: jump not in json.loads(app.accessible_controls()))
+    assert not any("new message" in label for label in json.loads(app.accessible_controls("--status")))
     app.xdo("type", "AfterJump")
     app.xdo("key", "Return")
     assert "m.relates_to" not in until("typed into the room composer after jumping", lambda: sent("AfterJump"))

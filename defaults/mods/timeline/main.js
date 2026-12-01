@@ -443,6 +443,7 @@ export default class Timeline extends View {
     this.home = null;
     let roomMembers;
     if (room !== this.room) {
+      this.receivedAtEnd = navigation.received;
       this.spoilers = new Spoilers();
       this.linkPreviews = new LinkPreviews();
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
@@ -463,6 +464,7 @@ export default class Timeline extends View {
     }
     this.lastSearchRequest = request;
     if (request !== null) return this.searchResults(room, colors, fontDelta);
+    if (!navigation.historical && this.viewport?.atEnd) this.receivedAtEnd = navigation.received;
     const navigated = navigation.revision !== this.navRevision;
     const revealEnd = this.navRevision != null && navigated && !navigation.target;
     if (navigated) {
@@ -779,12 +781,16 @@ export default class Timeline extends View {
            .when(navigation.historical || this.viewport?.atEnd === false, el => {
              const summary = info ?? rooms().find(r => r.id === room);
              const label = "Scroll to most recent messages";
-             return el.child(Button.new("jump-to-bottom").absolute().right(16).bottom(12)
-               .accessibility_label(label).tooltip(label).cursor_pointer().min_w(36).h(36).rounded(18)
-               .items_center().justify_center().bg(colors.background).border(1).border_color(colors.border)
-               .text_color(summary?.mentions ? colors.critical : colors.text)
-                .focus(b => b.border_color(colors.accent)).on_click((_, cx) => { cx.stop_propagation(); latest(cx, true); })
-               .child("↓").when(summary?.unread > 0, b => b.child(String(summary.unread))));
+             const unread = navigation.received - this.receivedAtEnd;
+             return el.child(v_flex().absolute().right(24).bottom(12).w(38).h(50).items_center()
+               .child(Button.new("jump-to-bottom").w(38).h(38).rounded(19)
+                 .accessibility_label(label).tooltip(label).cursor_pointer().bg(colors.background)
+                 .border(1).border_color(colors.muted).text_color(colors.muted)
+                 .focus(b => b.border_color(colors.accent)).on_click((_, cx) => { cx.stop_propagation(); latest(cx, true); })
+                 .child("⌄"))
+               .when(unread > 0, b => b.child(div().absolute().top(26).px(4).rounded(8).text_size(12)
+                 .font_bold().bg(summary?.mentions ? colors.critical : colors.muted).text_color(colors.background)
+                 .role("status").accessibility_label(`${unread} new ${unread === 1 ? "message" : "messages"}`).child(String(unread)))));
            })
           .when(!navigation.historical && roomEffects().length > 0, el => el.child(div().absolute().inset_0().child(this.effects)))
           .when(layout === "irc", el => el.child(this.senderDivider(room, nameLeft + nameWidth, nameWidth, maxNameWidth, colors))))

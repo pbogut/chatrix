@@ -311,7 +311,7 @@ declare module "chatrix" {
   /** Visible marker row index, estimated side of an unloaded marker, or null if unset. */
   export function readMarkerPosition(): number | "before" | "after" | null;
   export function dismissReadMarker(roomId: string, returnToEnd?: boolean): Promise<void>;
-  export function timelineNavigation(): { target: string | null; viewportFraction: number; revision: number; generation: number; historical: boolean; atStart: boolean; atEnd: boolean };
+  export function timelineNavigation(): { target: string | null; viewportFraction: number; revision: number; generation: number; received: number; historical: boolean; atStart: boolean; atEnd: boolean };
   export function loadLaterHistory(roomId: string): Promise<void>;
   export function returnToLive(roomId: string): Promise<void>;
   export function roomSearchOpen(): boolean;
