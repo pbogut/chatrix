@@ -87,6 +87,7 @@ pub enum FramePage {
     Account,
     Keyboard,
     Sessions,
+    Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager> },
     Room { id: String, tab: &'static str },
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
@@ -118,6 +119,8 @@ pub fn chat(
     let playback = backend.clone();
     let recorder = frame.clone();
     let composer_frame = frame.clone();
+    let manager_frame = frame.clone();
+    let manager_backend = backend.clone();
     let composer_invites = invite_prompts.clone();
     let composer_focus = frame.clone();
     let focus_media = backend.media.clone();
@@ -1092,6 +1095,17 @@ pub fn chat(
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
+        .function("openIntegrationManager", move |args| {
+            let room = args.string(0)?;
+            let state = manager_backend.state.read().unwrap();
+            if room != state.selection.room || state.setting_defaults.widgets == Some(false) {
+                return Err(HostError::new("choose an open room with widgets enabled"));
+            }
+            let session = manager_backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            manager_frame.try_send(FramePage::Integrations { room:room.into(), session, manager:state.integration_manager.clone() })
+                .map_err(|_| HostError::new("window closed"))?;
+            Ok(HostValue::Null)
+        })
         .function("openRoomSettings", move |args| {
             let id = args.string(0)?;
             let tab = match args.get(1).filter(|value| !value.is_null()) {
@@ -1243,6 +1257,12 @@ pub fn account(
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
     let sessions = matches!(initial_page, FramePage::Sessions);
+    let manager_page = matches!(initial_page, FramePage::Integrations { .. });
+    let manager_launch = match &initial_page {
+        FramePage::Integrations { room, session, manager:Some(manager) } => Some((room.clone(), session.clone(), manager.clone())),
+        _ => None,
+    };
+    let manager_dest = manager_launch.as_ref().map(|(_, _, m)| json!({"api":m.api_host(),"ui":m.ui_host()}));
     let composer_info = match &initial_page {
         FramePage::ComposerInfo { info, .. } => host(info.clone()),
         _ => HostValue::Null,
@@ -1479,6 +1499,7 @@ pub fn account(
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
                 "widgetsAvailable":s.setting_defaults.widgets != Some(false),
                 "integrationProvisioning":s.integration_provisioning.unwrap_or(true),
+                "managerPage":manager_page,"managerDestination":manager_dest,
                 "managerHost":s.integration_manager.as_ref().map(|m| m.ui_host()),
                 "managerApiHost":s.integration_manager.as_ref().map(|m| m.api_host()),
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
@@ -1567,6 +1588,10 @@ pub fn account(
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "integrationProvisioning" => Command::IntegrationProvisioning(arg(1)?.parse().map_err(|_| HostError::new("expected true or false"))?),
+                "launchManager" => {
+                    let (room, session, reviewed) = manager_launch.clone().ok_or_else(|| HostError::new("review the integration manager first"))?;
+                    Command::LaunchManager { room, session, reviewed }
+                }
                 "windowPreference" => Command::WindowPreference(arg(1)?, args.boolean(2)?),
                 #[cfg(target_os = "linux")]
                 "startup" => Command::Startup(arg(1)?),

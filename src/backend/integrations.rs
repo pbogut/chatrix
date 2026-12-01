@@ -1,9 +1,10 @@
 use crate::{config::IntegrationManagerConfig, widget_viewer::loadable_url};
-use anyhow::Result;
+use anyhow::{Context, Result, ensure};
 use matrix_sdk::Client;
 use reqwest::Url;
-use serde_json::Value;
+use serde_json::{Value, json};
 
+#[derive(Clone, Debug, PartialEq)]
 pub struct Manager {
     api: Url,
     ui: Url,
@@ -13,7 +14,13 @@ impl Manager {
     fn new(api: &str, ui: &str) -> Option<Self> {
         let api = Url::parse(api).ok()?;
         let ui = Url::parse(ui).ok()?;
-        (loadable_url(&api) && loadable_url(&ui)).then_some(Self { api, ui })
+        let secure = |url: &Url| {
+            loadable_url(url)
+                && (url.scheme() == "https"
+                    || matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost")))
+        };
+        (secure(&api) && secure(&ui) && api.query().is_none() && api.fragment().is_none())
+            .then_some(Self { api, ui })
     }
 
     pub fn ui_host(&self) -> &str {
@@ -23,16 +30,87 @@ impl Manager {
     pub fn api_host(&self) -> &str {
         self.api.authority()
     }
+
+    pub(super) async fn check_current(&self, client: &Client, config: &IntegrationManagerConfig) -> Result<()> {
+        ensure!(primary(client, config, true).await?.as_ref() == Some(self),
+            "the integration manager changed; review it again");
+        let preference = client.account().fetch_account_data(super::widgets::PROVISIONING_EVENT.into()).await?;
+        ensure!(preference.map(|r| r.get_field::<bool>("enabled")).transpose()?.flatten() != Some(false),
+            "integrations are disabled");
+        Ok(())
+    }
+
+    pub(super) async fn connect(&self, room: &matrix_sdk::Room, dark: bool) -> Result<Url> {
+        let client = room.client();
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        let endpoint = |path| format!("{}/{}?v=1.1", self.api.as_str().trim_end_matches('/'), path);
+        let identity = client.account().request_openid_token().await?;
+        let registration = response(http.post(endpoint("register")).json(&json!({
+            "access_token":identity.access_token, "token_type":identity.token_type,
+            "matrix_server_name":identity.matrix_server_name, "expires_in":identity.expires_in.as_secs()
+        }))).await?;
+        let token = registration["scalar_token"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .context("integration manager did not issue a token")?;
+        let mut check = Url::parse(&endpoint("account"))?;
+        check.query_pairs_mut().append_pair("scalar_token", token);
+        let account = response(http.get(check)).await?;
+        ensure!(
+            account["user_id"] == room.own_user_id().as_str(),
+            "integration manager returned a different account"
+        );
+        let mut ui = self.ui.clone();
+        let name = room.display_name().await?.to_string();
+        ui.query_pairs_mut()
+            .append_pair("room_id", room.room_id().as_str())
+            .append_pair("room_name", &name)
+            .append_pair("theme", if dark { "dark" } else { "light" })
+            .append_pair("scalar_token", token);
+        Ok(ui)
+    }
+}
+
+async fn response(request: reqwest::RequestBuilder) -> Result<Value> {
+    let mut response = request.send().await.map_err(reqwest::Error::without_url)?;
+    let status = response.status();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(reqwest::Error::without_url)?
+    {
+        ensure!(
+            bytes.len() + chunk.len() <= 1024 * 1024,
+            "integration manager response too large"
+        );
+        bytes.extend_from_slice(&chunk);
+    }
+    let content =
+        serde_json::from_slice::<Value>(&bytes).context("invalid integration manager response")?;
+    ensure!(
+        content["errcode"] != "M_TERMS_NOT_SIGNED",
+        "the manager requires agreement to its terms"
+    );
+    ensure!(status.is_success(), "integration manager returned {status}");
+    Ok(content)
 }
 
 pub(super) async fn primary(
     client: &Client,
     config: &IntegrationManagerConfig,
+    refresh: bool,
 ) -> Result<Option<Manager>> {
-    let widgets = client
-        .account()
-        .account_data_raw("m.widgets".into())
-        .await?
+    let account = client.account();
+    let data = if refresh {
+        account.fetch_account_data("m.widgets".into()).await?
+    } else {
+        account.account_data_raw("m.widgets".into()).await?
+    };
+    let widgets = data
         .map(|r| r.deserialize_as_unchecked::<Value>())
         .transpose()?
         .unwrap_or_default();

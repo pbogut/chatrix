@@ -26,15 +26,23 @@ pub fn loadable_url(url: &Url) -> bool {
 
 pub struct Viewer {
     room: String,
-    pub event: String,
+    content: Content,
     session: String,
     child: Child,
 }
 
+pub enum Content {
+    Widget(String),
+    Manager(crate::backend::IntegrationManager),
+}
+
 impl Viewer {
+    pub fn is_widget(&self, event: &str) -> bool {
+        matches!(&self.content, Content::Widget(id) if id == event)
+    }
     pub async fn open(
         room: String,
-        event: String,
+        content: Content,
         session: String,
         url: Url,
         name: &str,
@@ -71,7 +79,7 @@ impl Viewer {
         );
         Ok(Self {
             room,
-            event,
+            content,
             session,
             child,
         })
@@ -85,11 +93,17 @@ impl Viewer {
         let state = backend.state.read().unwrap();
         Ok(backend.media.session_id().as_ref() == Some(&self.session)
             && state.selection.room == self.room
-            && state
-                .room_widgets
-                .as_ref()
-                .and_then(|w| w.load_review(&self.event))
-                .is_some_and(|w| w.allowed))
+            && match &self.content {
+                Content::Widget(event) => state
+                    .room_widgets
+                    .as_ref()
+                    .and_then(|w| w.load_review(event))
+                    .is_some_and(|w| w.allowed),
+                Content::Manager(manager) => {
+                    state.integration_provisioning != Some(false)
+                        && state.integration_manager.as_ref() == Some(manager)
+                }
+            })
     }
 }
 

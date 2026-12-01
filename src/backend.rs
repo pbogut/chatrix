@@ -43,6 +43,7 @@ mod threads;
 mod versions;
 mod widgets;
 mod integrations;
+pub use integrations::Manager as IntegrationManager;
 pub use widgets::LayoutChange as WidgetLayoutChange;
 mod url_previews;
 mod effects;
@@ -437,6 +438,7 @@ pub enum Command {
     SetPin(String, String, bool),
     AccountPreference(String, String),
     IntegrationProvisioning(bool),
+    LaunchManager { room: String, session: String, reviewed: IntegrationManager },
     Message {
         room: String,
         row: String,
@@ -975,7 +977,7 @@ impl Actor {
         let prefs = crate::preferences::AccountPreferences::cached(client).await?;
         self.set_preferences(prefs);
         let provisioning = widgets::provisioning(client).await?;
-        let manager = integrations::primary(client, &self.deployment.integration_manager).await?;
+        let manager = integrations::primary(client, &self.deployment.integration_manager, false).await?;
         self.handle.edit(|s| {
             s.integration_provisioning = provisioning;
             s.integration_manager = manager;
@@ -2030,6 +2032,19 @@ impl Actor {
                 widgets::set_provisioning(client, enabled).await?;
                 self.handle.edit(|s| s.integration_provisioning = Some(enabled));
             }
+            Command::LaunchManager { room, session, reviewed } => {
+                ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");
+                ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
+                reviewed.check_current(client, &self.deployment.integration_manager).await?;
+                let dark = {
+                    let state = self.handle.state.read().unwrap();
+                    state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults)
+                };
+                let url = reviewed.connect(self.timeline(&room)?.room(), dark).await?;
+                reviewed.check_current(client, &self.deployment.integration_manager).await?;
+                self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
+                    crate::widget_viewer::Content::Manager(reviewed), session, url, "Integration manager").await?);
+            }
             Command::AccountPreference(key, value) => {
                 ensure!(
                     key != "video-rooms-space"
@@ -2130,7 +2145,7 @@ impl Actor {
             Command::RevokeWidgetLoad { room, id, event } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 widgets::revoke_load(self.timeline(&room)?.room(), &id, &event).await?;
-                if self.widget_viewer.as_ref().is_some_and(|viewer| viewer.event == event) {
+                if self.widget_viewer.as_ref().is_some_and(|viewer| viewer.is_widget(&event)) {
                     self.widget_viewer = None;
                 }
             }
@@ -2148,7 +2163,8 @@ impl Actor {
                         widgets.mark_loaded(&event);
                     }
                 });
-                self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room, event, session, url, &review.name).await?);
+                self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
+                    crate::widget_viewer::Content::Widget(event), session, url, &review.name).await?);
             }
             Command::ChangeWidgetLayout { room, id, change } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");

@@ -654,6 +654,7 @@ impl ChatWindow {
         }
         self.share_view = None;
         if let bridge::FramePage::MessageSource { room, session, .. } | bridge::FramePage::RoomExport { room, session, .. }
+            | bridge::FramePage::Integrations { room, session, .. }
             | bridge::FramePage::ComposerInfo { room, session, .. } = &self.frame_page
             && (self.backend.media.session_id().as_ref() != Some(session)
                 || self.backend.state.read().unwrap().selection.room != *room)
@@ -665,6 +666,7 @@ impl ChatWindow {
                 bridge::FramePage::MessageSource { .. } => "Chatrix · View source",
                 bridge::FramePage::RoomExport { .. } => "Chatrix · Export chat",
                 bridge::FramePage::ComposerInfo { .. } => "Chatrix · Command",
+                bridge::FramePage::Integrations { .. } => "Chatrix · Integrations",
                 _ => "Chatrix · Account",
             });
             if self.frame.is_none() {

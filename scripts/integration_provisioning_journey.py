@@ -1,11 +1,13 @@
 """Change Element's account provisioning preference from both clients."""
 import json
 import os
+import subprocess
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.request import urlopen
 
 from session_record_journey import account_data
 
@@ -165,3 +167,91 @@ def run(member, server, until, open_element, other_device):
         if api_url:
             sees_host(other, "api.example")
     print("PASS: account widget IDs selected the same manager in Element and Chatrix. Removing the account entries restored homeserver discovery after its endpoint went offline. A different device displayed the deployment default, configured UI and API hosts, and explicit no-manager state.", flush=True)
+    test_manager_window(other, server, until)
+
+
+def test_manager_window(app, server, until):
+    session = app.session()["session"]
+    app.press_button("Back to chat")
+    app.press_button("Room info: Encrypted workshop")
+    app.press_button("Extensions")
+    app.press_button("Add extensions")
+    app.see("allowed")
+    app.press_button("OK")
+    requests = []
+    account_owner = "@someone:chatrix.test"
+    room_id = app.selected()
+
+    class Manager(BaseHTTPRequestHandler):
+        def reply(self, body, content_type="application/json"):
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.end_headers()
+            self.wfile.write(body.encode())
+        def do_POST(self):
+            path = urlsplit(self.path)
+            assert path.path == "/api/register" and parse_qs(path.query)["v"] == ["1.1"]
+            token = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            with urlopen(server + "/_matrix/federation/v1/openid/userinfo?" + urlencode({"access_token":token["access_token"]})) as result:
+                assert json.load(result)["sub"] == session["user_id"]
+            requests.append("register")
+            self.reply(json.dumps({"scalar_token":"garden-ticket"}))
+        def do_GET(self):
+            path = urlsplit(self.path)
+            query = parse_qs(path.query)
+            if path.path == "/api/account":
+                assert query == {"scalar_token":["garden-ticket"], "v":["1.1"]}
+                requests.append("account")
+                self.reply(json.dumps({"user_id":account_owner}))
+            else:
+                assert path.path == "/ui" and query["scalar_token"] == ["garden-ticket"]
+                assert query["room_id"] == [room_id] and query["room_name"] == ["Encrypted workshop"]
+                requests.append("ui")
+                self.reply('<body style="background:#427cbb">Garden manager</body>', "text/html")
+        def log_message(self, *args):
+            pass
+
+    def viewer():
+        return app.run("xdotool", "search", "--onlyvisible", "--name", "Chatrix widget.*Integration manager", check=False).stdout.strip()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Manager) as service:
+        thread = Thread(target=service.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{service.server_port}"
+            widget = {"id":"garden", "content":{"type":"m.integration_manager", "url":base+"/ui", "data":{"api_url":base+"/api"}}}
+            account_data(server, session, "m.widgets", {"garden":widget})
+            account_data(server, session, EVENT, {"enabled":False})
+            app.press_button("Add extensions")
+            app.press_button("Settings")
+            app.press_button("Enable the integration manager: off")
+            app.press_button("Back to chat")
+            app.press_button("Add extensions")
+            app.press_button("Cancel")
+            assert not requests and not viewer()
+            app.press_button("Add extensions")
+            until("launch review open", lambda: "Connect to manager" in json.loads(app.accessible_controls()))
+            account_data(server, session, "m.widgets", {})
+            app.press_button("Connect to manager")
+            app.see("changed;")
+            app.press_button("Cancel")
+            assert not requests and not viewer()
+            account_data(server, session, "m.widgets", {"garden":widget})
+            app.press_button("Add extensions")
+            app.press_button("Connect to manager")
+            app.see("different")
+            assert requests == ["register", "account"] and not viewer()
+            account_owner = session["user_id"]
+            app.press_button("Connect to manager")
+            window = until("manager opened its room-specific page", viewer)
+            def painted():
+                pixels = subprocess.check_output(["import", "-window", window, "-depth", "8", "rgb:-"], env=app.env)
+                return pixels.count(bytes.fromhex("427cbb")) > 10000
+            until("manager painted its blue page", painted)
+            assert requests == ["register", "account", "register", "account", "ui"]
+            account_data(server, session, EVENT, {"enabled":False})
+            until("disabling provisioning closed the manager", lambda: not viewer())
+            print("PASS: Chatrix returned to Extensions with no manager. Disabled, cancelled and replaced managers received no requests. The reviewed manager verified OpenID with Synapse; a mismatched account did not open. The correct account received the room in its blue window. Disabling provisioning closed it.", flush=True)
+        finally:
+            service.shutdown()
+            thread.join()

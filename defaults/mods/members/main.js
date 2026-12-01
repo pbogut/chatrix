@@ -3,7 +3,7 @@ import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, Te
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
-import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
+import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
@@ -176,7 +176,8 @@ export default class Members extends View {
       return root.gap(8)
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Extensions"))
           .child(control("info", "Room info", "Info", () => showRoomPanel("info")))
-          .child(control("close", "Close extensions", "Close", () => closeRoomPanel())))
+           .child(control("close", "Close extensions", "Close", () => closeRoomPanel())))
+        .child(control("add-extensions", "Add extensions", "Add extensions", () => openIntegrationManager(room.id)))
         .when(!widgets?.items.length, el => el.child("No widgets in this room"))
         .child(v_flex().id("widget-list").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
           .children((widgets?.items || []).map(widget => {

@@ -64,6 +64,8 @@ Choose **Pin** in Extensions to show a widget's name and origin above the chat. 
 
 Choose **Load widget** to open its site in a separate Chatrix window. For a widget added by someone else, review the site and choose **Continue** or **Cancel**. **Revoke permissions** closes the window and withdraws this account's approval for that widget. A replacement has its own approval.
 
+Under **Room info > Extensions**, choose **Add extensions** to review the integration manager for that room. **Connect to manager** shares proof of your Matrix ID with the displayed service. **Security & Privacy > Manage integrations** shows the selected service and lets you disable it for your account.
+
 Open a pinned widget's options and choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions.
 
 With permission to manage roles, use `/op @user:server` to grant power level 50, or specify another level after the ID. `/deop @user:server` removes the override so the room default applies. Chatrix asks before lowering your own level.

@@ -106,6 +106,7 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.keyboard = initial.keyboardSettings;
+    this.managerPage = initial.managerPage;
     if (initial.sessionSettings) {
       this.sessionPage = true;
       this.run(cx, "listSessions");
@@ -208,6 +209,7 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try {
         const result = action === "scanQrImage" ? await scanQrImage(...args) : await perform(action, ...args);
+        if (action === "launchManager") closeSettings();
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin" || action === "authorizeLoginQr") cx.open_url(result);
@@ -644,6 +646,25 @@ export default class Account extends View {
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
+    else if (this.managerPage && s.user) {
+      const dest = s.managerDestination;
+      if (!dest) {
+        content.child(div().font_semibold().child("Integrations not allowed"))
+          .child(label("No integration manager is configured for this account."));
+      } else if (!s.integrationProvisioning) {
+        content.child(div().font_semibold().child("Integrations are disabled"))
+          .child(label("Enable the integration manager in Security & Privacy to add extensions."))
+          .child(button("manager-settings", "Settings", cx => {
+            this.managerPage = false; this.security = true; this.run(cx, "offlineDevice");
+          }));
+      } else {
+        content.child(div().font_semibold().child("Connect to integration manager"))
+          .child(label("Share proof of your Matrix ID with " + dest.api + " and open " + dest.ui + " for this room?"))
+          .child(button("connect-manager", this.busy ? "Connecting to manager…" : "Connect to manager",
+            cx => this.run(cx, "launchManager")).disabled(this.busy));
+      }
+      content.child(button("cancel-manager", dest && s.integrationProvisioning ? "Cancel" : "OK", () => closeSettings()).disabled(this.busy));
+    }
     else if (s.loginQr) {
       const step = s.loginQr.phase;
       content.child(div().font_semibold().child("Sign in with QR code"));
