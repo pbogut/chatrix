@@ -97,12 +97,57 @@ pub enum RoleChange {
     AddPrivileged(Vec<String>, i64),
 }
 
+fn check_member_level(levels: &RoomPowerLevels, own: &UserId, target: &UserId, value: Int) -> Result<()> {
+    ensure!(
+        levels.user_can_change_user_power_level(own, target) && levels.for_user(own) >= value,
+        "your role does not permit changing {target} to this level"
+    );
+    Ok(())
+}
+
+fn user_overrides(content: &mut Value) -> Result<&mut serde_json::Map<String, Value>> {
+    content.as_object_mut().context("invalid power levels")?
+        .entry("users").or_insert_with(|| json!({}))
+        .as_object_mut().context("invalid user levels")
+}
+
+pub(super) async fn command_role(
+    room: &Room,
+    target: &UserId,
+    level: Option<Int>,
+    confirmed: Option<Int>,
+) -> Result<Value> {
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    let (mut content, levels) = read_levels(room).await?;
+    let own = room.own_user_id();
+    let effective = level.unwrap_or(levels.users_default);
+    check_member_level(&levels, own, target, effective)?;
+    let member = room.get_member(target).await?;
+    ensure!(member.is_some_and(|m| matches!(m.membership(),
+        MembershipState::Join | MembershipState::Invite | MembershipState::Knock
+    )), "{target} is not in this room");
+    if let Some(reviewed) = confirmed {
+        ensure!(own == target && effective == reviewed, "the role changed; enter the command again");
+    } else if own == target && (level.is_none() || levels.for_user(own) > effective) {
+        return Ok(json!({"title":"Change your own power level?", "selfRole":{
+            "room":room.room_id(), "user":own, "level":level, "effective":effective
+        }}));
+    }
+    let users = user_overrides(&mut content)?;
+    if let Some(level) = level {
+        users.insert(target.to_string(), json!(level));
+    } else {
+        users.remove(target.as_str());
+    }
+    room.send_state_event_raw("m.room.power_levels", "", content).await?;
+    Ok(Value::Null)
+}
+
 pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Result<Value> {
     ensure!(room.state() == RoomState::Joined, "join the room to view its roles");
     let own = room.own_user_id();
     let levels = if let Some(change) = change {
         let (mut content, mut levels) = read_levels(room).await?;
-        let current = levels.for_user(own);
         let (ids, value, add_privileged) = match change {
             RoleChange::Member(id, value) => (vec![id], value, false),
             RoleChange::AddPrivileged(ids, value) => (ids, value, true),
@@ -110,18 +155,10 @@ pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Res
         ensure!(!ids.is_empty(), "choose at least one member");
         let value = Int::try_from(value)?;
         // A typed reserialization would drop homeserver-specific fields.
-        let users = content
-            .as_object_mut()
-            .context("invalid power levels")?
-            .entry("users")
-            .or_insert_with(|| json!({}));
-        let users = users.as_object_mut().context("invalid user levels")?;
+        let users = user_overrides(&mut content)?;
         for id in ids {
             let target = UserId::parse(id)?;
-            ensure!(
-                levels.user_can_change_user_power_level(own, &target) && current >= value,
-                "your role does not permit changing {target} to this level"
-            );
+            check_member_level(&levels, own, &target, value)?;
             if add_privileged {
                 ensure!(
                     levels.for_user(&target) <= levels.users_default,

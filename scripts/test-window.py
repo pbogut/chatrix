@@ -1333,6 +1333,35 @@ with ExitStack() as cleanup:
         until("space no longer shows the child", lambda: all(w["text"] != "Encrypted" or int(w["left"]) > 438 for w in alice.words()))
         assert alice.selected() == ROOM
         print("PASS: a promoted member changed the topic and could no longer edit after demotion; a space moderator removed its child without leaving the chat", flush=True)
+        bob.click("chat")
+        user = "@bob:chatrix.test"
+        def levels():
+            return state(alice, ROOM, "m.room.power_levels")
+        def role_command(desktop, text):
+            desktop.type_message(text, left=440)
+            desktop.press_button("Send message")
+        role_command(alice, "/deop " + user)
+        until("removed explicit moderator level", lambda: user not in levels()["users"])
+        role_command(alice, "/op " + user)
+        until("default /op level", lambda: levels()["users"].get(user) == 50)
+        role_command(alice, "/op " + user + " -1")
+        until("custom negative level", lambda: levels()["users"].get(user) == -1)
+        role_command(bob, "/op @charlie:chatrix.test 100")
+        bob.see("permit", left=440)
+        assert levels()["users"]["@charlie:chatrix.test"] == 50
+        bob.type_message("", left=440)
+        bob.xdo("key", "ctrl+a", "BackSpace")
+        role_command(alice, "/op " + user + " 100")
+        until("promoted Bob to admin", lambda: levels()["users"].get(user) == 100)
+        for action in ("Cancel", "Change my power level"):
+            role_command(bob, "/deop " + user)
+            bob.see("lose")
+            assert levels()["users"][user] == 100
+            bob.press_button(action)
+            bob.see("Send", left=440)
+        until("confirmed self-demotion", lambda: user not in levels()["users"])
+        assert levels()["com.example.setting"] == {"keep": True}
+        print("PASS: /op granted level 50, set a custom negative level and denied an unauthorised promotion. Cancelling /deop kept Bob's admin role; confirming removed his override and preserved unrelated power levels.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--upgrade"]:
         bob = Desktop("bob", root, cleanup)

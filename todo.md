@@ -100,6 +100,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--send-queue` makes Synapse reject new messages in a room and its thread. Cancel removes the failed message locally. Once the owner restores sending permission, Retry delivers the other message once, with its original thread relation or as an ordinary room message.
 
+`--roles` uses `/op` to grant the default moderator level and a custom negative level. A member's attempted promotion fails. Cancelling `/deop` keeps the member's own admin level; confirming removes the override and preserves the room's other power levels.
+
 `--polls` cancels a poll in the thread composer, posts another, votes for Fern and ends voting from the reply menu. The peer receives the thread relation and the final result. Both composers keep their drafts.
 
 `--poll-buttons` hides Poll in Element and both Chatrix composers. A Chatrix device override survives restart without changing Element. Resetting the account override restores the deployment default and preserves unrelated account data.

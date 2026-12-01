@@ -1669,7 +1669,11 @@ impl Actor {
                 let mut room_link = None;
                 match messages::composer_action(&body, markdown, commands, room_context)? {
                     messages::ComposerAction::Help => {
+                        let context = timeline.room();
+                        let can_change_roles = room_context.is_some() && context.power_levels_or_default().await
+                            .user_can_send_state(context.own_user_id(), matrix_sdk::ruma::events::StateEventType::RoomPowerLevels);
                         dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some(),
+                            "canChangeRoles":can_change_roles,
                             "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty())});
                     }
                     messages::ComposerAction::BugReport(text) => {
@@ -1710,6 +1714,9 @@ impl Actor {
                     }
                     messages::ComposerAction::MarkDirect(direct) => {
                         people::mark_direct_chat(timeline.room(), direct).await?;
+                    }
+                    messages::ComposerAction::ChangeRole(user, level) => {
+                        dialog = roles::command_role(timeline.room(), &user, level, None).await?;
                     }
                     messages::ComposerAction::OpenRoom { address, join } => {
                         let link = navigation::LinkedRoom::from_command(client, &address).await?;

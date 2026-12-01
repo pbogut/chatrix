@@ -78,6 +78,7 @@ pub(super) enum ComposerAction {
     MarkDirect(bool),
     OpenRoom { address: String, join: bool },
     ReviewLeave(Option<String>),
+    ChangeRole(matrix_sdk::ruma::OwnedUserId, Option<matrix_sdk::ruma::Int>),
     DirectChat(matrix_sdk::ruma::OwnedUserId, String),
     People(super::People),
     Rename(super::EditTarget, String),
@@ -162,6 +163,20 @@ pub(super) fn composer_action(
         "whois" => {
             let user = crate::mentions::command_user(arg).context("Usage: /whois @user:server")?;
             return Ok(ComposerAction::People(super::People::Open(user.to_string())));
+        }
+        "op" | "deop" => {
+            room_context.context("use this command in the room composer")?;
+            let usage = if name == "op" { "Usage: /op @user:server [power-level]" } else { "Usage: /deop @user:server" };
+            let mut args = arg.split_whitespace();
+            let user = crate::mentions::command_user(args.next().context(usage)?).context(usage)?;
+            let level = match (name, args.next()) {
+                ("op", Some(number)) => Some(matrix_sdk::ruma::Int::try_from(number.parse::<i64>().context(usage)?).context(usage)?),
+                ("op", None) => Some(50.into()),
+                (_, None) => None,
+                _ => anyhow::bail!(usage),
+            };
+            ensure!(args.next().is_none(), usage);
+            return Ok(ComposerAction::ChangeRole(user, level));
         }
         "remove" | "kick" | "ban" | "unban" => {
             use super::people::Moderation;

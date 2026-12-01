@@ -1378,6 +1378,8 @@ pub fn account(
                 "memberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,change:if args.len() > 2 {
                     Some(crate::backend::RoleChange::Member(arg(2)?, args.integer(3)?))
                 } else { None }}),
+                "confirmOwnRole" => Command::Room(RoomAction::ConfirmOwnRole {room:arg(1)?, user:arg(2)?, effective:args.integer(3)?,
+                    level:if args.len() > 4 { Some(args.integer(4)?) } else { None }}),
                 "grantMemberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,
                     change:Some(crate::backend::RoleChange::AddPrivileged((3..args.len()).map(arg).collect::<Result<_,_>>()?, args.integer(2)?))}),
                 "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),

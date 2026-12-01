@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     RoomState,
     ruma::{
-        OwnedServerName, RoomId, RoomOrAliasId, ServerName,
+        OwnedServerName, RoomId, RoomOrAliasId, ServerName, UserId,
         api::client::{
             directory::get_public_rooms_filtered,
             room::{Visibility, create_room},
@@ -143,6 +143,7 @@ pub enum RoomAction {
         room: String,
         change: Option<super::roles::RoleChange>,
     },
+    ConfirmOwnRole { room: String, user: String, level: Option<i64>, effective: i64 },
     Permissions {
         room: String,
         change: Option<(String, i64)>,
@@ -388,6 +389,12 @@ impl Actor {
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
                 return super::roles::member_roles(&room, change).await;
+            }
+            RoomAction::ConfirmOwnRole { room, user, level, effective } => {
+                let room = self.timeline(&room)?.room();
+                let target = UserId::parse(user)?;
+                let level = level.map(TryInto::try_into).transpose()?;
+                return super::roles::command_role(room, &target, level, Some(effective.try_into()?)).await;
             }
             RoomAction::Version {
                 room,

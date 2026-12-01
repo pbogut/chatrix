@@ -279,6 +279,7 @@ export default class Account extends View {
         if (action === "closePollHistory") this.pollsPage = false;
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
         if (action === "leaveSelection") closeSettings();
+        if (action === "confirmOwnRole") closeSettings();
         if (action === "roomAddresses") {
           if (!this.aliases && result.local?.length === 0) this.localAddressesOpen = true;
           this.aliases = result;
@@ -365,6 +366,13 @@ export default class Account extends View {
             });
           }).disabled(!!this.busy))
           .child(button("cancel-verification", "Cancel", () => closeSettings()).disabled(!!this.busy));
+      } else if (this.commandInfo.selfRole) {
+        const {room, user, level, effective} = this.commandInfo.selfRole;
+        page.child(label(`Your power level in this room will be ${effective}. You may lose the ability to change it back.`))
+          .when(!!this.error, el => el.child(label(this.error)))
+          .child(button("confirm-own-role", "Change my power level", cx => this.run(cx, "confirmOwnRole", room, user, effective,
+            ...(level == null ? [] : [level]))).disabled(!!this.busy))
+          .child(button("cancel-own-role", "Cancel", () => closeSettings()).disabled(!!this.busy));
       } else if (help) {
         page.child(close);
         const group = (title, rows) => {
@@ -392,6 +400,10 @@ export default class Account extends View {
           ["/converttodm, /converttoroom", "Change whether this room appears under People."],
           ["/remove, /kick @user:server [reason]", "Remove a member or withdraw an invitation."],
           ["/ban @user:server [reason]", "Ban a user."], ["/unban @user:server", "Lift a ban."],
+        ]);
+        if (this.commandInfo.canChangeRoles) group("Power levels", [
+          ["/op @user:server [level]", "Set a member's power level. The default is 50."],
+          ["/deop @user:server", "Remove the member's power level override."],
         ]);
         group("Advanced", [
           ["/help", "List commands."], ["/whois @user:server", "View a profile."],
