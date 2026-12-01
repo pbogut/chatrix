@@ -2867,7 +2867,7 @@ impl Row {
     }
 }
 
-fn row(
+pub(crate) fn row(
     item: &TimelineItem,
     media: &crate::media::Media,
     user: &matrix_sdk::ruma::UserId,

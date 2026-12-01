@@ -1068,17 +1068,19 @@ pub fn account(
     };
     HostModule::new("account")
         .function("exportRoomName", move |_| Ok(host(json!(export_name))))
-        .async_function("saveRoomExport", move |_| {
+        .async_function("saveRoomExport", move |args| {
             let (room, session, _) = export.clone().ok_or_else(|| HostError::new("open Export chat first"))?;
+            let format: crate::media::ExportFormat = serde_json::from_value(json!(args.string(0)?))
+                .map_err(|_| HostError::new("unknown export format"))?;
             let backend = export_backend.clone();
             let (reply, rx) = tokio::sync::oneshot::channel();
-            export_picker.try_send(NativeFilePicker { dialog: FileDialog::Save("chat-export.json".into()), reply })
+            export_picker.try_send(NativeFilePicker { dialog: FileDialog::Save(format!("chat-export.{}", format.extension())), reply })
                 .map_err(|_| HostError::new("file chooser busy"))?;
             Ok(async move {
                 let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
                 let Some(path) = path else { return Ok(HostValue::Null); };
                 if backend.state.read().unwrap().selection.room != room { return Err(HostError::new("room changed")); }
-                let count = backend.media.export_room(session, room, path).await.map_err(|e| HostError::new(e.to_string()))?;
+                let count = backend.media.export_room(session, room, path, format).await.map_err(|e| HostError::new(e.to_string()))?;
                 Ok(host(json!(count)))
             })
         })

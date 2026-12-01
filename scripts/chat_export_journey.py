@@ -12,6 +12,7 @@ def run(alice, bob, until, directory, server):
     alice.type_message("DraftFern")
     alice.press_button("Room info: Encrypted workshop")
     alice.press_button("Export chat")
+    alice.press_button("JSON")
     alice.press_button("Save chat export")
     alice.pick_file(None, save=True)
     alice.see("cancelled")
@@ -36,3 +37,27 @@ def run(alice, bob, until, directory, server):
     alice.see("DraftFern", left=440)
     until("returned to room info", lambda: "Share room" in json.loads(alice.accessible_controls()))
     print("PASS: cancelled the native chooser, then exported the encrypted room. The JSON contained decrypted messages in order, the room name, and event IDs matching Synapse's ciphertext. The unsent draft stayed in Chatrix.", flush=True)
+
+    bob.send("/html <b>Orchard</b>")
+    alice.see("Orchard", left=440)
+    bob.send("/plain The <grove> & the sky")
+    alice.see("sky", left=440)
+    alice.press_button("Export chat")
+    for extension in ("html", "txt"):
+        if extension == "txt":
+            alice.press_button("Plain text")
+        alice.press_button("Save chat export")
+        destination = directory / ("transcript." + extension)
+        alice.pick_file(destination, save=True)
+        until("saved " + extension, destination.exists)
+        text = destination.read_text()
+        if extension == "html":
+            assert "<b>Orchard</b>" in text and "The &lt;grove&gt; &amp; the sky" in text
+            assert "<title>Encrypted workshop</title>" in text
+        else:
+            assert "bob: The <grove> & the sky" in text
+        assert text.index("Persimmon") < text.index("Tamarind") < text.index("Orchard")
+        assert "DraftFern" not in text
+    alice.press_button("Close")
+    alice.see("DraftFern", left=440)
+    print("PASS: the default HTML file retained bold text and escaped literal markup. The plain-text file kept the literal characters, sender and message order.", flush=True)

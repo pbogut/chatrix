@@ -84,6 +84,8 @@ Choose **Share** from the message menu to copy or scan a link to that event. Tur
 
 **Room info > Share room** starts with the room link. Select **Link to most recent message** to share the latest event instead.
 
+**Room info > Export chat** saves the current timeline as HTML, plain text or JSON. The saved file contains readable copies of messages this device can decrypt. Unsent drafts stay in the composer.
+
 **Room info > Report room** sends your reason to your homeserver administrator. You can stay in the room. Selecting **Leave room** asks for confirmation after the report is sent. Deployments can add instructions to the report form with `report_event.admin_message_md` in `config.json`.
 
 Choose **View source** on a sent message to inspect or copy its Matrix event. For an encrypted message, you can compare the decrypted JSON with the original encrypted event. For an edit, the viewer shows the replacement event and its ID.

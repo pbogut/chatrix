@@ -60,6 +60,7 @@ export default class Account extends View {
     const initial = details(), room = initial.settingsRoom;
     this.source = messageSource();
     this.exportName = exportRoomName();
+    this.exportFormat = "html";
     this.keyboard = initial.keyboardSettings;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.security);
   }
@@ -323,13 +324,16 @@ export default class Account extends View {
     if (this.exportName != null) {
       return v_flex().size_full().p(16).gap(8).bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)
         .child(div().font_semibold().child("Export chat: " + this.exportName))
-        .child(label("Save the current timeline as JSON. Messages that this device can decrypt will be readable in the file."))
+        .child(label("Save the current timeline. Messages that this device can decrypt will be readable in the file."))
+        .child(h_flex().flex_wrap().gap(6).children([["html","HTML"], ["text","Plain text"], ["json","JSON"]].map(([value, name]) =>
+          button("format-" + value, name, cx => { this.exportFormat = value; this.info = ""; cx.notify(); })
+            .disabled(!!this.busy).when(this.exportFormat === value, el => el.child(" ✓")))))
         .child(button("save-export", "Save chat export", cx => {
           if (this.busy) return;
           this.busy = true; this.error = ""; this.info = ""; cx.notify();
           cx.spawn(async cx => {
             try {
-              const count = await saveRoomExport();
+              const count = await saveRoomExport(this.exportFormat);
               this.info = count === null ? "Export cancelled" : `Exported ${count} events`;
             } catch (e) { this.error = String(e); }
             this.busy = false; cx.notify();
