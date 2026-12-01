@@ -90,6 +90,7 @@ pub enum FramePage {
     Location(AttachmentTarget),
     Share { room: String, session: String, event_link: Option<String>, room_link: String, from_message: bool },
     MessageSource { room: String, session: String, source: Value },
+    RoomExport { room: String, session: String, name: String },
 }
 
 pub fn chat(
@@ -119,6 +120,8 @@ pub fn chat(
     let room_share_backend = backend.clone();
     let source_frame = frame.clone();
     let source_backend = backend.clone();
+    let export_frame = frame.clone();
+    let export_backend = backend.clone();
     let discard = media.clone();
     let drafts = backend.clone();
     let selection = backend.clone();
@@ -264,6 +267,16 @@ pub fn chat(
         })
         .function("openLocationShare", move |args| {
             location.try_send(FramePage::Location(attachment_target(args, 1)?))
+                .map_err(|_| HostError::new("window closed"))?;
+            Ok(HostValue::Null)
+        })
+        .function("openRoomExport", move |args| {
+            let id = args.string(0)?;
+            let s = export_backend.state.read().unwrap();
+            let room = s.rooms.iter().find(|r| r.id == id && s.selection.room == id && !r.space)
+                .ok_or_else(|| HostError::new("choose the open room"))?;
+            let session = export_backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            export_frame.try_send(FramePage::RoomExport { room: id.into(), name: room.name.clone(), session })
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
@@ -1038,6 +1051,13 @@ pub fn account(
     let history = state.clone();
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
+    let export = match &initial_page {
+        FramePage::RoomExport { room, session, name } => Some((room.clone(), session.clone(), name.clone())),
+        _ => None,
+    };
+    let export_name = export.as_ref().map(|(_, _, name)| name.clone());
+    let export_backend = backend.clone();
+    let export_picker = account_picker.clone();
     let source = match &initial_page {
         FramePage::MessageSource { source, .. } => Some(host(source.clone())),
         _ => None,
@@ -1047,6 +1067,21 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .function("exportRoomName", move |_| Ok(host(json!(export_name))))
+        .async_function("saveRoomExport", move |_| {
+            let (room, session, _) = export.clone().ok_or_else(|| HostError::new("open Export chat first"))?;
+            let backend = export_backend.clone();
+            let (reply, rx) = tokio::sync::oneshot::channel();
+            export_picker.try_send(NativeFilePicker { dialog: FileDialog::Save("chat-export.json".into()), reply })
+                .map_err(|_| HostError::new("file chooser busy"))?;
+            Ok(async move {
+                let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
+                let Some(path) = path else { return Ok(HostValue::Null); };
+                if backend.state.read().unwrap().selection.room != room { return Err(HostError::new("room changed")); }
+                let count = backend.media.export_room(session, room, path).await.map_err(|e| HostError::new(e.to_string()))?;
+                Ok(host(json!(count)))
+            })
+        })
         .function("messageSource", move |_| Ok(source.clone().unwrap_or(HostValue::Null)))
         .component("LoginCode", move |_, _, _| {
             use gpui::{IntoElement, ParentElement, Styled};

@@ -14,6 +14,7 @@ use std::{
 };
 
 mod audio;
+mod chat_export;
 mod video;
 pub mod voice;
 
@@ -227,6 +228,21 @@ impl Media {
     pub fn session_id(&self) -> Option<String> {
         self.session.lock().unwrap().as_ref().map(|s| s.id.clone())
     }
+    fn session_client(&self, id: &str) -> Result<Client> {
+        self.session.lock().unwrap().as_ref().filter(|s| s.id == id)
+            .map(|s| s.client.clone()).ok_or_else(|| anyhow::anyhow!("account changed"))
+    }
+
+    fn save_file(&self, session: &str, path: &std::path::Path,
+                 write: impl FnOnce(&mut std::fs::File) -> Result<()>) -> Result<()> {
+        let parent = path.parent().ok_or_else(|| anyhow::anyhow!("missing destination folder"))?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+        write(temp.as_file_mut())?;
+        let current = self.session.lock().unwrap();
+        ensure!(current.as_ref().is_some_and(|s| s.id == session), "account changed");
+        temp.persist(path)?;
+        Ok(())
+    }
     pub fn has_staged_attachments(&self) -> bool {
         self.session.lock().unwrap().as_ref().is_some_and(|s| !s.attachments.is_empty())
     }
@@ -237,15 +253,7 @@ impl Media {
         file: Download,
         path: std::path::PathBuf,
     ) -> Result<()> {
-        let client = self
-            .session
-            .lock()
-            .unwrap()
-            .as_ref()
-            .filter(|s| s.id == session)
-            .ok_or_else(|| anyhow::anyhow!("account changed"))?
-            .client
-            .clone();
+        let client = self.session_client(&session)?;
         let media = self.clone();
         self.runtime
             .spawn(async move {
@@ -260,18 +268,7 @@ impl Media {
                     .await?;
                 tokio::task::spawn_blocking(move || {
                     use std::io::Write;
-                    let mut temp = tempfile::NamedTempFile::new_in(
-                        path.parent()
-                            .ok_or_else(|| anyhow::anyhow!("missing destination folder"))?,
-                    )?;
-                    temp.write_all(&bytes)?;
-                    let current = media.session.lock().unwrap();
-                    ensure!(
-                        current.as_ref().is_some_and(|s| s.id == session),
-                        "account changed"
-                    );
-                    temp.persist(path)?;
-                    Ok(())
+                    media.save_file(&session, &path, |f| Ok(f.write_all(&bytes)?))
                 })
                 .await?
             })

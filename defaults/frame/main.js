@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
-import { LoginCode, VerificationCode, scanQrImage, messageSource } from "account";
+import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, saveRoomExport } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -59,6 +59,7 @@ export default class Account extends View {
     });
     const initial = details(), room = initial.settingsRoom;
     this.source = messageSource();
+    this.exportName = exportRoomName();
     this.keyboard = initial.keyboardSettings;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.security);
   }
@@ -319,6 +320,24 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
+    if (this.exportName != null) {
+      return v_flex().size_full().p(16).gap(8).bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)
+        .child(div().font_semibold().child("Export chat: " + this.exportName))
+        .child(label("Save the current timeline as JSON. Messages that this device can decrypt will be readable in the file."))
+        .child(button("save-export", "Save chat export", cx => {
+          if (this.busy) return;
+          this.busy = true; this.error = ""; this.info = ""; cx.notify();
+          cx.spawn(async cx => {
+            try {
+              const count = await saveRoomExport();
+              this.info = count === null ? "Export cancelled" : `Exported ${count} events`;
+            } catch (e) { this.error = String(e); }
+            this.busy = false; cx.notify();
+          });
+        }).disabled(!!this.busy))
+        .when(this.busy || !!this.info || !!this.error, el => el.child(label(this.error || this.info || "Exporting…")))
+        .child(button("close-export", "Close", () => closeSettings()).disabled(!!this.busy));
+    }
     if (this.source) {
       const source = this.source;
       const copy = (name, value) => button("copy-" + name, "Copy " + name, cx => cx.write_to_clipboard(value));

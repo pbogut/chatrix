@@ -4,7 +4,7 @@ import { quotedSelection } from "./format.js";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
-import { audioPlayback, toggleAudio, roomLink, openRoomShare, showRoomSearch, reportRoom, reportNotice, leaveRoom } from "chatrix";
+import { audioPlayback, toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -296,6 +296,7 @@ export default class Members extends View {
           .child(section().child(entry("copy-link", "Copy link", cx =>
             this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
             .child(entry("share-room", "Share room", cx => this.run(cx, () => openRoomShare(room.id))))
+            .child(entry("export-chat", "Export chat", () => openRoomExport(room.id)))
             .child(entry("room-settings", "Room settings", () => openRoomSettings(room.id)))
             .child(entry("report-room", "Report room", cx => {
               const reason = TextareaState.new({placeholder:"Reason"});
