@@ -2774,7 +2774,7 @@ impl Actor {
             !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
             "not a joined chat room"
         );
-        let mut builder = room.timeline_builder().track_read_marker_and_receipts(
+        let mut builder = room.timeline_builder().event_filter(effects::timeline_event).track_read_marker_and_receipts(
             matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
         );
         if let Some(target) = target {
@@ -2905,6 +2905,7 @@ impl Actor {
                 .timeline
                 .room()
                 .timeline_builder()
+                .event_filter(effects::timeline_event)
                 .with_focus(matrix_sdk_ui::timeline::TimelineFocus::PinnedEvents)
                 .build()
                 .await?;

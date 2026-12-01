@@ -30,8 +30,8 @@ def run(app, server, until):
         app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1)
         app.xdo("type", command)
         app.press_button("Send message")
-    def post(body, relation=None):
-        content = {"msgtype":"m.text", "body":body + " 🎉"}
+    def post(body, relation=None, kind="m.text"):
+        content = {"msgtype":kind, "body":body + " 🎉" if kind == "m.text" else body}
         if relation:
             content["m.relates_to"] = {"rel_type":"m.thread", "event_id":relation,
                                        "m.in_reply_to":{"event_id":relation}, "is_falling_back":True}
@@ -71,7 +71,12 @@ def run(app, server, until):
     app.press_button("Show chat effects: on")
     app.press_button("Back to chat")
     until("account preference synced", lambda: account_data(server, session, key).get("showChatEffects") is False)
-    post("Azalea")
+    post("Azalea", kind="nic.custom.confetti")
+    app.see("Azalea", left=440)
+    assert not confetti()
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
     app.see("Azalea", left=440)
     assert not confetti()
     preferences()

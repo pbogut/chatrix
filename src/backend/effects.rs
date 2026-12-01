@@ -48,6 +48,25 @@ const EFFECTS: &[Effect] = &[
     },
 ];
 
+/// Keep the SDK's normal timeline entries plus the message types used by
+/// Element's effects. Their text stays readable even when animations are off.
+pub(super) fn timeline_event(
+    event: &matrix_sdk::ruma::events::AnySyncTimelineEvent,
+    rules: &matrix_sdk::ruma::room_version_rules::RoomVersionRules,
+) -> bool {
+    use matrix_sdk::ruma::events::{
+        AnySyncMessageLikeEvent, AnySyncTimelineEvent, SyncMessageLikeEvent,
+        room::message::Relation,
+    };
+    matrix_sdk_ui::timeline::default_event_filter(event, rules)
+        || matches!(
+            event,
+            AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(ev)))
+                if !matches!(ev.content.relates_to, Some(Relation::Replacement(_)))
+                    && EFFECTS.iter().any(|e| ev.content.msgtype() == e.msgtype)
+        )
+}
+
 pub(super) fn command(
     name: &str,
     body: &str,
