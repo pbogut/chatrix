@@ -3,7 +3,10 @@ use matrix_sdk::{
     Client, RoomMemberships, RoomState,
     ruma::{
         OwnedEventId, RoomId,
-        api::client::{room::get_room_event, state::get_state_events},
+        api::client::{
+            room::get_room_event,
+            state::{get_state_event_for_key, get_state_events},
+        },
     },
 };
 use serde_json::{Value, json};
@@ -13,9 +16,15 @@ pub enum Tool {
     Servers,
     State,
     StateEvent(OwnedEventId),
+    EditState {
+        kind: String,
+        key: String,
+        expected: OwnedEventId,
+        content: Value,
+    },
 }
 
-pub(super) async fn read(client: &Client, id: &str, tool: Tool) -> Result<Value> {
+pub(super) async fn run(client: &Client, id: &str, tool: Tool) -> Result<Value> {
     let room = client
         .get_room(&RoomId::parse(id)?)
         .filter(|room| room.state() == RoomState::Joined)
@@ -61,7 +70,32 @@ pub(super) async fn read(client: &Client, id: &str, tool: Tool) -> Result<Value>
                 .await?;
             let source: Value = result.event.deserialize_as()?;
             ensure!(source["state_key"].is_string(), "this is not a state event");
-            Ok(source)
+            let kind = source["type"].as_str().context("event type missing")?;
+            let editable = room
+                .power_levels()
+                .await
+                .is_ok_and(|levels| levels.user_can_send_state(room.own_user_id(), kind.into()));
+            Ok(json!({"source":source,"editable":editable}))
+        }
+        Tool::EditState {
+            kind,
+            key,
+            expected,
+            content,
+        } => {
+            ensure!(content.is_object(), "Event content must be a JSON object");
+            let mut request =
+                get_state_event_for_key::v3::Request::new(id, kind.as_str().into(), key.clone());
+            request.format = get_state_event_for_key::v3::StateEventFormat::Event;
+            let current: Value = client.send(request).await?.into_event().deserialize_as()?;
+            ensure!(
+                current["event_id"] == expected.as_str()
+                    && current["type"] == kind
+                    && current["state_key"] == key,
+                "Room state changed or could not be verified. Refresh room state before editing."
+            );
+            let sent = super::source_editor::send_state(&room, &kind, &key, content).await?;
+            Ok(json!(sent))
         }
     }
 }

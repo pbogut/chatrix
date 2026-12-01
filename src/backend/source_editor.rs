@@ -1,5 +1,8 @@
 use anyhow::{Context, Result, ensure};
-use matrix_sdk::{Room, ruma::events::StateEventType};
+use matrix_sdk::{
+    Room,
+    ruma::{OwnedEventId, events::StateEventType},
+};
 use matrix_sdk_ui::timeline::EventTimelineItem;
 use serde_json::{Value, json};
 
@@ -44,6 +47,31 @@ pub struct SourceEdit {
     pub content: Value,
 }
 
+pub(super) async fn send_state(
+    room: &Room,
+    kind: &str,
+    key: &str,
+    content: Value,
+) -> Result<OwnedEventId> {
+    let event_type = StateEventType::from(kind);
+    ensure!(
+        room.power_levels()
+            .await?
+            .user_can_send_state(room.own_user_id(), event_type.clone()),
+        "your role cannot send that state event"
+    );
+    if event_type == StateEventType::RoomEncryption && !room.encryption_state().is_encrypted() {
+        ensure!(
+            room.client().cached_room_encryption_policy().await?["force_disable"] != true,
+            "your server requires encryption to stay disabled"
+        );
+    }
+    Ok(room
+        .send_state_event_raw(kind, key, content)
+        .await?
+        .event_id)
+}
+
 impl SourceEdit {
     pub(super) async fn send(self, room: &Room, event: &EventTimelineItem) -> Result<Value> {
         let raw = event.latest_json().context("event source unavailable")?;
@@ -60,28 +88,15 @@ impl SourceEdit {
             "Event content must be a JSON object"
         );
         ensure!(!self.kind.trim().is_empty(), "Enter an event type");
-        let power = room.power_levels().await?;
-        let user = room.own_user_id();
         let id = if editor.get("stateKey").is_some() {
             let key = self.state_key.context("Enter a state key")?;
-            let kind = StateEventType::from(self.kind.as_str());
-            ensure!(
-                power.user_can_send_state(user, kind.clone()),
-                "your role cannot send that state event"
-            );
-            if kind == StateEventType::RoomEncryption && !room.encryption_state().is_encrypted() {
-                ensure!(
-                    room.client().cached_room_encryption_policy().await?["force_disable"] != true,
-                    "your server requires encryption to stay disabled"
-                );
-            }
-            room.send_state_event_raw(&self.kind, &key, self.content)
-                .await?
-                .event_id
+            send_state(room, &self.kind, &key, self.content).await?
         } else {
             ensure!(self.state_key.is_none(), "this is a timeline event");
             ensure!(
-                power.user_can_send_message(user, self.kind.as_str().into()),
+                room.power_levels()
+                    .await?
+                    .user_can_send_message(room.own_user_id(), self.kind.as_str().into()),
                 "your role cannot send that event"
             );
             room.send_raw(&self.kind, self.content)

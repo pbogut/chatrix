@@ -2573,7 +2573,7 @@ impl Actor {
                 let settings = crate::appearance::Appearance::change_room_url_previews(&account.directory, id, enabled)?;
                 self.handle.edit(|s| s.appearance = settings);
             }
-            Command::DeveloperTool(id, tool) => return developer_tools::read(client, &id, tool).await,
+            Command::DeveloperTool(id, tool) => return developer_tools::run(client, &id, tool).await,
             Command::RoomTimelineSettings { room, scope, key, value } => {
                 return self.room_timeline_settings(&room, &scope, &key, &value).await;
             }

@@ -5,7 +5,7 @@ from urllib.request import Request, urlopen
 from session_record_journey import account_data
 
 
-def run(app, server, until):
+def run(app, server, until, other_user):
     def room_menu(word):
         bounds = app.see(word, left=70, right=438)
         app.xdo("mousemove", "--window", app.window, int(bounds["left"]) + 4, int(bounds["top"]) + 4, "click", 3)
@@ -70,6 +70,21 @@ def run(app, server, until):
     app.see("Shoots", left=800)
     app.see("Peppermint", left=440, right=800)
     print("PASS: /devtools in a thread copied the exact root event ID and DM room ID. Closing it restored the thread next to the unsent room draft.", flush=True)
+    bob = other_user()
+    bob.sign_in()
+    if "Dismiss sections announcement" in json.loads(bob.accessible_controls()):
+        bob.press_button("Dismiss sections announcement")
+    bob.click("DM", left=70, right=438)
+    x, y, _, h = json.loads(bob.accessible_controls("--bounds", "Send message"))
+    bob.xdo("mousemove", "--window", bob.window, x - 40, y + h // 2, "click", 1, "type", "/devtools")
+    bob.press_button("Send message")
+    bob.press_button("Explore room state")
+    bob.press_button("org.chatrix.garden")
+    bob.press_button("border")
+    bob.press_button("Copy state event")
+    assert json.loads(bob.run("xclip", "-selection", "clipboard", "-o").stdout)["content"] == {"plant":"fennel"}
+    assert "Edit state event" not in json.loads(bob.accessible_controls())
+    print("PASS: the ordinary member read the owner's update but had no edit button.", flush=True)
 
 
 def state_explorer(app, server, session, room, copy):
@@ -99,5 +114,33 @@ def state_explorer(app, server, session, room, copy):
     app.press_button("Show empty content: off")
     app.press_button("retired")
     assert json.loads(copy("Copy state event"))["content"] == {}
+    app.press_button("Back to state keys")
+    app.press_button("border")
+    app.press_button("Edit state event")
+    def replace(text):
+        app.click("content", dy=38)
+        app.xdo("key", "ctrl+a", "type", text)
+    replace("{")
+    app.press_button("Send state event")
+    app.see("Invalid")
+    replace('{"plant":"sage"}')
+    stale = put("border", {"plant":"basil"})
+    app.press_button("Send state event")
+    app.see("Refresh")
+    app.press_button("Cancel edit")
+    app.press_button("Back to state keys")
+    app.press_button("Back to event types")
+    app.press_button("Refresh room state")
+    app.press_button(kind)
+    app.press_button("border")
+    assert json.loads(copy("Copy state event"))["event_id"] == stale
+    app.press_button("Edit state event")
+    replace('{"plant":"fennel"}')
+    app.press_button("Send state event")
+    saved = copy("Copy sent event ID")
+    app.press_button("View sent event")
+    current = json.loads(copy("Copy state event"))
+    assert current["event_id"] == saved and current["content"] == {"plant":"fennel"}
     app.press_button("Back to developer tools")
     print("PASS: the room state explorer showed a custom event type and both state keys. Hiding empty content removed only the retired key. Copied JSON matched the latest event ID and content.", flush=True)
+    print("PASS: the state editor rejected invalid JSON and a stale source. After refresh, sending changed only the selected state key. View sent event showed the new Matrix event ID and content.", flush=True)

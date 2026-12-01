@@ -1532,6 +1532,11 @@ pub fn account(
                 "exploreRoomState" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::State),
                 "readStateSource" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::StateEvent(
                     matrix_sdk::ruma::EventId::parse(args.string(2)?).map_err(|e| HostError::new(e.to_string()))?)),
+                "editRoomState" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::EditState {
+                    kind:arg(2)?, key:arg(3)?,
+                    expected:matrix_sdk::ruma::EventId::parse(args.string(4)?).map_err(|e| HostError::new(e.to_string()))?,
+                    content:serde_json::from_str(args.string(5)?).map_err(|e| HostError::new(format!("Invalid JSON: {e}")))?,
+                }),
                 "roomTimelineSettings" => Command::RoomTimelineSettings {
                     room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
                 },
