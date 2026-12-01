@@ -1,8 +1,14 @@
+use super::terms::{self, Term};
 use crate::{config::IntegrationManagerConfig, widget_viewer::loadable_url};
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::Client;
 use reqwest::Url;
 use serde_json::{Value, json};
+
+pub(super) enum Connection {
+    Open(Url),
+    Terms(Vec<Term>),
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Manager {
@@ -31,16 +37,36 @@ impl Manager {
         self.api.authority()
     }
 
-    pub(super) async fn check_current(&self, client: &Client, config: &IntegrationManagerConfig) -> Result<()> {
-        ensure!(primary(client, config, true).await?.as_ref() == Some(self),
-            "the integration manager changed; review it again");
-        let preference = client.account().fetch_account_data(super::widgets::PROVISIONING_EVENT.into()).await?;
-        ensure!(preference.map(|r| r.get_field::<bool>("enabled")).transpose()?.flatten() != Some(false),
-            "integrations are disabled");
+    pub(super) async fn check_current(
+        &self,
+        client: &Client,
+        config: &IntegrationManagerConfig,
+    ) -> Result<()> {
+        ensure!(
+            primary(client, config, true).await?.as_ref() == Some(self),
+            "the integration manager changed; review it again"
+        );
+        let preference = client
+            .account()
+            .fetch_account_data(super::widgets::PROVISIONING_EVENT.into())
+            .await?;
+        ensure!(
+            preference
+                .map(|r| r.get_field::<bool>("enabled"))
+                .transpose()?
+                .flatten()
+                != Some(false),
+            "integrations are disabled"
+        );
         Ok(())
     }
 
-    pub(super) async fn connect(&self, room: &matrix_sdk::Room, dark: bool) -> Result<Url> {
+    pub(super) async fn connect(
+        &self,
+        room: &matrix_sdk::Room,
+        dark: bool,
+        reviewed: Option<&[Term]>,
+    ) -> Result<Connection> {
         let client = room.client();
         let http = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
@@ -58,7 +84,50 @@ impl Manager {
             .context("integration manager did not issue a token")?;
         let mut check = Url::parse(&endpoint("account"))?;
         check.query_pairs_mut().append_pair("scalar_token", token);
-        let account = response(http.get(check)).await?;
+        let (status, mut account) = read(http.get(check.clone())).await?;
+        if account["errcode"] == "M_TERMS_NOT_SIGNED" {
+            let endpoint = self.api.join("/_matrix/integrations/v1/terms")?;
+            let saved = terms::account_terms(&client).await?;
+            let accepted = saved
+                .get("accepted")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let all = terms::policies(&response(http.get(endpoint.clone())).await?, accepted)?;
+            ensure!(
+                !all.is_empty(),
+                "the integration manager requires terms but supplied none"
+            );
+            let missing: Vec<_> = all
+                .iter()
+                .filter(|term| !accepted.iter().any(|a| a.as_str() == Some(&term.url)))
+                .cloned()
+                .collect();
+            if !missing.is_empty() && reviewed != Some(&missing) {
+                return Ok(Connection::Terms(missing));
+            }
+            let urls: Vec<_> = all.iter().map(|t| t.url.as_str()).collect();
+            let agreement = http
+                .post(endpoint)
+                .bearer_auth(token)
+                .json(&json!({"user_accepts":urls}))
+                .send()
+                .await
+                .map_err(reqwest::Error::without_url)?;
+            ensure!(
+                agreement.status().is_success(),
+                "integration manager rejected the agreement: {}",
+                agreement.status()
+            );
+            account = response(http.get(check)).await?;
+            ensure!(
+                account["user_id"] == room.own_user_id().as_str(),
+                "integration manager returned a different account"
+            );
+            terms::record(&client, &all).await?;
+        } else {
+            ensure!(status.is_success(), "integration manager returned {status}");
+        }
         ensure!(
             account["user_id"] == room.own_user_id().as_str(),
             "integration manager returned a different account"
@@ -70,11 +139,17 @@ impl Manager {
             .append_pair("room_name", &name)
             .append_pair("theme", if dark { "dark" } else { "light" })
             .append_pair("scalar_token", token);
-        Ok(ui)
+        Ok(Connection::Open(ui))
     }
 }
 
 async fn response(request: reqwest::RequestBuilder) -> Result<Value> {
+    let (status, content) = read(request).await?;
+    ensure!(status.is_success(), "integration manager returned {status}");
+    Ok(content)
+}
+
+async fn read(request: reqwest::RequestBuilder) -> Result<(reqwest::StatusCode, Value)> {
     let mut response = request.send().await.map_err(reqwest::Error::without_url)?;
     let status = response.status();
     let mut bytes = Vec::new();
@@ -91,12 +166,7 @@ async fn response(request: reqwest::RequestBuilder) -> Result<Value> {
     }
     let content =
         serde_json::from_slice::<Value>(&bytes).context("invalid integration manager response")?;
-    ensure!(
-        content["errcode"] != "M_TERMS_NOT_SIGNED",
-        "the manager requires agreement to its terms"
-    );
-    ensure!(status.is_success(), "integration manager returned {status}");
-    Ok(content)
+    Ok((status, content))
 }
 
 pub(super) async fn primary(

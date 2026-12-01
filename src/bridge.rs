@@ -1590,7 +1590,10 @@ pub fn account(
                 "integrationProvisioning" => Command::IntegrationProvisioning(arg(1)?.parse().map_err(|_| HostError::new("expected true or false"))?),
                 "launchManager" => {
                     let (room, session, reviewed) = manager_launch.clone().ok_or_else(|| HostError::new("review the integration manager first"))?;
-                    Command::LaunchManager { room, session, reviewed }
+                    let terms = if args.len() > 1 {
+                        Some(serde_json::from_str(&arg(1)?).map_err(|_| HostError::new("invalid reviewed terms"))?)
+                    } else { None };
+                    Command::LaunchManager { room, session, reviewed, terms }
                 }
                 "windowPreference" => Command::WindowPreference(arg(1)?, args.boolean(2)?),
                 #[cfg(target_os = "linux")]

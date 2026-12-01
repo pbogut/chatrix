@@ -43,6 +43,7 @@ mod threads;
 mod versions;
 mod widgets;
 mod integrations;
+mod terms;
 pub use integrations::Manager as IntegrationManager;
 pub use widgets::LayoutChange as WidgetLayoutChange;
 mod url_previews;
@@ -438,7 +439,7 @@ pub enum Command {
     SetPin(String, String, bool),
     AccountPreference(String, String),
     IntegrationProvisioning(bool),
-    LaunchManager { room: String, session: String, reviewed: IntegrationManager },
+    LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>> },
     Message {
         room: String,
         row: String,
@@ -2032,7 +2033,7 @@ impl Actor {
                 widgets::set_provisioning(client, enabled).await?;
                 self.handle.edit(|s| s.integration_provisioning = Some(enabled));
             }
-            Command::LaunchManager { room, session, reviewed } => {
+            Command::LaunchManager { room, session, reviewed, terms } => {
                 ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 reviewed.check_current(client, &self.deployment.integration_manager).await?;
@@ -2040,10 +2041,15 @@ impl Actor {
                     let state = self.handle.state.read().unwrap();
                     state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults)
                 };
-                let url = reviewed.connect(self.timeline(&room)?.room(), dark).await?;
+                let connection = reviewed.connect(self.timeline(&room)?.room(), dark, terms.as_deref()).await?;
                 reviewed.check_current(client, &self.deployment.integration_manager).await?;
-                self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
-                    crate::widget_viewer::Content::Manager(reviewed), session, url, "Integration manager").await?);
+                match connection {
+                    integrations::Connection::Terms(terms) => return Ok(json!({"terms":terms})),
+                    integrations::Connection::Open(url) => {
+                        self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
+                            crate::widget_viewer::Content::Manager(reviewed), session, url, "Integration manager").await?);
+                    }
+                }
             }
             Command::AccountPreference(key, value) => {
                 ensure!(

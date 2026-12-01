@@ -1,33 +1,14 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::time::Duration;
+use super::terms::{self, Term};
 
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Client,
-    ruma::{ClientSecret, OwnedClientSecret, OwnedSessionId, serde::Raw, thirdparty::Medium},
+    ruma::{ClientSecret, OwnedClientSecret, OwnedSessionId, thirdparty::Medium},
 };
 use reqwest::{RequestBuilder, StatusCode, Url};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
-
-#[derive(Deserialize)]
-struct Policy {
-    version: String,
-    #[serde(flatten)]
-    languages: BTreeMap<String, Translation>,
-}
-
-#[derive(Deserialize)]
-struct Translation {
-    name: String,
-    url: String,
-}
-
-#[derive(Clone, Deserialize, Serialize, PartialEq)]
-struct Term {
-    name: String,
-    version: String,
-    url: String,
-}
+use serde_json::{Value, json};
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct DirectoryReview {
@@ -307,26 +288,7 @@ impl Directory {
         let mut terms = Vec::new();
         if response.status() != StatusCode::NOT_FOUND {
             let content = response_json(response).await?;
-            let policies: BTreeMap<String, Policy> =
-                serde_json::from_value(content["policies"].clone())
-                    .context("invalid identity server policies")?;
-            for policy in policies.into_values() {
-                let translation = policy
-                    .languages
-                    .get("en")
-                    .or_else(|| policy.languages.values().next())
-                    .context("identity server policy has no translation")?;
-                let url = Url::parse(&translation.url)?;
-                ensure!(
-                    url.scheme() == "https" && !translation.name.trim().is_empty(),
-                    "invalid identity server policy link"
-                );
-                terms.push(Term {
-                    name: translation.name.clone(),
-                    version: policy.version,
-                    url: translation.url.clone(),
-                });
-            }
+            terms = terms::policies(&content, &[])?;
         }
         Ok(DirectoryReview {
             url: self.url.clone(),
@@ -424,31 +386,7 @@ pub(super) async fn authorize(client: &Client, reviewed: &DirectoryReview) -> Re
         account["user_id"].as_str() == client.user_id().map(|id| id.as_str()),
         "identity server returned a different Matrix account"
     );
-    if !urls.is_empty() {
-        let account = client.account();
-        let mut content: Map<String, Value> = account
-            .fetch_account_data("m.accepted_terms".into())
-            .await?
-            .map(|raw| raw.deserialize_as_unchecked())
-            .transpose()?
-            .unwrap_or_default();
-        let agreed = content
-            .entry("accepted")
-            .or_insert_with(|| json!([]))
-            .as_array_mut()
-            .context("invalid accepted policies in account data")?;
-        for url in urls {
-            if !agreed.iter().any(|v| v.as_str() == Some(url)) {
-                agreed.push(url.into());
-            }
-        }
-        account
-            .set_account_data_raw(
-                "m.accepted_terms".into(),
-                Raw::new(&content)?.cast_unchecked(),
-            )
-            .await?;
-    }
+    terms::record(client, &reviewed.terms).await?;
     Ok(token.to_owned())
 }
 

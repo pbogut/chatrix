@@ -181,15 +181,27 @@ def test_manager_window(app, server, until):
     requests = []
     account_owner = "@someone:chatrix.test"
     room_id = app.selected()
+    version = None
+    agreements = []
+    translated = "https://terms.example/de/privacy"
+    def policy_url():
+        return "https://terms.example/use/" + version
 
     class Manager(BaseHTTPRequestHandler):
-        def reply(self, body, content_type="application/json"):
-            self.send_response(200)
+        def reply(self, body, content_type="application/json", status=200):
+            self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.end_headers()
             self.wfile.write(body.encode())
         def do_POST(self):
             path = urlsplit(self.path)
+            if path.path == "/_matrix/integrations/v1/terms":
+                assert self.headers["Authorization"] == "Bearer garden-ticket"
+                accepted = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["user_accepts"]
+                assert set(accepted) == {policy_url(), translated}
+                agreements.append(accepted)
+                self.reply("")
+                return
             assert path.path == "/api/register" and parse_qs(path.query)["v"] == ["1.1"]
             token = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             with urlopen(server + "/_matrix/federation/v1/openid/userinfo?" + urlencode({"access_token":token["access_token"]})) as result:
@@ -202,7 +214,16 @@ def test_manager_window(app, server, until):
             if path.path == "/api/account":
                 assert query == {"scalar_token":["garden-ticket"], "v":["1.1"]}
                 requests.append("account")
-                self.reply(json.dumps({"user_id":account_owner}))
+                if version and not any(policy_url() in a for a in agreements):
+                    self.reply(json.dumps({"errcode":"M_TERMS_NOT_SIGNED"}), status=403)
+                else:
+                    self.reply(json.dumps({"user_id":account_owner}))
+            elif path.path == "/_matrix/integrations/v1/terms":
+                self.reply(json.dumps({"policies":{
+                    "privacy":{"version":"1", "de":{"name":"Datenschutz", "url":translated},
+                               "en":{"name":"Privacy", "url":"https://terms.example/en/privacy"}},
+                    "use":{"version":version, "en":{"name":"Garden rules", "url":policy_url()}},
+                }}))
             else:
                 assert path.path == "/ui" and query["scalar_token"] == ["garden-ticket"]
                 assert query["room_id"] == [room_id] and query["room_name"] == ["Encrypted workshop"]
@@ -252,6 +273,41 @@ def test_manager_window(app, server, until):
             account_data(server, session, EVENT, {"enabled":False})
             until("disabling provisioning closed the manager", lambda: not viewer())
             print("PASS: Chatrix returned to Extensions with no manager. Disabled, cancelled and replaced managers received no requests. The reviewed manager verified OpenID with Synapse; a mismatched account did not open. The correct account received the room in its blue window. Disabling provisioning closed it.", flush=True)
+            version = "1"
+            original = {"accepted":["https://elsewhere.example/terms", translated], "orchard":{"preserve":True}}
+            account_data(server, session, "m.accepted_terms", original)
+            account_data(server, session, EVENT, {"enabled":True})
+            def open_manager():
+                app.press_button("Add extensions")
+                app.press_button("Connect to manager")
+            open_manager()
+            app.see("policies")
+            assert app.accessible_controls("--can-press", "Next").strip() == "false"
+            app.press_button("Cancel")
+            assert account_data(server, session, "m.accepted_terms") == original and not agreements
+            open_manager()
+            app.press_button("Accept: Garden rules")
+            version = "2"
+            app.press_button("Next")
+            until("new policy version needs a new choice", lambda: "Garden rules · 2" in json.loads(app.accessible_controls()))
+            assert not agreements and not viewer()
+            assert app.accessible_controls("--can-press", "Next").strip() == "false"
+            app.press_button("Accept: Garden rules")
+            app.press_button("Next")
+            until("agreement opened the manager", viewer)
+            expected = {**original, "accepted":original["accepted"] + [policy_url()]}
+            assert len(agreements) == 1 and account_data(server, session, "m.accepted_terms") == expected
+            account_data(server, session, EVENT, {"enabled":False})
+            until("manager closed", lambda: not viewer())
+            agreements.clear()
+            account_data(server, session, EVENT, {"enabled":True})
+            app.xdo("key", "alt+F4")
+            assert app.app.wait(timeout=15) == 0
+            app.start()
+            open_manager()
+            until("remembered terms reopened manager after restart", viewer)
+            assert len(agreements) == 1 and account_data(server, session, "m.accepted_terms") == expected
+            print("PASS: cancelling terms sent no agreement. A policy version change cleared the selection. Only the manager's two policy URLs reached its terms endpoint. The accepted translation and other account fields survived restart, and previously accepted policies needed no second selection.", flush=True)
         finally:
             service.shutdown()
             thread.join()

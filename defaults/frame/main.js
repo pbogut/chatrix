@@ -209,7 +209,13 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try {
         const result = action === "scanQrImage" ? await scanQrImage(...args) : await perform(action, ...args);
-        if (action === "launchManager") closeSettings();
+        if (action === "launchManager") {
+          if (!result?.terms) closeSettings();
+          else {
+            this.managerTerms = result.terms;
+            this.acceptedManagerTerms = new Set();
+          }
+        }
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin" || action === "authorizeLoginQr") cx.open_url(result);
@@ -657,6 +663,17 @@ export default class Account extends View {
           .child(button("manager-settings", "Settings", cx => {
             this.managerPage = false; this.security = true; this.run(cx, "offlineDevice");
           }));
+      } else if (this.managerTerms) {
+        content.child(div().font_semibold().child("Integration manager terms"))
+          .child(label("Review the policies for " + dest.api + "."))
+          .children(this.managerTerms.map((term, i) => v_flex().gap(4)
+            .child(button("read-term-" + i, term.name + " · " + term.version, cx => cx.open_url(term.url)))
+            .child(button("accept-term-" + i, (this.acceptedManagerTerms.has(i) ? "Accepted: " : "Accept: ") + term.name, cx => {
+              if (!this.acceptedManagerTerms.delete(i)) this.acceptedManagerTerms.add(i);
+              cx.notify();
+            }).disabled(this.busy))))
+          .child(button("submit-terms", "Next", cx => this.run(cx, "launchManager", JSON.stringify(this.managerTerms)))
+            .disabled(this.busy || this.acceptedManagerTerms.size !== this.managerTerms.length));
       } else {
         content.child(div().font_semibold().child("Connect to integration manager"))
           .child(label("Share proof of your Matrix ID with " + dest.api + " and open " + dest.ui + " for this room?"))
