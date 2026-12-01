@@ -93,6 +93,8 @@ The Threads button in the room header opens and closes the right panel. `--threa
 
 `--attachments` also covers dropped and pasted files, image paste, downloads and older files in the gallery. `--search` finds a peer's encrypted message with Synapse paused and jumps to an older event among 65 messages in another room. It also pages through homeserver results and opens a match without losing either draft. `--search-index` enables persistent indexing after receiving a message, stops Synapse, restarts Chatrix in another room and finds the message there. Removing the index keeps the draft and encrypted history.
 
+`--search-index` also measures the interval between history requests while changing it in **Manage message search**. A new encrypted message increases the searchable count by one. Restart keeps the interval and reset restores the default.
+
 `--element-media` also receives a sticker in a DM with previews disabled. Chatrix shows its description until the user reveals it. Forwarding it to the encrypted room displays the same sticker in Element. Choosing new stickers from an integration remains open.
 
 `--audio` plays an encrypted WAV attachment on the receiving device, records its 625 Hz tone, pauses and resumes playback, and switches rooms while paused. `--element-media` records a voice message through Element's composer and checks the 810 Hz microphone tone at Chatrix's audio output. In the other direction, Chatrix cancels a recording, records again, listens before sending, and Element plays the 725 Hz tone from the encrypted voice message.

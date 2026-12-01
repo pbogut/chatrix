@@ -106,7 +106,7 @@ impl SearchIndex {
     }
 
     /// The disk size of the room indexes, if they are stored on disk.
-    pub(crate) fn size(&self) -> Option<usize> {
+    pub fn size(&self) -> Option<usize> {
         fn dir_size(path: &Path) -> std::io::Result<u64> {
             let mut size = 0;
             for entry in std::fs::read_dir(path)? {
@@ -151,6 +151,23 @@ impl SearchIndex {
         }
 
         Ok(())
+    }
+
+    /// Count searchable documents for the supplied rooms without creating empty indexes.
+    pub async fn indexed_messages(&self, rooms: &[OwnedRoomId]) -> Result<u64, IndexError> {
+        self.open_indexes(rooms.iter().cloned()).await;
+        let guard = self.lock().await;
+        let mut messages = 0;
+        for room in rooms {
+            if let Some(index) = guard.index_map.get(room) {
+                messages += index.indexed_messages()?;
+            } else if guard.has_index(room) {
+                // open_indexes logs failures so ordinary searches can retry. A
+                // failed read must not look like a room with zero documents.
+                messages += create_index(guard.search_index_store_kind, room)?.indexed_messages()?;
+            }
+        }
+        Ok(messages)
     }
 
     /// Acquire [`SearchIndexGuard`] for this [`SearchIndex`].

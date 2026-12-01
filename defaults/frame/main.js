@@ -179,6 +179,7 @@ export default class Account extends View {
           }
         }
         if (action === "offlineDevice") this.offlineDevice = result;
+        if (action === "crawlerDelay" && this.manageSearch) this.manageSearch.input.set_value(String(details().crawlerDelay ?? 3000));
         if (action === "disconnectIdentityServer") { this.disconnectServer = null; this.addressStatus = null; }
         if (action === "reviewIdentityServer") this.directoryReview = {result, previous:args[1] || null, lookup:args[2]};
         if (action === "addressSharingStatus") {
@@ -812,6 +813,31 @@ export default class Account extends View {
           : "Chatrix will restart and index saved messages, then download up to three months of history for local search."))
         .child(button("apply-search-storage", "Apply and restart", cx => this.run(cx, "searchStorage", !remove)))
         .child(button("cancel-search-storage", "Cancel", cx => { if (!this.busy) { this.confirmSearchStorage = false; cx.notify(); } }));
+    } else if (this.security && this.manageSearch && s.persistentSearch) {
+      const progress = s.searchCrawl, page = this.manageSearch;
+      if (!page.loading && page.revision !== progress.revision) {
+        page.loading = true; page.revision = progress.revision;
+        cx.spawn(async cx => {
+          try { page.stats = await perform("searchIndexStats"); page.error = ""; }
+          catch (e) { page.error = String(e); }
+          finally { page.loading = false; cx.notify(); }
+        });
+      }
+      content.child(div().font_semibold().child("Manage message search"))
+        .child(label(progress.room ? "Indexing: " + progress.room : "Indexing idle"))
+        .child(label(`Rooms completed: ${progress.completed} of ${progress.total}`))
+        .child(label(`Rooms pending: ${progress.total - progress.completed}`))
+        .when(!!page.stats, el => el.child(label(`Indexed messages: ${page.stats.messages}`))
+          .child(label(page.stats.bytes == null ? "Disk usage unavailable" : `Disk usage: ${page.stats.bytes} bytes`)))
+        .when(!!page.error, el => el.child(label(page.error)))
+        .child(button("refresh-index", "Refresh index statistics", cx => { page.revision = null; cx.notify(); }))
+        .child(field("Time between history downloads (ms)", page.input))
+        .child(label("Downloads wait at least 100 ms between pages."))
+        .child(button("save-delay", "Save download interval", cx => this.run(cx, "crawlerDelay", page.input.value())))
+        .when(s.crawlerDelay != null, el => el.child(button("reset-delay", "Use default download interval",
+          cx => this.run(cx, "crawlerDelay"))))
+        .child(button("remove-index", "Remove encrypted index", cx => { this.confirmSearchStorage = true; cx.notify(); }))
+        .child(button("close-index", "Done", cx => { this.manageSearch = false; cx.notify(); }));
     } else if (this.security) {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -829,6 +855,10 @@ export default class Account extends View {
           .child(label("Offline device receiving room keys: " + this.offlineDevice)))
         .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); }))
         .child(div().font_semibold().child("Message search"))
+        .when(s.persistentSearch, el => el.child(button("manage-index", "Manage message search", cx => {
+          this.manageSearch = {input:InputState.new()};
+          this.manageSearch.input.set_value(String(s.crawlerDelay ?? 3000)); cx.notify();
+        })))
         .when(!!s.searchStorageError, el => el.child(label("Search storage unavailable: " + s.searchStorageError)))
         .child(button("search-storage", s.persistentSearch || s.searchStorageError ? "Remove encrypted index" : "Enable encrypted index", cx => {
           this.confirmSearchStorage = true; cx.notify();

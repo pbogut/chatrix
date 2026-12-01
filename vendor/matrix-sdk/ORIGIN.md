@@ -6,6 +6,9 @@ Chatrix names each search index directory `room-` followed by the SHA-256
 digest of the Matrix room ID. The index builder, lookup and cleanup all use
 this format. Chatrix versions before this change used only in-memory indexes.
 
+The desktop history crawler pauses between pages and reports its current room.
+The search settings read the live document count from each room's Tantivy reader.
+
 The room API also stores a device-local recipient override for each room.
 Outgoing Megolm sessions and history shared on invitation both use the room's
 choice, falling back to the client's configured recipient strategy.

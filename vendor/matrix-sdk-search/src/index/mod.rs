@@ -219,6 +219,11 @@ impl RoomIndex {
         self.reader().map(|_| ())
     }
 
+    /// Number of live documents visible to message searches, excluding deletions.
+    pub fn indexed_messages(&self) -> Result<u64, IndexError> {
+        Ok(self.reader()?.searcher().num_docs())
+    }
+
     /// Commit added events to [`RoomIndex`]. The changes are not reflected in
     /// the search results until the serchers are reloaded.
     ///

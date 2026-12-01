@@ -196,6 +196,8 @@ pub struct State {
     pub trusted_recipients_only: bool,
     pub(crate) room_creation: room_creation::RoomCreationPolicy,
     pub persistent_search: bool,
+    pub(crate) search_crawl: search::CrawlProgress,
+    pub crawler_delay_ms: Option<u32>,
     pub search_storage_error: Option<String>,
     pub identity_server: Option<String>,
     dehydration_envelope: Option<Value>,
@@ -501,6 +503,8 @@ pub enum Command {
     EncryptionStatus,
     TrustedRecipientsOnly(bool),
     SearchStorage(bool),
+    SearchIndexStats,
+    CrawlerDelay(Option<u32>),
     OfflineDevice,
     ResetIdentity(Option<String>),
     InviteAvatars(String),
@@ -551,6 +555,7 @@ impl Backend {
             account: None,
             sync: None,
             search_backfill: None,
+            crawler_delay: tokio::sync::watch::Sender::new(search::DEFAULT_DELAY_MS),
             publishing_visits: None,
             space_members: None,
             active: None,
@@ -690,6 +695,7 @@ struct Actor {
     account: Option<Arc<Account>>,
     sync: Option<JoinHandle<()>>,
     search_backfill: Option<JoinHandle<()>>,
+    crawler_delay: tokio::sync::watch::Sender<u32>,
     publishing_visits: Option<JoinHandle<()>>,
     space_members: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
@@ -1061,14 +1067,18 @@ impl Actor {
         if account.persistent_search
             && let Some(cache) = client.event_cache()
         {
-            let cache = cache.clone();
-            self.search_backfill = Some(tokio::spawn(async move {
-                cache
-                    .run_search_backfill(
-                        matrix_sdk::event_cache::SearchBackfillStrategy::Foreground,
-                    )
-                    .await;
-            }));
+            let delay = match search::saved_delay(&client).await {
+                Ok(value) => value,
+                Err(e) => {
+                    self.handle.edit(|s| s.notice = format!("Reading search download interval: {e}"));
+                    None
+                }
+            };
+            self.handle.edit(|s| s.crawler_delay_ms = delay);
+            self.crawler_delay.send_replace(delay.unwrap_or(search::DEFAULT_DELAY_MS));
+            self.search_backfill = Some(tokio::spawn(search::backfill(
+                cache.clone(), self.handle.clone(), self.crawler_delay.subscribe(),
+            )));
         }
         self.account = Some(account);
         if let Err(error) = self.load_identity_server().await {
@@ -2225,6 +2235,27 @@ impl Actor {
                     account.change_search_storage(enabled)?;
                     self.handle.edit(|s| s.restart_requested = true);
                 }
+            }
+            Command::SearchIndexStats => {
+                ensure!(account.persistent_search, "enable the encrypted search index first");
+                let rooms = client.joined_rooms().into_iter()
+                    .map(|r| r.room_id().to_owned()).collect::<Vec<_>>();
+                let index = client.search_index();
+                return Ok(json!({
+                    "messages":index.indexed_messages(&rooms).await?,
+                    "bytes":index.size(),
+                }));
+            }
+            Command::CrawlerDelay(delay) => {
+                ensure!(account.persistent_search, "enable the encrypted search index first");
+                let store = client.state_store();
+                if let Some(value) = delay {
+                    store.set_custom_value_no_read(search::CRAWLER_DELAY_KEY, serde_json::to_vec(&value)?).await?;
+                } else {
+                    store.remove_custom_value(search::CRAWLER_DELAY_KEY).await?;
+                }
+                self.crawler_delay.send_replace(delay.unwrap_or(search::DEFAULT_DELAY_MS));
+                self.handle.edit(|s| s.crawler_delay_ms = delay);
             }
             Command::EncryptionStatus => {
                 let encryption = client.encryption();

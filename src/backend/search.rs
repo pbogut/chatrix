@@ -14,6 +14,49 @@ use matrix_sdk::{
 };
 use serde_json::{Value, json};
 
+pub(super) const CRAWLER_DELAY_KEY: &[u8] = b"chatrix.crawlerSleepTime";
+pub(super) const DEFAULT_DELAY_MS: u32 = 3000;
+
+pub(super) async fn saved_delay(client: &Client) -> Result<Option<u32>> {
+    let bytes = client.state_store().get_custom_value(CRAWLER_DELAY_KEY).await?;
+    Ok(bytes.map(|b| serde_json::from_slice(&b)).transpose()?)
+}
+
+#[derive(Default, serde::Serialize)]
+pub(crate) struct CrawlProgress {
+    revision: usize,
+    room: Option<String>,
+    completed: usize,
+    total: usize,
+}
+
+pub(super) async fn backfill(
+    cache: matrix_sdk::event_cache::EventCache,
+    backend: super::Backend,
+    delay_ms: tokio::sync::watch::Receiver<u32>,
+) {
+    let (completed, total) = cache.run_paced_search_backfill(|room, completed, total| {
+        backend.edit(|s| {
+            let name = s.rooms.iter().find(|r| r.id == room.as_str())
+                .map_or_else(|| room.to_string(), |r| r.name.clone());
+            s.search_crawl = CrawlProgress { revision: s.search_crawl.revision + 1, room: Some(name), completed, total };
+        });
+        let mut delay_ms = delay_ms.clone();
+        async move {
+            let start = tokio::time::Instant::now();
+            loop {
+                let delay = u64::from((*delay_ms.borrow_and_update()).max(100));
+                let deadline = start + std::time::Duration::from_millis(delay);
+                match tokio::time::timeout_at(deadline, delay_ms.changed()).await {
+                    Ok(Ok(())) => continue,
+                    _ => break,
+                }
+            }
+        }
+    }).await;
+    backend.edit(|s| s.search_crawl = CrawlProgress { revision: s.search_crawl.revision + 1, room: None, completed, total });
+}
+
 pub(super) async fn search_device(client: &Client, query: String, next: String) -> Result<Value> {
     ensure!(!query.trim().is_empty(), "enter a search term");
     let page_number: usize = if next.is_empty() { 0 } else { next.parse()? };

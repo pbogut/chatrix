@@ -122,6 +122,8 @@ Choose **Search all rooms**, type a phrase and press Enter to ask the homeserver
 
 Choose **On this device** before submitting to search decrypted messages across rooms without contacting the homeserver. By default this index lasts for the session. **Security & Privacy > Enable encrypted index** saves it on this device and indexes older history. You can then restart Chatrix offline and search messages from other rooms. **Remove encrypted index** deletes the index and its key after confirmation. Your messages, drafts and room keys stay on the device.
 
+Open **Manage message search** to see which room is being indexed, how many messages are searchable and how much disk space the index uses. History downloads wait three seconds between pages by default. Saving a different interval applies it to the running download on this device.
+
 Choose **Poll** beside the message field to post a question with up to 20 answers. Click a poll in the timeline to vote or change your vote. Open polls show results after voting. Hidden polls wait until the author or a moderator chooses **End poll** in the message menu.
 
 Right-click a room in the list and choose **Room settings > Poll history** to see its active and past polls. You can vote there without switching chats. **Show in timeline** opens the poll alongside its original messages.

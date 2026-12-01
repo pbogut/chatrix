@@ -1148,6 +1148,7 @@ pub fn account(
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"),
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
+                "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "warnUnknownInvite":s.prompt_before_invite(),
                 "inviteWarningInherited":s.preferences.prompt_before_invite.is_none(),
@@ -1346,6 +1347,11 @@ pub fn account(
                 "encryptionStatus" => Command::EncryptionStatus,
                 "trustedRecipientsOnly" => Command::TrustedRecipientsOnly(args.boolean(1)?),
                 "searchStorage" => Command::SearchStorage(args.boolean(1)?),
+                "searchIndexStats" => Command::SearchIndexStats,
+                "crawlerDelay" => Command::CrawlerDelay(if args.len() > 1 {
+                    Some(args.string(1)?.trim().parse::<u32>()
+                        .map_err(|_| HostError::new("enter a whole number of milliseconds, zero or greater"))?)
+                } else { None }),
                 "offlineDevice" => Command::OfflineDevice,
                 "resetIdentity" => Command::ResetIdentity(if args.len() > 1 { Some(arg(1)?) } else { None }),
                 "openPollHistory" => Command::OpenPollHistory(arg(1)?),

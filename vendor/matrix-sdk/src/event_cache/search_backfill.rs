@@ -143,7 +143,7 @@ impl EventCache {
                         sleep(delay).await;
                     }
                     debug!(%room_id, "started search backfill");
-                    match enqueue(&queue, room_id.clone(), max_age) {
+                    match enqueue(&queue, room_id.clone(), max_age, SEARCH_MAX_BATCHES_PER_ROOM) {
                         Ok(handle) => handles.push((room_id.clone(), handle)),
                         Err(err) => {
                             warn!(%room_id, "couldn't enqueue a search backfill request: {err}")
@@ -184,6 +184,44 @@ impl EventCache {
 }
 
 impl EventCache {
+    /// Run the desktop history crawler one page at a time. Between pages the
+    /// caller can update its progress display and wait for its device's delay.
+    /// Returns (completed rooms, rooms considered). Failed rooms stay pending.
+    #[cfg(feature = "experimental-search")]
+    pub async fn run_paced_search_backfill<Fut: Future<Output = ()> + Send>(
+        &self,
+        mut before_page: impl FnMut(&ruma::RoomId, usize, usize) -> Fut + Send,
+    ) -> (usize, usize) {
+        let Some(queue) = self.back_pagination_queue() else { return (0, 0) };
+        let Ok(client) = self.inner.client() else { return (0, 0) };
+        self.reindex_stored_events(&client).await;
+
+        let mut rooms = rooms_by_relevancy(&client);
+        rooms.retain(|id| client.get_room(id).is_some_and(|room| !room.is_space()));
+        let total = rooms.len();
+        let mut completed = 0;
+        for room in rooms {
+            // A one-page queue request releases its subscription when it
+            // finishes. Keep our cursor while waiting between requests:
+            // otherwise the cache can shrink back to the newest chunk.
+            let Ok((cache, _handle)) = self.room(&room).await else { continue };
+            let Ok((_, _subscription)) = cache.subscribe().await else { continue };
+            loop {
+                before_page(&room, completed, total).await;
+                let Ok(handle) = enqueue(&queue, room.clone(), MAX_BACKFILL_WEEKS * WEEK, 1) else { break };
+                match handle.join().await.reason {
+                    BackPaginationStopReason::ReachedTimelineStart
+                    | BackPaginationStopReason::StopConditionMet
+                    | BackPaginationStopReason::Skipped => completed += 1,
+                    BackPaginationStopReason::BatchLimitReached => continue,
+                    _ => {}
+                }
+                break;
+            }
+        }
+        (completed, total)
+    }
+
     /// Index the events saved in the event cache store, once: the search index
     /// may have missed some, or have been recreated.
     #[cfg(feature = "experimental-search")]
@@ -256,6 +294,7 @@ fn enqueue(
     queue: &BackPaginationQueue,
     room_id: OwnedRoomId,
     max_age: Duration,
+    max_batches: usize,
 ) -> Result<
     super::back_pagination_queue::BackPaginationHandle,
     super::back_pagination_queue::BackPaginationQueueError,
@@ -265,7 +304,7 @@ fn enqueue(
         priority: Priority::Low,
         stop: Box::new(stop_when_older_than(max_age)),
         batch_size: BATCH_SIZE,
-        max_batches: Some(SEARCH_MAX_BATCHES_PER_ROOM),
+        max_batches: Some(max_batches),
     })
 }
 
