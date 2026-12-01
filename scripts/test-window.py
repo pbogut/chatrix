@@ -158,7 +158,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--space-tree"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"])
+                or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--space-tree"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"], ["--effects"])
                 or (sys.argv[1:] in (["--room-notifications"], ["--location"]) and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
@@ -181,7 +181,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             portal = subprocess.Popen(["/usr/bin/python3", "scripts/location-portal.py", str(root)], env=self.env)
             cleanup.callback(stop, portal)
             until("private location portal", lambda: (root / "location-events").exists())
-        if name == "alice" and sys.argv[1:] == ["--themes"]:
+        if name == "alice" and sys.argv[1:] in (["--themes"], ["--effects"]):
             portal = subprocess.Popen(["/usr/bin/python3", "scripts/theme-portal.py"], env=self.env,
                                       stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, portal)
@@ -600,6 +600,10 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--link-previews"]:
         from link_preview_journey import run
         run(alice, lambda: Desktop("laptop", root, cleanup), until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--effects"]:
+        from effects_journey import run
+        run(alice, SERVER, until)
         sys.exit(0)
     if sys.argv[1:] == ["--sso"]:
         from sso_journey import sign_in

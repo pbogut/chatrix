@@ -421,6 +421,7 @@ pub fn chat(
         "recentlyViewedRooms",
         "pinnedMessages",
         "roomWidgets",
+        "roomEffects",
         "roomFiles",
         "mediaPreviewVisible",
         "mediaPreviewOverride",
@@ -460,6 +461,7 @@ pub fn chat(
                 "recentlyViewedRooms" => json!(s.viewed_rooms()),
                 "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
                 "roomWidgets" => json!(s.room_widgets),
+                "roomEffects" => json!(s.effect_names()),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
                     && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>(),
                     "atStart":s.history_at_start}),
@@ -1349,6 +1351,10 @@ pub fn account(
                 "ignoredUsers":s.ignored_users,
                 "hideInviteAvatars":s.hide_invite_avatars,
                 "urlPreviews":s.url_preview_settings(room),
+                "reducedMotion":s.reduced_motion,"chatEffectsDeviceOverride":s.appearance.timeline.show_chat_effects.is_some(),
+                "accountChatEffects":s.appearance.timeline.show_chat_effects.or(s.preferences.timeline.show_chat_effects)
+                    .or(s.setting_defaults.timeline.show_chat_effects).unwrap_or(true),
+                "chatEffectsInherited":s.preferences.timeline.show_chat_effects.is_none(),
                 "invitesBlocked":s.invites_blocked,
                 "accountMediaPreviews":s.account_media_previews,
                 "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.as_ref()),

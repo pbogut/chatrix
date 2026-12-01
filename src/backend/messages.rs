@@ -106,6 +106,10 @@ pub(super) fn composer_action(
         .split_once(char::is_whitespace)
         .unwrap_or((command, ""));
     let arg = arg.trim_start();
+    if let Some(content) = super::effects::command(name, arg) {
+        room_context.context("use this command in the room composer")?;
+        return Ok(ComposerAction::Send(content?));
+    }
     let message = match name {
         "help" => return Ok(ComposerAction::Help),
         "rageshake" | "bugreport" => return Ok(ComposerAction::BugReport(arg.into())),

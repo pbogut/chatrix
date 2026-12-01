@@ -28,6 +28,8 @@ To verify another session on your account by fingerprint, copy its device ID and
 
 Use `/rainbow Gardenia` for colored text or `/rainbowme waves` for a colored emote. Both work in rooms and threads with Markdown on or off.
 
+Use `/confetti`, `/fireworks`, `/rainfall`, `/snowfall`, `/spaceinvaders` or `/hearts` in a room to send an animated effect. Add a message after the command or leave it blank for the default emote. Turn off **Show chat effects** in Preferences to keep the message text without the animation.
+
 Use `/spoiler <message>` in a room or thread to send concealed text. Choose **Reveal spoiler** to read it. When a message has several spoilers, each has its own control. A reason appears on the control if the sender supplied one.
 
 **Preferences > Link previews** controls whether the homeserver looks up links from messages. Previews in encrypted rooms require a separate opt-in on each device. A message shows up to two link cards until you choose to show more.

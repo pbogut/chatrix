@@ -608,10 +608,10 @@ impl Appearance {
     ) -> Result<Self> {
         let mut next = Self::load(directory)?;
         if room.is_empty() {
-            next.timeline.set_hidden(key, hidden)?;
+            next.timeline.set(key, hidden)?;
         } else {
             let settings = next.room_timelines.entry(room.into()).or_default();
-            settings.set_hidden(key, hidden)?;
+            settings.set(key, hidden)?;
             if *settings == Default::default() {
                 next.room_timelines.remove(room);
             }

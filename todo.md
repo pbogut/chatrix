@@ -72,6 +72,8 @@ The room menu can also create a section for a room without opening its chat. In 
 
 With Markdown off, the same journey sends `/rainbow Gardenia` to the room and `/rainbowme sprouts!` to a thread. Element renders the second as an emote. Both have the same eight letter colors as Element's own `/rainbow Hyacinth`.
 
+`--effects` sends all six effect commands from the room composer and reads their Matrix message types from Bob's session. A party emoji triggers confetti in the DM but not in a thread. Turning off chat effects keeps the message visible. Linux reduced motion also stops an animation in progress.
+
 Chatrix reveals Element's two spoilers independently, with their reasons. Element receives `/spoiler Elderberry <Bud>` in the encrypted thread and reveals the angle brackets as literal text. `--previews` reveals Magnolia in the encrypted room while the sidebar keeps it hidden. `--room-notifications` checks the native banner contains `Petals [Spoiler]` without the concealed word.
 
 ### 3. Avatars, room images and editable contacts

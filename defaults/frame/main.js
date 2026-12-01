@@ -435,6 +435,8 @@ export default class Account extends View {
           ["/query @user:server", "Open a direct chat."], ["/msg @user:server [message]", "Open a direct chat and optionally send text."],
           ["/ignore @user:server", "Hide new messages from this user."], ["/unignore @user:server", "Show their new messages again."],
         ]);
+        if (!thread) group("Effects", ["confetti", "fireworks", "rainfall", "snowfall", "spaceinvaders", "hearts"]
+          .map(name => ["/" + name + " [message]", "Send " + (name === "spaceinvaders" ? "space invaders" : name) + " to the room."]));
         if (!thread) group("Room and profile", [
           ["/join, /j <room>", "Join a room by ID, alias or link."],
            ["/goto, /view <room>", "Open a room or preview it before joining."],
@@ -1371,6 +1373,13 @@ export default class Account extends View {
         .when(p.developerModeDeviceOverride, el => el.child(label("Developer mode on this device: " + (p.developerMode ? "on" : "off")))
           .child(button("inherit-developer-mode", "Use account developer mode", cx => this.run(cx, "appearance", "developerMode", ""))))
         .child(label("These preferences apply to your Matrix account."))
+        .when(s.reducedMotion, el => el.child(label("Chat effects are off while your system requests reduced motion.")))
+        .when(!s.reducedMotion && !s.chatEffectsDeviceOverride, el => el.child(toggle("showChatEffects", "Show chat effects", s.accountChatEffects))
+          .when(!s.chatEffectsInherited, d => d.child(button("reset-chat-effects", "Restore default chat effects",
+            cx => this.run(cx, "accountPreference", "showChatEffects", "")))))
+        .when(!s.reducedMotion && s.chatEffectsDeviceOverride, el => el.child(label("Show chat effects on this device: " + (s.accountChatEffects ? "on" : "off")))
+          .child(button("inherit-chat-effects", "Use account chat effects",
+            cx => this.run(cx, "roomTimelineSettings", "", "device", "showChatEffects", ""))))
         .child(button("device-timeline", "Device timeline overrides", cx => {
           this.timelinePage = {scope:"device", revision:null}; cx.notify();
         }))
@@ -1726,13 +1735,15 @@ export default class Account extends View {
           }
         }
         for (const [key, name] of [["hideRedactions", "Removed messages"], ["hideJoinLeaves", "Joins and leaves"],
-          ["hideDisplaynameChanges", "Display name changes"], ["hideAvatarChanges", "Profile picture changes"]]) {
+          ["hideDisplaynameChanges", "Display name changes"], ["hideAvatarChanges", "Profile picture changes"], ["showChatEffects", "Chat effects"]]) {
           const current = page.settings[scope][key];
-          content.child(label(`${name} · ${page.settings.effective[key] ? "hidden" : "visible"} in your timeline`))
-            .child(h_flex().gap(5).children([[null, "Inherit"], [false, "Show"], [true, "Hide"]].map(([value, title]) =>
+          const effect = key === "showChatEffects";
+          const shown = effect ? !s.reducedMotion && page.settings.effective[key] !== false : !page.settings.effective[key];
+          content.child(label(`${name} · ${shown ? "visible" : "hidden"} in your timeline`))
+            .child(h_flex().gap(5).children([[null, "Inherit"], [effect, "Show"], [!effect, "Hide"]].map(([value, title]) =>
               button(key + title, (current === value ? "✓ " : "") + title,
                 cx => this.run(cx, "roomTimelineSettings", id, scope, key, value === null ? "" : String(value)))
-                .disabled(!!this.busy || page.loading || current === value).accessibility_label(`${title}: ${name}`))));
+                .disabled(!!this.busy || page.loading || current === value || effect && s.reducedMotion).accessibility_label(`${title}: ${name}`))));
         }
       }
     } else if (this.bridgePage && this.editor) {

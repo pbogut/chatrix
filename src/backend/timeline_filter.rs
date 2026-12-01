@@ -176,7 +176,7 @@ impl Actor {
                 _ => anyhow::bail!("unknown timeline setting scope"),
             };
             let mut updated = TimelineVisibility::from_content(&content);
-            updated.set_hidden(key, hidden)?;
+            updated.set(key, hidden)?;
             if let Some(hidden) = hidden {
                 content.insert(key.into(), hidden.into());
             } else {

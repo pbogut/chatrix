@@ -41,6 +41,7 @@ mod threads;
 mod versions;
 mod widgets;
 mod url_previews;
+mod effects;
 mod verification_qr;
 pub(crate) use verification_qr::render as qr_image;
 pub(crate) mod login_qr;
@@ -203,6 +204,8 @@ pub struct State {
     pub analytics_available: bool,
     pub report_notice: Option<String>,
     pub user_notice: Option<crate::config::UserNotice>,
+    pub reduced_motion: bool,
+    room_effect: Option<effects::Active>,
     pub update: Option<crate::updates::Update>,
     pub window_settings: crate::desktop::WindowSettings,
     pub restart_requested: bool,
@@ -608,6 +611,8 @@ impl Backend {
             qr_session: None,
         };
         rt.spawn(actor.run(rx));
+        #[cfg(target_os = "linux")]
+        rt.spawn(effects::watch_reduced_motion(handle.clone()));
         (handle, changed)
     }
     pub async fn request(&self, command: Command) -> Result<Value> {
@@ -876,7 +881,7 @@ impl Actor {
         self.identity_reset = None;
         self.account = None;
         self.handle.edit(|s| {
-            *s = State { ready: true, system_dark: s.system_dark, window_settings: s.window_settings, ..Default::default() }
+            *s = State { ready: true, system_dark: s.system_dark, reduced_motion:s.reduced_motion, window_settings: s.window_settings, ..Default::default() }
         });
         std::fs::remove_dir_all(directory)?;
         Ok(())
@@ -1002,7 +1007,9 @@ impl Actor {
         client.add_event_handler({
             let tx = tx.clone();
             let device = device.clone();
-            move |event: OriginalSyncRoomMessageEvent, client: matrix_sdk::Client| {
+            let handle = self.handle.clone();
+            move |event: OriginalSyncRoomMessageEvent, client: matrix_sdk::Client, room: matrix_sdk::Room| {
+                handle.receive_effect(&device, &room, &event);
                 let (tx, device) = (tx.clone(), device.clone());
                 async move {
                     if let MessageType::VerificationRequest(content) = event.content.msgtype
@@ -2801,6 +2808,7 @@ impl Actor {
                 s.room_panel = None;
                 s.threads = Default::default();
                 s.selection.room = id.to_owned();
+                s.room_effect = None;
                 s.selection.home = false;
                 if let Some(sender) = &s.typing_sender {
                     sender.send_replace(None);
@@ -3151,6 +3159,7 @@ impl Actor {
             s.threads = Default::default();
             s.conversation = None;
             s.selection.room.clear();
+            s.room_effect = None;
             s.room_visibility = Default::default();
             s.room_search_request = None;
             s.room_panel = None;

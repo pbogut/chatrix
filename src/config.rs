@@ -304,6 +304,10 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if *name == "timeline" {
             install_shipped(
+                &home.join("shipped/mods/timeline/effects.js"),
+                include_str!("../defaults/mods/timeline/effects.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods/timeline/home.js"),
                 include_str!("../defaults/mods/timeline/home.js"),
             )?;

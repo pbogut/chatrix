@@ -6,6 +6,8 @@ import { rooms, members, selectedRoom, connection, readThrough, timelineLength, 
 import { GlobalSearch } from "./global-search.js";
 import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
+import { Effects } from "./effects.js";
+import { roomEffects } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { Home } from "./home.js";
@@ -143,6 +145,7 @@ function creationGroup(count, expanded, reveal) {
 
 export default class Timeline extends View {
   init(_, cx) {
+    this.effects = cx.new(Effects);
     this.homeFocus = cx.focus_handle();
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
@@ -671,6 +674,7 @@ export default class Timeline extends View {
               }
             }))
           .child(Scrollbar.vertical(id).absolute().inset_0())
+          .when(!navigation.historical && roomEffects().length > 0, el => el.child(div().absolute().inset_0().child(this.effects)))
           .when(layout === "irc", el => el.child(this.senderDivider(room, nameLeft + nameWidth, nameWidth, maxNameWidth, colors))))
         .when(!!this.widthError, el => el.child(this.widthError))
         .when(navigation.historical, el => {
