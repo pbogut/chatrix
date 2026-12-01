@@ -76,6 +76,28 @@ def run(alice, bob, until, server):
     def thread_menu(action, word="fern"):
         alice.xdo("mousemove", "--window", alice.window, *edge(word, thread=True), "click", 3)
         alice.press_button(action)
+    def prompt_input(label):
+        x, y, width, _ = until("thread prompt", lambda: json.loads(alice.accessible_controls("--bounds", label).strip() or "null"))
+        alice.xdo("mousemove", "--window", alice.window, x + width // 2, y - 18, "click", 1)
+    def reports():
+        import os
+        import subprocess
+        return json.loads(subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+            "import json,sqlite3; print(json.dumps(sqlite3.connect('/data/homeserver.db').execute("
+            "'SELECT event_id,user_id,reason FROM event_reports ORDER BY id').fetchall()))"]))
+    thread_menu("Report")
+    alice.see("incident", left=800)
+    alice.press_button("Ignore sender: off")
+    alice.press_button("Cancel thread Report")
+    assert not reports()
+    thread_menu("Report")
+    prompt_input("Confirm Report")
+    alice.xdo("type", "Thread report")
+    alice.press_button("Confirm Report")
+    alice.press_button("Done")
+    assert reports() == [[reply_id, "@alice:chatrix.test", "Thread report"]]
+    alice.see("RoomDraft", left=440, right=800)
+    print("PASS: cancelled reporting a reply with Ignore sender selected, then reported without ignoring. Synapse stored the reply ID and reason.", flush=True)
     thread_menu("Forward")
     alice.click("Encrypted", left=800)
     bob.see("fern", left=440, right=800)
@@ -155,9 +177,6 @@ def run(alice, bob, until, server):
     thread_id = next(e["event_id"] for e in api("/messages?dir=b&limit=12")["chunk"] if e["content"].get("body") == threaded["body"])
     alice.type_message("NextReply", left=800)
     thread_menu("Edit", "Frond")
-    def prompt_input(label):
-        x, y, width, _ = until("thread prompt", lambda: json.loads(alice.accessible_controls("--bounds", label).strip() or "null"))
-        alice.xdo("mousemove", "--window", alice.window, x + width // 2, y - 18, "click", 1)
     prompt_input("Confirm Edit")
     alice.xdo("key", "ctrl+End", "type", " Violet")
     alice.press_button("Confirm Edit")

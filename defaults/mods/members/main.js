@@ -6,7 +6,7 @@ import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { audioPlayback, toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
-  messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage } from "chatrix";
+  messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -163,15 +163,21 @@ export default class Members extends View {
             this.threadMenu.prompt = label;
             if (label === "Forward") this.threadMenu.forward = new ForwardPicker(room.id, target.id);
             if (text !== undefined) {
-              this.threadMenu.input = TextareaState.new({value:text, rows:2, placeholder:label === "Remove" ? "Optional reason" : "Enter text…"});
+              const placeholder = label === "Remove" ? "Optional reason" : label === "Report" ? "Reason for reporting" : "Enter text…";
+              this.threadMenu.input = TextareaState.new({value:text, rows:2, placeholder});
+              this.threadMenu.input.on("change", (_, cx) => cx.notify());
               this.threadMenu.input.focus();
             }
             cx.notify();
           });
         const menuAction = (label, action, accessible = label) => Button.new("thread-" + label).accessibility_label(accessible)
+          .disabled(!!this.busy)
           .cursor_pointer().p(6).child(label).on_click((_, cx) => {
-            this.threadMenu = null;
-            this.run(cx, action);
+            const menu = this.threadMenu;
+            this.run(cx, async cx => {
+              await action(cx);
+              if (this.threadMenu === menu) this.threadMenu = null;
+            });
           });
         const playback = audioPlayback();
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
@@ -220,7 +226,14 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
-          .when(!!target && !!prompt, el => el.child(v_flex().gap(4)
+          .when(prompt === "Reported", el => el.child("Report sent to the homeserver")
+            .child(menuAction("Done", () => {})))
+          .when(!!target && !!prompt && prompt !== "Reported", el => el.child(v_flex().gap(4)
+            .when(prompt === "Report", bar => bar.child("Reason for reporting this message")
+              .when(!!reportNotice(), d => d.child(TextView.html("thread-report-notice", reportNotice()).scrollable(false).text_color(colors.text)))
+              .child(Button.new("ignore-reported").accessibility_label("Ignore sender: " + (this.threadMenu.ignore ? "on" : "off"))
+                .p(6).cursor_pointer().on_click((_, cx) => { this.threadMenu.ignore = !this.threadMenu.ignore; cx.notify(); })
+                .child(this.threadMenu.ignore ? "✓ Ignore sender" : "Ignore sender")))
             .when(prompt === "Forward", bar => bar.child(this.threadMenu.forward.render(colors)))
             .when(!!promptInput, bar => bar.child(Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)))
             .when(prompt === pinAction, bar => bar.child(menuAction("Confirm " + pinAction,
@@ -229,6 +242,16 @@ export default class Members extends View {
               () => editText(room.id, target.id, promptInput.value(), presentation().markdown))))
             .when(prompt === "Remove" && mayRemove, bar => bar.child(menuAction("Confirm Remove",
               () => redactMessage(room.id, target.id, promptInput.value()))))
+            .when(prompt === "Report", bar => bar.child(Button.new("report-reply").accessibility_label("Confirm Report")
+              .disabled(!!this.busy || !promptInput.value().trim()).p(6).cursor_pointer().child("Confirm Report")
+              .on_click((_, cx) => {
+                const menu = this.threadMenu;
+                this.run(cx, async () => {
+                  await reportMessage(room.id, target.id, promptInput.value());
+                  menu.prompt = "Reported";
+                  if (menu.ignore) await setIgnored(target.sender, true);
+                });
+              })))
             .child(menuAction("Cancel", () => {}, prompt === pinAction ? "Cancel thread pin change" : "Cancel thread " + prompt))))
           .when(!!target && this.threadMenu.reacting, el => el.child(v_flex().gap(4)
             .child(this.reactions.render(colors, target.ownReactions, room.canRedactOwn))
@@ -249,6 +272,7 @@ export default class Members extends View {
               .when(!!pinAction, b => b.child(openPrompt(pinAction)))
               .when(target.message, b => b.child(openPrompt("Forward")))
               .when(target.editable, b => b.child(openPrompt("Edit", target.body)))
+              .when(!target.own, b => b.child(openPrompt("Report", "")))
               .when((target.message || target.poll) && mayRemove, b => b.child(openPrompt("Remove", "")))
               .child(menuAction("Copy link", async cx => cx.write_to_clipboard(await messageLink(room.id, target.id))))
               .child(menuAction("Share", () => openMessageShare(room.id, target.id)))

@@ -69,7 +69,7 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
-        if sys.argv[1:] == ["--room-report"]:
+        if sys.argv[1:] in (["--room-report"], ["--message-selection"]):
             self.config.mkdir(parents=True, exist_ok=True)
             (self.config / "config.json").write_text(json.dumps({"report_event": {"admin_message_md": "Include the **incident** date."}}))
         if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"])):
