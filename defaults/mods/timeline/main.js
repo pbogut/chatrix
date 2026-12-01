@@ -179,6 +179,7 @@ export default class Timeline extends View {
       }
       if (r.editable) actions.push("Edit");
        actions.push("Copy link", "Share", "View source");
+       if (r.relatedEvent && presentation().developerMode) actions.push("View related event");
       if (!r.own) actions.push("Report");
       const permissions = rooms().find(room => room.id === this.room);
       const mayRedact = r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers;
@@ -245,13 +246,14 @@ export default class Timeline extends View {
             cx.spawn(async () => { await openProfile(r.sender); });
             return;
           }
-            if (!["Download", "Share", "View source", "Hide preview", "Show preview", "Use room setting"].includes(name)) return choose(name, cx);
+            if (!["Download", "Share", "View source", "View related event", "Hide preview", "Show preview", "Use room setting"].includes(name)) return choose(name, cx);
           const room = this.room;
           this.busy = true; this.error = ""; cx.notify();
           cx.spawn(async cx => {
             try {
                 if (name === "Share") await openMessageShare(room, r.id);
                 else if (name === "View source") await openMessageSource(room, r.id);
+                else if (name === "View related event") await openTimelineEvent(room, r.relatedEvent);
                else if (name === "Download") await downloadAttachment(room, r.eventId);
               else if (name === "Use room setting") await setMediaPreview(room, r.id);
               else await setMediaPreview(room, r.id, name === "Show preview");

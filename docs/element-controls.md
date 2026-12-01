@@ -357,7 +357,7 @@ Element's [Matrix developer tools](https://github.com/element-hq/element-web/blo
 
 | Developer tools control | Default | Scope and prerequisite | Effect to check |
 |---|---|---|---|
-| Developer mode | Off | Account | Enable on one device and open the developer tools entry in another device's room context menu. Turn it off and check the entry disappears. |
+| Developer mode | Off | Device override, account, deployment | `--message-source` enables the account setting, restarts Chatrix and follows **View related event** on a reply. Ordinary messages have no such action. Reset removes the account override. The room developer tools entry still needs a check. |
 | Show hidden events in timeline | Off | Device | Send an otherwise hidden state event, turn visibility on, and reopen the room. Check the same event stays hidden on the other device. |
 | Enable widget screenshots on supported widgets | Off | Account; the widget must support screenshot requests | Open the menu for a supporting widget and one without that capability. Capture an image of the former. Disable screenshots from a second device and reopen both menus. |
 | Disable bandwidth-heavy features | Off; changing it requests a reload | Device above deployment | Compare avatar requests and typing notifications on two devices. Check the warning and the active choice after reload. |

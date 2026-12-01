@@ -192,6 +192,8 @@ impl Theme {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub developer_mode: Option<bool>,
     #[serde(
         rename = "promptBeforeInviteUnknownUsers",
         skip_serializing_if = "Option::is_none"
@@ -328,6 +330,8 @@ impl Appearance {
             "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
             "ctrlFForSearch":account.ctrl_f_for_search.unwrap_or(defaults.ctrl_f_for_search),
+            "developerMode":self.developer_mode.or(account.developer_mode).unwrap_or(defaults.developer_mode),
+            "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
             "searchShortcutInherited":account.ctrl_f_for_search.is_none(),
             "showNsfwPublicRooms":account.show_nsfw_public_rooms.unwrap_or(defaults.show_nsfw_public_rooms),
             "nsfwPublicRoomsInherited":account.show_nsfw_public_rooms.is_none(),
@@ -401,6 +405,13 @@ impl Appearance {
                 } else {
                     Some(value.parse()?)
                 };
+            }
+            "developerMode" => {
+                next.developer_mode = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                }
             }
             "RoomList.showSections" => {
                 next.show_sections = if value.is_empty() {

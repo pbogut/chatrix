@@ -29,6 +29,29 @@ pub enum MessageAction {
     MediaPreview(Option<bool>),
 }
 
+pub(super) fn related_event(
+    raw: &matrix_sdk::ruma::serde::Raw<matrix_sdk::ruma::events::AnySyncTimelineEvent>,
+) -> Option<String> {
+    use matrix_sdk::ruma::OwnedEventId;
+    #[derive(serde::Deserialize)]
+    struct Content {
+        #[serde(rename = "m.relates_to")]
+        relation: Option<Value>,
+        redacts: Option<OwnedEventId>,
+    }
+    let content = raw.get_field::<Content>("content").ok().flatten()?;
+    let relation = content.relation.as_ref();
+    if let Some(target) = relation.and_then(|r| r.pointer("/m.in_reply_to/event_id").or_else(|| r.get("event_id")))
+        .and_then(Value::as_str)
+    {
+        return matrix_sdk::ruma::EventId::parse(target).ok().map(|id| id.to_string());
+    }
+    if raw.get_field::<String>("type").ok().flatten().as_deref() != Some("m.room.redaction") {
+        return None;
+    }
+    content.redacts.or_else(|| raw.get_field::<OwnedEventId>("redacts").ok().flatten()).map(|id| id.to_string())
+}
+
 pub(super) fn text_content(
     body: &str,
     markdown: bool,

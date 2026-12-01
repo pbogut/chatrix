@@ -27,6 +27,7 @@ declare module "chatrix" {
     autoReplaceEmoji: boolean; autoReplaceEmojiInherited: boolean;
     insertTrailingColon: boolean; trailingColonInherited: boolean;
     ctrlFForSearch: boolean; searchShortcutInherited: boolean;
+    developerMode: boolean; developerModeInherited: boolean; developerModeDeviceOverride: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; imageSizeInherited: boolean; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
     colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "messageHighlight" | "accent" | "brand" | "critical" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
@@ -66,7 +67,7 @@ declare module "chatrix" {
     highlighted: boolean;
     hiddenByPolicy: boolean;
     location: [number, number] | null;
-    eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; reactions: Record<string, number>; ownReactions: string[];
+    eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[];
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
     readBy: string[] }

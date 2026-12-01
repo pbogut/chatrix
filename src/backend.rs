@@ -177,6 +177,7 @@ pub struct Row {
     pub edited: bool,
     pub message: bool,
     pub reply_to: Option<String>,
+    pub related_event: Option<String>,
     pub thread_root: Option<String>,
     pub poll: Option<polls::Poll>,
     pub reactions: std::collections::BTreeMap<String, usize>,
@@ -2904,6 +2905,7 @@ fn row(
             .collect();
         row.reply_to = e.content().in_reply_to().map(|r| r.event_id.to_string());
         row.thread_root = e.content().thread_root().map(|id| id.to_string());
+        row.related_event = e.original_json().and_then(messages::related_event);
         row.timestamp = Some(e.timestamp().0.into());
         if let matrix_sdk_ui::timeline::TimelineDetails::Ready(profile) = e.sender_profile() {
             row.name = profile.display_name.clone().unwrap_or_default();

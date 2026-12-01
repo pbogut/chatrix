@@ -75,6 +75,8 @@ impl ServerConfig {
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingDefaults {
+    #[serde(rename = "developerMode")]
+    pub developer_mode: bool,
     #[serde(rename = "promptBeforeInviteUnknownUsers")]
     pub prompt_before_invite: Option<bool>,
     pub theme: Option<String>,

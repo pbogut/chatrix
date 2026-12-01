@@ -101,6 +101,7 @@ impl Sidebar {
 }
 
 pub struct AccountPreferences {
+    pub developer_mode: Option<bool>,
     pub prompt_before_invite: Option<bool>,
     pub directory_servers: Vec<String>,
     pub record_client_info: Option<bool>,
@@ -142,6 +143,7 @@ impl AccountPreferences {
         let spaces = read("Spaces.enabledMetaSpaces");
         let all_rooms = read("Spaces.allRoomsInHome").as_bool();
         Self {
+            developer_mode: read("developerMode").as_bool(),
             record_client_info: read("deviceClientInformationOptIn").as_bool(),
             prompt_before_invite: read("promptBeforeInviteUnknownUsers").as_bool(),
             directory_servers: content.get("room_directory_servers").and_then(Value::as_array)
@@ -219,6 +221,7 @@ impl AccountPreferences {
         let next = match (key, value) {
             (
                 "Images.size"
+                | "developerMode"
                 | "promptBeforeInviteUnknownUsers"
                 | "deviceClientInformationOptIn"
                 | "RoomList.showSections"
@@ -249,6 +252,7 @@ impl AccountPreferences {
             ("Spaces.allRoomsInHome", "") => None,
             (
                 "home-space"
+                | "developerMode"
                 | "promptBeforeInviteUnknownUsers"
                 | "deviceClientInformationOptIn"
                 | "RoomList.showSections"

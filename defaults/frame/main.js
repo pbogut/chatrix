@@ -1124,6 +1124,11 @@ export default class Account extends View {
         .when(!p.nsfwPublicRoomsInherited, el => el.child(button("reset-directory-filter", "Restore default directory filter",
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
         .child(div().font_semibold().child("Timeline preferences"))
+        .when(!p.developerModeDeviceOverride, el => el.child(toggle("developerMode", "Developer mode", p.developerMode))
+          .when(!p.developerModeInherited, d => d.child(button("reset-developer-mode", "Use default developer mode",
+            cx => this.run(cx, "accountPreference", "developerMode", "")))))
+        .when(p.developerModeDeviceOverride, el => el.child(label("Developer mode on this device: " + (p.developerMode ? "on" : "off")))
+          .child(button("inherit-developer-mode", "Use account developer mode", cx => this.run(cx, "appearance", "developerMode", ""))))
         .child(label("These preferences apply to your Matrix account."))
         .child(button("device-timeline", "Device timeline overrides", cx => {
           this.timelinePage = {scope:"device", revision:null}; cx.notify();
