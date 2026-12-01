@@ -5557,6 +5557,7 @@ with ExitStack() as cleanup:
             bob.see("Ochre")
             until("decrypted image shown in Bob's timeline", lambda: bob.swatch((183, 93, 41)))
             bob.type_message("GalleryDraft", left=440)
+            bob.xdo("key", "Home")
             bob.press_button("Open image: Ochre")
             until("image viewer", lambda: "Download image" in json.loads(bob.accessible_controls()))
             until("full-size decrypted image", lambda: bob.color_area((183, 93, 41), "1120x600+0+85") > 100000)
@@ -5570,8 +5571,10 @@ with ExitStack() as cleanup:
             bob.pick_file(saved, save=True)
             until("viewer saved the original image", lambda: saved.exists() and saved.read_bytes() == sample.read_bytes())
             bob.xdo("key", "Escape")
-            bob.see("GalleryDraft", left=440)
-            print("PASS: Ctrl+S in the image viewer cancelled once, then saved the original encrypted attachment byte for byte. Escape returned to GalleryDraft.", flush=True)
+            bob.see("ABGalleryDraft", left=440)
+            bob.xdo("type", "C")
+            bob.see("ABCGalleryDraft", left=440)
+            print("PASS: Ctrl+S cancelled once, then saved the original encrypted attachment byte for byte. Close, the backdrop and Escape each returned typing to the same draft caret.", flush=True)
             def download(label, original):
                 def open_download():
                     caption = bob.see(label, left=440)

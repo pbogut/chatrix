@@ -431,7 +431,7 @@ Source: [ImageView](https://github.com/element-hq/element-web/blob/a2a996ae50d80
 | Download | Save the original when the client can download it. Mod+S in the viewer invokes this same action. | `--attachments` cancels once, then saves a rotated encrypted picture. The saved bytes match the sender's unrotated PNG. |
 | Sender / timestamp | An event image shows the sender's avatar and name. Its timestamp opens the exact event in the room. | `--gif-autoplay` follows a thread image's timestamp. The main timeline highlights Clover, and IrisDraft stays in the composer. |
 | Options | Opens the message menu for this event, subject to the same permissions as in the timeline. | `--gif-autoplay` opens Options on a room image and a reply image. Copy link returns each image's event ID. The thread draft stays in place. |
-| Close / Escape / click the backdrop | Close the viewer and return focus. Clicking the image itself handles zoom or pan. | Try each way of closing, then continue typing in the original draft. |
+| Close / Escape / click the backdrop | Close the viewer and return focus. Clicking the image itself handles zoom or pan. | `--attachments` places the caret before `GalleryDraft`, opens the image by pointer and accessibility action, and types a letter after each dismissal. The resulting draft is `ABCGalleryDraft`. |
 
 ## Desktop menus
 

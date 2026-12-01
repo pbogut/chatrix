@@ -741,7 +741,7 @@ impl ChatWindow {
             });
             if self.frame.is_none() {
                 if matches!(self.frame_page, bridge::FramePage::Image(_)) {
-                    self.focus_before_image = window.focused(cx);
+                    self.focus_before_image = window.take_focus_before_click(cx).or_else(|| window.focused(cx));
                 }
                 self.backend.show_account_menu(false);
                 policy::set_default(

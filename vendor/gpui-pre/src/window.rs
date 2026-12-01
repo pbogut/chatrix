@@ -1254,6 +1254,7 @@ pub struct Window {
     /// Incremented every time focus moves. Used to invalidate a
     /// pending keyboard activation state when focus changes.
     pub(crate) focus_generation: u64,
+    focus_before_click: Option<FocusId>,
     pending_input: Option<PendingInput>,
     pending_modifier: ModifierState,
     pub(crate) pending_input_observers: SubscriberSet<(), AnyObserver>,
@@ -2156,6 +2157,7 @@ impl Window {
             focus: None,
             focus_enabled: true,
             focus_generation: 0,
+            focus_before_click: None,
             pending_input: None,
             pending_modifier: ModifierState::default(),
             pending_input_observers: SubscriberSet::new(),
@@ -2362,6 +2364,13 @@ impl Window {
     pub fn focused(&self, cx: &App) -> Option<FocusHandle> {
         self.focus
             .and_then(|id| FocusHandle::for_id(id, &cx.focus_handles))
+    }
+
+    /// Take the keyboard focus held before the latest pointer or accessibility
+    /// click. A dialog opened by that click can return typing to the same field.
+    /// Keyboard activation keeps its own focused control as the return target.
+    pub fn take_focus_before_click(&mut self, cx: &App) -> Option<FocusHandle> {
+        self.focus_before_click.take().and_then(|id| FocusHandle::for_id(id, &cx.focus_handles))
     }
 
     /// While focus-lost listeners are being dispatched, returns the closest ancestor of the
@@ -5660,6 +5669,11 @@ impl Window {
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_input(event.kind_name());
         let update_count_before = self.invalidator.update_count();
+        match &event {
+            PlatformInput::MouseDown(_) => self.focus_before_click = self.focus,
+            PlatformInput::KeyDown(_) => self.focus_before_click = None,
+            _ => {}
+        }
         if matches!(&event, PlatformInput::KeyDown(_) | PlatformInput::MouseDown(_) |
             PlatformInput::MouseMove(_) | PlatformInput::ScrollWheel(_) | PlatformInput::Touch(_)) {
             self.last_user_activity = Instant::now();
@@ -7116,6 +7130,7 @@ impl Window {
 
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn handle_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
+        self.focus_before_click = if request.action == accesskit::Action::Click { self.focus } else { None };
         // Take listeners out temporarily so the closures can borrow Window
         // mutably, then restore them afterward.
         if let Some(mut listeners) = self.a11y.action_listeners.remove(&request.target_node) {

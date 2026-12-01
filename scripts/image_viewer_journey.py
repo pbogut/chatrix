@@ -1,5 +1,6 @@
 """Measure the picture and an off-centre green square in the open viewer."""
 import re
+import json
 import subprocess
 
 
@@ -33,9 +34,16 @@ def zoom_and_pan(app, until):
     pointer(*origin, "click", 1)
     until("click magnified the fitted image", lambda: bounds("#b75d29")[0] > 800)
     app.press_button("Close image")
-    app.press_button("Open image: Ochre")
+    app.see("GalleryDraft", left=440)
+    app.xdo("type", "A")
+    app.see("AGalleryDraft", left=440)
+    x, y, width, height = json.loads(app.accessible_controls("--bounds", "Open image: Ochre"))
+    pointer(x + width // 2, y + height // 2, "click", 1)
     until("reopening reset zoom and pan", lambda: bounds("#b75d29")[0] == 720 and marker() == origin)
     pointer(30, 170, "click", 1)
+    app.see("AGalleryDraft", left=440)
+    app.xdo("type", "B")
+    app.see("ABGalleryDraft", left=440)
     app.press_button("Open image: Ochre")
     print("PASS: button zoom, pointer-anchored wheel zoom, drag, click to fit and magnify, backdrop close and a fresh fit on reopen.", flush=True)
     app.press_button("Rotate left")
