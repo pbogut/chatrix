@@ -2746,8 +2746,11 @@ with ExitStack() as cleanup:
         for desktop in [alice, bob]:
             desktop.click("chat")
             desktop.click("All", right=70)
-            desktop.click("DM", left=70, right=438)
-            until("opened the existing DM", lambda: desktop.selected() != ROOM)
+            desktop.xdo("key", "ctrl+k")
+            desktop.see("Jump", left=300)
+            desktop.xdo("type", "Workshop DM")
+            desktop.xdo("key", "Return")
+            until("opened the existing DM", lambda: "Room info: Workshop DM" in json.loads(desktop.accessible_controls()))
             desktop.see("without", left=440, right=800)
         assert not any(w["text"] == "Enable" for w in bob.words() if int(w["left"]) >= 440)
         alice.click("Enable", left=440, right=800)
