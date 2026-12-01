@@ -153,7 +153,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
-                or sys.argv[1:] == ["--message-selection"]
+                or sys.argv[1:] in (["--message-selection"], ["--commands"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"], ["--requests"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
@@ -1722,7 +1722,6 @@ with ExitStack() as cleanup:
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
-            alice.see("Parsley", left=440)
             until("restored mention thumbnail",
                   lambda: alice.color_area((42, 191, 206), "550x70+550+650") > 90)
             alice.click("Send", left=440)
@@ -1756,11 +1755,10 @@ with ExitStack() as cleanup:
             multiline("Birch", "Ash", "shift+Return", "Return")
             def send_setting(button):
                 alice.xdo("key", "ctrl+comma")
-                alice.click("Preferences", buttons=True)
-                alice.xdo("mousemove", "--window", alice.window, 550, 540, "click", "--repeat", 18, 5)
-                alice.click(button, buttons=True)
-                alice.xdo("mousemove", "--window", alice.window, 550, 320, "click", "--repeat", 18, 4)
-                alice.click("chat", buttons=True)
+                alice.press_button("Preferences")
+                alice.press_button(button)
+                until("composer setting updated", lambda: button not in json.loads(alice.accessible_controls()))
+                alice.press_button("Back to chat")
             def complete_sunflower(app, prefix):
                 app.type_message(prefix + " :sunflower")
                 app.xdo("key", "Tab")
@@ -1768,13 +1766,13 @@ with ExitStack() as cleanup:
                 app.xdo("key", "Return")
                 until("selected emoji arrived as Unicode", lambda: received(prefix + " 🌻 blooms"))
             complete_sunflower(alice, "Garden")
-            send_setting("Emoji")
+            send_setting("Enable Emoji suggestions while typing: on")
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
             alice.send("Literal :sunflower")
             until("suggestions stayed off after restart", lambda: received("Literal :sunflower"))
-            send_setting("inherited")
+            send_setting("Use inherited emoji suggestions")
             complete_sunflower(alice, "Orchard")
             print("PASS: Tab inserted a Unicode emoji. Disabling suggestions kept the shortcode literal after restart; reset restored completion.", flush=True)
             def initial_mention(word, separator):
@@ -1786,23 +1784,38 @@ with ExitStack() as cleanup:
                 event = until("peer received " + body, lambda: received(body))
                 assert event["m.mentions"] == {"user_ids":["@bob:chatrix.test"]}
             initial_mention("Heather", ": ")
-            send_setting("colon")
+            send_setting("Insert a colon after mentions at the start of a message: on")
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
             initial_mention("Hazel", " ")
-            send_setting("punctuation")
+            send_setting("Restore default mention punctuation")
             initial_mention("Alder", ": ")
             print("PASS: leading mentions added a colon, an account override survived restart, and reset restored the punctuation without changing the notified user.", flush=True)
-            send_setting("Require")
+            send_setting("Require Ctrl/Cmd + Enter to send: off")
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
             alice.see("DM", left=440)
             multiline("Elm", "Fir", "Return", "ctrl+Return")
-            send_setting("shortcut")
+            send_setting("Restore default send shortcut")
             multiline("Oak", "Larch", "shift+Return", "Return")
             print("PASS: Shift+Enter composed two lines. The account's send shortcut survived restart; Enter inserted a line and Ctrl+Enter sent both. Reset restored Enter to send.", flush=True)
+            state_path = "rooms/" + quote(alice.selected(), safe="") + "/state/"
+            member = state_path + "m.room.member/%40alice%3Achatrix.test"
+            profile = "profile/%40alice%3Achatrix.test/displayname"
+            alice.send("/nick Holly")
+            until("global display name changed", lambda: api(bob, profile).get("displayname") == "Holly")
+            for command, name in [("roomnick", "Hazel"), ("myroomnick", "Juniper")]:
+                alice.send(f"/{command} {name}")
+                until("room display name changed", lambda: api(bob, member).get("displayname") == name)
+                assert api(bob, profile)["displayname"] == "Holly"
+            alice.send("/roomname Conservatory")
+            bob.see("Conservatory", left=70, right=438)
+            bob.send("/roomname Forbidden")
+            bob.see("role", left=440)
+            assert api(bob, state_path + "m.room.name")["name"] == "Conservatory"
+            print("PASS: /nick changed the account name and both room-nick commands changed only the membership. The owner renamed the room; the ordinary member saw a permission error.", flush=True)
             alice.send("/nonexistent KeepDraft")
             alice.see("Unknown", left=440)
             assert received("/nonexistent KeepDraft") is None

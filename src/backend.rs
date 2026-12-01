@@ -1596,7 +1596,8 @@ impl Actor {
                 mentions,
             } => {
                 let timeline = self.composer_timeline(&room, root.as_deref()).await?;
-                match messages::composer_action(&body, markdown, commands)? {
+                let room_context = root.is_none().then_some(room.as_str());
+                match messages::composer_action(&body, markdown, commands, room_context)? {
                     messages::ComposerAction::Send(mut content) => {
                         if mentions {
                             crate::mentions::apply(&mut content);
@@ -1605,6 +1606,9 @@ impl Actor {
                     }
                     messages::ComposerAction::Profile(id) => {
                         self.people(People::Open(id)).await?;
+                    }
+                    messages::ComposerAction::Rename(target, name) => {
+                        self.edit_profile(target, ProfileEdit::Name(name)).await?;
                     }
                 }
                 let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;

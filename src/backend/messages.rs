@@ -43,12 +43,14 @@ pub(super) fn text_content(
 pub(super) enum ComposerAction {
     Send(RoomMessageEventContentWithoutRelation),
     Profile(String),
+    Rename(super::EditTarget, String),
 }
 
 pub(super) fn composer_action(
     body: &str,
     markdown: bool,
     commands: bool,
+    room_context: Option<&str>,
 ) -> Result<ComposerAction> {
     use RoomMessageEventContentWithoutRelation as Content;
     let Some(command) = body.trim_start().strip_prefix('/').filter(|_| commands) else {
@@ -62,6 +64,16 @@ pub(super) fn composer_action(
         .unwrap_or((command, ""));
     let arg = arg.trim_start();
     let message = match name {
+        "nick" | "myroomnick" | "roomnick" | "roomname" => {
+            let room = room_context.context("use this command in the room composer")?;
+            ensure!(!arg.trim().is_empty(), "Usage: /{name} <name>");
+            let target = match name {
+                "nick" => super::EditTarget::Account,
+                "roomname" => super::EditTarget::Room(room.into()),
+                _ => super::EditTarget::Membership(room.into()),
+            };
+            return Ok(ComposerAction::Rename(target, arg.into()));
+        }
         "whois" => {
             let user = crate::mentions::command_user(arg).context("Usage: /whois @user:server")?;
             return Ok(ComposerAction::Profile(user.to_string()));
