@@ -287,11 +287,11 @@ fn make_span(client: &HttpClient, config: &RequestConfig) -> tracing::Span {
 /// [`HttpClient::send_raw()`].
 struct RawResponse(Vec<u8>);
 
-/// Keep Element's encryption policy from the same response that established
-/// the homeserver. Ruma's standard response discards these extension keys.
+/// Keep extension fields from the response that established the homeserver.
 pub(crate) struct ClientDiscovery {
     pub(crate) standard: discover_homeserver::Response,
     encryption: serde_json::Value,
+    integration_managers: serde_json::Value,
 }
 
 impl IncomingResponse for ClientDiscovery {
@@ -307,12 +307,13 @@ impl IncomingResponse for ClientDiscovery {
             .cloned()
             .unwrap_or_default();
         let standard = discover_homeserver::Response::try_from_http_response_inner(response)?;
-        Ok(Self { standard, encryption })
+        let integration_managers = body["m.integrations"]["managers"].clone();
+        Ok(Self { standard, encryption, integration_managers })
     }
 }
 
 impl ClientDiscovery {
-    pub(crate) async fn save_encryption_policy(
+    pub(crate) async fn save_extensions(
         &self,
         store: &matrix_sdk_base::store::DynStateStore,
         homeserver: &url::Url,
@@ -320,6 +321,12 @@ impl ClientDiscovery {
         let key = format!("well-known-encryption:{homeserver}");
         if self.encryption.is_object() {
             store.set_custom_value(key.as_bytes(), self.encryption.to_string().into_bytes()).await?;
+        } else {
+            store.remove_custom_value(key.as_bytes()).await?;
+        }
+        let key = format!("well-known-integration-managers:{homeserver}");
+        if self.integration_managers.is_array() {
+            store.set_custom_value(key.as_bytes(), self.integration_managers.to_string().into_bytes()).await?;
         } else {
             store.remove_custom_value(key.as_bytes()).await?;
         }

@@ -42,6 +42,7 @@ mod thread_activity;
 mod threads;
 mod versions;
 mod widgets;
+mod integrations;
 pub use widgets::LayoutChange as WidgetLayoutChange;
 mod url_previews;
 mod effects;
@@ -209,6 +210,7 @@ type Rows = imbl::Vector<Arc<Row>>;
 pub struct State {
     pub analytics_available: bool,
     pub integration_provisioning: Option<bool>,
+    pub integration_manager: Option<integrations::Manager>,
     pub report_notice: Option<String>,
     pub user_notice: Option<crate::config::UserNotice>,
     pub reduced_motion: bool,
@@ -973,7 +975,11 @@ impl Actor {
         let prefs = crate::preferences::AccountPreferences::cached(client).await?;
         self.set_preferences(prefs);
         let provisioning = widgets::provisioning(client).await?;
-        self.handle.edit(|s| s.integration_provisioning = provisioning);
+        let manager = integrations::primary(client, &self.deployment.integration_manager).await?;
+        self.handle.edit(|s| {
+            s.integration_provisioning = provisioning;
+            s.integration_manager = manager;
+        });
         Ok(())
     }
     fn set_preferences(&self, mut prefs: crate::preferences::AccountPreferences) {
@@ -1547,7 +1553,7 @@ impl Actor {
                         }
                         let preferences_changed = r.account_data.iter().any(|event| {
                             matches!(event.get_field::<String>("type").ok().flatten().as_deref(),
-                                Some(crate::preferences::EVENT | widgets::PROVISIONING_EVENT))
+                                Some(crate::preferences::EVENT | widgets::PROVISIONING_EVENT | "m.widgets"))
                         });
                         if preferences_changed {
                             let _ = tx.send(Event::AccountPreferences(device.clone()));

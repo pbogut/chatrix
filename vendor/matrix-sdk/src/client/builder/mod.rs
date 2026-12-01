@@ -753,7 +753,7 @@ impl ClientBuilder {
         };
         let well_known = match well_known {
             Some(response) => {
-                response.save_encryption_policy(base_client.state_store(), &homeserver).await?;
+                response.save_extensions(base_client.state_store(), &homeserver).await?;
                 let value = TtlValue::new(Some(response.standard.into()));
                 // Restoring a session by homeserver URL bypasses discovery. Keep
                 // what we just learned, as we do after refreshing the cache.

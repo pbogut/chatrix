@@ -924,6 +924,9 @@ with ExitStack() as cleanup:
         alice.click("Back", buttons=True)
         alice.click("chat", buttons=True)
         print("PASS: Discovery followed a second device's change during confirmation. Cancelling kept the directory; disconnect wrote an explicit opt-out that survived restart and preserved unrelated account data.", flush=True)
+    elif sys.argv[1:] == ["--integration-provisioning"]:
+        from integration_provisioning_journey import discovered_login
+        discovered_login(alice, SERVER)
     else:
         alice.login()
     if sys.argv[1:] == ["--room-order"]:
@@ -961,7 +964,7 @@ with ExitStack() as cleanup:
             run(alice, member, SERVER, until, open_element)
         elif sys.argv[1:] == ["--integration-provisioning"]:
             from integration_provisioning_journey import run
-            run(alice, SERVER, until, open_element)
+            run(alice, SERVER, until, open_element, lambda: Desktop("bob", root, cleanup))
         elif sys.argv[1:] == ["--poll-buttons"]:
             from poll_buttons_journey import chatrix
             chatrix(alice, SERVER, until, open_element, root)

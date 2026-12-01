@@ -1129,6 +1129,9 @@ export default class Account extends View {
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Security & Privacy"))
         .when(s.widgetsAvailable, el => el.child(div().font_semibold().child("Manage integrations"))
+          .child(label(s.managerHost ? "Integration manager: " + s.managerHost : "No integration manager configured"))
+          .when(s.managerHost && s.managerApiHost !== s.managerHost, row => row.child(label("Manager API: " + s.managerApiHost)))
+          .child(label("Integration managers can configure widgets, invite users and change room power levels on your behalf."))
           .child(button("provisioning", "Enable the integration manager: " + (s.integrationProvisioning ? "on" : "off"),
             cx => this.run(cx, "integrationProvisioning", String(!s.integrationProvisioning)))))
         .when(s.analyticsAvailable, el => el.child(div().font_semibold().child("Sessions"))

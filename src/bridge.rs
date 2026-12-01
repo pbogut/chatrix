@@ -1479,6 +1479,8 @@ pub fn account(
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
                 "widgetsAvailable":s.setting_defaults.widgets != Some(false),
                 "integrationProvisioning":s.integration_provisioning.unwrap_or(true),
+                "managerHost":s.integration_manager.as_ref().map(|m| m.ui_host()),
+                "managerApiHost":s.integration_manager.as_ref().map(|m| m.api_host()),
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,

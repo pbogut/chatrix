@@ -17,6 +17,8 @@ pub struct Deployment {
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
     pub default_server_config: Option<ServerConfig>,
+    #[serde(flatten)]
+    pub integration_manager: IntegrationManagerConfig,
     pub default_widget_container_height: Option<u32>,
     default_theme: Option<String>,
     pub setting_defaults: SettingDefaults,
@@ -30,6 +32,22 @@ pub struct Deployment {
     pub posthog: Option<PosthogConfig>,
     pub update_feed_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,
+}
+
+#[derive(Deserialize)]
+#[serde(default)]
+pub struct IntegrationManagerConfig {
+    pub integrations_rest_url: Option<String>,
+    pub integrations_ui_url: Option<String>,
+}
+
+impl Default for IntegrationManagerConfig {
+    fn default() -> Self {
+        Self {
+            integrations_rest_url: Some("https://scalar.vector.im/api".into()),
+            integrations_ui_url: Some("https://scalar.vector.im/".into()),
+        }
+    }
 }
 
 #[derive(Default, Deserialize)]

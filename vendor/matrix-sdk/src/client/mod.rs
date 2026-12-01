@@ -2577,9 +2577,9 @@ impl Client {
             Ok(well_known) => {
                 let homeserver = self.homeserver();
                 if Url::parse(&well_known.standard.homeserver.base_url).ok().as_ref() == Some(&homeserver)
-                    && let Err(error) = well_known.save_encryption_policy(self.state_store(), &homeserver).await
+                    && let Err(error) = well_known.save_extensions(self.state_store(), &homeserver).await
                 {
-                    warn!("error when caching encryption policy: {error}");
+                    warn!("error when caching discovery extensions: {error}");
                 }
                 Some(well_known.standard)
             }
@@ -3013,6 +3013,17 @@ impl Client {
     /// discovery for this homeserver, including after an offline restart.
     pub async fn cached_room_encryption_policy(&self) -> Result<serde_json::Value> {
         let key = format!("well-known-encryption:{}", self.homeserver());
+        let bytes = self.state_store().get_custom_value(key.as_bytes()).await?;
+        Ok(bytes.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
+    }
+
+    /// Integration managers advertised by the last successful discovery for
+    /// this homeserver, in the order the server supplied them.
+    pub async fn cached_integration_managers(&self) -> Result<Vec<serde_json::Value>> {
+        if self.well_known_lookup_disabled() {
+            return Ok(Vec::new());
+        }
+        let key = format!("well-known-integration-managers:{}", self.homeserver());
         let bytes = self.state_store().get_custom_value(key.as_bytes()).await?;
         Ok(bytes.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
     }
