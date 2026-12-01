@@ -115,9 +115,11 @@ impl State {
         let filter = self.timeline_filter();
         let timezone = self.appearance.timezone();
         self.filtered_rows.get_or_init(|| {
-            let visible = self.rows.iter().filter(|r| self.shows_event(filter, r, false));
+            let current = self.appearance.current_profiles(&self.preferences, &self.setting_defaults);
+            let visible = super::sender_profiles::room_rows(&self.rows, current)
+                .filter(|r| self.shows_event(filter, r, false));
             let Some(zone) = timezone else {
-                return visible.cloned().collect();
+                return visible.collect();
             };
             // The SDK inserts dividers at system midnight. Rebuild only those
             // virtual rows when this device uses another zone.
@@ -136,7 +138,7 @@ impl State {
                     }));
                     last_day = Some(day);
                 }
-                rows.push_back(row.clone());
+                rows.push_back(row);
             }
             rows
         })

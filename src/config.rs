@@ -214,6 +214,8 @@ pub struct SettingDefaults {
     pub disable_big_emoji: bool,
     #[serde(rename = "Pill.shouldHidePillAvatar")]
     pub hide_mention_avatars: bool,
+    #[serde(rename = "useOnlyCurrentProfiles")]
+    pub current_profiles: Option<bool>,
     #[serde(rename = "MessageComposerInput.autoReplaceEmoji")]
     pub auto_replace_emoji: bool,
     #[serde(rename = "MessageComposerInput.showPollsButton")]

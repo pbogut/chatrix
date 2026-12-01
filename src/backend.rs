@@ -17,6 +17,7 @@ mod invite_policy;
 mod leaving;
 mod media_policy;
 mod membership;
+mod sender_profiles;
 mod mention_images;
 mod messages;
 mod mjolnir;
@@ -167,6 +168,8 @@ pub struct Member {
 pub struct Row {
     pub divider: Option<&'static str>,
     pub state_event_type: Option<String>,
+    #[serde(skip)]
+    profile_change: Option<Arc<sender_profiles::Change>>,
     pub self_join: bool,
     pub encryption_change: Option<&'static str>,
     pub hidden_by_policy: bool,
@@ -1072,7 +1075,7 @@ impl Actor {
             {
                 sender.send_replace(None);
             }
-            if s.preferences.timeline != prefs.timeline {
+            if s.preferences.timeline != prefs.timeline || s.preferences.current_profiles != prefs.current_profiles {
                 s.filtered_rows.take();
             }
             s.preferences = prefs;
@@ -2088,6 +2091,7 @@ impl Actor {
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
                 self.handle.edit(|s| {
                     if s.appearance.user_timezone != settings.user_timezone
+                        || s.appearance.current_profiles != settings.current_profiles
                         || s.appearance.show_hidden_events_in_timeline != settings.show_hidden_events_in_timeline {
                         s.filtered_rows.take();
                     }
@@ -3589,6 +3593,9 @@ pub(crate) fn row(
                 | TimelineItemContent::OtherState(_)
         ) {
             row.state_event_type = e.content().event_type_str();
+            if row.state_event_type.as_deref() == Some("m.room.member") {
+                row.profile_change = sender_profiles::Change::read(e, media);
+            }
         }
         row.sender = e.sender().to_string();
         row.own = e.is_own();

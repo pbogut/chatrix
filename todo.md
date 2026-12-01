@@ -114,6 +114,8 @@ Chatrix reveals Element's two spoilers independently, with their reasons. Elemen
 
 `--mention-images` measures Bob's blue picture beside a received mention and the workshop's pink picture inside a thread reply. Both disappear when Element disables mention avatars. A Chatrix device override restores them across restart; resetting the account restores the switch in Element.
 
+`--historical-profiles` compares Marigold before and after the sender changes her name and picture. Switching to historical profiles in Element restores the old sender in Chatrix's room timeline. The thread keeps the current sender and the membership notice keeps its old picture. Restart preserves the device override and the room draft.
+
 `--message-selection` copies parts of two messages in display order. It quotes a word at the saved room caret and a formatted reply in its own thread. The peer receives both edits, and the room draft survives the thread send. Whitespace can be copied but not quoted.
 
 The same journey pins, unpins, reacts to and forwards a thread reply. Bob receives the forward in the encrypted workshop. Alice edits a multiline reply and removes it with a reason. The edit targets the reply's original event ID. Both drafts survive.

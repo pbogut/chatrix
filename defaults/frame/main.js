@@ -1596,6 +1596,8 @@ export default class Account extends View {
         .child(div().font_semibold().child("Timeline preferences"))
         .map(el => scopedToggle(el, "showMentionAvatars", "Show avatars in user, room and event mentions", "mention avatars",
           "Show mention avatars", p.mentionAvatarsDeviceOverride, p.mentionAvatarsInherited, "Pill.shouldHidePillAvatar"))
+        .map(el => scopedToggle(el, "useOnlyCurrentProfiles", "Show current profile picture and name for users in message history",
+          "current profiles", "Show current profiles", p.currentProfilesDeviceOverride, p.currentProfilesInherited))
         .map(developerModeControls)
         .child(label("These preferences apply to your Matrix account."))
         .when(s.reducedMotion, el => el.child(label("Chat effects are off while your system requests reduced motion.")))

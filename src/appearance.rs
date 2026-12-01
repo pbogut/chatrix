@@ -266,6 +266,11 @@ pub struct Appearance {
     )]
     pub hide_mention_avatars: Option<bool>,
     #[serde(
+        rename = "useOnlyCurrentProfiles",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub current_profiles: Option<bool>,
+    #[serde(
         rename = "expandCodeByDefault",
         skip_serializing_if = "Option::is_none"
     )]
@@ -307,6 +312,16 @@ pub enum RoomListSort {
 }
 
 impl Appearance {
+    pub fn current_profiles(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> bool {
+        self.current_profiles
+            .or(account.current_profiles)
+            .or(defaults.current_profiles)
+            .unwrap_or(true)
+    }
     pub fn autoplay_video(
         &self,
         account: &crate::preferences::AccountPreferences,
@@ -490,6 +505,8 @@ impl Appearance {
             "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
             "showMentionAvatars":!self.hide_mention_avatars.or(account.hide_mention_avatars).unwrap_or(defaults.hide_mention_avatars),
             "mentionAvatarsDeviceOverride":self.hide_mention_avatars.is_some(),"mentionAvatarsInherited":account.hide_mention_avatars.is_none(),
+            "useOnlyCurrentProfiles":self.current_profiles(account, defaults),
+            "currentProfilesDeviceOverride":self.current_profiles.is_some(),"currentProfilesInherited":account.current_profiles.is_none(),
             "insertTrailingColon":account.insert_trailing_colon.or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
             "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
@@ -592,6 +609,7 @@ impl Appearance {
             | "autoplayGifs"
             | "autoplayVideo"
             | "Pill.shouldHidePillAvatar"
+            | "useOnlyCurrentProfiles"
             | "showCodeLineNumbers"
             | "expandCodeByDefault"
             | "enableSyntaxHighlightLanguageDetection" => {
@@ -599,6 +617,7 @@ impl Appearance {
                     "autoplayGifs" => &mut next.autoplay_gifs,
                     "autoplayVideo" => &mut next.autoplay_video,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
+                    "useOnlyCurrentProfiles" => &mut next.current_profiles,
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,
                     "expandCodeByDefault" => &mut next.expand_code_by_default,
                     "enableSyntaxHighlightLanguageDetection" => &mut next.detect_code_language,

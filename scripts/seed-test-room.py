@@ -198,6 +198,15 @@ if sys.argv[5:] == ["--membership-events"]:
     api("PUT", member, {**original, "displayname":"Coriander"}, tokens[1])
     api("PUT", member, {**original, "displayname":"Coriander", "avatar_url":room_image}, tokens[1])
     api("PUT", prefix + "send/m.room.message/herb", {"msgtype":"m.text", "body":"Parsley"}, tokens[1])
+if sys.argv[5:] == ["--historical-profiles"]:
+    prefix = "rooms/" + quote(dm, safe="") + "/"
+    member = prefix + "state/m.room.member/" + quote(b["user_id"], safe="")
+    original = api("GET", member, token=tokens[1])
+    api("PUT", member, {**original, "displayname":"Fern", "avatar_url":bob_image}, tokens[1])
+    root = api("PUT", prefix + "send/m.room.message/alder", {"msgtype":"m.text", "body":"Alder"}, tokens[0])["event_id"]
+    api("PUT", prefix + "send/m.room.message/marigold", {"msgtype":"m.text", "body":"Marigold"}, tokens[1])
+    api("PUT", prefix + "send/m.room.message/thyme", {"msgtype":"m.text", "body":"Thyme",
+        "m.relates_to":{"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}}, tokens[1])
 if sys.argv[5:] == ["--element-media"]:
     api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.sticker/flower",
         {"body": "Hibiscus", "url": upload_swatch(tokens[1], (204, 66, 113)),

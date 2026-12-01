@@ -944,7 +944,7 @@ with ExitStack() as cleanup:
         from sticker_picker_journey import run
         run(alice, Desktop("bob", root, cleanup), SERVER, until)
         sys.exit(0)
-    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--sticker-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"], ["--code-blocks"], ["--analytics"], ["--gif-autoplay"], ["--mention-images"]):
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--sticker-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"], ["--code-blocks"], ["--analytics"], ["--gif-autoplay"], ["--mention-images"], ["--historical-profiles"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -990,6 +990,9 @@ with ExitStack() as cleanup:
             run(alice, SERVER, until, open_element)
         elif sys.argv[1:] == ["--mention-images"]:
             from mention_image_journey import run
+            run(alice, SERVER, until, open_element)
+        elif sys.argv[1:] == ["--historical-profiles"]:
+            from historical_profile_journey import run
             run(alice, SERVER, until, open_element)
         elif sys.argv[1:] == ["--gif-autoplay"]:
             from gif_journey import run
