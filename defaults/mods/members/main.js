@@ -14,7 +14,7 @@ import { ShareMenu, mapLink } from "./share.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
-  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, openTimelineEvent, revealPolicyMessage,
+  roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
   attachment, chooseAttachment, sendAttachment, discardAttachment } from "chatrix";
 
 export default class Members extends View {
@@ -271,6 +271,15 @@ export default class Members extends View {
                 })))
               .when(!!pinAction, b => b.child(openPrompt(pinAction)))
               .when(target.message, b => b.child(openPrompt("Forward")))
+              .when(!!target.attachment, b => b.child(menuAction("Download",
+                () => downloadAttachment(room.id, target.eventId))))
+              .when(!!target.image, b => {
+                const visible = mediaPreviewVisible(room.id, target.sender, target.eventId);
+                return b.child(menuAction(visible ? "Hide preview" : "Show preview",
+                  () => setMediaPreview(room.id, target.id, !visible)))
+                  .when(mediaPreviewOverride(target.eventId) !== null, bar => bar.child(menuAction("Use room setting",
+                    () => setMediaPreview(room.id, target.id))));
+              })
               .when(target.editable, b => b.child(openPrompt("Edit", target.body)))
               .when(!target.own, b => b.child(openPrompt("Report", "")))
               .when((target.message || target.poll) && mayRemove, b => b.child(openPrompt("Remove", "")))

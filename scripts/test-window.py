@@ -2093,6 +2093,19 @@ with ExitStack() as cleanup:
             received = until("captioned image in the thread", thread_image)
             assert received["m.relates_to"]["event_id"] == tree and received["m.relates_to"]["rel_type"] == "m.thread"
             until("thread picture in the conversation", lambda: bob.color_area((161, 102, 57), "320x600+800+80") > 500)
+            def picture_action(action):
+                row = bob.see("Chestnut", left=800)
+                bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+                bob.press_button(action)
+            picture_action("Hide preview")
+            until("thread preview hidden", lambda: bob.color_area((161, 102, 57), "320x600+800+80") < 20)
+            picture_action("Use room setting")
+            until("thread preview inherited", lambda: bob.color_area((161, 102, 57), "320x600+800+80") > 500)
+            picture_action("Download")
+            saved = root / "ThreadChestnut.png"
+            bob.pick_file(saved, save=True)
+            until("exact thread attachment saved", lambda: saved.exists() and saved.read_bytes() == picture.read_bytes())
+            print("PASS: hid a thread image, restored its inherited preview, and downloaded the original PNG from the reply menu.", flush=True)
             bob.see("Ledger", left=440, right=800)
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: a thread image arrived with its caption and thread relation. Removing and sending thread attachments left the room file and caption intact.", flush=True)
