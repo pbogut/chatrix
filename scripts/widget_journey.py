@@ -170,6 +170,30 @@ def run(app, server, until, open_element, other_device):
     assert "Pinned widget: Maple" not in json.loads(app.accessible_controls())
     app.see("Widgetdraft", left=440)
     print("PASS: with three widgets pinned, the fourth Pin was disabled. Unpinning Maple made room for Birch, and the same three titles appeared above chat after restart.", flush=True)
+    def order():
+        return sorted(("Alder", "Birch", "Custom"), key=lambda name: card_x(app, name))
+    first, middle, last = order()
+    app.press_button("Widget options: " + middle)
+    app.press_button("Move right")
+    until("middle widget moved to the right", lambda: order() == [first, last, middle])
+    app.press_button("Widget options: " + middle)
+    assert "Move right" not in json.loads(app.accessible_controls())
+    app.press_button("Move left")
+    until("middle widget returned", lambda: order() == [first, middle, last])
+    app.press_button("Widget options: " + middle)
+    app.press_button("Move left")
+    until("middle widget moved to the left", lambda: order() == [middle, first, last])
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    until("reordered cards reappeared", lambda: all(card_x(app, name) is not None for name in (first, middle, last)))
+    assert order() == [middle, first, last]
+    app.press_button("Widget options: " + middle)
+    until("leftmost widget menu opened", lambda: "Move right" in json.loads(app.accessible_controls()))
+    assert "Move left" not in json.loads(app.accessible_controls())
+    assert card_x(bob, "Alder") < card_x(bob, "Maple")
+    app.see("Widgetdraft", left=440)
+    print("PASS: moving the middle card right and left changed its on-screen position. The new first card survived restart and offered only Move right. Bob's personal order and the room draft survived.", flush=True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     config = app.config / "config.json"

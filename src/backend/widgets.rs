@@ -144,7 +144,13 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
     }))
 }
 
-pub(super) async fn set_pinned(room: &Room, id: &str, pin: bool) -> Result<()> {
+pub enum LayoutChange {
+    Pin(bool),
+    MoveLeft,
+    MoveRight,
+}
+
+pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -> Result<()> {
     use matrix_sdk::ruma::{
         api::client::state::get_state_event_for_key::v3::{Request, StateEventFormat},
         api::error::ErrorKind,
@@ -168,26 +174,53 @@ pub(super) async fn set_pinned(room: &Room, id: &str, pin: bool) -> Result<()> {
     };
     let event = crate::preferences::EVENT;
     let mut settings = Value::Object(super::media_policy::room_account_content(room, event).await?);
-    let current = pinned(&items, &settings, &shared);
-    if current.iter().any(|w| w == id) == pin {
-        return Ok(());
-    }
-    ensure!(!pin || current.len() < 3, "unpin a widget first");
+    let mut current = pinned(&items, &settings, &shared);
     let personal = personal_layout(&settings, &shared);
     let stale = personal.is_none() && settings["Widgets.layout"].is_object();
-    let mut moves = Vec::new();
-    if pin {
-        for w in &items {
-            let key = w.id.as_str();
-            let position = personal
-                .and_then(|v| v["widgets"][key]["container"].as_str())
-                .or_else(|| shared["content"]["widgets"][key]["container"].as_str());
-            if position == Some("center") && key != id {
-                moves.push((key, "right"));
+    let mut updates = Vec::new();
+    let field = match change {
+        LayoutChange::Pin(pin) => {
+            if current.iter().any(|w| w == id) == pin {
+                return Ok(());
             }
+            ensure!(!pin || current.len() < 3, "unpin a widget first");
+            if pin {
+                for w in &items {
+                    let key = w.id.as_str();
+                    let position = personal
+                        .and_then(|v| v["widgets"][key]["container"].as_str())
+                        .or_else(|| shared["content"]["widgets"][key]["container"].as_str());
+                    if position == Some("center") && key != id {
+                        updates.push((key.to_owned(), json!("right")));
+                    }
+                }
+            }
+            updates.push((id.to_owned(), json!(if pin { "top" } else { "right" })));
+            "container"
         }
-    }
-    moves.push((id, if pin { "top" } else { "right" }));
+        LayoutChange::MoveLeft | LayoutChange::MoveRight => {
+            let index = current
+                .iter()
+                .position(|w| w == id)
+                .context("this widget is no longer pinned")?;
+            let neighbour = if matches!(change, LayoutChange::MoveLeft) {
+                index
+                    .checked_sub(1)
+                    .context("the widget is already first")?
+            } else {
+                ensure!(index + 1 < current.len(), "the widget is already last");
+                index + 1
+            };
+            current.swap(index, neighbour);
+            updates.extend(
+                current
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, key)| (key, json!(i))),
+            );
+            "index"
+        }
+    };
     let layout = settings
         .as_object_mut()
         .unwrap()
@@ -213,13 +246,13 @@ pub(super) async fn set_pinned(room: &Room, id: &str, pin: bool) -> Result<()> {
             }
         }
     }
-    for (id, container) in moves {
+    for (id, value) in updates {
         let placement = widgets
             .entry(id)
             .or_insert_with(|| json!({}))
             .as_object_mut()
             .context("invalid widget placement")?;
-        placement.insert("container".into(), container.into());
+        placement.insert(field.into(), value);
     }
     room.set_account_data_raw(event.into(), Raw::new(&settings)?.cast_unchecked())
         .await?;

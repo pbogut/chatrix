@@ -786,6 +786,7 @@ pub fn chat(
     let pins = backend.clone();
     let widget_backend = backend.clone();
     let widget_layout = backend.clone();
+    let widget_order = backend.clone();
     let preview_backend = backend.clone();
     let draft_preview = backend.clone();
     let hide_previews = backend.clone();
@@ -913,8 +914,20 @@ pub fn chat(
             Ok(async move { execute(backend, command).await })
         })
         .async_function("setRoomWidgetPinned", move |args| {
-            let command = Command::PinWidget { room: args.string(0)?.into(), id: args.string(1)?.into(), pinned: args.boolean(2)? };
+            let change = crate::backend::WidgetLayoutChange::Pin(args.boolean(2)?);
+            let command = Command::ChangeWidgetLayout { room: args.string(0)?.into(), id: args.string(1)?.into(), change };
             let backend = widget_layout.clone();
+            Ok(async move { execute(backend, command).await })
+        })
+        .async_function("movePinnedRoomWidget", move |args| {
+            use crate::backend::WidgetLayoutChange;
+            let change = match args.string(2)? {
+                "left" => WidgetLayoutChange::MoveLeft,
+                "right" => WidgetLayoutChange::MoveRight,
+                _ => return Err(HostError::new("choose left or right")),
+            };
+            let command = Command::ChangeWidgetLayout { room: args.string(0)?.into(), id: args.string(1)?.into(), change };
+            let backend = widget_order.clone();
             Ok(async move { execute(backend, command).await })
         })
         .function("closeRoomPanel", {
