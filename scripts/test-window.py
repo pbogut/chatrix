@@ -4103,6 +4103,7 @@ with ExitStack() as cleanup:
         assert not any(w["text"] == "Identity" for w in alice.words())
         assert not any(w["text"] == "updates" for w in alice.words(True, enlarged=True))
         assert not any(w["text"] == "Legal" for w in alice.words())
+        assert "Report a Matrix security issue" not in json.loads(alice.accessible_controls())
         alice.click("Reveal", buttons=True)
         alice.click("clipboard", buttons=True)
         token = alice.run("xclip", "-selection", "clipboard", "-o").stdout
@@ -4122,6 +4123,7 @@ with ExitStack() as cleanup:
         feed = ReleaseFeed(cleanup, SERVER, "v99.9.0")
         (alice.config / "config.json").write_text(json.dumps({
             "help_url": SERVER + "/faq", "help_key_storage_url": SERVER + "/recovery", "terms_and_conditions_links": links,
+            "bug_report_endpoint_url":"local",
             "user_notice":{"title":"Orchard", "description":"Pruning guide https://garden.example/guide", "show_once":True},
             "update_feed_url": feed.url,
             "default_server_config": {"m.homeserver": {"base_url": SERVER}, "m.identity_server": {"base_url": identity_server}}
@@ -4194,6 +4196,9 @@ with ExitStack() as cleanup:
                           ("artwork", "https://github.com/twitter/twemoji#license"), *[(v["text"], v["url"]) for v in links]]:
             alice.click(name)
             until("dispatched " + name, lambda: opened.exists() and url in opened.read_text().splitlines())
+        alice.press_button("Report a Matrix security issue")
+        until("system opened the disclosure policy", lambda: "https://matrix.org/security-disclosure-policy/" in opened.read_text().splitlines())
+        assert "Copy versions" in json.loads(alice.accessible_controls())
         alice.click("Back")
         alice.click("Encryption", buttons=True)
         alice.click("help", buttons=True)
@@ -4222,12 +4227,22 @@ with ExitStack() as cleanup:
         laptop.press_button("Acknowledge notice")
         laptop.press_button(dismiss)
         feed.tag = "v99.11.0"
+        del config["terms_and_conditions_links"]
+        del config["bug_report_endpoint_url"]
         config["user_notice"].update(title="Hedgerow", show_once=False)
         reopen(alice, config)
         alice.see("Hedgerow")
         alice.press_button("Acknowledge notice")
         alice.press_button(dismiss)
         until("newer release could prompt", lambda: json.loads(deferral.read_text())[0] == "99.11.0")
+        alice.open_settings()
+        alice.press_button("Help & About")
+        until("Help reopened", lambda: "Copy versions" in json.loads(alice.accessible_controls()))
+        assert {"Terms", "Policy", "Report a Matrix security issue", "Debug logs"}.isdisjoint(json.loads(alice.accessible_controls()))
+        alice.press_button("Back to settings")
+        alice.press_button("Back to chat")
+        alice.see("QuinceDraft", left=440)
+        print("PASS: Help opened the configured FAQ, both legal pages and the Matrix disclosure policy without leaving settings. Removing reporting and legal links hid those actions on restart and kept the draft.", flush=True)
         deferral.write_text(json.dumps(["99.11.0", 1]))
         until("repeatable notice dismissed", lambda: "Acknowledge notice" not in json.loads(alice.accessible_controls()))
         reopen(alice)

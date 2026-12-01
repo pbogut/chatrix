@@ -615,11 +615,11 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 | Issue URL / additional context | Both start empty | Per report; omitted in local-only mode | `--diagnostics` tries an empty submission, then checks the issue link and description in the uploaded report. |
 | Download logs | Save a local gzip archive | Report dialog; primary action in local-only mode | `--diagnostics` cancels the native chooser, then saves and opens the archive. It checks that the message, Matrix ID, device ID and access token are absent. |
 | Send logs / cancel | Send one report; show progress | Remote collector configured | `--diagnostics` opens the policy link on rejection and retries. The collector checks the compressed log and confirms the second report. |
-| Report a Matrix security issue | External link | Reporting section | Open the Matrix security disclosure policy in the system browser. |
-| FAQ | External link | Configured help URL | Check the destination and return to the same settings page. |
-| Copy versions | App and crypto versions | Clipboard on this device | Paste both lines and compare them to the installed app and crypto implementation. |
+| Report a Matrix security issue | External link | Reporting section | `--about` opens the Matrix disclosure policy and stays in Help. Removing the reporting endpoint hides the link on restart. |
+| FAQ | External link | Configured help URL | `--about` checks the URL passed to the system browser and opens the next link from the same settings page. |
+| Copy versions | App and crypto versions | Clipboard on this device | `--about` checks both clipboard lines against the installed versions. |
 | Check for updates | Idle, checking, current, newer release or error | Desktop distribution supplies `update_feed_url` | `--about` checks the installed version, retries after HTTP 503 and opens the newer release in the system browser. Opening Help sends no request. The control is absent without a feed. |
-| Legal links | One link per configured text and URL | Deployment terms list present | Set two distinct entries; open each and check both destinations. Remove the list and reopen settings. |
+| Legal links | One link per configured text and URL | Deployment terms list present | `--about` opens Terms and Policy, checks their separate destinations, then removes the list. Neither link appears after restart. |
 | Credits | Font and artwork credits | Shipped assets | `--about` opens the Twemoji Mozilla source and the Twemoji artwork licence. Chatrix does not ship Element's cover photo. |
 | Homeserver / identity server | Read-only endpoints | Account data, then cached homeserver discovery, then matching `default_server_config`. An explicit null in account data opts out. | `--account` displays the discovered identity server after its discovery endpoint goes offline and after restarting. `--about` checks a deployment default, a synced override and opting out. |
 | Reveal / copy access token | Initially concealed | Signed-in session, app-owned dialog | `--about` reveals and copies the token, calls `whoami` and verifies both account and device. Reopening the page conceals it. |
