@@ -506,7 +506,15 @@ pub(super) async fn revoke_load(room: &Room, id: &str, event: &str) -> Result<()
     Ok(())
 }
 
-pub(super) async fn load_url(room: &Room, id: &str, event: &str, reviewed: &str, grant: bool, dark: bool) -> Result<reqwest::Url> {
+pub(super) async fn check_approval(room: &Room, id: &str, event: &str) -> Result<()> {
+    let current = current_definition(room, id, event).await?;
+    let allowed = super::media_policy::room_account_content(room, ALLOWED_EVENT).await?;
+    ensure!(allowed.get(event).and_then(Value::as_bool).unwrap_or(current["sender"] == room.own_user_id().as_str()),
+        "widget load approval withdrawn");
+    Ok(())
+}
+
+pub(super) async fn load_url(room: &Room, id: &str, event: &str, reviewed: &str, grant: bool, dark: bool) -> Result<(reqwest::Url, matrix_sdk::widget::WidgetSettings)> {
     use matrix_sdk::widget::{ClientProperties, WidgetSettings};
     let current = current_definition(room, id, event).await?;
     let content = &current["content"];
@@ -527,7 +535,7 @@ pub(super) async fn load_url(room: &Room, id: &str, event: &str, reviewed: &str,
         allowed.insert(event.into(), true.into());
         room.set_account_data_raw(ALLOWED_EVENT.into(), matrix_sdk::ruma::serde::Raw::new(&allowed)?.cast_unchecked()).await?;
     }
-    Ok(expanded)
+    Ok((expanded, settings))
 }
 
 pub(super) async fn remove(room: &Room, id: String, event: &str) -> Result<()> {

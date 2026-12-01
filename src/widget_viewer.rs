@@ -28,7 +28,7 @@ pub fn loadable_url(url: &Url) -> bool {
 
 pub struct Viewer {
     room: String,
-    content: Content,
+    content: Source,
     session: String,
     child: Child,
     id: String,
@@ -44,6 +44,11 @@ impl Drop for Viewer {
 }
 
 pub enum Content {
+    Widget(crate::backend::widget_permissions::Provider),
+    Manager(crate::backend::IntegrationManager),
+}
+
+enum Source {
     Widget(String),
     Manager(crate::backend::IntegrationManager),
 }
@@ -51,12 +56,12 @@ pub enum Content {
 impl Viewer {
     pub fn manager(&self, id: &str) -> Option<(&str, &crate::backend::IntegrationManager)> {
         match &self.content {
-            Content::Manager(manager) if self.id == id => Some((&self.room, manager)),
+            Source::Manager(manager) if self.id == id => Some((&self.room, manager)),
             _ => None,
         }
     }
     pub fn is_widget(&self, event: &str) -> bool {
-        matches!(&self.content, Content::Widget(id) if id == event)
+        matches!(&self.content, Source::Widget(id) if id == event)
     }
     pub async fn open(
         room: String,
@@ -96,30 +101,64 @@ impl Viewer {
             "could not open the widget window"
         );
         let id = matrix_sdk::ruma::TransactionId::new().to_string();
-        let relay = if matches!(content, Content::Manager(_)) {
-            let mut input = child.stdin.take().context("missing manager pipe")?;
-            let backend = backend.clone();
-            let viewer_id = id.clone();
-            Some(tokio::spawn(async move {
-                while let Ok(Some(line)) = lines.next_line().await {
-                    let Ok(message) = serde_json::from_str::<ManagerRequest>(&line) else {
-                        break;
-                    };
-                    let result = backend
-                        .request(crate::backend::Command::ManagerRequest {
-                            viewer: viewer_id.clone(),
-                            request: message.request,
-                        })
-                        .await
-                        .unwrap_or_else(|e| json!({"error":{"message":e.to_string()}}));
-                    let response = json!([message.id, result]).to_string() + "\n";
-                    if input.write_all(response.as_bytes()).await.is_err() {
-                        break;
+        let mut input = child.stdin.take().context("missing webview pipe")?;
+        let (content, relay) = match content {
+            Content::Manager(manager) => {
+                let backend = backend.clone();
+                let viewer_id = id.clone();
+                let relay = tokio::spawn(async move {
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        let Ok(message) = serde_json::from_str::<ManagerRequest>(&line) else {
+                            break;
+                        };
+                        let result = backend
+                            .request(crate::backend::Command::ManagerRequest {
+                                viewer: viewer_id.clone(),
+                                request: message.request,
+                            })
+                            .await
+                            .unwrap_or_else(|e| json!({"error":{"message":e.to_string()}}));
+                        let response = json!([message.id, result]).to_string() + "\n";
+                        if input.write_all(response.as_bytes()).await.is_err() {
+                            break;
+                        }
                     }
-                }
-            }))
-        } else {
-            None
+                });
+                (Source::Manager(manager), relay)
+            }
+            Content::Widget(provider) => {
+                let event = provider.event.clone();
+                let room_id = provider.room.room_id().to_owned();
+                let (driver, handle) =
+                    matrix_sdk::widget::WidgetDriver::new(provider.settings.clone());
+                let relay = tokio::spawn(async move {
+                    let run = driver.run(provider.room.clone(), provider);
+                    tokio::pin!(run);
+                    loop {
+                        tokio::select! {
+                            _ = &mut run => break,
+                            next = lines.next_line() => {
+                                let Ok(Some(message)) = next else { break };
+                                let Ok(mut request) = serde_json::from_str::<Value>(&message) else { continue };
+                                if request["api"] == "fromWidget" && request.get("response").is_none()
+                                    && let Some(target) = request["data"]["room_id"].as_str()
+                                    && target != room_id.as_str()
+                                {
+                                    request["response"] = json!({"error":{"message":"This widget is only approved for its open room"}});
+                                    if input.write_all((request.to_string() + "\n").as_bytes()).await.is_err() { break; }
+                                    continue;
+                                }
+                                if !handle.send(message) { break; }
+                            }
+                            next = handle.recv() => {
+                                let Some(message) = next else { break };
+                                if input.write_all((message + "\n").as_bytes()).await.is_err() { break; }
+                            }
+                        }
+                    }
+                });
+                (Source::Widget(event), relay)
+            }
         };
         Ok(Self {
             room,
@@ -127,7 +166,7 @@ impl Viewer {
             session,
             child,
             id,
-            relay,
+            relay: Some(relay),
         })
     }
 
@@ -140,12 +179,12 @@ impl Viewer {
         Ok(backend.media.session_id().as_ref() == Some(&self.session)
             && state.selection.room == self.room
             && match &self.content {
-                Content::Widget(event) => state
+                Source::Widget(event) => state
                     .room_widgets
                     .as_ref()
                     .and_then(|w| w.load_review(event))
                     .is_some_and(|w| w.allowed),
-                Content::Manager(manager) => {
+                Source::Manager(manager) => {
                     state.integration_provisioning != Some(false)
                         && state.integration_manager.as_ref() == Some(manager)
                 }
@@ -174,7 +213,7 @@ pub fn run() -> Result<()> {
     let url = Url::parse(&page.url)?;
     ensure!(loadable_url(&url), "unsupported widget URL");
     let origin = url.origin().ascii_serialization();
-    let event_loop = EventLoopBuilder::<Option<(u64, Value)>>::with_user_event().build();
+    let event_loop = EventLoopBuilder::<Option<Value>>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title(format!("Chatrix widget · {} · {origin}", page.name))
         .with_inner_size(tao::dpi::LogicalSize::new(720., 480.))
@@ -189,18 +228,15 @@ pub fn run() -> Result<()> {
     let nonce = matrix_sdk::ruma::TransactionId::new().to_string();
     let key = matrix_sdk::ruma::TransactionId::new().to_string();
     let script = if page.manager {
-        format!(
-            r#"<script nonce="{nonce}" data-origin="{origin}" data-key="{key}">{}</script>"#,
-            include_str!("manager_frame.js")
-        )
+        include_str!("manager_frame.js")
     } else {
-        String::new()
+        include_str!("widget_frame.js")
     };
     let html = format!(
         r#"<!doctype html><meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src {origin}; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; base-uri 'none'">
 <style>html,body,iframe{{width:100%;height:100%;border:0;margin:0;display:block}}</style>
-{script}
+<script nonce="{nonce}" data-origin="{origin}" data-key="{key}">{script}</script>
 <iframe title="Widget content" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer" src="{src}"></iframe>"#
     );
     let builder = WebViewBuilder::new()
@@ -209,23 +245,24 @@ pub fn run() -> Result<()> {
         .with_permission_handler(|_| PermissionResponse::Deny)
         .with_download_started_handler(|_, _| false)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
-    let builder = if page.manager {
-        builder.with_ipc_handler(move |message| {
-            // Some webviews also expose IPC in subframes. Only the outer document has the key.
-            if message.body().len() <= 256 * 1024
-                && let Ok(data) = serde_json::from_str::<Value>(message.body())
-                && data["key"].as_str() == Some(&key)
-                && let Ok(request) = serde_json::from_value::<ManagerRequest>(data)
-            {
-                println!(
-                    "{}",
-                    serde_json::to_string(&request).expect("JSON manager request")
-                );
+    let builder = builder.with_ipc_handler(move |message| {
+        // Some webviews also expose IPC in subframes. Only the outer document has the key.
+        if message.body().len() <= 256 * 1024
+            && let Ok(data) = serde_json::from_str::<Value>(message.body())
+            && data["key"].as_str() == Some(&key)
+        {
+            if page.manager {
+                if let Ok(request) = serde_json::from_value::<ManagerRequest>(data) {
+                    println!(
+                        "{}",
+                        serde_json::to_string(&request).expect("JSON manager request")
+                    );
+                }
+            } else if data["request"].is_object() {
+                println!("{}", data["request"]);
             }
-        })
-    } else {
-        builder
-    };
+        }
+    });
     #[cfg(target_os = "linux")]
     let view = {
         use tao::platform::unix::WindowExtUnix;
@@ -254,9 +291,13 @@ pub fn run() -> Result<()> {
     event_loop.run(move |event, _, flow| {
         let _ = (&window, &view);
         *flow = match event {
-            Event::UserEvent(Some((id, response))) => {
-                let _ =
-                    view.evaluate_script(&format!("window.chatrixManagerReply({id},{response})"));
+            Event::UserEvent(Some(message)) => {
+                let callback = if page.manager {
+                    "chatrixManagerReply(..."
+                } else {
+                    "chatrixWidgetMessage("
+                };
+                let _ = view.evaluate_script(&format!("window.{callback}{message})"));
                 ControlFlow::Wait
             }
             Event::UserEvent(None)

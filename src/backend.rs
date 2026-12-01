@@ -42,6 +42,7 @@ mod thread_activity;
 mod threads;
 mod versions;
 mod widgets;
+pub(crate) mod widget_permissions;
 mod integrations;
 mod terms;
 pub use integrations::Manager as IntegrationManager;
@@ -212,6 +213,7 @@ type Rows = imbl::Vector<Arc<Row>>;
 pub struct State {
     pub analytics_available: bool,
     pub integration_provisioning: Option<bool>,
+    pub widget_permission: Option<widget_permissions::Prompt>,
     pub integration_manager: Option<integrations::Manager>,
     pub report_notice: Option<String>,
     pub user_notice: Option<crate::config::UserNotice>,
@@ -2178,14 +2180,17 @@ impl Actor {
                     (s.room_widgets.as_ref().and_then(|w| w.load_review(&event)).context("widget changed")?,
                      s.appearance.dark(s.system_dark, &s.preferences, &s.setting_defaults))
                 };
-                let url = widgets::load_url(self.timeline(&room)?.room(), &review.id, &event, &origin, grant, dark).await?;
+                let target = self.timeline(&room)?.room().clone();
+                let (url, settings) = widgets::load_url(&target, &review.id, &event, &origin, grant, dark).await?;
                 self.handle.edit(|s| {
                     if let Some(widgets) = &mut s.room_widgets {
                         widgets.mark_loaded(&event);
                     }
                 });
+                let provider = widget_permissions::Provider { room:target, session:session.clone(), event:event.clone(),
+                    name:review.name.clone(), backend:self.handle.clone(), settings, directory:account.directory.clone() };
                 self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
-                    crate::widget_viewer::Content::Widget(event), session, url, &review.name, &self.handle).await?);
+                    crate::widget_viewer::Content::Widget(provider), session, url, &review.name, &self.handle).await?);
             }
             Command::ChangeWidgetLayout { room, id, change } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");

@@ -521,6 +521,11 @@ impl ChatWindow {
                         if (this.frame.is_none() && this.share_view.is_none())
                             || matches!(page, bridge::FramePage::Chat)
                         {
+                            if let bridge::FramePage::WidgetPermission(id) = &this.frame_page {
+                                let _ = this.backend.answer_widget(id, crate::backend::widget_permissions::Decision {
+                                    approve:false, remember:false, selected:Default::default(),
+                                });
+                            }
                             this.frame_page = page;
                         }
                         if let Err(e) = this.update_frame(window, cx) {
@@ -653,6 +658,18 @@ impl ChatWindow {
             self.frame_page = bridge::FramePage::Chat;
         }
         self.share_view = None;
+        let permission = self.backend.state.read().unwrap().widget_permission.as_ref().map(|p| p.id.clone());
+        if let bridge::FramePage::WidgetPermission(id) = &self.frame_page
+            && permission.as_ref() != Some(id)
+        {
+            self.frame = None;
+            self.frame_page = bridge::FramePage::Chat;
+        }
+        if matches!(self.frame_page, bridge::FramePage::Chat) && let Some(id) = permission {
+            self.frame = None;
+            self.frame_page = bridge::FramePage::WidgetPermission(id);
+            window.activate_window();
+        }
         if let bridge::FramePage::MessageSource { room, session, .. } | bridge::FramePage::RoomExport { room, session, .. }
             | bridge::FramePage::Integrations { room, session, .. }
             | bridge::FramePage::ComposerInfo { room, session, .. } = &self.frame_page
@@ -667,6 +684,7 @@ impl ChatWindow {
                 bridge::FramePage::RoomExport { .. } => "Chatrix · Export chat",
                 bridge::FramePage::ComposerInfo { .. } => "Chatrix · Command",
                 bridge::FramePage::Integrations { .. } => "Chatrix · Integrations",
+                bridge::FramePage::WidgetPermission(_) => "Chatrix · Widget permissions",
                 _ => "Chatrix · Account",
             });
             if self.frame.is_none() {

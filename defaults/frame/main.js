@@ -6,6 +6,7 @@ import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInv
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { timezones } from "account";
+import { widgetPermission, answerWidget } from "account";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -63,6 +64,11 @@ export default class Account extends View {
       if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
     });
     const initial = details(), room = initial.settingsRoom;
+    this.widgetPermission = widgetPermission();
+    if (this.widgetPermission) {
+      this.widgetChoices = new Set(this.widgetPermission.requested);
+      this.rememberWidget = !this.widgetPermission.openId;
+    }
     this.source = messageSource();
     this.commandInfo = composerInfo();
     this.toolbox = this.commandInfo?.developerTools;
@@ -384,6 +390,31 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
+    if (this.widgetPermission) {
+      const {name, room, origin, openId, requested} = this.widgetPermission;
+      const answer = allow => answerWidget(allow, JSON.stringify([...this.widgetChoices]), this.rememberWidget);
+      const titles = {
+        "org.matrix.msc2762.send.event":"Send events", "org.matrix.msc2762.receive.event":"Read events",
+        "org.matrix.msc2762.send.state_event":"Change room state", "org.matrix.msc2762.receive.state_event":"Read room state",
+      };
+      return v_flex().id("widget-permissions").size_full().overflow_y_scrollbar().p(20).gap(8).bg(c.panel).text_color(c.text)
+        .child(div().font_semibold().child(openId ? "Allow this widget to verify your identity?" : "Approve widget permissions"))
+        .child(label(name + " · " + origin)).child(label("Room: " + room))
+        .when(openId, el => el.child(label("Continue to share proof of your Matrix ID with this widget.")))
+        .children(requested.map((cap, i) => {
+          const colon = cap.indexOf(":");
+          const title = titles[cap.slice(0, colon)];
+          return button("capability-" + i, (title ? title + ": " + cap.slice(colon + 1) : cap) +
+            (this.widgetChoices.has(cap) ? " · selected" : " · off"), cx => {
+            if (!this.widgetChoices.delete(cap)) this.widgetChoices.add(cap);
+            cx.notify();
+          });
+        }))
+        .child(button("remember-widget", (openId ? "Remember this" : "Remember my selection for this widget") +
+          (this.rememberWidget ? ": on" : ": off"), cx => { this.rememberWidget = !this.rememberWidget; cx.notify(); }))
+        .child(button("decline-widget", openId ? "Cancel" : "Decline all", () => answer(false)))
+        .child(button("approve-widget", openId ? "Continue" : "Approve", () => answer(true)));
+    }
     const developerModeControls = el => el
       .when(!p.developerModeDeviceOverride, d => d.child(button("developer-mode", "Developer mode: " + (p.developerMode ? "on" : "off"),
         cx => this.run(cx, "accountPreference", "developerMode", String(!p.developerMode))))

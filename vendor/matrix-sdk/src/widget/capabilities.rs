@@ -30,6 +30,11 @@ use super::{
 /// whether a widget is allowed to use certain capabilities (typically by
 /// providing a prompt to the user).
 pub trait CapabilitiesProvider: SendOutsideWasm + SyncOutsideWasm + 'static {
+    /// Ask for a separate decision before issuing an OpenID token to this widget.
+    fn allow_open_id(&self) -> impl Future<Output = bool> + SendOutsideWasm {
+        std::future::ready(false)
+    }
+
     /// Receives a request for given capabilities and returns the actual
     /// capabilities that the clients grants to a given widget (usually by
     /// prompting the user).

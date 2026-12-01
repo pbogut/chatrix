@@ -113,6 +113,8 @@ def run(owner, member, server, until, open_element):
     assert api(member, allowed) == expected
     print("PASS: revoking as the creator from Mint's pinned menu and Fern's maximised card changed only the creator's permissions.", flush=True)
     test_chatrix_viewer(owner, member, room, allowed, api, until)
+    from widget_capabilities_journey import run as capabilities
+    capabilities(owner, member, room, api, until)
 
 
 def test_chatrix_viewer(owner, member, room, allowed, api, until):

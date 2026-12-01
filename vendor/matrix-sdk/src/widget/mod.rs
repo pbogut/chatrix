@@ -234,7 +234,11 @@ impl WidgetDriver {
                     }
 
                     MatrixDriverRequestData::GetOpenId => {
-                        matrix_driver.get_open_id().await.map(MatrixDriverResponse::OpenIdReceived)
+                        if capabilities_provider.allow_open_id().await {
+                            matrix_driver.get_open_id().await.map(MatrixDriverResponse::OpenIdReceived)
+                        } else {
+                            Err(crate::Error::UnknownError("OpenID permission denied".into()))
+                        }
                     }
 
                     MatrixDriverRequestData::ReadEvents(cmd) => matrix_driver

@@ -87,6 +87,7 @@ pub enum FramePage {
     Account,
     Keyboard,
     Sessions,
+    WidgetPermission(String),
     Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager> },
     Room { id: String, tab: &'static str },
     Voice(AttachmentTarget),
@@ -1258,6 +1259,13 @@ pub fn account(
     let keyboard = matches!(initial_page, FramePage::Keyboard);
     let sessions = matches!(initial_page, FramePage::Sessions);
     let manager_page = matches!(initial_page, FramePage::Integrations { .. });
+    let widget_prompt = match &initial_page {
+        FramePage::WidgetPermission(id) => state.read().unwrap().widget_permission.as_ref()
+            .filter(|prompt| prompt.id == *id).map(|p| json!(p)),
+        _ => None,
+    };
+    let permission_backend = backend.clone();
+    let permission_id = widget_prompt.as_ref().and_then(|p| p["id"].as_str()).map(str::to_owned);
     let manager_launch = match &initial_page {
         FramePage::Integrations { room, session, manager:Some(manager) } => Some((room.clone(), session.clone(), manager.clone())),
         _ => None,
@@ -1305,6 +1313,14 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .function("widgetPermission", move |_| Ok(host(json!(widget_prompt))))
+        .function("answerWidget", move |args| {
+            let id = permission_id.as_deref().ok_or_else(|| HostError::new("open a widget permission request first"))?;
+            let selected = serde_json::from_str(args.string(1)?).map_err(|_| HostError::new("invalid capability selection"))?;
+            let decision = crate::backend::widget_permissions::Decision {approve:args.boolean(0)?, selected, remember:args.boolean(2)?};
+            permission_backend.answer_widget(id, decision).map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
+        })
         .function("timezones", |_| Ok(host(json!(chrono_tz::TZ_VARIANTS.iter().map(|tz| tz.name()).collect::<Vec<_>>()))))
         .function("composerInfo", move |_| Ok(composer_info.clone()))
         .async_function("confirmEmailInvite", move |_| {

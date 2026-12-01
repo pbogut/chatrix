@@ -145,7 +145,7 @@ The header uses named icon buttons for Search, Threads and Room info. `--accessi
 
 - [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 
-`--widget-permissions` checks load approval and revocation in both Chatrix and Element. Chatrix opens the reviewed site in a separate window. Replacing the state event closes it. Inline rendering, Matrix capabilities, OpenID and sticker selection remain open.
+`--widget-permissions` checks load approval and revocation in both Chatrix and Element. Chatrix opens the reviewed site in a separate window. Replacing the state event closes it. A peer decrypts the message type the user approved; the widget receives an error for the deselected type and another room. An OpenID denial creates no token, and the service verifies an approved token with Synapse. Inline rendering and sticker selection remain open.
 
 `--integration-provisioning` checks the same account manager in Chatrix and Element. A cancelled connection makes no request. The manager verifies the Matrix ID with Synapse and receives the selected room. If the manager requires terms, cancelling sends no agreement. Changing a policy during review requires a new selection. Restart reuses previously accepted policy URLs.
 
