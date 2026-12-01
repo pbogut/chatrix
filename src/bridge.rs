@@ -1572,7 +1572,7 @@ pub fn account(
                 "accountMediaPreviews":s.account_media_previews,
                 "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.as_ref()),
                 "roomStateRevision":s.room_state_revision,
-                "hasUnreadRooms":s.rooms.iter().any(|r| !r.space && r.activity.is_unread()),
+                "hasUnreadRooms":!s.thread_activity.is_empty() || s.rooms.iter().any(|r| !r.space && r.activity.is_unread()),
                 "pushRulesRevision":s.push_rules_revision,
                 "syncedNotificationsEnabled":s.push_rules.as_ref().and_then(|r| r.override_.get(".m.rule.master")).map(|r| !r.enabled),
                 "messageNotificationModes":s.push_rules.as_ref().map(crate::backend::message_notification_modes),

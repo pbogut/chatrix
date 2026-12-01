@@ -36,6 +36,24 @@ pub struct RoomActivity {
 }
 
 impl UnreadThreads {
+    /// The SDK keeps independent receipt positions for room and thread
+    /// timelines. Capture the latest known reply to each unread thread.
+    pub(super) async fn unread_targets(&self, room: &matrix_sdk::Room) -> Result<Vec<(OwnedEventId, OwnedEventId)>> {
+        let client = room.client();
+        let mut targets = Vec::new();
+        if let Some(threads) = self.0.get(room.room_id()) {
+            let cache = client.event_cache().context("thread event cache unavailable")?;
+            for root in threads.keys() {
+                if let Some(info) = cache.thread_info(room.room_id(), root).await?
+                    && let Some(latest) = info.latest_event
+                {
+                    targets.push((root.clone(), latest));
+                }
+            }
+        }
+        Ok(targets)
+    }
+
     pub async fn load(client: &Client) -> Result<Self> {
         match client.state_store().get_custom_value(STORE_KEY).await? {
             Some(bytes) => Ok(serde_json::from_slice(&bytes)?),

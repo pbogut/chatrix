@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     RoomState,
     ruma::{
-        OwnedServerName, RoomId, RoomOrAliasId, ServerName, UserId,
+        OwnedEventId, OwnedServerName, RoomId, RoomOrAliasId, ServerName, UserId,
         api::client::{
             directory::get_public_rooms_filtered,
             room::{Visibility, create_room},
@@ -236,10 +236,23 @@ impl Actor {
     async fn mark_read(
         &self,
         room: &matrix_sdk::Room,
-        target: Option<matrix_sdk::ruma::OwnedEventId>,
+        target: Option<OwnedEventId>,
+        threads: Vec<(OwnedEventId, OwnedEventId)>,
     ) -> Result<()> {
+        use matrix_sdk::ruma::{
+            api::client::receipt::create_receipt::v3::ReceiptType, events::receipt::ReceiptThread,
+        };
+        let kind = if self.handle.state.read().unwrap().send_public_receipts() {
+            ReceiptType::Read
+        } else {
+            ReceiptType::ReadPrivate
+        };
         if let Some(event) = target {
             room.send_multiple_receipts(self.read_receipts(event))
+                .await?;
+        }
+        for (root, latest) in threads {
+            room.send_single_receipt(kind.clone(), ReceiptThread::Thread(root), latest)
                 .await?;
         }
         if room.is_marked_unread() {
@@ -655,25 +668,31 @@ impl Actor {
                 if value {
                     room.set_unread_flag(true).await?;
                 } else {
-                    self.mark_read(&room, Self::read_target(&room).await?)
-                        .await?;
+                    let unread = super::thread_activity::UnreadThreads::load(client).await?;
+                    let threads = unread.unread_targets(&room).await?;
+                    self.mark_read(&room, Self::read_target(&room).await?, threads).await?;
                 }
             }
             RoomAction::MarkAllRead => {
+                let unread = super::thread_activity::UnreadThreads::load(client).await?;
                 let mut targets = Vec::new();
                 for room in client.joined_rooms() {
-                    if !room.is_space()
-                        && (room.is_marked_unread()
-                            || room.num_unread_messages() > 0
-                            || room.num_unread_notifications() > 0
-                            || room.unread_notification_counts().notification_count > 0)
+                    if room.is_space() {
+                        continue;
+                    }
+                    let threads = unread.unread_targets(&room).await?;
+                    if !threads.is_empty()
+                        || room.is_marked_unread()
+                        || room.num_unread_messages() > 0
+                        || room.num_unread_notifications() > 0
+                        || room.unread_notification_counts().notification_count > 0
                     {
-                        targets.push((Self::read_target(&room).await?, room));
+                        targets.push((Self::read_target(&room).await?, threads, room));
                     }
                 }
                 let count = targets.len();
-                for (event, room) in targets {
-                    self.mark_read(&room, event)
+                for (event, threads, room) in targets {
+                    self.mark_read(&room, event, threads)
                         .await
                         .with_context(|| format!("marking {} as read", room.room_id()))?;
                 }
