@@ -14,6 +14,7 @@ import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
+import { roomWidgets, removeRoomWidget } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -123,12 +124,42 @@ export default class Members extends View {
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     const room = rooms().find(r => r.id === selectedRoom());
+    if (roomPanel() !== "extensions" || room?.id !== this.removeWidget?.room) this.removeWidget = null;
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
     if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
     const previousRoot = this.replyRoot;
     this.replyRoot = null;
     if (this.threadMenu && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadMenu.root)) {
       this.threadMenu = null;
+    }
+    if (roomPanel() === "extensions" && room) {
+      const widgets = roomWidgets();
+      const control = (id, name, text, action) => Button.new(id).accessibility_label(name).justify_start().p(6)
+        .focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field)).cursor_pointer()
+        .on_click((_, cx) => action(cx)).child(text);
+      const review = this.removeWidget;
+      return root.gap(8)
+        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Extensions"))
+          .child(control("info", "Room info", "Info", () => showRoomPanel("info")))
+          .child(control("close", "Close extensions", "Close", () => closeRoomPanel())))
+        .when(!widgets?.items.length, el => el.child("No widgets in this room"))
+        .child(v_flex().id("widget-list").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
+          .children((widgets?.items || []).map(widget => {
+            const card = v_flex().id(widget.id).gap(3).py(6).border_b(1).border_color(colors.border)
+              .child(div().font_semibold().child(widget.name)).child(div().child(widget.origin))
+              .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + widget.sender));
+            if (!widgets.canEdit) return card;
+            if (review?.event === widget.eventId) return card
+              .child(div().child("Remove this widget for everyone in the room?"))
+              .child(control("cancel", "Cancel removal", "Cancel", cx => { this.removeWidget = null; cx.notify(); }))
+              .child(control("confirm", "Confirm removal", "Remove for everyone", cx => this.run(cx, async () => {
+                await removeRoomWidget(room.id, widget.id, widget.eventId); this.removeWidget = null;
+              })).disabled(!!this.busy));
+            return card.child(control("remove", "Remove " + widget.name + " " + widget.id, "Remove", cx => {
+              this.removeWidget = {room:room.id, event:widget.eventId}; this.error = ""; cx.notify();
+            }));
+          })))
+        .when(!!this.error, el => el.child(this.error));
     }
     if (roomPanel() === "files") {
       const {items, atStart} = roomFiles();
@@ -425,7 +456,8 @@ export default class Members extends View {
           .child(section().child(entry("people", "People", () => showRoomPanel("people"), people.length))
             .child(entry("threads", "Threads", () => showRoomPanel("threads")))
             .child(entry("pins", "Pinned messages", () => showRoomPanel("pins"), room.pinnedEvents.length))
-            .child(entry("files", "Files", () => showRoomPanel("files"))))
+            .child(entry("files", "Files", () => showRoomPanel("files")))
+            .when(!!roomWidgets(), el => el.child(entry("extensions", "Extensions", () => showRoomPanel("extensions"), roomWidgets().items.length))))
           .child(section().child(entry("copy-link", "Copy link", cx =>
             this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
             .child(entry("share-room", "Share room", cx => this.run(cx, () => openRoomShare(room.id))))

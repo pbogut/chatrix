@@ -228,6 +228,7 @@ pub struct State {
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
     pub pinned_rows: Rows,
+    pub room_widgets: Option<widgets::RoomWidgets>,
     pub threads: threads::ThreadPage,
     pub thread_activity: Vec<thread_activity::RoomActivity>,
     pub conversation: Option<threads::Conversation>,
@@ -287,6 +288,7 @@ pub struct State {
 #[serde(rename_all = "camelCase")]
 pub enum RoomPanel {
     Info,
+    Extensions,
     Files,
     People,
     Pins,
@@ -434,6 +436,7 @@ pub enum Command {
     Later(String),
     SelectSpace(String),
     SetSpaceBranchExpanded(Vec<String>, bool),
+    RemoveWidget { room: String, id: String, event: String },
     CreatePoll {
         target: crate::media::AttachmentTarget,
         question: String,
@@ -1620,6 +1623,7 @@ impl Actor {
                 ));
             }
             Command::ShowRoomPanel(page) => {
+                ensure!(!matches!(page, Some(RoomPanel::Extensions)) || self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 self.handle.edit(|s| {
                     if !s.has_room_panel || s.selection.room.is_empty() {
                         return;
@@ -1916,6 +1920,10 @@ impl Actor {
                 }
             }
             Command::SetSpaceBranchExpanded(path, expanded) => self.set_space_branch_expanded(path, expanded)?,
+            Command::RemoveWidget { room, id, event } => {
+                ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
+                widgets::remove(self.timeline(&room)?.room(), id, &event).await?;
+            }
             Command::SelectSpace(id) => {
                 {
                     let s = self.handle.state.read().unwrap();
@@ -2704,7 +2712,8 @@ impl Actor {
             self.pins = None;
             self.thread_list = None;
             self.thread_timeline = None;
-            Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?))
+            let widgets = widgets::list(&room, self.deployment.setting_defaults.widgets != Some(false)).await?;
+            Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?, widgets))
         };
         self.active = None;
         self.handle.edit(|s| {
@@ -2713,7 +2722,8 @@ impl Actor {
             if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id) {
                 summary.access.encrypted = room_access::RoomAccess::encryption(&room);
             }
-            if let Some((people, draft, visibility)) = new_room {
+            if let Some((people, draft, visibility, widgets)) = new_room {
+                s.room_widgets = widgets;
                 self.handle.media.stop_playback();
                 s.conversation = None;
                 s.room_panel = None;
@@ -2752,7 +2762,10 @@ impl Actor {
             s.selection.room_panels.get(room.as_str())
                 .filter(|card| s.has_room_panel && card.open).cloned()
         };
-        self.handle.edit(|s| s.room_panel = saved.as_ref().map(|card| card.page));
+        self.handle.edit(|s| s.room_panel = saved.as_ref().map(|card| match card.page {
+            RoomPanel::Extensions if s.room_widgets.is_none() => RoomPanel::Info,
+            page => page,
+        }));
         if let Some(SavedRoomPanel { page: RoomPanel::Threads, thread: Some(root), .. }) = saved {
             if self.open_thread_timeline(room.as_str(), root.as_str()).is_ok() {
                 return Ok(());
@@ -3023,7 +3036,9 @@ impl Actor {
                     let room = self.timeline(&id)?.room();
                     let visibility = timeline_filter::RoomVisibility::read(room).await?;
                     let people = members(room, &self.handle.media).await?;
+                    let widgets = widgets::list(room, self.deployment.setting_defaults.widgets != Some(false)).await?;
                     self.handle.edit(|s| {
+                        s.room_widgets = widgets;
                         s.members = people;
                         if s.room_visibility != visibility {
                             s.room_visibility = visibility;
@@ -3068,6 +3083,7 @@ impl Actor {
             s.room_search_request = None;
             s.room_panel = None;
             s.navigation.replace(false);
+            s.room_widgets = None;
             s.draft = None;
             s.timeline_rows_mut().clear();
             s.pinned_rows.clear();

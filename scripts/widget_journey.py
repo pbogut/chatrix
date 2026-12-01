@@ -47,7 +47,31 @@ def run(app, server, until, open_element, other_device):
     bob.see("role", left=440)
     assert widgets() == saved
     assert peer.wait(timeout=120) == 0
-    command(app, "/addwidget")
+    for device in (bob, app):
+        device.press_button("Room info: Encrypted workshop")
+        device.press_button("Extensions")
+        device.see("Custom", left=800)
+    assert not any(name.startswith("Remove Custom ") for name in json.loads(bob.accessible_controls()))
+    target = next(i for i, widget in saved.items() if widget["url"] == url)
+    remove = "Remove Custom " + target
+    app.press_button(remove)
+    app.press_button("Cancel removal")
+    assert widgets() == saved
+    app.press_button(remove)
+    # Replace the definition while its removal question is on screen.
+    path = "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/state/im.vector.modular.widgets/" + quote(target, safe="")
+    changed = {**saved[target], "name":"Rose"}
+    with urlopen(Request(server + path, json.dumps(changed).encode(), {**headers, "Content-Type":"application/json"}, method="PUT")):
+        pass
+    app.see("Rose", left=800)
+    assert "Confirm removal" not in json.loads(app.accessible_controls())
+    bob.see("Rose", left=800)
+    app.press_button("Remove Rose " + target)
+    app.press_button("Confirm removal")
+    del saved[target]
+    until("only the chosen definition was removed", lambda: widgets() == saved)
+    until("peer's open card updated", lambda: "Rose" not in [w["text"] for w in bob.words(region=(800,1120))])
+    print("PASS: Extensions showed both widgets to the member without removal controls. Cancelling preserved the definition. Replacing it cancelled a stale confirmation. Removing the replacement kept the other widget.", flush=True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     config = app.config / "config.json"
@@ -56,7 +80,9 @@ def run(app, server, until, open_element, other_device):
     config.write_text(json.dumps(settings))
     app.start()
     app.see("Encrypted")
+    until("restored info card", lambda: "Files" in json.loads(app.accessible_controls()))
+    assert "Extensions" not in json.loads(app.accessible_controls())
     command(app, "/addwidget " + url)
     app.see("disabled", left=440)
     assert widgets() == saved
-    print("PASS: a URL and an iframe created distinct widget state. An unsupported URL, a member without permission and a deployment with widgets disabled left both definitions intact.", flush=True)
+    print("PASS: a URL and an iframe created distinct widget state. An unsupported URL, a member without permission and a deployment with widgets disabled could not add another widget.", flush=True)

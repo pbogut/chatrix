@@ -139,6 +139,8 @@ The Threads button in the room header opens and closes the right panel. `--threa
 
 `--widgets` adds two custom widgets with `/addwidget`, one from a URL and one from an iframe embed. Another member sees both in Element's Extensions panel. A member without the state-event permission cannot add a third. Disabling `UIFeature.widgets` blocks the command even for the owner.
 
+The Chatrix Extensions panel lists both definitions. `--widgets` checks that cancelling a removal preserves the widget, a replacement invalidates the displayed confirmation, and removing one widget updates the other member's open panel. Disabling widgets restores Room info instead of the saved Extensions panel.
+
 ### 5. Implement Element settings for this release
 
 Start the settings store with the first theme or notification preference. Add the rest alongside the feature each setting controls. Reuse Chatrix's existing login, verification and recovery flows.

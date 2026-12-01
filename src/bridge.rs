@@ -420,6 +420,7 @@ pub fn chat(
         "recentRoomSearches",
         "recentlyViewedRooms",
         "pinnedMessages",
+        "roomWidgets",
         "roomFiles",
         "mediaPreviewVisible",
         "mediaPreviewOverride",
@@ -458,6 +459,7 @@ pub fn chat(
                 "recentRoomSearches" => json!(s.preferences.recent_room_searches),
                 "recentlyViewedRooms" => json!(s.viewed_rooms()),
                 "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
+                "roomWidgets" => json!(s.room_widgets),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
                     && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>(),
                     "atStart":s.history_at_start}),
@@ -757,6 +759,7 @@ pub fn chat(
     let room_list = backend.clone();
     let home = backend.clone();
     let pins = backend.clone();
+    let widget_backend = backend.clone();
     let poll_backend = backend.clone();
     let pins_to_share = backend.clone();
     for name in [
@@ -862,6 +865,11 @@ pub fn chat(
                 .map_err(|_| HostError::new("unknown room panel"))?;
             panels.show_room_panel(Some(page));
             Ok(HostValue::Null)
+        })
+        .async_function("removeRoomWidget", move |args| {
+            let command = Command::RemoveWidget { room: args.string(0)?.into(), id: args.string(1)?.into(), event: args.string(2)?.into() };
+            let backend = widget_backend.clone();
+            Ok(async move { execute(backend, command).await })
         })
         .function("closeRoomPanel", {
             let backend = backend.clone();

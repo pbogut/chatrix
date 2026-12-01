@@ -169,7 +169,7 @@ declare module "chatrix" {
   export function setTyping(roomId: string, typing: boolean): void;
   /** Other users typing in the selected room, empty when indicators are disabled. */
   export function typingUsers(): string[];
-  export type RoomPanel = "info" | "people" | "pins" | "threads" | "files";
+  export type RoomPanel = "info" | "people" | "pins" | "threads" | "files" | "extensions";
   /** Attachments in loaded room history, newest first. */
   export function roomFiles(): {items: Row[]; atStart: boolean};
   /** Whether a sender's media in this room should be previewed. Check before requesting a thumbnail. */
@@ -183,6 +183,9 @@ declare module "chatrix" {
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];
+  /** Definitions in the active room. Reading them does not contact the widget. */
+  export function roomWidgets(): {canEdit: boolean; items: {id: string; eventId: string; name: string; origin: string; sender: string}[]} | null;
+  export function removeRoomWidget(roomId: string, id: string, eventId: string): Promise<void>;
   /** Reveal a policy-hidden event on this device and keep the rule in effect for other messages. */
   export function revealPolicyMessage(roomId: string, eventId: string): Promise<void>;
   export interface ThreadSummary { root: string; sender: string; body: string; latest: string | null; count: number }
