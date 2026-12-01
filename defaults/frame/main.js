@@ -1546,6 +1546,14 @@ export default class Account extends View {
         .child(toggle("SpotlightSearch.showNsfwPublicRooms", "Show NSFW content", p.showNsfwPublicRooms))
         .when(!p.nsfwPublicRoomsInherited, el => el.child(button("reset-directory-filter", "Restore default directory filter",
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
+        .child(div().font_semibold().child("Code blocks"))
+        .when(!p.codeLineNumbersDeviceOverride, el => el.child(toggle("showCodeLineNumbers", "Show line numbers in code blocks", p.showCodeLineNumbers))
+          .when(!p.codeLineNumbersInherited, el => el.child(button("reset-code-numbers", "Restore default code line numbers",
+            cx => this.run(cx, "accountPreference", "showCodeLineNumbers", "")))))
+        .child(button("device-code-numbers", "Code line numbers on this device: " + (p.showCodeLineNumbers ? "on" : "off"),
+          cx => this.run(cx, "appearance", "showCodeLineNumbers", String(!p.showCodeLineNumbers))))
+        .when(p.codeLineNumbersDeviceOverride, el => el.child(button("inherit-code-numbers", "Use account code line numbers",
+          cx => this.run(cx, "appearance", "showCodeLineNumbers", ""))))
         .child(div().font_semibold().child("Timeline preferences"))
         .map(developerModeControls)
         .child(label("These preferences apply to your Matrix account."))

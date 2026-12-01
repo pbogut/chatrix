@@ -6,8 +6,9 @@ export class Spoilers {
   constructor() {
     this.rows = new Map();
   }
-  render(id, html, size, colors) {
-    const text = body => TextView.html(id, body).scrollable(false).copy_code_blocks().text_size(size).text_color(colors.text);
+  render(id, html, size, colors, showCodeLineNumbers) {
+    const text = body => TextView.html(id, body).scrollable(false).copy_code_blocks()
+      .code_line_numbers(showCodeLineNumbers).text_size(size).text_color(colors.text);
     if (!/data-mx-spoiler/i.test(html)) {
       this.rows.delete(id);
       return text(html);

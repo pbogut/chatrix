@@ -1,10 +1,34 @@
 """Read a formatted code block in the room and in a thread."""
 import json
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from session_record_journey import account_data
 
-def run(app, server):
+LABEL = "Show line numbers in code blocks"
+KEY = "showCodeLineNumbers"
+
+
+def element(page):
+    from playwright.sync_api import expect
+    gutter = page.locator(".mx_EventTile_lineNumbers").first
+    expect(gutter.locator("span")).to_have_text(["1", "2", "3", "4"])
+    page.get_by_role("button", name="User menu").first.click()
+    page.get_by_role("menuitem", name="All settings", exact=True).click()
+    dialog = page.locator(".mx_UserSettingsDialog")
+    dialog.get_by_text("Preferences", exact=True).first.click()
+    toggle = dialog.get_by_role("switch", name=LABEL)
+    expect(toggle).to_be_checked()
+    dialog.get_by_text(LABEL, exact=True).click()
+    expect(toggle).not_to_be_checked()
+    expect(toggle).to_be_checked(timeout=180000)
+    page.keyboard.press("Escape")
+    expect(gutter.locator("span")).to_have_text(["1", "2", "3", "4"])
+    print("PASS: Element's code gutter showed lines 1 to 4 after the account reset from Chatrix.", flush=True)
+
+
+def run(app, server, until, open_element):
     app.click("DM", left=70, right=438)
     room = app.selected()
     session = app.session()["session"]
@@ -50,3 +74,43 @@ def run(app, server):
     assert clipboard() == "Fennel\n  Chervil\nParsley\n<fern> & 🌿\n"
     print("PASS: the room rendered the Python block between its two paragraphs, with four spaces and a blank line. The thread preserved two spaces before the nested span in its unlabelled block.", flush=True)
     print("PASS: Copy on each block put its original text on the clipboard, including indentation, literal angle brackets, the emoji and the trailing newline.", flush=True)
+
+    def gutter(word, left, lines):
+        x, y = position(word, left)
+        _, second = position("Primrose" if word == "Marigold" else "Chervil", left)
+        # Inspect the column just left of the first letter. Count painted
+        # rows, including the blank source line but excluding a final newline.
+        height = (second - y) * lines
+        raw = subprocess.check_output(["import", "-window", app.window, "-crop",
+            f"11x{height}+{x-19}+{y-2}", "-depth", "8", "gray:-"], env=app.env)
+        ink = [max(raw[i:i + 11]) > 75 for i in range(0, len(raw), 11)]
+        return [any(ink[i:i + second-y]) for i in range(0, height, second-y)]
+
+    def change(name):
+        app.xdo("key", "ctrl+comma")
+        app.press_button("Preferences")
+        app.press_button(name)
+        app.press_button("Back to chat")
+
+    assert gutter("Marigold", 440, 4) == [True] * 4
+    assert gutter("Fennel", 800, 5) == [True] * 4 + [False]
+    settings = "im.vector.web.settings"
+    account_data(server, session, settings, {**account_data(server, session, settings), "org.example.keep":{"fern":True}})
+    peer = open_element("--code-blocks", CHATRIX_TEST_ROOM=room)
+    until("Element disabled line numbers", lambda: account_data(server, session, settings).get(KEY) is False, timeout=90)
+    until("unnumbered room block", lambda: gutter("Marigold", 440, 4) == [False] * 4)
+    assert gutter("Fennel", 800, 5) == [False] * 5
+    change("Code line numbers on this device: off")
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    assert gutter("Fennel", 800, 5) == [True] * 4 + [False]
+    assert account_data(server, session, settings)[KEY] is False
+    change("Use account code line numbers")
+    assert gutter("Fennel", 800, 5) == [False] * 5
+    change("Restore default code line numbers")
+    assert gutter("Marigold", 440, 4) == [True] * 4
+    assert peer.wait(timeout=30) == 0
+    saved = account_data(server, session, settings)
+    assert KEY not in saved and saved["org.example.keep"] == {"fern":True}
+    print("PASS: both Chatrix gutters followed Element's account setting. The device override restored the thread gutter after restart. Reset removed only the line-number override.", flush=True)

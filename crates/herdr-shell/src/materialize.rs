@@ -317,6 +317,7 @@ struct Behavior {
     selectable: Option<bool>,
     text_scrollable: Option<bool>,
     copy_code_blocks: bool,
+    code_line_numbers: bool,
     /// HERDR: `raw_html(false)` keeps a TextView's Markdown HTML as text.
     raw_html: Option<bool>,
     on_link_click: Option<CallbackId>,
@@ -1245,7 +1246,7 @@ fn materialize_text_view(
         crate::spec::TextViewFormat::Html => TextView::html(spec.id, spec.text),
         crate::spec::TextViewFormat::Markdown => TextView::markdown(spec.id, spec.text),
     }
-    .style(TextViewStyle::from_theme(&Theme::global(cx)));
+    .style(TextViewStyle::from_theme(&Theme::global(cx)).with_code_line_numbers(behavior.code_line_numbers));
     if let Some(selectable) = behavior.selectable {
         view = view.selectable(selectable);
     }
@@ -4001,6 +4002,7 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         },
         "scrollable" => behavior.text_scrollable = Some(flag.unwrap_or(true)),
         "copy_code_blocks" => behavior.copy_code_blocks = flag.unwrap_or(true),
+        "code_line_numbers" => behavior.code_line_numbers = flag.unwrap_or(true),
         "raw_html" => behavior.raw_html = Some(flag.unwrap_or(true)),
         "selected" => behavior.selected = flag.unwrap_or(true),
         "checked" => behavior.checked = flag.unwrap_or(true),

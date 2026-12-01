@@ -395,6 +395,10 @@ def capture(root, output, mode):
                         from send_scroll_journey import element
                         element(page)
                         return
+                    if mode == "--code-blocks":
+                        from code_block_journey import element
+                        element(page)
+                        return
                     if mode == "--themes":
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
                         composer.fill("QuickDraft")

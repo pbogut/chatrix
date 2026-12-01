@@ -2019,6 +2019,7 @@ impl Paragraph {
 #[derive(Debug, Clone)]
 pub struct CodeBlock {
     lang: Option<SharedString>,
+    line_count: usize,
     state: Arc<Mutex<InlineState>>,
     highlight_cache: Arc<Mutex<Option<CachedCodeBlockHighlights>>>,
     /// Rendered UTF-8 byte spans of the code paired with their exact Markdown
@@ -2074,6 +2075,7 @@ impl CodeBlock {
         lang: Option<SharedString>,
         span: Option<impl Into<Span>>,
     ) -> Self {
+        let line_count = code.lines().count().max(1);
         let state = Arc::new(Mutex::new(InlineState::default()));
         if let Ok(mut state) = state.lock() {
             state.set_text(code);
@@ -2081,6 +2083,7 @@ impl CodeBlock {
 
         Self {
             lang,
+            line_count,
             state,
             highlight_cache: Arc::new(Mutex::new(None)),
             source_segments: vec![],
@@ -2251,8 +2254,8 @@ impl CodeBlock {
             .relative()
             .refine_style(&style.code_block())
             .children(header)
-            .child(
-                Inline::new(
+            .map(|block| {
+                let inline = Inline::new(
                     self.state.clone(),
                     vec![],
                     fade_highlights(
@@ -2269,8 +2272,21 @@ impl CodeBlock {
                     node_cx.link_click_handler.clone(),
                 )
                 .range_backgrounds(node_cx.range_backgrounds(leaf_key).to_vec())
-                .reveal(node_cx.reveal_at(leaf_key, 0, self.code().len())),
-            );
+                .reveal(node_cx.reveal_at(leaf_key, 0, self.code().len()));
+                if style.code_line_numbers() {
+                    // Measure the widest number in the same monospace font.
+                    // Inline paints the numbers at the actual wrapped line origins.
+                    block.child(
+                        div().flex().gap(px(8.)).items_start()
+                            .child(div().invisible().flex_none().child(self.line_count.to_string()))
+                            .child(div().flex_1().min_w_0().child(
+                                inline.with_line_numbers(self.line_count, style.muted_foreground()),
+                            )),
+                    )
+                } else {
+                    block.child(inline)
+                }
+            });
         // The id scopes the caller's action ids per code block, so plain ids
         // like `"copy"` don't collide across blocks.
         let id = block_element_id("codeblock", self.span, options.ix);

@@ -21,6 +21,7 @@ pub struct TextViewStyle {
     paragraph_gap: Rems,
     heading: Arc<dyn Fn(u8) -> StyleRefinement + Send + Sync + 'static>,
     code_block: StyleRefinement,
+    code_line_numbers: bool,
     table: StyleRefinement,
     table_head: StyleRefinement,
     table_cell: StyleRefinement,
@@ -43,6 +44,7 @@ impl PartialEq for TextViewStyle {
             && self.border == other.border
             && (1..=6).all(|level| (self.heading)(level) == (other.heading)(level))
             && self.code_block == other.code_block
+            && self.code_line_numbers == other.code_line_numbers
             && self.table == other.table
             && self.table_head == other.table_head
             && self.table_cell == other.table_cell
@@ -83,6 +85,7 @@ impl TextViewStyle {
             paragraph_gap: rems(0.75),
             heading: Arc::new(|_| StyleRefinement::default()),
             code_block: StyleRefinement::default(),
+            code_line_numbers: false,
             table: StyleRefinement::default(),
             table_head: StyleRefinement::default(),
             table_cell: StyleRefinement::default(),
@@ -158,6 +161,16 @@ impl TextViewStyle {
     pub fn with_code_block(mut self, style: StyleRefinement) -> Self {
         self.code_block = style;
         self
+    }
+
+    /// Number the source lines of a code block in a separate gutter.
+    pub fn with_code_line_numbers(mut self, show: bool) -> Self {
+        self.code_line_numbers = show;
+        self
+    }
+
+    pub(crate) fn code_line_numbers(&self) -> bool {
+        self.code_line_numbers
     }
 
     /// Sets the highlight style for inline code spans.

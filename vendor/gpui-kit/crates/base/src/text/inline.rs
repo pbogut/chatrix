@@ -218,6 +218,7 @@ pub(super) struct Inline {
     paint_origin: Option<Point<Pixels>>,
     selection_bounds: Option<Bounds<Pixels>>,
     selection_source: Option<(Arc<Mutex<InlineState>>, Range<usize>)>,
+    line_numbers: Option<(usize, Hsla)>,
     /// Range highlight backgrounds, painted behind the text.
     range_backgrounds: Vec<(Range<usize>, Hsla)>,
     /// The start of a pending reveal, when it is in this text.
@@ -381,6 +382,7 @@ impl Inline {
             paint_origin: None,
             selection_bounds: None,
             selection_source: None,
+            line_numbers: None,
             range_backgrounds: Vec::new(),
             reveal: None,
             link_click_handler,
@@ -404,6 +406,11 @@ impl Inline {
 
     pub(super) fn selection_bounds(mut self, bounds: Bounds<Pixels>) -> Self {
         self.selection_bounds = Some(bounds);
+        self
+    }
+
+    pub(super) fn with_line_numbers(mut self, count: usize, color: Hsla) -> Self {
+        self.line_numbers = Some((count, color));
         self
     }
 
@@ -961,6 +968,27 @@ impl Element for Inline {
             return;
         }
         let text_layout = self.styled_text.layout().clone();
+        if let Some((count, color)) = self.line_numbers {
+            let mut style = window.text_style();
+            style.color = color;
+            let font_size = style.font_size.to_pixels(window.rem_size());
+            let line_height = text_layout.line_height();
+            let visible = window.content_mask().bounds;
+            let mut y = bounds.top();
+            for (index, line) in text_layout.line_layouts().iter().take(count).enumerate() {
+                if y >= visible.bottom() {
+                    break;
+                }
+                if y + line_height > visible.top() {
+                    let label = (index + 1).to_string();
+                    let run = style.to_run(label.len());
+                    let number = window.text_system().shape_line(label.into(), font_size, &[run], None);
+                    let origin = point(bounds.left() - px(8.) - number.width, y);
+                    let _ = number.paint(origin, line_height, TextAlign::Left, None, window, cx);
+                }
+                y += line_height * (line.wrap_boundaries.len() + 1) as f32;
+            }
+        }
         if !self.range_backgrounds.is_empty() {
             self.paint_range_highlights(&text_layout, window);
         }

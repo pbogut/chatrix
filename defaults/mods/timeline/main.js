@@ -402,7 +402,7 @@ export default class Timeline extends View {
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const navigation = timelineNavigation();
-    const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = presentation();
+    const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji, showCodeLineNumbers } = presentation();
     if (room !== this.room || layout !== "irc") { this.senderDrag = null; this.widthError = ""; }
     const clockWidth = Math.ceil((12 + fontDelta) * (twelveHour ? 5 : 3.8));
     const nameLeft = rowPadding + clockWidth + ircAvatar + 2 * ircGap;
@@ -556,7 +556,7 @@ export default class Timeline extends View {
              .child(stateNotice ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                .child((clock ? clock + " · " : "") +
                  (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))
-                : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, colors)
+                 : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, colors, showCodeLineNumbers)
                 : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
                 : div().min_w(0).text_size(bodySize).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))

@@ -134,7 +134,7 @@ export default class Members extends View {
   }
   render(cx) {
     const people = members();
-    const {colors, compact, fontDelta, bigEmoji, showPollsButton, showStickersButton, timestamps, layout, imageSize} = presentation();
+    const {colors, compact, fontDelta, bigEmoji, showPollsButton, showStickersButton, timestamps, layout, imageSize, showCodeLineNumbers} = presentation();
     const button = (id, text, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.field)).on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
@@ -320,7 +320,7 @@ export default class Members extends View {
                 .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
                .when(row.emote, el => el.child("* " + name))
                 .child(row.formattedBody ? this.spoilers.render("reply-" + row.id, row.formattedBody,
-                  row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta, colors) :
+                   row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta, colors, showCodeLineNumbers) :
                   SelectableText.new("reply-" + row.id, row.body, i).min_w(0))))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
               .when(row.hasPreviewLinks && !!row.eventId, el => el.child(this.linkPreviews.render(room.id, row, thread.root, colors)))

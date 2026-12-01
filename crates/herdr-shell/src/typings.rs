@@ -2516,6 +2516,8 @@ const BASE: &str = r#"  /** A row. */
     scrollable(value?: boolean): this;
     /** Show a Copy button on each code block. Requires clipboard write permission. */
     copy_code_blocks(value?: boolean): this;
+    /** Number code lines in the gutter. Gutter text is excluded from selection and copying. */
+    code_line_numbers(value?: boolean): this;
     /**
      * Whether raw HTML in Markdown renders as HTML (the default). `false`
      * shows HTML tags and blocks as literal text. Markdown autolinks outside
