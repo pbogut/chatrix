@@ -453,6 +453,7 @@ export default class Timeline extends View {
     const newTimeline = navigation.generation !== this.generation;
     if (newTimeline) {
       this.firstIndex = 0; this.highlight = null; this.target = null; this.generation = navigation.generation;
+      this.viewport = null;
     }
     this.room = room;
     const request = roomSearchRequest();
@@ -486,6 +487,21 @@ export default class Timeline extends View {
     this.timelineEdge = null;
     this.reveal = null;
     const id = "messages-" + room + "-" + navigation.generation;
+    const latest = (cx, focusDraft) => {
+      if (navigation.historical) {
+        cx.spawn(async cx => {
+          try {
+            await returnToLive(room);
+            if (focusDraft && selectedRoom() === room) focusComposer(room);
+          } catch (error) { this.navError = String(error); }
+          cx.notify();
+        });
+      } else {
+        this.timelineEdge = "last";
+        if (focusDraft) focusComposer(room);
+        cx.notify();
+      }
+    };
     const reading = connection() === "online" && !navigation.historical;
     const readPosition = (key, cx, send) => {
       if (room !== selectedRoom() || timelineNavigation().generation !== navigation.generation) return;
@@ -665,14 +681,7 @@ export default class Timeline extends View {
       })))
       .on_action("page-up", (_, cx) => { this.page = (this.page ?? 0) - 1; cx.notify(); })
       .on_action("page-down", (_, cx) => { this.page = (this.page ?? 0) + 1; cx.notify(); })
-      .on_action("latest-message", (_, cx) => {
-        if (navigation.historical) {
-          cx.spawn(async cx => {
-            try { await returnToLive(room); } catch (error) { this.navError = String(error); }
-            cx.notify();
-          });
-        } else { this.timelineEdge = "last"; cx.notify(); }
-      })
+      .on_action("latest-message", (_, cx) => latest(cx, false))
       .when(!!widgets?.pinned.length, el => el.id("timeline-with-widgets").on_size_change(({height}, cx) => {
         if (this.widgetBar.availableHeight !== height) { this.widgetBar.availableHeight = height; cx.notify(); }
       }).child(this.widgetBar.render(room, widgets, colors, fontDelta)))
@@ -688,7 +697,13 @@ export default class Timeline extends View {
           return typeof index === "number" ? timelineItem(index)?.id ?? String(index) : index;
         }, row,
              {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo, viewportFraction: navigated && navigation.target ? navigation.viewportFraction : 0,
-               page:this.page ?? 0, dwell}).size_full()
+                page:this.page ?? 0, dwell}).size_full()
+             .on_visible_range((range, cx) => {
+               if (this.room === room && this.generation === navigation.generation) {
+                 this.viewport = range;
+                 cx.notify();
+               }
+             })
              .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
                .on_item_click((id, cx) => {
                  if (id.startsWith("https://matrix.to/#/") || id.startsWith("matrix:")) {
@@ -746,7 +761,17 @@ export default class Timeline extends View {
                  this.target = key; this.mode = ""; this.error = ""; cx.notify();
               }
             }))
-          .child(Scrollbar.vertical(id).absolute().inset_0())
+           .child(Scrollbar.vertical(id).absolute().inset_0())
+           .when(navigation.historical || this.viewport?.atEnd === false, el => {
+             const summary = info ?? rooms().find(r => r.id === room);
+             const label = "Scroll to most recent messages";
+             return el.child(Button.new("jump-to-bottom").absolute().right(16).bottom(12)
+               .accessibility_label(label).tooltip(label).cursor_pointer().min_w(36).h(36).rounded(18)
+               .items_center().justify_center().bg(colors.background).border(1).border_color(colors.border)
+               .text_color(summary?.mentions ? colors.critical : colors.text)
+               .focus(b => b.border_color(colors.accent)).on_click((_, cx) => latest(cx, true))
+               .child("↓").when(summary?.unread > 0, b => b.child(String(summary.unread))));
+           })
           .when(!navigation.historical && roomEffects().length > 0, el => el.child(div().absolute().inset_0().child(this.effects)))
           .when(layout === "irc", el => el.child(this.senderDivider(room, nameLeft + nameWidth, nameWidth, maxNameWidth, colors))))
         .when(!!this.widthError, el => el.child(this.widthError))

@@ -152,6 +152,7 @@ pub(in crate::materialize) fn virtual_list(
             .map(|callback| (callback, host.entity_id())),
         reorder: None,
         visible: None,
+        range: None,
         dwell: None,
     };
     let describe = move |_: &mut VirtualItems,
@@ -283,7 +284,7 @@ pub(super) fn render_range(
                 if handlers.is_empty() {
                     item
                 } else {
-                    clickable(item, key.clone(), handlers, &runtime)
+                    clickable(item, key.clone(), index, handlers, &runtime)
                 }
             })
             .collect()
@@ -298,6 +299,7 @@ pub(in crate::materialize) struct ItemHandlers {
     /// `on_item_secondary_click`: the key and the press, on a right press.
     pub(in crate::materialize) secondary_click: Option<(CallbackId, EntityId)>,
     pub(super) visible: Option<VisibleItem>,
+    pub(super) range: Option<VisibleRange>,
     pub(super) dwell: Option<super::list_dwell::Observation>,
     pub(super) reorder: Option<(EntityId, Rc<crate::spec::ListReorder>)>,
 }
@@ -307,6 +309,7 @@ impl ItemHandlers {
         self.click.is_none()
             && self.secondary_click.is_none()
             && self.visible.is_none()
+            && self.range.is_none()
             && self.dwell.is_none()
             && self.reorder.is_none()
     }
@@ -317,6 +320,46 @@ pub(super) struct VisibleItem {
     pub callback: CallbackId,
     pub pending: Rc<RefCell<Option<String>>>,
     pub last: Rc<RefCell<Option<String>>>,
+}
+
+#[derive(Clone)]
+pub(super) struct VisibleRange {
+    pub callback: CallbackId,
+    pub count: usize,
+    pub pending: Rc<Cell<Option<(usize, usize, bool)>>>,
+    pub last: Rc<Cell<Option<(usize, usize, bool)>>>,
+}
+
+impl VisibleRange {
+    fn observe(
+        self,
+        index: usize,
+        bottom_visible: bool,
+        runtime: Weak<ShellRuntime>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let at_end = index + 1 == self.count && bottom_visible;
+        if let Some((first, last, end)) = self.pending.get() {
+            self.pending.set(Some((first.min(index), last.max(index), end || at_end)));
+            return;
+        }
+        self.pending.set(Some((index, index, at_end)));
+        window.defer(cx, move |window, cx| {
+            let Some(range) = self.pending.take() else { return };
+            if self.last.replace(Some(range)) != Some(range)
+                && let Some(runtime) = runtime.upgrade()
+            {
+                let (first, last, at_end) = range;
+                let range = crate::HostValue::Object(vec![
+                    ("first".into(), (first as f64).into()),
+                    ("last".into(), (last as f64).into()),
+                    ("atEnd".into(), at_end.into()),
+                ]);
+                runtime.dispatch_host_event(self.callback, range, window, cx);
+            }
+        });
+    }
 }
 
 #[derive(Clone)]
@@ -359,6 +402,7 @@ impl Render for DraggedRow {
 fn clickable(
     item: AnyElement,
     key: String,
+    index: usize,
     handlers: &ItemHandlers,
     runtime: &Rc<ShellRuntime>,
 ) -> AnyElement {
@@ -390,9 +434,10 @@ fn clickable(
                 }
             });
     }
-    if handlers.visible.is_some() || handlers.dwell.is_some() {
+    if handlers.visible.is_some() || handlers.dwell.is_some() || handlers.range.is_some() {
         let visible = handlers.visible.clone();
         let dwell = handlers.dwell.clone();
+        let range = handlers.range.clone();
         let runtime = Rc::downgrade(runtime);
         let key = key.clone();
         row = row.child(
@@ -400,6 +445,10 @@ fn clickable(
                 |_, _, _| (),
                 move |bounds, _, window, cx| {
                     let clip = window.content_mask().bounds;
+                    if let Some(range) = range && bounds.intersects(&clip) {
+                        let bottom_visible = bounds.bottom() <= clip.bottom() + gpui::px(1.);
+                        range.observe(index, bottom_visible, runtime.clone(), window, cx);
+                    }
                     if let Some(dwell) = dwell && bounds.intersects(&clip) {
                         dwell.paint(&key, window, cx);
                     }

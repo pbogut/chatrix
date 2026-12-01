@@ -140,6 +140,16 @@ def chatrix(app, server, until, open_element):
     app.press_button("Send message")
     assert "m.relates_to" not in until("live room send", lambda: sent("RoomDraft"))
     assert abs(int(app.see(anchor, left=440)["top"]) - top) < 3
+    jump = "Scroll to most recent messages"
+    x, y, w, h = until("jump button above the room composer", lambda: json.loads(app.accessible_controls("--bounds", jump).strip() or "null"))
+    assert w >= 36 and h == 36
+    app.xdo("mousemove", "--window", app.window, x+w//2, y+h//2, "click", 1)
+    visible_message("RoomDraft", 440)
+    until("jump button hidden at live end", lambda: jump not in json.loads(app.accessible_controls()))
+    app.xdo("type", "AfterJump")
+    app.xdo("key", "Return")
+    assert "m.relates_to" not in until("typed into the room composer after jumping", lambda: sent("AfterJump"))
+    print("PASS: scrolling up exposed the jump button. Clicking it showed the last room send, hid the button and returned typing to the room composer.", flush=True)
     change("Jump to bottom on this device: off")
     assert account_data(server, session, event)[KEY] is False
     config = app.config / "config.json"

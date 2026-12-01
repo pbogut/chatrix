@@ -14,7 +14,10 @@
 //! kept under the id the list was built with. That id is also the name a
 //! `Scrollbar` pairs with, through the same shared slot a scroll area uses.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use gpui::{
     list as gpui_list, px, uniform_list, AnyElement, App, ElementId, Empty, IntoElement,
@@ -27,7 +30,7 @@ use crate::{
     materialize::{
         components::{
             scrollbar::{shared_scroll_position, SharedScroll},
-            virtual_list::{render_range, warn_lazy_list_misuse, ItemHandlers, VisibleItem},
+            virtual_list::{render_range, warn_lazy_list_misuse, ItemHandlers, VisibleItem, VisibleRange},
         },
         warn_ignored_key, warn_unhonoured_a11y, Behavior, Children, StateStyles,
     },
@@ -56,6 +59,7 @@ struct MeasuredItems {
     scroll_to: Option<usize>,
     page: Option<i32>,
     last_visible: Rc<RefCell<Option<String>>>,
+    last_range: Rc<Cell<Option<(usize, usize, bool)>>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -99,6 +103,7 @@ pub(in crate::materialize) fn list(
             (list.entity_id(), reorder.clone())
         }),
         visible: None,
+        range: None,
         dwell: None,
     };
     let item_count = spec.item_count();
@@ -150,6 +155,7 @@ pub(in crate::materialize) fn list(
                     scroll_to: None,
                     page: spec.page,
                     last_visible: Default::default(),
+                    last_range: Default::default(),
                 }
             });
             let state = retained.update(cx, |retained, _| {
@@ -218,6 +224,12 @@ pub(in crate::materialize) fn list(
                 callback,
                 pending: Default::default(),
                 last: retained.read(cx).last_visible.clone(),
+            });
+            handlers.range = behavior.on_visible_range.map(|callback| VisibleRange {
+                callback,
+                count: item_count,
+                pending: Default::default(),
+                last: retained.read(cx).last_range.clone(),
             });
             handlers.dwell = spec.dwell.clone().map(|options| super::list_dwell::Observation::new(
                 identity.clone(), options, weak.clone(), window, cx

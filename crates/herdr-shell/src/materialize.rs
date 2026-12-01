@@ -477,6 +477,7 @@ struct Behavior {
     /// `on_item_click` is.
     on_item_secondary_click: Option<CallbackId>,
     on_last_visible_item: Option<CallbackId>,
+    on_visible_range: Option<CallbackId>,
     /// Which item a `VirtualList` measures to infer its cross-axis size.
     /// `None` keeps base's own default, which is the first.
     item_to_measure_index: Option<usize>,
@@ -3326,6 +3327,7 @@ pub(in crate::materialize) fn resolve_ops(
                 "on_dismiss" => behavior.on_dismiss = Some(*id),
                 "on_item_click" => behavior.on_item_click = Some(*id),
                 "on_last_visible_item" => behavior.on_last_visible_item = Some(*id),
+                "on_visible_range" => behavior.on_visible_range = Some(*id),
                 "on_item_secondary_click" => behavior.on_item_secondary_click = Some(*id),
                 "tab_bar" => behavior.dock_chrome.tab_bar = Some(*id),
                 "empty_group" => behavior.dock_chrome.empty_group = Some(*id),

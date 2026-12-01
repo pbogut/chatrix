@@ -1576,6 +1576,8 @@ const ELEMENT_METHODS: &str = r#"    /**
     item_key_action<Self extends Element>(this: Self, keystroke: string, key: string): Self;
     /** Measured list: the last row whose bottom edge is on screen, after paint in the active window. */
     on_last_visible_item<Self extends Element>(this: Self, handler: (key: string, cx: Context) => void): Self;
+    /** Measured list: the first and last painted indices, inclusive. atEnd means the final row's bottom edge is visible. */
+    on_visible_range<Self extends Element>(this: Self, handler: (range: {first: number; last: number; atEnd: boolean}, cx: Context) => void): Self;
     /**
      * `handler(key, event, cx)` on a secondary press — the right button — over
      * a row of a virtual list. `key` is what the list's `get_key(index)`
@@ -4220,6 +4222,7 @@ mod tests {
         "item_action",
         "item_key_action",
         "on_last_visible_item",
+        "on_visible_range",
         "on_item_secondary_click",
         "on_change",
         "on_step",

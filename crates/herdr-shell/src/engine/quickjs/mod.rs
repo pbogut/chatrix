@@ -7559,6 +7559,7 @@ impl ShellRuntime {
                 "item_link",
                 "embedded_image",
                 "on_last_visible_item",
+                "on_visible_range",
                 "on_item_secondary_click",
                 "on_change",
                 "token",
@@ -8576,6 +8577,7 @@ impl ShellRuntime {
             | "on_step"
             | "on_item_click"
             | "on_last_visible_item"
+            | "on_visible_range"
             | "on_item_secondary_click"
             | "on_mouse_move"
             | "on_window_mouse_move"
@@ -10642,6 +10644,7 @@ fn callback_op_name(method: &str) -> Option<&'static str> {
         "on_pinch" => "on_pinch",
         "on_item_click" => "on_item_click",
         "on_last_visible_item" => "on_last_visible_item",
+        "on_visible_range" => "on_visible_range",
         "on_item_secondary_click" => "on_item_secondary_click",
         "on_resize" => "on_resize",
         "on_size_change" => "on_size_change",
