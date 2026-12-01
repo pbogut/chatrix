@@ -16,6 +16,8 @@ pub struct RoomWidgets {
     items: Vec<Widget>,
     pinned: Vec<String>,
     pinned_widths: Vec<f64>,
+    pinned_height: Option<f64>,
+    default_height_px: u32,
 }
 
 #[derive(serde::Serialize)]
@@ -112,13 +114,16 @@ fn pinned(items: &[Widget], settings: &Value, shared: &Value) -> Vec<String> {
         .collect()
 }
 
-pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidgets>> {
-    if !enabled {
+pub(super) async fn list(
+    room: &Room,
+    deployment: &crate::config::Deployment,
+) -> Result<Option<RoomWidgets>> {
+    if deployment.setting_defaults.widgets == Some(false) {
         return Ok(None);
     }
     let items = definitions(room).await?;
-    let (pinned, pinned_widths) = if items.is_empty() {
-        (Vec::new(), Vec::new())
+    let (pinned, pinned_widths, pinned_height) = if items.is_empty() {
+        (Vec::new(), Vec::new(), None)
     } else {
         let settings = room
             .account_data(crate::preferences::EVENT.into())
@@ -135,7 +140,8 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
         };
         let pinned = pinned(&items, &settings, &shared);
         let widths = widths(&pinned, &settings, &shared);
-        (pinned, widths)
+        let height = pinned_height(&pinned, &settings, &shared);
+        (pinned, widths, height)
     };
     let levels = room.power_levels_or_default().await;
     Ok(Some(RoomWidgets {
@@ -145,6 +151,8 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
         items,
         pinned,
         pinned_widths,
+        pinned_height,
+        default_height_px: deployment.default_widget_container_height.unwrap_or(280),
     }))
 }
 
@@ -153,6 +161,20 @@ pub enum LayoutChange {
     MoveLeft,
     MoveRight,
     ResizeDivider { neighbour: String, fraction: f64 },
+    Height(f64),
+}
+
+fn pinned_height(pinned: &[String], settings: &Value, shared: &Value) -> Option<f64> {
+    let personal = personal_layout(settings, shared);
+    pinned
+        .iter()
+        .filter_map(|id| {
+            personal
+                .and_then(|v| v["widgets"][id]["height"].as_f64())
+                .or_else(|| shared["content"]["widgets"][id]["height"].as_f64())
+        })
+        .reduce(f64::max)
+        .map(|height| height.clamp(2., 100.))
 }
 
 // WidgetLayoutStore fills unspecified slots with 100, then redistributes the
@@ -260,6 +282,16 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
                 updates.push((key, "width", json!(widths[i])));
             }
         }
+        LayoutChange::Height(height) => {
+            ensure!((0.0..=100.0).contains(&height), "invalid widget height");
+            ensure!(
+                current.iter().any(|key| key == id),
+                "the widget is no longer pinned"
+            );
+            for key in &current {
+                updates.push((key, "height", json!(height.clamp(2., 100.))));
+            }
+        }
         LayoutChange::ResizeDivider {
             neighbour,
             fraction,
@@ -332,15 +364,7 @@ pub(super) async fn publish_layout(room: &Room) -> Result<()> {
     let personal = personal_layout(&settings, &shared);
     let pinned = pinned(&items, &settings, &shared);
     let widths = widths(&pinned, &settings, &shared);
-    let height = pinned
-        .iter()
-        .filter_map(|id| {
-            personal
-                .and_then(|v| v["widgets"][id]["height"].as_f64())
-                .or_else(|| shared["content"]["widgets"][id]["height"].as_f64())
-        })
-        .reduce(f64::max)
-        .map(|h| h.clamp(2., 100.).round());
+    let height = pinned_height(&pinned, &settings, &shared).map(f64::round);
     // Keep room extensions. Only the placement fields below are copied from personal data.
     let mut content = shared["content"].as_object().cloned().unwrap_or_default();
     let mut placements = serde_json::Map::new();
@@ -370,7 +394,8 @@ pub(super) async fn publish_layout(room: &Room) -> Result<()> {
         placements.insert(w.id, placement.into());
     }
     content.insert("widgets".into(), placements.into());
-    room.send_state_event_raw(LAYOUT_EVENT, "", Value::Object(content)).await?;
+    room.send_state_event_raw(LAYOUT_EVENT, "", Value::Object(content))
+        .await?;
     Ok(())
 }
 

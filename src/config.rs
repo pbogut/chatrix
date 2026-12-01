@@ -17,6 +17,7 @@ pub struct Deployment {
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
     pub default_server_config: Option<ServerConfig>,
+    pub default_widget_container_height: Option<u32>,
     default_theme: Option<String>,
     pub setting_defaults: SettingDefaults,
     pub help_url: Option<String>,

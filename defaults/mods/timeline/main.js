@@ -592,7 +592,9 @@ export default class Timeline extends View {
     const target = index === null ? null : timelineItem(index);
     const widgets = roomWidgets();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
-      .when(!!widgets?.pinned.length, el => el.child(this.widgetBar.render(room, widgets, colors, fontDelta)))
+      .when(!!widgets?.pinned.length, el => el.id("timeline-with-widgets").on_size_change(({height}, cx) => {
+        if (this.widgetBar.availableHeight !== height) { this.widgetBar.availableHeight = height; cx.notify(); }
+      }).child(this.widgetBar.render(room, widgets, colors, fontDelta)))
       .when(!group && !navigation.atStart, el => el.child(Button.new("older").accessibility_label("Load earlier messages")
         .cursor_pointer().justify_start().px(16).py(5).text_size(12).focus(d => d.bg(colors.selected))
          .on_click(() => loadEarlier(room)).child("Load earlier messages")))

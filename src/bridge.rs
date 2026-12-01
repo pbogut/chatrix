@@ -788,6 +788,7 @@ pub fn chat(
     let widget_layout = backend.clone();
     let widget_order = backend.clone();
     let widget_size = backend.clone();
+    let widget_height = backend.clone();
     let widget_publish = backend.clone();
     let preview_backend = backend.clone();
     let draft_preview = backend.clone();
@@ -943,6 +944,12 @@ pub fn chat(
         .async_function("publishRoomWidgetLayout", move |args| {
             let command = Command::PublishWidgetLayout(args.string(0)?.into());
             let backend = widget_publish.clone();
+            Ok(async move { execute(backend, command).await })
+        })
+        .async_function("setPinnedWidgetHeight", move |args| {
+            let change = crate::backend::WidgetLayoutChange::Height(args.number(2)?);
+            let command = Command::ChangeWidgetLayout { room: args.string(0)?.into(), id: args.string(1)?.into(), change };
+            let backend = widget_height.clone();
             Ok(async move { execute(backend, command).await })
         })
         .function("closeRoomPanel", {

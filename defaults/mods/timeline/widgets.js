@@ -1,66 +1,67 @@
 import { div } from "gpui-kit";
 import { Button, Popover, h_flex, v_flex } from "gpui-base";
-import { hasRoomPanel, movePinnedRoomWidget, resizePinnedWidgetPair, setRoomWidgetPinned, showRoomPanel } from "chatrix";
+import { hasRoomPanel, movePinnedRoomWidget, resizePinnedWidgetPair, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
 
 export class PinnedWidgets {
   constructor(cx) {
-    this.handles = [cx.focus_handle(), cx.focus_handle()];
-    cx.bind_keys(["left", "right"].map(key => ({
-      keystroke:key, action:"resize-widget-" + key, context:"WidgetDivider",
-    })));
+    this.handles = [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()];
+    for (const [context, keys] of [["WidgetWidth", ["left", "right"]], ["WidgetHeight", ["up", "down"]]]) {
+      cx.bind_keys(keys.map(key => ({keystroke:key, action:"resize-widget-" + key, context})));
+    }
   }
-  divider(room, widgets, index, colors) {
-    const left = widgets.pinned[index], right = widgets.pinned[index + 1];
-    const width = widgets.pinnedWidths[index], pair = width + widgets.pinnedWidths[index + 1];
-    const clamp = value => Math.max(10, Math.min(pair - 10, value));
+  splitter(element, colors, {key, label, focus, vertical, value, step, scale, clamp, persist}) {
+    const axis = vertical ? "y" : "x";
     const save = (next, cx) => {
       this.drag = null;
-      if (this.busy || next === width) { cx.notify(); return; }
+      if (this.busy || next === value) { cx.notify(); return; }
       this.busy = true; this.resizeError = ""; cx.notify();
       cx.spawn(async cx => {
-        try { await resizePinnedWidgetPair(room, left, right, next / pair); }
+        try { await persist(next); }
         catch (e) { this.resizeError = String(e); }
         finally { this.busy = false; cx.notify(); }
       });
     };
-    const fromPointer = (drag, x) => clamp(drag.initial + 100 * (x - drag.x) / drag.available);
-    return div().id("divider-" + left).role("splitter").accessibility_label("Resize pinned widgets " + (index + 1))
-      .track_focus(this.handles[index]).tab_stop(true).key_context("WidgetDivider")
-      .on_action("resize-widget-left", (_, cx) => save(clamp(width - 5), cx))
-      .on_action("resize-widget-right", (_, cx) => save(clamp(width + 5), cx))
-      .flex_none().w(6).h(32).cursor_col_resize().bg(colors.field)
+    const fromPointer = event => clamp(this.drag.initial + (event.position[axis] - this.drag.start) * this.drag.scale);
+    return element.id(key).role("splitter").accessibility_label(label)
+      .track_focus(focus).tab_stop(true).key_context(vertical ? "WidgetHeight" : "WidgetWidth")
+      .on_action(vertical ? "resize-widget-up" : "resize-widget-left", (_, cx) => save(clamp(value - step), cx))
+      .on_action(vertical ? "resize-widget-down" : "resize-widget-right", (_, cx) => save(clamp(value + step), cx))
+      .flex_none().bg(colors.field)
       .focus(el => el.bg(colors.accent)).hover(el => el.bg(colors.border))
-      .tooltip("Drag or use the arrow keys to resize these widgets")
+      .tooltip(vertical ? "Drag or use Up and Down to resize the widgets" : "Drag or use Left and Right to resize these widgets")
       .on_mouse_down("left", (event, cx) => {
-        if (this.busy || !this.available) return;
-        this.handles[index].focus();
-        this.drag = {left, right, x:event.position.x, initial:width, width, available:this.available};
+        if (this.busy) return;
+        focus.focus();
+        this.drag = {key, start:event.position[axis], initial:value, value, scale:scale()};
         cx.stop_propagation();
       })
       .on_window_mouse_move((event, cx) => {
-        const drag = this.drag;
-        if (drag?.left !== left || drag.right !== right) return;
+        if (this.drag?.key !== key) return;
         if (event.pressed_button !== "left") this.drag = null;
-        else drag.width = fromPointer(drag, event.position.x);
+        else this.drag.value = fromPointer(event);
         cx.notify();
       })
       .on_window_mouse_up("left", (event, cx) => {
-        if (this.drag?.left === left && this.drag.right === right) save(fromPointer(this.drag, event.position.x), cx);
+        if (this.drag?.key === key) save(fromPointer(event), cx);
       });
   }
   render(room, widgets, colors, fontDelta) {
     if (this.room !== room) {
       this.open = null; this.drag = null; this.resizeError = ""; this.room = room;
     }
-    const widths = widgets.pinnedWidths.slice();
-    if (this.drag) {
-      const i = widgets.pinned.indexOf(this.drag.left);
-      if (i < 0 || widgets.pinned[i + 1] !== this.drag.right) this.drag = null;
-      else {
-        widths[i + 1] += widths[i] - this.drag.width;
-        widths[i] = this.drag.width;
-      }
+    const ids = widgets.pinned, widths = widgets.pinnedWidths.slice();
+    const heightKey = "height-" + JSON.stringify(ids);
+    const widthKeys = ids.slice(1).map((right, i) => "width-" + JSON.stringify([ids[i], right]));
+    if (this.drag && this.drag.key !== heightKey) {
+      const i = widthKeys.indexOf(this.drag.key);
+      if (i < 0) this.drag = null;
+      else { widths[i + 1] += widths[i] - this.drag.value; widths[i] = this.drag.value; }
     }
+    const maximum = Math.max(0, Math.min(window.viewport_size().height * .75, (this.availableHeight ?? Infinity) - 50));
+    const minimum = Math.min(100, maximum);
+    const clampHeight = value => Math.max(minimum, Math.min(maximum, value));
+    const height = widgets.pinnedHeight === null ? clampHeight(widgets.defaultHeightPx) :
+      minimum + widgets.pinnedHeight / 100 * (maximum - minimum);
     const button = (id, label) => Button.new(id).accessibility_label(label).p(4).min_w(0)
       .cursor_pointer().focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field));
     const menuAction = (label, action) => button(label, label).disabled(!!this.busy)
@@ -72,14 +73,22 @@ export class PinnedWidgets {
           finally { this.busy = false; cx.notify(); }
         });
       });
-    const strip = h_flex().id("pinned-widget-strip").px(12).py(4).items_center()
+    const strip = h_flex().id("pinned-widget-strip").px(12).py(4).items_start()
+      .h(this.drag?.key === heightKey ? this.drag.value : height)
       .on_size_change(({width}) => { this.available = Math.max(1, width - 24 - 6 * (widths.length - 1)); });
     widgets.pinned.forEach((id, index) => {
       const {name, origin} = widgets.items.find(item => item.id === id);
       const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(name))
         .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(origin));
       const toggle = (open, cx) => { this.open = open ? id : null; this.error = ""; cx.notify(); };
-      if (index > 0) strip.child(this.divider(room, widgets, index - 1, colors));
+      if (index > 0) {
+        const i = index - 1, value = widgets.pinnedWidths[i], pair = value + widgets.pinnedWidths[index];
+        strip.child(this.splitter(div().w(6).h_full().cursor_col_resize(), colors, {
+          key:widthKeys[i], label:"Resize pinned widgets " + index, focus:this.handles[i], value, step:5,
+          scale:() => 100 / this.available, clamp:n => Math.max(10, Math.min(pair - 10, n)),
+          persist:n => resizePinnedWidgetPair(room, ids[i], id, n / pair),
+        }));
+      }
       strip.child(h_flex().flex_basis(0).flex_grow(widths[index]).min_w(0).items_center()
         .child(hasRoomPanel() ? button("widget-" + id, "Pinned widget: " + name).flex_1().tooltip("View in Extensions")
           .on_click(() => showRoomPanel("extensions")).child(title) : title.flex_1())
@@ -92,6 +101,12 @@ export class PinnedWidgets {
             .child(menuAction("Unpin", () => setRoomWidgetPinned(room, id, false)))
             .when(!!this.error, el => el.child(this.error)))));
     });
-    return v_flex().child(strip).when(!!this.resizeError, el => el.child(this.resizeError));
+    return v_flex().flex_none().child(strip)
+      .child(this.splitter(div().w_full().h(6).cursor_row_resize(), colors, {
+        key:heightKey, label:"Resize pinned widget height", focus:this.handles[2], vertical:true, value:height,
+        step:16, scale:() => 1, clamp:clampHeight,
+        persist:n => setPinnedWidgetHeight(room, ids[0], 100 * (n - minimum) / (maximum - minimum)),
+      }))
+      .when(!!this.resizeError, el => el.child(this.resizeError));
   }
 }

@@ -169,6 +169,10 @@ def run(app, server, until, open_element, other_device):
     until("Birch pinned above chat", lambda: "Pinned widget: Birch" in json.loads(app.accessible_controls()))
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
+    config = app.config / "config.json"
+    deployment = json.loads(config.read_text()) if config.exists() else {}
+    deployment["default_widget_container_height"] = 216
+    config.write_text(json.dumps(deployment))
     app.start()
     until("pinned cards restored", lambda: {"Pinned widget: Custom", "Pinned widget: Birch", "Pinned widget: Alder"} <= set(json.loads(app.accessible_controls())))
     assert "Pinned widget: Maple" not in json.loads(app.accessible_controls())
@@ -222,6 +226,22 @@ def run(app, server, until, open_element, other_device):
     actual = shares(laptop)
     assert all(abs(a - b) < .02 for a, b in zip(expected, actual)), (expected, actual)
     print("PASS: dragging the first divider widened one widget and left the third in place. Left resized the focused divider. Alice's second session restored both proportions in its wider chat.", flush=True)
+    def drawer_height(device):
+        x, y, w, h = divider(device, 1)
+        return h + 8
+    assert drawer_height(app) == 216 and drawer_height(laptop) == 280, (drawer_height(app), drawer_height(laptop))
+    x, y, w, h = json.loads(app.accessible_controls("--splitter-bounds", "Resize pinned widget height"))
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "mousedown", 1,
+            "mousemove_relative", "--", 0, 40, "sleep", "0.2", "mouseup", 1)
+    until("lower divider increased drawer height", lambda: abs(drawer_height(app) - 256) < 2)
+    app.xdo("key", "Up")
+    until("Up reduced the saved height on both sessions", lambda: all(abs(drawer_height(d) - 240) < 2 for d in (app, laptop)))
+    assert all(abs(a - b) < .02 for a, b in zip(expected, shares(app)))
+    laptop.xdo("windowsize", "--sync", laptop.window, 1120, 620)
+    until("shorter window scaled the saved height", lambda: 160 < drawer_height(laptop) < 235)
+    laptop.xdo("windowsize", "--sync", laptop.window, 1120, 740)
+    until("original height restored at original window size", lambda: abs(drawer_height(laptop) - 240) < 2)
+    print("PASS: the pinned strip started at the configured 216 px and at 280 px on another device. Dragging and pressing Up set a shared personal height; the shorter window scaled it and restored it at the original size.", flush=True)
     app.press_button("Set room layout")
     def published():
         with urlopen(Request(server + shared + "?format=event", headers=member_headers)) as response:
@@ -236,6 +256,7 @@ def run(app, server, until, open_element, other_device):
     until("the published arrangement replaced Bob's personal order", lambda: card_x(bob, "Birch") is not None and card_x(bob, "Maple") is None)
     assert card_x(bob, middle) < card_x(bob, first) < card_x(bob, last)
     assert all(abs(a - b) < .02 for a, b in zip(expected, shares(bob)))
+    assert abs(drawer_height(bob) - drawer_height(app)) < 3
     bob.press_button("Unpin Birch Birch")
     until("Bob's change references the published layout", lambda: settings()["Widgets.layout"]["overrides"] == event["event_id"])
     until("Birch disappeared only for Bob", lambda: card_x(bob, "Birch") is None)

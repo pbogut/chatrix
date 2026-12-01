@@ -2855,7 +2855,7 @@ impl Actor {
             self.pins = None;
             self.thread_list = None;
             self.thread_timeline = None;
-            let widgets = widgets::list(&room, self.deployment.setting_defaults.widgets != Some(false)).await?;
+            let widgets = widgets::list(&room, &self.deployment).await?;
             Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?, widgets))
         };
         self.active = None;
@@ -3180,7 +3180,7 @@ impl Actor {
                     let room = self.timeline(&id)?.room();
                     let visibility = timeline_filter::RoomVisibility::read(room).await?;
                     let people = members(room, &self.handle.media).await?;
-                    let widgets = widgets::list(room, self.deployment.setting_defaults.widgets != Some(false)).await?;
+                    let widgets = widgets::list(room, &self.deployment).await?;
                     self.handle.edit(|s| {
                         s.room_widgets = widgets;
                         s.members = people;
