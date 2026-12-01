@@ -1700,6 +1700,7 @@ export default class Account extends View {
         .when(p.showStickersButton, el => el.child(label("Open sticker picker: " + modifier + "+;")))
         .child(label("Previous or next sent message: Ctrl+Alt+Up or Down"))
         .child(label("Start or end of draft: " + modifier + "+Home or " + modifier + "+End"))
+        .child(label("Outside the editor: " + modifier + "+Home shows the first loaded message; " + modifier + "+End shows the latest message."))
         .child(label("Choose a suggestion: Up or Down, then Enter or Tab"))
         .child(label("Dismiss suggestions and keep typing: Escape"))
         .child(label("Undo: " + modifier + "+Z"))

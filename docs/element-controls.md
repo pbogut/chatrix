@@ -481,7 +481,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Dismiss read marker | Escape | Room timeline | From an unread marker, return to the bottom and check the updated marker. |
 | Oldest unread message | Shift+Page Up | Room with unread history | Start below the read marker; check which message appears after the jump. |
 | Scroll up / down | Page Up / Page Down | Timeline | Scroll several messages in both directions without changing rooms. |
-| First / last downloaded message | Ctrl+Home / Ctrl+End | Timeline | Compare the first and last visible events with the loaded history. |
+| First / last downloaded message | Mod+Home / Mod+End | Room or focused thread, outside an editor | On Linux `--send-scroll` jumps from Sundial to Verbena and back in the thread. From an older room event Ctrl+End returns to the live timeline. The room draft survives both thread shortcuts. |
 | Select room | Enter | Focused room-list item | `--keyboard` filters out the workshop, focuses the first DM without leaving the workshop, then opens the DM with Enter. |
 | Collapse / expand section | Left / Right | Focused section heading | `--sections` collapses Favourites and expands it again in Element and Chatrix. Right on the expanded heading focuses Willow. Left on Willow returns to the heading. The workshop draft stays open. |
 | Next / previous room-list item | Down / Up | Focus in room list | `--keyboard` checks the focused row while the open room stays selected. Home and End focus the first and last displayed items. Chatrix repeats the check with a personal room list in reverse order. |

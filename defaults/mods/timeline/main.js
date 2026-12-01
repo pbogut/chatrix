@@ -464,7 +464,8 @@ export default class Timeline extends View {
     this.anchorIndex = Math.floor(length / 2);
     const anchor = itemAt(this.anchorIndex);
     this.anchor = typeof anchor === "number" ? timelineItem(anchor)?.id : null;
-    const scrollTo = revealEnd ? length : position(reveal);
+    const scrollTo = this.timelineEdge === "first" ? 0 : this.timelineEdge === "last" || revealEnd ? length : position(reveal);
+    this.timelineEdge = null;
     this.reveal = null;
     const id = "messages-" + room + "-" + navigation.generation;
     const info = group?.room;
@@ -609,6 +610,15 @@ export default class Timeline extends View {
     const target = index === null ? null : timelineItem(index);
     const widgets = roomWidgets();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
+      .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
+      .on_action("latest-message", (_, cx) => {
+        if (navigation.historical) {
+          cx.spawn(async cx => {
+            try { await returnToLive(room); } catch (error) { this.navError = String(error); }
+            cx.notify();
+          });
+        } else { this.timelineEdge = "last"; cx.notify(); }
+      })
       .when(!!widgets?.pinned.length, el => el.id("timeline-with-widgets").on_size_change(({height}, cx) => {
         if (this.widgetBar.availableHeight !== height) { this.widgetBar.availableHeight = height; cx.notify(); }
       }).child(this.widgetBar.render(room, widgets, colors, fontDelta)))

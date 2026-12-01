@@ -105,6 +105,16 @@ def chatrix(app, server, until, open_element):
     thread_send("Verbena")
     assert abs(int(app.see("Sundial", left=800)["top"]) - top) < 3
     app.see("RoomDraft", left=440, right=800)
+    def click_control(name):
+        x, y, w, h = json.loads(app.accessible_controls("--bounds", name))
+        app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    click_control("Thread options")
+    click_control("Thread options")
+    app.xdo("key", "ctrl+End")
+    visible_message("Verbena", 800)
+    app.xdo("key", "ctrl+Home")
+    app.see("Sundial", left=800)
+    app.see("RoomDraft", left=440, right=800)
     app.click("Close", left=800)
     def scroll_up_from(end):
         names = "Cedar Oak Poppy Alder Larch Almond Aspen Tulip Birch Lilac Ash Coral Olive Linden Spruce Poplar Violet Iris Rowan Fuchsia Pine Lime Basil Mint Rose Juniper".split()
@@ -141,6 +151,15 @@ def chatrix(app, server, until, open_element):
     assert abs(int(app.see(anchor, left=440)["top"]) - top) < 3
     final = account_data(server, session, event)
     assert KEY not in final and final["org.example.keep"] == {"orchid":True}
+    app.send("/goto https://matrix.to/#/" + quote(room, safe="") + "/" + quote(reply, safe=""))
+    app.see("Sundial", left=440)
+    app.see("live", left=440)
+    click_control("Room info")
+    app.see("live", left=440)
+    app.xdo("key", "ctrl+End")
+    visible_message("Crocus", 440)
+    assert "Return to live" not in json.loads(app.accessible_controls())
+    print("PASS: Ctrl+End and Ctrl+Home scrolled the focused thread to Verbena and Sundial. Ctrl+End returned the historical room view to its live message.", flush=True)
     app.click("All", right=68)
     app.press_button("Encrypted workshop")
     app.see("Sorrel", left=440)

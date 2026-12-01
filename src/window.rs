@@ -53,6 +53,10 @@ struct NavigateHistory { forward: bool }
 
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = chatrix, no_json)]
+struct JumpTimeline(&'static str);
+
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = chatrix, no_json)]
 struct CycleLandmark {
     backwards: bool,
 }
@@ -244,6 +248,8 @@ impl ChatWindow {
             KeyBinding::new("secondary-/", KeyboardSettings, None),
             KeyBinding::new("secondary-.", ToggleRoomPanel, None),
             KeyBinding::new("secondary-f", FocusRoomSearch, None),
+            KeyBinding::new("secondary-home", JumpTimeline("first-message"), None),
+            KeyBinding::new("secondary-end", JumpTimeline("latest-message"), None),
             KeyBinding::new("secondary-home", gpui_base::input::MoveToStart, Some("ChatrixComposer > Input")),
             KeyBinding::new("secondary-end", gpui_base::input::MoveToEnd, Some("ChatrixComposer > Input")),
             KeyBinding::new("secondary-k", ToggleRoomSwitcher, None),
@@ -255,6 +261,27 @@ impl ChatWindow {
             ),
         ]);
         menus::install(cx);
+        App::on_action(cx, |action: &JumpTimeline, cx| {
+            let Some(chat) = cx.active_window().and_then(|w| w.downcast::<ChatWindow>()) else { return };
+            let name = action.0;
+            cx.defer(move |cx| {
+                let _ = chat.update(cx, |this, window, cx| {
+                    if this.frame.is_some() || this.share_view.is_some() || this.menu.is_some()
+                        || this.switcher_panel.is_some() || this.profile_panel.is_some()
+                        || window.has_active_prompt() || window.context_stack().iter().any(|k| k.contains("Input"))
+                    {
+                        return;
+                    }
+                    let in_thread = this.backend.state.read().unwrap().conversation.is_some()
+                        && this.panels.get("members").is_some_and(|p| p.focus.contains_focused(window, cx));
+                    if let Some(panel) = this.panels.get(if in_thread { "members" } else { "timeline" })
+                        && this.chat_focus.contains(&panel.focus, window)
+                    {
+                        ShellRoot::dispatch_root_action(&panel.root, name, window, cx);
+                    }
+                });
+            });
+        });
         App::on_action(cx, |action: &CycleLandmark, cx| {
             if let Some(window) = cx.active_window().and_then(|w| w.downcast::<ChatWindow>()) {
                 let backwards = action.backwards;
