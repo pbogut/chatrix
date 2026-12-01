@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, v_flex } from "gpui-base";
-import { audioPlayback, playVideo } from "chatrix";
+import { audioPlayback, playVideo, seekAudio } from "chatrix";
 
 function clock(ms) {
   const seconds = Math.floor(ms / 1000);
@@ -14,11 +14,21 @@ export function audioControl(row, room, colors) {
   const duration = current?.durationMs ?? row.attachment.durationMs;
   const time = clock(current?.positionMs || 0) + (duration == null ? "" : " / " + clock(duration));
   const control = row.attachment.voice ? v_flex() : Button.new("audio-" + row.id).item_action(row.id)
+    .item_key_action("left", "audio-back:" + row.eventId).item_key_action("right", "audio-forward:" + row.eventId)
     .flex_col().items_start().focus(el => el.bg(colors.selected));
   return control.cursor_pointer().gap(2).accessibility_label(label + ": " + row.attachment.name)
     .child(div().text_color(colors.accent).child(label))
     .when(!row.attachment.voice, el => el.child(div().role("timer").accessibility_label(time).text_color(colors.muted).child(time)))
     .when(!!current?.error, el => el.child(div().text_color(colors.muted).child(current.error)));
+}
+
+export function seekWithArrow(room, key) {
+  const forward = key.startsWith("audio-forward:");
+  if (!forward && !key.startsWith("audio-back:")) return false;
+  const event = key.slice(key.indexOf(":") + 1);
+  const playback = audioPlayback(room, event);
+  if (playback?.status !== "loading") seekAudio(room, event, (playback?.positionMs || 0) + (forward ? 5000 : -5000));
+  return true;
 }
 
 export class VideoPlayer {

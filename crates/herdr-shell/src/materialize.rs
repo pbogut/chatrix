@@ -351,6 +351,7 @@ struct Behavior {
     /// own, so without this it announces nothing.
     accessibility_label: Option<SharedString>,
     item_action: Option<SharedString>,
+    item_key_actions: Vec<(gpui::KeybindingKeystroke, SharedString)>,
     href: Option<SharedString>,
     on_click: Option<CallbackId>,
     on_change: Option<CallbackId>,
@@ -1424,6 +1425,18 @@ fn materialize_button(
             cx.stop_propagation();
             if let Some(runtime) = runtime.upgrade() {
                 runtime.dispatch_item_key(callback, &key, window, cx);
+            }
+        });
+    }
+    if let Some(callback) = list_click.filter(|_| !behavior.disabled && !behavior.item_key_actions.is_empty()) {
+        let runtime = Rc::downgrade(runtime);
+        let keys = behavior.item_key_actions.clone();
+        button = button.on_key_down(move |event, window, cx| {
+            if let Some((_, action)) = keys.iter().find(|(key, _)| event.keystroke.should_match(key))
+                && let Some(runtime) = runtime.upgrade()
+            {
+                cx.stop_propagation();
+                runtime.dispatch_item_key(callback, action, window, cx);
             }
         });
     }
@@ -3966,6 +3979,13 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
                 .first()
                 .and_then(|value| value.as_str().ok())
                 .map(SharedString::from);
+        }
+        "item_key_action" => {
+            if let [stroke, action] = args && let (Ok(stroke), Ok(action)) = (stroke.as_str(), action.as_str())
+                && let Ok(key) = gpui::Keystroke::parse(stroke)
+            {
+                behavior.item_key_actions.push((gpui::KeybindingKeystroke::from_keystroke(key), action.into()));
+            }
         }
         "accessibility_label" => {
             behavior.accessibility_label = args

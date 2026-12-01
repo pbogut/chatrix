@@ -414,8 +414,8 @@ Source: [AudioPlayerView](https://github.com/element-hq/element-web/blob/a2a996a
 
 | Control | Availability and effect | Check |
 |---|---|---|
-| Play / Pause | The focused player is one tab stop. Space toggles playback. Controls are disabled while decoding. | `--audio` presses Space twice on the focused encrypted attachment and records the resumed 625 Hz tone. The clock, decoding controls and composer focus still need checks. |
-| Seek | Drag the slider to a percentage of the track. Left and Right on the focused player seek backward or forward five seconds. | Seek across a tone change while paused, then play. Check the sound and clock. Seek past each end and check the position stays within the track. |
+| Play / Pause | The focused player is one tab stop. Space toggles playback. Controls are disabled while decoding. | `--audio` reads the clock while playing and paused, then records the resumed 625 Hz tone. Space in the composer separates two words in the message the peer receives. Decoding controls still need a check. |
+| Seek | Drag the slider to a percentage of the track. Left and Right on the focused player seek backward or forward five seconds. | `--audio` reaches both ends of a 12-second attachment with the arrow keys. Playing from five seconds emits the second tone without the first. Percentage seeking still needs a check. |
 
 ## Image viewer
 

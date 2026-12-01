@@ -123,6 +123,7 @@ pub fn chat(
     let images = backend.clone();
     let image_frame = frame.clone();
     let audio = backend.clone();
+    let seeker = backend.clone();
     let video = backend.clone();
     let playback = backend.clone();
     let recorder = frame.clone();
@@ -376,6 +377,16 @@ pub fn chat(
             let file = state.download(room, event)
                 .ok_or_else(|| HostError::new("audio is no longer available"))?;
             audio.media.toggle_audio(room, event, file).map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
+        })
+        .function("seekAudio", move |args| {
+            let room = args.string(0)?;
+            let event = args.string(1)?;
+            let ms = args.integer(2)?.max(0) as u64;
+            let state = seeker.state.read().unwrap();
+            let file = state.download(room, event).ok_or_else(|| HostError::new("audio is no longer available"))?;
+            seeker.media.seek_audio(room, event, file, std::time::Duration::from_millis(ms))
+                .map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
         })
         .async_function("playVideo", move |args| {

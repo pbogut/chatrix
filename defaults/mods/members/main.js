@@ -9,7 +9,7 @@ import { avatar } from "./avatar.js";
 import { picture, pictureAsset, imageButton } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
-import { audioControl, VideoPlayer } from "./audio.js";
+import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
@@ -381,7 +381,8 @@ export default class Members extends View {
             this.threadMenu = {root:thread.root, key, selection:event.selection};
             cx.notify();
           })
-            .on_item_click((key, cx) => {
+             .on_item_click((key, cx) => {
+               if (seekWithArrow(room.id, key)) return;
                if (key.startsWith("open-image:")) { openImage(room.id, key.slice(11), thread.root); return; }
               if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;
              const row = rows.find(r => r.id === key);

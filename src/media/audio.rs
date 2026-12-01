@@ -10,24 +10,32 @@ use std::{
     time::Duration,
 };
 
-fn decode(bytes: Vec<u8>) -> Result<Box<dyn Source + Send>> {
+fn is_opus(bytes: &[u8]) -> bool {
     // OpusHead begins the first packet, just after the first Ogg page's segment table.
-    if bytes.starts_with(b"OggS")
+    bytes.starts_with(b"OggS")
         && bytes.get(26).is_some_and(|n| {
             bytes
                 .get(27 + *n as usize..)
                 .is_some_and(|p| p.starts_with(b"OpusHead"))
         })
-    {
+}
+
+fn decode(bytes: Arc<[u8]>) -> Result<Box<dyn Source + Send>> {
+    if is_opus(&bytes) {
         return Ok(Box::new(opus_source(bytes)?));
     }
     Ok(Box::new(
-        Decoder::builder().with_byte_len(bytes.len() as u64).with_data(Cursor::new(bytes))
-            .build().context("unsupported audio format")?,
+        Decoder::builder()
+            .with_byte_len(bytes.len() as u64)
+            .with_data(Cursor::new(bytes))
+            .build()
+            .context("unsupported audio format")?,
     ))
 }
 
-pub(super) fn opus_source(bytes: Vec<u8>) -> Result<impl Source + Send> {
+pub(super) fn opus_source(
+    bytes: impl AsRef<[u8]> + Send + Sync + 'static,
+) -> Result<impl Source + Send> {
     use symphonia::core::{
         audio::SampleBuffer,
         codecs::{CODEC_TYPE_OPUS, Decoder as _},
@@ -82,11 +90,19 @@ pub(super) struct Playback {
     event: String,
     voice: bool,
     duration_ms: Option<u64>,
+    bytes: Option<Arc<[u8]>>,
     offset: Duration,
     request: String,
     sink: Option<Arc<Sink>>,
     error: Option<String>,
     task: tokio::task::AbortHandle,
+}
+
+#[derive(Default)]
+struct StartAt {
+    position: Duration,
+    paused: bool,
+    bytes: Option<Arc<[u8]>>,
 }
 
 pub(super) struct VoiceClocks {
@@ -232,19 +248,74 @@ impl Media {
             return Ok(());
         }
 
-        session.stop_audio(false);
         let offset = Duration::from_millis(if file.voice {
             session.voice_clocks.position(room, event)
         } else {
             0
         });
+        self.start_audio(
+            session,
+            room,
+            event,
+            file,
+            StartAt {
+                position: offset,
+                ..Default::default()
+            },
+        );
+        Ok(())
+    }
+
+    pub fn seek_audio(
+        &self,
+        room: &str,
+        event: &str,
+        file: &Download,
+        position: Duration,
+    ) -> Result<()> {
+        ensure!(
+            file.audio && !file.voice,
+            "select an ordinary audio attachment"
+        );
+        let mut guard = self.session.lock().unwrap();
+        let session = guard.as_mut().context("sign in first")?;
+        let current = session
+            .playback
+            .as_ref()
+            .filter(|p| p.room == room && p.event == event);
+        let duration = current.and_then(|p| p.duration_ms).or(file.duration_ms);
+        let start = StartAt {
+            position: duration.map_or(position, |ms| position.min(Duration::from_millis(ms))),
+            paused: current
+                .and_then(|p| p.sink.as_ref())
+                .is_none_or(|s| s.is_paused()),
+            bytes: current.and_then(|p| p.bytes.clone()),
+        };
+        session.video = None;
+        self.start_audio(session, room, event, file, start);
+        Ok(())
+    }
+
+    fn start_audio(
+        &self,
+        session: &mut super::Session,
+        room: &str,
+        event: &str,
+        file: &Download,
+        start: StartAt,
+    ) {
+        session.stop_audio(false);
+        let offset = start.position;
+        let advertised_duration = file.duration_ms.map(Duration::from_millis);
         let request = matrix_sdk::ruma::TransactionId::new().to_string();
         let client = session.client.clone();
         let source = file.source.clone();
         let media = self.clone();
         let worker = request.clone();
         let task = self.runtime.spawn(async move {
-            let result = media.play_audio(client, source, &worker, offset).await;
+            let result = media
+                .play_audio(client, source, &worker, start, advertised_duration)
+                .await;
             let mut guard = media.session.lock().unwrap();
             if let Some(session) = guard.as_mut()
                 && let Some(current) = session.playback.as_mut().filter(|p| p.request == worker)
@@ -261,6 +332,7 @@ impl Media {
             event: event.to_owned(),
             voice: file.voice,
             duration_ms: file.duration_ms,
+            bytes: None,
             offset,
             request,
             sink: None,
@@ -268,7 +340,6 @@ impl Media {
             task: task.abort_handle(),
         });
         let _ = self.changed.try_send(());
-        Ok(())
     }
 
     async fn play_audio(
@@ -276,29 +347,46 @@ impl Media {
         client: matrix_sdk::Client,
         source: MediaSource,
         request: &str,
-        offset: Duration,
+        start: StartAt,
+        advertised_duration: Option<Duration>,
     ) -> Result<()> {
         let cache = matches!(source, MediaSource::Plain(_));
-        let bytes = client
-            .media()
-            .get_media_content(
-                &MediaRequestParameters {
-                    source,
-                    format: MediaFormat::File,
-                },
-                cache,
-            )
-            .await?;
+        let bytes = match start.bytes {
+            Some(bytes) => bytes,
+            None => client
+                .media()
+                .get_media_content(
+                    &MediaRequestParameters {
+                        source,
+                        format: MediaFormat::File,
+                    },
+                    cache,
+                )
+                .await?
+                .into(),
+        };
         let media = self.clone();
         let request = request.to_owned();
         tokio::task::spawn_blocking(move || {
-            let decoder = decode(bytes)?;
-            let duration = decoder.total_duration();
-            let decoder = decoder.skip_duration(offset);
+            let mut decoder = decode(bytes.clone())?;
+            let duration = decoder.total_duration().or(advertised_duration);
+            let offset = duration.map_or(start.position, |d| start.position.min(d));
+            // FromIter can seek only within its current Opus packet. Skip from the
+            // beginning for that decoder; containers with a seek index use it.
+            if !offset.is_zero() {
+                if is_opus(&bytes) {
+                    decoder = Box::new(decoder.skip_duration(offset));
+                } else if decoder.try_seek(offset).is_err() {
+                    decoder = Box::new(decode(bytes.clone())?.skip_duration(offset));
+                }
+            }
             let mut output =
                 OutputStreamBuilder::open_default_stream().context("open audio output")?;
             output.log_on_drop(false);
             let sink = Arc::new(Sink::connect_new(output.mixer()));
+            if start.paused {
+                sink.pause();
+            }
             {
                 let mut guard = media.session.lock().unwrap();
                 let Some(current) = guard
@@ -309,14 +397,20 @@ impl Media {
                     return Ok(());
                 };
                 current.sink = Some(sink.clone());
+                current.offset = offset;
                 if current.voice {
                     sink.append(decoder);
                 } else {
-                    current.duration_ms = duration.and_then(|d| d.as_millis().try_into().ok()).or(current.duration_ms);
+                    current.bytes = Some(bytes);
+                    current.duration_ms = duration
+                        .and_then(|d| d.as_millis().try_into().ok())
+                        .or(current.duration_ms);
                     let changed = media.changed.clone();
-                    sink.append(decoder.periodic_access(Duration::from_millis(500), move |_| {
-                        let _ = changed.try_send(());
-                    }));
+                    sink.append(
+                        decoder.periodic_access(Duration::from_millis(500), move |_| {
+                            let _ = changed.try_send(());
+                        }),
+                    );
                 }
             }
             let _ = media.changed.try_send(());

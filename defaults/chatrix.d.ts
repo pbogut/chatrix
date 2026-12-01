@@ -104,6 +104,8 @@ declare module "chatrix" {
   export function audioPlayback(): AudioPlayback | null;
   /** Includes a voice message paused earlier on this device. */
   export function audioPlayback(roomId: string, eventId: string): AudioPlayback | null;
+  /** Seek an ordinary audio attachment. Keeps paused audio paused and prepares idle audio without playing it. */
+  export function seekAudio(roomId: string, eventId: string, positionMs: number): void;
   /** Play, pause or resume this audio message. Toggling while loading cancels. */
   export function toggleAudio(roomId: string, eventId: string): void;
   export function playVideo(roomId: string, eventId: string): Promise<void>;

@@ -7552,6 +7552,7 @@ impl ShellRuntime {
                 "keep_mounted",
                 "on_item_click",
                 "item_action",
+                "item_key_action",
                 "on_last_visible_item",
                 "on_item_secondary_click",
                 "on_change",
@@ -8643,6 +8644,7 @@ impl ShellRuntime {
             | "track_scroll"
             | "with_item_to_measure_index"
             | "item_action"
+            | "item_key_action"
             | "content_focus_handle"
             | "key_context"
             | "aria_level"
@@ -8707,6 +8709,7 @@ impl ShellRuntime {
                     "track_scroll" => "track_scroll",
                     "with_item_to_measure_index" => "with_item_to_measure_index",
                     "item_action" => "item_action",
+                    "item_key_action" => "item_key_action",
                     "content_focus_handle" => "content_focus_handle",
                     "key_context" => "key_context",
                     "aria_level" => "aria_level",

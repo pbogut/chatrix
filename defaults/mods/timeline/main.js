@@ -20,7 +20,7 @@ import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { EmojiChoices } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
-import { audioControl, VideoPlayer } from "./audio.js";
+import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { mapLink, mapUrl } from "./share.js";
 import { pollResults, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
@@ -689,6 +689,7 @@ export default class Timeline extends View {
             {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo, page:this.page ?? 0, dwell}).size_full()
              .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
                .on_item_click((id, cx) => {
+                 if (seekWithArrow(room, id)) return;
                  if (id.startsWith("open-image:")) { openImage(room, id.slice(11)); return; }
                 if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx, room)) return;
                 if (id === "intro-enable") {

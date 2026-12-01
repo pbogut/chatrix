@@ -5459,6 +5459,8 @@ with ExitStack() as cleanup:
         bob.see("Bluebell", left=440)
         bob.see("Play", left=440)
         print("PASS: encrypted audio stayed silent on receipt, paused and resumed, played the sender's tone, and stopped on room change.", flush=True)
+        from audio_seek_journey import run as seek_audio
+        seek_audio(alice, bob, root, until)
         broken = root / "Broken.wav"
         broken.write_bytes(b"not audio")
         alice.click("Attach")
