@@ -472,6 +472,7 @@ pub enum Command {
     SetSpaceBranchExpanded(Vec<String>, bool),
     RemoveWidget { room: String, id: String, event: String },
     RevokeWidgetLoad { room: String, id: String, event: String },
+    LoadWidget { room: String, event: String, session: String, origin: String, grant: bool },
     ChangeWidgetLayout { room: String, id: String, change: WidgetLayoutChange },
     PublishWidgetLayout(String),
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
@@ -639,6 +640,7 @@ impl Backend {
             browser_login: None,
             login_qr: None,
             qr_session: None,
+            widget_viewer: None,
         };
         rt.spawn(actor.run(rx));
         #[cfg(target_os = "linux")]
@@ -799,6 +801,7 @@ struct Actor {
     browser_login: Option<crate::session::BrowserLogin>,
     login_qr: Option<JoinHandle<Result<()>>>,
     qr_session: Option<crate::session::NewSession>,
+    widget_viewer: Option<crate::widget_viewer::Viewer>,
 }
 impl Actor {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Event>) {
@@ -820,6 +823,16 @@ impl Actor {
         }
         self.handle.edit(|s| s.ready = true);
         loop {
+            if let Some(viewer) = &mut self.widget_viewer {
+                match viewer.active(&self.handle) {
+                    Ok(true) => (),
+                    Ok(false) => self.widget_viewer = None,
+                    Err(error) => {
+                        self.widget_viewer = None;
+                        self.handle.edit(|s| s.notice = format!("Widget window: {error:#}"));
+                    }
+                }
+            }
             let event = if let Some(login) = &mut self.browser_login {
                 tokio::select! {
                     result = login => Some(Event::BrowserLogin(result.map_err(anyhow::Error::from).and_then(|r| r))),
@@ -2111,6 +2124,25 @@ impl Actor {
             Command::RevokeWidgetLoad { room, id, event } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 widgets::revoke_load(self.timeline(&room)?.room(), &id, &event).await?;
+                if self.widget_viewer.as_ref().is_some_and(|viewer| viewer.event == event) {
+                    self.widget_viewer = None;
+                }
+            }
+            Command::LoadWidget { room, event, session, origin, grant } => {
+                ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");
+                let (review, dark) = {
+                    let s = self.handle.state.read().unwrap();
+                    ensure!(s.selection.room == room, "room changed");
+                    (s.room_widgets.as_ref().and_then(|w| w.load_review(&event)).context("widget changed")?,
+                     s.appearance.dark(s.system_dark, &s.preferences, &s.setting_defaults))
+                };
+                let url = widgets::load_url(self.timeline(&room)?.room(), &review.id, &event, &origin, grant, dark).await?;
+                self.handle.edit(|s| {
+                    if let Some(widgets) = &mut s.room_widgets {
+                        widgets.mark_loaded(&event);
+                    }
+                });
+                self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room, event, session, url, &review.name).await?);
             }
             Command::ChangeWidgetLayout { room, id, change } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");

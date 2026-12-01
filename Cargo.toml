@@ -34,7 +34,7 @@ gpui = { package = "gpui-pre", version = "=0.3.8" }
 gpui-base = { path = "vendor/gpui-kit/crates/base", version = "0.7.1" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.8", features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
 herdr-shell = { path = "crates/herdr-shell" }
-matrix-sdk = { version = "=0.20.0", features = ["experimental-encrypted-state-events", "experimental-search", "local-server", "markdown", "qrcode"] }
+matrix-sdk = { version = "=0.20.0", features = ["experimental-encrypted-state-events", "experimental-search", "experimental-widgets", "local-server", "markdown", "qrcode"] }
 matrix-sdk-crypto = "=0.20.0"
 matrix-sdk-ui = "=0.20.0"
 mime = "0.3"
@@ -61,6 +61,8 @@ wildmatch = "2"
 zeroize = "1"
 zip = { version = "9.9", default-features = false }
 chrono-tz = "0.10"
+tao = { version = "=0.38.0", default-features = false, features = ["rwh_06", "x11"] }
+wry = { version = "=0.58.2", default-features = false, features = ["os-webview"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "location", "settings"] }

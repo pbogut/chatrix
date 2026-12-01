@@ -1,6 +1,10 @@
 """Revoke a room widget's load permission on a second session."""
 import json
-from urllib.parse import quote
+import subprocess
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -56,8 +60,13 @@ def run(owner, member, server, until, open_element):
         auth = {"Authorization":"Bearer " + device.session()["session"]["access_token"], "Content-Type":"application/json"}
         request = Request(server + "/_matrix/client/v3/" + path, headers=auth,
                           data=None if value is None else json.dumps(value).encode(), method="GET" if value is None else "PUT")
-        with urlopen(request) as response:
-            return json.load(response)
+        try:
+            with urlopen(request, timeout=10) as response:
+                return json.load(response)
+        except HTTPError as error:
+            if value is None and error.code == 404 and "/account_data/" in path:
+                return {}
+            raise
     ids = {name: api(owner, f"rooms/{room}/state/im.vector.modular.widgets/{name}",
                      {"type":"m.custom", "name":name, "url":"https://widgets.example/" + name})["event_id"] for name in ("Mint", "Fern")}
     member.sign_in()
@@ -103,3 +112,72 @@ def run(owner, member, server, until, open_element):
     until("both creator grants revoked", lambda: api(owner, own_allowed) == dict.fromkeys(ids.values(), False))
     assert api(member, allowed) == expected
     print("PASS: revoking as the creator from Mint's pinned menu and Fern's maximised card changed only the creator's permissions.", flush=True)
+    test_chatrix_viewer(owner, member, room, allowed, api, until)
+
+
+def test_chatrix_viewer(owner, member, room, allowed, api, until):
+    requests = []
+    class Garden(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(urlsplit(self.path))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b'<body style="background:#3fa573"><h1>Garden widget</h1></body>')
+        def log_message(self, *args):
+            pass
+
+    def viewer():
+        return member.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix widget", check=False).stdout.strip()
+
+    def painted():
+        window = viewer()
+        if not window:
+            return False
+        pixels = subprocess.check_output(["import", "-window", window, "-depth", "8", "rgb:-"], env=member.env)
+        return pixels.count(bytes.fromhex("3fa573")) > 10000
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Garden) as service:
+        thread = Thread(target=service.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{service.server_port}"
+            def replace(name):
+                return api(owner, f"rooms/{room}/state/im.vector.modular.widgets/plant", {
+                    "type":"m.custom", "name":name,
+                    "url":base + "/" + name + "?room=$matrix_room_id&user=$matrix_user_id&id=$matrix_widget_id"
+                })["event_id"]
+            original = replace("Poppy")
+            member.press_button("Open Poppy plant")
+            member.press_button("Load widget: Poppy")
+            member.press_button("Cancel")
+            assert not requests and not viewer() and original not in api(member, allowed)
+            member.press_button("Load widget: Poppy")
+            member.press_button("Continue")
+            until("widget painted its green page in Chatrix", painted)
+            first = next(req for req in requests if req.path == "/Poppy")
+            assert parse_qs(first.query) == {"room":[owner.selected()], "user":[member.session()["session"]["user_id"]], "id":["plant"]}
+            assert api(member, allowed)[original] is True
+            member.press_button("Revoke permissions: Poppy plant")
+            until("revoked Chatrix viewer closed", lambda: not viewer())
+            assert api(member, allowed)[original] is False
+            member.press_button("Load widget: Poppy")
+            replacement = replace("Aster")
+            member.press_button("Continue")
+            member.press_button("Open Aster plant")
+            assert replacement not in api(member, allowed) and not any(r.path == "/Aster" for r in requests)
+            member.press_button("Load widget: Aster")
+            member.press_button("Continue")
+            until("reviewed replacement painted", painted)
+            assert any(r.path == "/Aster" for r in requests)
+            replace("Lily")
+            until("replacing an open definition closed its window", lambda: not viewer())
+            member.press_button("Open Lily plant")
+            member.press_button("Load widget: Lily")
+            member.press_button("Cancel")
+            assert not any(r.path == "/Lily" for r in requests)
+            member.see("Dahlia", left=440)
+            print("PASS: Chatrix made no widget request on cancellation. Continue displayed the green widget page with the reviewed room, user and widget IDs. Revocation closed it. Replacing the widget during consent or while open required a new review. The room draft survived.", flush=True)
+        finally:
+            service.shutdown()
+            thread.join()

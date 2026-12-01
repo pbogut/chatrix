@@ -10,7 +10,7 @@ With a recent stable Rust toolchain and the native build dependencies for GPUI i
 cargo run --locked
 ```
 
-On Linux the build needs a C/C++ toolchain, CMake, pkg-config, ALSA, fontconfig, OpenSSL, X11/XCB, Wayland, and xkbcommon development files. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
+On Linux the build needs a C/C++ toolchain, CMake, pkg-config, ALSA, fontconfig, OpenSSL, X11/XCB, Wayland, xkbcommon, GTK 3 and WebKitGTK 4.1 development files. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
 
 Enter your Matrix ID and password. Chatrix looks up the homeserver for the domain in your ID. You can also enter a server name or URL; a username without a domain defaults to matrix.org. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
 
@@ -61,6 +61,8 @@ To invite someone by email, enter `/invite guest@example.org`. Review the addres
 If your role can manage room widgets, `/addwidget https://example.org/widget` adds a custom widget. You can also paste an iframe embed after the command. Chatrix stores its `src` URL in room state. Element users can find it under **Room info > Extensions**.
 
 Choose **Pin** in Extensions to show a widget's name and origin above the chat. You can pin up to three in a room. This layout follows your Matrix account. Pinning does not contact the widget.
+
+Choose **Load widget** to open its site in a separate Chatrix window. For a widget added by someone else, review the site and choose **Continue** or **Cancel**. **Revoke permissions** closes the window and withdraws this account's approval for that widget. A replacement has its own approval.
 
 Open a pinned widget's options and choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions.
 

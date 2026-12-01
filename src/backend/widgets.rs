@@ -4,6 +4,7 @@ use matrix_sdk::{
     ruma::{TransactionId, html::Html},
 };
 use serde_json::{Value, json};
+use crate::widget_viewer::loadable_url;
 
 pub(super) const STATE_TYPE: &str = "im.vector.modular.widgets";
 const LAYOUT_EVENT: &str = "io.element.widgets.layout";
@@ -39,10 +40,31 @@ pub struct RoomWidgets {
 }
 
 impl RoomWidgets {
+    pub(super) fn mark_loaded(&mut self, event: &str) {
+        if let Some(item) = self.items.iter_mut().find(|w| w.event_id == event) {
+            item.can_revoke_load = true;
+        }
+    }
+    pub fn load_review(&self, event: &str) -> Option<WidgetReview> {
+        let w = self.items.iter().find(|w| w.event_id == event && w.can_load)?;
+        Some(WidgetReview {
+            id: w.id.clone(), name: w.name.clone(), sender: w.sender.clone(),
+            origin: w.origin.clone(), allowed: w.can_revoke_load,
+        })
+    }
+
     pub(super) fn available_in_panel(&self, event: &matrix_sdk::ruma::EventId) -> bool {
         self.items.iter().any(|w| w.event_id == event.as_str()
             && self.maximised.as_ref() != Some(&w.id) && !self.pinned.contains(&w.id))
     }
+}
+
+pub struct WidgetReview {
+    pub id: String,
+    pub name: String,
+    pub origin: String,
+    pub sender: String,
+    pub allowed: bool,
 }
 
 impl super::State {
@@ -63,6 +85,7 @@ struct Widget {
     name: String,
     origin: String,
     sender: String,
+    can_load: bool,
     can_revoke_load: bool,
     #[serde(skip)]
     default_pinned: bool,
@@ -91,21 +114,21 @@ async fn definitions(room: &Room) -> Result<Vec<Widget>> {
         ) else {
             continue;
         };
+        let url = reqwest::Url::parse(url).ok().filter(loadable_url);
+        let local_call = matches!(kind, "jitsi" | "m.jitsi");
         items.push(Widget {
             id,
             event_id,
             sender,
             can_revoke_load: false,
-            default_pinned: matches!(kind, "jitsi" | "m.jitsi"),
+            can_load: url.is_some() && !local_call,
+            default_pinned: local_call,
             name: content["name"]
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .unwrap_or(kind)
                 .into(),
-            origin: reqwest::Url::parse(url)
-                .ok()
-                .filter(|u| matches!(u.scheme(), "http" | "https"))
-                .map(|u| u.origin().ascii_serialization())
+            origin: url.map(|u| u.origin().ascii_serialization())
                 .unwrap_or_else(|| "Unsupported widget address".into()),
         });
     }
@@ -481,6 +504,30 @@ pub(super) async fn revoke_load(room: &Room, id: &str, event: &str) -> Result<()
     allowed.insert(event.into(), Value::Bool(false));
     room.set_account_data_raw(ALLOWED_EVENT.into(), matrix_sdk::ruma::serde::Raw::new(&allowed)?.cast_unchecked()).await?;
     Ok(())
+}
+
+pub(super) async fn load_url(room: &Room, id: &str, event: &str, reviewed: &str, grant: bool, dark: bool) -> Result<reqwest::Url> {
+    use matrix_sdk::widget::{ClientProperties, WidgetSettings};
+    let current = current_definition(room, id, event).await?;
+    let content = &current["content"];
+    let kind = content["type"].as_str().context("missing widget definition")?;
+    ensure!(!matches!(kind, "jitsi" | "m.jitsi"), "local call widgets use the call client");
+    let raw = content["url"].as_str().context("missing widget URL")?;
+    let settings = WidgetSettings::new(id.into(), false, raw)?;
+    let url = settings.raw_url();
+    ensure!(loadable_url(url) && url.origin().ascii_serialization() == reviewed, "unsupported widget origin");
+    let mut allowed = super::media_policy::room_account_content(room, ALLOWED_EVENT).await?;
+    let previous = allowed.get(event).and_then(Value::as_bool)
+        .unwrap_or(current["sender"] == room.own_user_id().as_str());
+    ensure!(previous || grant, "load permission changed; review the widget again");
+    let props = ClientProperties::new("chatrix", None, Some(if dark { "dark" } else { "light" }.into()));
+    let expanded = settings.generate_webview_url(room, props).await?;
+    ensure!(expanded.origin() == url.origin(), "widget URL changed origin");
+    if !previous {
+        allowed.insert(event.into(), true.into());
+        room.set_account_data_raw(ALLOWED_EVENT.into(), matrix_sdk::ruma::serde::Raw::new(&allowed)?.cast_unchecked()).await?;
+    }
+    Ok(expanded)
 }
 
 pub(super) async fn remove(room: &Room, id: String, event: &str) -> Result<()> {

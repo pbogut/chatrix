@@ -17,11 +17,15 @@ mod session;
 mod sections;
 mod updates;
 mod window;
+mod widget_viewer;
 
 use anyhow::{Result, ensure};
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 
 fn main() -> Result<()> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--widget-viewer")) {
+        return widget_viewer::run();
+    }
     use tracing_subscriber::{filter::LevelFilter, prelude::*};
     let stderr = tracing_subscriber::fmt::layer().with_writer(std::io::stderr)
         .with_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "error".into()));

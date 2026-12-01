@@ -123,11 +123,11 @@ def run(app, server, until, open_element, other_device):
     other = next(id for id in saved if id != selected)
     assert bob.accessible_controls("--can-press", "Open Custom " + selected).strip() == "false"
     bob.press_button("Open Custom " + other)
-    bob.see("loaded", left=800)
+    until("unpinned widget card offers Load widget", lambda: "Load widget: Custom" in json.loads(bob.accessible_controls()))
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
-    bob.see("loaded", left=800)
+    until("restored widget card offers Load widget", lambda: "Load widget: Custom" in json.loads(bob.accessible_controls()))
     bob.press_button("Back to Extensions")
     bob.see("Custom", left=440, right=800)
     assert not any(name.startswith("Pinned widget:") for name in json.loads(app.accessible_controls()))

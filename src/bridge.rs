@@ -102,6 +102,7 @@ pub fn chat(
     picker: Sender<FilePicker>,
     native_files: Sender<NativeFilePicker>,
     invite_prompts: Sender<InvitePrompt>,
+    widget_prompts: Sender<WidgetPrompt>,
 ) -> HostModule {
     let declarations = crate::config::API
         .trim()
@@ -800,6 +801,7 @@ pub fn chat(
     let pins = backend.clone();
     let widget_backend = backend.clone();
     let revoke_widget = backend.clone();
+    let load_widget = backend.clone();
     let open_widget = backend.clone();
     let widget_layout = backend.clone();
     let maximise_widget = backend.clone();
@@ -943,6 +945,28 @@ pub fn chat(
             let command = Command::RevokeWidgetLoad { room: args.string(0)?.into(), id: args.string(1)?.into(), event: args.string(2)?.into() };
             let backend = revoke_widget.clone();
             Ok(async move { execute(backend, command).await })
+        })
+        .async_function("loadRoomWidget", move |args| {
+            let room = args.string(0)?.to_owned();
+            let event = args.string(1)?.to_owned();
+            let backend = load_widget.clone();
+            let prompts = widget_prompts.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let s = backend.state.read().unwrap();
+            if room != s.selection.room { return Err(HostError::new("choose the open room")); }
+            let review = s.room_widgets.as_ref().and_then(|w| w.load_review(&event))
+                .ok_or_else(|| HostError::new("no loadable widget with this event ID"))?;
+            drop(s);
+            Ok(async move {
+                if !review.allowed {
+                    let (reply, answer) = tokio::sync::oneshot::channel();
+                    let message = format!("{} wants to load content from {}. It was added or updated by {}.\n\nThe site will see your IP address and may receive your profile, room and device IDs in its URL. Loading does not grant Matrix capabilities or share an OpenID token.",
+                        review.name, review.origin, review.sender);
+                    prompts.try_send(WidgetPrompt { message, reply }).map_err(|_| HostError::new("another widget prompt is open"))?;
+                    if !answer.await.unwrap_or(false) { return Ok(HostValue::Null); }
+                }
+                execute(backend, Command::LoadWidget { room, event, session, origin: review.origin, grant: !review.allowed }).await
+            })
         })
         .async_function("setRoomWidgetPinned", move |args| {
             let change = crate::backend::WidgetLayoutChange::Pin(args.boolean(2)?);
@@ -1146,6 +1170,11 @@ pub struct InvitePrompt {
     pub message: String,
     /// None cancels; true also turns off future warnings on the account.
     pub reply: tokio::sync::oneshot::Sender<Option<bool>>,
+}
+
+pub struct WidgetPrompt {
+    pub message: String,
+    pub reply: tokio::sync::oneshot::Sender<bool>,
 }
 
 async fn confirm_invitation(prompts: &Sender<InvitePrompt>, message: String) -> Result<bool, HostError> {

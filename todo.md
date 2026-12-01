@@ -145,6 +145,8 @@ The header uses named icon buttons for Search, Threads and Room info. `--accessi
 
 - [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 
+`--widget-permissions` checks load approval and revocation in both Chatrix and Element. Chatrix opens the reviewed site in a separate window. Replacing the state event closes it. Inline rendering, Matrix capabilities, OpenID and sticker selection remain open.
+
 `--widgets` adds two custom widgets with `/addwidget`, one from a URL and one from an iframe embed. Another member sees both in Element's Extensions panel. A member without the state-event permission cannot add a third. Disabling `UIFeature.widgets` blocks the command even for the owner.
 
 The Chatrix Extensions panel lists both definitions. `--widgets` checks that cancelling a removal preserves the widget, a replacement invalidates the displayed confirmation, and removing one widget updates the other member's open panel. Disabling widgets restores Room info instead of the saved Extensions panel.

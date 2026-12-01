@@ -3,7 +3,7 @@ import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, Te
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
-import { hasWidgetPanel, maximiseRoomWidget, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
+import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
@@ -160,7 +160,8 @@ export default class Members extends View {
           .child(control("back", "Back to Extensions", "Back to Extensions", () => showRoomPanel("extensions")))
           .child(div().font_semibold().child(opened.name)).child(div().child(opened.origin))
           .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + opened.sender))
-          .child(div().child("Widget content has not been loaded."))
+          .when(opened.canLoad, el => el.child(control("load-widget", "Load widget: " + opened.name, "Load widget",
+            cx => this.run(cx, () => loadRoomWidget(room.id, opened.eventId))).disabled(!!this.busy)))
           .when(opened.canRevokeLoad, el => el.child(revoke(opened)))
           .child(control("pin", "Pin " + opened.name, "Pin", cx => this.run(cx, async () => {
             await setRoomWidgetPinned(room.id, opened.id, true);

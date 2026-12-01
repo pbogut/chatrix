@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
-import { closeRoomPanel, presentation, revokeRoomWidgetLoad, roomPanel, roomWidgets, selectedRoom, setRoomWidgetPinned } from "chatrix";
+import { closeRoomPanel, loadRoomWidget, presentation, revokeRoomWidgetLoad, roomPanel, roomWidgets, selectedRoom, setRoomWidgetPinned } from "chatrix";
 
 export default class MaximisedWidget extends View {
   render() {
@@ -25,7 +25,7 @@ export default class MaximisedWidget extends View {
          .child(control("Minimise", () => setRoomWidgetPinned(room, widget.id, false)))
          .when(widget.canRevokeLoad, el => el.child(control("Revoke permissions", () => revokeRoomWidgetLoad(room, widget.id, widget.eventId))))
         .when(!!roomPanel(), el => el.child(control("Show chat", () => closeRoomPanel()))))
-      .child(div().text_color(colors.muted).child("Widget content has not been loaded."))
+       .when(widget.canLoad, el => el.child(control("Load widget", () => loadRoomWidget(room, widget.eventId))))
       .when(!!this.error, el => el.child(this.error));
   }
 }
