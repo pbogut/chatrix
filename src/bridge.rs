@@ -1197,7 +1197,11 @@ pub fn account(
                 "testNotification" => Command::TestNotification,
                 "membershipDecision" => Command::Room(RoomAction::MembershipDecision {room:arg(1)?, user:arg(2)?, event:arg(3)?, action:arg(4)?}),
                 "roomAddresses" => Command::Room(RoomAction::Addresses {room:arg(1)?,action:arg(2)?,address:arg(3)?}),
-                "memberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
+                "memberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,change:if args.len() > 2 {
+                    Some(crate::backend::RoleChange::Member(arg(2)?, args.integer(3)?))
+                } else { None }}),
+                "grantMemberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,
+                    change:Some(crate::backend::RoleChange::AddPrivileged((3..args.len()).map(arg).collect::<Result<_,_>>()?, args.integer(2)?))}),
                 "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
                 "roomVersion" => Command::Room(RoomAction::Version {
                     room:arg(1)?, action:arg(2)?, target:arg(3)?, invite:args.len() > 4 && args.boolean(4)?,

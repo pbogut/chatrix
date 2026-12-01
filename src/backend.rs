@@ -28,6 +28,7 @@ mod profile_editor;
 mod registration;
 pub use registration::Register;
 mod roles;
+pub use roles::RoleChange;
 mod room_access;
 mod room_creation;
 mod rooms;

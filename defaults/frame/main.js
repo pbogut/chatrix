@@ -228,10 +228,10 @@ export default class Account extends View {
           this.version = result; this.confirmUpgrade = false;
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
         }
-        if (action === "memberRoles" || action === "permissions") {
+        if (action === "memberRoles" || action === "grantMemberRoles" || action === "permissions") {
           if (action === "permissions") this.permissions = result;
           else { this.roles = result; this.permissions = null; }
-          this.roleUser = null; this.confirmRole = null;
+          this.roleUser = null; this.confirmRole = null; this.roleGroup = null;
         }
         if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "closePollHistory") this.pollsPage = false;
@@ -1251,10 +1251,26 @@ export default class Account extends View {
         .child(div().font_semibold().child("Roles & Permissions"));
       if (this.confirmRole) {
         const {member, level} = this.confirmRole;
-        content.child(label(`Change ${this.permissions ? member.name : member.id} to ${title(level)} (${level})?`))
+        content.child(label(`Change ${member.ids ? member.ids.join(", ") : this.permissions ? member.name : member.id} to ${title(level)} (${level})?`))
           .when(member.id === s.user || level === roles.maximum, el => el.child(label("You may not be able to undo this change.")))
-          .child(button("confirm-role", "Confirm change", cx => this.run(cx, action, this.editor.id, member.id, level)))
+          .child(button("confirm-role", "Confirm change", cx => member.ids ?
+            this.run(cx, "grantMemberRoles", this.editor.id, level, ...member.ids) : this.run(cx, action, this.editor.id, member.id, level)))
           .child(button("cancel-role", "Cancel", cx => { if (!this.busy) { this.confirmRole = null; cx.notify(); } }));
+      } else if (roles && this.roleGroup) {
+        const group = this.roleGroup, query = this.roleQuery.value().trim().toLowerCase();
+        const eligible = roles.users.filter(m => m.joined && m.editable && m.level !== null && m.level <= roles.defaultLevel &&
+          (m.id + " " + m.name).toLowerCase().includes(query));
+        content.child(label("Add privileged members")).child(field("Find member", this.roleQuery))
+          .children(eligible.slice(0, 50).map(m => button("select-" + m.id, (group.has(m.id) ? "✓ " : "") + m.id, cx => {
+            if (!group.delete(m.id)) group.add(m.id);
+            cx.notify();
+          })))
+          .child(label(`${group.size} selected`))
+          .child(h_flex().gap(5).children([...new Set([roles.defaultLevel, 50, 100])].filter(n => roles.maximum === null || n <= roles.maximum)
+            .map(n => button("group-level-" + n, title(n), cx => { this.level.set_value(String(n)); cx.notify(); }))))
+          .child(field("Power level", this.level))
+          .when(group.size > 0, el => el.child(button("apply-group-role", "Apply role", cx => choose(cx, {ids:[...group]}, this.level.value()))))
+          .child(button("cancel-group-role", "Back to members", cx => { this.roleGroup = null; this.roleQuery.set_value(""); cx.notify(); }));
       } else if (roles && this.roleUser) {
         const m = this.roleUser;
         content.child(label(this.permissions ? m.name : m.id)).child(label("Current level: " + title(m.level) + " " + m.level))
@@ -1272,7 +1288,10 @@ export default class Account extends View {
         const matches = entries.filter(m => (m.id + " " + m.name).toLowerCase().includes(q));
         content.child(button("toggle-permissions", this.permissions ? "Member roles" : "Permission levels", cx => {
           this.roleQuery.set_value(""); this.run(cx, this.permissions ? "memberRoles" : "permissions", this.editor.id);
-        })).when(!this.permissions, el => el.child(button("bans", "Banned members", cx => this.openMembership(cx, true))))
+         })).when(!this.permissions, el => el.child(button("bans", "Banned members", cx => this.openMembership(cx, true))))
+          .when(!this.permissions && roles.editable, el => el.child(button("add-privileged", "Add privileged members", cx => {
+            this.roleGroup = new Set(); this.roleQuery.set_value(""); this.level.set_value(String(roles.defaultLevel)); cx.notify();
+          })))
           .child(button("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id)))
           .child(field(this.permissions ? "Find permission" : "Find member", this.roleQuery))
           .children(matches.slice(0, 50).map(m => {

@@ -140,7 +140,7 @@ pub enum RoomAction {
     },
     MemberRoles {
         room: String,
-        change: Option<(String, i64)>,
+        change: Option<super::roles::RoleChange>,
     },
     Permissions {
         room: String,

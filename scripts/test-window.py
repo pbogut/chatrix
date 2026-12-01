@@ -155,7 +155,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -1192,6 +1192,31 @@ with ExitStack() as cleanup:
         set_permission("Moderator")
         until("topic permission restored", lambda: state(bob, ROOM, "m.room.power_levels")["events"].get("m.room.topic") == 50)
         assert state(alice, ROOM, "m.room.power_levels")["com.example.setting"] == {"keep": True}
+        alice.press_button("Member roles")
+        alice.press_button("Add privileged members")
+        assert "Apply role" not in json.loads(alice.accessible_controls())
+        for user in ["@bob:chatrix.test", "@charlie:chatrix.test"]:
+            alice.press_button(user)
+        alice.press_button("Moderator")
+        alice.press_button("Apply role")
+        alice.press_button("Cancel")
+        levels = state(alice, ROOM, "m.room.power_levels")
+        assert all(levels["users"].get(user, 0) == 0 for user in ["@bob:chatrix.test", "@charlie:chatrix.test"])
+        levels["users"]["@charlie:chatrix.test"] = 25
+        state(alice, ROOM, "m.room.power_levels", levels)
+        alice.press_button("Apply role")
+        alice.press_button("Confirm change")
+        alice.see("already")
+        assert state(alice, ROOM, "m.room.power_levels")["users"] == levels["users"]
+        levels["users"]["@charlie:chatrix.test"] = 0
+        state(alice, ROOM, "m.room.power_levels", levels)
+        alice.press_button("Confirm change")
+        def promoted_group():
+            saved = state(bob, ROOM, "m.room.power_levels")
+            return saved["com.example.setting"] == {"keep":True} and all(
+                saved["users"].get(user) == 50 for user in ["@bob:chatrix.test", "@charlie:chatrix.test"])
+        until("both selected members promoted", promoted_group)
+        print("PASS: cancelling a group promotion left both roles alone. A stale selection changed neither role; retry promoted both members and preserved other power levels.", flush=True)
         alice.click("chat")
         alice.click("Lab", right=70)
         space = json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]

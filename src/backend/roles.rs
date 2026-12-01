@@ -92,58 +92,78 @@ async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)> {
     Ok((content, levels))
 }
 
-pub(super) async fn member_roles(room: &Room, change: Option<(String, i64)>) -> Result<Value> {
+pub enum RoleChange {
+    Member(String, i64),
+    AddPrivileged(Vec<String>, i64),
+}
+
+pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Result<Value> {
     let (mut content, mut levels) = read_levels(room).await?;
     let own = room.own_user_id();
     let current = levels.for_user(own);
-    if let Some((id, value)) = change {
-        let target = UserId::parse(id)?;
+    if let Some(change) = change {
+        let (ids, value, add_privileged) = match change {
+            RoleChange::Member(id, value) => (vec![id], value, false),
+            RoleChange::AddPrivileged(ids, value) => (ids, value, true),
+        };
+        ensure!(!ids.is_empty(), "choose at least one member");
         let value = Int::try_from(value)?;
-        ensure!(
-            levels.user_can_change_user_power_level(own, &target) && current >= value,
-            "your role does not permit this change"
-        );
-        ensure!(
-            levels.users.contains_key(&target)
-                || room
-                    .get_member(&target)
-                    .await?
-                    .is_some_and(|m| *m.membership()
-                        == matrix_sdk::ruma::events::room::member::MembershipState::Join),
-            "choose a room member"
-        );
         // A typed reserialization would drop homeserver-specific fields.
         let users = content
             .as_object_mut()
             .context("invalid power levels")?
             .entry("users")
             .or_insert_with(|| json!({}));
-        users
-            .as_object_mut()
-            .context("invalid user levels")?
-            .insert(target.to_string(), json!(value));
+        let users = users.as_object_mut().context("invalid user levels")?;
+        for id in ids {
+            let target = UserId::parse(id)?;
+            ensure!(
+                levels.user_can_change_user_power_level(own, &target) && current >= value,
+                "your role does not permit changing {target} to this level"
+            );
+            if add_privileged {
+                ensure!(
+                    levels.for_user(&target) <= levels.users_default,
+                    "{target} already has a privileged role"
+                );
+            }
+            if add_privileged || !levels.users.contains_key(&target) {
+                ensure!(
+                    room.get_member(&target)
+                        .await?
+                        .is_some_and(|m| *m.membership()
+                            == matrix_sdk::ruma::events::room::member::MembershipState::Join),
+                    "{target} is not a joined member"
+                );
+            }
+            users.insert(target.to_string(), json!(value));
+            levels.users.insert(target, value);
+        }
         room.send_state_event_raw("m.room.power_levels", "", content)
             .await?;
-        levels.users.insert(target, value);
     }
     let mut names = BTreeMap::new();
     for user in levels.users.keys() {
-        names.insert(user.clone(), user.localpart().to_owned());
+        names.insert(user.clone(), (user.localpart().to_owned(), false));
     }
     for member in room.members(RoomMemberships::JOIN).await? {
-        names.insert(member.user_id().to_owned(), member.name().to_owned());
+        names.insert(
+            member.user_id().to_owned(),
+            (member.name().to_owned(), true),
+        );
     }
     let users = names
         .into_iter()
-        .map(|(id, name)| {
+        .map(|(id, (name, joined))| {
             json!({
-                "id":id, "name":name, "level":number(levels.for_user(&id)),
+                "id":id, "name":name, "joined":joined, "level":number(levels.for_user(&id)),
                 "editable":levels.user_can_change_user_power_level(own, &id)
             })
         })
         .collect::<Vec<_>>();
     Ok(
-        json!({"users":users, "defaultLevel":levels.users_default, "maximum":number(levels.for_user(own))}),
+        json!({"users":users, "defaultLevel":levels.users_default, "maximum":number(current),
+            "editable":levels.user_can_send_state(own, StateEventType::RoomPowerLevels)}),
     )
 }
 
