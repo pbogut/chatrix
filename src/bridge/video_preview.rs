@@ -1,5 +1,6 @@
 use crate::backend::Backend;
 use gpui::{prelude::*, *};
+use gpui_base::ElementExt;
 use herdr_shell::{ComponentArgs, HostValue};
 use std::sync::Arc;
 
@@ -65,34 +66,70 @@ struct VideoPreview {
 impl RenderOnce for VideoPreview {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (w, h) = self.size;
-        let view = window.use_keyed_state(self.id, cx, |_, cx| {
-            cx.new(|cx| Frames::new(self.media.muted_video_frames(&self.file, w, h), cx))
+        let view = window.use_keyed_state(self.id, cx, |window, cx| {
+            cx.new(|cx| Frames::new(window, cx))
         });
+        let view = view.read(cx).clone();
         self.poster
             .relative()
             .w(px(w as f32))
             .h(px(h as f32))
             .max_w_full()
             .overflow_hidden()
-            .child(div().absolute().inset_0().child(view.read(cx).clone()))
+            .child(div().absolute().inset_0().child(view.clone()))
+            .on_prepaint(move |bounds, window, cx| {
+                let visible =
+                    window.is_visible() && bounds.intersects(&window.content_mask().bounds);
+                view.update(cx, |state, cx| {
+                    if !visible {
+                        state.stop(cx);
+                    } else if state.receive.is_none()
+                        && let Some(frames) = self.media.muted_video_frames(&self.file, w, h)
+                    {
+                        state.start(frames, cx);
+                    }
+                });
+            })
     }
 }
 
 struct Frames {
     frame: Option<Arc<RenderImage>>,
-    _receive: Task<()>,
+    receive: Option<Task<()>>,
 }
 
 impl Frames {
-    fn new(frames: Option<async_channel::Receiver<image::Frame>>, cx: &mut Context<Self>) -> Self {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe_window_visibility(window, |this, visibility, _, cx| {
+            if visibility.is_visible() {
+                cx.notify();
+            } else {
+                this.stop(cx);
+            }
+        })
+        .detach();
         cx.on_release(|this, cx| {
             if let Some(last) = this.frame.take() {
                 cx.drop_image(last, None);
             }
         })
         .detach();
-        let receive = cx.spawn(async move |this, cx| {
-            let Some(frames) = frames else { return };
+        Self {
+            frame: None,
+            receive: None,
+        }
+    }
+
+    fn stop(&mut self, cx: &mut Context<Self>) {
+        self.receive.take();
+        if let Some(frame) = self.frame.take() {
+            cx.drop_image(frame, None);
+            cx.notify();
+        }
+    }
+
+    fn start(&mut self, frames: async_channel::Receiver<image::Frame>, cx: &mut Context<Self>) {
+        self.receive = Some(cx.spawn(async move |this, cx| {
             while let Ok(frame) = frames.recv().await {
                 let updated = this.update(cx, |this, cx| {
                     if let Some(old) = this.frame.replace(Arc::new(RenderImage::new([frame]))) {
@@ -104,11 +141,7 @@ impl Frames {
                     break;
                 }
             }
-        });
-        Self {
-            frame: None,
-            _receive: receive,
-        }
+        }));
     }
 }
 

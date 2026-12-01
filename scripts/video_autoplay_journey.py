@@ -1,10 +1,9 @@
-import json
 import subprocess
 
 from session_record_journey import account_data
 
 
-def run(app, server, player, until):
+def run(app, server, player, sample, until):
     session = app.session()["session"]
     key = "im.vector.web.settings"
     prefs = account_data(server, session, key)
@@ -20,14 +19,22 @@ def run(app, server, player, until):
         app.press_button("Back to chat")
         app.see("HarbourLights", left=440)
 
-    def yellow():
-        raw = subprocess.check_output(["import", "-window", app.window, "-crop", "650x590+440+65",
+    def yellow(region="650x590+440+65"):
+        raw = subprocess.check_output(["import", "-window", app.window, "-crop", region,
                                        "-resize", "10%", "-depth", "8", "rgb:-"], env=app.env)
         return sum(r > 230 and g > 230 and b < 20 for r, g, b in zip(raw[::3], raw[1::3], raw[2::3])) > 150
 
     choose("Autoplay videos: off")
     until("encrypted clip advanced to yellow in the timeline", yellow)
     assert not player() and not app.audio_capture.exists()
+    def decoding():
+        return app.run("pgrep", "-x", "-P", str(app.app.pid), "ffmpeg", check=False).returncode == 0
+
+    assert decoding()
+    app.xdo("windowminimize", app.window)
+    until("minimising released the inline video decoder", lambda: not decoding())
+    app.xdo("windowactivate", "--sync", app.window)
+    until("restoring the window started a fresh video decoder", decoding)
     choose("Autoplay videos on this device: on")
     until("the poster replaced the playing video", lambda: app.color_area((0, 0, 254)) > 20000)
     app.xdo("key", "alt+F4")
@@ -41,8 +48,28 @@ def run(app, server, player, until):
     app.xdo("mousemove", "--window", app.window, int(word["left"]) + 4, int(word["top"]) + 4, "click", 3)
     app.press_button("Hide preview")
     app.see("hidden", left=440)
+    until("hiding the room video released its decoder", lambda: not decoding())
     assert not yellow() and not app.audio_capture.exists()
+    word = app.see("HarbourLights", left=440)
+    app.xdo("mousemove", "--window", app.window, int(word["left"]) + 4, int(word["top"]) + 4, "click", 3)
+    app.press_button("Thread")
+    app.click("Enter")
+    app.xdo("type", "Boathouse")
+    app.xdo("key", "Return")
+    app.press_button("Threads")
+    app.click("HarbourLights", left=800)
+    app.see("Boathouse", left=800)
+    app.click("Attach", left=800)
+    app.pick_file(sample)
+    app.type_message("ThreadHarbour", left=800)
+    app.xdo("key", "Return")
+    app.see("ThreadHarbour", left=800)
+    until("the reply video advanced inside the thread", lambda: yellow("320x570+800+82"))
+    assert decoding() and not player() and not app.audio_capture.exists()
+    app.click("Close", left=800)
+    until("closing the thread released its decoder", lambda: not decoding())
     choose("Restore default video autoplay")
     data = account_data(server, session, key)
     assert "autoplayVideo" not in data and data["org.example.video"] == "keep"
     print("PASS: the encrypted clip advanced from blue to yellow inside the room without opening mpv or the audio device. The device opt-out survived restart. Inheriting the account choice restored playback; hiding the event removed it.", flush=True)
+    print("PASS: minimising stopped the room decoder and restoring the window restarted it. The video reply played silently in the thread while its root stayed hidden; closing the thread stopped its decoder.", flush=True)

@@ -5423,7 +5423,7 @@ with ExitStack() as cleanup:
         until("the old room's player closed", lambda: not player())
         print("PASS: the received video waited for Play. mpv showed the original blue frame, sought to yellow while paused and closed on room change.", flush=True)
         from video_autoplay_journey import run
-        run(bob, SERVER, player, until)
+        run(bob, SERVER, player, sample, until)
         sys.exit(0)
     if sys.argv[1:] == ["--audio"]:
         from notification_journeys import recorded_tone
