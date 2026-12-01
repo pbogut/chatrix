@@ -63,6 +63,10 @@ export default class Account extends View {
     const initial = details(), room = initial.settingsRoom;
     this.source = messageSource();
     this.commandInfo = composerInfo();
+    if (this.commandInfo?.reportEndpoint) {
+      this.openReport(this.commandInfo.reportEndpoint, cx);
+      this.report.context.set_value(this.commandInfo.text);
+    }
     this.exportName = exportRoomName();
     this.exportLocks = roomExportLocks();
     this.exportFormat = this.exportLocks.format ?? "Html";
@@ -335,7 +339,7 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
-    if (this.commandInfo) {
+    if (this.commandInfo && !this.report) {
       const {title, text, html, help, thread} = this.commandInfo;
       const page = v_flex().id("command-result").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
         .child(div().font_semibold().child(title));
@@ -366,6 +370,7 @@ export default class Account extends View {
         ]);
         group("Advanced", [
           ["/help", "List commands."], ["/whois @user:server", "View a profile."],
+          ...(this.commandInfo.reporting ? [["/rageshake, /bugreport [description]", "Review a diagnostic report."]] : []),
           ...(!thread ? [["/discardsession", "Start a new outbound encryption session on your next send."]] : []),
         ]);
       } else {
@@ -1035,7 +1040,10 @@ export default class Account extends View {
             cx.spawn(async cx => {
               try {
                 const result = await sendDiagnostics(report.issue.value(), report.context.value());
-                if (result.sent) { this.report = null; this.info = "Report sent"; }
+                if (result.sent) {
+                  this.report = null; this.info = "Report sent";
+                  if (this.commandInfo) this.commandInfo = {title:"Report sent", text:"The collector accepted your diagnostic report."};
+                }
                 else { this.info = ""; this.error = result.error; report.policy = result.policy; }
               } catch (error) { this.info = ""; this.error = String(error); }
               this.busy = false; cx.notify();
@@ -1051,8 +1059,10 @@ export default class Account extends View {
             this.busy = false; cx.notify();
           });
         }))
-        .child(button("cancel-report", this.versionPage ? "Back to upgrade" : "Back to Help", cx => {
-          if (!this.busy) { this.report = false; this.info = ""; this.error = ""; cx.notify(); }
+        .child(button("cancel-report", this.commandInfo ? "Back to chat" : this.versionPage ? "Back to upgrade" : "Back to Help", cx => {
+          if (this.busy) return;
+          if (this.commandInfo) closeSettings();
+          else { this.report = false; this.info = ""; this.error = ""; cx.notify(); }
         }));
     } else if (this.about) {
       const a = this.about;

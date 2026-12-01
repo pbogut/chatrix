@@ -1618,7 +1618,13 @@ impl Actor {
                 let mut direct_chat = None;
                 match messages::composer_action(&body, markdown, commands, room_context)? {
                     messages::ComposerAction::Help => {
-                        dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some()});
+                        dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some(),
+                            "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty())});
+                    }
+                    messages::ComposerAction::BugReport(text) => {
+                        let endpoint = self.deployment.bug_report_endpoint_url.as_deref().filter(|url| !url.is_empty())
+                            .context("diagnostic reports are not configured")?;
+                        dialog = json!({"reportEndpoint":endpoint,"text":text});
                     }
                     messages::ComposerAction::Send(mut content) => {
                         if mentions {

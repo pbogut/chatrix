@@ -93,5 +93,20 @@ def reports(alice, root):
             assert post["text"].decode() == "Window stutter\n\nIssue: https://example.org/issues/7"
             log = gzip.decompress(post["compressed-log"]).decode()
             assert "Recent warnings" in log and identity["access_token"] not in log
+        alice.click("Back")
+        alice.click("chat")
+        alice.send("/rageshake Wobbly text")
+        alice.see("Wobbly")
+        alice.click("chat")
+        alice.see("MarshMarigold", left=440)
+        assert len(posts) == 2
+        alice.send("/bugreport Missing thumbnail")
+        alice.see("thumbnail")
+        alice.click("Send", buttons=True)
+        alice.see("accepted")
+        alice.click("Close")
+        alice.see("MarshMarigold", left=440)
+        assert len(posts) == 3 and posts[2]["text"] == b"Missing thumbnail"
+        print("PASS: /rageshake prefilled a report and cancelled without a request. /bugreport sent its description only after confirmation and returned to the encrypted chat.", flush=True)
         server.shutdown()
     print("PASS: cancel and empty submission sent nothing. The collector rejected one report with a policy link; retry sent the same context, URL and compressed log without a Matrix credential.", flush=True)
