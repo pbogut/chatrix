@@ -208,6 +208,7 @@ type Rows = imbl::Vector<Arc<Row>>;
 #[derive(Default)]
 pub struct State {
     pub analytics_available: bool,
+    pub integration_provisioning: Option<bool>,
     pub report_notice: Option<String>,
     pub user_notice: Option<crate::config::UserNotice>,
     pub reduced_motion: bool,
@@ -433,6 +434,7 @@ pub enum Command {
     },
     SetPin(String, String, bool),
     AccountPreference(String, String),
+    IntegrationProvisioning(bool),
     Message {
         room: String,
         row: String,
@@ -957,6 +959,8 @@ impl Actor {
         let client = &self.account.as_ref().context("sign in first")?.client;
         let prefs = crate::preferences::AccountPreferences::cached(client).await?;
         self.set_preferences(prefs);
+        let provisioning = widgets::provisioning(client).await?;
+        self.handle.edit(|s| s.integration_provisioning = provisioning);
         Ok(())
     }
     fn set_preferences(&self, mut prefs: crate::preferences::AccountPreferences) {
@@ -1529,8 +1533,8 @@ impl Actor {
                             let _ = tx.send(Event::OwnProfile(device.clone()));
                         }
                         let preferences_changed = r.account_data.iter().any(|event| {
-                            event.get_field::<String>("type").ok().flatten().as_deref()
-                                == Some(crate::preferences::EVENT)
+                            matches!(event.get_field::<String>("type").ok().flatten().as_deref(),
+                                Some(crate::preferences::EVENT | widgets::PROVISIONING_EVENT))
                         });
                         if preferences_changed {
                             let _ = tx.send(Event::AccountPreferences(device.clone()));
@@ -2001,6 +2005,11 @@ impl Actor {
                 if key == "feature_mjolnir" {
                     self.synced(true).await?;
                 }
+            }
+            Command::IntegrationProvisioning(enabled) => {
+                ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
+                widgets::set_provisioning(client, enabled).await?;
+                self.handle.edit(|s| s.integration_provisioning = Some(enabled));
             }
             Command::AccountPreference(key, value) => {
                 ensure!(

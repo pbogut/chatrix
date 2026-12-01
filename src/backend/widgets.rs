@@ -8,6 +8,22 @@ use serde_json::{Value, json};
 pub(super) const STATE_TYPE: &str = "im.vector.modular.widgets";
 const LAYOUT_EVENT: &str = "io.element.widgets.layout";
 const ALLOWED_EVENT: &str = "im.vector.setting.allowed_widgets";
+pub(super) const PROVISIONING_EVENT: &str = "im.vector.setting.integration_provisioning";
+
+pub(super) async fn provisioning(client: &matrix_sdk::Client) -> Result<Option<bool>> {
+    let data = client.account().account_data_raw(PROVISIONING_EVENT.into()).await?;
+    Ok(data.map(|raw| raw.deserialize_as_unchecked::<Value>()).transpose()?
+        .and_then(|value| value["enabled"].as_bool()))
+}
+
+pub(super) async fn set_provisioning(client: &matrix_sdk::Client, enabled: bool) -> Result<()> {
+    let mut content = client.account().fetch_account_data(PROVISIONING_EVENT.into()).await?
+        .map(|raw| raw.deserialize_as_unchecked::<serde_json::Map<String, Value>>())
+        .transpose()?.unwrap_or_default();
+    content.insert("enabled".into(), Value::Bool(enabled));
+    client.account().set_account_data_raw(PROVISIONING_EVENT.into(), matrix_sdk::ruma::serde::Raw::new(&content)?.cast_unchecked()).await?;
+    Ok(())
+}
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -1128,6 +1128,9 @@ export default class Account extends View {
       content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Security & Privacy"))
+        .when(s.widgetsAvailable, el => el.child(div().font_semibold().child("Manage integrations"))
+          .child(button("provisioning", "Enable the integration manager: " + (s.integrationProvisioning ? "on" : "off"),
+            cx => this.run(cx, "integrationProvisioning", String(!s.integrationProvisioning)))))
         .when(s.analyticsAvailable, el => el.child(div().font_semibold().child("Sessions"))
           .child(button("record-client-info", "Record session application details: " + (s.recordClientInfo ? "on" : "off"),
             cx => this.run(cx, "accountPreference", "deviceClientInformationOptIn", String(!s.recordClientInfo))))

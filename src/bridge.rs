@@ -1448,6 +1448,8 @@ pub fn account(
                     "software":gpu.is_software_emulated, "name":gpu.device_name
                 })),
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
+                "widgetsAvailable":s.setting_defaults.widgets != Some(false),
+                "integrationProvisioning":s.integration_provisioning.unwrap_or(true),
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
@@ -1533,6 +1535,7 @@ pub fn account(
                 "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
+                "integrationProvisioning" => Command::IntegrationProvisioning(arg(1)?.parse().map_err(|_| HostError::new("expected true or false"))?),
                 "windowPreference" => Command::WindowPreference(arg(1)?, args.boolean(2)?),
                 #[cfg(target_os = "linux")]
                 "startup" => Command::Startup(arg(1)?),
