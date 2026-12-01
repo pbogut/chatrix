@@ -12,6 +12,7 @@ const LAYOUT_EVENT: &str = "io.element.widgets.layout";
 #[serde(rename_all = "camelCase")]
 pub struct RoomWidgets {
     can_edit: bool,
+    can_publish_layout: bool,
     items: Vec<Widget>,
     pinned: Vec<String>,
     pinned_widths: Vec<f64>,
@@ -136,12 +137,11 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
         let widths = widths(&pinned, &settings, &shared);
         (pinned, widths)
     };
-    let can_edit = room
-        .power_levels_or_default()
-        .await
-        .user_can_send_state(room.own_user_id(), STATE_TYPE.into());
+    let levels = room.power_levels_or_default().await;
     Ok(Some(RoomWidgets {
-        can_edit,
+        can_edit: levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into()),
+        can_publish_layout: !items.is_empty()
+            && levels.user_can_send_state(room.own_user_id(), LAYOUT_EVENT.into()),
         items,
         pinned,
         pinned_widths,
@@ -189,17 +189,11 @@ fn widths(ids: &[String], settings: &Value, shared: &Value) -> Vec<f64> {
     widths
 }
 
-pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -> Result<()> {
+async fn current_layouts(room: &Room) -> Result<(Value, Value)> {
     use matrix_sdk::ruma::{
         api::client::state::get_state_event_for_key::v3::{Request, StateEventFormat},
         api::error::ErrorKind,
-        serde::Raw,
     };
-    let items = definitions(room).await?;
-    ensure!(
-        items.iter().any(|w| w.id == id),
-        "widget is no longer in this room"
-    );
     let mut request = Request::new(
         room.room_id().to_owned(),
         LAYOUT_EVENT.into(),
@@ -211,8 +205,18 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
         Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => Value::Null,
         Err(e) => return Err(e.into()),
     };
-    let event = crate::preferences::EVENT;
-    let mut settings = Value::Object(super::media_policy::room_account_content(room, event).await?);
+    let settings =
+        super::media_policy::room_account_content(room, crate::preferences::EVENT).await?;
+    Ok((Value::Object(settings), shared))
+}
+
+pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -> Result<()> {
+    let items = definitions(room).await?;
+    ensure!(
+        items.iter().any(|w| w.id == id),
+        "widget is no longer in this room"
+    );
+    let (mut settings, shared) = current_layouts(room).await?;
     let mut current = pinned(&items, &settings, &shared);
     let personal = personal_layout(&settings, &shared);
     let stale = personal.is_none() && settings["Widgets.layout"].is_object();
@@ -307,8 +311,66 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
             .context("invalid widget placement")?;
         placement.insert(field.into(), value);
     }
-    room.set_account_data_raw(event.into(), Raw::new(&settings)?.cast_unchecked())
-        .await?;
+    use matrix_sdk::ruma::serde::Raw;
+    room.set_account_data_raw(
+        crate::preferences::EVENT.into(),
+        Raw::new(&settings)?.cast_unchecked(),
+    )
+    .await?;
+    Ok(())
+}
+
+pub(super) async fn publish_layout(room: &Room) -> Result<()> {
+    let (_, levels) = super::roles::read_levels(room).await?;
+    ensure!(
+        levels.user_can_send_state(room.own_user_id(), LAYOUT_EVENT.into()),
+        "your role cannot set the room layout"
+    );
+    let items = definitions(room).await?;
+    ensure!(!items.is_empty(), "there are no widgets in this room");
+    let (settings, shared) = current_layouts(room).await?;
+    let personal = personal_layout(&settings, &shared);
+    let pinned = pinned(&items, &settings, &shared);
+    let widths = widths(&pinned, &settings, &shared);
+    let height = pinned
+        .iter()
+        .filter_map(|id| {
+            personal
+                .and_then(|v| v["widgets"][id]["height"].as_f64())
+                .or_else(|| shared["content"]["widgets"][id]["height"].as_f64())
+        })
+        .reduce(f64::max)
+        .map(|h| h.clamp(2., 100.).round());
+    // Keep room extensions. Only the placement fields below are copied from personal data.
+    let mut content = shared["content"].as_object().cloned().unwrap_or_default();
+    let mut placements = serde_json::Map::new();
+    for w in items {
+        let previous = &shared["content"]["widgets"][&w.id];
+        let mut placement = previous.as_object().cloned().unwrap_or_default();
+        for key in ["index", "width", "height"] {
+            placement.remove(key);
+        }
+        let container = if let Some(i) = pinned.iter().position(|id| *id == w.id) {
+            placement.insert("width".into(), json!(widths[i].round() as u8));
+            placement.insert("index".into(), json!(i));
+            if let Some(height) = height {
+                placement.insert("height".into(), json!(height as u8));
+            }
+            "top"
+        } else if personal
+            .and_then(|v| v["widgets"][&w.id]["container"].as_str())
+            .or_else(|| previous["container"].as_str())
+            == Some("center")
+        {
+            "center"
+        } else {
+            "right"
+        };
+        placement.insert("container".into(), container.into());
+        placements.insert(w.id, placement.into());
+    }
+    content.insert("widgets".into(), placements.into());
+    room.send_state_event_raw(LAYOUT_EVENT, "", Value::Object(content)).await?;
     Ok(())
 }
 

@@ -457,6 +457,7 @@ pub enum Command {
     SetSpaceBranchExpanded(Vec<String>, bool),
     RemoveWidget { room: String, id: String, event: String },
     ChangeWidgetLayout { room: String, id: String, change: WidgetLayoutChange },
+    PublishWidgetLayout(String),
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
     RoomUrlPreviews(String, Option<bool>),
     DeveloperTool(String, DeveloperTool),
@@ -2037,6 +2038,10 @@ impl Actor {
             Command::ChangeWidgetLayout { room, id, change } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 widgets::change_layout(self.timeline(&room)?.room(), &id, change).await?;
+            }
+            Command::PublishWidgetLayout(room) => {
+                ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
+                widgets::publish_layout(self.timeline(&room)?.room()).await?;
             }
             Command::HideLinkPreviews { room, event, thread, hidden } => {
                 ensure!(self.handle.state.read().unwrap().preview_row(&room, &event, thread.as_deref()).is_some(),

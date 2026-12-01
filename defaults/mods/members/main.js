@@ -18,7 +18,7 @@ import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
-import { roomWidgets, removeRoomWidget } from "chatrix";
+import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -170,7 +170,9 @@ export default class Members extends View {
             return card.child(control("remove", "Remove " + widget.name + " " + widget.id, "Remove", cx => {
               this.removeWidget = {room:room.id, event:widget.eventId}; this.error = ""; cx.notify();
             }));
-          })))
+          }))
+          .when(widgets?.canPublishLayout, el => el.child(control("publish-layout", "Set room layout", "Set room layout",
+            cx => this.run(cx, () => publishRoomWidgetLayout(room.id))).disabled(!!this.busy))))
         .when(!!this.error, el => el.child(this.error));
     }
     if (roomPanel() === "files") {

@@ -78,6 +78,7 @@ def run(app, server, until, open_element, other_device):
         device.press_button("Extensions")
         device.see("Custom", left=800)
     assert not any(name.startswith("Remove Custom ") for name in json.loads(bob.accessible_controls()))
+    assert "Set room layout" not in json.loads(bob.accessible_controls())
     def unpin_button():
         return next((name for name in json.loads(bob.accessible_controls()) if name.startswith("Unpin Custom ")), None)
     unpin = until("Element pin reached Bob's other window", unpin_button)
@@ -107,6 +108,9 @@ def run(app, server, until, open_element, other_device):
     put(prefs, content, member_headers)
     shared = "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/state/io.element.widgets.layout/"
     layouts = {"widgets":{selected:{"container":"top", "index":1}, other:{"container":"top", "index":0}}}
+    layouts["garden"] = "Room layout"
+    for placement in layouts["widgets"].values():
+        placement["label"] = "Shared"
     shared_id = put(shared, layouts, headers)["event_id"]
     bob.press_button("Unpin Custom " + selected)
     def overrides():
@@ -218,6 +222,26 @@ def run(app, server, until, open_element, other_device):
     actual = shares(laptop)
     assert all(abs(a - b) < .02 for a, b in zip(expected, actual)), (expected, actual)
     print("PASS: dragging the first divider widened one widget and left the third in place. Left resized the focused divider. Alice's second session restored both proportions in its wider chat.", flush=True)
+    app.press_button("Set room layout")
+    def published():
+        with urlopen(Request(server + shared + "?format=event", headers=member_headers)) as response:
+            event = json.load(response)
+        return event if event["event_id"] != shared_id else None
+    event = until("new room layout on the homeserver", published)
+    placements = event["content"]["widgets"]
+    assert event["content"]["garden"] == "Room layout" and placements[remaining]["label"] == "Shared"
+    assert set(placements) == set(saved) and placements["Maple"]["container"] == "right"
+    names = [saved[id]["name"] for id, place in sorted(placements.items(), key=lambda p:p[1].get("index", 3)) if place["container"] == "top"]
+    assert names == [middle, first, last], names
+    until("the published arrangement replaced Bob's personal order", lambda: card_x(bob, "Birch") is not None and card_x(bob, "Maple") is None)
+    assert card_x(bob, middle) < card_x(bob, first) < card_x(bob, last)
+    assert all(abs(a - b) < .02 for a, b in zip(expected, shares(bob)))
+    bob.press_button("Unpin Birch Birch")
+    until("Bob's change references the published layout", lambda: settings()["Widgets.layout"]["overrides"] == event["event_id"])
+    until("Birch disappeared only for Bob", lambda: card_x(bob, "Birch") is None)
+    assert card_x(app, "Birch") is not None
+    app.see("Widgetdraft", left=440)
+    print("PASS: Set room layout published Alice's card order and widths to Bob and kept the room's extra fields. Bob had no publish button. His next unpin referenced the new event and left Alice's cards and draft in place.", flush=True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     config = app.config / "config.json"
