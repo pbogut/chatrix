@@ -3023,6 +3023,21 @@ with ExitStack() as cleanup:
             until(action + " membership and reason", lambda: (m := membership())["membership"] == expected and m.get("reason") == reason)
         until("removed member no longer sees workshop", lambda: bob.selected() != ROOM)
         print("PASS: member denied; moderator cancelled, kicked, banned and unbanned with the recorded reasons", flush=True)
+        # A kick can also withdraw an invitation. The owner remains in the room throughout.
+        invite = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/invite"
+        def invite_bob():
+            with urlopen(Request(invite, headers={"Authorization":"Bearer " + token, "Content-Type":"application/json"},
+                                 data=json.dumps({"user_id":"@bob:chatrix.test"}).encode())) as response:
+                assert response.status == 200
+            until("new invitation visible to moderator", lambda: membership()["membership"] == "invite")
+        for command, expected, reason in [
+                ("remove", "leave", "Withdraw invitation"), ("kick", "leave", "Second withdrawal"),
+                ("ban", "ban", "Unsolicited invitations"), ("unban", "leave", "")]:
+            if command in ("remove", "kick"):
+                invite_bob()
+            alice.send(f"/{command} @bob:chatrix.test " + reason)
+            until(command + " applied", lambda: (m := membership())["membership"] == expected and m.get("reason", "") == reason)
+        print("PASS: /remove and /kick withdrew two invitations. /ban and /unban changed the same member's state; Synapse stored the supplied reasons.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--drafts"]:
         def type_draft(text):

@@ -1618,8 +1618,8 @@ impl Actor {
                         }
                         timeline.send(RoomMessageEventContent::from(content).into()).await?;
                     }
-                    messages::ComposerAction::Profile(id) => {
-                        self.people(People::Open(id)).await?;
+                    messages::ComposerAction::People(action) => {
+                        self.people(action).await?;
                     }
                     messages::ComposerAction::Rename(target, name) => {
                         self.edit_profile(target, ProfileEdit::Name(name)).await?;

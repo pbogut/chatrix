@@ -66,7 +66,7 @@ pub(super) fn text_content(
 
 pub(super) enum ComposerAction {
     Send(RoomMessageEventContentWithoutRelation),
-    Profile(String),
+    People(super::People),
     Rename(super::EditTarget, String),
 }
 
@@ -100,7 +100,28 @@ pub(super) fn composer_action(
         }
         "whois" => {
             let user = crate::mentions::command_user(arg).context("Usage: /whois @user:server")?;
-            return Ok(ComposerAction::Profile(user.to_string()));
+            return Ok(ComposerAction::People(super::People::Open(user.to_string())));
+        }
+        "remove" | "kick" | "ban" | "unban" => {
+            use super::people::Moderation;
+            let room = room_context.context("use this command in the room composer")?;
+            let (user, reason) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
+            let reason = reason.trim();
+            let action = match name {
+                "ban" => Moderation::Ban,
+                "unban" => {
+                    ensure!(reason.is_empty(), "Usage: /unban @user:server");
+                    Moderation::Unban
+                }
+                _ => Moderation::Kick,
+            };
+            let user = crate::mentions::command_user(user).with_context(|| format!("/{name} needs a Matrix user ID"))?;
+            return Ok(ComposerAction::People(super::People::Moderate {
+                room: room.into(),
+                user: user.to_string(),
+                action: Some(action),
+                reason: reason.into(),
+            }));
         }
         "plain" => text_content(arg, false),
         "html" => {
