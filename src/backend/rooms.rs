@@ -375,7 +375,17 @@ impl Actor {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
-                return super::versions::version_page(&room, &action, &target, invite).await;
+                let required_version = if matches!(action.as_str(), "reviewAccess" | "upgradeAccess") {
+                    let versions = super::room_access::JoinRuleVersions::read(
+                        &room,
+                        &room.power_levels_or_default().await,
+                        &self.deployment,
+                    );
+                    Some(versions.required_upgrade(&target).context("this access upgrade is not available")?)
+                } else {
+                    None
+                };
+                return super::versions::version_page(&room, &action, &target, invite, required_version).await;
             }
             RoomAction::Addresses {
                 room,

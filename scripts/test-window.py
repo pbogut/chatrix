@@ -429,7 +429,7 @@ with ExitStack() as cleanup:
     BINARY = Path(binary_dir) / "chatrix"
     BINARY.hardlink_to(BUILD_BINARY)
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
-    if sys.argv[1:] == ["--room-settings"]:
+    if sys.argv[1:] in (["--room-settings"], ["--upgrade"]):
         config = root / "alice" / "config"
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"features": {"feature_ask_to_join": True}}))
@@ -1245,8 +1245,8 @@ with ExitStack() as cleanup:
         def selected_space():
             return json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
         def advanced(desktop):
-            desktop.click("settings", left=800)
-            desktop.click("Advanced")
+            desktop.press_button("Open room settings")
+            desktop.press_button("Advanced")
             desktop.see("Internal")
         target = request("capabilities")["capabilities"]["m.room_versions"]["default"]
         request("rooms/" + quote(ROOM, safe="") + "/invite", {"user_id":"@charlie:chatrix.test"})
@@ -1254,20 +1254,20 @@ with ExitStack() as cleanup:
             desktop.click("Info", left=800)
             advanced(desktop)
             desktop.see("Recommended")
-            desktop.click("Copy", buttons=True)
+            desktop.press_button("Copy ID")
             assert desktop.run("xclip", "-selection", "clipboard", "-o").stdout == ROOM
         assert not any(w["text"].lower() == "upgrade" for w in bob.words(True, enlarged=True))
-        alice.click("Upgrade")
+        alice.press_button("Upgrade")
         alice.press_button("Invite members to the replacement: on")
-        alice.click("Cancel")
+        alice.press_button("Cancel")
         try:
             state(ROOM, "m.room.tombstone")
             raise AssertionError("cancelling an upgrade tombstoned the room")
         except HTTPError as error:
             assert error.code == 404
-        alice.click("Upgrade")
+        alice.press_button("Upgrade")
         until("fresh upgrade includes invitations by default", lambda: "Invite members to the replacement: on" in json.loads(alice.accessible_controls()))
-        alice.click("Confirm")
+        alice.press_button("Confirm upgrade to " + target)
         until("replacement room available", lambda: "Open replacement" in json.loads(alice.accessible_controls()))
         room = state(ROOM, "m.room.tombstone")["replacement_room"]
         for user in ["@bob:chatrix.test", "@charlie:chatrix.test"]:
@@ -1278,7 +1278,7 @@ with ExitStack() as cleanup:
         alice.press_button("Open replacement")
         until("opened the replacement", lambda: alice.selected() == room)
         advanced(alice)
-        alice.click("Copy", buttons=True)
+        alice.press_button("Copy ID")
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == room
         alice.click("predecessor")
         until("returned to the old timeline", lambda: alice.selected() == ROOM)
@@ -1291,11 +1291,11 @@ with ExitStack() as cleanup:
         assert state(space, "m.space.child", room)["via"] and not state(space, "m.space.child", ROOM).get("via")
         alice.click("contents", left=70)
         alice.click("settings", left=70, right=438)
-        alice.click("Advanced")
-        alice.click("Upgrade")
+        alice.press_button("Advanced")
+        alice.press_button("Upgrade")
         alice.press_button("Invite members to the replacement: on")
         until("space member invitations turned off", lambda: "Invite members to the replacement: off" in json.loads(alice.accessible_controls()))
-        alice.click("Confirm")
+        alice.press_button("Confirm upgrade to " + target)
         alice.press_button("Open replacement")
         new_space = state(space, "m.room.tombstone")["replacement_room"]
         assert state(new_space, "m.room.create")["type"] == "m.space"
@@ -1321,6 +1321,8 @@ with ExitStack() as cleanup:
         alice.see("Snowberry", left=440, right=800)
         alice.see("live", left=440)
         print("PASS: Advanced identified a non-federating room and opened the event named by its predecessor in timeline context.", flush=True)
+        from join_rule_upgrade_journey import run as check_join_upgrades
+        check_join_upgrades(alice, bob, SERVER, request, state, until)
         sys.exit(0)
     if sys.argv[1:] == ["--addresses"]:
         bob = Desktop("bob", root, cleanup)

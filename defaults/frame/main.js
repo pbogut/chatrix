@@ -67,20 +67,22 @@ export default class Account extends View {
     if (this.busy) return;
     this.busy = true; this.error = ""; this.info = ""; cx.notify();
     cx.spawn(async cx => {
-      try {
-        this.fields = await perform("editProfile", target, id, "read");
-        this.editor = {target, id, title};
-        this.displayName.set_value(this.fields.name || "");
-        this.topic.set_value(this.fields.topic || "");
-        this.draft = null;
-        if (security) {
-          this.accessPage = true;
-          if (!this.fields.space && roomAccess(id)?.encrypted == null)
-            await perform("roomAccess", id, "read", "");
-        }
-      } catch (e) { this.error = String(e); }
+      try { await this.loadEditor(target, id, title, security); }
+      catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
     });
+  }
+  async loadEditor(target, id, title, security) {
+    this.fields = await perform("editProfile", target, id, "read");
+    this.editor = {target, id, title};
+    this.displayName.set_value(this.fields.name || "");
+    this.topic.set_value(this.fields.topic || "");
+    this.draft = null;
+    if (security) {
+      this.accessPage = true;
+      if (!this.fields.space && roomAccess(id)?.encrypted == null)
+        await perform("roomAccess", id, "read", "");
+    }
   }
   update(cx, ...changes) {
     if (this.busy) return;
@@ -226,6 +228,14 @@ export default class Account extends View {
           this.fields.trustedRecipientOverride = args[2] === "inherit" ? null : args[2] === "verified";
         if (action === "roomVersion") {
           this.version = result; this.confirmUpgrade = false;
+          if (args[1] === "reviewAccess") {
+            this.confirmUpgrade = true; this.inviteAfterUpgrade = result.offerInvites;
+          }
+          if (args[1] === "upgradeAccess" && !result.inviteError && !result.linkError) {
+            await perform("visitRoom", result.successor);
+            await this.loadEditor("room", result.successor, "Room settings", true);
+            this.versionPage = false; this.accessUpgrade = null; this.addressCheck = null;
+          }
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
         }
         if (action === "memberRoles" || action === "grantMemberRoles" || action === "permissions") {
@@ -1461,11 +1471,14 @@ export default class Account extends View {
       }
     } else if (this.versionPage && this.editor) {
       const v = this.version;
-      content.child(button("back-general", "Back to General", cx => {
-        if (!this.busy) { this.versionPage = false; this.error = ""; cx.notify(); }
-      })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Advanced"))
-        .child(button("version-refresh", "Refresh information", cx => this.run(cx, "roomVersion", this.editor.id, "read", "")));
+      const rule = this.accessUpgrade;
+      const back = cx => {
+        if (!this.busy) { this.versionPage = false; this.accessUpgrade = null; this.error = ""; cx.notify(); }
+      };
+      content.child(button("back-general", rule ? "Back to Security & Privacy" : "Back to General", back))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(div().font_semibold().child(rule ? "Upgrade required for " + (rule === "knock" ? "Ask to join" : "Space members") : "Advanced"))
+        .when(!rule, el => el.child(button("version-refresh", "Refresh information", cx => this.run(cx, "roomVersion", this.editor.id, "read", ""))));
       if (v) {
         content.child(label("Internal ID: " + v.id)).child(button("copy-id", "Copy ID", cx => cx.write_to_clipboard(v.id)))
           .child(label("Room version: " + v.version))
@@ -1480,11 +1493,13 @@ export default class Account extends View {
               this.inviteAfterUpgrade = v.offerInvites; this.confirmUpgrade = true; cx.notify();
             })))
             .when(this.confirmUpgrade, d => d.child(label("This creates a new room. History stays here. Members must join the new room."))
+              .when(v.cannotRelink, box => box.child(label("You cannot update all parent spaces. Ask their administrators to link the replacement room.")))
               .when(v.offerInvites, box => box.child(button("invite-members", "Invite members to the replacement: " + (this.inviteAfterUpgrade ? "on" : "off"), cx => {
                 if (!this.busy) { this.inviteAfterUpgrade = !this.inviteAfterUpgrade; cx.notify(); }
               })))
-              .child(button("confirm-upgrade", "Confirm upgrade to " + v.target, cx => this.run(cx, "roomVersion", v.id, "upgrade", v.target, this.inviteAfterUpgrade)))
-              .child(button("cancel-upgrade", "Cancel", cx => { this.confirmUpgrade = false; cx.notify(); }))));
+              .child(button("confirm-upgrade", "Confirm upgrade to " + v.target, cx =>
+                this.run(cx, "roomVersion", v.id, rule ? "upgradeAccess" : "upgrade", rule || v.target, this.inviteAfterUpgrade)))
+              .child(button("cancel-upgrade", "Cancel", rule ? back : cx => { this.confirmUpgrade = false; cx.notify(); }))));
       }
     } else if (this.aliasPage && this.editor) {
       const a = this.aliases;
@@ -1535,6 +1550,11 @@ export default class Account extends View {
         });
       }
       const set = (cx, key, value) => this.run(cx, "roomAccess", id, key, String(value));
+      const upgrade = (rule, title) => button("upgrade-" + rule, title + " (upgrade required)", cx => {
+        if (this.busy) return;
+        this.version = null; this.accessUpgrade = rule; this.versionPage = true;
+        this.run(cx, "roomVersion", id, "reviewAccess", rule);
+      });
       const createInstead = (isPublic, cx) => {
         this.newRoom = {name:InputState.new({placeholder:"Room name"}), public:isPublic, encrypted:!isPublic};
         this.confirmPublic = false; this.confirmEncryption = null;
@@ -1628,6 +1648,8 @@ export default class Account extends View {
             }))))
           .child(option("join", "invite", "Invitation only", access.join === "invite", access.canJoinRule))
           .child(option("join", "public", "Anyone can join", access.join === "public", access.canJoinRule))
+          .when(access.restrictedUpgrade && access.join !== "restricted", el => el.child(upgrade("restricted", "Space members")))
+          .when(access.knockUpgrade, el => el.child(upgrade("knock", "Ask to join")))
           .when(access.restrictedSupported || access.join === "restricted", el => {
             const spaces = joinedSpaces(), names = access.allowedSpaces.map(id => spaces.find(r => r.id === id)?.name ?? id);
             const text = "Space members" + (names.length ? ": " + names.join(", ") : "");

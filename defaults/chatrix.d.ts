@@ -43,6 +43,8 @@ declare module "chatrix" {
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
     canEditTopic: boolean;
     stateEncrypted: boolean;
+    /** Upgrade target if the current user can upgrade this older room for the join rule. */
+    knockUpgrade: string | null; restrictedUpgrade: string | null;
     restrictedSupported: boolean; allowedSpaces: string[]; canJoinRule: boolean; canHistory: boolean; canGuests: boolean; canEnableEncryption: boolean;
     encryptionForceDisabled: boolean;
   }

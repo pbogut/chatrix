@@ -25,8 +25,8 @@ pub struct RoomAccess {
     guests: bool,
     pub(super) encrypted: Option<bool>,
     state_encrypted: bool,
-    knock_supported: bool,
-    restricted_supported: bool,
+    #[serde(flatten)]
+    join_versions: JoinRuleVersions,
     allowed_spaces: Vec<OwnedRoomId>,
     can_join_rule: bool,
     can_edit_topic: bool,
@@ -36,6 +36,52 @@ pub struct RoomAccess {
     encryption_force_disabled: bool,
     element_call: Option<bool>,
     can_change_element_call: bool,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct JoinRuleVersions {
+    knock_supported: bool,
+    restricted_supported: bool,
+    knock_upgrade: Option<RoomVersionId>,
+    restricted_upgrade: Option<RoomVersionId>,
+}
+
+impl JoinRuleVersions {
+    pub(super) fn read(
+        room: &Room,
+        power: &RoomPowerLevels,
+        deployment: &crate::config::Deployment,
+    ) -> Self {
+        let can_edit = |event| power.user_can_send_state(room.own_user_id(), event);
+        let version = room.version();
+        let rules = version.as_ref().and_then(|v| v.rules());
+        let restricted = version != Some(RoomVersionId::V8)
+            && rules
+                .as_ref()
+                .is_some_and(|r| r.authorization.restricted_join_rule);
+        let knock = rules.is_some_and(|r| r.authorization.knocking);
+        let ask_to_join = deployment.feature_enabled("feature_ask_to_join");
+        let offer_upgrade = !room.is_space()
+            && version.is_some()
+            && room.successor_room().is_none()
+            && can_edit(StateEventType::RoomTombstone)
+            && can_edit(StateEventType::RoomJoinRules);
+        Self {
+            knock_supported: ask_to_join && knock,
+            restricted_supported: restricted,
+            restricted_upgrade: (offer_upgrade && !restricted).then_some(RoomVersionId::V9),
+            knock_upgrade: (offer_upgrade && ask_to_join && !knock).then_some(RoomVersionId::V7),
+        }
+    }
+
+    pub(super) fn required_upgrade(self, rule: &str) -> Option<RoomVersionId> {
+        match rule {
+            "knock" => self.knock_upgrade,
+            "restricted" => self.restricted_upgrade,
+            _ => None,
+        }
+    }
 }
 
 impl RoomAccess {
@@ -52,8 +98,6 @@ impl RoomAccess {
     ) -> Self {
         let can_edit = |event| power.user_can_send_state(room.own_user_id(), event);
         let rule = room.join_rule().unwrap_or(JoinRule::Invite);
-        let version = room.version();
-        let rules = version.as_ref().and_then(|v| v.rules());
         Self {
             join: rule.as_str().into(),
             allowed_spaces: match JoinRuleSummary::from(rule) {
@@ -62,16 +106,11 @@ impl RoomAccess {
                 }
                 _ => Vec::new(),
             },
-            restricted_supported: version != Some(RoomVersionId::V8)
-                && rules
-                    .as_ref()
-                    .is_some_and(|r| r.authorization.restricted_join_rule),
+            join_versions: JoinRuleVersions::read(room, power, deployment),
             history: room.history_visibility_or_default(),
             guests: room.guest_access() == GuestAccess::CanJoin,
             encrypted: Self::encryption(room),
             state_encrypted: room.encryption_state().is_state_encrypted(),
-            knock_supported: deployment.feature_enabled("feature_ask_to_join")
-                && rules.is_some_and(|r| r.authorization.knocking),
             can_join_rule: can_edit(StateEventType::RoomJoinRules),
             can_edit_topic: can_edit(StateEventType::RoomTopic),
             can_history: can_edit(StateEventType::RoomHistoryVisibility),
@@ -135,9 +174,10 @@ impl RoomAccess {
                 let rule = match (key, value) {
                     ("join", "public") => JoinRule::Public,
                     ("join", "invite") => JoinRule::Invite,
-                    ("join", "knock") if access.knock_supported => JoinRule::Knock,
+                    ("join", "knock") if access.join_versions.knock_supported => JoinRule::Knock,
                     ("restricted", ids)
-                        if access.restricted_supported || access.join == "restricted" =>
+                        if access.join_versions.restricted_supported
+                            || access.join == "restricted" =>
                     {
                         let selected: std::collections::BTreeSet<OwnedRoomId> =
                             serde_json::from_str(ids)?;

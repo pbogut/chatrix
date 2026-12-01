@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Room, RoomMemberships, RoomState,
     ruma::{
-        OwnedUserId, RoomId,
+        OwnedUserId, RoomId, RoomVersionId,
         api::client::{discovery::get_capabilities::v3::RoomVersionStability, room::upgrade_room},
         events::StateEventType,
         room::JoinRule,
@@ -12,22 +12,31 @@ use serde_json::{Value, json};
 
 use super::rooms::link_content;
 
-async fn replace_space_links(room: &Room, replacement: &RoomId) -> Result<()> {
-    let mut failures = Vec::new();
+async fn parent_links(room: &Room) -> Result<Vec<(Room, Value, bool)>> {
+    let mut links = Vec::new();
     for parent in room
         .client()
         .joined_rooms()
         .into_iter()
         .filter(|r| r.is_space())
     {
-        let mut old =
+        let content =
             link_content(&parent, StateEventType::SpaceChild, room.room_id().as_str()).await?;
-        if !old["via"].as_array().is_some_and(|via| !via.is_empty())
-            || !parent
+        if content["via"].as_array().is_some_and(|via| !via.is_empty()) {
+            let editable = parent
                 .power_levels_or_default()
                 .await
-                .user_can_send_state(parent.own_user_id(), StateEventType::SpaceChild)
-        {
+                .user_can_send_state(parent.own_user_id(), StateEventType::SpaceChild);
+            links.push((parent, content, editable));
+        }
+    }
+    Ok(links)
+}
+
+async fn replace_space_links(room: &Room, replacement: &RoomId) -> Result<()> {
+    let mut failures = Vec::new();
+    for (parent, mut old, editable) in parent_links(room).await? {
+        if !editable {
             continue;
         }
         let result = async {
@@ -80,6 +89,7 @@ pub(super) async fn version_page(
     action: &str,
     target: &str,
     invite: bool,
+    required_version: Option<RoomVersionId>,
 ) -> Result<Value> {
     ensure!(
         room.state() == RoomState::Joined,
@@ -90,8 +100,14 @@ pub(super) async fn version_page(
         .create_content()
         .context("still waiting for room state")?;
     let versions = client.homeserver_capabilities().room_versions().await?;
-    let recommended = create.room_version != versions.default
-        && versions.available.get(&create.room_version) != Some(&RoomVersionStability::Stable);
+    let recommended = required_version.is_some()
+        || (create.room_version != versions.default
+            && versions.available.get(&create.room_version) != Some(&RoomVersionStability::Stable));
+    let next_version = required_version.as_ref().unwrap_or(&versions.default);
+    ensure!(
+        required_version.is_none() || versions.available.contains_key(next_version),
+        "your server does not offer room version {next_version}"
+    );
     let can_upgrade = room
         .power_levels_or_default()
         .await
@@ -102,13 +118,19 @@ pub(super) async fn version_page(
         JoinRule::Invite | JoinRule::Knock
     );
     let mut invite_error = None;
-    if action == "upgrade" {
+    let cannot_relink = action == "reviewAccess"
+        && target == "restricted"
+        && parent_links(room)
+            .await?
+            .iter()
+            .any(|(_, _, editable)| !editable);
+    if matches!(action, "upgrade" | "upgradeAccess") {
         ensure!(
             recommended && can_upgrade && successor.is_none(),
             "this room cannot be upgraded"
         );
         ensure!(
-            target == versions.default.as_str(),
+            required_version.is_some() || target == next_version.as_str(),
             "the recommended version changed; reopen Advanced"
         );
         let invitees: Vec<_> = if invite && offer_invites {
@@ -122,7 +144,7 @@ pub(super) async fn version_page(
             Vec::new()
         };
         let request =
-            upgrade_room::v3::Request::new(room.room_id().to_owned(), versions.default.clone());
+            upgrade_room::v3::Request::new(room.room_id().to_owned(), next_version.clone());
         let next = client.send(request).await?.replacement_room;
         if !invitees.is_empty() {
             invite_error = invite_to_replacement(room, &next, &invitees)
@@ -133,7 +155,7 @@ pub(super) async fn version_page(
         successor = Some(next);
     }
     let mut link_error = None;
-    if matches!(action, "upgrade" | "relink") {
+    if matches!(action, "upgrade" | "upgradeAccess" | "relink") {
         let next = successor.as_deref().context("no replacement room")?;
         link_error = replace_space_links(room, next)
             .await
@@ -154,8 +176,9 @@ pub(super) async fn version_page(
     });
     Ok(json!({
         "id":room.room_id(), "version":create.room_version, "federated":create.federate,
-        "target":versions.default, "recommended":recommended, "canUpgrade":can_upgrade,
+        "target":next_version, "recommended":recommended, "canUpgrade":can_upgrade,
         "offerInvites":offer_invites, "inviteError":invite_error,
+        "cannotRelink":cannot_relink,
         "predecessor":predecessor.map(|link| link.to_string()), "successor":successor, "linkError":link_error
     }))
 }
