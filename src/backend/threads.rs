@@ -52,6 +52,9 @@ impl Actor {
             .reached_start;
         let builder = room
             .timeline_builder()
+            // Room and thread SDK timelines each number their own rows from zero.
+            // Give each open thread an independent namespace for message actions.
+            .with_internal_id_prefix(format!("thread-{}-", matrix_sdk::ruma::TransactionId::new()))
             .track_read_marker_and_receipts(
                 matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
             )

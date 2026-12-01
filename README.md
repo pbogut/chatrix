@@ -80,6 +80,8 @@ Right-click a timeline message to reply, start a thread, react or copy its link.
 
 Select message text and right-click to copy it. If the selection is within one message, **Quote** inserts it at the cursor in the room or thread draft. You can edit the quote before sending.
 
+Right-click a thread reply to copy its link, share it or inspect its source. The source viewer shows the reply's event ID and thread root ID.
+
 Choose **Share** from the message menu to copy or scan a link to that event. Turn off **Link to this message** to share the room instead.
 
 **Room info > Share room** starts with the room link. Select **Link to most recent message** to share the latest event instead.

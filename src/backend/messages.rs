@@ -201,6 +201,13 @@ impl Actor {
         action: MessageAction,
     ) -> Result<Value> {
         let timeline = self.timeline(room)?;
+        let timeline = if row.starts_with("thread-") {
+            &self.thread_timeline.as_ref()
+                .filter(|t| t.timeline.room().room_id().as_str() == room)
+                .context("thread is no longer open")?.timeline
+        } else {
+            timeline
+        };
         let items = timeline.items().await;
         let event = items
             .iter()
@@ -385,8 +392,10 @@ impl Actor {
                 let id = raw.get_field::<OwnedEventId>("event_id")?.context("missing event ID")?;
                 let local_source = serde_json::to_string_pretty(&local)?;
                 let mut source = json!({"event":id, "room":room});
-                if local["content"]["m.relates_to"]["rel_type"] == "m.thread" {
-                    source["thread"] = local["content"]["m.relates_to"]["event_id"].clone();
+                if let Some(content) = event.original_json().and_then(|e| e.get_field::<Value>("content").ok().flatten())
+                    && content["m.relates_to"]["rel_type"] == "m.thread"
+                {
+                    source["thread"] = content["m.relates_to"]["event_id"].clone();
                 }
                 if local["type"] == "m.room.encrypted" {
                     source["original"] = local_source.into();

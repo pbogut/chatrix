@@ -68,11 +68,33 @@ def run(alice, bob, until, server):
     reply = {"msgtype":"m.text", "body":"Green fern", "format":"org.matrix.custom.html",
              "formatted_body":"Green <strong>fern</strong>", "m.relates_to":{"rel_type":"m.thread",
              "event_id":first, "is_falling_back":True, "m.in_reply_to":{"event_id":first}}}
-    api("/send/m.room.message/three", reply)
+    reply_id = api("/send/m.room.message/three", reply)["event_id"]
     alice.click("Info", left=440)
     alice.click("Threads", left=800)
     alice.click("Willow", left=800)
     alice.see("fern", left=800)
+    def thread_menu(action):
+        alice.xdo("mousemove", "--window", alice.window, *edge("fern", thread=True), "click", 3)
+        alice.press_button(action)
+    thread_menu("View source")
+    alice.press_button("Copy event ID")
+    assert clipboard() == reply_id
+    alice.press_button("Copy thread root ID")
+    assert clipboard() == first
+    alice.press_button("Copy original event source")
+    assert json.loads(clipboard())["content"]["body"] == "Green fern"
+    alice.press_button("Close")
+    alice.see("fern", left=800)
+    thread_menu("Copy link")
+    from urllib.parse import unquote
+    link = until("thread reply permalink", lambda: reply_id in unquote(clipboard()) and clipboard())
+    thread_menu("Share")
+    alice.press_button("Copy link")
+    until("copied thread share link", lambda: "Link copied" in json.loads(alice.accessible_controls()))
+    assert clipboard() == link
+    alice.press_button("Close")
+    alice.see("RoomDraft", left=440, right=800)
+    print("PASS: View source in the thread showed the reply's event ID, thread root and body. Share and Copy link targeted the same reply.", flush=True)
     drag(edge("fern", thread=True), edge("fern", True, True))
     alice.xdo("mousemove", "--window", alice.window, *edge("Birch"), "click", 3)
     until("room actions", lambda: "Copy link" in json.loads(alice.accessible_controls()))

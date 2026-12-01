@@ -4,7 +4,8 @@ import { quotedSelection } from "./format.js";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
-import { audioPlayback, toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom } from "chatrix";
+import { audioPlayback, toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
+  messageLink, openMessageSource, openMessageShare } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -110,8 +111,8 @@ export default class Members extends View {
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
     if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
     this.replyRoot = null;
-    if (this.threadSelection && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadSelection.root)) {
-      this.threadSelection = null;
+    if (this.threadMenu && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadMenu.root)) {
+      this.threadMenu = null;
     }
     if (roomPanel() === "files") {
       const {items, atStart} = roomFiles();
@@ -139,6 +140,13 @@ export default class Members extends View {
         this.replyRoot = thread.root; this.replyRoom = room.id;
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
+        const target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
+        const selection = this.threadMenu?.selection;
+        const menuAction = (label, action, accessible = label) => Button.new("thread-" + label).accessibility_label(accessible)
+          .cursor_pointer().p(6).child(label).on_click((_, cx) => {
+            this.threadMenu = null;
+            this.run(cx, action);
+          });
         const playback = audioPlayback();
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
@@ -167,8 +175,9 @@ export default class Members extends View {
               .when(!!row.location, el => el.child(mapLink(row, colors)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true}).flex_1().min_h(0)
-          .on_item_secondary_click((_, event, cx) => {
-            this.threadSelection = event.selection && {root:thread.root, ...event.selection};
+          .on_item_secondary_click((key, event, cx) => {
+            if (this.busy) return;
+            this.threadMenu = {root:thread.root, key, selection:event.selection};
             cx.notify();
           })
           .on_item_click((key, cx) => {
@@ -183,19 +192,19 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
-          .when(this.threadSelection?.root === thread.root, el => el.child(h_flex().gap(4)
-            .child(Button.new("copy-thread-selection").accessibility_label("Copy thread selection")
-              .cursor_pointer().p(6).child("Copy").on_click((_, cx) => {
-              cx.write_to_clipboard(this.threadSelection.text); this.threadSelection = null; cx.notify();
-              }))
-            .when(this.threadSelection?.row != null && rows[this.threadSelection.row]?.message && !!this.threadSelection.text.trim(), bar =>
-              bar.child(Button.new("quote-thread-selection").accessibility_label("Quote thread selection")
-                .cursor_pointer().p(6).child("Quote").on_click((_, cx) => {
-                this.reply.replace(quotedSelection(this.threadSelection.text)); this.reply.focus();
-                this.threadSelection = null; cx.notify();
-                })))
-            .child(Button.new("close-thread-selection").accessibility_label("Close thread selection menu")
-              .cursor_pointer().p(6).child("Cancel").on_click((_, cx) => { this.threadSelection = null; cx.notify(); }))))
+          .when(!!target, el => el.child(h_flex().flex_wrap().gap(4)
+            .when(!!selection?.text, bar => bar.child(menuAction("Copy", cx => cx.write_to_clipboard(selection.text), "Copy thread selection")))
+            .when(selection?.row != null && rows[selection.row]?.message && !!selection.text.trim(), bar =>
+              bar.child(menuAction("Quote", () => {
+                this.reply.replace(quotedSelection(selection.text)); this.reply.focus();
+              }, "Quote thread selection")))
+            .when(!!target.eventId && !target.hiddenByPolicy, bar => bar
+              .child(menuAction("Copy link", async cx => cx.write_to_clipboard(await messageLink(room.id, target.id))))
+              .child(menuAction("Share", () => openMessageShare(room.id, target.id)))
+              .child(menuAction("View source", () => openMessageSource(room.id, target.id)))
+              .when(!!target.relatedEvent && presentation().developerMode, b =>
+                b.child(menuAction("View related event", () => openTimelineEvent(room.id, target.relatedEvent)))))
+            .child(menuAction("Cancel", () => {}, "Close thread selection menu"))))
           .when(!!file, el => el.child(h_flex().items_center().gap(4)
             .when(!!draftPreview, d => d.child(image(draftPreview).w(26).h(26)))
             .child(div().flex_1().truncate().child(file.name))
