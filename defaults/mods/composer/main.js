@@ -4,7 +4,7 @@ import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu } from "./share.js";
 import { Button, h_flex, v_flex, InputState, Input, TextareaState, Textarea, Popover } from "gpui-base";
-import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel, createPoll } from "chatrix";
+import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, rememberComposerSelection, takeComposerCaret, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel, createPoll } from "chatrix";
 
 export default class Composer extends View {
   init(_, cx) {
@@ -14,6 +14,11 @@ export default class Composer extends View {
     this.emoji = new EmojiPicker(this.input, cx);
     this.mentions = new MentionCompletion(this.input, cx);
     this.input.set_submit_on_enter(true);
+    this.input.on("blur", () => {
+      if (!this.room) return;
+      const {start, end} = this.input.selected_range();
+      rememberComposerSelection(this.room, this.input.value(), start, end);
+    });
     this.input.on("change", () => {
       if (this.room && this.room === selectedRoom() && composerDraft() !== null) {
         const text = this.input.value();
@@ -111,7 +116,7 @@ export default class Composer extends View {
     if (this.room !== room || this.lastDraft !== draft) {
       this.room = room;
       this.lastDraft = draft;
-      this.mentions.restore(draft ?? "", cx);
+      this.mentions.restore(draft ?? "", cx, room ? takeComposerCaret(room) : null);
       this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);

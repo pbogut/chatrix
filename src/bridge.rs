@@ -113,6 +113,9 @@ pub fn chat(
     let location = frame.clone();
     let discard = media.clone();
     let drafts = backend.clone();
+    let selection = backend.clone();
+    let insert = backend.clone();
+    let caret = backend.clone();
     let history = backend.clone();
     let typing = backend.clone();
     let previews = backend.clone();
@@ -213,6 +216,24 @@ pub fn chat(
                 )
                 .map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
+        })
+        .function("rememberComposerSelection", move |args| {
+            let offset = |index| {
+                usize::try_from(args.integer(index)?)
+                    .map_err(|_| HostError::new("invalid selection offset"))
+            };
+            selection.remember_composer_selection(
+                args.string(0)?, args.string(1)?, offset(2)?, offset(3)?,
+            );
+            Ok(HostValue::Null)
+        })
+        .function("insertComposerText", move |args| {
+            insert.insert_composer_text(args.string(0)?, args.string(1)?)
+                .map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
+        })
+        .function("takeComposerCaret", move |args| {
+            Ok(host(json!(caret.take_composer_caret(args.string(0)?))))
         })
         .function("recallComposerDraft", move |args| {
             let older = match args.string(1)? {

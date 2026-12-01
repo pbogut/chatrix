@@ -146,6 +146,12 @@ declare module "chatrix" {
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */
   export function composerDraft(): string | null;
   export function setComposerDraft(roomId: string, text: string, threadRoot?: string): void;
+  /** Remember the room editor's UTF-16 selection on blur. Ignored if its draft has changed. */
+  export function rememberComposerSelection(roomId: string, draft: string, start: number, end: number): void;
+  /** Replace the saved selection, or append at the end of the room draft. Does not send. */
+  export function insertComposerText(roomId: string, text: string): void;
+  /** A room editor restoring the draft consumes the caret after an insertion, once. */
+  export function takeComposerCaret(roomId: string): number | null;
   /** Recall recently submitted text for this open room or thread. Moving past the newest entry restores the unsent draft. */
   /** Update the draft and return its text. Returns null when already at the end of the history. */
   export function recallComposerDraft(roomId: string, direction: "older" | "newer", threadRoot?: string): string | null;

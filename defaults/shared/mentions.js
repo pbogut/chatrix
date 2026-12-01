@@ -32,7 +32,7 @@ export class MentionCompletion {
       this.dismissed = null; this.highlight = 0; cx.notify();
     });
   }
-  restore(text, cx) {
+  restore(text, cx, caret = null) {
     this.restoredText = text;
     const tokens = mentionSpans(text).map(({start, end, user}) => ({
       range: {start, end}, token: {id:user, text:text.slice(start, end), label:user},
@@ -43,7 +43,9 @@ export class MentionCompletion {
     if (text) cx.timer.after(0, () => {
       if (this.input.value() !== text) return;
       if (tokens.length) this.input.set_value({text, tokens});
-      this.input.set_selected_range({start:text.length, end:text.length});
+      const offset = caret ?? text.length;
+      this.input.set_selected_range({start:offset, end:offset});
+      if (caret !== null) this.input.focus();
     });
     this.dismissed = text;
   }

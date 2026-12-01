@@ -16,6 +16,10 @@ pub struct TextDraft {
     pub error: String,
     #[serde(skip)]
     history: Option<HistoryPosition>,
+    #[serde(skip)]
+    selection: Option<std::ops::Range<usize>>,
+    #[serde(skip)]
+    insertion_caret: Option<usize>,
 }
 
 struct HistoryPosition {
@@ -50,6 +54,58 @@ impl State {
 }
 
 impl Backend {
+    /// The editor reports UTF-16 offsets; keep a byte range for edits to the Rust draft.
+    pub fn remember_composer_selection(&self, room: &str, body: &str, start: usize, end: usize) {
+        let mut state = self.state.write().unwrap();
+        let Some(draft) = state
+            .open_draft(room, None)
+            .filter(|draft| draft.text == body)
+        else {
+            return;
+        };
+        let byte_at = |offset| {
+            let mut utf16 = 0;
+            for (byte, ch) in body.char_indices() {
+                if utf16 == offset {
+                    return Some(byte);
+                }
+                utf16 += ch.len_utf16();
+            }
+            (utf16 == offset).then_some(body.len())
+        };
+        draft.selection = byte_at(start)
+            .zip(byte_at(end))
+            .filter(|(a, b)| a <= b)
+            .map(|(a, b)| a..b);
+    }
+
+    pub fn insert_composer_text(&self, room: &str, text: &str) -> Result<()> {
+        let mut state = self.state.write().unwrap();
+        let device = state.device.clone();
+        let draft = state
+            .open_draft(room, None)
+            .context("room draft is not open")?;
+        let end = draft.text.len();
+        let range = draft.selection.take().unwrap_or(end..end);
+        let caret = range.start + text.len();
+        draft.text.replace_range(range, text);
+        draft.selection = Some(caret..caret);
+        draft.insertion_caret = Some(draft.text[..caret].encode_utf16().count());
+        draft.history = None;
+        draft.error.clear();
+        self.queue_draft(&device, room, None, &draft.text);
+        Ok(())
+    }
+
+    pub fn take_composer_caret(&self, room: &str) -> Option<usize> {
+        self.state
+            .write()
+            .unwrap()
+            .open_draft(room, None)?
+            .insertion_caret
+            .take()
+    }
+
     pub fn set_draft(&self, room: &str, body: &str, thread: Option<&str>) -> Result<()> {
         let root = thread.map(EventId::parse).transpose()?;
         let mut state = self.state.write().unwrap();
@@ -60,6 +116,8 @@ impl Backend {
             return Ok(());
         }
         draft.history = None;
+        draft.selection = None;
+        draft.insertion_caret = None;
         draft.text = body.into();
         draft.error.clear();
         self.queue_draft(&state.device, room, root, body);
@@ -100,6 +158,8 @@ impl Backend {
         if current == offset {
             return Ok(None);
         }
+        draft.selection = None;
+        draft.insertion_caret = None;
         if offset == 0 {
             draft.text = draft.history.take().unwrap().original;
         } else {
@@ -189,9 +249,7 @@ impl Actor {
             else {
                 return;
             };
-            draft.text.clear();
-            draft.error.clear();
-            draft.history = None;
+            *draft = TextDraft::default();
             if thread.is_none()
                 && let Some(sender) = &s.typing_sender
             {
