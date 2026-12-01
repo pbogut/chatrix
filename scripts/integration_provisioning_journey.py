@@ -392,8 +392,18 @@ def test_manager_window(app, server, until, owner):
             widget = {"id":"garden", "content":{"type":"m.integration_manager", "url":base+"/ui", "data":{"api_url":base+"/api"}}}
             account_data(server, session, "m.widgets", {"garden":widget})
             account_data(server, session, EVENT, {"enabled":False})
+            app.click("Write", left=440, right=800)
+            app.xdo("type", "ManagerDraft")
+            app.press_button("Add extensions")
+            app.see("disabled")
+            app.press_button("OK")
+            app.see("ManagerDraft", left=440, right=800)
+            assert account_data(server, session, EVENT)["enabled"] is False and not requests
             app.press_button("Add extensions")
             app.press_button("Settings")
+            until("settings still show provisioning off", lambda:
+                  "Enable the integration manager: off" in json.loads(app.accessible_controls()))
+            assert account_data(server, session, EVENT)["enabled"] is False and not requests
             app.press_button("Enable the integration manager: off")
             app.press_button("Back to chat")
             app.press_button("Add extensions")
@@ -407,6 +417,13 @@ def test_manager_window(app, server, until, owner):
             app.press_button("Cancel")
             assert not requests and not viewer()
             account_data(server, session, "m.widgets", {"garden":widget})
+            # The review pins the destination at the instant it opens. Wait
+            # for the restored account manager to reach this client's sync.
+            app.open_settings()
+            app.press_button("Security & Privacy")
+            until("settings show restored manager", lambda:
+                  any(str(service.server_port) in word["text"] for word in app.words(enlarged=True)))
+            app.press_button("Back to chat")
             app.press_button("Add extensions")
             app.press_button("Connect to manager")
             app.see("different")
