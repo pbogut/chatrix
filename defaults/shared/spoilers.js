@@ -8,6 +8,7 @@ export class Spoilers {
   }
   render(id, html, size, {colors, showCodeLineNumbers, expandCodeByDefault, enableSyntaxHighlightLanguageDetection}) {
     const text = body => TextView.html(id, body).scrollable(false).copy_code_blocks()
+      .item_link("https://matrix.to/#/").item_link("matrix:")
       .code_line_numbers(showCodeLineNumbers).expandable_code_blocks(expandCodeByDefault)
       .highlight_code_blocks(enableSyntaxHighlightLanguageDetection).text_size(size).text_color(colors.text);
     if (!/data-mx-spoiler/i.test(html)) {

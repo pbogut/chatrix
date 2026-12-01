@@ -25,6 +25,27 @@ def links(alice, bob, api, until):
     alice.click("Close", buttons=True)
     assert alice.selected() == source
     alice.see("MapleDraft", left=440)
+    alice.click("DM", left=70, right=438)
+    alice.see("Welcome", left=440)
+    dm_path = "rooms/" + quote(alice.selected(), safe="") + "/send/m.room.message/"
+    root = api(bob, dm_path + "mention-link", "PUT", {
+        "msgtype":"m.text", "body":"Bluebell", "format":"org.matrix.custom.html",
+        "formatted_body":'<a href="https://matrix.to/#/@bob:chatrix.test">Bluebell</a>',
+    })["event_id"]
+    alice.click("Bluebell", left=440)
+    alice.see("Private")
+    alice.click("Close", buttons=True)
+    api(bob, dm_path + "thread-link", "PUT", {
+        "msgtype":"m.text", "body":"Lavender", "format":"org.matrix.custom.html",
+        "formatted_body":'<a href="matrix:roomid/' + quote(source[1:], safe=":") + '">Lavender</a>',
+        "m.relates_to":{"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}},
+    })
+    alice.press_button("Threads")
+    alice.click("Bluebell", left=800)
+    alice.click("Lavender", left=800)
+    alice.see("MapleDraft", left=440)
+    assert alice.selected() == source
+    print("PASS: clicking a matrix.to mention inside a message opened Bob's contact. A matrix: room link in a thread reply returned to the encrypted draft.", flush=True)
     def copied(desktop):
         result = desktop.run("xclip", "-selection", "clipboard", "-o", check=False)
         return result.stdout if result.returncode == 0 and result.stdout.startswith("https://matrix.to/#/") else None

@@ -323,6 +323,7 @@ struct Behavior {
     /// HERDR: `raw_html(false)` keeps a TextView's Markdown HTML as text.
     raw_html: Option<bool>,
     on_link_click: Option<CallbackId>,
+    item_link_prefixes: Vec<String>,
     /// HERDR: `on_selection_change(handler)` on a TextView.
     on_selection_change: Option<CallbackId>,
     /// HERDR: `highlight_range(start, end, color)` on a TextView, in UTF-16
@@ -1102,7 +1103,7 @@ fn materialize_component(
             materialize_flex_component(runtime, id, component, parts, window, cx)
         }
         Component::Module(spec) => materialize_module_component(spec, parts, window, cx),
-        Component::TextView(spec) => materialize_text_view(runtime, spec, parts, cx),
+        Component::TextView(spec) => materialize_text_view(runtime, spec, parts, arena.list_click, cx),
         Component::Text(value) => materialize_text_run(value, parts),
         Component::SelectableText(id, text, order) => {
             let run = gpui_base::SelectableText::new(id, text).document_order(order.into());
@@ -1237,6 +1238,7 @@ fn materialize_text_view(
     runtime: &Rc<ShellRuntime>,
     spec: crate::spec::TextViewSpec,
     parts: Box<MaterializeParts>,
+    list_click: Option<CallbackId>,
     cx: &mut App,
 ) -> AnyElement {
     let MaterializeParts {
@@ -1320,7 +1322,10 @@ fn materialize_text_view(
             route.emit(crate::HostValue::from(url.to_string()), window, cx);
         });
     } else {
-        view = view.on_link_click(|url, event, _, cx| {
+        let prefixes = behavior.item_link_prefixes;
+        let link_route = list_click.filter(|_| !prefixes.is_empty())
+            .map(|id| crate::script_callback::ScriptCallbackRoute::new(Rc::downgrade(runtime), id));
+        view = view.on_link_click(move |url, event, window, cx| {
             // Preserve Base's activation behavior, but apply Shell's URL rules.
             let activate = match event {
                 gpui::ClickEvent::Mouse(click) => {
@@ -1329,7 +1334,14 @@ fn materialize_text_view(
                 gpui::ClickEvent::Keyboard(_) => true,
                 gpui::ClickEvent::Touch(click) => !click.long_press,
             };
-            if activate && is_openable_url(url) {
+            if !activate {
+                return;
+            }
+            if let Some(route) = &link_route && prefixes.iter().any(|prefix| url.starts_with(prefix))
+            {
+                cx.stop_propagation();
+                route.emit(crate::HostValue::from(url.to_string()), window, cx);
+            } else if is_openable_url(url) {
                 cx.open_url(url);
             }
         });
@@ -3985,6 +3997,11 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
                 && let Ok(key) = gpui::Keystroke::parse(stroke)
             {
                 behavior.item_key_actions.push((gpui::KeybindingKeystroke::from_keystroke(key), action.into()));
+            }
+        }
+        "item_link" => {
+            if let [value] = args && let Ok(prefix) = value.as_str() {
+                behavior.item_link_prefixes.push(prefix.to_owned());
             }
         }
         "accessibility_label" => {

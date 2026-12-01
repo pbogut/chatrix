@@ -22,7 +22,7 @@ import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
-import { openImage, takeMessageMenuRequest } from "chatrix";
+import { openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -381,8 +381,12 @@ export default class Members extends View {
             this.threadMenu = {root:thread.root, key, selection:event.selection};
             cx.notify();
           })
-             .on_item_click((key, cx) => {
-               if (seekWithArrow(room.id, key)) return;
+              .on_item_click((key, cx) => {
+                if (key.startsWith("https://matrix.to/#/") || key.startsWith("matrix:")) {
+                  this.run(cx, () => openMatrixLink(key));
+                  return;
+                }
+                if (seekWithArrow(room.id, key)) return;
                if (key.startsWith("open-image:")) { openImage(room.id, key.slice(11), thread.root); return; }
               if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;
              const row = rows.find(r => r.id === key);

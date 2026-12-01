@@ -10,7 +10,7 @@ import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
 import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
-import { openImage, takeMessageMenuRequest } from "chatrix";
+import { openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
@@ -691,6 +691,13 @@ export default class Timeline extends View {
                page:this.page ?? 0, dwell}).size_full()
              .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
                .on_item_click((id, cx) => {
+                 if (id.startsWith("https://matrix.to/#/") || id.startsWith("matrix:")) {
+                   cx.spawn(async cx => {
+                     try { await openMatrixLink(id); } catch (error) { this.navError = String(error); }
+                     cx.notify();
+                   });
+                   return;
+                 }
                  if (seekWithArrow(room, id)) return;
                  if (id.startsWith("open-image:")) { openImage(room, id.slice(11)); return; }
                 if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx, room)) return;

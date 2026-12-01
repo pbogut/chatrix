@@ -7556,6 +7556,7 @@ impl ShellRuntime {
                 "on_item_click",
                 "item_action",
                 "item_key_action",
+                "item_link",
                 "on_last_visible_item",
                 "on_item_secondary_click",
                 "on_change",
@@ -8648,6 +8649,7 @@ impl ShellRuntime {
             | "with_item_to_measure_index"
             | "item_action"
             | "item_key_action"
+            | "item_link"
             | "content_focus_handle"
             | "key_context"
             | "aria_level"
@@ -8713,6 +8715,7 @@ impl ShellRuntime {
                     "with_item_to_measure_index" => "with_item_to_measure_index",
                     "item_action" => "item_action",
                     "item_key_action" => "item_key_action",
+                    "item_link" => "item_link",
                     "content_focus_handle" => "content_focus_handle",
                     "key_context" => "key_context",
                     "aria_level" => "aria_level",

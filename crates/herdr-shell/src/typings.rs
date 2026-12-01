@@ -2528,6 +2528,8 @@ const BASE: &str = r#"  /** A row. */
     scrollable(value?: boolean): this;
     /** Show a Copy button on each code block. Requires clipboard write permission. */
     copy_code_blocks(value?: boolean): this;
+    /** In a list row, dispatch matching link URLs to the list's on_item_click handler. */
+    item_link(urlPrefix: string): this;
     /** Number code lines in the gutter. Gutter text is excluded from selection and copying. */
     code_line_numbers(value?: boolean): this;
     /** Add an expand/collapse button to long code blocks. Defaults to collapsed. */
