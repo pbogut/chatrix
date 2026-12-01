@@ -1952,6 +1952,7 @@ impl Actor {
                 longitude,
                 description,
             } => {
+                ensure!(self.deployment.setting_defaults.location_sharing != Some(false), "location sharing disabled by deployment");
                 let uri = geo_uri::GeoUri::try_from((latitude, longitude))?.to_string();
                 let description = description.trim();
                 let body = if description.is_empty() {

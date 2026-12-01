@@ -120,6 +120,7 @@ pub fn chat(
     let composer_focus = frame.clone();
     let focus_media = backend.media.clone();
     let location = frame.clone();
+    let location_state = backend.state.clone();
     let share = frame.clone();
     let share_backend = backend.clone();
     let room_share = frame.clone();
@@ -270,6 +271,9 @@ pub fn chat(
             Ok(HostValue::Null)
         })
         .function("openLocationShare", move |args| {
+            if location_state.read().unwrap().setting_defaults.location_sharing == Some(false) {
+                return Err(HostError::new("location sharing disabled by deployment"));
+            }
             location.try_send(FramePage::Location(attachment_target(args, 1)?))
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)

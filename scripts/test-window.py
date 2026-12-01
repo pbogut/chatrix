@@ -72,6 +72,9 @@ class Desktop:
         if sys.argv[1:] in (["--room-report"], ["--message-selection"]):
             self.config.mkdir(parents=True, exist_ok=True)
             (self.config / "config.json").write_text(json.dumps({"report_event": {"admin_message_md": "Include the **incident** date."}}))
+        if name == "bob" and sys.argv[1:] == ["--location"]:
+            self.config.mkdir(parents=True, exist_ok=True)
+            (self.config / "config.json").write_text(json.dumps({"setting_defaults": {"UIFeature.locationSharing": False}}))
         if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"])):
             opener = root / "xdg-open"
             opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_OPENED_URL"\n')
@@ -156,7 +159,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"])
-                or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
+                or (sys.argv[1:] in (["--room-notifications"], ["--location"]) and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"], ["--avatar-commands"])
@@ -5120,6 +5123,14 @@ with ExitStack() as cleanup:
         until("reviewed location in the recipient's room", lambda: has_fix(bob))
         alice.see("WorkshopDraft", left=440)
         print("PASS: the device location form requested permission only after Locate. It handled denial, ignored a different session's coordinates, closed the location session before review, and sent the reviewed location to the encrypted room.", flush=True)
+        bob.click("Share", left=440)
+        until("voice recorder available without location sharing", lambda: "Voice message" in json.loads(bob.accessible_controls()))
+        assert not {"Current location", "Location pin"}.intersection(json.loads(bob.accessible_controls()))
+        bob.press_button("Voice message")
+        bob.see("Record")
+        bob.click("Cancel")
+        bob.see("Sundial", left=440)
+        print("PASS: disabling location sharing removed both sending choices. The peer could still open a received pin and open the voice recorder.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--video"]:
         sample = root / "Harbour.mp4"

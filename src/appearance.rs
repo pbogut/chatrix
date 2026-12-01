@@ -404,6 +404,7 @@ impl Appearance {
             "showAvatarChanges":!timeline.hide_avatar_changes.unwrap_or_default(),"avatarChangesInherited":account.timeline.hide_avatar_changes.is_none(),
             "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "showPollsButton":self.show_polls_button.unwrap_or(account_polls_button),"pollsButtonDeviceOverride":self.show_polls_button.is_some(),
+            "locationSharing":defaults.location_sharing.unwrap_or(true),
             "accountPollsButton":account_polls_button,"pollsButtonInherited":account.show_polls_button.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autocompleteDelay":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),

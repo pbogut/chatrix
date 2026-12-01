@@ -22,6 +22,7 @@ declare module "chatrix" {
     accountPollsButton: boolean; pollsButtonInherited: boolean;
     autocompleteDelay: number; autocompleteDelayInherited: boolean;
     bigEmoji: boolean; bigEmojiInherited: boolean;
+    locationSharing: boolean;
     /** Visibility is effective for the open room. The inherited flags report whether the account has an explicit global choice. */
     showRedactions: boolean; redactionsInherited: boolean;
     showJoinLeaves: boolean; joinLeavesInherited: boolean;
