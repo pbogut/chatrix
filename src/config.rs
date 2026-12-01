@@ -120,6 +120,8 @@ impl ServerConfig {
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingDefaults {
+    #[serde(rename = "notificationsEnabled")]
+    pub desktop_notifications: Option<bool>,
     #[serde(rename = "autocompleteDelay")]
     pub autocomplete_delay: Option<u32>,
     #[serde(rename = "developerMode")]

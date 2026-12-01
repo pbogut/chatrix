@@ -15,6 +15,20 @@ pub fn event_type(device: &str) -> String {
     format!("org.matrix.msc3890.local_notification_settings.{device}")
 }
 
+pub async fn supports_notifications() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use ashpd::zbus::{Connection, fdo::DBusProxy, names::BusName};
+        const SERVICE: &str = "org.freedesktop.Notifications";
+        let Ok(connection) = Connection::session().await else { return false };
+        let Ok(bus) = DBusProxy::new(&connection).await else { return false };
+        bus.name_has_owner(BusName::try_from(SERVICE).unwrap()).await.unwrap_or(false)
+            || bus.list_activatable_names().await.is_ok_and(|names| names.iter().any(|name| name.as_str() == SERVICE))
+    }
+    #[cfg(not(target_os = "linux"))]
+    { cfg!(any(target_os = "macos", target_os = "windows")) }
+}
+
 /// Platform preferences outlive sign-out and apply to the signed-out window.
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -106,6 +120,8 @@ pub struct NotificationSettings {
         skip_serializing_if = "Option::is_none"
     )]
     pub enabled: Option<bool>,
+    #[serde(rename = "notifications_hidden")]
+    pub prompt_hidden: bool,
     #[serde(rename = "notificationBodyEnabled")]
     pub show_body: bool,
     #[serde(rename = "audioNotificationsEnabled")]
@@ -121,6 +137,7 @@ impl Default for NotificationSettings {
     fn default() -> Self {
         Self {
             enabled: None,
+            prompt_hidden: false,
             show_body: true,
             sound: true,
             grouped: None,
@@ -140,7 +157,11 @@ impl NotificationSettings {
     pub fn change(directory: &Path, key: &str, value: Option<bool>) -> Result<Self> {
         let mut settings = Self::load(directory)?;
         match key {
-            "notificationsEnabled" => settings.enabled = value,
+            "notificationsEnabled" => {
+                settings.enabled = value;
+                settings.prompt_hidden = true;
+            }
+            "notifications_hidden" => settings.prompt_hidden = true,
             "notificationBodyEnabled" => settings.show_body = value.unwrap_or(true),
             "audioNotificationsEnabled" => settings.sound = value.unwrap_or(true),
             "feature_notification_settings2" => settings.grouped = value,

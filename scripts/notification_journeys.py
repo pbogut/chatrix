@@ -3,6 +3,79 @@
 from urllib.parse import quote
 
 
+def desktop_prompt(alice, bob, new_device, api, until):
+    import json
+    import time
+    enable = "Enable desktop notification prompt"
+    dismiss = "Dismiss desktop notification prompt"
+
+    def buttons(device):
+        return json.loads(device.accessible_controls())
+
+    def close(device):
+        device.xdo("key", "alt+F4")
+        assert device.app.wait(timeout=15) == 0
+
+    def type_draft(device, text):
+        x, y, _, h = json.loads(device.accessible_controls("--bounds", "Send message"))
+        device.xdo("mousemove", "--window", device.window, x - 40, y + h // 2, "click", 1, "type", text)
+
+    assert enable not in buttons(alice)  # No notification service on Alice's bus.
+    bob.press_button(dismiss)
+    type_draft(bob, "Lilac")
+    bob.see("Lilac", left=440)
+    close(bob)
+    bob.start()
+    bob.see("Lilac", left=440)
+    assert dismiss not in buttons(bob)
+
+    laptop = new_device()
+    laptop.sign_in("bob")
+    until("prompt on Bob's second device", lambda: enable in buttons(laptop))
+    store = laptop.data / laptop.session()["store"]
+    target = "user/%40bob%3Achatrix.test/account_data/org.matrix.msc3890.local_notification_settings." + laptop.session()["session"]["device_id"]
+    api(bob, target, "PUT", {"is_silenced": True, "other.client": 7})
+    close(laptop)
+    (store / "registered_at").write_text(str(int(time.time())))
+    laptop.start()
+    laptop.see("Encrypted", left=440)
+    assert enable not in buttons(laptop)
+    type_draft(laptop, "Primrose")
+    laptop.press_button("Send message")
+    laptop.press_button(enable)
+    until("accept unsilenced only the selected session", lambda: api(bob, target) == {"is_silenced": False, "other.client": 7})
+    until("local banner override", lambda: (store / "notifications.json").exists()
+          and json.loads((store / "notifications.json").read_text())["notificationsEnabled"])
+    assert enable not in buttons(bob) and enable not in buttons(laptop)
+
+    alice.click("DM", left=70, right=438)
+    path = quote(alice.selected(), safe="")
+    def notify(word):
+        return api(alice, f"rooms/{path}/send/m.room.message/{word}", "PUT", {
+            "msgtype":"m.text", "body":word, "m.mentions":{"user_ids":["@bob:chatrix.test"]}})["event_id"]
+    def history():
+        laptop.run("dunstctl", "close-all")
+        return laptop.run("dunstctl", "history").stdout
+    notify("Snowbell")
+    until("Snowbell in the native notification history", lambda: "Snowbell" in history())
+    laptop.open_settings()
+    laptop.press_button("Notifications")
+    laptop.press_button("Desktop notifications: on")
+    laptop.press_button("Back to chat")
+    close(laptop)
+    laptop.start()
+    laptop.see("Primrose", left=440)
+    event = notify("Nightshade")
+    until("Nightshade reached the account notification feed", lambda: any(
+        n["event"]["event_id"] == event for n in api(bob, "notifications?limit=20")["notifications"]))
+    dm = until("DM row with the new mention", lambda: next((b for b in buttons(laptop)
+               if b.startswith("Workshop DM,") and "mentions" in b), None))
+    laptop.press_button(dm)
+    laptop.see("Nightshade", left=440)
+    assert enable not in buttons(laptop) and "Nightshade" not in history()
+    print("PASS: Dismiss survived restart without losing the draft. The second session showed the prompt after a send during the registration grace period. Enable preserved its extra target field and delivered Snowbell. After disabling banners and restarting, Nightshade reached the account feed without a desktop banner or another prompt.", flush=True)
+
+
 def recorded_tone(path, frequency):
     import array
     import wave

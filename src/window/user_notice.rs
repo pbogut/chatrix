@@ -50,6 +50,42 @@ pub(super) fn sessions(
         .child(button(dismiss, false))
 }
 
+pub(super) fn notifications(
+    title: &'static str,
+    dark: bool,
+    cx: &mut Context<super::ChatWindow>,
+) -> Div {
+    let button = |label: &'static str, enable| {
+        Button::new(label)
+            .accessibility_label(format!("{label} desktop notification prompt"))
+            .px_2()
+            .py_1()
+            .on_click(cx.listener(move |this, _, _, _| {
+                this.backend.dispatch(Command::AnswerNotificationPrompt {
+                    device: this.device.clone(),
+                    enable,
+                });
+            }))
+            .child(label)
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .bg(rgb(if dark { 0x24292d } else { 0xf0f3f5 }))
+        .child(
+            div()
+                .flex_1()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                .child(div().child("Enable desktop notifications")),
+        )
+        .child(button("Enable", true))
+        .child(button("Dismiss", false))
+}
+
 pub(super) fn update_banner(
     update: crate::updates::Update,
     dark: bool,

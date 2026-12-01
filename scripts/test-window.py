@@ -71,6 +71,9 @@ class Desktop:
         self.env.pop("WAYLAND_DISPLAY", None)
         if sys.argv[1:] == ["--startup"]:
             self.env.update(XDG_CONFIG_HOME=str(root / name / "xdg"), XDG_CONFIG_DIRS=str(root / "system-config"))
+        if sys.argv[1:] == ["--notification-prompt"]:
+            self.config.mkdir(parents=True, exist_ok=True)
+            (self.config / "config.json").write_text(json.dumps({"setting_defaults": {"notificationsEnabled": False}}))
         if sys.argv[1:] in (["--room-report"], ["--message-selection"]):
             self.config.mkdir(parents=True, exist_ok=True)
             (self.config / "config.json").write_text(json.dumps({"report_event": {"admin_message_md": "Include the **incident** date."}}))
@@ -181,7 +184,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                       stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, portal)
             assert portal.stdout.readline().strip() == "ready"
-        if name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"]):
+        if (name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"])) or (
+                sys.argv[1:] == ["--notification-prompt"] and name in ("bob", "laptop")):
             dunst_config = root / "dunstrc"
             dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
             daemon = subprocess.Popen(["dunst", "-config", str(dunst_config)], env=self.env, stderr=subprocess.DEVNULL)
@@ -1942,14 +1946,21 @@ with ExitStack() as cleanup:
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] in (["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--commands"], ["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"], ["--links"], ["--room-calls"], ["--bridges"], ["--mjolnir"]):
+    if sys.argv[1:] in (["--notification-prompt"], ["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--commands"], ["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"], ["--links"], ["--room-calls"], ["--bridges"], ["--mjolnir"]):
         bob = Desktop("bob", root, cleanup)
-        bob.login()
+        if sys.argv[1:] == ["--notification-prompt"]:
+            bob.sign_in()
+        else:
+            bob.login()
         def api(desktop, path, method="GET", data=None):
             headers = {"Authorization": "Bearer " + desktop.session()["session"]["access_token"], "Content-Type": "application/json"}
             with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, method=method, headers=headers,
                                  data=json.dumps(data).encode() if data is not None else None)) as response:
                 return json.load(response)
+        if sys.argv[1:] == ["--notification-prompt"]:
+            from notification_journeys import desktop_prompt
+            desktop_prompt(alice, bob, lambda: Desktop("laptop", root, cleanup), api, until)
+            sys.exit(0)
         if sys.argv[1:] == ["--polls"]:
             from poll_journey import polls
             polls(alice, bob, api, until)

@@ -234,6 +234,8 @@ pub struct State {
     pub push_rules_revision: u64,
     pub push_rules: Option<matrix_sdk::ruma::push::Ruleset>,
     pub desktop_settings: crate::desktop::NotificationSettings,
+    desktop_notifications_supported: bool,
+    notification_prompt_title: Option<&'static str>,
     pub device_notifications_enabled: Option<bool>,
     pub desktop_notices: Vec<crate::desktop::Notice>,
     pub private_receipts_supported: Option<bool>,
@@ -369,12 +371,16 @@ impl State {
             .unwrap_or(self.grouped_notifications_default)
     }
     pub fn desktop_banners_enabled(&self) -> bool {
-        self.desktop_settings.enabled.unwrap_or_else(|| {
-            self.push_rules
-                .as_ref()
-                .and_then(|rules| rules.override_.get(".m.rule.master"))
-                .is_some_and(|rule| !rule.enabled || rule.actions.iter().any(|a| a.should_notify()))
-        })
+        self.desktop_settings.enabled.or(self.setting_defaults.desktop_notifications)
+            .unwrap_or_else(|| self.push_enabled())
+    }
+    fn push_enabled(&self) -> bool {
+        self.push_rules.as_ref().and_then(|rules| rules.override_.get(".m.rule.master"))
+            .is_some_and(|rule| !rule.enabled || rule.actions.iter().any(|a| a.should_notify()))
+    }
+    pub fn notification_prompt(&self) -> Option<&'static str> {
+        self.notification_prompt_title.filter(|_| self.desktop_notifications_supported
+            && !self.desktop_settings.prompt_hidden && !self.desktop_banners_enabled() && self.push_enabled())
     }
 
     pub fn send_public_receipts(&self) -> bool {
@@ -514,6 +520,7 @@ pub enum Command {
     UnshareAddress { server: String, medium: matrix_sdk::ruma::thirdparty::Medium, address: String },
     SetIdentityServer { expected: Option<String>, review: Option<DirectoryReview> },
     DesktopNotifications(String, Option<bool>),
+    AnswerNotificationPrompt { device: String, enable: bool },
     WindowPreference(String, bool),
     #[cfg(target_os = "linux")]
     Startup(String),
@@ -1196,6 +1203,7 @@ impl Actor {
                 handle.edit(|s| s.notice = format!("Checking unverified sessions: {e}"));
             }
         }));
+        let show_initial_notification_prompt = crate::updates::initial_delay(&account.directory).is_zero();
         self.account = Some(account);
         if let Err(error) = self.load_identity_server().await {
             self.handle.edit(|s| s.notice = format!("Reading identity server: {error:#}"));
@@ -1346,6 +1354,15 @@ impl Actor {
                             }
                         }
                         if first {
+                            let supported = crate::desktop::supports_notifications().await;
+                            activity_handle.edit(|s| {
+                                if s.device == device {
+                                    s.desktop_notifications_supported = supported;
+                                    if show_initial_notification_prompt {
+                                        s.notification_prompt_title.get_or_insert("Notifications");
+                                    }
+                                }
+                            });
                             let _ = client
                                 .state_store()
                                 .set_custom_value_no_read(SUMMARY_FILTER, vec![1])
@@ -2225,6 +2242,21 @@ impl Actor {
                     crate::desktop::NotificationSettings::change(&account.directory, &key, value)?;
                 self.handle.edit(|s| s.desktop_settings = settings);
             }
+            Command::AnswerNotificationPrompt { device, enable } => {
+                ensure!(self.matches(&device), "the signed-in session has changed");
+                if self.handle.state.read().unwrap().notification_prompt().is_none() {
+                    return Ok(Value::Null);
+                }
+                let key = if enable {
+                    crate::desktop::set_device_enabled(client, &device, Some(true)).await?;
+                    self.handle.edit(|s| s.device_notifications_enabled = Some(true));
+                    "notificationsEnabled"
+                } else {
+                    "notifications_hidden"
+                };
+                let settings = crate::desktop::NotificationSettings::change(&account.directory, key, Some(true))?;
+                self.handle.edit(|s| s.desktop_settings = settings);
+            }
             #[cfg(target_os = "linux")]
             Command::Startup(choice) => {
                 let mode = crate::desktop::autostart::Startup::set(&choice)?;
@@ -2808,6 +2840,9 @@ impl Actor {
 
     fn reveal_after_send(&self, room: &str, thread: Option<&str>) {
         self.handle.edit(|s| {
+            if s.rooms.iter().any(|r| r.id == room && r.active_member_count > 1) {
+                s.notification_prompt_title = Some("Don't miss a reply");
+            }
             if s.selection.room != room || !s.appearance.scroll_to_bottom_on_send(&s.preferences, &s.setting_defaults) {
                 return;
             }
