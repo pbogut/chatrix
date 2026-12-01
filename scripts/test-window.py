@@ -4084,10 +4084,12 @@ with ExitStack() as cleanup:
         alice.env.update(PATH=str(bin_dir) + ":" + alice.env["PATH"], CHATRIX_OPENED_URLS=str(opened))
         alice.start()
         alice.see("Orchard")
-        link = alice.see("https://garden.example/guide")
-        alice.xdo("mousemove", "--window", alice.window, int(link["left"]) + int(link["width"]) // 2,
-                  int(link["top"]) + int(link["height"]) // 2, "mousedown", 1, "sleep", "0.12", "mouseup", 1)
+        alice.click("https://garden.example/guide")
         until("notice link opened", lambda: opened.exists() and "https://garden.example/guide" in opened.read_text().splitlines())
+        until("notice link accessible by name", lambda:
+              alice.accessible_controls("--link", "https://garden.example/guide").strip() == "pressed")
+        until("accessible link opened the same address", lambda:
+              opened.read_text().splitlines().count("https://garden.example/guide") == 2)
         alice.press_button("Acknowledge notice")
         until("notice dismissed", lambda: "Acknowledge notice" not in json.loads(alice.accessible_controls()))
         alice.open_settings()

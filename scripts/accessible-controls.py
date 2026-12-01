@@ -12,7 +12,8 @@ desktop = Atspi.get_desktop(0)
 pid = int(sys.argv[1])
 buttons = {}
 focused = []
-role = Atspi.Role.MENU_ITEM if sys.argv[2:3] == ["--menu-item"] else Atspi.Role.PUSH_BUTTON
+role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK}.get(
+    sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
 
 
 def visit(node):
@@ -38,7 +39,7 @@ for i in range(desktop.get_child_count()):
 
 if sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
-elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"]):
+elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"], ["--link"]):
     node = buttons.get(sys.argv[3])
     # A rerender can retire the node after the walk. The caller waits for
     # "pressed" and retries the lookup against the next tree if needed.
