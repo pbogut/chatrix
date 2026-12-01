@@ -599,6 +599,9 @@ export default class Timeline extends View {
         .child(body);
     };
     const edit = messageEditDraft();
+    if (this.mode === "Edit" && !edit?.rowId) {
+      this.target = null; this.mode = "";
+    }
     if (edit?.rowId && (!this.target || this.mode === "Edit" && this.eventId === edit.eventId && this.target !== edit.rowId)) {
       this.mode = "Edit"; this.eventId = edit.eventId; this.target = edit.rowId; this.error = "";
       this.input.set_value(edit.text);
@@ -702,13 +705,17 @@ export default class Timeline extends View {
         })
        .when(edit && !edit.rowId, el => el.child(h_flex().items_center().gap(6).px(8)
          .child("Unfinished message edit")
-         .child(Button.new("find-edit").child("View edited message").on_click((_, cx) => {
-           cx.spawn(async cx => {
-             try { await openTimelineEvent(room, edit.eventId); }
-             catch (error) { this.navError = String(error); cx.notify(); }
-           });
-         }))
-         .child(Button.new("discard-edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))))
+          .child(Button.new("find-edit").accessibility_label("View edited message").child("View edited message").on_click((_, cx) => {
+            cx.spawn(async cx => {
+              try {
+                await openTimelineEvent(room, edit.eventId);
+                this.editError = messageEditDraft()?.rowId ? null : {event:edit.eventId, text:"This message can no longer be edited."};
+              } catch (error) { this.editError = {event:edit.eventId, text:String(error)}; }
+              if (selectedRoom() === room && messageEditDraft()?.eventId === edit.eventId) cx.notify();
+            });
+          }))
+          .child(Button.new("discard-edit").accessibility_label("Discard edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))
+          .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
        .when(!!target, el => el.child(this.actions(target, colors)));
   }
 }

@@ -395,6 +395,7 @@ impl State {
 
 type Reply = oneshot::Sender<Result<Value>>;
 enum Event {
+    Flush(oneshot::Sender<()>),
     LoginQr(Result<()>),
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
@@ -651,6 +652,13 @@ impl Backend {
     pub fn dispatch(&self, command: Command) {
         let _ = self.tx.send(Event::Request(command, None));
     }
+    /// Wait for commands already queued by the window, including local draft writes.
+    pub async fn flush(&self) {
+        let (done, received) = oneshot::channel();
+        if self.tx.send(Event::Flush(done)).is_ok() {
+            let _ = received.await;
+        }
+    }
     pub fn set_system_dark(&self, dark: bool) {
         if self.state.read().unwrap().system_dark != dark {
             self.edit(|s| s.system_dark = dark);
@@ -824,6 +832,10 @@ impl Actor {
             };
             let Some(event) = event else { break };
             let result = match event {
+                Event::Flush(done) => {
+                    let _ = done.send(());
+                    continue;
+                }
                 Event::LoginQr(result) => self.finish_login_qr(result).await,
                 Event::BrowserLogin(result) => {
                     self.browser_login = None;

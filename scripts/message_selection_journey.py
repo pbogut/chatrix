@@ -278,3 +278,45 @@ def run(alice, bob, until, server):
     alice.see("Willow", left=440, right=800)
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: enabling developer mode added View related event to the thread menu. It returned the room timeline to the thread root and kept the draft.", flush=True)
+
+    alice.press_button("Send message")
+    target = until("room draft sent as an ordinary event", lambda: next((e["event_id"] for e in api("/messages?dir=b&limit=5")["chunk"]
+                   if e["content"].get("body") == "RoomDraft" and "m.relates_to" not in e["content"]), None))
+    x, y, _, h = json.loads(alice.accessible_controls("--bounds", "Send message"))
+    alice.xdo("mousemove", "--window", alice.window, x - 30, y + h // 2, "click", 1, "type", "Hawthorn")
+    alice.see("Hawthorn", left=440, right=800)
+    bounds = alice.see("RoomDraft", left=440, right=800)
+    alice.xdo("mousemove", "--window", alice.window, int(bounds["left"]) + 8, int(bounds["top"]) + 5, "click", 3)
+    alice.press_button("Edit")
+    alice.xdo("key", "ctrl+a", "type", "Marigold")
+    alice.see("Marigold", left=440, right=800)
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    for i in range(70):
+        api(f"/send/m.room.message/gap{i}", {"msgtype":"m.text", "body":f"Crocus {i}"})
+    alice.start()
+    alice.see("Crocus", left=440, right=800)
+    alice.press_button("View edited message")
+    alice.see("Marigold", left=440, right=800)
+    alice.see("RoomDraft", left=440, right=800)
+    alice.press_button("Send message")
+    assert until("sent independent draft", lambda: sent("Hawthorn"))["body"] == "Hawthorn"
+    restart()
+    restored = until("restored edit or its earlier-message action", lambda: set(json.loads(alice.accessible_controls()))
+                     & {"View edited message", "Confirm Edit"})
+    if "View edited message" in restored:
+        alice.press_button("View edited message")
+    alice.see("Marigold", left=440, right=800)
+    redact_url = path + "/redact/" + quote(target, safe="") + "/outdated"
+    with urlopen(Request(redact_url, b"{}", {"Authorization":"Bearer " + alice.session()["session"]["access_token"],
+                                            "Content-Type":"application/json"}, method="PUT")):
+        pass
+    alice.press_button("Discard edit")
+    edit_buttons = {"Confirm Edit", "View edited message", "Discard edit"}
+    until("discard closed the unavailable edit", lambda: edit_buttons.isdisjoint(json.loads(alice.accessible_controls())))
+    restart()
+    alice.see("Hawthorn", left=440, right=800)
+    controls = json.loads(alice.accessible_controls())
+    assert edit_buttons.isdisjoint(controls), controls
+    assert api("/relations/" + quote(target, safe="") + "/m.replace/m.room.message", version="v1")["chunk"] == []
+    print("PASS: View edited message reopened an edit beyond a sync gap. Sending the separate composer draft kept that edit across restart. After the original was redacted, Discard removed the saved edit without sending a replacement.", flush=True)

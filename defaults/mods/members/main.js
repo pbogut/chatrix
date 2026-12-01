@@ -241,6 +241,9 @@ export default class Members extends View {
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
         const edit = messageEditDraft(thread.root);
+        if (this.threadMenu?.prompt === "Edit" && this.threadMenu.key !== edit?.rowId) {
+          this.threadMenu = null;
+        }
         if (!this.threadMenu && edit?.rowId) {
           this.editReply.set_value(edit.text);
           this.threadMenu = {root:thread.root, key:edit.rowId, prompt:"Edit", eventId:edit.eventId, input:this.editReply};

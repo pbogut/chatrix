@@ -70,6 +70,11 @@ fn main() -> Result<()> {
     });
     app.run(move |cx| {
         cx.set_app_identity("org.chatrix.Chatrix", "Chatrix");
+        let flush = backend.clone();
+        cx.on_app_quit(move |_| {
+            let backend = flush.clone();
+            async move { backend.flush().await }
+        }).detach();
         herdr_shell::init(cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
