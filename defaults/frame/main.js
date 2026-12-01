@@ -1352,6 +1352,8 @@ export default class Account extends View {
       content.child(button("back-settings", "Back to settings", cx => { this.keyboard = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Keyboard shortcuts"))
+        .child(label("Send message: " + (p.ctrlEnterToSend ? modifier + "+Enter" : "Enter")))
+        .child(label("New line: " + (p.ctrlEnterToSend ? "Enter" : "Shift+Enter")))
         .child(label("Open settings: " + modifier + "+,"))
         .child(label("Account menu: " + modifier + "+`"))
         .child(label("Expand or collapse spaces: " + modifier + "+Shift+D"))
@@ -1359,6 +1361,7 @@ export default class Account extends View {
         .child(label("Switch to a space by its position in the rail: " + modifier + "+1 to 9"))
         .child(label("Jump to room: " + modifier + "+K"))
         .child(label("Previous or next room: Alt+Up or Alt+Down"))
+        .child(label("Next or previous landmark: F6 or Shift+F6"))
         .child(label("Previous or next unread room: Alt+Shift+Up or Alt+Shift+Down"))
         .child(label("Toggle room details: " + modifier + "+."))
         .child(label("Home: " + (modifier === "Cmd" ? "Ctrl+Shift+H" : "Ctrl+Alt+H")))
@@ -1367,9 +1370,7 @@ export default class Account extends View {
         .when(p.markdown, el => el.child(label("Bold: " + modifier + "+B")).child(label("Italics: " + modifier + "+I"))
           .child(label("Code: " + modifier + "+E")).child(label("Quote: " + modifier + "+Shift+>"))
           .child(label("Insert link: " + modifier + "+Shift+L")))
-        .when(p.ctrlFForSearch, el => el.child(label("Search the room: " + modifier + "+F")))
-        .child(label("Send message: " + (p.ctrlEnterToSend ? modifier + "+Enter" : "Enter")))
-        .child(label("New line: " + (p.ctrlEnterToSend ? "Enter" : "Shift+Enter")));
+        .when(p.ctrlFForSearch, el => el.child(label("Search the room: " + modifier + "+F")));
     } else if (this.keyFiles) {
       const exporting = this.keyFiles === "export";
       const title = exporting ? "Export room keys" : "Import room keys";

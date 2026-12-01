@@ -34,6 +34,7 @@ actions!(
 struct Panel {
     path: PathBuf,
     root: Entity<ShellRoot>,
+    focus: FocusHandle,
     _watch: Watcher,
 }
 
@@ -44,6 +45,12 @@ struct SelectSpaceNumber(usize);
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = chatrix, no_json)]
 struct NavigateRoomList(&'static str);
+
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = chatrix, no_json)]
+struct CycleLandmark {
+    backwards: bool,
+}
 
 struct PanelDrag {
     id: String,
@@ -215,6 +222,8 @@ impl ChatWindow {
             let _ = handle.update(cx, |_, window, _| window.activate_window());
         });
         cx.bind_keys([
+            KeyBinding::new("f6", CycleLandmark { backwards: false }, None),
+            KeyBinding::new("shift-f6", CycleLandmark { backwards: true }, None),
             KeyBinding::new("alt-up", NavigateRoomList("previous-room"), None),
             KeyBinding::new("alt-down", NavigateRoomList("next-room"), None),
             KeyBinding::new("alt-shift-up", NavigateRoomList("previous-unread-room"), None),
@@ -232,6 +241,14 @@ impl ChatWindow {
             ),
         ]);
         menus::install(cx);
+        App::on_action(cx, |action: &CycleLandmark, cx| {
+            if let Some(window) = cx.active_window().and_then(|w| w.downcast::<ChatWindow>()) {
+                let backwards = action.backwards;
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |this, window, cx| this.cycle_landmark(backwards, window, cx));
+                });
+            }
+        });
         cx.bind_keys((1..=9).map(|number| KeyBinding::new(
             &format!("secondary-{number}"), SelectSpaceNumber(number), None,
         )));
@@ -746,6 +763,7 @@ impl ChatWindow {
         Ok(Panel {
             path,
             root,
+            focus: cx.focus_handle(),
             _watch: watch,
         })
     }
@@ -839,6 +857,38 @@ impl ChatWindow {
         .detach();
     }
 
+    fn cycle_landmark(&mut self, backwards: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.device.is_empty() || self.frame.is_some() || self.share_view.is_some() || self.profile_panel.is_some()
+            || self.switcher_panel.is_some() || self.menu.is_some() || window.has_active_prompt()
+        {
+            return;
+        }
+        let home = self.backend.state.read().unwrap().selection.room.is_empty();
+        let stops = [
+            ("spaces", "focus-active-space"),
+            ("rooms", "focus-room-search"),
+            ("rooms", "focus-room-row"),
+            (if home { "timeline" } else { "composer" }, "focus-chat"),
+        ];
+        let in_search = window.context_stack().iter().any(|key| key.contains("ChatrixRoomListSearch"));
+        let current = stops.iter().position(|(id, name)| {
+            (*name != "focus-room-search" || in_search)
+                && self.panels.get(*id).is_some_and(|p| p.focus.contains_focused(window, cx))
+        });
+        let count = stops.len();
+        let step = if backwards { count - 1 } else { 1 };
+        let start = current.unwrap_or(count - 1);
+        for offset in 1..=count {
+            let (id, name) = stops[(start + step * offset) % count];
+            if let Some(panel) = self.panels.get(id)
+                && self.chat_focus.contains(&panel.focus, window)
+                && ShellRoot::dispatch_root_action(&panel.root, name, window, cx)
+            {
+                break;
+            }
+        }
+    }
+
     fn node(
         &self,
         node: &Node,
@@ -856,7 +906,7 @@ impl ChatWindow {
         };
         let element = match &node.kind {
             Kind::Block { .. } => div().when_some(self.panels.get(&node.id), |el, panel| {
-                el.child(panel.root.clone())
+                el.track_focus(&panel.focus).child(panel.root.clone())
             }),
             Kind::Row { children } => {
                 let measured = children

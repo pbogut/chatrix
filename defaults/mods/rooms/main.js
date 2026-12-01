@@ -24,7 +24,9 @@ function roomRank(room, sort, showActivity) {
 }
 
 export default class Rooms extends View {
-  init() {
+  init(_, cx) {
+    this.searchFocus = cx.focus_handle();
+    this.roomFocus = cx.focus_handle();
     this.query = InputState.new({placeholder: "Name, room ID or alias"});
     this.query.on("submit", (_, cx) => this.search(cx, false));
     this.query.on("change", (_, cx) => { this.page = null; cx.notify(); });
@@ -516,7 +518,9 @@ export default class Rooms extends View {
     }
     const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
     const selected = selectedRoom();
-    const revealIndex = this.revealRoom === selected ? visible.findIndex(r => r.id === selected) : -1;
+    const selectedIndex = visible.findIndex(r => r.id === selected && !r.key);
+    const focusIndex = selectedIndex >= 0 ? selectedIndex : visible.findIndex(r => !r.key);
+    const revealIndex = this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
     const movable = sections.filter(section => section.custom || section.tag === "chats");
     const reorder = movable.length > 1 ? {
       labels: Object.fromEntries(movable.map(section => [section.id, section.title])),
@@ -554,12 +558,18 @@ export default class Rooms extends View {
             .rounded(12).bg(colors.brand).text_color(colors.background).font_semibold().text_size(12 + fontDelta)
             .child(count > 99 ? "99+" : String(count))))
           .when(!count && !invited && bold, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted))));
-      return div().id(r.id).relative().pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
-        .cursor_pointer().accessibility_label(label).child(content)
+      return Button.new(r.id).item_action(r.id).relative().w_full()
+        .when(i === focusIndex, el => el.track_focus(this.roomFocus))
+        .pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
+        .cursor_pointer().accessibility_label(label).focus(el => el.border(2).border_color(colors.accent)).child(content.flex_1().min_w(0))
         .when(active, el => el.child(div().absolute().left(0).top(i && !compact ? 9 : 5)
           .bottom(i < visible.length - 1 && !compact ? 9 : 5).w(4).rounded(2).bg(colors.brand)));
     };
-    return navigation(root).child(h_flex().items_center().gap(4).py(12)
+    return navigation(root).on_action("focus-room-search", () => this.searchFocus.focus())
+      .when(focusIndex >= 0, el => el.on_action("focus-room-row", (_, cx) => {
+        this.roomFocus.focus(); cx.notify();
+      }))
+      .child(h_flex().items_center().gap(4).py(12)
       .child(space ? div().flex_1().child(Popover.new("space-menu-" + space.id)
         .open(this.spaceMenu === space.id).on_open_change((open, cx) => { this.spaceMenu = open ? space.id : null; cx.notify(); })
         .trigger(Button.new("space-title").accessibility_label("Open space menu").tooltip("Open space menu")
@@ -582,9 +592,9 @@ export default class Rooms extends View {
        })).children(space.children.filter(id => spaces.has(id) && id !== space.id).map(id =>
         div().id("subspace-" + id).cursor_pointer().py(4).on_click(() => selectSpace(id))
           .child("Subspace: " + spaces.get(id).name))))
-      .child(h_flex().items_center().gap(4)
+      .child(h_flex().key_context("ChatrixRoomListSearch").items_center().gap(4)
         .child(Input.new(this.find).flex_1().min_w(0).h(32).px(8).rounded(6).bg(colors.field))
-        .child(Button.new("jump").px(6).py(4).rounded(6).cursor_pointer().text_size(13)
+        .child(Button.new("jump").track_focus(this.searchFocus).px(6).py(4).rounded(6).cursor_pointer().text_size(13)
           .accessibility_label("Jump to room").hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
           .on_click(() => showRoomSwitcher(true)).child("Jump")))
       .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child("Loading rooms…")))

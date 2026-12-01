@@ -445,7 +445,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Oldest unread message | Shift+Page Up | Room with unread history | Start below the read marker; check which message appears after the jump. |
 | Scroll up / down | Page Up / Page Down | Timeline | Scroll several messages in both directions without changing rooms. |
 | First / last downloaded message | Ctrl+Home / Ctrl+End | Timeline | Compare the first and last visible events with the loaded history. |
-| Select room | Enter | Focused room-list item | Move focus to another row, then open it. |
+| Select room | Enter | Focused room-list item | `--keyboard` filters out the workshop, focuses the first DM without leaving the workshop, then opens the DM with Enter. |
 | Collapse / expand section | Left / Right | Room-list section | Collapse and reopen it, then move into its first room. |
 | Next / previous room-list item | Down / Up | Focus in room list | Move the highlight without opening the item until Enter. |
 | Toggle user menu | Mod+backtick | Main window | `--keyboard` opens and closes the menu in both clients. In Chatrix, typing continues in the same draft. |
@@ -459,7 +459,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Open user settings | Cmd+comma | Desktop; listed by Element on macOS | `--layout` checks Chatrix's Ctrl+comma equivalent on Linux. |
 | Switch to space by number | Mod+1 through Mod+9 | Desktop | `--spaces` selects Lab, All and Home from the composer. An unassigned ninth shortcut leaves the space unchanged; typing continues in the original room draft. |
 | Back / forward | Alt+Left / Alt+Right; Cmd+[ / Cmd+] on macOS | Desktop navigation history | Visit a room and a space, retrace both, and follow a new branch. |
-| Next / previous landmark | F6 / Shift+F6 | Desktop | Cycle through the visible panels. Repeat with the right panel closed. |
+| Next / previous landmark | F6 / Shift+F6 | Desktop main window | `--keyboard` wraps in both directions through the active space, room search, selected or first room row, and composer or Home. Chatrix skips a collapsed or removed room list. Opening People does not add a stop. |
 | Dismiss dialog or menu | Escape | Focus in an open dialog or menu | Close the topmost dialog and check focus returns to its trigger. |
 | Activate button | Enter | Focused button | Tab to a control and activate it once. |
 | Save | Mod+S | Editor with a save action | Change a value, save, then reopen the editor. |

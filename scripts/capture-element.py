@@ -417,6 +417,17 @@ def capture(root, output, mode):
                         page.add_locator_handler(later, lambda: later.click())
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
                         composer.focus()
+                        landmarks = [
+                            page.locator(".mx_SpaceButton_active").first,
+                            page.locator("#room-list-search-button"),
+                            page.locator(".mx_RoomListItemView_selected").first,
+                            composer,
+                        ]
+                        for key, order in [("F6", (0, 1, 2, 3)), ("Shift+F6", (2, 1, 0, 3))]:
+                            for index in order:
+                                page.keyboard.press(key)
+                                expect(landmarks[index]).to_be_focused()
+                        print("PASS: F6 and Shift+F6 wrapped between the active space, Search, selected room and composer in Element Desktop.", flush=True)
                         rail = page.locator("nav.mx_SpacePanel")
                         collapsed = rail.bounding_box()["width"]
                         page.keyboard.press("Control+Shift+d")

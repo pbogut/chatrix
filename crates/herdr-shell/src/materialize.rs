@@ -605,6 +605,7 @@ impl Behavior {
     /// node only for an element that has an id — so both halves need one.
     fn needs_identity(&self) -> bool {
         self.focus_handle.is_some()
+            || self.accessibility_label.is_some()
             || self.tooltip.is_some()
             || self.tab_index.is_some()
             || self.tab_stop.is_some()
@@ -2562,6 +2563,9 @@ fn honours_input(component: &Component) -> bool {
 /// The accessibility semantics GPUI reads off the element itself.
 fn with_aria<E: StatefulInteractiveElement>(element: E, behavior: &Behavior) -> E {
     let mut element = element;
+    if let Some(label) = &behavior.accessibility_label {
+        element = element.aria_label(label.clone());
+    }
     if let Some(role) = behavior.role {
         element = element.role(role);
     }

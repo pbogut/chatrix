@@ -3628,7 +3628,28 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--keyboard"]:
         alice.click("Close", left=800)
+        alice.click("All", right=68)
         alice.type_message("Ced")
+        def focus_key(key, name):
+            alice.xdo("key", key)
+            try:
+                until("keyboard focus on " + name,
+                      lambda: name in json.loads(alice.accessible_controls("--focused")), timeout=6)
+            except AssertionError as error:
+                raise AssertionError(f"{error}; focused: {alice.accessible_controls('--focused')}") from error
+        def room_landmarks():
+            focus_key("F6", "All")
+            focus_key("F6", "Jump to room")
+            focus_key("F6", "Encrypted workshop")
+            alice.xdo("key", "F6")
+            alice.xdo("type", "ar")
+            alice.see("Cedar", left=440)
+            focus_key("shift+F6", "Encrypted workshop")
+            focus_key("shift+F6", "Jump to room")
+            focus_key("shift+F6", "All")
+            alice.xdo("key", "shift+F6", "BackSpace", "BackSpace")
+            alice.see("Ced", left=440)
+        room_landmarks()
         alice.xdo("key", "ctrl+shift+d")
         alice.see("Create", right=200)
         alice.see("Load", left=565, right=580)
@@ -3693,6 +3714,12 @@ with ExitStack() as cleanup:
         alice.see("Cedarwood", left=440)
         alice.xdo("key", "BackSpace", "BackSpace", "BackSpace", "BackSpace")
         assert alice.selected() == ROOM
+        focus_key("shift+F6", "Workshop DM")
+        assert alice.selected() == ROOM
+        alice.xdo("key", "Return")
+        until("Enter opened the focused DM", lambda: alice.selected() != ROOM)
+        jump("Encrypted")
+        alice.see("Cedar", left=440)
         folder = alice.config / "mods/personal-rooms"
         shutil.copytree(alice.config / "shipped/mods/rooms", folder)
         source = folder / "main.js"
@@ -3721,6 +3748,37 @@ with ExitStack() as cleanup:
             alice.see("Cedar", left=440)
         visit_contact()
         print("PASS: the same keyboard journey opened Bob's contact in Chatrix. Escape restored the DM composer, the first draft stayed in its room, and the journey worked again with a hot-reloaded personal room list.", flush=True)
+        alice.xdo("key", "ctrl+period")
+        alice.see("Members", left=800)
+        source.write_text(source.read_text().replace("visible.reverse();", """
+            visible.reverse();
+            visible.unshift(...Array.from({length: 50}, (_, i) => ({
+              id:"group-" + i, key:"group-" + i, title:"Group " + i
+            })));
+        """))
+        until("personal list placed the selected room off screen", lambda:
+              "Collapse Group 0" in json.loads(alice.accessible_controls()) and
+              "Encrypted workshop" not in json.loads(alice.accessible_controls()))
+        alice.type_message("")
+        alice.xdo("key", "BackSpace", "BackSpace")
+        room_landmarks()
+        alice.xdo("key", "ctrl+alt+h")
+        alice.see("Welcome", left=440)
+        focus_key("F6", "Home")
+        focus_key("shift+F6", "Welcome home")
+        alice.xdo("mousemove", "--window", alice.window, 437, 360, "click", "--repeat", 2, 1)
+        until("room list collapsed", lambda: "Jump to room" not in json.loads(alice.accessible_controls()))
+        focus_key("F6", "Home")
+        focus_key("F6", "Welcome home")
+        alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
+        until("room list expanded", lambda: "Jump to room" in json.loads(alice.accessible_controls()))
+        saved = json.loads(layout.read_text())
+        saved["children"] = [node for node in saved["children"] if node["id"] != "rooms"]
+        layout.write_text(json.dumps(saved))
+        until("removed room-list mod", lambda: "Jump to room" not in json.loads(alice.accessible_controls()))
+        focus_key("F6", "Home")
+        focus_key("F6", "Welcome home")
+        print("PASS: Chatrix's landmarks wrapped both ways, including with a personal room list. F6 skipped the removed panel and reached Home without changing the selected space.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--diagnostics"]:
         from diagnostic_journey import reports

@@ -115,6 +115,7 @@ function creationGroup(count, expanded, reveal) {
 
 export default class Timeline extends View {
   init(_, cx) {
+    this.homeFocus = cx.focus_handle();
     this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
     this.input.on("submit", (_, cx) => this.submit(cx));
@@ -375,7 +376,10 @@ export default class Timeline extends View {
     if (!room) {
       this.room = null;
       this.home ??= new Home();
-      return this.home.render(colors, fontDelta);
+      return this.home.render(colors, fontDelta).track_focus(this.homeFocus)
+        .role("main").accessibility_label("Welcome home")
+        .focus(el => el.border(2).border_color(colors.accent))
+        .on_action("focus-chat", () => this.homeFocus.focus());
     }
     this.home = null;
     let roomMembers;

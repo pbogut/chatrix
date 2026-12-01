@@ -6,6 +6,7 @@ import { rooms, selectedSpace, spaceOrder, selectSpace, selectRoom, openSettings
   accountMenuOpen, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
+  init(_, cx) { this.activeSpace = cx.focus_handle(); }
   quickSettings({colors, theme, customThemes}) {
     const themes = [["system", "Match system theme"], ["light", "Light"], ["dark", "Dark"],
       ...customThemes.map(name => ["custom-" + name, name])];
@@ -83,6 +84,7 @@ export default class Spaces extends View {
     const roomMap = new Map(rooms().map(r => [r.id, r]));
     const names = {"home-space": prefs.allRoomsInHome ? "All chats" : "Home", "orphans-space": "Other", "video-rooms-space": "Video", "": "All"};
     const spaces = spaceOrder().map(id => roomMap.get(id) || {id, name:names[id]});
+    const active = selectedSpace();
     const appearance = presentation();
     const { colors, fontDelta, threadNotificationsOnly } = appearance;
     const me = myProfile();
@@ -90,6 +92,7 @@ export default class Spaces extends View {
     const item = (id, title, action) => div().id(id).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.selected)).on_click((_, cx) => { showAccountMenu(false); action(cx); }).child(title);
     return v_flex().size_full().bg(colors.rail).border_r(1).border_color(colors.border)
+      .when(spaces.some(s => s.id === active), el => el.on_action("focus-active-space", () => this.activeSpace.focus()))
        .p(8).gap(8).text_color(colors.text).text_size(16 + fontDelta)
         .child(h_flex().items_center().justify_between().child(Popover.new("user-menu").open(accountMenuOpen())
           .on_open_change(open => showAccountMenu(open))
@@ -107,9 +110,12 @@ export default class Spaces extends View {
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
           .children(spaces.map(s => {
-            const entry = (expanded ? h_flex().items_center().gap(8) : div())
-             .id("space-" + s.id).px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
-            .bg(s.id === selectedSpace() ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
+            const entry = Button.new("space-" + s.id).accessibility_label(s.name)
+             .when(s.id === active, el => el.track_focus(this.activeSpace))
+             .when(expanded, el => el.gap(8)).when(!expanded, el => el.flex_col().items_start())
+             .w_full().justify_start().px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
+             .bg(s.id === active ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
+             .focus(el => el.border(2).border_color(colors.accent))
               .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, 30, true))).child(s.name);
             return s.id === "home-space" ? this.homeContext(entry, prefs.allRoomsInHome, colors) : entry;
           })))
