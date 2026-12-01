@@ -1494,6 +1494,17 @@ export default class Account extends View {
     } else if (this.preferences && !this.timelinePage) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
+      const scopedToggle = (el, key, title, name, deviceLabel, override, inherited) => {
+        if (!override) {
+          el.child(toggle(key, title, p[key]));
+          if (!inherited) el.child(button("reset-" + key, "Restore default " + name,
+            cx => this.run(cx, "accountPreference", key, "")));
+        }
+        el.child(button("device-" + key, deviceLabel + " on this device: " + (p[key] ? "on" : "off"),
+          cx => this.run(cx, "appearance", key, String(!p[key]))));
+        if (override) el.child(button("inherit-" + key, "Use account " + name, cx => this.run(cx, "appearance", key, "")));
+        return el;
+      };
       content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
         .child(h_flex().gap(6).child(button("back-chat", "Back to chat", () => closeSettings()))
           .child(button("view-shortcuts", "View shortcuts", cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
@@ -1563,24 +1574,12 @@ export default class Account extends View {
         .child(toggle("SpotlightSearch.showNsfwPublicRooms", "Show NSFW content", p.showNsfwPublicRooms))
         .when(!p.nsfwPublicRoomsInherited, el => el.child(button("reset-directory-filter", "Restore default directory filter",
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
+        .child(div().font_semibold().child("Images and videos"))
+        .map(el => scopedToggle(el, "autoplayGifs", "Autoplay GIFs", "GIF autoplay", "Autoplay GIFs", p.autoplayGifsDeviceOverride, p.autoplayGifsInherited))
         .child(div().font_semibold().child("Code blocks"))
-        .map(el => {
-          for (const [key, title, name, deviceLabel, override, inherited] of [
-            ["showCodeLineNumbers", "Show line numbers in code blocks", "code line numbers", "Code line numbers", p.codeLineNumbersDeviceOverride, p.codeLineNumbersInherited],
-            ["expandCodeByDefault", "Expand code blocks by default", "code expansion", "Expand code blocks", p.expandCodeDeviceOverride, p.expandCodeInherited],
-            ["enableSyntaxHighlightLanguageDetection", "Enable automatic language detection for syntax highlighting", "language detection", "Detect code languages", p.detectCodeLanguageDeviceOverride, p.detectCodeLanguageInherited],
-          ]) {
-            if (!override) {
-              el.child(toggle(key, title, p[key]));
-              if (!inherited) el.child(button("reset-" + key, "Restore default " + name,
-                cx => this.run(cx, "accountPreference", key, "")));
-            }
-            el.child(button("device-" + key, deviceLabel + " on this device: " + (p[key] ? "on" : "off"),
-              cx => this.run(cx, "appearance", key, String(!p[key]))));
-            if (override) el.child(button("inherit-" + key, "Use account " + name, cx => this.run(cx, "appearance", key, "")));
-          }
-          return el;
-        })
+        .map(el => scopedToggle(el, "showCodeLineNumbers", "Show line numbers in code blocks", "code line numbers", "Code line numbers", p.codeLineNumbersDeviceOverride, p.codeLineNumbersInherited))
+        .map(el => scopedToggle(el, "expandCodeByDefault", "Expand code blocks by default", "code expansion", "Expand code blocks", p.expandCodeDeviceOverride, p.expandCodeInherited))
+        .map(el => scopedToggle(el, "enableSyntaxHighlightLanguageDetection", "Enable automatic language detection for syntax highlighting", "language detection", "Detect code languages", p.detectCodeLanguageDeviceOverride, p.detectCodeLanguageInherited))
         .child(div().font_semibold().child("Timeline preferences"))
         .map(developerModeControls)
         .child(label("These preferences apply to your Matrix account."))

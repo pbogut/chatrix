@@ -37,7 +37,7 @@ impl Metadata {
         let image = self
             .image
             .filter(|uri| uri.is_valid())
-            .and_then(|uri| session.register(MediaSource::Plain(uri), 320, false));
+            .and_then(|uri| session.register(MediaSource::Plain(uri), super::Preview::Still(320)));
         if title.is_empty() && description.is_empty() && image.is_none() {
             return None;
         }

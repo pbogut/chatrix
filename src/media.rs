@@ -188,14 +188,21 @@ impl Attachment {
 
 struct Entry {
     request: MediaRequestParameters,
-    edge: u32,
+    preview: Preview,
     state: Load,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Preview {
+    Avatar(u32),
+    Still(u32),
+    Gif,
 }
 
 enum Load {
     Available,
     Loading,
-    Ready { png: Vec<u8>, used: Instant },
+    Ready { bytes: Vec<u8>, used: Instant },
     Failed(Instant),
 }
 
@@ -411,7 +418,7 @@ impl Media {
             .lock()
             .unwrap()
             .as_mut()?
-            .register(MediaSource::Plain(uri?), 64, true)
+            .register(MediaSource::Plain(uri?), Preview::Avatar(64))
     }
 
     pub fn avatar_thumbnail(&self, id: &str, edge: u32) -> Option<String> {
@@ -419,7 +426,7 @@ impl Media {
             let mut guard = self.session.lock().unwrap();
             let session = guard.as_mut()?;
             let source = session.images.get(id)?.request.source.clone();
-            session.register(source, edge, true)?
+            session.register(source, Preview::Avatar(edge))?
         };
         self.thumbnail(&variant)
     }
@@ -429,33 +436,37 @@ impl Media {
             .lock()
             .unwrap()
             .as_mut()?
-            .register(source, edge, false)
+            .register(source, Preview::Still(edge))
+    }
+
+    pub fn register_gif(&self, source: MediaSource) -> Option<String> {
+        self.session.lock().unwrap().as_mut()?.register(source, Preview::Gif)
     }
 }
 
 impl Session {
-    fn register(&mut self, source: MediaSource, edge: u32, crop: bool) -> Option<String> {
+    fn register(&mut self, source: MediaSource, preview: Preview) -> Option<String> {
         // Include the entire encryption descriptor in the identity: two events
         // referring to the same MXC URI need not carry the same decryption key.
-        let key = format!("{edge}:{crop}:{}", serde_json::to_string(&source).ok()?);
+        let key = format!("{preview:?}:{}", serde_json::to_string(&source).ok()?);
         if let Some(id) = self.by_source.get(&key) {
             return Some(id.clone());
         }
         let id = TransactionId::new().to_string();
-        let format = match &source {
-            MediaSource::Encrypted(_) => MediaFormat::File,
-            _ if crop => MediaFormat::Thumbnail(MediaThumbnailSettings::with_method(
+        let format = match (&source, preview) {
+            (MediaSource::Encrypted(_), _) | (_, Preview::Gif) => MediaFormat::File,
+            (_, Preview::Avatar(edge)) => MediaFormat::Thumbnail(MediaThumbnailSettings::with_method(
                 matrix_sdk::ruma::api::client::media::get_content_thumbnail::v3::Method::Crop,
                 edge.into(),
                 edge.into(),
             )),
-            _ => MediaFormat::Thumbnail(MediaThumbnailSettings::new(edge.into(), edge.into())),
+            (_, Preview::Still(edge)) => MediaFormat::Thumbnail(MediaThumbnailSettings::new(edge.into(), edge.into())),
         };
         self.images.insert(
             id.clone(),
             Entry {
                 request: MediaRequestParameters { source, format },
-                edge,
+                preview,
                 state: Load::Available,
             },
         );
@@ -475,14 +486,15 @@ impl Media {
         match &mut entry.state {
             Load::Ready { used, .. } => {
                 *used = Instant::now();
-                return Some(format!("{PREFIX}{id}.png"));
+                let extension = if matches!(entry.preview, Preview::Gif) { "gif" } else { "png" };
+                return Some(format!("{PREFIX}{id}.{extension}"));
             }
             Load::Loading => return None,
             Load::Failed(at) if at.elapsed() < Duration::from_secs(60) => return None,
             _ => {}
         }
         entry.state = Load::Loading;
-        let (request, edge) = (entry.request.clone(), entry.edge);
+        let (request, preview) = (entry.request.clone(), entry.preview);
         let client = session.client.clone();
         let id = id.to_owned();
         let media = self.clone();
@@ -502,16 +514,19 @@ impl Media {
                 // encryption descriptors must each pass SDK integrity checks.
                 let cache = matches!(request.source, MediaSource::Plain(_));
                 let bytes = client.media().get_media_content(&request, cache).await?;
-                tokio::task::spawn_blocking(move || thumbnail_png(&bytes, edge)).await?
+                tokio::task::spawn_blocking(move || match preview {
+                    Preview::Gif => checked_gif(bytes),
+                    Preview::Avatar(edge) | Preview::Still(edge) => thumbnail_png(&bytes, edge),
+                }).await?
             }
             .await;
             if let Some(s) = media.session.lock().unwrap().as_mut()
                 && let Some(entry) = s.images.get_mut(&id)
             {
-                entry.state = if let Ok(png) = result {
-                    s.ready_bytes += png.len();
+                entry.state = if let Ok(bytes) = result {
+                    s.ready_bytes += bytes.len();
                     Load::Ready {
-                        png,
+                        bytes,
                         used: Instant::now(),
                     }
                 } else {
@@ -527,10 +542,10 @@ impl Media {
                             _ => unreachable!(),
                         })
                         .expect("nonempty image cache");
-                    if let Load::Ready { png, .. } =
+                    if let Load::Ready { bytes, .. } =
                         std::mem::replace(&mut oldest.state, Load::Available)
                     {
-                        s.ready_bytes -= png.len();
+                        s.ready_bytes -= bytes.len();
                     }
                 }
                 let _ = media.changed.try_send(());
@@ -556,6 +571,54 @@ impl Session {
 
 pub fn thumbnail_png(bytes: &[u8], edge: u32) -> Result<Vec<u8>> {
     Ok(image_preview(bytes, edge)?.png)
+}
+
+/// GPUI keeps one full RGBA canvas per frame. Count them without allocating
+/// their pixels; the ordinary still preview remains usable above the budget.
+fn checked_gif(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    ensure!(bytes.len() <= MEMORY_BUDGET, "GIF exceeds the media budget");
+    let mut options = gif::DecodeOptions::new();
+    options.skip_frame_decoding(true);
+    options.check_frame_consistency(true);
+    let mut reader = options.read_info(bytes.as_slice())?;
+    let pixels = u64::from(reader.width()) * u64::from(reader.height());
+    ensure!(pixels > 0, "empty GIF canvas");
+    let mut frames = 0;
+    while reader.read_next_frame()?.is_some() {
+        frames += 1;
+        ensure!(
+            frames <= 1024 && frames * pixels * 4 <= MEMORY_BUDGET as u64,
+            "GIF exceeds the decoded frame budget"
+        );
+    }
+    ensure!(frames > 0, "empty GIF");
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gif_budget_counts_full_canvases_for_partial_frames() -> Result<()> {
+        let gif = |count| -> Result<Vec<u8>> {
+            let mut bytes = Vec::new();
+            let mut encoder = gif::Encoder::new(&mut bytes, 2048, 2048, &[0, 0, 0, 255, 255, 255])?;
+            for _ in 0..count {
+                encoder.write_frame(&gif::Frame {
+                    width: 1,
+                    height: 1,
+                    buffer: Cow::Borrowed(&[1]),
+                    ..Default::default()
+                })?;
+            }
+            drop(encoder);
+            Ok(bytes)
+        };
+        assert!(checked_gif(gif(2)?).is_ok());
+        assert!(checked_gif(gif(3)?).is_err());
+        Ok(())
+    }
 }
 
 fn image_preview(bytes: &[u8], edge: u32) -> Result<ImagePreview> {
@@ -594,7 +657,7 @@ impl AssetSource for Assets {
         let Some(name) = path.strip_prefix(PREFIX) else {
             return self.app.load(path);
         };
-        let Some(id) = name.strip_suffix(".png") else {
+        let Some(id) = name.strip_suffix(".png").or_else(|| name.strip_suffix(".gif")) else {
             return Ok(None);
         };
         let guard = self.media.session.lock().unwrap();
@@ -605,7 +668,7 @@ impl AssetSource for Assets {
             .as_ref()
             .and_then(|s| s.images.get(id))
             .and_then(|e| match &e.state {
-                Load::Ready { png, .. } => Some(Cow::Owned(png.clone())),
+                Load::Ready { bytes, .. } => Some(Cow::Owned(bytes.clone())),
                 _ => None,
             }))
     }

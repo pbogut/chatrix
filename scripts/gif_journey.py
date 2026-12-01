@@ -1,0 +1,108 @@
+"""Compare GIF playback in a room and thread with Element's autoplay setting."""
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from session_record_journey import account_data
+
+
+def element(page):
+    from playwright.sync_api import expect
+    page.get_by_role("button", name="User menu").first.click()
+    page.get_by_role("menuitem", name="All settings", exact=True).click()
+    dialog = page.locator(".mx_UserSettingsDialog")
+    dialog.get_by_text("Preferences", exact=True).first.click()
+    switch = dialog.get_by_role("switch", name="Autoplay GIFs", exact=True)
+    expect(switch).not_to_be_checked()
+    dialog.get_by_text("Autoplay GIFs", exact=True).click()
+    expect(switch).to_be_checked()
+    expect(switch).not_to_be_checked(timeout=180000)
+    print("PASS: Element's open Preferences saw the GIF autoplay reset from Chatrix.", flush=True)
+
+
+def run(app, server, until, open_element):
+    app.click("DM", left=70, right=438)
+    room, session = app.selected(), app.session()["session"]
+    token = {"Authorization": "Bearer " + session["access_token"]}
+    def post(path, payload, mime, method):
+        req = Request(server + path, payload, {**token, "Content-Type": mime}, method=method)
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
+    def image(transaction, colors, root=None):
+        gif = subprocess.check_output(["magick", "-delay", "45", "-size", "56x56",
+                                      "xc:" + colors[0], "xc:" + colors[1], "-loop", "0", "gif:-"])
+        uri = post("/_matrix/media/v3/upload", gif, "image/gif", "POST")["content_uri"]
+        event = {"msgtype":"m.image", "body":transaction, "url":uri,
+                 "info":{"mimetype":"image/gif", "w":56, "h":56, "size":len(gif)}}
+        if root:
+            event["m.relates_to"] = {"rel_type":"m.thread", "event_id":root, "is_falling_back":True,
+                                      "m.in_reply_to":{"event_id":root}}
+        return post("/_matrix/client/v3/rooms/" + quote(room, safe="") + "/send/m.room.message/" + transaction,
+                    json.dumps(event).encode(), "application/json", "PUT")["event_id"]
+    room_colors = ["#324dea", "#f14279"]
+    thread_colors = ["#dc9f21", "#3ed179"]
+    root = image("Iris", room_colors)
+    image("Clover", thread_colors, root)
+    app.type_message("IrisDraft", left=440)
+    app.press_button("Room info")
+    app.press_button("Threads")
+    app.click("Iris", left=800)
+    app.xdo("mousemove", "--window", app.window, 25, 30)
+    def colors_in(window, colors, crop):
+        raw = subprocess.check_output(["import", "-window", window.window, "-crop", crop,
+                                      "-resize", "25%", "-depth", "8", "rgb:-"], env=window.env)
+        # Synapse may encode the still thumbnail as JPEG.
+        def matches(color):
+            r, g, b = bytes.fromhex(color[1:])
+            return sum(abs(x-r) < 6 and abs(y-g) < 6 and abs(z-b) < 6
+                       for x, y, z in zip(raw[::3], raw[1::3], raw[2::3])) > 25
+        return {color for color in colors if matches(color)}
+    regions = [(room_colors, "350x570+440+65"), (thread_colors, "300x500+810+100")]
+    def playback(playing):
+        for colors, crop in regions:
+            try:
+                # The homeserver chooses which frame to use for its still thumbnail.
+                frame = until("GIF visible in " + crop, lambda: colors_in(app, colors, crop))
+                assert len(frame) == 1
+                if playing:
+                    until("frame changed in " + crop, lambda: bool(colors_in(app, colors, crop) - frame))
+                else:
+                    end = time.monotonic() + 1.4
+                    while time.monotonic() < end:
+                        assert colors_in(app, colors, crop) == frame, (colors, crop)
+            except AssertionError:
+                app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "gif-failure.png"))
+                raise
+    def choose(label):
+        app.open_settings()
+        app.press_button("Preferences")
+        app.press_button(label)
+        app.press_button("Back to chat")
+    def restart():
+        app.xdo("key", "alt+F4")
+        assert app.app.wait(timeout=15) == 0
+        app.start()
+        app.see("IrisDraft", left=440)
+    playback(False)
+    event = "im.vector.web.settings"
+    prefs = account_data(server, session, event)
+    account_data(server, session, event, {**prefs, "org.example.keep":{"iris":True}})
+    peer = open_element("--gif-autoplay", CHATRIX_TEST_ROOM=room)
+    until("account opted into GIF playback", lambda: account_data(server, session, event).get("autoplayGifs") is True, timeout=90)
+    playback(True)
+    choose("Autoplay GIFs on this device: on")
+    restart()
+    playback(False)
+    assert account_data(server, session, event)["autoplayGifs"] is True
+    choose("Use account GIF autoplay")
+    playback(True)
+    choose("Restore default GIF autoplay")
+    playback(False)
+    assert peer.wait(timeout=30) == 0
+    prefs = account_data(server, session, event)
+    assert "autoplayGifs" not in prefs and prefs["org.example.keep"] == {"iris":True}
+    print("PASS: both timelines showed still previews by default and played both colors after Element opted in. A device opt-out survived restart with IrisDraft. Reset restored both clients' defaults.", flush=True)

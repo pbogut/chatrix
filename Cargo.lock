@@ -1483,6 +1483,7 @@ dependencies = [
  "futures-util",
  "geo-uri",
  "getrandom 0.4.3",
+ "gif",
  "gpui-base",
  "gpui-pre",
  "gpui-pre-platform",

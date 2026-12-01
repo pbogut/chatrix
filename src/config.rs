@@ -228,6 +228,8 @@ pub struct SettingDefaults {
     pub scroll_to_bottom_on_send: Option<bool>,
     #[serde(rename = "showCodeLineNumbers")]
     pub show_code_line_numbers: Option<bool>,
+    #[serde(rename = "autoplayGifs")]
+    pub autoplay_gifs: Option<bool>,
     #[serde(rename = "expandCodeByDefault")]
     pub expand_code_by_default: Option<bool>,
     #[serde(rename = "enableSyntaxHighlightLanguageDetection")]

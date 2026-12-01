@@ -189,6 +189,7 @@ pub struct Row {
     pub avatar: Option<String>,
     pub image: Option<String>,
     pub large_image: Option<String>,
+    pub animated_image: Option<String>,
     pub attachment: Option<crate::media::Download>,
     pub dimensions: Option<(u64, u64)>,
     pub location: Option<(f64, f64)>,
@@ -3541,6 +3542,9 @@ impl Row {
             .and_then(|i| i.thumbnail_source.clone())
             .unwrap_or_else(|| source.clone());
         self.image = media.register(thumbnail, 360);
+        if info.and_then(|i| i.mimetype.as_deref()).is_some_and(|mime| mime.eq_ignore_ascii_case("image/gif")) {
+            self.animated_image = media.register_gif(source.clone());
+        }
         self.large_image = media.register(source, 800);
         self.dimensions = info.and_then(|i| Some((i.width?.into(), i.height?.into())));
     }

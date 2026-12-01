@@ -24,6 +24,7 @@ futures-util = "0.3"
 flate2 = "1"
 getrandom = { version = "0.4", features = ["std"] }
 geo-uri = "0.2"
+gif = "0.14"
 hex = "0.4"
 html5ever = "0.39"
 imbl = "7"

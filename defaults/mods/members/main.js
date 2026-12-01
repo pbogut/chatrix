@@ -6,7 +6,7 @@ import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
-import { picture } from "./picture.js";
+import { picture, pictureAsset } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
@@ -331,7 +331,7 @@ export default class Members extends View {
            const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
            const reactions = Object.entries(row.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
-           const preview = media && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && thumbnail(media);
+           const preview = media && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && pictureAsset(row, large, prefs.autoplayGifs);
            return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
                .child(div().text_color(colors.accent).child(name))

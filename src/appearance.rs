@@ -252,6 +252,8 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub show_code_line_numbers: Option<bool>,
+    #[serde(rename = "autoplayGifs", skip_serializing_if = "Option::is_none")]
+    pub autoplay_gifs: Option<bool>,
     #[serde(
         rename = "expandCodeByDefault",
         skip_serializing_if = "Option::is_none"
@@ -466,6 +468,8 @@ impl Appearance {
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
             "scrollToBottomOnSend":self.scroll_to_bottom_on_send(account, defaults),
             "showCodeLineNumbers":self.show_code_line_numbers.or(account.show_code_line_numbers).or(defaults.show_code_line_numbers).unwrap_or(true),
+            "autoplayGifs":self.autoplay_gifs.or(account.autoplay_gifs).or(defaults.autoplay_gifs).unwrap_or(false),
+            "autoplayGifsDeviceOverride":self.autoplay_gifs.is_some(), "autoplayGifsInherited":account.autoplay_gifs.is_none(),
             "codeLineNumbersDeviceOverride":self.show_code_line_numbers.is_some(), "codeLineNumbersInherited":account.show_code_line_numbers.is_none(),
             "expandCodeByDefault":self.expand_code_by_default.or(account.expand_code_by_default).or(defaults.expand_code_by_default).unwrap_or(false),
             "expandCodeDeviceOverride":self.expand_code_by_default.is_some(),"expandCodeInherited":account.expand_code_by_default.is_none(),
@@ -547,10 +551,12 @@ impl Appearance {
                 };
             }
             "scrollToBottomOnMessageSent"
+            | "autoplayGifs"
             | "showCodeLineNumbers"
             | "expandCodeByDefault"
             | "enableSyntaxHighlightLanguageDetection" => {
                 let target = match key {
+                    "autoplayGifs" => &mut next.autoplay_gifs,
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,
                     "expandCodeByDefault" => &mut next.expand_code_by_default,
                     "enableSyntaxHighlightLanguageDetection" => &mut next.detect_code_language,

@@ -12,7 +12,7 @@ import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft } from 
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
-import { picture } from "./picture.js";
+import { picture, pictureAsset } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
@@ -537,7 +537,7 @@ export default class Timeline extends View {
         && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp < 300000;
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
       const visibleMedia = media && mediaPreviewVisible(room, r.sender, r.eventId || "");
-      const preview = visibleMedia && thumbnail(media);
+       const preview = visibleMedia && pictureAsset(r, large, prefs.autoplayGifs);
       const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
       const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;
       const clock = showTime ? formatTimestamp(r.timestamp)?.clock || "" : "";

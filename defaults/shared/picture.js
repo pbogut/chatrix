@@ -1,4 +1,14 @@
 import { div, image } from "gpui-kit";
+import { thumbnail } from "chatrix";
+
+export function pictureAsset(row, large, autoplay) {
+  if (autoplay && row.animatedImage) {
+    const animation = thumbnail(row.animatedImage);
+    if (animation) return animation;
+  }
+  const still = large ? row.largeImage : row.image;
+  return still && thumbnail(still);
+}
 
 export function picture(asset, row, large) {
   const [width, height] = row.dimensions || [0, 0];
