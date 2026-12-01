@@ -1097,6 +1097,12 @@ fn materialize_component(
         Component::Module(spec) => materialize_module_component(spec, parts, window, cx),
         Component::TextView(spec) => materialize_text_view(runtime, spec, parts, cx),
         Component::Text(value) => materialize_text_run(value, parts),
+        Component::SelectableText(id, text, order) => {
+            let run = gpui_base::SelectableText::new(id, text).document_order(order.into());
+            let mut element = div().child(run);
+            element.style().refine(&parts.refinement);
+            element.into_any_element()
+        }
         Component::Button(id) => materialize_button(runtime, id, parts, arena.list_click, window),
         Component::Link(id) => materialize_link(runtime, id, parts),
         Component::Checkbox(id) => materialize_checkbox(runtime, id, parts),

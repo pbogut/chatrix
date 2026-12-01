@@ -207,7 +207,9 @@ impl Element for SelectableText {
         cx: &mut App,
     ) {
         let layout = self.styled_text.layout().clone();
-        let selected_text_before = TextSelection::selected_text(window, cx);
+        let selected_text_before = handle
+            .snapshot(cx)
+            .map(|_| TextSelection::selected_text(window, cx));
         let projection = handle.update_runs(
             &[
                 TextSelectionRun::new(self.text.clone(), layout.clone(), bounds)
@@ -215,7 +217,8 @@ impl Element for SelectableText {
             ],
             cx,
         );
-        if selected_text_before != TextSelection::selected_text(window, cx) {
+        if selected_text_before.is_some_and(|text| text != TextSelection::selected_text(window, cx))
+        {
             window.refresh();
         }
         let color = self

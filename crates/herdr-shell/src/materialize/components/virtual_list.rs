@@ -147,7 +147,9 @@ pub(in crate::materialize) fn virtual_list(
     let render_items = spec.render_items();
     let handlers = ItemHandlers {
         click: behavior.on_item_click,
-        secondary_click: behavior.on_item_secondary_click,
+        secondary_click: behavior
+            .on_item_secondary_click
+            .map(|callback| (callback, host.entity_id())),
         reorder: None,
         visible: None,
     };
@@ -269,8 +271,14 @@ pub(super) fn render_range(
             .roots()
             .iter()
             .zip(described.keys())
-            .map(|(root, key)| {
+            .zip(range)
+            .map(|((root, key), index)| {
                 let item = materialize_subtree(&runtime, described.arena(), *root, window, cx);
+                let item = if let Some((_, list)) = handlers.secondary_click {
+                    gpui_base::TextSelection::list_item(list, index as u32, item).into_any_element()
+                } else {
+                    item
+                };
                 if handlers.is_empty() {
                     item
                 } else {
@@ -287,7 +295,7 @@ pub(in crate::materialize) struct ItemHandlers {
     /// `on_item_click`: the key, on a click.
     pub(in crate::materialize) click: Option<CallbackId>,
     /// `on_item_secondary_click`: the key and the press, on a right press.
-    pub(in crate::materialize) secondary_click: Option<CallbackId>,
+    pub(in crate::materialize) secondary_click: Option<(CallbackId, EntityId)>,
     pub(super) visible: Option<VisibleItem>,
     pub(super) reorder: Option<(EntityId, Rc<crate::spec::ListReorder>)>,
 }
@@ -414,7 +422,7 @@ fn clickable(
             .size_full(),
         );
     }
-    if let Some(callback) = handlers.secondary_click {
+    if let Some((callback, list)) = handlers.secondary_click {
         let runtime = Rc::downgrade(runtime);
         let key = key.clone();
         let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
@@ -445,6 +453,7 @@ fn clickable(
                         event.click_count,
                         event.modifiers,
                         bounds.get(),
+                        gpui_base::TextSelection::list_selection(list, window, cx),
                         window,
                         cx,
                     );
@@ -455,7 +464,13 @@ fn clickable(
     if let Some(callback) = handlers.click {
         let runtime = Rc::downgrade(runtime);
         let key = key.clone();
+        let boundary = handlers.secondary_click.map(|(_, id)| id);
         row = row.on_click(move |_, window, cx| {
+            if boundary.is_some_and(|id| {
+                gpui_base::TextSelection::list_selection(id, window, cx).is_some()
+            }) {
+                return;
+            }
             if let Some(runtime) = runtime.upgrade() {
                 runtime.dispatch_item_key(callback, &key, window, cx);
             }

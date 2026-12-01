@@ -88,7 +88,11 @@ pub(in crate::materialize) fn list(
     let render_items = spec.render_items();
     let mut handlers = ItemHandlers {
         click: behavior.on_item_click,
-        secondary_click: behavior.on_item_secondary_click,
+        secondary_click: behavior.on_item_secondary_click.map(|callback| {
+            let boundary =
+                window.use_keyed_state((identity.clone(), "item-selection"), cx, |_, _| ());
+            (callback, boundary.entity_id())
+        }),
         reorder: spec.reorder.as_ref().map(|reorder| {
             let list = window.use_keyed_state((identity.clone(), "reorder"), cx, |_, _| ());
             (list.entity_id(), reorder.clone())

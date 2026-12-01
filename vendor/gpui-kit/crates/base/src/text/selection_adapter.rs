@@ -171,7 +171,13 @@ impl TextViewSelectionAdapter {
                 };
                 let state = view.read(cx);
                 // HERDR: use the same block bounds for selection reports and copy.
-                state.selection_adapter.selected_text(state)
+                let adapter = &state.selection_adapter;
+                let copied = adapter.selected_text(state);
+                if !copied.is_empty() || state.effective_format() != super::SelectionFormat::Plain {
+                    return copied;
+                }
+                // A context press can arrive before paint updates the inline selections.
+                adapter.selection.projected_run_text(cx)
             },
             cx,
         );

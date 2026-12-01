@@ -1192,6 +1192,7 @@ pub(crate) mod exports {
         "EditorState",
         "Textarea",
         "TextView",
+        "SelectableText",
         "TextareaState",
         "SliderState",
         "Slider",
@@ -3858,12 +3859,21 @@ impl ShellRuntime {
         click_count: usize,
         modifiers: gpui::Modifiers,
         bounds: Option<gpui::Bounds<gpui::Pixels>>,
+        selection: Option<(String, Option<u32>)>,
         window: &mut Window,
         cx: &mut App,
     ) {
         self.dispatch_item(id, "item press", window, cx, |ctx, handler, context| {
             let event =
                 mouse_button_payload(ctx, button, position, click_count, modifiers, bounds)?;
+            if let Some((text, row)) = selection {
+                let selected = Object::new(ctx.clone())?;
+                selected.set("text", text)?;
+                if let Some(row) = row {
+                    selected.set("row", row)?;
+                }
+                event.set("selection", selected)?;
+            }
             handler.call::<_, ()>((key, event, context))
         });
     }
@@ -7396,6 +7406,9 @@ globalThis.__gpui = (() => {
       html: (id, text) => element(__text_view(String(id), String(text), "html")),
       markdown: (id, text) => element(__text_view(String(id), String(text), "markdown")),
     },
+    SelectableText: {
+      new: (id, text, order = 0) => element(__selectable_text(String(id), String(text), order)),
+    },
     CalendarState: { new: () => calendarState(__calendar_state_new()) },
     SliderState: {
       new: (options) => {
@@ -7633,6 +7646,16 @@ impl ShellRuntime {
                 }),
             )?;
             text_constructor(&globals, "__text", runtime.clone(), Component::Text)?;
+            let selectable_runtime = runtime.clone();
+            globals.set(
+                "__selectable_text",
+                Func::from(
+                    move |ctx: Ctx<'_>, id: String, text: String, order: u32| -> JsResult<SpecId> {
+                        let runtime = upgrade(&selectable_runtime, &ctx)?;
+                        Ok(runtime.push_node(Component::SelectableText(id.into(), text.into(), order)))
+                    },
+                ),
+            )?;
             let text_view_runtime = runtime.clone();
             globals.set(
                 "__text_view",

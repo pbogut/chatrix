@@ -436,7 +436,7 @@ impl TextViewState {
     /// step, and html5ever records no source offsets to fall back on (it
     /// reports only line numbers), so there is no original text to copy from
     /// either.
-    fn effective_format(&self) -> SelectionFormat {
+    pub(super) fn effective_format(&self) -> SelectionFormat {
         match self.format {
             TextViewFormat::Markdown => self.selection_format,
             TextViewFormat::Html => SelectionFormat::Plain,

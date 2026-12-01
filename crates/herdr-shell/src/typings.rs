@@ -1591,7 +1591,10 @@ const ELEMENT_METHODS: &str = r#"    /**
      * pane to open from the pane's.
      */
     on_item_secondary_click<Self extends Element>(this: Self,
-      handler: (key: string, event: MouseButtonEvent, cx: Context) => void,
+      handler: (key: string, event: MouseButtonEvent & {
+        /** Selected text in this list. Only single-row selections include a row index. */
+        selection?: { text: string; row?: number };
+      }, cx: Context) => void,
     ): Self;
     /**
      * `handler(value, cx)`, on a toggle. The script owns the new value.
@@ -2521,6 +2524,10 @@ const BASE: &str = r#"  /** A row. */
   export const TextView: {
     html(id: string, html: string): TextViewElement;
     markdown(id: string, markdown: string): TextViewElement;
+  };
+  /** Plain text that can be selected across adjacent runs. Order follows the document, starting at zero. */
+  export const SelectableText: {
+    new(id: string, text: string, order?: number): NativeElement;
   };
   /**
    * A tab list. It holds no selection of its own — each `Tab` is told whether

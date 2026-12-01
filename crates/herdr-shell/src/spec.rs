@@ -241,6 +241,7 @@ pub(crate) enum Component {
     /// that was already published.
     ChildView(ChildViewSpec),
     Text(String),
+    SelectableText(SharedString, SharedString, u32),
     #[allow(dead_code)] // Constructed by descriptor-driven QuickJS installation in the next layer.
     Registered(RegisteredComponentSpec),
     Button(String),
@@ -695,6 +696,7 @@ impl Component {
             Component::TextView(_) => "TextView",
             Component::ChildView(_) => "child_view",
             Component::Text(_) => "text",
+            Component::SelectableText(..) => "SelectableText",
             Component::Registered(component) => component.name(),
             Component::Button(_) => "Button",
             Component::Link(_) => "Link",
@@ -1370,6 +1372,9 @@ impl SpecArena {
             | Component::Popup(value)
             | Component::Select(value)
             | Component::Combobox(value) => out.push_str(&format!(" {value:?}")),
+            Component::SelectableText(id, text, order) => {
+                out.push_str(&format!(" {id:?} {text:?} {order}"));
+            }
             // The focus handle is part of what a `DatePicker` *is* rather than
             // something called on it, so the dump carries it beside the id the
             // way a row carries its index.

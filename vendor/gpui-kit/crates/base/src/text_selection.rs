@@ -623,15 +623,19 @@ struct CopyItem {
     fallback: String,
 }
 
+impl CopyItem {
+    fn text(self, cx: &mut App) -> String {
+        self.callback
+            .map(|callback| callback(cx))
+            .unwrap_or(self.fallback)
+    }
+}
+
 fn resolve_copy_items(mut items: Vec<CopyItem>, cx: &mut App) -> String {
     items.sort_by_key(|item| item.document_order);
     items
         .into_iter()
-        .map(|item| {
-            item.callback
-                .map(|callback| callback(cx))
-                .unwrap_or(item.fallback)
-        })
+        .map(|item| item.text(cx))
         .filter(|text| !text.trim().is_empty())
         .collect::<Vec<_>>()
         .join("\n")
@@ -700,6 +704,11 @@ impl SelectableTextState {
     fn update_runs(&self, runs: &[TextSelectionRun]) -> TextSelectionProjection {
         *self.runs.borrow_mut() = runs.to_vec();
         let states = project_ranges(self.snapshot, runs);
+        *self.projected_copy_text.borrow_mut() = Some(Self::projected_text(runs, &states));
+        states
+    }
+
+    fn projected_text(runs: &[TextSelectionRun], states: &TextSelectionProjection) -> String {
         let mut selected_runs = runs
             .iter()
             .zip(states.ranges())
@@ -717,9 +726,7 @@ impl SelectableTextState {
             })
             .collect::<Vec<_>>();
         selected_runs.sort_by_key(|(order, index, _)| (*order, *index));
-        *self.projected_copy_text.borrow_mut() =
-            Some(selected_runs.into_iter().map(|(_, _, text)| text).collect());
-        states
+        selected_runs.into_iter().map(|(_, _, text)| text).collect()
     }
 
     /// Installs the callback which focuses the participant when a drag begins in it.
@@ -786,7 +793,15 @@ impl SelectableTextState {
                 .projected_copy_text
                 .borrow()
                 .clone()
-                .unwrap_or_else(|| self.fallback_copy_text.clone()),
+                .unwrap_or_else(|| {
+                    // A context press can follow mouse-up before the next paint.
+                    let runs = self.runs.borrow();
+                    if self.copy.is_none() && self.snapshot.is_some() && !runs.is_empty() {
+                        Self::projected_text(&runs, &project_ranges(self.snapshot, &runs))
+                    } else {
+                        self.fallback_copy_text.clone()
+                    }
+                }),
         })
     }
 }
@@ -844,8 +859,15 @@ impl TextSelectionHandle {
         if let Some(scope) = current_text_selection_scope(window.window_handle().window_id(), cx) {
             registration.scope = scope;
         }
-        registration.boundary =
-            current_text_selection_boundary(window.window_handle().window_id(), cx);
+        if let Some(context) =
+            current_text_selection_boundary(window.window_handle().window_id(), cx)
+        {
+            registration.boundary = context.boundary;
+            if let Some(row) = context.row {
+                registration.document_order =
+                    (u64::from(row) << 32) | (registration.document_order & 0xffff_ffff);
+            }
+        }
         let Some(state) = WindowSelectionState::existing(window, cx) else {
             return;
         };
@@ -860,6 +882,13 @@ impl TextSelectionHandle {
     /// Projects the current snapshot onto plain-text runs and caches their copy text.
     pub fn update_runs(&self, runs: &[TextSelectionRun], cx: &mut App) -> TextSelectionProjection {
         self.0.read(cx).update_runs(runs)
+    }
+
+    pub(crate) fn projected_run_text(&self, cx: &App) -> String {
+        let state = self.0.read(cx);
+        let runs = state.runs.borrow();
+        let projection = project_ranges(state.snapshot, &runs);
+        SelectableTextState::projected_text(&runs, &projection)
     }
 
     // Rich text renders its own selection; retain geometry only for word hit testing.
@@ -1524,10 +1553,11 @@ impl WindowSelectionState {
         });
     }
 
-    fn copy_items(&self, cx: &App) -> Vec<CopyItem> {
+    fn copy_items(&self, boundary: Option<EntityId>, cx: &App) -> Vec<CopyItem> {
         self.participants
             .borrow()
             .values()
+            .filter(|entry| boundary.is_none() || entry.registration.boundary == boundary)
             .filter_map(|registration| {
                 let participant = registration.participant.upgrade()?;
                 participant
@@ -1539,7 +1569,7 @@ impl WindowSelectionState {
 
     #[cfg(test)]
     fn selected_text(&self, cx: &mut App) -> String {
-        resolve_copy_items(self.copy_items(cx), cx)
+        resolve_copy_items(self.copy_items(None, cx), cx)
     }
 
     /// Whether the current endpoints take in at least one character of some
@@ -2440,6 +2470,7 @@ struct TextSelectionScopeStacks(HashMap<gpui::WindowId, Vec<TextSelectionContext
 struct TextSelectionContext {
     scope: Option<TextSelectionScopeId>,
     boundary: Option<EntityId>,
+    row: Option<u32>,
 }
 
 impl Global for TextSelectionScopeStacks {}
@@ -2495,20 +2526,29 @@ fn with_text_selection_scope<T>(
         window_id,
         TextSelectionContext {
             scope: Some(scope),
-            boundary: None,
+            ..Default::default()
         },
         cx,
         callback,
     )
 }
 
-fn current_text_selection_boundary(window_id: gpui::WindowId, cx: &App) -> Option<EntityId> {
+fn current_text_selection_boundary(
+    window_id: gpui::WindowId,
+    cx: &App,
+) -> Option<TextSelectionContext> {
     cx.has_global::<TextSelectionScopeStacks>()
         .then(|| {
             cx.global::<TextSelectionScopeStacks>()
                 .0
                 .get(&window_id)
-                .and_then(|stack| stack.iter().rev().find_map(|context| context.boundary))
+                .and_then(|stack| {
+                    stack
+                        .iter()
+                        .rev()
+                        .find(|context| context.boundary.is_some())
+                        .copied()
+                })
         })
         .flatten()
 }
@@ -2539,9 +2579,57 @@ impl TextSelection {
             context: TextSelectionContext {
                 scope: None,
                 boundary: Some(id),
+                row: None,
             },
             element: element.into_element(),
         }
+    }
+
+    /// Keep a list's selection inside that list and order its text by row.
+    pub fn list_item(id: EntityId, row: u32, element: impl IntoElement) -> impl IntoElement {
+        TextSelectionScopeMarker {
+            context: TextSelectionContext {
+                boundary: Some(id),
+                row: Some(row),
+                scope: None,
+            },
+            element: element.into_element(),
+        }
+    }
+
+    /// Selected text in this list only, and the row index if it all belongs to one row.
+    pub fn list_selection(
+        id: EntityId,
+        window: &Window,
+        cx: &mut App,
+    ) -> Option<(String, Option<u32>)> {
+        let state = live_text_selection_state(window, cx)?;
+        let selection = state.read(cx);
+        let spans_rows = selection.snapshot().is_some_and(|snapshot| {
+            let participants = selection.participants.borrow();
+            let row = |endpoint: TextSelectionEndpoint| {
+                let entry = participants.get(&endpoint.entity_id()?)?;
+                Some(entry.registration.document_order >> 32)
+            };
+            row(snapshot.anchor()) != row(snapshot.cursor())
+        });
+        let mut items = selection.copy_items(Some(id), cx);
+        items.sort_by_key(|item| item.document_order);
+        let mut parts = items.into_iter().filter_map(|item| {
+            let row = (item.document_order >> 32) as u32;
+            let text = item.text(cx);
+            (!text.is_empty()).then_some((row, text))
+        });
+        let (first, mut text) = parts.next()?;
+        let mut single = (!spans_rows).then_some(first);
+        for (row, part) in parts {
+            if row != first {
+                single = None;
+            }
+            text.push('\n');
+            text.push_str(&part);
+        }
+        Some((text, single))
     }
 
     /// Returns whether `position` hits selectable text in the active scope.
@@ -2566,7 +2654,7 @@ impl TextSelection {
         let Some(state) = live_text_selection_state(window, cx) else {
             return String::new();
         };
-        let items = state.read(cx).copy_items(cx);
+        let items = state.read(cx).copy_items(None, cx);
         resolve_copy_items(items, cx)
     }
 
@@ -2706,7 +2794,7 @@ pub(crate) fn text_selection_scope(
     TextSelectionScopeMarker {
         context: TextSelectionContext {
             scope: Some(scope),
-            boundary: None,
+            ..Default::default()
         },
         element: element.into_element(),
     }
@@ -3784,8 +3872,8 @@ mod tests {
             participant.selection.0.update(cx, |state, cx| {
                 state.set_snapshot(Some(changed_snapshot), cx);
             });
-            assert_eq!(selection_state.selected_text(cx), "");
-
+            // Mouse-up may be immediately followed by Copy, before another paint.
+            assert_eq!(selection_state.selected_text(cx), "st");
             participant.selection.update_runs(&[run], cx);
             assert_eq!(selection_state.selected_text(cx), "st");
             selection_state.clear(cx);
@@ -4707,7 +4795,7 @@ mod tests {
             let _ = window.draw(cx);
             window.simulate_next_frame(cx);
 
-            let items = selection_state.read(cx).copy_items(cx);
+            let items = selection_state.read(cx).copy_items(None, cx);
             assert_eq!(resolve_copy_items(items, cx), "once");
         });
     }
