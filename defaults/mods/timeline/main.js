@@ -2,7 +2,7 @@ import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
-  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+  mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
 import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
@@ -431,7 +431,7 @@ export default class Timeline extends View {
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
       this.showCreation = false;
       this.invite = null;
-      this.query.set_value(""); this.searchError = "";
+      this.query.set_value(""); this.searchError = ""; this.navError = "";
     }
     const newTimeline = navigation.generation !== this.generation;
     if (newTimeline) {
@@ -611,6 +611,11 @@ export default class Timeline extends View {
     const widgets = roomWidgets();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
       .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
+      .on_action("oldest-unread", (_, cx) => cx.spawn(async cx => {
+        this.navError = "";
+        try { await openReadMarker(room); } catch (error) { this.navError = String(error); }
+        cx.notify();
+      }))
       .on_action("page-up", (_, cx) => { this.page = (this.page ?? 0) - 1; cx.notify(); })
       .on_action("page-down", (_, cx) => { this.page = (this.page ?? 0) + 1; cx.notify(); })
       .on_action("latest-message", (_, cx) => {
@@ -711,9 +716,9 @@ export default class Timeline extends View {
           });
           return el.child(h_flex().gap(8)
             .when(!navigation.atEnd, bar => bar.child(button("Later messages", loadLaterHistory)))
-            .child(button("Return to live", returnToLive)))
-            .when(!!this.navError, box => box.child(this.navError));
+            .child(button("Return to live", returnToLive)));
         })
+        .when(!!this.navError, box => box.child(this.navError))
        .when(edit && !edit.rowId, el => el.child(h_flex().items_center().gap(6).px(8)
          .child("Unfinished message edit")
           .child(Button.new("find-edit").accessibility_label("View edited message").child("View edited message").on_click((_, cx) => {

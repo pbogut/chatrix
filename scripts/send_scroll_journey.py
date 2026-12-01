@@ -28,10 +28,10 @@ def chatrix(app, server, until, open_element):
     app.click("DM", left=70, right=438)
     room = app.selected()
     session = app.session()["session"]
-    def request(path, data=None):
+    def request(path, data=None, method=None):
         req = Request(server + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/" + path,
                       headers={"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"},
-                      method="PUT" if data is not None else "GET",
+                      method=method or ("PUT" if data is not None else "GET"),
                       data=json.dumps(data).encode() if data is not None else None)
         with urlopen(req, timeout=10) as response:
             return json.load(response)
@@ -189,6 +189,23 @@ def chatrix(app, server, until, open_element):
     app.see("PageDraftIntact", left=440, right=800)
     print("PASS: Page Down advanced the thread by several replies. Page Up restored Sundial at the same height. Paging from the room composer returned to Crocus and kept its draft focused.", flush=True)
     print("PASS: Ctrl+End and Ctrl+Home scrolled the focused thread to Verbena and Sundial. Ctrl+End returned the historical room view to its live message.", flush=True)
+    app.xdo("key", "ctrl+a", "BackSpace")
+    app.send("/goto https://matrix.to/#/" + quote(room, safe="") + "/" + quote(reply, safe=""))
+    app.see("Sundial", left=440, right=800)
+    marker = post("read-marker", "Sagebrush")
+    for i in range(65):
+        post("after-marker" + str(i), "Seed " + str(i))
+    newest = post("newest", "Dogwood")
+    request("read_markers", {"m.fully_read": marker}, method="POST")
+    app.send("/goto https://matrix.to/#/" + quote(room, safe="") + "/" + quote(newest, safe=""))
+    app.see("Dogwood", left=440, right=800)
+    assert "Sagebrush" not in {word["text"] for word in app.words(region=(440, 800))}
+    app.type_message("MarkerDraft", left=440)
+    app.xdo("key", "shift+Prior")
+    app.see("Sagebrush", left=440, right=800)
+    app.xdo("type", "Intact")
+    app.see("MarkerDraftIntact", left=440, right=800)
+    print("PASS: Shift+Page Up from Dogwood opened the account's Sagebrush read marker over 65 messages back, with typing still in the room draft.", flush=True)
     app.click("All", right=68)
     app.press_button("Encrypted workshop")
     app.see("Sorrel", left=440)

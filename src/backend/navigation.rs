@@ -319,6 +319,14 @@ impl Actor {
         self.save_selection()
     }
 
+    pub(super) async fn open_read_marker(&mut self, room: &str) -> Result<()> {
+        use matrix_sdk::ruma::events::fully_read::FullyReadEventContent;
+        if let Some(raw) = self.timeline(room)?.room().account_data_static::<FullyReadEventContent>().await? {
+            self.open_event(room, raw.deserialize()?.content.event_id.as_str()).await?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn open_event(&mut self, room: &str, event: &str) -> Result<()> {
         let entering_room = self.timeline(room).is_err();
         let event = EventId::parse(event)?;
