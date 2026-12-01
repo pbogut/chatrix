@@ -1,5 +1,5 @@
 import { div } from "gpui-kit";
-import { h_flex, v_flex, Popup } from "gpui-base";
+import { Button, h_flex, v_flex, Popup } from "gpui-base";
 import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, presentation, selectedRoom, recallComposerDraft } from "chatrix";
 import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
@@ -116,7 +116,7 @@ export class MentionCompletion {
       .when(this.showing, el => el.content(v_flex().p(6).w(250).rounded(6).bg(colors.panel).text_color(colors.text)
         .children(choices.map((m, i) => {
           const name = m.emoji ? m.name : contactLabel(m.id) || m.name || m.id;
-          const row = h_flex().id(m.emoji || m.id).items_center().gap(6).p(4).rounded(5).cursor_pointer()
+          const row = Button.new(m.emoji || m.id).w_full().justify_start().items_center().gap(6).p(4).rounded(5).cursor_pointer()
             .bg(i === this.highlight ? colors.selected : colors.panel).hover(row => row.bg(colors.field))
             .on_click((_, cx) => { this.choose(m); cx.notify(); });
           if (m.emoji) return row.accessibility_label("Insert " + name).child(m.emoji)

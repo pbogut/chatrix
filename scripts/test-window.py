@@ -1960,6 +1960,14 @@ with ExitStack() as cleanup:
             orchard = send_thread_event("OrchardReply", thread)
             bob.see("OrchardReply", left=800)
             until("public threaded receipt for the visible reply", lambda: thread_receipts().get("m.read") == orchard)
+            bob.type_message("/help", left=800)
+            bob.xdo("key", "ctrl+Return")
+            bob.see("commands")
+            bob.see("emoticon")
+            assert not any(w["text"].startswith("/roomname") for w in bob.words())
+            bob.press_button("Close")
+            bob.see("OrchardReply", left=800)
+            assert api(alice, "rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=1")["chunk"][0]["event_id"] == orchard
             bob.type_message("ThreadDraft", left=800)
             bob.xdo("key", "Return")
             bob.xdo("type", "SecondLine <3")
@@ -1986,6 +1994,8 @@ with ExitStack() as cleanup:
             relation = event["content"]["m.relates_to"]
             assert relation["rel_type"] == "m.thread" and relation["event_id"] == thread
             bob.type_message("Hello @ali", left=800)
+            until("Alice in the thread suggestion popup",
+                  lambda: "Mention alice @alice:chatrix.test" in json.loads(bob.accessible_controls()))
             bob.xdo("key", "Return")
             bob.xdo("type", ":-) leaves")
             bob.xdo("key", "ctrl+a", "apostrophe")
