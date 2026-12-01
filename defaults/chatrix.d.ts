@@ -336,4 +336,5 @@ declare module "chatrix" {
   export function openSettings(): void;
   export function openRoomSettings(roomId: string, tab?: "general" | "security" | "leave" | "developer"): void;
   export function roomLink(roomId: string): Promise<string>;
+  export function threadLink(roomId: string, rootEventId: string): Promise<string>;
 }

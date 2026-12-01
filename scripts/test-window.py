@@ -2447,6 +2447,24 @@ with ExitStack() as cleanup:
             bob.see("map", left=800)
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: a location pin appeared in the original thread with its coordinates and thread relation.", flush=True)
+            from urllib.parse import unquote
+            for i in range(35):
+                send_thread_event(f"Meadow{i}")
+            bob.see("Meadow34", left=440, right=800)
+            bob.type_message("ThreadOak", left=800)
+            bob.press_button("Thread options")
+            bob.press_button("Copy link to thread")
+            def copied_root():
+                link = bob.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
+                return unquote(link).partition("?")[0] == f"https://matrix.to/#/{dm}/{tree}"
+            until("clipboard contains the Cedar root permalink", copied_root)
+            bob.press_button("Thread options")
+            bob.press_button("View in room")
+            bob.see("Cedar", left=440, right=800)
+            bob.see("ThreadOak", left=800)
+            bob.see("Ledger", left=440, right=800)
+            bob.see("UnsentDraft", left=440, right=800)
+            print("PASS: Thread options copied Cedar's root permalink and brought it back into view after 35 room messages. Both drafts and the staged room attachment survived.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--event-notifications"]:
             from notification_journeys import event_rules

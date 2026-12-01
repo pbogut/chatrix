@@ -10,7 +10,7 @@ import { picture } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
-import { toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
+import { toggleAudio, roomLink, threadLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { formatTimestamp } from "chatrix";
@@ -147,6 +147,7 @@ export default class Members extends View {
     if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
     const previousRoot = this.replyRoot;
     this.replyRoot = null;
+    if (roomPanel() !== "threads" || threadConversation()?.root !== this.threadOptions) this.threadOptions = null;
     if (this.threadMenu && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadMenu.root)) {
       this.threadMenu = null;
     }
@@ -303,8 +304,20 @@ export default class Members extends View {
         return root.gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
           .when(showStickersButton, el => el.on_action("thread-stickers", () => openStickerPicker(room.id, thread.root)))
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Thread"))
+          .child(Button.new("thread-options").accessibility_label("Thread options").tooltip("Thread options").p(6)
+            .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+            .on_click((_, cx) => { this.threadOptions = this.threadOptions ? null : thread.root; cx.notify(); }).child("⋯"))
           .child(button("threads", "All threads", () => showRoomPanel("threads")))
           .child(button("close", "Close", () => closeRoomPanel())))
+        .when(this.threadOptions === thread.root, el => el.child(v_flex().items_start()
+          .when(!hasWidgetPanel() || !roomWidgets()?.maximised, menu => menu.child(button("thread-in-room", "View in room", cx => {
+            this.threadOptions = null;
+            this.run(cx, () => openTimelineEvent(room.id, thread.root));
+          })))
+          .child(button("thread-link", "Copy link to thread", cx => {
+            this.threadOptions = null;
+            this.run(cx, async task => task.write_to_clipboard(await threadLink(room.id, thread.root)));
+          }))))
         .when(!thread.atStart, el => el.child(button("earlier", "Earlier replies", cx =>
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {

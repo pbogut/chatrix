@@ -199,6 +199,7 @@ pub enum RoomAction {
     SearchDevice(String, String),
     Join(String, Option<OwnedServerName>),
     Permalink(String),
+    ThreadLink { room: String, root: String },
     LatestEventLink(String),
     OpenLink(String),
     Bridges(String),
@@ -330,6 +331,11 @@ impl Actor {
                     Some(event) => Ok(json!(room.matrix_to_event_permalink(event).await?.to_string())),
                     None => Ok(Value::Null),
                 };
+            }
+            RoomAction::ThreadLink { room, root } => {
+                let thread = self.open_thread_timeline(&room, &root)?;
+                let event = matrix_sdk::ruma::EventId::parse(root)?;
+                return Ok(json!(thread.room().matrix_to_event_permalink(event).await?.to_string()));
             }
             RoomAction::Sound(id, edit) => {
                 if let crate::desktop::SoundEdit::Save { session, .. } = &edit {
