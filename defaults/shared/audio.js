@@ -9,13 +9,13 @@ function clock(ms) {
 
 export function audioControl(row, room, colors) {
   const current = audioPlayback(room, row.eventId);
-  const action = {loading:"Cancel loading", playing:"Pause", paused:"Resume", failed:"Retry"}[current?.status] || "Play";
+  const action = current?.decoding ? "Decoding" : {loading:"Cancel loading", playing:"Pause", paused:"Resume", failed:"Retry"}[current?.status] || "Play";
   const label = action + (row.attachment.voice ? " voice message" : " audio");
   const duration = current?.durationMs ?? row.attachment.durationMs;
   const time = clock(current?.positionMs || 0) + (duration == null ? "" : " / " + clock(duration));
   const control = row.attachment.voice ? v_flex() : Button.new("audio-" + row.id).item_action(row.id)
     .item_key_action("left", "audio-back:" + row.eventId).item_key_action("right", "audio-forward:" + row.eventId)
-    .flex_col().items_start().focus(el => el.bg(colors.selected));
+    .disabled(!!current?.decoding).flex_col().items_start().focus(el => el.bg(colors.selected));
   const player = control.cursor_pointer().gap(2).accessibility_label(label + ": " + row.attachment.name)
     .child(div().text_color(colors.accent).child(label))
     .when(!row.attachment.voice, el => el.child(div().role("timer").accessibility_label(time).text_color(colors.muted).child(time)))

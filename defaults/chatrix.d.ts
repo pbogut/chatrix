@@ -101,7 +101,7 @@ declare module "chatrix" {
   export function openImage(roomId: string, eventId: string, threadRoot?: string): void;
   /** Consume a viewer's request to open this timeline's message menu. Returns its current row ID, or null. */
   export function takeMessageMenuRequest(roomId: string, threadRoot?: string): string | null;
-  export interface AudioPlayback { event:string; status:"loading"|"playing"|"paused"|"failed"; error:string|null; positionMs:number; durationMs:number|null }
+  export interface AudioPlayback { event:string; status:"loading"|"playing"|"paused"|"failed"; decoding:boolean; error:string|null; positionMs:number; durationMs:number|null }
   export function audioPlayback(): AudioPlayback | null;
   /** Includes a voice message paused earlier on this device. */
   export function audioPlayback(roomId: string, eventId: string): AudioPlayback | null;

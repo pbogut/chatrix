@@ -113,6 +113,7 @@ pub(super) struct Playback {
     room: String,
     event: String,
     voice: bool,
+    decoding: bool,
     duration_ms: Option<u64>,
     bytes: Option<Arc<[u8]>>,
     offset: Duration,
@@ -221,7 +222,7 @@ impl Media {
             if let Some((room, event)) = target {
                 let position = session.voice_clocks.position(room, event);
                 if position > 0 {
-                    return json!({"event":event, "status":"paused", "error":null, "positionMs":position, "durationMs":null});
+                    return json!({"event":event, "status":"paused", "decoding":false, "error":null, "positionMs":position, "durationMs":null});
                 }
             }
             return Value::Null;
@@ -238,7 +239,7 @@ impl Media {
                 .as_ref()
                 .map_or(Duration::ZERO, |s| s.get_pos());
         json!({"event":playback.event, "status":status, "error": playback.error, "positionMs":position.as_millis() as u64,
-            "durationMs":playback.duration_ms})
+            "durationMs":playback.duration_ms, "decoding":playback.decoding && status == "loading"})
     }
 
     pub fn stop_playback(&self) {
@@ -265,7 +266,7 @@ impl Media {
                     sink.pause();
                     session.voice_clocks.save(current, false)?;
                 }
-            } else {
+            } else if !current.decoding {
                 session.playback = None;
             }
             let _ = self.changed.try_send(());
@@ -308,6 +309,9 @@ impl Media {
             .as_ref()
             .filter(|p| p.room == room && p.event == event);
         let duration = current.and_then(|p| p.duration_ms).or(file.duration_ms);
+        if current.is_some_and(|p| p.sink.is_none() && p.error.is_none()) {
+            return Ok(());
+        }
         let start = StartAt {
             position: duration.map_or(position, |ms| position.min(Duration::from_millis(ms))),
             paused: current
@@ -355,6 +359,7 @@ impl Media {
             room: room.to_owned(),
             event: event.to_owned(),
             voice: file.voice,
+            decoding: false,
             duration_ms: file.duration_ms,
             bytes: None,
             offset,
@@ -391,6 +396,18 @@ impl Media {
         };
         let media = self.clone();
         let request = request.to_owned();
+        {
+            let mut session = self.session.lock().unwrap();
+            let Some(playback) = session
+                .as_mut()
+                .and_then(|s| s.playback.as_mut())
+                .filter(|p| p.request == request)
+            else {
+                return Ok(());
+            };
+            playback.decoding = !playback.voice;
+        }
+        let _ = self.changed.try_send(());
         tokio::task::spawn_blocking(move || {
             let Decoded {
                 source: mut decoder,
