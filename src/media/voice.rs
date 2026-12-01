@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use matrix_sdk::attachment::BaseAudioInfo;
 use ogg::{PacketWriteEndInfo, PacketWriter};
 use opusic_c::{Application, Channels, Encoder, SampleRate};
@@ -6,13 +6,13 @@ use rodio::{buffer::SamplesBuffer, source::UniformSourceIterator};
 use std::{sync::Arc, time::Duration};
 
 pub struct Clip {
-    pub bytes: Arc<Vec<u8>>,
+    pub bytes: Arc<[u8]>,
     pub info: BaseAudioInfo,
 }
 
 impl Clip {
     pub fn listen(&self) -> Result<(rodio::OutputStream, rodio::Sink)> {
-        let source = super::audio::opus_source(self.bytes.as_ref().clone())?;
+        let (source, _) = super::audio::opus_source(self.bytes.clone())?;
         let mut output =
             rodio::OutputStreamBuilder::open_default_stream().context("open audio output")?;
         output.log_on_drop(false);
@@ -76,7 +76,7 @@ impl Clip {
         drop(writer);
         let size = bytes.len().try_into().context("voice message too large")?;
         Ok(Self {
-            bytes: Arc::new(bytes),
+            bytes: bytes.into(),
             info: BaseAudioInfo {
                 duration: Some(duration),
                 waveform: Some(waveform),

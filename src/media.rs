@@ -2,6 +2,7 @@ use anyhow::{Result, ensure};
 use gpui::{AssetSource, SharedString};
 use matrix_sdk::{
     Client,
+    attachment::BaseAudioInfo,
     media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
     ruma::{OwnedMxcUri, TransactionId, events::room::MediaSource},
 };
@@ -137,9 +138,10 @@ pub struct Attachment {
     pub id: String,
     pub name: String,
     pub mime: mime::Mime,
-    pub bytes: Arc<Vec<u8>>,
+    pub bytes: Arc<[u8]>,
     preview: Option<ImagePreview>,
-    voice: Option<matrix_sdk::attachment::BaseAudioInfo>,
+    duration: Option<Duration>,
+    voice: Option<BaseAudioInfo>,
 }
 
 struct ImagePreview {
@@ -155,6 +157,12 @@ impl Attachment {
         let mut config = matrix_sdk_ui::timeline::AttachmentConfig::default();
         if let Some(info) = &self.voice {
             config.info = Some(AttachmentInfo::Voice(info.clone()));
+        } else if self.mime.type_() == mime::AUDIO {
+            config.info = Some(AttachmentInfo::Audio(BaseAudioInfo {
+                duration: self.duration,
+                size: self.bytes.len().try_into().ok(),
+                waveform: None,
+            }));
         }
         if let Some(preview) = &self.preview {
             let width = Some(preview.original.0.into());
@@ -333,6 +341,8 @@ impl Media {
         } else {
             None
         };
+        let bytes: Arc<[u8]> = bytes.into();
+        let duration = if mime.type_() == mime::AUDIO { audio::duration(bytes.clone()) } else { None };
         self.stage(
             session,
             target,
@@ -341,7 +351,8 @@ impl Media {
                 name,
                 mime,
                 preview,
-                bytes: Arc::new(bytes),
+                bytes,
+                duration,
                 voice: None,
             },
         )
@@ -362,6 +373,7 @@ impl Media {
                 mime: "audio/ogg".parse().unwrap(),
                 preview: None,
                 bytes: clip.bytes.clone(),
+                duration: clip.info.duration,
                 voice: Some(clip.info.clone()),
             },
         )

@@ -20,22 +20,35 @@ fn is_opus(bytes: &[u8]) -> bool {
         })
 }
 
-fn decode(bytes: Arc<[u8]>) -> Result<Box<dyn Source + Send>> {
-    if is_opus(&bytes) {
-        return Ok(Box::new(opus_source(bytes)?));
-    }
-    Ok(Box::new(
-        Decoder::builder()
-            .with_byte_len(bytes.len() as u64)
-            .with_data(Cursor::new(bytes))
-            .build()
-            .context("unsupported audio format")?,
-    ))
+struct Decoded {
+    source: Box<dyn Source + Send>,
+    duration: Option<Duration>,
 }
 
-pub(super) fn opus_source(
-    bytes: impl AsRef<[u8]> + Send + Sync + 'static,
-) -> Result<impl Source + Send> {
+fn decode(bytes: Arc<[u8]>) -> Result<Decoded> {
+    if is_opus(&bytes) {
+        let (source, duration) = opus_source(bytes)?;
+        return Ok(Decoded {
+            source: Box::new(source),
+            duration,
+        });
+    }
+    let source = Decoder::builder()
+        .with_byte_len(bytes.len() as u64)
+        .with_data(Cursor::new(bytes))
+        .build()
+        .context("unsupported audio format")?;
+    Ok(Decoded {
+        duration: source.total_duration(),
+        source: Box::new(source),
+    })
+}
+
+pub(super) fn duration(bytes: Arc<[u8]>) -> Option<Duration> {
+    decode(bytes).ok()?.duration
+}
+
+pub(super) fn opus_source(bytes: Arc<[u8]>) -> Result<(impl Source + Send, Option<Duration>)> {
     use symphonia::core::{
         audio::SampleBuffer,
         codecs::{CODEC_TYPE_OPUS, Decoder as _},
@@ -57,6 +70,14 @@ pub(super) fn opus_source(
         .find(|t| t.codec_params.codec == CODEC_TYPE_OPUS)
         .context("missing Opus track")?;
     let track_id = track.id;
+    let duration = track
+        .codec_params
+        .n_frames
+        .zip(track.codec_params.time_base)
+        .and_then(|(frames, base)| {
+            let time = base.calc_time(frames);
+            Duration::from_secs(time.seconds).checked_add(Duration::from_secs_f64(time.frac))
+        });
     let mut codec =
         symphonia_adapter_libopus::OpusDecoder::try_new(&track.codec_params, &Default::default())?;
     let mut next = move || -> Result<rodio::buffer::SamplesBuffer> {
@@ -80,8 +101,11 @@ pub(super) fn opus_source(
         }
     };
     let first = next().context("decode Opus audio")?;
-    Ok(rodio::source::from_iter(
-        std::iter::once(first).chain(std::iter::from_fn(move || next().ok())),
+    Ok((
+        rodio::source::from_iter(
+            std::iter::once(first).chain(std::iter::from_fn(move || next().ok())),
+        ),
+        duration,
     ))
 }
 
@@ -368,8 +392,11 @@ impl Media {
         let media = self.clone();
         let request = request.to_owned();
         tokio::task::spawn_blocking(move || {
-            let mut decoder = decode(bytes.clone())?;
-            let duration = decoder.total_duration().or(advertised_duration);
+            let Decoded {
+                source: mut decoder,
+                duration,
+            } = decode(bytes.clone())?;
+            let duration = duration.or(advertised_duration);
             let offset = duration.map_or(start.position, |d| start.position.min(d));
             // FromIter can seek only within its current Opus packet. Skip from the
             // beginning for that decoder; containers with a seek index use it.
@@ -377,7 +404,7 @@ impl Media {
                 if is_opus(&bytes) {
                     decoder = Box::new(decoder.skip_duration(offset));
                 } else if decoder.try_seek(offset).is_err() {
-                    decoder = Box::new(decode(bytes.clone())?.skip_duration(offset));
+                    decoder = Box::new(decode(bytes.clone())?.source.skip_duration(offset));
                 }
             }
             let mut output =

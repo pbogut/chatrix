@@ -5,14 +5,16 @@ from notification_journeys import recorded_tone
 
 
 def run(sender, bob, root, until):
-    sample = root / "Wren.wav"
+    sample = root / "Wren.ogg"
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=505:duration=4",
                     "-f", "lavfi", "-i", "sine=frequency=935:duration=8", "-filter_complex",
-                    "[0:a][1:a]concat=n=2:v=0:a=1", str(sample)], check=True)
+                    "[0:a][1:a]concat=n=2:v=0:a=1", "-c:a", "libopus", str(sample)], check=True)
     sender.click("Attach")
     sender.pick_file(sample)
     sender.send("Wren")
-    button = "Play audio: Wren.wav"
+    button = "Play audio: Wren.ogg"
+    until("the received Opus attachment advertises its duration before Play", lambda:
+          "0:00 / 0:12" in json.loads(bob.accessible_controls("--timers")))
     until("focus idle audio", lambda: bob.accessible_controls("--focus-if-present", button).strip() == "focused")
     until("Wren owns keyboard focus", lambda: button in json.loads(bob.accessible_controls("--focused")))
 
@@ -20,7 +22,7 @@ def run(sender, bob, root, until):
         bob.xdo("key", key)
         until(f"paused at {seconds} seconds", lambda:
               f"0:{seconds:02} / 0:12" in json.loads(bob.accessible_controls("--timers"))
-              and "Resume audio: Wren.wav" in json.loads(bob.accessible_controls()))
+              and "Resume audio: Wren.ogg" in json.loads(bob.accessible_controls()))
 
     seek("Right", 5)
     seek("Right", 10)

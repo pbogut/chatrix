@@ -2415,7 +2415,7 @@ impl Actor {
                     .context("attachment changed; choose the file again")?;
                 let content = AttachmentSource::Data {
                     filename,
-                    bytes: bytes.as_ref().clone(),
+                    bytes: bytes.to_vec(),
                 };
                 let mut text = TextMessageEventContent::plain(&caption);
                 let config = AttachmentConfig {
