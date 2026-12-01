@@ -107,7 +107,7 @@ export default class Composer extends View {
              .accessibility_label("Stickers").tooltip("Stickers").p(4).cursor_pointer().on_click(() => openStickerPicker(room))
               .child(svg("shipped/icons/sticker.svg").w(18).h(18)))))
           .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
-           .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null))
+            .child(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).h(40 + Math.max(0, fontDelta) * 2).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null))
            .child(Button.new("send").accessibility_label("Send message").disabled(!!this.busy || draft === null || (!draft.trim() && !file))
              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
            .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send"))))

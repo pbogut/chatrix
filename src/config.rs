@@ -513,6 +513,11 @@ pub enum Size {
         px: f32,
         expanded_rail_px: f32,
     },
+    #[serde(rename_all = "camelCase")]
+    TextScaled {
+        em: f32,
+        min_px: f32,
+    },
     Px {
         px: f32,
     },
@@ -550,6 +555,13 @@ impl Node {
         shipped: bool,
         found: &mut BTreeMap<String, PathBuf>,
     ) -> Result<()> {
+        if let Some(Size::TextScaled { em, min_px }) = self.size {
+            ensure!(
+                em > 0. && min_px >= 0.,
+                "invalid text-scaled size for {}",
+                self.id
+            );
+        }
         if let Some(Size::SpaceRail {
             px,
             expanded_rail_px,

@@ -1105,6 +1105,11 @@ impl ChatWindow {
             (node.size, node.resize)
         };
         match size {
+            Some(Size::TextScaled { em, min_px }) => {
+                let font_delta = self.backend.state.read().unwrap().appearance.font_delta;
+                let extent = px(min_px.max(em * (16. + f32::from(font_delta))));
+                if in_column { element.h(extent) } else { element.w(extent) }.flex_none()
+            }
             Some(Size::SpaceRail { px: width, expanded_rail_px }) => {
                 let expanded = self.backend.state.read().unwrap().space_rail_expanded;
                 element.w(px(if expanded { expanded_rail_px } else { width })).flex_none()

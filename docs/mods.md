@@ -33,6 +33,8 @@ After cancelling an inline reply or edit, call `focusComposer(roomId)` to return
 
 The app watches `layout.json`. You can keep named copies beside it and copy one over `layout.json` to activate it. Rows lay out their `children` horizontally; columns lay them out vertically. A `block` has an `id` and a `content.mod` name. IDs identify panel instances, so use a different ID for each block. A size of `{"px": 220}` fixes that dimension. `{"weight": 1}` shares the remaining space. The default members block has `"when":"roomDetails"`: it takes space only while a room panel is open. Remove `when` to keep members visible, or remove the block to omit the panel.
 
+To size a block with the device's text setting, use `{"em": 5.25, "minPx": 84}`. The default composer uses this to keep its draft and Send button visible at large text sizes.
+
 Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Startup refreshes the shipped files and API declarations. Personal mods and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
 
 Use `"when":"room"` to hide a block on the welcome screen. The default layout uses this on the header and composer. Its timeline mod renders Home when `selectedRoom()` is empty.

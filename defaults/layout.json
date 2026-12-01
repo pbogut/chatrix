@@ -9,7 +9,7 @@
           {"id":"widget","type":"block","when":"maximisedWidget","content":{"mod":"widget"}},
           {"id":"messages","type":"column","when":"chatTimeline","children":[
             {"id":"timeline","type":"block","content":{"mod":"timeline"}},
-            {"id":"composer","type":"block","when":"room","size":{"px":84},"content":{"mod":"composer"}}
+            {"id":"composer","type":"block","when":"room","size":{"em":5.25,"minPx":84},"content":{"mod":"composer"}}
           ]}
         ]}
       ]},
