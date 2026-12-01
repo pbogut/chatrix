@@ -80,7 +80,7 @@ class Desktop:
         if name == "bob" and sys.argv[1:] == ["--location"]:
             self.config.mkdir(parents=True, exist_ok=True)
             (self.config / "config.json").write_text(json.dumps({"setting_defaults": {"UIFeature.locationSharing": False}}))
-        if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"])):
+        if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"]), ("alice", ["--message-source"])):
             opener = root / "xdg-open"
             opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_OPENED_URL"\n')
             opener.chmod(0o700)
@@ -5267,6 +5267,11 @@ with ExitStack() as cleanup:
         bob.click("map", left=440)
         url = until("pin opened in the map handler", lambda: opened.exists() and opened.read_text().strip())
         assert url == "https://www.openstreetmap.org/?mlat=51.507&mlon=-0.127#map=16/51.507/-0.127", url
+        opened.unlink()
+        pin = bob.see("Sundial", left=440)
+        bob.xdo("mousemove", "--window", bob.window, int(pin["left"]) + 4, int(pin["top"]) + 4, "click", 3)
+        bob.press_button("Open in OpenStreetMap")
+        until("location menu opened the same coordinates", lambda: opened.exists() and opened.read_text().strip() == url)
         alice.see("WorkshopDraft", left=440)
         print("PASS: Chatrix rejected a latitude outside ±90, delivered a labelled encrypted pin, and opened the peer's map at the chosen coordinates. Sharing kept the room draft.", flush=True)
         mode, events = root / "location-mode", root / "location-events"

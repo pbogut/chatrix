@@ -101,7 +101,7 @@ pub use watch::application_file_counts;
 pub use anyhow;
 pub use value::set_pixel_scale;
 pub use assets::AppAssets;
-pub use capability::{Capabilities, ExecuteGrant, HttpRequestGrant, NetworkGrant};
+pub use capability::{Capabilities, ExecuteGrant, HttpRequestGrant, NetworkGrant, is_openable_url};
 pub use component::ComponentArgs;
 #[cfg(test)]
 pub(crate) use component_registry::ComponentState;

@@ -14,6 +14,27 @@ use serde_json::{Value, json};
 
 mod rainbow;
 
+pub(super) fn source_url(event: &matrix_sdk_ui::timeline::EventTimelineItem) -> Option<String> {
+    if event.content().is_redacted() {
+        return None;
+    }
+    #[derive(serde::Deserialize)]
+    struct Source {
+        external_url: Option<String>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Edit {
+        #[serde(rename = "m.new_content")]
+        replacement: Source,
+    }
+    let source = if let Some(raw) = event.latest_edit_json() {
+        raw.get_field::<Edit>("content").ok().flatten()?.replacement
+    } else {
+        event.original_json()?.get_field::<Source>("content").ok().flatten()?
+    };
+    source.external_url.filter(|url| herdr_shell::is_openable_url(url))
+}
+
 pub enum MessageAction {
     Reply(String, bool),
     Thread(String, bool),

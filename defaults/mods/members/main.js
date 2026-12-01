@@ -16,7 +16,7 @@ import { MentionCompletion } from "./mentions.js";
 import { formatTimestamp } from "chatrix";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, mapLink } from "./share.js";
+import { ShareMenu, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
@@ -457,6 +457,8 @@ export default class Members extends View {
               .when((target.message || target.poll) && mayRemove, b => b.child(openPrompt("Remove", "")))
               .child(menuAction("Copy link", async cx => cx.write_to_clipboard(await messageLink(room.id, target.id))))
               .child(menuAction("Share", () => openMessageShare(room.id, target.id)))
+              .when(!!target.externalUrl, b => b.child(menuAction("Source URL", cx => cx.open_url(target.externalUrl))))
+              .when(!!target.location, b => b.child(menuAction("Open in OpenStreetMap", cx => cx.open_url(mapUrl(target.location)))))
               .child(menuAction("View source", () => openMessageSource(room.id, target.id)))
               .when(!!target.relatedEvent && presentation().developerMode, b =>
                 b.child(menuAction("View related event", () => openTimelineEvent(room.id, target.relatedEvent)))))

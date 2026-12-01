@@ -2,10 +2,14 @@ import { div } from "gpui-kit";
 import { Button, Input, InputState, Link, Popover, h_flex, v_flex } from "gpui-base";
 import { openVoiceRecorder, openLocationShare, presentation, shareLocationPin } from "chatrix";
 
+export function mapUrl([lat, lon]) {
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`;
+}
+
 export function mapLink(row, colors) {
   const [lat, lon] = row.location;
   return Link.new("map-" + row.id).text_color(colors.accent)
-    .href(`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`)
+    .href(mapUrl(row.location))
     .accessibility_label(`Open ${lat}, ${lon} in OpenStreetMap`).child(`Open map · ${lat}, ${lon}`);
 }
 

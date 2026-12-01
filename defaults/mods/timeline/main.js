@@ -19,7 +19,7 @@ import { ForwardPicker } from "./forward.js";
 import { EmojiChoices } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
-import { mapLink } from "./share.js";
+import { mapLink, mapUrl } from "./share.js";
 import { pollResults, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
 import { toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, focusComposer, openMessageShare, openMessageSource } from "chatrix";
@@ -195,6 +195,8 @@ export default class Timeline extends View {
       if (r.hasPreviewLinks && linkPreviews(this.room, r.eventId, false)?.hidden) actions.push("Unhide preview");
       if (r.message) actions.push("Reply", "Thread", "React", "Forward");
       if (r.attachment) actions.push("Download");
+      if (r.externalUrl) actions.push("Source URL");
+      if (r.location) actions.push("Open in OpenStreetMap");
       if (r.attachment?.audio || r.attachment?.video || r.location) actions.push("View profile");
       if (r.image) {
         actions.push(mediaPreviewVisible(this.room, r.sender, r.eventId) ? "Hide preview" : "Show preview");
@@ -254,6 +256,10 @@ export default class Timeline extends View {
             this.target = null; cx.notify();
             cx.spawn(async () => { await openProfile(r.sender); });
             return;
+          }
+          if (name === "Source URL" || name === "Open in OpenStreetMap") {
+            cx.open_url(name === "Source URL" ? r.externalUrl : mapUrl(r.location));
+            close(cx); return;
           }
             if (!["Download", "Share", "View source", "View related event", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) return choose(name, cx);
           const room = this.room;

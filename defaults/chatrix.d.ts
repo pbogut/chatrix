@@ -76,6 +76,7 @@ declare module "chatrix" {
   /** Render Matrix HTML with unrevealed spoiler spans masked. Keys belong to this version of the HTML. */
   export function messageSpoilers(html: string, revealed: string[]): {html: string; controls: {key: string; reason: string; visible: boolean}[]};
   export interface Row { id: string; sender: string; name: string; avatar: MediaRef | null; image: MediaRef | null; largeImage: MediaRef | null; dimensions: [number, number] | null; timestamp: number | null; body: string; formattedBody: string | null; emojiOnly: boolean; emote: boolean; status: string;
+    externalUrl: string | null;
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
     encryptionChange: "enabled" | "changed" | "unsupported" | null;
     selfJoin: boolean;
