@@ -416,7 +416,7 @@ Source: [AudioPlayerView](https://github.com/element-hq/element-web/blob/a2a996a
 
 | Control | Availability and effect | Check |
 |---|---|---|
-| Play / Pause | The focused player is one tab stop. Space toggles playback. Controls are disabled while decoding. | `--audio` reads the clock while playing and paused, then records the resumed 625 Hz tone. Space in the composer separates two words in the message the peer receives. Decoding controls still need a check. |
+| Play / Pause | The focused player is one tab stop. Space toggles playback. Controls are disabled while decoding. | `--audio` reads the clock while playing and paused, then records the resumed 625 Hz tone. During a seek into a 30-minute Opus reply, the Decoding button exposes no press action. Resume becomes available once the decoder reaches the selected position. Space in the composer separates two words in the message the peer receives. |
 | Seek | Drag the slider to a percentage of the track. Left and Right on the focused player seek backward or forward five seconds. | `--audio` reaches both ends of an encrypted 12-second Ogg Opus attachment with the arrow keys. Playing from five seconds emits the second tone without the first. Dragging to 77% leaves it paused at 0:09. In a thread, Right seeks an idle Opus reply to 0:05 of 0:09 even when the sender omitted the duration. |
 
 ## Image viewer

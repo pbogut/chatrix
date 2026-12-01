@@ -74,3 +74,35 @@ def run(server, root, sender, bob, second_device, until):
     bob.press_button("Resume audio: ReplySong.ogg")
     bob.press_button("Pause audio: ReplySong.ogg")
     print("PASS: Right on a thread's ordinary Opus reply used the decoded duration when the sender omitted it. The reply stayed paused until Resume.", flush=True)
+
+    # Seek far enough into a podcast-length Opus file to inspect the controls
+    # while the decoder is consuming packets, without slowing the app for tests.
+    minute = root / "minute.ogg"
+    podcast = root / "Podcast.ogg"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
+                    "-t", "60", "-c:a", "libopus", str(minute)], check=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-stream_loop", "29", "-i", str(minute),
+                    "-c:a", "copy", str(podcast)], check=True)
+    with urlopen(Request(server + "/_matrix/media/v3/upload", podcast.read_bytes(),
+                         {**auth, "Content-Type":"audio/ogg"})) as response:
+        long_reply = {**reply, "body":"Podcast.ogg", "url":json.load(response)["content_uri"],
+                      "info":{"mimetype":"audio/ogg", "duration":1800000}}
+    with urlopen(Request(server + path + "-podcast", json.dumps(long_reply).encode(),
+                         {**auth, "Content-Type":"application/json"}, method="PUT")):
+        pass
+    bounds = until("thread podcast seek slider", lambda: bob.accessible_controls("--slider-bounds", "Seek Podcast.ogg").strip())
+    x, y, w, h = json.loads(bounds)
+    bob.xdo("mousemove", "--window", bob.window, x + 1, y + h // 2, "mousedown", 1,
+            "mousemove", "--window", bob.window, x + w // 3, y + h // 2,
+            "mousemove", "--window", bob.window, x + round(.8 * w), y + h // 2, "mouseup", 1)
+    try:
+        until("thread player is decoding", lambda: "Decoding audio: Podcast.ogg" in json.loads(bob.accessible_controls()))
+    except AssertionError:
+        print("Podcast slider:", bounds, "playback controls:", bob.accessible_controls(),
+              "clocks:", bob.accessible_controls("--timers"), flush=True)
+        raise
+    assert bob.accessible_controls("--can-press", "Decoding audio: Podcast.ogg").strip() == "false"
+    until("thread player re-enabled at the requested position", lambda:
+          "Resume audio: Podcast.ogg" in json.loads(bob.accessible_controls())
+          and any(t.startswith(("23:", "24:")) for t in json.loads(bob.accessible_controls("--timers"))), timeout=120)
+    print("PASS: seeking into a 30-minute Opus reply disabled the playback action while decoding and restored Resume at the selected position.", flush=True)
