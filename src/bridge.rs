@@ -462,6 +462,7 @@ pub fn chat(
         "spaceTreeOverrides",
         "timelineLength",
         "readMarkerRow",
+        "readMarkerPosition",
         "formatTimestamp",
         "timelineIndex",
         "timelineNavigation",
@@ -591,6 +592,7 @@ pub fn chat(
                 "spaceTreeOverrides" => json!(s.selection.space_tree_overrides),
                 "timelineLength" => json!(s.timeline_rows().len()),
                 "readMarkerRow" => json!(s.timeline_rows().iter().find(|r| r.divider == Some("read")).map(|r| &r.id)),
+                "readMarkerPosition" => json!(s.read_marker_position()),
                 "timelineNavigation" => json!(s.navigation),
                 "timelineIndex" => {
                     let id = args.string(0)?;
@@ -884,7 +886,7 @@ pub fn chat(
             let command = match name {
                 "openTimelineEvent" => Command::OpenEvent(room, args.string(1)?.into()),
                 "openReadMarker" => Command::OpenReadMarker(room),
-                "dismissReadMarker" => Command::DismissReadMarker(room),
+                "dismissReadMarker" => Command::DismissReadMarker(room, args.len() < 2 || args.boolean(1)?),
                 "returnToLive" => Command::ReturnToLive(room),
                 "setThreadListFilter" => Command::FilterThreads { room, mine: args.boolean(1)? },
                 "loadLaterHistory" => Command::Later(room),

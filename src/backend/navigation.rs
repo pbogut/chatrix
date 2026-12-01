@@ -109,7 +109,50 @@ impl TimelineNavigation {
     }
 }
 
+async fn fully_read_event(room: &Room) -> Result<Option<OwnedEventId>> {
+    use matrix_sdk::ruma::events::fully_read::FullyReadEventContent;
+    let data = room.account_data_static::<FullyReadEventContent>().await?;
+    Ok(data.map(|raw| raw.deserialize().map(|event| event.content.event_id)).transpose()?)
+}
+
+pub(super) struct ReadMarker {
+    event: OwnedEventId,
+    timestamp: Option<u64>,
+}
+
+impl ReadMarker {
+    pub(super) async fn load(room: &Room) -> Option<Self> {
+        let event = fully_read_event(room).await.ok()??;
+        // The divider is absent at the live end and outside a focused timeline.
+        // Use the local event cache to distinguish an older marker from a newer one.
+        let timestamp = async {
+            let client = room.client();
+            let cache = client.event_cache()?;
+            let (history, _handle) = cache.room(room.room_id()).await.ok()?;
+            let item = history.find_event(&event).await.ok()??;
+            item.raw().get_field("origin_server_ts").ok().flatten()
+        }.await;
+        Some(Self { event, timestamp })
+    }
+
+    fn position(&self, rows: &super::Rows) -> serde_json::Value {
+        let divider = rows.iter().position(|row| row.divider == Some("read"));
+        if let Some(i) = divider.or_else(|| rows.iter().position(|r| r.event_id.as_deref() == Some(self.event.as_str()))) {
+            return i.into();
+        }
+        let first = rows.iter().find(|r| r.event_id.is_some()).and_then(|r| r.timestamp);
+        match (self.timestamp, first) {
+            (Some(marker), Some(first)) if marker >= first => "after".into(),
+            _ => "before".into(),
+        }
+    }
+}
+
 impl State {
+    pub(crate) fn read_marker_position(&self) -> Option<serde_json::Value> {
+        self.read_marker.as_ref().map(|marker| marker.position(self.timeline_rows()))
+    }
+
     pub(crate) fn menu_row(&self, room: &str, event: &str, thread: Option<&str>) -> Option<&super::Row> {
         if self.selection.room != room { return None; }
         let rows = match thread {
@@ -361,18 +404,41 @@ impl Actor {
     }
 
     pub(super) async fn open_read_marker(&mut self, room: &str) -> Result<()> {
-        use matrix_sdk::ruma::events::fully_read::FullyReadEventContent;
-        if let Some(raw) = self.timeline(room)?.room().account_data_static::<FullyReadEventContent>().await? {
-            self.focus_event(room, raw.deserialize()?.content.event_id.as_str(), 1. / 3.).await?;
+        if let Some(event) = fully_read_event(self.timeline(room)?.room()).await? {
+            self.focus_event(room, event.as_str(), 1. / 3.).await?;
         }
         Ok(())
     }
 
-    pub(super) async fn dismiss_read_marker(&mut self, room: &str) -> Result<()> {
+    pub(super) async fn dismiss_read_marker(&mut self, room: &str, reveal_end: bool) -> Result<()> {
+        use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
         let timeline = self.timeline(room)?;
-        if let Some((event, _)) = timeline.latest_user_read_receipt(timeline.room().own_user_id()).await {
+        let joined = timeline.room();
+        let user = joined.own_user_id();
+        let mut receipts = Vec::new();
+        // The SDK timeline hides threaded replies, so its receipt belongs to
+        // `main`. /read_markers writes unthreaded receipts, including ours.
+        receipts.extend(timeline.latest_user_read_receipt(user).await);
+        for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
+            receipts.extend(joined.load_user_receipt(kind, &ReceiptThread::Unthreaded, user).await?);
+        }
+        let latest = {
+            let state = self.handle.state.read().unwrap();
+            let position = |event: &OwnedEventId| state.rows.iter().position(|row| row.event_id.as_deref() == Some(event.as_str()));
+            receipts.into_iter().reduce(|a, b| {
+                let later = match (position(&a.0), position(&b.0)) {
+                    (Some(ai), Some(bi)) => bi >= ai,
+                    _ => b.1.ts >= a.1.ts,
+                };
+                if later { b } else { a }
+            })
+        };
+        if let Some((event, _)) = latest {
             let marker = matrix_sdk::room::Receipts::new().fully_read_marker(event);
-            timeline.send_multiple_receipts(marker).await?;
+            joined.send_multiple_receipts(marker).await?;
+        }
+        if !reveal_end {
+            return Ok(());
         }
         if self.handle.state.read().unwrap().navigation.historical {
             self.open_timeline(room, None).await?;

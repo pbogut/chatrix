@@ -104,3 +104,40 @@ def run(app, laptop, until, server):
         app.press_button("Use default read marker lifetime " + label)
         app.see(default)
     print("PASS: both lifetimes survived restart on the first device. The other device kept its 3000/30000 ms defaults; resetting restored the deployment's 1600/4800 ms.", flush=True)
+
+    for label in ("in view", "offscreen"):
+        save_delay(label, 90000)
+    for i in range(80):
+        post("Aster" + str(i))
+    newest = post("Oleander")
+    app.press_button("Back to chat")
+    until("receipt for Oleander", lambda: newest in receipt())
+    jump = "Jump to first unread message"
+    dismiss = "Mark all as read"
+    def click_button(label, size):
+        bounds = until(label, lambda: app.accessible_controls("--bounds", label).strip())
+        x, y, w, h = json.loads(bounds)
+        assert w == h == size, (label, bounds)
+        app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    click_button(jump, 38)
+    app.see("Chicory", left=440)
+    until("bar hidden at the marker", lambda: jump not in json.loads(app.accessible_controls()))
+    app.press_button("Scroll to most recent messages")
+    app.see("Oleander", left=440)
+    app.xdo("mousemove", "--window", app.window, 650, 400, "click", "--repeat", 5, 4)
+    def anchor():
+        return next(((r["text"], int(r["top"])) for r in app.words(region=(440, 800))
+                     if r["text"].startswith("Aster") and 180 < int(r["top"]) < 420), None)
+    before = until("an intermediate Aster row", anchor)
+    assert marker() == hidden
+    click_button(dismiss, 18)
+    try:
+        until("mark all as read moved the marker to the receipt", lambda: marker() == newest)
+    except AssertionError:
+        print("Chicory", hidden, "Oleander", newest, "marker", marker(), "receipt", receipt(),
+              "buttons", app.accessible_controls(), flush=True)
+        raise
+    until("bar hidden with the read marker below", lambda: jump not in json.loads(app.accessible_controls()))
+    assert anchor() == before
+    app.see("MarkerGardenDraft", left=440)
+    print(f"PASS: the unread bar jumped to Chicory, then disappeared. Mark all as read moved the marker to Oleander and kept {before[0]} at y={before[1]} with the draft intact.", flush=True)

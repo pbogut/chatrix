@@ -307,6 +307,7 @@ pub struct State {
     filtered_rows: std::sync::OnceLock<Rows>,
     room_visibility: timeline_filter::RoomVisibility,
     pub navigation: navigation::TimelineNavigation,
+    read_marker: Option<navigation::ReadMarker>,
     pub poll_history: Option<polls::History>,
     pub room_search_request: Option<u32>,
     pub draft: Option<drafts::TextDraft>,
@@ -506,7 +507,7 @@ pub enum Command {
     RecordEmoji(String),
     OpenEvent(String, String),
     OpenReadMarker(String),
-    DismissReadMarker(String),
+    DismissReadMarker(String, bool),
     OpenPollHistory(String),
     EarlierPolls(String),
     VoteFromHistory(String, String, Vec<String>),
@@ -2259,7 +2260,7 @@ impl Actor {
             }
             Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
             Command::OpenReadMarker(room) => self.open_read_marker(&room).await?,
-            Command::DismissReadMarker(room) => self.dismiss_read_marker(&room).await?,
+            Command::DismissReadMarker(room, reveal_end) => self.dismiss_read_marker(&room, reveal_end).await?,
             Command::OpenPollHistory(room) => self.open_poll_history(room).await?,
             Command::EarlierPolls(room) => self.earlier_polls(&room).await?,
             Command::VoteFromHistory(room, event, answers) => {
@@ -3157,8 +3158,10 @@ impl Actor {
             let widgets = widgets::list(&room, &self.deployment).await?;
             Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?, widgets))
         };
+        let read_marker = navigation::ReadMarker::load(&room).await;
         self.active = None;
         self.handle.edit(|s| {
+            s.read_marker = read_marker;
             // Building the timeline resolves missing encryption state. A quiet
             // private room may not get another sync update after we open it.
             if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id) {
@@ -3479,10 +3482,12 @@ impl Actor {
             if let Some(id) = target {
                 if self.timeline(&id).is_ok() {
                     let room = self.timeline(&id)?.room();
+                    let read_marker = navigation::ReadMarker::load(room).await;
                     let visibility = timeline_filter::RoomVisibility::read(room).await?;
                     let people = members(room, &self.handle.media).await?;
                     let widgets = widgets::list(room, &self.deployment).await?;
                     self.handle.edit(|s| {
+                        s.read_marker = read_marker;
                         s.room_widgets = widgets;
                         s.update_managed_widgets(&self.deployment.integration_manager);
                         s.members = people;
@@ -3527,6 +3532,7 @@ impl Actor {
             s.selection.room.clear();
             s.room_effect = None;
             s.room_visibility = Default::default();
+            s.read_marker = None;
             s.room_search_request = None;
             s.room_panel = None;
             s.navigation.replace(false);

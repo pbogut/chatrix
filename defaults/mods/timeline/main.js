@@ -1,6 +1,6 @@
 import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
-import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
+import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
@@ -519,6 +519,17 @@ export default class Timeline extends View {
     const dwell = reading ? {watchKey:readMarkerRow(), visibleMs:prefs.readMarkerInViewThresholdMs,
       offscreenMs:prefs.readMarkerOutOfViewThresholdMs, idleMs:120000,
       onElapsed:(key, cx) => readPosition(key, cx, advanceReadMarker)} : undefined;
+    const marker = readMarkerPosition();
+    const markerAbove = this.viewport && (marker === "before" ||
+      typeof marker === "number" && position(marker) < this.viewport.first);
+    const markerAction = (cx, action, focusDraft) => cx.spawn(async cx => {
+      this.navError = "";
+      try {
+        await action();
+        if (focusDraft && selectedRoom() === room) focusComposer(room);
+      } catch (error) { this.navError = String(error); }
+      cx.notify();
+    });
     const info = group?.room;
     if (this.invite) {
       const target = rooms().find(r => r.id === this.invite.roomId);
@@ -669,16 +680,9 @@ export default class Timeline extends View {
     const widgets = roomWidgets();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
       .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
-      .on_action("oldest-unread", (_, cx) => cx.spawn(async cx => {
-        this.navError = "";
-        try { await openReadMarker(room); } catch (error) { this.navError = String(error); }
-        cx.notify();
-      }))
-      .when(!this.target, el => el.on_action("dismiss-read-marker", (_, cx) => cx.spawn(async cx => {
-        this.navError = "";
-        try { await dismissReadMarker(room); } catch (error) { this.navError = String(error); }
-        cx.notify();
-      })))
+      .on_action("oldest-unread", (_, cx) => markerAction(cx, () => openReadMarker(room), false))
+      .when(!this.target, el => el.on_action("dismiss-read-marker", (_, cx) =>
+        markerAction(cx, () => dismissReadMarker(room), false)))
       .on_action("page-up", (_, cx) => { this.page = (this.page ?? 0) - 1; cx.notify(); })
       .on_action("page-down", (_, cx) => { this.page = (this.page ?? 0) + 1; cx.notify(); })
       .on_action("latest-message", (_, cx) => latest(cx, false))
@@ -762,6 +766,16 @@ export default class Timeline extends View {
               }
             }))
            .child(Scrollbar.vertical(id).absolute().inset_0())
+           .when(markerAbove, el => {
+             const button = (label, size, glyph, action) => Button.new(label)
+               .accessibility_label(label).tooltip(label).cursor_pointer().w(size).h(size).rounded(size / 2)
+               .items_center().justify_center().bg(colors.background).border(1).border_color(colors.muted)
+               .text_color(colors.muted).focus(b => b.border_color(colors.accent))
+               .on_click((_, cx) => { cx.stop_propagation(); markerAction(cx, action, true); }).child(glyph);
+             return el.child(v_flex().absolute().right(24).top(24).items_center().gap(5)
+               .child(button("Jump to first unread message", 38, "⌃", () => openReadMarker(room)))
+               .child(button("Mark all as read", 18, "×", () => dismissReadMarker(room, false))));
+           })
            .when(navigation.historical || this.viewport?.atEnd === false, el => {
              const summary = info ?? rooms().find(r => r.id === room);
              const label = "Scroll to most recent messages";
@@ -769,7 +783,7 @@ export default class Timeline extends View {
                .accessibility_label(label).tooltip(label).cursor_pointer().min_w(36).h(36).rounded(18)
                .items_center().justify_center().bg(colors.background).border(1).border_color(colors.border)
                .text_color(summary?.mentions ? colors.critical : colors.text)
-               .focus(b => b.border_color(colors.accent)).on_click((_, cx) => latest(cx, true))
+                .focus(b => b.border_color(colors.accent)).on_click((_, cx) => { cx.stop_propagation(); latest(cx, true); })
                .child("↓").when(summary?.unread > 0, b => b.child(String(summary.unread))));
            })
           .when(!navigation.historical && roomEffects().length > 0, el => el.child(div().absolute().inset_0().child(this.effects)))
