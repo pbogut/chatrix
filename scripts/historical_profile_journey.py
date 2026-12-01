@@ -49,8 +49,8 @@ def run(app, server, until, open_element):
     app.click("DM", left=70, right=438)
     session = app.session()["session"]
     blue, pink = (42, 191, 206), (237, 74, 163)
-    def room_profile(name, color):
-        body = app.see("Marigold", left=440, right=800)
+    def room_profile(name, color, message="Marigold"):
+        body = app.see(message, left=440, right=800)
         x, y = int(body["left"]), int(body["top"])
         return app.color_area(color, f"45x34+{x-46}+{y-21}") > 150 and any(
             r["text"].strip(".,:") == name and y - 28 < int(r["top"]) < y
@@ -102,3 +102,13 @@ def run(app, server, until, open_element):
     assert KEY not in account_data(server, session, settings)
     assert peer.wait(timeout=60) == 0
     print("PASS: the room alternated between Fern's blue picture and Sorrel's pink one. The thread kept Sorrel and the earlier membership event kept its blue picture. Restart preserved the device override and draft.", flush=True)
+    room = quote(app.selected(), safe="")
+    events = api("GET", f"rooms/{room}/messages?dir=b&limit=100", token=bob)["chunk"]
+    target = next(e["event_id"] for e in events if e["content"].get("body") == "Saffron")
+    app.run(app.app.args[0], f"https://matrix.to/#/{room}/" + quote(target, safe=""))
+    app.see("live", left=440)
+    until("distant event with current profiles", lambda: room_profile("Sorrel", pink, "Saffron"))
+    change("Show current profiles on this device: on")
+    until("member profile from the event context", lambda: room_profile("Juniper", blue, "Saffron"))
+    app.see("HistoryDraft", left=440)
+    print("PASS: opening Saffron by permalink showed Sorrel in pink. Historical profiles showed Juniper in blue, with both membership changes outside the loaded range.", flush=True)

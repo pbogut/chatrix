@@ -116,6 +116,8 @@ Chatrix reveals Element's two spoilers independently, with their reasons. Elemen
 
 `--historical-profiles` compares Marigold before and after the sender changes her name and picture. Switching to historical profiles in Element restores the old sender in Chatrix's room timeline. The thread keeps the current sender and the membership notice keeps its old picture. Restart preserves the device override and the room draft.
 
+Opening Saffron by permalink shows Juniper's earlier name and blue picture even though neither membership change is in view. Chatrix reads the member state from the existing `/context` response. Switching back to current profiles shows Sorrel in pink.
+
 `--message-selection` copies parts of two messages in display order. It quotes a word at the saved room caret and a formatted reply in its own thread. The peer receives both edits, and the room draft survives the thread send. Whitespace can be copied but not quoted.
 
 The same journey pins, unpins, reacts to and forwards a thread reply. Bob receives the forward in the encrypted workshop. Alice edits a multiline reply and removes it with a reason. The edit targets the reply's original event ID. Both drafts survive.

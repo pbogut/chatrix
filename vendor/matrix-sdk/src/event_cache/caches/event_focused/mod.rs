@@ -38,7 +38,7 @@ use matrix_sdk_base::{
     linked_chunk::OwnedLinkedChunkId,
 };
 use matrix_sdk_common::{linked_chunk::ChunkIdentifier, serde_helpers::extract_thread_root};
-use ruma::{OwnedEventId, OwnedRoomId, RoomId, UInt, api::Direction};
+use ruma::{OwnedEventId, OwnedRoomId, RoomId, UInt, api::Direction, events::room::member::RoomMemberEvent, serde::Raw};
 use tokio::sync::broadcast::{Receiver, Sender};
 use tracing::{instrument, trace};
 
@@ -101,6 +101,9 @@ pub struct EventFocusedCacheState {
 
     /// The focused event ID.
     focused_event_id: OwnedEventId,
+
+    /// The member state supplied by /context for this range of history.
+    members: Vec<Raw<RoomMemberEvent>>,
 
     /// The pagination mode (room or thread).
     pagination_mode: EventFocusedPaginationMode,
@@ -186,6 +189,9 @@ impl EventFocusedCacheState {
 
         let result =
             paginator.start_from(&self.focused_event_id, UInt::from(num_context_events)).await?;
+        self.members = result.state.iter()
+            .filter(|ev| ev.get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.member"))
+            .map(|ev| ev.clone().cast_unchecked()).collect();
 
         // Detect if the focused event is part of a thread.
         let thread_root = match thread_mode {
@@ -589,6 +595,7 @@ impl EventFocusedCache {
                     Ok(EventFocusedCacheState {
                         room,
                         focused_event_id: key.focused_event_id,
+                        members: Vec::new(),
                         pagination_mode: EventFocusedPaginationMode::Room {
                             hide_thread_events: false,
                         },
@@ -608,6 +615,16 @@ impl EventFocusedCache {
     /// Get the room ID of this cache.
     pub fn room_id(&self) -> &RoomId {
         &self.room_id
+    }
+
+    /// Member state at the end of the initial room context. Threads use current
+    /// room profiles, so a thread-focused cache returns no historical members.
+    pub async fn context_members(&self) -> Result<Vec<Raw<RoomMemberEvent>>> {
+        let state = self.inner.read().await?;
+        Ok(match state.pagination_mode {
+            EventFocusedPaginationMode::Room { .. } => state.members.clone(),
+            EventFocusedPaginationMode::Thread { .. } => Vec::new(),
+        })
     }
 
     /// Read all current events.

@@ -116,7 +116,7 @@ impl State {
         let timezone = self.appearance.timezone();
         self.filtered_rows.get_or_init(|| {
             let current = self.appearance.current_profiles(&self.preferences, &self.setting_defaults);
-            let visible = super::sender_profiles::room_rows(&self.rows, current)
+            let visible = super::sender_profiles::room_rows(&self.rows, current, &self.context_profiles)
                 .filter(|r| self.shows_event(filter, r, false));
             let Some(zone) = timezone else {
                 return visible.collect();

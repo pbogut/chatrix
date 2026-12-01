@@ -202,6 +202,11 @@ if sys.argv[5:] == ["--historical-profiles"]:
     prefix = "rooms/" + quote(dm, safe="") + "/"
     member = prefix + "state/m.room.member/" + quote(b["user_id"], safe="")
     original = api("GET", member, token=tokens[1])
+    api("PUT", member, {**original, "displayname":"Juniper", "avatar_url":bob_image}, tokens[1])
+    for i in range(71):
+        body = "Saffron" if i == 35 else f"Leaf {i}"
+        api("PUT", prefix + "send/m.room.message/leaf" + str(i),
+            {"msgtype":"m.text", "body":body}, tokens[int(i == 35)])
     api("PUT", member, {**original, "displayname":"Fern", "avatar_url":bob_image}, tokens[1])
     root = api("PUT", prefix + "send/m.room.message/alder", {"msgtype":"m.text", "body":"Alder"}, tokens[0])["event_id"]
     api("PUT", prefix + "send/m.room.message/marigold", {"msgtype":"m.text", "body":"Marigold"}, tokens[1])

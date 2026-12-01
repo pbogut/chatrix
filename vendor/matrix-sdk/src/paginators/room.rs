@@ -24,7 +24,7 @@ use std::{
 
 use eyeball::{SharedObservable, Subscriber};
 use matrix_sdk_base::{SendOutsideWasm, SyncOutsideWasm, deserialized_responses::TimelineEvent};
-use ruma::{EventId, UInt, api::Direction};
+use ruma::{EventId, UInt, api::Direction, events::AnyStateEvent, serde::Raw};
 
 use crate::{
     Room,
@@ -92,6 +92,9 @@ impl<PR: PaginableRoom> std::fmt::Debug for Paginator<PR> {
 pub struct StartFromResult {
     /// All the events returned during this pagination, in topological ordering.
     pub events: Vec<TimelineEvent>,
+
+    /// State at the end of the context range, including lazy-loaded members.
+    pub state: Vec<Raw<AnyStateEvent>>,
 
     /// Whether the /context query returned a previous batch token.
     pub has_prev: bool,
@@ -221,7 +224,7 @@ impl<PR: PaginableRoom> Paginator<PR> {
             .chain(response.events_after)
             .collect();
 
-        Ok(StartFromResult { events, has_prev, has_next })
+        Ok(StartFromResult { events, state: response.state, has_prev, has_next })
     }
 
     /// Runs a backward pagination (requesting `num_events` to the server), from

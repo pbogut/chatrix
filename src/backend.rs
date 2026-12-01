@@ -306,6 +306,7 @@ pub struct State {
     pub rows: Rows,
     filtered_rows: std::sync::OnceLock<Rows>,
     room_visibility: timeline_filter::RoomVisibility,
+    context_profiles: sender_profiles::ContextProfiles,
     pub navigation: navigation::TimelineNavigation,
     read_marker: Option<navigation::ReadMarker>,
     pub poll_history: Option<polls::History>,
@@ -3147,6 +3148,7 @@ impl Actor {
             );
         }
         let same_room = self.timeline(id).is_ok();
+        let profiles = sender_profiles::context_profiles(&room, target, &self.handle.media).await;
         let new_room = if same_room {
             None
         } else {
@@ -3162,6 +3164,7 @@ impl Actor {
         self.active = None;
         self.handle.edit(|s| {
             s.read_marker = read_marker;
+            s.context_profiles = profiles;
             // Building the timeline resolves missing encryption state. A quiet
             // private room may not get another sync update after we open it.
             if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id) {
@@ -3532,6 +3535,7 @@ impl Actor {
             s.selection.room.clear();
             s.room_effect = None;
             s.room_visibility = Default::default();
+            s.context_profiles.clear();
             s.read_marker = None;
             s.room_search_request = None;
             s.room_panel = None;
