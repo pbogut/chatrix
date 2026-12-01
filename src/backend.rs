@@ -2862,9 +2862,11 @@ impl Actor {
 }
 
 async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result<Vec<Member>> {
-    let mut result: Vec<_> = room
-        .members(RoomMemberships::JOIN)
-        .await?
+    // A cold member list makes an SDK HTTP request. Poll it on its own stack:
+    // following an event link after joining already nests several room operations.
+    let room = room.clone();
+    let members = tokio::spawn(async move { room.members(RoomMemberships::JOIN).await }).await??;
+    let mut result: Vec<_> = members
         .into_iter()
         .map(|m| Member {
             avatar: media.avatar(m.avatar_url().map(ToOwned::to_owned)),
