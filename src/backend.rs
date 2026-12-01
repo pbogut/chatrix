@@ -1615,6 +1615,7 @@ impl Actor {
                 let timeline = self.composer_timeline(&room, root.as_deref()).await?;
                 let room_context = root.is_none().then_some(room.as_str());
                 let mut dialog = Value::Null;
+                let mut direct_chat = None;
                 match messages::composer_action(&body, markdown, commands, room_context)? {
                     messages::ComposerAction::Send(mut content) => {
                         if mentions {
@@ -1644,6 +1645,16 @@ impl Actor {
                     messages::ComposerAction::DiscardSession => {
                         timeline.room().discard_room_key().await?;
                     }
+                    messages::ComposerAction::MarkDirect(direct) => {
+                        people::mark_direct_chat(timeline.room(), direct).await?;
+                    }
+                    messages::ComposerAction::DirectChat(user, text) => {
+                        let destination = people::direct_chat(client, &user).await?;
+                        if !text.is_empty() {
+                            destination.send_queue().send(RoomMessageEventContent::text_plain(text).into()).await?;
+                        }
+                        direct_chat = Some(destination);
+                    }
                     messages::ComposerAction::Rename(target, name) => {
                         self.edit_profile(target, ProfileEdit::Name(name)).await?;
                     }
@@ -1658,6 +1669,9 @@ impl Actor {
                     entries.push_back(body.clone());
                 });
                 self.clear_sent_draft(&room, &body, root.as_deref()).await;
+                if let Some(destination) = direct_chat {
+                    Box::pin(self.select_direct_chat(&destination)).await?;
+                }
                 return Ok(dialog);
             }
             Command::Message { room, row, action } => {

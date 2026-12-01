@@ -61,6 +61,15 @@ impl super::State {
 }
 
 impl Actor {
+    pub(super) async fn select_direct_chat(&mut self, room: &matrix_sdk::Room) -> Result<()> {
+        self.select(room.room_id().as_str()).await?;
+        self.handle.edit(|s| {
+            s.profile = None;
+            s.selection.space.clear();
+        });
+        self.save_selection()
+    }
+
     pub(super) async fn people(&mut self, action: People) -> Result<Value> {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
@@ -204,29 +213,8 @@ impl Actor {
                 self.handle.edit(|s| s.contacts = contacts);
             }
             People::Message(id) => {
-                let user = UserId::parse(id)?;
-                let room = match client.get_dm_room(&user) {
-                    Some(room) => room,
-                    None => {
-                        let policy = super::room_creation::RoomCreationPolicy::read(client).await?;
-                        if policy.direct.enabled {
-                            client.create_dm(&user).await?
-                        } else {
-                            use matrix_sdk::ruma::api::client::room::create_room::v3::{Request, RoomPreset};
-                            let mut request = Request::new();
-                            request.is_direct = true;
-                            request.invite.push(user);
-                            request.preset = Some(RoomPreset::TrustedPrivateChat);
-                            client.create_room(request).await?
-                        }
-                    }
-                };
-                self.select(room.room_id().as_str()).await?;
-                self.handle.edit(|s| {
-                    s.profile = None;
-                    s.selection.space.clear();
-                });
-                self.save_selection()?;
+                let room = direct_chat(client, &UserId::parse(id)?).await?;
+                self.select_direct_chat(&room).await?;
             }
             People::Invite(user, room) => return self.invite_person(client, user, room, None).await,
             People::ConfirmInvite { user, room, session, never_warn } => {
@@ -280,4 +268,46 @@ impl Actor {
         room.invite_user_by_id(&target).await?;
         Ok(Value::Null)
     }
+}
+
+pub(super) async fn direct_chat(client: &matrix_sdk::Client, user: &UserId) -> Result<matrix_sdk::Room> {
+    if let Some(room) = client.get_dm_room(user) {
+        return Ok(room);
+    }
+    let policy = super::room_creation::RoomCreationPolicy::read(client).await?;
+    if policy.direct.enabled {
+        return Ok(client.create_dm(user).await?);
+    }
+    use matrix_sdk::ruma::api::client::room::create_room::v3::{Request, RoomPreset};
+    let mut request = Request::new();
+    request.is_direct = true;
+    request.invite.push(user.to_owned());
+    request.preset = Some(RoomPreset::TrustedPrivateChat);
+    Ok(client.create_room(request).await?)
+}
+
+pub(super) async fn mark_direct_chat(room: &matrix_sdk::Room, direct: bool) -> Result<()> {
+    use matrix_sdk::{RoomMemberships, ruma::events::direct::DirectEventContent};
+    let account = room.client().account();
+    let target = if direct {
+        let own = room.own_user_id();
+        let people = room.members(RoomMemberships::empty()).await?;
+        // Prefer joined members, then the oldest membership event in that group.
+        let peer = people.iter().filter(|m| m.user_id() != own).min_by_key(|m| {
+            (*m.membership() != MembershipState::Join, m.event().origin_server_ts().is_none(), m.event().origin_server_ts())
+        });
+        Some(peer.map_or(own, |m| m.user_id()).to_owned())
+    } else {
+        None
+    };
+    let mut mapping = account.fetch_account_data_static::<DirectEventContent>().await?
+        .map(|raw| raw.deserialize()).transpose()?.unwrap_or_default();
+    for rooms in mapping.values_mut() {
+        rooms.retain(|id| id != room.room_id());
+    }
+    if let Some(user) = target {
+        mapping.entry(user.into()).or_default().push(room.room_id().to_owned());
+    }
+    account.set_account_data(mapping).await?;
+    Ok(())
 }

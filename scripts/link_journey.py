@@ -146,3 +146,22 @@ def links(alice, bob, api, until):
     until("same DM reopened", lambda: alice.selected() == dm)
     assert set(api(alice, "joined_rooms")["joined_rooms"]) == before | {dm}
     print("PASS: opening a new contact created one DM and invited Charlie directly. Opening Charlie again selected the same room and kept the workshop draft.", flush=True)
+
+    alice.send("/query @bob:chatrix.test ")
+    alice.see("Welcome", left=440)
+    bob_dm = alice.selected()
+    assert bob_dm in before and bob_dm != source
+    alice.type_message("PearDraft")
+    visit("matrix:roomid/" + quote(dm[1:], safe=":"))
+    until("back in Charlie's chat", lambda: alice.selected() == dm)
+    alice.send("/msg @bob:chatrix.test **Mango**")
+    alice.see("PearDraft", left=440)
+    messages = "rooms/" + quote(bob_dm, safe="") + "/messages?dir=b&limit=5"
+    def mango():
+        return next((e["content"] for e in api(bob, messages)["chunk"] if e["content"].get("body") == "**Mango**"), None)
+    assert "formatted_body" not in until("plain text delivered to Bob's DM", mango)
+    assert set(api(alice, "joined_rooms")["joined_rooms"]) == before | {dm}
+    visit("matrix:roomid/" + quote(dm[1:], safe=":"))
+    until("originating composer restored", lambda: alice.selected() == dm)
+    assert not any("Mango" in row["text"] for row in alice.words())
+    print("PASS: /query opened the existing DM. /msg sent literal text to that DM and retained its separate unsent draft. Neither command created another room.", flush=True)

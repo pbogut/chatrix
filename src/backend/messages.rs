@@ -70,6 +70,8 @@ pub(super) enum ComposerAction {
     DiscardSession,
     Topic,
     SetTopic(String),
+    MarkDirect(bool),
+    DirectChat(matrix_sdk::ruma::OwnedUserId, String),
     People(super::People),
     Rename(super::EditTarget, String),
 }
@@ -92,6 +94,18 @@ pub(super) fn composer_action(
         .unwrap_or((command, ""));
     let arg = arg.trim_start();
     let message = match name {
+        "converttodm" | "converttoroom" => {
+            room_context.context("use this command in the room composer")?;
+            ensure!(arg.is_empty(), "Usage: /{name}");
+            return Ok(ComposerAction::MarkDirect(name == "converttodm"));
+        }
+        "query" | "msg" => {
+            let (id, message) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
+            let user = crate::mentions::command_user(id).with_context(|| format!("/{name} needs a Matrix user ID"))?;
+            let message = message.trim_start();
+            ensure!(name == "msg" || message.is_empty(), "Usage: /query @user:server");
+            return Ok(ComposerAction::DirectChat(user, message.into()));
+        }
         "topic" => {
             room_context.context("use this command in the room composer")?;
             return Ok(if arg.is_empty() { ComposerAction::Topic } else { ComposerAction::SetTopic(arg.into()) });

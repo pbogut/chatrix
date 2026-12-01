@@ -1732,6 +1732,21 @@ with ExitStack() as cleanup:
             after = megolm_ids()
             assert after[1:] == before and after[0] != before[0], (before, after)
             print("PASS: /discardsession rotated only the next outbound Megolm session. Bob decrypted both messages, and the command added no room event.", flush=True)
+            direct_path = "user/%40alice%3Achatrix.test/account_data/m.direct"
+            original = api(alice, direct_path)
+            bob_mapping = api(bob, direct_path.replace("alice", "bob"))
+            alice.send("/converttodm")
+            until("new DM mapping", lambda: api(alice, direct_path) == {
+                **original, "@bob:chatrix.test": original["@bob:chatrix.test"] + [ROOM]})
+            alice.click("People", left=70, right=438)
+            alice.see("Encrypted", left=70, right=438)
+            alice.send("/converttoroom")
+            until("workshop no longer in People", lambda: not any(
+                w["text"] == "Encrypted" and 70 <= int(w["left"]) < 438 for w in alice.words()))
+            assert api(alice, direct_path) == original and api(bob, direct_path.replace("alice", "bob")) == bob_mapping
+            assert alice.selected() == ROOM
+            alice.click("People", left=70, right=438)
+            print("PASS: converting the workshop to a DM added it to Alice's People filter. Converting back restored the original DM mapping and left Bob's account and the open chat unchanged.", flush=True)
             for app in (alice, bob):
                 app.click("DM", left=70, right=438)
                 app.click("Close", left=800)

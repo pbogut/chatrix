@@ -22,6 +22,8 @@ Use **Room info** or **People** in the header to open the right panel. Click a s
 
 To open a contact from the keyboard, enter `/whois @user:server` in the composer. Escape closes the profile and returns focus to the draft.
 
+`/query @user:server` opens your DM with that person. `/msg @user:server hello` also sends the supplied text there. To list the current room under People for your account, use `/converttodm`. `/converttoroom` removes it from People without changing membership or history.
+
 In the room composer, `/nick Holly` changes your account display name. `/myroomnick Holly` or `/roomnick Holly` changes it only in that room. Use `/roomname Conservatory` to rename a room if your role permits it.
 
 Enter `/topic` to read the room topic, or `/topic **New topic**` to change it if your role allows. `/ignore @user:server` hides that user's new messages across your account. `/unignore @user:server` shows their new messages again. In an encrypted room, `/discardsession` starts a new outbound encryption session on your next send.
