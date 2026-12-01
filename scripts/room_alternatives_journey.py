@@ -26,6 +26,9 @@ def run(alice, server, original, until):
         alice.press_button("Open room settings")
         alice.press_button("Security & Privacy")
 
+    def shows_encrypted_state():
+        return "state encryption enabled" in " ".join(w["text"].lower() for w in alice.words())
+
     def create(name, previous):
         alice.xdo("type", name)
         alice.press_button("Create room")
@@ -43,6 +46,8 @@ def run(alice, server, original, until):
 
     alice.type_message("Bluebell")
     open_access()
+    alice.see("recipients")
+    assert not shows_encrypted_state()
     before = set(api("joined_rooms", owner)["joined_rooms"])
     alice.press_button("Anyone can join")
     alice.press_button("Create a public room instead")
@@ -88,3 +93,34 @@ def run(alice, server, original, until):
     alice.click("Encrypted", left=70, right=438)
     alice.see("Bluebell", left=440)
     print("PASS: cancelling creation kept the room list. Bob joined the new public Glasshouse without an invitation but could not join the encrypted Seedlings or rejoin the workshop. The workshop kept its draft and Glasshouse stayed unencrypted.", flush=True)
+
+    fernery = api("createRoom", owner, {"name":"Fernery", "initial_state":[{
+        "type":"m.room.encryption", "state_key":"", "content":{"algorithm":"m.megolm.v1.aes-sha2",
+        "io.element.msc4362.encrypt_state_events":True}}]})["room_id"]
+    alice.click("Fernery", left=70, right=438)
+    until("Fernery header", lambda: "Room info: Fernery" in json.loads(alice.accessible_controls()))
+    open_access()
+    until("state encryption indicator", shows_encrypted_state)
+    assert not any("State encryption" in button for button in json.loads(alice.accessible_controls()))
+    alice.press_button("Back to General")
+    alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
+    alice.click("topic", 28)
+    alice.xdo("type", "Maidenhair")
+    alice.press_button("Save topic")
+    def encrypted_topic():
+        events = api("rooms/" + quote(fernery, safe="") + "/state", owner)
+        assert not any(e["type"] == "m.room.topic" and "Maidenhair" in str(e["content"]) for e in events)
+        return any(e["type"] == "m.room.encrypted" and e["state_key"] == "m.room.topic:"
+                   and e["content"].get("ciphertext") for e in events)
+    until("room topic is encrypted on the server", encrypted_topic)
+    alice.press_button("Back to chat")
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.press_button("Open room settings")
+    alice.see("General")
+    alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
+    alice.see("Maidenhair")
+    alice.press_button("Security & Privacy")
+    until("restored state encryption indicator", shows_encrypted_state)
+    print("PASS: only Fernery showed state encryption. Saving its topic sent an encrypted state event; after restart General displayed Maidenhair.", flush=True)

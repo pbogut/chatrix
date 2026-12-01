@@ -1584,7 +1584,8 @@ export default class Account extends View {
             access.encryptionForceDisabled ? "Your server requires encryption to stay disabled." : "Encryption disabled")))
           .when(!space && access.encrypted, el => {
             const choice = this.fields.trustedRecipientOverride;
-            return el.child(label("Encrypted message recipients in this room on this device"))
+            return el.when(access.stateEncrypted, row => row.child(label("✓ State encryption enabled")))
+              .child(label("Encrypted message recipients in this room on this device"))
               .child(option("recipients", "inherit", `Use device setting (${s.blacklistUnverifiedDevices ? "verified devices only" : "all devices"})`, choice == null, true))
               .child(option("recipients", "verified", "Verified devices only", choice === true, true))
               .child(option("recipients", "all", "Allow unverified devices", choice === false, true));

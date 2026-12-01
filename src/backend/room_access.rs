@@ -24,6 +24,7 @@ pub struct RoomAccess {
     history: HistoryVisibility,
     guests: bool,
     pub(super) encrypted: Option<bool>,
+    state_encrypted: bool,
     knock_supported: bool,
     restricted_supported: bool,
     allowed_spaces: Vec<OwnedRoomId>,
@@ -68,6 +69,7 @@ impl RoomAccess {
             history: room.history_visibility_or_default(),
             guests: room.guest_access() == GuestAccess::CanJoin,
             encrypted: Self::encryption(room),
+            state_encrypted: room.encryption_state().is_state_encrypted(),
             knock_supported: deployment.feature_enabled("feature_ask_to_join")
                 && rules.is_some_and(|r| r.authorization.knocking),
             can_join_rule: can_edit(StateEventType::RoomJoinRules),

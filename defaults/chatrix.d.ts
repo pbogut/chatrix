@@ -42,6 +42,7 @@ declare module "chatrix" {
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
     canEditTopic: boolean;
+    stateEncrypted: boolean;
     restrictedSupported: boolean; allowedSpaces: string[]; canJoinRule: boolean; canHistory: boolean; canGuests: boolean; canEnableEncryption: boolean;
     encryptionForceDisabled: boolean;
   }
