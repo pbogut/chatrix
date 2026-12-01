@@ -88,7 +88,7 @@ pub enum FramePage {
     Keyboard,
     Sessions,
     WidgetPermission(String),
-    Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager> },
+    Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager>, screen:crate::backend::ManagerScreen },
     Stickers { target: AttachmentTarget, session: String, picker: Option<crate::backend::stickers::Picker>, manager: Option<crate::backend::IntegrationManager> },
     Room { id: String, tab: &'static str },
     Voice(AttachmentTarget),
@@ -1115,7 +1115,12 @@ pub fn chat(
                 return Err(HostError::new("choose an open room with widgets enabled"));
             }
             let session = manager_backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-            manager_frame.try_send(FramePage::Integrations { room:room.into(), session, manager:state.integration_manager.clone() })
+            let screen = if args.len() > 1 {
+                let event = args.string(1)?;
+                state.room_widgets.as_ref().and_then(|w| w.edit_screen(event))
+                    .ok_or_else(|| HostError::new("this widget cannot be edited in the manager"))?
+            } else { crate::backend::ManagerScreen::Extensions };
+            manager_frame.try_send(FramePage::Integrations { room:room.into(), session, manager:state.integration_manager.clone(), screen })
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
@@ -1285,11 +1290,12 @@ pub fn account(
     let permission_backend = backend.clone();
     let permission_id = widget_prompt.as_ref().and_then(|p| p["id"].as_str()).map(str::to_owned);
     let manager_launch = match &initial_page {
-        FramePage::Integrations { room, session, manager:Some(manager) } => Some((room.clone(), session.clone(), manager.clone())),
-        FramePage::Stickers { target, session, manager:Some(manager), .. } => Some((target.room.clone(), session.clone(), manager.clone())),
+        FramePage::Integrations { room, session, manager:Some(manager), screen } => Some((room.clone(), session.clone(), manager.clone(), screen.clone())),
+        FramePage::Stickers { target, session, manager:Some(manager), .. } => Some((target.room.clone(), session.clone(), manager.clone(), crate::backend::ManagerScreen::Stickers)),
         _ => None,
     };
-    let manager_dest = manager_launch.as_ref().map(|(_, _, m)| json!({"api":m.api_host(),"ui":m.ui_host()}));
+    let manager_dest = manager_launch.as_ref().map(|(_, _, m, screen)| json!({"api":m.api_host(),"ui":m.ui_host(),
+        "widget":match screen { crate::backend::ManagerScreen::Edit { name,.. } => Some(name), _ => None }}));
     let composer_info = match &initial_page {
         FramePage::ComposerInfo { info, .. } => host(info.clone()),
         _ => HostValue::Null,
@@ -1625,11 +1631,11 @@ pub fn account(
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "integrationProvisioning" => Command::IntegrationProvisioning(arg(1)?.parse().map_err(|_| HostError::new("expected true or false"))?),
                 "launchManager" => {
-                    let (room, session, reviewed) = manager_launch.clone().ok_or_else(|| HostError::new("review the integration manager first"))?;
+                    let (room, session, reviewed, screen) = manager_launch.clone().ok_or_else(|| HostError::new("review the integration manager first"))?;
                     let terms = if args.len() > 1 {
                         Some(serde_json::from_str(&arg(1)?).map_err(|_| HostError::new("invalid reviewed terms"))?)
                     } else { None };
-                    Command::LaunchManager { room, session, reviewed, terms, stickers:stickers_page }
+                    Command::LaunchManager { room, session, reviewed, terms, screen }
                 }
                 "launchPicker" => {
                     let (target, session, picker) = picker_launch.clone().ok_or_else(|| HostError::new("open the sticker picker first"))?;

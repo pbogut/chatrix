@@ -155,6 +155,8 @@ export default class Members extends View {
       const review = this.removeWidget;
       const revoke = widget => control("revoke-" + widget.id, "Revoke permissions: " + widget.name + " " + widget.id,
         "Revoke permissions", cx => this.run(cx, () => revokeRoomWidgetLoad(room.id, widget.id, widget.eventId))).disabled(!!this.busy);
+      const edit = widget => control("edit-" + widget.id, "Edit widget: " + widget.name, "Edit",
+        () => openIntegrationManager(room.id, widget.eventId));
       const event = openWidgetEvent();
       const opened = event && widgets?.items.find(widget => widget.eventId === event);
       if (opened) {
@@ -165,6 +167,7 @@ export default class Members extends View {
           .when(opened.canLoad, el => el.child(control("load-widget", "Load widget: " + opened.name, "Load widget",
             cx => this.run(cx, () => loadRoomWidget(room.id, opened.eventId))).disabled(!!this.busy)))
           .when(opened.canRevokeLoad, el => el.child(revoke(opened)))
+          .when(opened.canEditInManager, el => el.child(edit(opened)))
           .child(control("pin", "Pin " + opened.name, "Pin", cx => this.run(cx, async () => {
             await setRoomWidgetPinned(room.id, opened.id, true);
             if (selectedRoom() === room.id && roomPanel() === "extensions") showRoomPanel("extensions");
@@ -196,6 +199,7 @@ export default class Members extends View {
               .child(div().child(widget.origin))
               .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + widget.sender))
               .when(widget.canRevokeLoad, el => el.child(revoke(widget)))
+              .when(widget.canEditInManager, el => el.child(edit(widget)))
               .child(control("pin-" + widget.id, pinLabel, full ? "Unpin another widget first" : pinAction,
                 cx => this.run(cx, () => setRoomWidgetPinned(room.id, widget.id, !pinned)))
                 .disabled(!!this.busy || full).when(full, el => el.text_color(colors.muted)))

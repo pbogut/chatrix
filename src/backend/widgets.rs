@@ -40,6 +40,10 @@ pub struct RoomWidgets {
 }
 
 impl RoomWidgets {
+    pub fn edit_screen(&self, event: &str) -> Option<super::ManagerScreen> {
+        let widget = self.items.iter().find(|w| w.can_edit_in_manager && w.event_id == event)?;
+        Some(super::ManagerScreen::Edit { id:widget.id.clone(), event:event.into(), name:widget.name.clone() })
+    }
     pub(super) fn mark_loaded(&mut self, event: &str) {
         if let Some(item) = self.items.iter_mut().find(|w| w.event_id == event) {
             item.can_revoke_load = true;
@@ -68,6 +72,14 @@ pub struct WidgetReview {
 }
 
 impl super::State {
+    pub(super) fn update_managed_widgets(&mut self, config: &crate::config::IntegrationManagerConfig) {
+        if let Some(widgets) = &mut self.room_widgets {
+            for widget in &mut widgets.items {
+                widget.can_edit_in_manager = widgets.can_edit && self.integration_manager.as_ref()
+                    .zip(widget.url.as_ref()).is_some_and(|(m, url)| m.manages(url, config));
+            }
+        }
+    }
     pub fn open_widget_event(&self) -> Option<&matrix_sdk::ruma::EventId> {
         if !matches!(self.room_panel, Some(super::RoomPanel::Extensions)) {
             return None;
@@ -87,6 +99,9 @@ struct Widget {
     sender: String,
     can_load: bool,
     can_revoke_load: bool,
+    can_edit_in_manager: bool,
+    #[serde(skip)]
+    url: Option<reqwest::Url>,
     #[serde(skip)]
     default_pinned: bool,
 }
@@ -128,8 +143,10 @@ async fn definitions(room: &Room) -> Result<Vec<Widget>> {
                 .filter(|s| !s.is_empty())
                 .unwrap_or(kind)
                 .into(),
-            origin: url.map(|u| u.origin().ascii_serialization())
+            origin: url.as_ref().map(|u| u.origin().ascii_serialization())
                 .unwrap_or_else(|| "Unsupported widget address".into()),
+            url,
+            can_edit_in_manager: false,
         });
     }
     items.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
@@ -504,6 +521,17 @@ pub(super) async fn revoke_load(room: &Room, id: &str, event: &str) -> Result<()
     allowed.insert(event.into(), Value::Bool(false));
     room.set_account_data_raw(ALLOWED_EVENT.into(), matrix_sdk::ruma::serde::Raw::new(&allowed)?.cast_unchecked()).await?;
     Ok(())
+}
+
+pub(super) async fn editable_type(room: &Room, id: &str, event: &str, manager: &super::IntegrationManager,
+    config: &crate::config::IntegrationManagerConfig) -> Result<String> {
+    let (_, levels) = super::roles::read_levels(room).await?;
+    ensure!(levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into()), "your role cannot edit this widget");
+    let definition = current_definition(room, id, event).await?;
+    let content = &definition["content"];
+    let url = reqwest::Url::parse(content["url"].as_str().context("missing widget URL")?)?;
+    ensure!(loadable_url(&url) && manager.manages(&url, config), "this manager does not manage the widget");
+    Ok(content["type"].as_str().context("missing widget type")?.to_owned())
 }
 
 pub(super) async fn check_approval(room: &Room, id: &str, event: &str) -> Result<()> {

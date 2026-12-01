@@ -10,6 +10,13 @@ pub(super) enum Connection {
     Terms(Vec<Term>),
 }
 
+#[derive(Clone)]
+pub enum ManagerScreen {
+    Extensions,
+    Stickers,
+    Edit { id: String, event: String, name: String },
+}
+
 pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value) -> Result<Value> {
     let has_room = !request["room_id"].is_null();
     ensure!(
@@ -233,6 +240,15 @@ impl Manager {
 
     pub fn api_host(&self) -> &str {
         self.api.authority()
+    }
+
+    pub(super) fn manages(&self, widget: &Url, config: &IntegrationManagerConfig) -> bool {
+        let matches = |url: &Url, base: &Url| url.origin() == base.origin() && url.path().starts_with(base.path());
+        if config.integrations_widgets_urls.is_empty() {
+            return matches(widget, &self.api);
+        }
+        let bases = || config.integrations_widgets_urls.iter().filter_map(|s| Url::parse(s).ok()).filter(loadable_url);
+        bases().any(|base| matches(widget, &base)) && bases().any(|base| matches(&self.api, &base))
     }
 
     pub(super) async fn check_current(

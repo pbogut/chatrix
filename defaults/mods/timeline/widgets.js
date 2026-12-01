@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, Popover, h_flex, v_flex } from "gpui-base";
-import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, resizePinnedWidgetPair, revokeRoomWidgetLoad, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
+import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, openIntegrationManager, resizePinnedWidgetPair, revokeRoomWidgetLoad, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
 
 export class PinnedWidgets {
   constructor(cx) {
@@ -77,7 +77,7 @@ export class PinnedWidgets {
       .h(this.drag?.key === heightKey ? this.drag.value : height)
       .on_size_change(({width}) => { this.available = Math.max(1, width - 24 - 6 * (widths.length - 1)); });
     widgets.pinned.forEach((id, index) => {
-      const {name, origin, eventId, canLoad, canRevokeLoad} = widgets.items.find(item => item.id === id);
+      const {name, origin, eventId, canLoad, canRevokeLoad, canEditInManager} = widgets.items.find(item => item.id === id);
       const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(name))
         .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(origin));
       const toggle = (open, cx) => { this.open = open ? id : null; this.error = ""; cx.notify(); };
@@ -96,7 +96,8 @@ export class PinnedWidgets {
           .trigger(button("widget-options-" + id, "Widget options: " + name).tooltip("Widget options")
             .on_click((event, cx) => { if (event.source !== "mouse") toggle(this.open !== id, cx); }).child("⋯"))
            .content(v_flex().w(180).p(6).gap(4).rounded(6).bg(colors.panel).text_color(colors.text)
-             .when(canLoad, el => el.child(menuAction("Load widget", () => loadRoomWidget(room, eventId))))
+              .when(canLoad, el => el.child(menuAction("Load widget", () => loadRoomWidget(room, eventId))))
+              .when(canEditInManager, el => el.child(menuAction("Edit", () => openIntegrationManager(room, eventId))))
             .when(index > 0, el => el.child(menuAction("Move left", () => movePinnedRoomWidget(room, id, "left"))))
             .when(index + 1 < widgets.pinned.length, el => el.child(menuAction("Move right", () => movePinnedRoomWidget(room, id, "right"))))
             .when(hasWidgetPanel(), el => el.child(menuAction("Maximise", async () => {

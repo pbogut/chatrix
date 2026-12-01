@@ -39,6 +39,7 @@ pub struct Deployment {
 pub struct IntegrationManagerConfig {
     pub integrations_rest_url: Option<String>,
     pub integrations_ui_url: Option<String>,
+    pub integrations_widgets_urls: Vec<String>,
 }
 
 impl Default for IntegrationManagerConfig {
@@ -46,6 +47,7 @@ impl Default for IntegrationManagerConfig {
         Self {
             integrations_rest_url: Some("https://scalar.vector.im/api".into()),
             integrations_ui_url: Some("https://scalar.vector.im/".into()),
+            integrations_widgets_urls: Vec::new(),
         }
     }
 }

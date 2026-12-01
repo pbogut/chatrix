@@ -260,6 +260,7 @@ def test_manager_window(app, server, until, owner):
     app.press_button("OK")
     requests = []
     account_owner = "@someone:chatrix.test"
+    screens = []
     room_id = app.selected()
     version = None
     agreements = []
@@ -309,6 +310,7 @@ def test_manager_window(app, server, until, owner):
                 assert path.path == "/ui" and query["scalar_token"] == ["garden-ticket"]
                 assert query["room_id"] == [room_id] and query["room_name"] == ["Encrypted workshop"]
                 requests.append("ui")
+                screens.append(query)
                 body = interactive_manager(server, session, room_id) if interactive else '<body style="background:#427cbb">Garden manager</body>'
                 self.reply(body, "text/html")
         def log_message(self, *args):
@@ -420,6 +422,41 @@ def test_manager_window(app, server, until, owner):
             print("PASS: the same manager page in Element and Chatrix read the current member count, encryption state and message permission, received an error for another room and closed from its own button.", flush=True)
             print("PASS: both managers read the join rule and their user's membership, got null for missing bot options and limited member state to one or zero events. A missing member returned no events; a disallowed type and a timeline read returned errors.", flush=True)
             print("PASS: Element installed a room widget and personal picker. The Chatrix member could list both scopes and install their own picker but could not replace the room widget until promoted. Removing both from Chatrix kept the manager and the owner's picker.", flush=True)
+            path = "im.vector.modular.widgets/fern-card"
+            fern = {"type":"m.custom", "name":"Fern", "url":base+"/api/fern"}
+            state(path, fern)
+            state("im.vector.modular.widgets/poppy", {**fern, "name":"Poppy", "url":base+"/elsewhere"})
+            edit = "Edit widget: Fern"
+            until("Edit offered for a managed widget", lambda: edit in json.loads(app.accessible_controls()))
+            assert "Edit widget: Poppy" not in json.loads(app.accessible_controls())
+            before = len(requests)
+            app.press_button(edit)
+            app.press_button("Cancel")
+            app.press_button(edit)
+            state(path, {**fern, "name":"Mint"})
+            app.press_button("Connect to manager")
+            app.see("changed;")
+            app.press_button("Cancel")
+            app.press_button("Edit widget: Mint")
+            levels["users"][session["user_id"]] = 0
+            state("m.room.power_levels/", levels)
+            app.press_button("Connect to manager")
+            app.see("role")
+            app.press_button("Cancel")
+            assert len(requests) == before and not viewer()
+            until("demotion hid Edit", lambda: "Edit widget: Mint" not in json.loads(app.accessible_controls()))
+            levels["users"][session["user_id"]] = 50
+            state("m.room.power_levels/", levels)
+            app.press_button("Open Mint fern-card")
+            app.press_button("Edit widget: Mint")
+            app.press_button("Connect to manager")
+            window = until("manager opened the current widget", lambda: len(screens) > 0 and
+                           screens[-1].get("integ_id") == ["fern-card"] and viewer())
+            assert screens[-1]["screen"] == ["type_m.custom"]
+            until("widget-specific manager checked the room", lambda: painted("37914a"))
+            widget_button(70)
+            until("widget editor closed", lambda: not viewer())
+            print("PASS: only the managed widget offered Edit. Cancelling, replacing its event or losing the editing role before confirmation made no manager request. After promotion, Edit opened the manager with the correct widget type, ID and room.", flush=True)
         finally:
             service.shutdown()
             thread.join()

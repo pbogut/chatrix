@@ -196,13 +196,13 @@ declare module "chatrix" {
   export function openWidgetEvent(): string | null;
   export function openRoomWidget(roomId: string, eventId: string): Promise<void>;
   export function loadRoomWidget(roomId: string, eventId: string): Promise<void>;
-  export function openIntegrationManager(roomId: string): void;
+  export function openIntegrationManager(roomId: string, widgetEventId?: string): void;
   export function openStickerPicker(roomId: string, threadRoot?: string | null): void;
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];
   /** Definitions in the active room. Reading them does not contact the widget. */
-  export function roomWidgets(): {canEdit: boolean; canPublishLayout: boolean; maximised: string | null; pinned: string[]; pinnedWidths: number[]; pinnedHeight: number | null; defaultHeightPx: number; items: {id: string; eventId: string; name: string; origin: string; sender: string; canLoad: boolean; canRevokeLoad: boolean}[]} | null;
+  export function roomWidgets(): {canEdit: boolean; canPublishLayout: boolean; maximised: string | null; pinned: string[]; pinnedWidths: number[]; pinnedHeight: number | null; defaultHeightPx: number; items: {id: string; eventId: string; name: string; origin: string; sender: string; canLoad: boolean; canRevokeLoad: boolean; canEditInManager: boolean}[]} | null;
   export function revokeRoomWidgetLoad(roomId: string, id: string, eventId: string): Promise<void>;
   export function maximiseRoomWidget(roomId: string, id: string): Promise<void>;
   export function setRoomWidgetPinned(roomId: string, id: string, pinned: boolean): Promise<void>;

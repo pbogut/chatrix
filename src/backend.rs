@@ -46,7 +46,7 @@ pub(crate) mod stickers;
 pub(crate) mod widget_permissions;
 mod integrations;
 mod terms;
-pub use integrations::Manager as IntegrationManager;
+pub use integrations::{Manager as IntegrationManager, ManagerScreen};
 pub use widgets::LayoutChange as WidgetLayoutChange;
 mod url_previews;
 mod effects;
@@ -448,7 +448,7 @@ pub enum Command {
     SetPin(String, String, bool),
     AccountPreference(String, String),
     IntegrationProvisioning(bool),
-    LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>>, stickers:bool },
+    LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>>, screen:ManagerScreen },
     LaunchPicker { target:crate::media::AttachmentTarget, session:String, picker:stickers::Picker },
     ManagerRequest { viewer: String, request: Value },
     Message {
@@ -994,6 +994,7 @@ impl Actor {
         self.handle.edit(|s| {
             s.integration_provisioning = provisioning;
             s.integration_manager = manager;
+            s.update_managed_widgets(&self.deployment.integration_manager);
             s.sticker_picker = picker;
         });
         Ok(())
@@ -2046,7 +2047,7 @@ impl Actor {
                 widgets::set_provisioning(client, enabled).await?;
                 self.handle.edit(|s| s.integration_provisioning = Some(enabled));
             }
-            Command::LaunchManager { room, session, reviewed, terms, stickers } => {
+            Command::LaunchManager { room, session, reviewed, terms, screen } => {
                 ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 reviewed.check_current(client, &self.deployment.integration_manager).await?;
@@ -2054,12 +2055,24 @@ impl Actor {
                     let state = self.handle.state.read().unwrap();
                     state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults)
                 };
-                let connection = reviewed.connect(self.timeline(&room)?.room(), dark, terms.as_deref()).await?;
+                let target = self.timeline(&room)?.room();
+                let edit_type = || async {
+                    if let ManagerScreen::Edit { id, event, .. } = &screen {
+                        return Ok(Some(widgets::editable_type(target, id, event, &reviewed, &self.deployment.integration_manager).await?));
+                    }
+                    Ok::<Option<String>, anyhow::Error>(None)
+                };
+                edit_type().await?;
+                let connection = reviewed.connect(target, dark, terms.as_deref()).await?;
                 reviewed.check_current(client, &self.deployment.integration_manager).await?;
                 match connection {
                     integrations::Connection::Terms(terms) => return Ok(json!({"terms":terms})),
                     integrations::Connection::Open(mut url) => {
-                        if stickers { url.query_pairs_mut().append_pair("screen", "type_m.stickerpicker"); }
+                        if let Some(kind) = edit_type().await? && let ManagerScreen::Edit { id, .. } = &screen {
+                            url.query_pairs_mut().append_pair("screen", &format!("type_{kind}")).append_pair("integ_id", id);
+                        } else if matches!(screen, ManagerScreen::Stickers) {
+                            url.query_pairs_mut().append_pair("screen", "type_m.stickerpicker");
+                        }
                         self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
                             crate::widget_viewer::Content::Manager(reviewed), session, url, "Integration manager", &self.handle).await?);
                     }
@@ -3076,6 +3089,7 @@ impl Actor {
             }
             if let Some((people, draft, visibility, widgets)) = new_room {
                 s.room_widgets = widgets;
+                s.update_managed_widgets(&self.deployment.integration_manager);
                 self.handle.media.stop_playback();
                 s.conversation = None;
                 s.room_panel = None;
@@ -3392,6 +3406,7 @@ impl Actor {
                     let widgets = widgets::list(room, &self.deployment).await?;
                     self.handle.edit(|s| {
                         s.room_widgets = widgets;
+                        s.update_managed_widgets(&self.deployment.integration_manager);
                         s.members = people;
                         if s.room_visibility != visibility {
                             s.room_visibility = visibility;
