@@ -399,7 +399,7 @@ Element's [Matrix developer tools](https://github.com/element-hq/element-web/blo
 | Disable bandwidth-heavy features | Off; changing it requests a reload | Device above deployment | Compare avatar requests and typing notifications on two devices. Check the warning and the active choice after reload. |
 | Settings explorer > Save setting values | Inspect explicit values by level, globally and for the current room | Each key's supported, writable levels and the user's room permissions | Change a writable room override and check the effective value in that room. Remove it and verify inheritance. Invalid JSON must leave the prior values intact. |
 
-`--devtools` also sends an unknown message type in a thread. Turning on hidden events shows its type in the thread without adding it to the room. Ignoring the sender of a custom room event removes that row and suppresses their next event.
+`--devtools` also shows a custom reply in its thread. Editing an ordinary reply replaces its text, and reacting updates its count. Neither the reaction nor the edit fallback appears as a separate room message. Ignoring the sender of a custom room event removes that row and suppresses their next event. In `--mjolnir`, subscribing to a moderation list conceals the custom Jasmine event; unsubscribing reveals it again.
 
 ## Desktop menus
 

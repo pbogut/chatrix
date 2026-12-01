@@ -2819,19 +2819,19 @@ impl Actor {
             !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
             "not a joined chat room"
         );
-        let mut builder = room.timeline_builder().event_filter(effects::timeline_event).track_read_marker_and_receipts(
-            matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents,
-        );
-        if let Some(target) = target {
-            use matrix_sdk_ui::timeline::{TimelineEventFocusThreadMode, TimelineFocus};
-            builder = builder.with_focus(TimelineFocus::Event {
+        use matrix_sdk_ui::timeline::{TimelineEventFocusThreadMode, TimelineFocus};
+        let focus = match target {
+            Some(target) => TimelineFocus::Event {
                 target: target.to_owned(),
                 num_context_events: 20,
                 thread_mode: TimelineEventFocusThreadMode::Automatic {
-                    hide_threaded_events: false,
+                    hide_threaded_events: true,
                 },
-            });
-        }
+            },
+            None => TimelineFocus::Live { hide_threaded_events: true },
+        };
+        let builder = room.timeline_builder().with_focus(focus).event_filter(effects::timeline_event)
+            .track_read_marker_and_receipts(matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents);
         // Building a cached timeline loads thread replies. Poll it outside the
         // room-management call stack, which may already be several SDK calls deep.
         let timeline = Arc::new(tokio::spawn(builder.build()).await??);

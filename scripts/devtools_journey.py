@@ -50,13 +50,13 @@ def run(app, server, until, other_user):
 
     app.click("DM", left=70, right=438)
     until("DM selected", lambda: app.selected() == dm)
-    endpoint = server + "/_matrix/client/v3/rooms/" + quote(dm, safe="") + "/send/m.room.message/"
-    def post(key, content):
-        with urlopen(Request(endpoint + key, json.dumps(content).encode(), {"Content-Type":"application/json",
+    endpoint = server + "/_matrix/client/v3/rooms/" + quote(dm, safe="") + "/send/"
+    def post(key, content, event_type="m.room.message"):
+        with urlopen(Request(endpoint + event_type + "/" + key, json.dumps(content).encode(), {"Content-Type":"application/json",
                              "Authorization":"Bearer " + session["access_token"]}, method="PUT")) as response:
             return json.load(response)["event_id"]
     root = post("marigold", {"msgtype":"m.text", "body":"Marigold"})
-    post("shoots", {"msgtype":"m.text", "body":"Shoots", "m.relates_to":{"rel_type":"m.thread",
+    shoots = post("shoots", {"msgtype":"m.text", "body":"Shoots", "m.relates_to":{"rel_type":"m.thread",
                     "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
     compose("Peppermint")
     app.press_button("Room info: Workshop DM")
@@ -99,6 +99,14 @@ def run(app, server, until, other_user):
         return any(name.lower() in w["text"].lower() for w in device.words(enlarged=True, region=(left, right)))
     until("custom message type in the thread", lambda: contains(app, "Verbena", 800, 1120))
     assert not contains(app, "Verbena", 440, 780)
+    post("edited-shoots", {"msgtype":"m.text", "body":"ReplacementFallback", "m.new_content":{"msgtype":"m.text", "body":"Nettle"},
+                           "m.relates_to":{"rel_type":"m.replace", "event_id":shoots}})
+    post("reaction", {"m.relates_to":{"rel_type":"m.annotation", "key":"Pollen", "event_id":shoots}}, "m.reaction")
+    app.see("Nettle", left=800)
+    app.see("Pollen", left=800)
+    assert not any(contains(app, text, 440, 1120) for text in ("ReplacementFallback", "m.reaction", "Shoots"))
+    assert not contains(app, "Pollen", 440, 780)
+    print("PASS: with hidden events shown, an edit replaced Shoots with Nettle and the thread displayed its Pollen reaction. No fallback or separate reaction event appeared.", flush=True)
     app.xdo("key", "ctrl+period")
     headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
     peer_headers = {**headers, "Authorization":"Bearer " + bob.session()["session"]["access_token"]}
