@@ -4754,6 +4754,7 @@ with ExitStack() as cleanup:
             alice.start()
             alice.send("**Literal**")
             alice.see("**Literal**", left=440)
+            alice.send("/rainbow Gardenia")
             alice.send("/html <strong>Dogwood</strong>")
             row = alice.see("Birch", left=440)
             alice.see("Edited")
@@ -4775,6 +4776,10 @@ with ExitStack() as cleanup:
             alice.click("Leaflet", left=800)
             alice.see("Branch", left=800)
             alice.see("Leaflet", left=800)
+            alice.type_message("/rainbowme sprouts!", left=800)
+            alice.xdo("key", "Return")
+            until("rainbow emote cleared the thread composer", lambda:
+                  all("rainbowme" not in w["text"] for w in alice.words() if int(w["left"]) >= 800))
             alice.type_message("Blossom", left=800)
             alice.xdo("key", "Return")
             alice.see("Blossom", left=800)

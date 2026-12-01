@@ -12,6 +12,8 @@ use matrix_sdk::{
 use matrix_sdk_ui::timeline::SendTarget;
 use serde_json::{Value, json};
 
+mod rainbow;
+
 pub enum MessageAction {
     Reply(String, bool),
     Thread(String, bool),
@@ -174,6 +176,11 @@ pub(super) fn composer_action(
             }));
         }
         "plain" => text_content(arg, false),
+        "rainbow" | "rainbowme" => {
+            ensure!(!arg.trim().is_empty(), "Usage: /{name} <message>");
+            let html = rainbow::html(arg);
+            Ok(if name == "rainbowme" { Content::emote_html(arg, html) } else { Content::text_html(arg, html) })
+        }
         "html" => {
             use matrix_sdk::ruma::html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html};
             ensure!(!arg.trim().is_empty(), "Usage: /html <message>");

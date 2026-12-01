@@ -68,6 +68,8 @@ The same journey follows Alt+Up and Alt+Down around each client's filtered list,
 
 `--element-messages` sends nested text colors from Element into the encrypted workshop. Chatrix displays the outer gold on the bold word and on the text after the orchid span.
 
+With Markdown off, the same journey sends `/rainbow Gardenia` to the room and `/rainbowme sprouts!` to a thread. Element renders the second as an emote. Both have the same eight letter colors as Element's own `/rainbow Hyacinth`.
+
 ### 3. Avatars, room images and editable contacts
 
 - [x] Add typed media references to room, member and timeline records. Rust should fetch authenticated Matrix media and thumbnails, decrypt encrypted attachments, cache by account and invalidate changed images. Give mods renderable image handles without exposing access tokens, local file paths or arbitrary network access. The live fixture checks the decrypted pixel color, broken-image fallback and rejection of another account's image reference.

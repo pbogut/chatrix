@@ -358,6 +358,7 @@ export default class Account extends View {
         };
         group("Messages", [
           ["/plain <message>", "Send plain text."], ["/html <message>", "Send formatted HTML."],
+          ["/rainbow <message>", "Send text in rainbow colors."], ["/rainbowme <action>", "Send an emote in rainbow colors."],
           ["/me <action>", "Send an emote."], ["/shrug, /tableflip, /unflip, /lenny", "Send an emoticon with optional text."],
           ["//<text>", "Send a literal slash."],
         ]);

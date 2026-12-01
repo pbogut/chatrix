@@ -124,6 +124,17 @@ def exchange_messages(page, output):
     composer.fill('/html <font color="#fac148"><strong>Goldenrod</strong> <span data-mx-color="#ee84f3">Orchid</span> Aster</font>')
     composer.press("Enter")
     room.locator("strong").filter(has_text="Goldenrod").first.wait_for(timeout=60000)
+    composer.fill("/rainbow Hyacinth")
+    composer.press("Enter")
+    def colors(scope, body, text):
+        tile = scope.locator(body).filter(has_text=text).first
+        tile.wait_for(timeout=90000)
+        glyphs = tile.locator("span[style*='color']").evaluate_all(
+            "(spans) => spans.map(span => [span.textContent, getComputedStyle(span).color])")
+        assert "".join(glyph for glyph, _ in glyphs) == text, glyphs
+        return [color for _, color in glyphs]
+    reference = colors(room, ".mx_EventTile_content", "Hyacinth")
+    assert len(set(reference)) == len("Hyacinth")
     composer.fill("Maple")
     composer.press("Enter")
     room.locator("strong").filter(has_text="Present").first.wait_for(timeout=60000)
@@ -133,6 +144,7 @@ def exchange_messages(page, output):
     assert plain.locator("em").count() == 0
     room.get_by_text("**Literal**", exact=True).wait_for(timeout=90000)
     room.locator("strong").filter(has_text="Dogwood").first.wait_for(timeout=60000)
+    assert colors(room, ".mx_EventTile_content", "Gardenia") == reference
     print("PASS: Chatrix rendered Element HTML. Element received bold Markdown, literal asterisks with Markdown off, and bold text from /html with Markdown still off.", flush=True)
     original = room.locator(".mx_EventTile").filter(has_text="Maple")
     original.hover()
@@ -152,6 +164,8 @@ def exchange_messages(page, output):
     reply.fill("Leaflet")
     reply.press("Enter")
     panel.get_by_text("Blossom", exact=True).wait_for(timeout=90000)
+    assert colors(panel, ".mx_MEmoteBody", "sprouts!") == reference
+    print("PASS: Chatrix's /rainbow message and /rainbowme thread emote matched Element's eight letter colors with Markdown off.", flush=True)
     print("PASS: Element received the reply sent from Chatrix's encrypted thread panel.", flush=True)
     page.get_by_role("button", name="Room info", exact=True).first.click()
     details = page.locator(".mx_RightPanel")

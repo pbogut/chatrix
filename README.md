@@ -24,6 +24,8 @@ Each room remembers its open panel on this device, including which thread you we
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.
 
+Use `/rainbow Gardenia` for colored text or `/rainbowme waves` for a colored emote. Both work in rooms and threads with Markdown on or off.
+
 If diagnostic reports are configured, `/bugreport [description]` or `/rageshake [description]` opens the report form. You can review it, download the logs or return to chat. Sending logs requires a configured collector and a separate confirmation.
 
 `/query @user:server` opens your DM with that person. `/msg @user:server hello` also sends the supplied text there. To list the current room under People for your account, use `/converttodm`. `/converttoroom` removes it from People without changing membership or history.
