@@ -73,7 +73,7 @@ def polls(alice, bob, api, until):
     bob.see("Supper", left=440)
     print("PASS: voted and changed the vote in an open poll. Created a hidden poll, voted and ended it. The other account received the winning answer, and the closed poll survived restart.", flush=True)
     original = alice.selected()
-    alice.type_message("WorkshopDraft")
+    alice.type_message("Sorrel")
     def room_history():
         other = alice.see("DM", left=70, right=438)
         alice.xdo("mousemove", "--window", alice.window, int(other["left"])+4, int(other["top"])+4, "click", 3)
@@ -95,7 +95,7 @@ def polls(alice, bob, api, until):
     alice.see("hidden")
     alice.click("chat", buttons=True)
     assert alice.selected() == original
-    alice.see("WorkshopDraft", left=440)
+    alice.see("Sorrel", left=440)
     room_history()
     alice.click("Past", buttons=True)
     alice.click("Supper", buttons=True)
@@ -112,3 +112,48 @@ def polls(alice, bob, api, until):
     alice.see("Almanac", left=440)
     assert quote(alice.selected(), safe="") == dm
     print("PASS: room settings listed active and ended polls. A new hidden poll appeared live; voting there kept the original chat draft. Loading older polls and opening Solstice showed it in its own timeline.", flush=True)
+
+    def message(txn, content):
+        return api(alice, f"rooms/{dm}/send/m.room.message/{txn}", "PUT", {"msgtype":"m.text", **content})["event_id"]
+    root = message("tree", {"body":"ElmTree"})
+    message("leaf", {"body":"Leaf", "m.relates_to":{"rel_type":"m.thread", "event_id":root,
+            "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
+    bob.type_message("RoomDraft")
+    bob.press_button("Room info")
+    bob.click("Threads", left=800)
+    bob.click("ElmTree", left=800)
+    bob.type_message("ThreadDraft", left=800)
+    bob.click("Poll", left=800)
+    bob.press_button("Cancel")
+    bob.see("ThreadDraft", left=800)
+    bob.click("Poll", left=800)
+    for placeholder, value in [("Question", "Understory"), ("First", "Moss"), ("Second", "Fern")]:
+        bob.click(placeholder, left=650)
+        bob.xdo("type", value)
+    bob.press_button("Post poll")
+    def thread_poll():
+        return next((e for e in api(alice, f"rooms/{dm}/messages?dir=b&limit=10")["chunk"]
+                     if e["type"] == poll_type+"start" and e["content"][poll_type+"start"]["question"][text_key] == "Understory"), None)
+    thread_event = until("thread poll received", thread_poll)
+    content = thread_event["content"]
+    assert content["m.relates_to"]["rel_type"] == "m.thread" and content["m.relates_to"]["event_id"] == root
+    bob.see("Understory", left=800)
+    bob.see("ThreadDraft", left=800)
+    bob.see("RoomDraft", left=440, right=800)
+    print("PASS: cancelled one thread poll and posted another. The peer received the question with its thread root and both drafts stayed in place.", flush=True)
+
+    bob.click("Understory", left=800)
+    bob.press_button("Fern")
+    bob.press_button("Submit vote")
+    fern = content[poll_type+"start"]["answers"][1]["id"]
+    until("thread vote received", lambda: mine(thread_event["event_id"]) == [fern])
+    bob.see("voter", left=800)
+    row = bob.see("Understory", left=800)
+    bob.xdo("mousemove", "--window", bob.window, int(row["left"])+4, int(row["top"])+4, "click", 3)
+    bob.press_button("End poll")
+    bob.press_button("Confirm End poll")
+    bob.see("ended", left=800)
+    assert any(e["type"] == poll_type+"end" and e["content"]["m.relates_to"]["event_id"] == thread_event["event_id"]
+               and "Fern" in e["content"][text_key] for e in api(alice, f"rooms/{dm}/messages?dir=b&limit=10")["chunk"])
+    bob.see("ThreadDraft", left=800)
+    print("PASS: voted for Fern inside the thread and ended the poll there. The peer received the final result for the same poll.", flush=True)

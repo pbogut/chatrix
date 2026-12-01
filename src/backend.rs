@@ -430,7 +430,7 @@ pub enum Command {
     Later(String),
     SelectSpace(String),
     CreatePoll {
-        room: String,
+        target: crate::media::AttachmentTarget,
         question: String,
         answers: Vec<String>,
         hidden: bool,
@@ -1883,13 +1883,13 @@ impl Actor {
                 thread,
             } => self.save_draft(&device, &room, thread, body).await?,
             Command::CreatePoll {
-                room,
+                target,
                 question,
                 answers,
                 hidden,
             } => {
                 let poll = polls::start(question, answers, hidden)?;
-                self.composer_timeline(&room, None)
+                self.composer_timeline(&target.room, target.thread.as_ref().map(|id| id.as_str()))
                     .await?
                     .send(poll.into())
                     .await?;

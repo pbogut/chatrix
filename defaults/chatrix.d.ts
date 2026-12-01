@@ -259,7 +259,7 @@ declare module "chatrix" {
   export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function voteInPoll(roomId: string, row: string, answers: string[]): Promise<void>;
   export function endPoll(roomId: string, row: string): Promise<void>;
-  export function createPoll(roomId: string, question: string, answers: string[], hidden: boolean): Promise<void>;
+  export function createPoll(roomId: string, question: string, answers: string[], hidden: boolean, threadRoot?: string): Promise<void>;
   export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function forwardMessage(roomId: string, row: string, destinationRoomId: string): Promise<void>;
   export function editText(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;

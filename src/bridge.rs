@@ -809,7 +809,7 @@ pub fn chat(
         })
         .async_function("createPoll", move |args| {
             let command = Command::CreatePoll {
-                room: args.string(0)?.into(),
+                target: attachment_target(args, 4)?,
                 question: args.string(1)?.into(),
                 answers: string_array(args.value(2)?)?,
                 hidden: args.boolean(3)?,

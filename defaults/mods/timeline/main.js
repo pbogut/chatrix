@@ -11,6 +11,7 @@ import { EmojiChoices } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
+import { pollResults, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
 import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, openMessageShare, openMessageSource } from "chatrix";
 
@@ -193,17 +194,7 @@ export default class Timeline extends View {
       .child(h_flex().items_center().gap(8).child(div().flex_1().child(r.body.slice(0, 80)))
           .child(button("Close", cx => { this.target = null; cx.notify(); })));
     if (this.mode === "Vote" && r.poll) {
-      if (r.poll.ended) return panel.child("Poll ended");
-      return panel.child(h_flex().gap(5).flex_wrap().children(r.poll.answers.map(a =>
-        button((this.choices.has(a.id) ? "✓ " : "") + a.text, cx => {
-          if (this.choices.has(a.id)) this.choices.delete(a.id);
-          else {
-            if (r.poll.maxSelections === 1) this.choices.clear();
-            if (this.choices.size < r.poll.maxSelections) this.choices.add(a.id);
-          }
-          cx.notify();
-        }))))
-        .when(this.choices.size > 0, el => el.child(button("Submit vote", cx => {
+      return panel.child(voteChoices(r.poll, this.choices, button, cx => {
           const room = this.room, choices = [...this.choices];
           this.busy = true; cx.notify();
           cx.spawn(async cx => {
@@ -211,7 +202,7 @@ export default class Timeline extends View {
             catch (error) { this.error = String(error); }
             this.busy = false; cx.notify();
           });
-        })))
+        }))
         .when(!!this.error, el => el.child(this.error));
     }
     if (this.mode === "Forward") return panel.child(this.forwardPicker.render(colors));
@@ -531,11 +522,7 @@ export default class Timeline extends View {
              .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, playback, colors)))
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
             .when(!!r.location, el => el.child(mapLink(r, colors)))
-           .when(!!r.poll, el => el.children(r.poll.answers.map(a =>
-             div().text_size(14 + fontDelta).child((a.selected ? "✓ " : "") + a.text + (a.votes == null ? "" : ` · ${a.votes}`))))
-             .child(div().text_color(colors.muted).text_size(12 + fontDelta)
-               .child([r.poll.ended ? "Poll ended" : "Choose an answer", r.poll.total == null ? "Results hidden until the poll ends" :
-                 `${r.poll.total} ${r.poll.total === 1 ? "voter" : "voters"}`].join(" · "))))
+            .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
           .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
           .when(showReadReceipts && r.readBy.length > 0, el => {
             roomMembers ??= new Map(members().map(m => [m.id, m]));

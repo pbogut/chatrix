@@ -11,6 +11,8 @@ import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
+import { PollEditor, pollResults, voteChoices } from "./poll.js";
+import { voteInPoll, endPoll } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -20,6 +22,7 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 export default class Members extends View {
   init(_, cx) {
     this.shareMenu = new ShareMenu();
+    this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
@@ -205,7 +208,8 @@ export default class Members extends View {
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
-               .when(!!row.location, el => el.child(mapLink(row, colors)))
+                .when(!!row.location, el => el.child(mapLink(row, colors)))
+                .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
              .when(!!reactions && !row.hiddenByPolicy, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true}).flex_1().min_h(0)
@@ -218,7 +222,11 @@ export default class Members extends View {
             const row = rows.find(r => r.id === key);
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
               else if (row?.attachment?.audio && row.eventId) toggleAudio(room.id, row.eventId);
-              else if (row?.attachment?.video && row.eventId) this.video.open(cx, room.id, row.eventId);
+               else if (row?.attachment?.video && row.eventId) this.video.open(cx, room.id, row.eventId);
+               else if (row?.poll && !row.poll.ended && row.eventId && !this.busy) {
+                 this.threadMenu = {root:thread.root, key, prompt:"Vote", choices:new Set(row.poll.answers.filter(a => a.selected).map(a => a.id))};
+                 cx.notify();
+               }
           })
           .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {
             const event = rows.find(r => r.id === key)?.eventId;
@@ -234,7 +242,19 @@ export default class Members extends View {
               .child(Button.new("ignore-reported").accessibility_label("Ignore sender: " + (this.threadMenu.ignore ? "on" : "off"))
                 .p(6).cursor_pointer().on_click((_, cx) => { this.threadMenu.ignore = !this.threadMenu.ignore; cx.notify(); })
                 .child(this.threadMenu.ignore ? "✓ Ignore sender" : "Ignore sender")))
-            .when(prompt === "Forward", bar => bar.child(this.threadMenu.forward.render(colors)))
+             .when(prompt === "Forward", bar => bar.child(this.threadMenu.forward.render(colors)))
+             .when(prompt === "Vote" && !!target.poll, bar => {
+               const menu = this.threadMenu;
+               return bar.child(voteChoices(target.poll, menu.choices, (label, action) =>
+                 Button.new("thread-vote-" + label).accessibility_label(label).disabled(!!this.busy)
+                   .p(5).cursor_pointer().child(label).on_click((_, cx) => action(cx)),
+                 cx => this.run(cx, async () => {
+                   await voteInPoll(room.id, target.id, [...menu.choices]);
+                   if (this.threadMenu === menu) this.threadMenu = null;
+                 })));
+             })
+             .when(prompt === "End poll" && !!target.poll, bar => bar.child("Ending this poll reveals the final results and closes voting.")
+               .child(menuAction("Confirm End poll", () => endPoll(room.id, target.id))))
             .when(!!promptInput, bar => bar.child(Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)))
             .when(prompt === pinAction, bar => bar.child(menuAction("Confirm " + pinAction,
               () => setMessagePinned(room.id, target.eventId, pinAction === "Pin"))))
@@ -286,7 +306,8 @@ export default class Members extends View {
                   .when(mediaPreviewOverride(target.eventId) !== null, bar => bar.child(menuAction("Use room setting",
                     () => setMediaPreview(room.id, target.id))));
               })
-              .when(target.editable, b => b.child(openPrompt("Edit", target.body)))
+               .when(target.editable, b => b.child(openPrompt("Edit", target.body)))
+               .when(target.poll && !target.poll.ended && mayRemove, b => b.child(openPrompt("End poll")))
               .when(!target.own, b => b.child(openPrompt("Report", "")))
               .when((target.message || target.poll) && mayRemove, b => b.child(openPrompt("Remove", "")))
               .child(menuAction("Copy link", async cx => cx.write_to_clipboard(await messageLink(room.id, target.id))))
@@ -304,6 +325,7 @@ export default class Members extends View {
           .child(h_flex().items_center().gap(4)
             .child(button("attach-thread-file", "Attach", choose))
             .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
+            .child(this.pollEditor.render(room.id, thread.root, colors))
             .child(this.emoji.render(room.id, thread.root, colors)))
           .child(h_flex().items_center().gap(4)
             .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root))

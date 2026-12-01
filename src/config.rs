@@ -297,6 +297,10 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if matches!(*name, "composer" | "timeline" | "members") {
             install_shipped(
+                &home.join("shipped/mods").join(name).join("poll.js"),
+                include_str!("../defaults/shared/poll.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("format.js"),
                 include_str!("../defaults/shared/format.js"),
             )?;
