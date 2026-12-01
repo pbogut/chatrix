@@ -97,7 +97,9 @@ declare module "chatrix" {
   /** Save the original attachment through a native dialog. False if cancelled. */
   export function downloadAttachment(roomId: string, eventId: string): Promise<boolean>;
   /** Open a visible image attachment in the app's image viewer. */
-  export function openImage(roomId: string, eventId: string): void;
+  export function openImage(roomId: string, eventId: string, threadRoot?: string): void;
+  /** Consume a viewer's request to open this timeline's message menu. Returns its current row ID, or null. */
+  export function takeMessageMenuRequest(roomId: string, threadRoot?: string): string | null;
   export interface AudioPlayback { event:string; status:"loading"|"playing"|"paused"|"failed"; error:string|null; positionMs:number }
   export function audioPlayback(): AudioPlayback | null;
   /** Includes a voice message paused earlier on this device. */

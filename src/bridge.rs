@@ -149,6 +149,7 @@ pub fn chat(
     let edits = backend.clone();
     let adjacent = backend.clone();
     let edit_focus = backend.clone();
+    let message_menus = backend.state.clone();
     let selection = backend.clone();
     let insert = backend.clone();
     let caret = backend.clone();
@@ -271,6 +272,9 @@ pub fn chat(
         .function("takeMessageEditFocus", move |args| {
             Ok(HostValue::Bool(edit_focus.take_edit_focus(args.string(0)?, args.string(2).ok(), args.string(1)?)))
         })
+        .function("takeMessageMenuRequest", move |args| {
+            Ok(host(json!(message_menus.write().unwrap().take_message_menu(args.string(0)?, args.string(1).ok()))))
+        })
         .function("rememberComposerSelection", move |args| {
             let offset = |index| {
                 usize::try_from(args.integer(index)?)
@@ -388,7 +392,7 @@ pub fn chat(
         .function("openImage", move |args| {
             let room = args.string(0)?;
             let event = args.string(1)?;
-            image_frame.try_send(FramePage::Image(ImageTarget::new(&images, room, event)?))
+            image_frame.try_send(FramePage::Image(ImageTarget::new(&images, room, event, args.string(2).ok())?))
                 .map_err(|_| HostError::new("image viewer unavailable"))?;
             Ok(HostValue::Null)
         })

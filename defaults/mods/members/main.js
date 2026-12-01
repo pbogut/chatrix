@@ -6,7 +6,7 @@ import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
-import { picture, pictureAsset } from "./picture.js";
+import { picture, pictureAsset, imageButton } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
@@ -22,7 +22,7 @@ import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
-import { openImage } from "chatrix";
+import { openImage, takeMessageMenuRequest } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -240,11 +240,14 @@ export default class Members extends View {
           return v_flex().id(r.eventId).py(6).gap(4).border_b(1).border_color(colors.border).cursor_pointer()
             .accessibility_label("Download " + r.attachment.name)
             .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
-            .when(!!preview, el => el.child(image(preview).w(88).h(88)))
+             .when(!!preview, el => el.child(imageButton(r, image(preview).w(88).h(88), "Open image from Files: " + r.body)))
             .child(div().font_semibold().truncate().child(r.attachment.name))
             .when(r.body !== r.attachment.name, el => el.child(div().child(r.body)))
             .child(div().text_color(colors.accent).child("Download"));
-        }).flex_1().min_h(0).on_item_click((id, cx) => this.run(cx, () => downloadAttachment(room.id, id))))
+         }).flex_1().min_h(0).on_item_click((id, cx) => {
+           if (id.startsWith("open-image:")) openImage(room.id, id.slice(11));
+           else this.run(cx, () => downloadAttachment(room.id, id));
+         }))
         .when(!!room && !atStart, el => el.child(button("earlier-files", "Load earlier files", cx => this.run(cx, () => loadEarlierFiles(room.id)))))
         .when(this.busy || !!this.error, el => el.child(this.error || "Working…"));
     }
@@ -263,6 +266,8 @@ export default class Members extends View {
         const scrollTo = this.threadEdge === "first" ? 0 : this.threadEdge === "last" || revealEnd ? rows.length : null;
         this.threadEdge = null;
         const edit = messageEditDraft(thread.root);
+        const menuRow = takeMessageMenuRequest(room.id, thread.root);
+        if (menuRow) this.threadMenu = {root:thread.root, key:menuRow};
         if (this.threadMenu?.prompt === "Edit" && this.threadMenu.key !== edit?.rowId) {
           this.threadMenu = null;
         }
@@ -377,7 +382,7 @@ export default class Members extends View {
             cx.notify();
           })
             .on_item_click((key, cx) => {
-              if (key.startsWith("open-image:")) { openImage(room.id, key.slice(11)); return; }
+               if (key.startsWith("open-image:")) { openImage(room.id, key.slice(11), thread.root); return; }
               if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;
              const row = rows.find(r => r.id === key);
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));

@@ -77,6 +77,8 @@ pub struct TimelineNavigation {
     target: Option<String>,
     #[serde(skip)]
     event: Option<String>,
+    #[serde(skip)]
+    pending_menu: Option<String>,
 }
 
 impl TimelineNavigation {
@@ -87,6 +89,7 @@ impl TimelineNavigation {
         self.at_end = false;
         self.target = None;
         self.event = None;
+        self.pending_menu = None;
     }
 
     fn reveal(&mut self, row: String, event: String) {
@@ -103,6 +106,29 @@ impl TimelineNavigation {
 }
 
 impl State {
+    pub(crate) fn menu_row(&self, room: &str, event: &str, thread: Option<&str>) -> Option<&super::Row> {
+        if self.selection.room != room { return None; }
+        let rows = match thread {
+            None => self.timeline_rows(),
+            Some(root) => &self.conversation.as_ref().filter(|c| c.root == root)?.rows,
+        };
+        rows.iter().find(|row| row.event_id.as_deref() == Some(event)
+            && !self.hidden_by_policy(room, &row.sender, Some(event))).map(AsRef::as_ref)
+    }
+
+    fn pending_menu(&mut self, thread: Option<&str>) -> Option<&mut Option<String>> {
+        match thread {
+            None => Some(&mut self.navigation.pending_menu),
+            Some(root) => Some(&mut self.conversation.as_mut().filter(|c| c.root == root)?.pending_menu),
+        }
+    }
+
+    pub(crate) fn take_message_menu(&mut self, room: &str, thread: Option<&str>) -> Option<String> {
+        if self.selection.room != room { return None; }
+        let event = self.pending_menu(thread)?.take()?;
+        Some(self.menu_row(room, &event, thread)?.id.clone())
+    }
+
     fn event_row(&self, room: &str, event: &EventId) -> Option<String> {
         if self.selection.room != room {
             return None;
@@ -111,6 +137,17 @@ impl State {
             .iter()
             .find(|r| r.event_id.as_deref() == Some(event.as_str()))
             .map(|r| r.id.clone())
+    }
+}
+
+impl super::Backend {
+    pub(crate) fn show_image_menu(&self, room: &str, event: &str, thread: Option<&str>, image: &str) -> Result<()> {
+        let mut state = self.state.write().unwrap();
+        ensure!(state.menu_row(room, event, thread).and_then(|row| row.large_image.as_deref()) == Some(image),
+            "image is no longer in this timeline");
+        *state.pending_menu(thread).context("timeline closed")? = Some(event.into());
+        let _ = self.wake.try_send(());
+        Ok(())
     }
 }
 

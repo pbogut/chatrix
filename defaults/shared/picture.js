@@ -18,9 +18,13 @@ export function picture(asset, row, large) {
   const preview = image(asset).w(width ? Math.max(1, Math.round(width * scale)) : maxWidth)
     .h(height ? Math.max(1, Math.round(height * scale)) : maxHeight).max_w_full();
   if (row.sticker) return div().max_w_full().tooltip(row.body).accessibility_label(row.body).child(preview);
+  return imageButton(row, preview, "Open image: " + row.body);
+}
+
+export function imageButton(row, preview, label) {
   if (row.eventId && row.attachment && !row.attachment.video && !row.attachment.audio) {
     const action = "open-image:" + row.eventId;
-    return Button.new(action).item_action(action).accessibility_label("Open image: " + row.body)
+    return Button.new(action).item_action(action).accessibility_label(label)
       .max_w_full().cursor_pointer().child(preview);
   }
   return preview;

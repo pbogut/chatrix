@@ -4,7 +4,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
@@ -46,7 +46,7 @@ def run(app, server, until, open_element):
     room_colors = ["#324dea", "#f14279"]
     thread_colors = ["#dc9f21", "#3ed179"]
     root = image("Iris", room_colors)
-    image("Clover", thread_colors, root)
+    reply = image("Clover", thread_colors, root)
     app.type_message("IrisDraft", left=440)
     app.press_button("Room info")
     app.press_button("Threads")
@@ -114,6 +114,21 @@ def run(app, server, until, open_element):
     prefs = account_data(server, session, event)
     assert "autoplayGifs" not in prefs and prefs["org.example.keep"] == {"iris":True}
     print("PASS: both timelines showed still previews by default and played both colors after Element opted in. A device opt-out survived restart with IrisDraft. Reset restored both clients' defaults.", flush=True)
+    app.type_message("CloverDraft", left=800)
+    for caption, event_id in [("Iris", root), ("Clover", reply)]:
+        # The root can appear in both panels. Open it by pointer in the room.
+        if caption == "Iris":
+            app.xdo("mousemove", "--window", app.window, 25, 30)
+            # The room uses a 56 px image. Its still thumbnail may be either GIF frame.
+            bounds = app.see(caption, left=440, right=800)
+            app.xdo("mousemove", "--window", app.window, int(bounds["left"]) + 15, int(bounds["top"]) - 20, "click", 1)
+        else:
+            app.press_button("Open image: Clover")
+        app.press_button("Image options")
+        app.press_button("Copy link")
+        until(caption + " message permalink", lambda: event_id in unquote(app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout))
+    app.see("CloverDraft", left=800)
+    print("PASS: Image options opened each originating message menu. Both copied links contained the original event ID and the thread draft survived.", flush=True)
     app.press_button("Open image: Clover")
     app.see("alice")
     app.press_button("View image in room")

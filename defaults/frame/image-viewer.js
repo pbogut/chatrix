@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { imageViewer, saveViewerImage, viewImageInRoom, thumbnail, closeSettings } from "account";
+import { imageViewer, saveViewerImage, viewImageInRoom, imageMessageActions, thumbnail, closeSettings } from "account";
 
 export class ImageViewer {
   constructor(cx) {
@@ -102,6 +102,10 @@ export class ImageViewer {
         .child(button("rotate-left", "Rotate left", cx => turn(-1, cx)).disabled(!ready))
         .child(button("rotate-right", "Rotate right", cx => turn(1, cx)).disabled(!ready))
         .child(button("download-image", "Download image", cx => this.save(cx)).disabled(!!this.saving))
+        .when(metadata.canShowActions, el => el.child(button("image-actions", "Image options", cx => {
+          try { imageMessageActions(); closeSettings(); }
+          catch (e) { this.error = String(e); cx.notify(); }
+        })))
         .child(button("close-image", "Close image", () => closeSettings())))
       .child(pane).when(!!this.error, el => el.child(label(this.error)));
   }

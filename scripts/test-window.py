@@ -5598,6 +5598,9 @@ with ExitStack() as cleanup:
                 if any(w["text"] == "swatch" and int(w["left"]) > 800 for w in alice.words()): break
                 alice.click("earlier", left=800)
             alice.see("swatch", left=800)
+            alice.press_button("Open image from Files: Workshop swatch")
+            alice.press_button("View image in room")
+            alice.see("swatch", left=440, right=800)
             print("PASS: Files listed decrypted attachments, received a new file live, cleared on room switch and found an older image beyond 65 messages.", flush=True)
             alice.click("Encrypted", left=70, right=438)
             until("encrypted room restored", lambda: alice.selected() == ROOM)

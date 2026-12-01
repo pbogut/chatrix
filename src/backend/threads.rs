@@ -23,6 +23,8 @@ pub struct Conversation {
     pub(super) rows: Rows,
     at_start: bool,
     pub(super) send_revision: u64,
+    #[serde(skip)]
+    pub(super) pending_menu: Option<String>,
     #[serde(flatten)]
     pub(super) draft: super::drafts::TextDraft,
 }

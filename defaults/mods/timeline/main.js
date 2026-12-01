@@ -10,7 +10,7 @@ import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
 import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
-import { openImage } from "chatrix";
+import { openImage, takeMessageMenuRequest } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
@@ -632,6 +632,11 @@ export default class Timeline extends View {
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
         .child(body);
     };
+    const menuRow = takeMessageMenuRequest(room);
+    if (menuRow) {
+      this.target = menuRow; this.mode = ""; this.error = "";
+      this.selection = null; this.canQuote = false;
+    }
     const edit = messageEditDraft();
     if (this.mode === "Edit" && !edit?.rowId) {
       this.target = null; this.mode = "";

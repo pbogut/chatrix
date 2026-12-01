@@ -7,15 +7,16 @@ pub struct ImageTarget {
     event: String,
     session: String,
     image: String,
+    thread: Option<String>,
 }
 
 impl ImageTarget {
-    pub(super) fn new(backend: &Backend, room: &str, event: &str) -> Result<Self, HostError> {
+    pub(super) fn new(backend: &Backend, room: &str, event: &str, thread: Option<&str>) -> Result<Self, HostError> {
         let state = backend.state.read().unwrap();
         let image = state.image_attachment(room, event).and_then(|row| row.large_image.clone())
             .ok_or_else(|| HostError::new("image is no longer visible"))?;
         let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-        Ok(Self { room: room.into(), event: event.into(), session, image })
+        Ok(Self { room: room.into(), event: event.into(), session, image, thread: thread.map(str::to_owned) })
     }
 
     fn row<'a>(&self, state: &'a State, backend: &Backend) -> Option<&'a Row> {
@@ -33,6 +34,8 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
     let display_backend = backend.clone();
     let jump = target.clone();
     let navigation = backend.clone();
+    let actions = target.clone();
+    let menus = backend.clone();
     let files = backend.clone();
     HostModule::new("account")
         .function("imageViewer", move |args| {
@@ -45,7 +48,15 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
                 state.appearance.timezone(), state.preferences.twelve_hour.unwrap_or(state.setting_defaults.twelve_hour)));
             let name = state.contacts.get(&row.sender).unwrap_or(&row.name);
             Ok(host(json!({"title":row.body, "name":name, "sender":row.sender, "avatar":row.avatar,
-                "timestamp":timestamp, "picture":display_backend.media.viewer_image(&target.image, animation, turns)})))
+                "timestamp":timestamp, "canShowActions":state.menu_row(&target.room, &target.event, target.thread.as_deref()).is_some(),
+                "picture":display_backend.media.viewer_image(&target.image, animation, turns)})))
+        })
+        .function("imageMessageActions", move |_| {
+            let target = actions.as_ref().filter(|t| t.is_visible(&menus))
+                .ok_or_else(|| HostError::new("image is no longer visible"))?;
+            menus.show_image_menu(&target.room, &target.event, target.thread.as_deref(), &target.image)
+                .map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
         })
         .async_function("viewImageInRoom", move |_| {
             let target = jump.as_ref().filter(|t| t.is_visible(&navigation))
