@@ -240,9 +240,10 @@ impl RenderOnce for Button {
                 )
             })
             .when(disabled, |this| {
-                this.on_mouse_down(MouseButton::Left, |_, _, cx| {
-                    cx.stop_propagation();
-                })
+                this.aria_disabled(true)
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
             })
             .when_some(
                 (!disabled).then_some(on_click).flatten(),
@@ -544,13 +545,11 @@ mod tests {
         assert_eq!(enabled.role(), Role::Button);
         assert_eq!(enabled.label(), Some("Save"));
         assert!(enabled.supports_action(accesskit::Action::Click));
+        assert!(!enabled.is_disabled());
 
         assert_eq!(disabled.role(), Role::Button);
         assert!(!disabled.supports_action(accesskit::Action::Click));
 
-        // GPUI's current StatefulInteractiveElement interface has no
-        // aria-disabled setter even though AccessKit can represent it. This
-        // assertion records that upstream gap instead of claiming support.
-        assert!(!disabled.is_disabled());
+        assert!(disabled.is_disabled());
     }
 }
