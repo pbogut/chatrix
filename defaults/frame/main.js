@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
-import { LoginCode, VerificationCode, scanQrImage } from "account";
+import { LoginCode, VerificationCode, scanQrImage, messageSource } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -58,6 +58,7 @@ export default class Account extends View {
       if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
     });
     const initial = details(), room = initial.settingsRoom;
+    this.source = messageSource();
     this.keyboard = initial.keyboardSettings;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.security);
   }
@@ -318,6 +319,26 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
+    if (this.source) {
+      const source = this.source;
+      const copy = (name, value) => button("copy-" + name, "Copy " + name, cx => cx.write_to_clipboard(value));
+      const section = (name, value, open) => v_flex().gap(4)
+        .child(button(name, (open ? "Hide " : "Show ") + name, cx => {
+          this.sourceSections ??= {}; this.sourceSections[name] = !open; cx.notify();
+        }))
+        .when(open, el => el.child(copy(name, value)).child(div().child(value)));
+      return v_flex().id("source-scroll").size_full().overflow_y_scrollbar().p(16).gap(8)
+        .bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)
+        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("View source"))
+          .child(button("close-source", "Close", () => closeSettings())))
+        .child(label("Room ID: " + source.room)).child(copy("room ID", source.room))
+        .child(label("Event ID: " + source.event)).child(copy("event ID", source.event))
+        .when(!!source.thread, el => el.child(label("Thread root ID: " + source.thread)).child(copy("thread root ID", source.thread)))
+        .when(source.encrypted && !source.decrypted, el => el.child(label("Decrypted event source unavailable")))
+        .when(!!source.decrypted, el => el.child(section("decrypted event source", source.decrypted, this.sourceSections?.["decrypted event source"] ?? true)))
+        .when(!!source.original, el => el.child(section("original event source", source.original, this.sourceSections?.["original event source"] ?? !source.encrypted)))
+        .when(!!source.cached, el => el.child(label(source.error)).child(section("cached event source", source.cached, this.sourceSections?.["cached event source"] ?? true)));
+    }
     const pairing = () => {
       const panel = v_flex().gap(8).child(div().font_semibold().child("Device pairing"))
         .child(button("devices", "Find my other devices", cx => this.run(cx, "devices")))

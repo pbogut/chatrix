@@ -153,7 +153,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
-                or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--search-index"], ["--element-messages"], ["--commands"])
+                or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search-index"], ["--element-messages"], ["--commands"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"], ["--requests"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
@@ -1105,6 +1105,12 @@ with ExitStack() as cleanup:
         bob = Desktop("bob", root, cleanup)
         bob.login()
         check_message_sharing(alice, bob, until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--message-source"]:
+        from message_source_journey import run as check_source
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        check_source(alice, bob, until, SERVER)
         sys.exit(0)
     if sys.argv[1:] == ["--message-selection"]:
         from message_selection_journey import run as check_message_selection

@@ -21,6 +21,7 @@ pub enum MessageAction {
     Remove(String),
     Report(String),
     Permalink,
+    ViewSource,
     Vote(Vec<String>),
     EndPoll,
     Retry,
@@ -332,6 +333,44 @@ impl Actor {
                         .await?
                         .to_string()
                 ));
+            }
+            MessageAction::ViewSource => {
+                use matrix_sdk::ruma::{OwnedEventId, api::client::room::get_room_event};
+                let raw = event.latest_json().context("event source is not available yet")?;
+                let local: Value = serde_json::from_str(raw.json().get())?;
+                let id = raw.get_field::<OwnedEventId>("event_id")?.context("missing event ID")?;
+                let local_source = serde_json::to_string_pretty(&local)?;
+                let mut source = json!({"event":id, "room":room});
+                if local["content"]["m.relates_to"]["rel_type"] == "m.thread" {
+                    source["thread"] = local["content"]["m.relates_to"]["event_id"].clone();
+                }
+                if local["type"] == "m.room.encrypted" {
+                    source["original"] = local_source.into();
+                    source["encrypted"] = true.into();
+                } else if event.latest_edit_json().is_none() && event.encryption_info().is_none() {
+                    source["original"] = local_source.into();
+                } else {
+                    // The timeline retains clear JSON. Read the actual wire event,
+                    // using the replacement's ID when the message was edited.
+                    let room = timeline.room();
+                    let client = room.client();
+                    let request = get_room_event::v3::Request::new(room.room_id().to_owned(), id);
+                    match client.send(request).with_request_config(client.request_config().disable_retry()).await {
+                        Ok(response) => {
+                            let original: Value = serde_json::from_str(response.event.json().get())?;
+                            if original["type"] == "m.room.encrypted" {
+                                source["decrypted"] = local_source.into();
+                                source["encrypted"] = true.into();
+                            }
+                            source["original"] = serde_json::to_string_pretty(&original)?.into();
+                        }
+                        Err(e) => {
+                            source["cached"] = local_source.into();
+                            source["error"] = format!("Could not load original event: {e}").into();
+                        }
+                    }
+                }
+                return Ok(source);
             }
             MessageAction::Report(reason) => {
                 ensure!(!reason.trim().is_empty(), "enter a reason for the report");

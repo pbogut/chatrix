@@ -604,8 +604,16 @@ impl ChatWindow {
             self.frame_page = bridge::FramePage::Chat;
         }
         self.share_view = None;
+        if let bridge::FramePage::MessageSource { room, session, .. } = &self.frame_page
+            && (self.backend.media.session_id().as_ref() != Some(session)
+                || self.backend.state.read().unwrap().selection.room != *room)
+        {
+            self.frame_page = bridge::FramePage::Chat;
+        }
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
-            window.set_window_title("Chatrix · Account");
+            window.set_window_title(if matches!(self.frame_page, bridge::FramePage::MessageSource { .. }) {
+                "Chatrix · View source"
+            } else { "Chatrix · Account" });
             if self.frame.is_none() {
                 self.backend.show_account_menu(false);
                 policy::set_default(

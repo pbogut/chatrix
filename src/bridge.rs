@@ -89,6 +89,7 @@ pub enum FramePage {
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
     Share { room: String, session: String, event_link: Option<String>, room_link: String, from_message: bool },
+    MessageSource { room: String, session: String, source: Value },
 }
 
 pub fn chat(
@@ -116,6 +117,8 @@ pub fn chat(
     let share_backend = backend.clone();
     let room_share = frame.clone();
     let room_share_backend = backend.clone();
+    let source_frame = frame.clone();
+    let source_backend = backend.clone();
     let discard = media.clone();
     let drafts = backend.clone();
     let selection = backend.clone();
@@ -269,6 +272,21 @@ pub fn chat(
         })
         .async_function("openRoomShare", move |args| {
             Ok(open_share(room_share_backend.clone(), room_share.clone(), args.string(0)?.to_owned(), None))
+        })
+        .async_function("openMessageSource", move |args| {
+            let room = args.string(0)?.to_owned();
+            let row = args.string(1)?.to_owned();
+            let backend = source_backend.clone();
+            let frame = source_frame.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            Ok(async move {
+                let source = backend.request(Command::Message {
+                    room: room.clone(), row, action: MessageAction::ViewSource,
+                }).await.map_err(|e| HostError::new(format!("{e:#}")))?;
+                frame.try_send(FramePage::MessageSource { room, session, source })
+                    .map_err(|_| HostError::new("source window unavailable"))?;
+                Ok(HostValue::Null)
+            })
         })
         .function("toggleAudio", move |args| {
             let event = args.string(1)?;
@@ -1016,11 +1034,16 @@ pub fn account(
     let history = state.clone();
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
+    let source = match &initial_page {
+        FramePage::MessageSource { source, .. } => Some(host(source.clone())),
+        _ => None,
+    };
     let initial_room = match initial_page {
         FramePage::Room { id, security } => Some((id, security)),
         _ => None,
     };
     HostModule::new("account")
+        .function("messageSource", move |_| Ok(source.clone().unwrap_or(HostValue::Null)))
         .component("LoginCode", move |_, _, _| {
             use gpui::{IntoElement, ParentElement, Styled};
             let state = login_image.read().unwrap();
