@@ -232,6 +232,8 @@ impl ChatWindow {
             KeyBinding::new("secondary-/", KeyboardSettings, None),
             KeyBinding::new("secondary-.", ToggleRoomPanel, None),
             KeyBinding::new("secondary-f", FocusRoomSearch, None),
+            KeyBinding::new("secondary-home", gpui_base::input::MoveToStart, Some("ChatrixComposer > Input")),
+            KeyBinding::new("secondary-end", gpui_base::input::MoveToEnd, Some("ChatrixComposer > Input")),
             KeyBinding::new("secondary-k", ToggleRoomSwitcher, None),
             KeyBinding::new("secondary-`", ToggleAccountMenu, None),
             KeyBinding::new("secondary-shift-d", ToggleSpaceRail, None),

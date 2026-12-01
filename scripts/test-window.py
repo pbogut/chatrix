@@ -3176,9 +3176,11 @@ with ExitStack() as cleanup:
         print("PASS: /remove and /kick withdrew two invitations. /ban and /unban changed the same member's state; Synapse stored the supplied reasons.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--drafts"]:
-        def type_draft(text):
-            send = alice.see("Send")
+        def focus_draft(button="Send"):
+            send = alice.see(button, left=440)
             alice.xdo("mousemove", "--window", alice.window, int(send["left"]) - 45, int(send["top"]) + 4, "click", 1)
+        def type_draft(text):
+            focus_draft()
             alice.xdo("type", text)
             alice.see(text, left=440)
         def composer_words():
@@ -3188,40 +3190,73 @@ with ExitStack() as cleanup:
             alice.send(message)
             until("queued " + message, lambda: message not in composer_words() and any(
                 w["text"] == message and int(w["left"]) >= 440 for w in alice.words()))
+        anchor = int(alice.see("Cedar", left=440)["top"])
+        type_draft("Iris")
+        alice.xdo("key", "shift+Return")
+        alice.xdo("type", "Rose")
+        alice.xdo("key", "ctrl+Home")
+        alice.xdo("type", "A")
+        alice.xdo("key", "ctrl+End")
+        alice.xdo("type", "s")
+        def copy_draft(expected, button=None):
+            subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"no draft copied", env=alice.env, check=True)
+            def clipboard():
+                return alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
+            def copied():
+                if button:
+                    focus_draft(button)
+                alice.xdo("key", "ctrl+a", "ctrl+c")
+                return clipboard() == expected
+            try:
+                until("copied " + expected, copied, timeout=6)
+            except AssertionError as error:
+                image = Path(os.environ.get("CHATRIX_TEST_ARTIFACTS", tempfile.gettempdir())) / "chatrix-draft-failure.png"
+                alice.run("import", "-window", alice.window, str(image))
+                raise AssertionError(f"{error}; clipboard: {clipboard()!r}; screen: {image}; visible: {composer_words()}") from error
+        copy_draft("AIris\nRoses")
+        alice.xdo("key", "ctrl+z")
+        copy_draft("AIris\nRose")
+        alice.xdo("key", "ctrl+y")
+        copy_draft("AIris\nRoses")
+        alice.xdo("key", "ctrl+a", "BackSpace")
+        assert abs(int(alice.see("Cedar", left=440)["top"]) - anchor) <= 1
+        print("PASS: Ctrl+Home and Ctrl+End edited opposite ends of a two-line draft. Undo removed the last letter, Redo restored it, and the sent message stayed at the same height.", flush=True)
         type_draft("Crocus")
+        copy_draft("Crocus")
         for direction, text in (("Up", "Cedar"), ("Up", "Primrose"), ("Up", "Primrose"),
                                 ("Down", "Cedar"), ("Down", "Crocus")):
             alice.xdo("key", "ctrl+alt+" + direction)
-            until("recalled " + text, lambda: text in composer_words())
-        alice.click("Outside")
+            copy_draft(text)
+        alice.click("Outside", left=70, right=438)
         until("empty draft in second room", lambda: alice.selected() != ROOM and "Crocus" not in composer_words())
         type_draft("Heather")
         alice.xdo("key", "ctrl+alt+Up")
-        assert "Heather" in composer_words()
-        alice.click("Encrypted")
-        until("original room draft", lambda: "Crocus" in composer_words() and "Heather" not in composer_words())
+        copy_draft("Heather")
+        alice.click("Encrypted", left=70, right=438)
+        until("workshop selected", lambda: alice.selected() == ROOM)
+        copy_draft("Crocus", "Send")
         personal = alice.config / "mods/personal-composer"
         shutil.copytree(alice.config / "shipped/mods/composer", personal)
         main = personal / "main.js"
         main.write_text(main.read_text().replace(' : "Send"', ' : "Post"'))
         layout = alice.config / "layout.json"
         layout.write_text(layout.read_text().replace('"mod":"composer"', '"mod":"personal-composer"'))
-        alice.see("Post")
-        assert "Crocus" in composer_words()
-        alice.click("Crocus", left=440)
+        copy_draft("Crocus", "Post")
         alice.xdo("key", "ctrl+alt+Up")
-        until("personal composer recalls the last send", lambda: "Cedar" in composer_words())
+        copy_draft("Cedar")
         alice.xdo("key", "ctrl+alt+Down")
-        until("personal composer restores the unsent text", lambda: "Crocus" in composer_words())
+        copy_draft("Crocus")
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        until("original draft restored after restart", lambda: {"Crocus", "Post"} <= composer_words())
+        copy_draft("Crocus", "Post")
         alice.click("Post")
         until("queued message removed from draft", lambda: "Crocus" not in composer_words())
-        alice.click("Outside")
-        until("second draft survived restart", lambda: "Heather" in composer_words())
-        alice.click("Encrypted")
+        alice.click("Outside", left=70, right=438)
+        until("second room selected", lambda: alice.selected() != ROOM)
+        copy_draft("Heather", "Post")
+        alice.click("Encrypted", left=70, right=438)
+        until("workshop reopened", lambda: alice.selected() == ROOM)
         until("sent once, composer empty", lambda: "Crocus" not in composer_words() and len(
               [r for r in alice.words() if r["text"] == "Crocus" and int(r["left"]) >= 440]) == 1)
         print("PASS: independent room drafts survived composer replacement and restart; queued draft cleared once", flush=True)

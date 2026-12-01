@@ -433,9 +433,9 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Toggle quote | Mod+Shift+`>` | Markdown composer | `--element-composer` checks that Element renders both selected lines in one blockquote. |
 | Toggle link | Mod+Shift+L | Markdown composer | `--element-composer` types a URL after formatting a selection and checks the link's label and destination in Element. |
 | Toggle code | Mod+E | Markdown composer | `--element-composer` sends code containing asterisks. Element displays the literal characters inside `code`. |
-| Undo edit | Mod+Z | Composer | Type and undo without deleting the sent message. |
-| Redo edit | Ctrl+Y, Cmd+Shift+Z on macOS | Composer | Restore the undone text without sending it. |
-| Start / end of draft | Mod+Home / Mod+End | Composer | Insert a character at each end of a multiline draft. The timeline position should stay fixed. |
+| Undo edit | Mod+Z | Composer | `--drafts` uses Ctrl+Z on Linux to remove the final letter from a two-line draft. The previously sent message stays in the timeline. |
+| Redo edit | Ctrl+Y, Cmd+Shift+Z on macOS | Composer | `--drafts` restores the final letter with Ctrl+Y on Linux and copies both lines from the editor. |
+| Start / end of draft | Mod+Home / Mod+End | Composer | `--drafts` inserts a letter at each end with Ctrl+Home and Ctrl+End on Linux. The preceding message stays at the same height. |
 | Cancel reply or edit | Escape | Active composer reply or edit | Cancel, then send a plain message and inspect its relations. |
 | Edit previous / next message | Up / Down | Composer, at the edit navigation boundary | Walk between two editable messages and check which one changes after saving. |
 | Previous / next send history | Ctrl+Alt+Up / Down | Focused composer. The latest 100 entries per room or thread stay in memory for this session. | `--drafts` recalls two messages, restores the unsent text and repeats after replacing the composer. Another room keeps its own history. `--threads` recalls a mention and a multiline reply in the thread, then returns to the unsent thread draft. |
