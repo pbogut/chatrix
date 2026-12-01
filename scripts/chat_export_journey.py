@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+from zipfile import ZipFile
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -64,6 +65,38 @@ def run(alice, bob, until, directory, server):
     alice.see("DraftFern", left=440)
     print("PASS: the default HTML file retained bold text and escaped literal markup. The plain-text file kept the literal characters, sender and message order.", flush=True)
 
+    sample = directory / "Orchard.txt"
+    large = directory / "Hillside.bin"
+    sample.write_text("Pears and plums.\n")
+    large.write_bytes(bytes(1024 * 1024 + 1))
+    for path, caption in [(sample, "Pearwood"), (large, "Hillside")]:
+        bob.xdo("key", "ctrl+shift+u")
+        bob.pick_file(path)
+        bob.see(path.name, left=440)
+        bob.send(caption)
+        alice.see(caption, left=440)
+    alice.press_button("Export chat")
+    alice.press_button("JSON")
+    alice.press_button("Include attachments: off")
+    alice.click("8", left=10, right=175)
+    alice.xdo("key", "ctrl+a")
+    alice.xdo("type", "1")
+    alice.press_button("Save chat export")
+    archive = directory / "workshop.zip"
+    alice.pick_file(archive, save=True)
+    until("complete attachment archive", archive.exists)
+    with ZipFile(archive) as zipped:
+        data = json.loads(zipped.read("export.json"))
+        events = {e["content"].get("body"): e["event_id"] for e in data["messages"]}
+        included = data["attachments"][events["Pearwood"]]
+        assert zipped.read(included) == sample.read_bytes()
+        assert events["Hillside"] not in data["attachments"]
+        assert "DraftFern" not in repr(data)
+    alice.see("Exported")
+    alice.press_button("Close")
+    alice.see("DraftFern", left=440)
+    print("PASS: the archive contained Bob's decrypted file byte-for-byte. The transcript kept the oversized file's caption without bundling its bytes.", flush=True)
+
     alice.press_button("Jump to room")
     until("open room picker", lambda: "Close room switcher" in json.loads(alice.accessible_controls()))
     alice.xdo("type", "Outside space")
@@ -80,6 +113,7 @@ def run(alice, bob, until, directory, server):
     try:
         alice.press_button("Save chat export")
         alice.pick_file(cancelled, save=True)
+        alice.see("Loading")
         alice.press_button("Cancel export")
         alice.press_button("Continue export")
         alice.press_button("Cancel export")

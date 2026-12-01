@@ -56,6 +56,7 @@ tempfile = "3"
 unicode-segmentation = "1"
 wildmatch = "2"
 zeroize = "1"
+zip = { version = "9.9", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "location"] }

@@ -1059,6 +1059,7 @@ pub fn account(
     let export_backend = backend.clone();
     let export_picker = account_picker.clone();
     let (cancel_export, export_cancelled) = tokio::sync::watch::channel(());
+    let (export_status, export_progress) = tokio::sync::watch::channel(String::new());
     let source = match &initial_page {
         FramePage::MessageSource { source, .. } => Some(host(source.clone())),
         _ => None,
@@ -1069,6 +1070,7 @@ pub fn account(
     };
     HostModule::new("account")
         .function("exportRoomName", move |_| Ok(host(json!(export_name))))
+        .function("roomExportProgress", move |_| Ok(host(json!(*export_progress.borrow()))))
         .function("cancelRoomExport", move |_| {
             cancel_export.send_replace(());
             Ok(HostValue::Null)
@@ -1089,16 +1091,24 @@ pub fn account(
             };
             let mut cancel = export_cancelled.clone();
             cancel.borrow_and_update();
+            let attachment_bytes = if args.boolean(3)? {
+                let mb = args.string(4)?.parse::<u64>().ok().filter(|n| (1..=2000).contains(n))
+                    .ok_or_else(|| HostError::new("Enter an attachment limit between 1 and 2000 MB"))?;
+                Some(mb * 1024 * 1024)
+            } else { None };
+            let extension = if attachment_bytes.is_some() { "zip" } else { format.extension() };
+            let options = crate::media::ExportOptions { format, range, attachment_bytes };
             let backend = export_backend.clone();
+            let status = export_status.clone();
+            status.send_replace(String::new());
             let (reply, rx) = tokio::sync::oneshot::channel();
-            export_picker.try_send(NativeFilePicker { dialog: FileDialog::Save(format!("chat-export.{}", format.extension())), reply })
+            export_picker.try_send(NativeFilePicker { dialog: FileDialog::Save(format!("chat-export.{extension}")), reply })
                 .map_err(|_| HostError::new("file chooser busy"))?;
             Ok(async move {
                 let path = rx.await.map_err(|_| HostError::new("window closed"))?.map_err(|e| HostError::new(e.to_string()))?;
                 let Some(path) = path else { return Ok(HostValue::Null); };
                 if backend.state.read().unwrap().selection.room != room { return Err(HostError::new("room changed")); }
-                let count = backend.media.export_room(session, room, path, format, range, cancel).await.map_err(|e| HostError::new(e.to_string()))?;
-                Ok(host(json!(count)))
+                backend.media.export_room(session, room, path, options, cancel, status).await.map(host).map_err(|e| HostError::new(e.to_string()))
             })
         })
         .function("messageSource", move |_| Ok(source.clone().unwrap_or(HostValue::Null)))

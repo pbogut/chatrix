@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
-import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, saveRoomExport, cancelRoomExport } from "account";
+import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -64,6 +64,8 @@ export default class Account extends View {
     this.exportRange = "current";
     this.exportCount = InputState.new();
     this.exportCount.set_value("100");
+    this.exportSize = InputState.new();
+    this.exportSize.set_value("8");
     this.keyboard = initial.keyboardSettings;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.security);
   }
@@ -337,13 +339,18 @@ export default class Account extends View {
             .disabled(!!this.busy).when(this.exportRange === value, el => el.child(" ✓")))))
         .when(this.exportRange === "last", el => el.child(label("Number of messages")).child(Input.new(this.exportCount)
           .disabled(!!this.busy).h(36).w(160).p(7).bg(c.field).text_color(c.text)))
+        .child(button("include-files", "Include attachments: " + (this.exportFiles ? "on" : "off"), cx => {
+          this.exportFiles = !this.exportFiles; this.info = ""; cx.notify();
+        }).disabled(!!this.busy))
+        .when(!!this.exportFiles, el => el.child(field("Total attachment size limit (MB)", this.exportSize)))
         .child(button("save-export", "Save chat export", cx => {
           if (this.busy) return;
           this.busy = true; this.error = ""; this.info = ""; cx.notify();
           cx.spawn(async cx => {
             try {
-              const count = await saveRoomExport(this.exportFormat, this.exportRange, this.exportCount.value());
-              this.info = count === null ? "Export cancelled" : `Exported ${count} events`;
+              const result = await saveRoomExport(this.exportFormat, this.exportRange, this.exportCount.value(), !!this.exportFiles, this.exportSize.value());
+              this.info = result === null ? "Export cancelled" : `Exported ${result.events} events` +
+                (this.exportFiles ? `. Attachments saved: ${result.files}. Skipped: ${result.omitted}.` : "");
             } catch (e) { this.error = String(e); }
             this.confirmStopExport = false; this.busy = false; cx.notify();
           });
@@ -354,7 +361,7 @@ export default class Account extends View {
         .when(this.busy && this.confirmStopExport, el => el.child(label("Stop exporting this room?"))
           .child(button("continue-export", "Continue export", cx => { this.confirmStopExport = false; cx.notify(); }))
           .child(button("stop-export", "Stop export", () => cancelRoomExport())))
-        .when(this.busy || !!this.info || !!this.error, el => el.child(label(this.error || this.info || "Exporting…")))
+        .when(this.busy || !!this.info || !!this.error, el => el.child(label(this.busy ? roomExportProgress() || "Exporting…" : this.error || this.info)))
         .child(button("close-export", "Close", () => closeSettings()).disabled(!!this.busy));
     }
     if (this.source) {
