@@ -263,6 +263,37 @@ def run(app, server, until, open_element, other_device):
     assert card_x(app, "Birch") is not None
     app.see("Widgetdraft", left=440)
     print("PASS: Set room layout published Alice's card order and widths to Bob and kept the room's extra fields. Bob had no publish button. His next unpin referenced the new event and left Alice's cards and draft in place.", flush=True)
+    app.press_button("Widget options: Birch")
+    app.press_button("Maximise")
+    def centred(device):
+        controls = json.loads(device.accessible_controls())
+        return "Unmaximise" in controls and not any(b.startswith("Pinned widget:") for b in controls)
+    until("centre placement reached both sessions", lambda: centred(app) and centred(laptop))
+    app.see("Birch", left=440, right=800)
+    x, y, _, h = json.loads(app.accessible_controls("--bounds", "Send message"))
+    assert x - 40 >= 800, "the chat composer should be on the right"
+    app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "key", "ctrl+a", "ctrl+c")
+    until("complete draft in the right-hand composer",
+          lambda: app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == "Widgetdraft")
+    app.xdo("key", "Right")
+    assert "Unmaximise" not in json.loads(bob.accessible_controls()) and card_x(bob, "Alder") is not None
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    until("restored centre placement", lambda: centred(app))
+    app.press_button("Unmaximise")
+    until("Birch alone returned above chat", lambda: [b for b in json.loads(app.accessible_controls())
+          if b.startswith("Pinned widget:")] == ["Pinned widget: Birch"])
+    app.press_button("Widget options: Birch")
+    app.press_button("Maximise")
+    app.press_button("Minimise")
+    until("no widget in centre or above chat", lambda: not any(
+        b == "Unmaximise" or b.startswith("Pinned widget:") for b in json.loads(app.accessible_controls())))
+    app.see("Widgetdraft", left=440)
+    app.press_button("Room info: Encrypted workshop")
+    app.press_button("Extensions")
+    assert all("Pin " + saved[id]["name"] + " " + id in json.loads(app.accessible_controls()) for id in saved)
+    print("PASS: maximising Birch moved it to the centre and the draft to the right. Alice's other session and restart restored that layout. Unmaximise pinned only Birch; Minimise returned all four widgets to Extensions. Bob kept his pins.", flush=True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     config = app.config / "config.json"

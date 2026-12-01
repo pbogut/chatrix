@@ -62,6 +62,8 @@ If your role can manage room widgets, `/addwidget https://example.org/widget` ad
 
 Choose **Pin** in Extensions to show a widget's name and origin above the chat. You can pin up to three in a room. This layout follows your Matrix account. Pinning does not contact the widget.
 
+Open a pinned widget's options and choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions.
+
 With permission to manage roles, use `/op @user:server` to grant power level 50, or specify another level after the ID. `/deop @user:server` removes the override so the room default applies. Chatrix asks before lowering your own level.
 
 Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H on macOS). Home lets you find someone to message, explore public rooms or create a private group. Private groups and new DMs use encryption by default unless the homeserver specifies otherwise. Home shows which choice applies before creating a group. Returning to a room restores its draft.

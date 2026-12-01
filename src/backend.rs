@@ -248,6 +248,7 @@ pub struct State {
     pub space_rail_expanded: bool,
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
+    pub has_widget_panel: bool,
     pub pinned_rows: Rows,
     pub room_widgets: Option<widgets::RoomWidgets>,
     pub threads: threads::ThreadPage,
@@ -690,8 +691,12 @@ impl Backend {
             s.narrow_navigation = true;
         });
     }
-    pub fn set_room_panel_available(&self, available: bool) {
+    pub fn set_panel_availability(&self, available: bool, widget: bool) {
         let mut state = self.state.write().unwrap();
+        if state.has_widget_panel != widget {
+            state.has_widget_panel = widget;
+            let _ = self.wake.try_send(());
+        }
         if state.has_room_panel == available {
             return;
         }

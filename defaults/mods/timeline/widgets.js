@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, Popover, h_flex, v_flex } from "gpui-base";
-import { hasRoomPanel, movePinnedRoomWidget, resizePinnedWidgetPair, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
+import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, maximiseRoomWidget, movePinnedRoomWidget, resizePinnedWidgetPair, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
 
 export class PinnedWidgets {
   constructor(cx) {
@@ -98,6 +98,10 @@ export class PinnedWidgets {
           .content(v_flex().w(180).p(6).gap(4).rounded(6).bg(colors.panel).text_color(colors.text)
             .when(index > 0, el => el.child(menuAction("Move left", () => movePinnedRoomWidget(room, id, "left"))))
             .when(index + 1 < widgets.pinned.length, el => el.child(menuAction("Move right", () => movePinnedRoomWidget(room, id, "right"))))
+            .when(hasWidgetPanel(), el => el.child(menuAction("Maximise", async () => {
+              await maximiseRoomWidget(room, id);
+              if (selectedRoom() === room) closeRoomPanel();
+            })))
             .child(menuAction("Unpin", () => setRoomWidgetPinned(room, id, false)))
             .when(!!this.error, el => el.child(this.error)))));
     });

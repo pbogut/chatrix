@@ -190,11 +190,13 @@ declare module "chatrix" {
   export function loadEarlierFiles(roomId: string): Promise<void>;
   export function roomPanel(): RoomPanel | null;
   export function hasRoomPanel(): boolean;
+  export function hasWidgetPanel(): boolean;
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];
   /** Definitions in the active room. Reading them does not contact the widget. */
-  export function roomWidgets(): {canEdit: boolean; canPublishLayout: boolean; pinned: string[]; pinnedWidths: number[]; pinnedHeight: number | null; defaultHeightPx: number; items: {id: string; eventId: string; name: string; origin: string; sender: string}[]} | null;
+  export function roomWidgets(): {canEdit: boolean; canPublishLayout: boolean; maximised: string | null; pinned: string[]; pinnedWidths: number[]; pinnedHeight: number | null; defaultHeightPx: number; items: {id: string; eventId: string; name: string; origin: string; sender: string}[]} | null;
+  export function maximiseRoomWidget(roomId: string, id: string): Promise<void>;
   export function setRoomWidgetPinned(roomId: string, id: string, pinned: boolean): Promise<void>;
   export function movePinnedRoomWidget(roomId: string, id: string, direction: "left"|"right"): Promise<void>;
   export function resizePinnedWidgetPair(roomId: string, leftId: string, rightId: string, leftFraction: number): Promise<void>;

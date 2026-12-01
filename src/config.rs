@@ -251,6 +251,7 @@ pub const MODS: &[(&str, &str)] = &[
         include_str!("../defaults/mods/composer/main.js"),
     ),
     ("members", include_str!("../defaults/mods/members/main.js")),
+    ("widget", include_str!("../defaults/mods/widget/main.js")),
     ("profile", include_str!("../defaults/mods/profile/main.js")),
     (
         "switcher",
@@ -438,11 +439,13 @@ pub struct PanelWidth {
     pub collapsed: bool,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum VisibleWhen {
     RoomDetails,
     Room,
+    MaximisedWidget,
+    ChatTimeline,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -475,11 +478,11 @@ pub struct Content {
 }
 
 impl Node {
-    pub fn has_room_panel(&self) -> bool {
-        matches!(self.when, Some(VisibleWhen::RoomDetails))
+    pub fn has_condition(&self, condition: VisibleWhen) -> bool {
+        self.when == Some(condition)
             || match &self.kind {
                 Kind::Row { children } | Kind::Column { children } => {
-                    children.iter().any(Self::has_room_panel)
+                    children.iter().any(|child| child.has_condition(condition))
                 }
                 Kind::Block { .. } => false,
             }

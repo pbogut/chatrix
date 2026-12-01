@@ -15,6 +15,7 @@ pub struct RoomWidgets {
     can_publish_layout: bool,
     items: Vec<Widget>,
     pinned: Vec<String>,
+    pub maximised: Option<String>,
     pinned_widths: Vec<f64>,
     pinned_height: Option<f64>,
     default_height_px: u32,
@@ -81,30 +82,39 @@ fn personal_layout<'a>(settings: &'a Value, shared: &Value) -> Option<&'a Value>
     (shared["event_id"].is_null() || layout["overrides"] == shared["event_id"]).then_some(layout)
 }
 
+fn container(widget: &Widget, settings: &Value, shared: &Value) -> &'static str {
+    let id = widget.id.as_str();
+    let personal = personal_layout(settings, shared);
+    match personal
+        .and_then(|v| v["widgets"][id]["container"].as_str())
+        .or_else(|| shared["content"]["widgets"][id]["container"].as_str())
+    {
+        Some("center") => "center",
+        Some("top") => "top",
+        None if widget.default_pinned || settings["Widgets.pinned"][id] == true => "top",
+        _ => "right",
+    }
+}
+
 fn pinned(items: &[Widget], settings: &Value, shared: &Value) -> Vec<String> {
     let personal = personal_layout(settings, shared);
     let mut ordered = Vec::new();
     for widget in items {
+        if container(widget, settings, shared) != "top" {
+            continue;
+        }
         let id = widget.id.as_str();
         let shared = &shared["content"]["widgets"][id];
         let personal = personal.map_or(&Value::Null, |v| &v["widgets"][id]);
-        let container = personal["container"]
-            .as_str()
-            .or(shared["container"].as_str());
-        if container.map_or(
-            widget.default_pinned || settings["Widgets.pinned"][id] == true,
-            |c| c == "top",
-        ) {
-            let index = personal["index"]
-                .as_f64()
-                .or(shared["index"].as_f64())
-                .unwrap_or(if widget.default_pinned {
-                    f64::MIN
-                } else {
-                    f64::MAX
-                });
-            ordered.push((index, id));
-        }
+        let index = personal["index"]
+            .as_f64()
+            .or(shared["index"].as_f64())
+            .unwrap_or(if widget.default_pinned {
+                f64::MIN
+            } else {
+                f64::MAX
+            });
+        ordered.push((index, id));
     }
     ordered.sort_by(|(a, x), (b, y)| a.total_cmp(b).then(x.cmp(y)));
     ordered
@@ -122,8 +132,8 @@ pub(super) async fn list(
         return Ok(None);
     }
     let items = definitions(room).await?;
-    let (pinned, pinned_widths, pinned_height) = if items.is_empty() {
-        (Vec::new(), Vec::new(), None)
+    let (pinned, pinned_widths, pinned_height, maximised) = if items.is_empty() {
+        (Vec::new(), Vec::new(), None, None)
     } else {
         let settings = room
             .account_data(crate::preferences::EVENT.into())
@@ -141,7 +151,11 @@ pub(super) async fn list(
         let pinned = pinned(&items, &settings, &shared);
         let widths = widths(&pinned, &settings, &shared);
         let height = pinned_height(&pinned, &settings, &shared);
-        (pinned, widths, height)
+        let maximised = items
+            .iter()
+            .find(|w| container(w, &settings, &shared) == "center")
+            .map(|w| w.id.clone());
+        (pinned, widths, height, maximised)
     };
     let levels = room.power_levels_or_default().await;
     Ok(Some(RoomWidgets {
@@ -150,6 +164,7 @@ pub(super) async fn list(
             && levels.user_can_send_state(room.own_user_id(), LAYOUT_EVENT.into()),
         items,
         pinned,
+        maximised,
         pinned_widths,
         pinned_height,
         default_height_px: deployment.default_widget_container_height.unwrap_or(280),
@@ -158,6 +173,7 @@ pub(super) async fn list(
 
 pub enum LayoutChange {
     Pin(bool),
+    Maximise,
     MoveLeft,
     MoveRight,
     ResizeDivider { neighbour: String, fraction: f64 },
@@ -234,10 +250,10 @@ async fn current_layouts(room: &Room) -> Result<(Value, Value)> {
 
 pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -> Result<()> {
     let items = definitions(room).await?;
-    ensure!(
-        items.iter().any(|w| w.id == id),
-        "widget is no longer in this room"
-    );
+    let widget = items
+        .iter()
+        .find(|w| w.id == id)
+        .context("widget is no longer in this room")?;
     let (mut settings, shared) = current_layouts(room).await?;
     let mut current = pinned(&items, &settings, &shared);
     let personal = personal_layout(&settings, &shared);
@@ -245,22 +261,27 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
     let mut updates = Vec::new();
     match change {
         LayoutChange::Pin(pin) => {
-            if current.iter().any(|w| w == id) == pin {
+            if container(widget, &settings, &shared) == if pin { "top" } else { "right" } {
                 return Ok(());
             }
             ensure!(!pin || current.len() < 3, "unpin a widget first");
             if pin {
                 for w in &items {
                     let key = w.id.as_str();
-                    let position = personal
-                        .and_then(|v| v["widgets"][key]["container"].as_str())
-                        .or_else(|| shared["content"]["widgets"][key]["container"].as_str());
-                    if position == Some("center") && key != id {
+                    if container(w, &settings, &shared) == "center" && key != id {
                         updates.push((key, "container", json!("right")));
                     }
                 }
             }
             updates.push((id, "container", json!(if pin { "top" } else { "right" })));
+        }
+        LayoutChange::Maximise => {
+            for w in &items {
+                if w.id != id && container(w, &settings, &shared) != "right" {
+                    updates.push((w.id.as_str(), "container", json!("right")));
+                }
+            }
+            updates.push((id, "container", json!("center")));
         }
         LayoutChange::MoveLeft | LayoutChange::MoveRight => {
             let index = current
@@ -361,7 +382,6 @@ pub(super) async fn publish_layout(room: &Room) -> Result<()> {
     let items = definitions(room).await?;
     ensure!(!items.is_empty(), "there are no widgets in this room");
     let (settings, shared) = current_layouts(room).await?;
-    let personal = personal_layout(&settings, &shared);
     let pinned = pinned(&items, &settings, &shared);
     let widths = widths(&pinned, &settings, &shared);
     let height = pinned_height(&pinned, &settings, &shared).map(f64::round);
@@ -381,11 +401,7 @@ pub(super) async fn publish_layout(room: &Room) -> Result<()> {
                 placement.insert("height".into(), json!(height as u8));
             }
             "top"
-        } else if personal
-            .and_then(|v| v["widgets"][&w.id]["container"].as_str())
-            .or_else(|| previous["container"].as_str())
-            == Some("center")
-        {
+        } else if container(&w, &settings, &shared) == "center" {
             "center"
         } else {
             "right"

@@ -668,7 +668,7 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
     ensure!(bob.request(pin(true)).await.is_err());
     alice.request(pin(true)).await?;
     for backend in [alice, bob] {
-        backend.set_room_panel_available(true);
+        backend.set_panel_availability(true, false);
         backend
             .request(Command::ShowRoomPanel(Some(
                 crate::backend::RoomPanel::Pins,

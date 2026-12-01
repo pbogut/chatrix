@@ -760,8 +760,10 @@ impl ChatWindow {
         }
         self.panels.retain(|id, _| wanted.contains_key(id));
         self.panels.append(&mut additions);
-        self.backend
-            .set_room_panel_available(layout.has_room_panel());
+        self.backend.set_panel_availability(
+            layout.has_condition(config::VisibleWhen::RoomDetails),
+            layout.has_condition(config::VisibleWhen::MaximisedWidget),
+        );
         self.layout = layout;
         Ok(())
     }
@@ -916,6 +918,7 @@ impl ChatWindow {
         in_column: bool,
         room: bool,
         details: bool,
+        maximised: bool,
         row_width: Option<Rc<Cell<f32>>>,
         cx: &Context<Self>,
     ) -> Div {
@@ -923,6 +926,8 @@ impl ChatWindow {
         let visible = |child: &&Node| match child.when {
             Some(VisibleWhen::RoomDetails) => room && details,
             Some(VisibleWhen::Room) => room,
+            Some(VisibleWhen::MaximisedWidget) => room && maximised,
+            Some(VisibleWhen::ChatTimeline) => !maximised || !details,
             None => true,
         };
         let element = match &node.kind {
@@ -941,7 +946,7 @@ impl ChatWindow {
                         children
                             .iter()
                             .filter(visible)
-                            .map(|n| self.node(n, false, room, details, measured.clone(), cx)),
+                            .map(|n| self.node(n, false, room, details, maximised, measured.clone(), cx)),
                     )
                     .when_some(measured, |el, width| {
                         el.on_paint(move |bounds, _, _| width.set(bounds.size.width.into()))
@@ -951,7 +956,7 @@ impl ChatWindow {
                 children
                     .iter()
                     .filter(visible)
-                    .map(|n| self.node(n, true, room, details, None, cx)),
+                    .map(|n| self.node(n, true, room, details, maximised, None, cx)),
             ),
         }
         .when(node.id == "chat", |el| {
@@ -997,6 +1002,9 @@ impl ChatWindow {
                 .w(px(width))
                 .max_w_full()
                 .occlude();
+        }
+        if matches!(node.when, Some(VisibleWhen::ChatTimeline)) && maximised && !in_column {
+            return element.w(px(320.)).max_w(relative(0.5)).flex_none();
         }
         match node.size {
             Some(Size::SpaceRail { px: width, expanded_rail_px }) => {
@@ -1166,6 +1174,8 @@ impl Render for ChatWindow {
         let font = state.appearance.ui_font(&self.available_fonts);
         let base_size = 16. + f32::from(state.appearance.font_delta);
         let details = state.room_panel.is_some();
+        let maximised = state.has_widget_panel && state.room_search_request.is_none()
+            && state.room_widgets.as_ref().is_some_and(|w| w.maximised.is_some());
         let room = !state.selection.room.is_empty();
         let requested = state.verification["phase"] == "requested";
         drop(state);
@@ -1278,7 +1288,7 @@ impl Render for ChatWindow {
                             ),
                         )
                     })
-                    .child(self.node(&self.layout, true, room, details, None, cx).relative())
+                    .child(self.node(&self.layout, true, room, details, maximised, None, cx).relative())
                     .when_some(self.profile_panel.as_ref(), |root, panel| {
                         root.child(
                             div()

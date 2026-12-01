@@ -1,0 +1,30 @@
+import { View, div } from "gpui-kit";
+import { Button, v_flex, h_flex } from "gpui-base";
+import { closeRoomPanel, presentation, roomPanel, roomWidgets, selectedRoom, setRoomWidgetPinned } from "chatrix";
+
+export default class MaximisedWidget extends View {
+  render() {
+    const room = selectedRoom(), widgets = roomWidgets();
+    const widget = widgets?.items.find(w => w.id === widgets.maximised);
+    if (!widget) return div();
+    const {colors} = presentation();
+    const control = (label, action) => Button.new(label).p(6).accessibility_label(label)
+      .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+      .disabled(!!this.busy).child(label).on_click((_, cx) => {
+        this.busy = true; this.error = ""; cx.notify();
+        cx.spawn(async cx => {
+          try { await action(); }
+          catch (e) { this.error = String(e); }
+          finally { this.busy = false; cx.notify(); }
+        });
+      });
+    return v_flex().size_full().p(12).gap(8).bg(colors.panel).text_color(colors.text)
+      .child(div().font_semibold().child(widget.name)).child(div().child(widget.origin))
+      .child(h_flex().flex_wrap().gap(4)
+        .child(control("Unmaximise", () => setRoomWidgetPinned(room, widget.id, true)))
+        .child(control("Minimise", () => setRoomWidgetPinned(room, widget.id, false)))
+        .when(!!roomPanel(), el => el.child(control("Show chat", () => closeRoomPanel()))))
+      .child(div().text_color(colors.muted).child("Widget content has not been loaded."))
+      .when(!!this.error, el => el.child(this.error));
+  }
+}
