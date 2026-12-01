@@ -131,6 +131,7 @@ pub fn chat(
     let export_backend = backend.clone();
     let discard = media.clone();
     let drafts = backend.clone();
+    let edits = backend.clone();
     let selection = backend.clone();
     let insert = backend.clone();
     let caret = backend.clone();
@@ -230,6 +231,12 @@ pub fn chat(
                         None
                     },
                 )
+                .map_err(|e| HostError::new(e.to_string()))?;
+            Ok(HostValue::Null)
+        })
+        .function("setMessageEditDraft", move |args| {
+            let text = if args.value(2)?.is_null() { None } else { Some(args.string(2)?) };
+            edits.set_message_edit(args.string(0)?, args.string(3).ok(), args.string(1)?, text)
                 .map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
         })
@@ -399,6 +406,7 @@ pub fn chat(
         "typingUsers",
         "selectedRoom",
         "composerDraft",
+        "messageEditDraft",
         "composerDraftError",
         "selectedSpace",
         "spaceOrder",
@@ -518,6 +526,7 @@ pub fn chat(
                     json!(s.push_rules.as_ref().map(|rules| crate::backend::room_notification_mode(rules, room)))
                 }
                 "composerDraft" => json!(s.draft.as_ref().map(|d| &d.text)),
+                "messageEditDraft" => json!(s.message_edit(args.string(0).ok())),
                 "composerDraftError" => json!(
                     s.draft
                         .as_ref()

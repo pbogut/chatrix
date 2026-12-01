@@ -480,6 +480,7 @@ pub enum Command {
         thread: Option<matrix_sdk::ruma::OwnedEventId>,
         body: String,
     },
+    StoreMessageEdit { device: String, room: String, root: Option<matrix_sdk::ruma::OwnedEventId>, edit: Option<drafts::EditDraft> },
     SendAttachment {
         target: crate::media::AttachmentTarget,
         draft: String,
@@ -2073,6 +2074,8 @@ impl Actor {
                 body,
                 thread,
             } => self.save_draft(&device, &room, thread, body).await?,
+            Command::StoreMessageEdit { device, room, root, edit } =>
+                self.store_message_edit(&device, &room, root.as_deref(), edit).await.context("Saving unfinished message edit")?,
             Command::CreatePoll {
                 target,
                 question,

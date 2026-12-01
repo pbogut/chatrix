@@ -18,7 +18,7 @@ import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
-import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout } from "chatrix";
+import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -33,6 +33,14 @@ export default class Members extends View {
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     cx.bind_keys([{keystroke:"escape", action:"cancel-thread-edit", context:"ChatrixThreadEdit > Input"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
+    this.editReply = TextareaState.new({rows:2, placeholder:"Edit reply…"});
+    this.editReply.on("change", (_, cx) => {
+      const menu = this.threadMenu;
+      if (menu?.prompt === "Edit" && menu.root === this.replyRoot && this.replyRoom === selectedRoom()) {
+        setMessageEditDraft(this.replyRoom, menu.eventId, this.editReply.value(), menu.root);
+      }
+      cx.notify();
+    });
     this.replyPreview = new ComposerLinkPreview();
     this.mentions = new MentionCompletion(this.reply, cx);
     this.emoji = new EmojiPicker(this.reply, cx);
@@ -207,6 +215,11 @@ export default class Members extends View {
         this.replyRoot = thread.root; this.replyRoom = room.id;
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
+        const edit = messageEditDraft(thread.root);
+        if (!this.threadMenu && edit?.rowId) {
+          this.editReply.set_value(edit.text);
+          this.threadMenu = {root:thread.root, key:edit.rowId, prompt:"Edit", eventId:edit.eventId, input:this.editReply};
+        }
         const target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
         const selection = this.threadMenu?.selection;
         const pinAction = target?.message && target.eventId && !target.hiddenByPolicy && room.canPin
@@ -219,7 +232,13 @@ export default class Members extends View {
           .p(6).cursor_pointer().child(label).on_click((_, cx) => {
             this.threadMenu.prompt = label;
             if (label === "Forward") this.threadMenu.forward = new ForwardPicker(room.id, target.id);
-            if (text !== undefined) {
+            if (label === "Edit") {
+              this.threadMenu.eventId = target.eventId;
+              setMessageEditDraft(room.id, target.eventId, text, thread.root);
+              this.threadMenu.input = this.editReply;
+              this.editReply.set_value(text);
+              this.editReply.focus();
+            } else if (text !== undefined) {
               const placeholder = label === "Remove" ? "Optional reason" : label === "Report" ? "Reason for reporting" : "Enter text…";
               this.threadMenu.input = TextareaState.new({value:text, rows:2, placeholder});
               this.threadMenu.input.on("change", (_, cx) => cx.notify());
@@ -296,6 +315,7 @@ export default class Members extends View {
           .when(!!target && !!prompt && prompt !== "Reported", el => el.child(v_flex().gap(4)
             .when(prompt === "Edit", bar => bar.key_context("ChatrixThreadEdit").on_action("cancel-thread-edit", (_, cx) => {
               if (this.busy) return;
+              setMessageEditDraft(room.id, target.eventId, null, thread.root);
               this.threadMenu = null; this.reply.focus(); cx.notify();
             }))
             .when(prompt === "Report", bar => bar.child("Reason for reporting this message")
@@ -335,9 +355,13 @@ export default class Members extends View {
                   if (menu.ignore) await setIgnored(target.sender, true);
                 });
               })))
-            .child(menuAction(prompt === "Cancel send" ? "Keep message" : "Cancel", () => {},
+             .child(menuAction(prompt === "Cancel send" ? "Keep message" : "Cancel", () => {
+               if (prompt === "Edit") setMessageEditDraft(room.id, target.eventId, null, thread.root);
+             },
               prompt === "Cancel send" ? "Keep pending message" : prompt === pinAction ? "Cancel thread pin change" : "Cancel thread " + prompt))))
-          .when(!!target && this.threadMenu.reacting, el => el.child(v_flex().gap(4)
+           .when(edit && !edit.rowId, el => el.child("Unfinished edit to an earlier reply")
+             .child(menuAction("Discard edit", () => setMessageEditDraft(room.id, edit.eventId, null, thread.root))))
+           .when(!!target && this.threadMenu.reacting, el => el.child(v_flex().gap(4)
             .child(this.reactions.render(colors, target.ownReactions, room.canRedactOwn))
             .child(menuAction("Cancel", () => {}, "Close thread reactions"))))
            .when(!!target && !prompt && !this.threadMenu.reacting, el => el.child(h_flex().flex_wrap().gap(4)

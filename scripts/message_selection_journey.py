@@ -25,6 +25,11 @@ def run(alice, bob, until, server):
         alice.press_button(action)
         until("message menu closed", lambda: "Copy link" not in json.loads(alice.accessible_controls()))
 
+    def restart():
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+
     alice.click("DM", left=70, right=438)
     alice.see("Welcome", left=440)
     path = server + "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="")
@@ -79,6 +84,21 @@ def run(alice, bob, until, server):
     assert "m.relates_to" not in ordinary and not sent("Unsent")
     print("PASS: Escape discarded the reply and edit. Typing resumed at the room draft's caret and the peer received an ordinary message.", flush=True)
     alice.type_message("RoomDraft")
+    alice.xdo("mousemove", "--window", alice.window, *edge("MapleLeafAsh"), "click", 3)
+    alice.press_button("Edit")
+    alice.xdo("key", "ctrl+a", "type", "Alderberry")
+    alice.see("Alderberry", left=440)
+    restart()
+    alice.see("Alderberry", left=440)
+    alice.see("RoomDraft", left=440)
+    assert not sent("Alderberry")
+    alice.press_button("Cancel edit")
+    until("room edit closed", lambda: "Confirm Edit" not in json.loads(alice.accessible_controls()))
+    restart()
+    alice.see("MapleLeafAsh", left=440)
+    alice.see("RoomDraft", left=440)
+    assert "Confirm Edit" not in json.loads(alice.accessible_controls()) and not sent("Alderberry")
+    print("PASS: restart restored the unfinished room edit beside the separate room draft. Cancelling and restarting kept the original message and sent no replacement.", flush=True)
     reply = {"msgtype":"m.text", "body":"Green fern leaf", "format":"org.matrix.custom.html",
              "formatted_body":"Green <strong>fern</strong> leaf", "m.relates_to":{"rel_type":"m.thread",
              "event_id":first, "is_falling_back":True, "m.in_reply_to":{"event_id":first}}}
@@ -88,7 +108,9 @@ def run(alice, bob, until, server):
     alice.click("Willow", left=800)
     alice.see("fern", left=800)
     def thread_menu(action, word="fern"):
-        alice.xdo("mousemove", "--window", alice.window, *edge(word, thread=True), "click", 3)
+        bounds = alice.see(word, left=800)
+        alice.xdo("mousemove", "--window", alice.window,
+                  int(bounds["left"]) + int(bounds["width"]) // 2, int(bounds["top"]) + int(bounds["height"]) // 2, "click", 3)
         alice.press_button(action)
     def prompt_input(label):
         x, y, width, _ = until("thread prompt", lambda: json.loads(alice.accessible_controls("--bounds", label).strip() or "null"))
@@ -199,12 +221,23 @@ def run(alice, bob, until, server):
     alice.xdo("key", "BackSpace", "BackSpace", "BackSpace")
     assert not sent("Unsent")
     thread_menu("Edit", "Frond")
-    prompt_input("Confirm Edit")
-    alice.xdo("key", "ctrl+End", "type", " Violet")
+    alice.xdo("key", "ctrl+Home", "type", "Violet ")
+    alice.see("Violet", left=800)
+    restart()
+    alice.see("Violet", left=800)
+    alice.see("NextReply", left=800)
+    alice.see("RoomDraft", left=440, right=800)
+    assert not sent("Violet")
     alice.press_button("Confirm Edit")
     edit = until("thread edit delivered", lambda: sent("Violet"))
     assert edit["m.relates_to"] == {"rel_type":"m.replace", "event_id":thread_id}
-    assert edit["m.new_content"]["body"] == threaded["body"] + " Violet", edit
+    assert edit["m.new_content"]["body"] == "Violet " + threaded["body"], edit
+    restart()
+    alice.see("Violet", left=800)
+    assert "Confirm Edit" not in json.loads(alice.accessible_controls())
+    replacements = api("/relations/" + quote(thread_id, safe="") + "/m.replace/m.room.message", version="v1")
+    assert len(replacements["chunk"]) == 1 and not replacements.get("next_batch"), replacements
+    print("PASS: the thread edit survived restart with both composer drafts. Confirm sent one replacement of the original reply and a further restart kept the editor closed.", flush=True)
     thread_menu("Remove", "Violet")
     alice.press_button("Cancel thread Remove")
     alice.see("Violet", left=800)

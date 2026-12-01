@@ -3,7 +3,7 @@ use matrix_sdk::{
     ComposerDraft, ComposerDraftType, Room,
     ruma::{EventId, OwnedEventId, RoomId},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Actor, Backend, Command, State};
 use crate::media::AttachmentTarget;
@@ -14,6 +14,8 @@ pub struct TextDraft {
     pub text: String,
     #[serde(rename = "draftError")]
     pub error: String,
+    #[serde(skip)]
+    edit: Option<EditDraft>,
     #[serde(skip)]
     history: Option<HistoryPosition>,
     #[serde(skip)]
@@ -27,17 +29,49 @@ struct HistoryPosition {
     original: String,
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct EditDraft {
+    event: OwnedEventId,
+    text: String,
+}
+
+fn edit_key(room: &str, thread: Option<&EventId>) -> Vec<u8> {
+    // Matrix identifiers can't contain a NUL; it separates the room and thread keys.
+    format!("chatrix.edit\0{room}\0{}", thread.map_or("", |id| id.as_str())).into_bytes()
+}
+
 impl TextDraft {
     pub(super) async fn load(room: &Room, thread: Option<&EventId>) -> Result<Self> {
         let stored = room.load_composer_draft(thread).await?;
+        let value = room.client().state_store().get_custom_value(&edit_key(room.room_id().as_str(), thread)).await?;
+        let (edit, error) = match value.as_deref().map(serde_json::from_slice).transpose() {
+            Ok(edit) => (edit, String::new()),
+            Err(error) => (None, format!("Could not restore the unfinished edit: {error}")),
+        };
         Ok(Self {
             text: stored.map(|d| d.plain_text).unwrap_or_default(),
+            edit,
+            error,
             ..Self::default()
         })
     }
 }
 
 impl State {
+    fn edit_context(&self, thread: Option<&str>) -> Option<(&TextDraft, &super::Rows)> {
+        match thread {
+            Some(root) => self.conversation.as_ref().filter(|c| c.root == root).map(|c| (&c.draft, &c.rows)),
+            None => self.draft.as_ref().map(|d| (d, self.timeline_rows())),
+        }
+    }
+
+    pub fn message_edit(&self, thread: Option<&str>) -> Option<serde_json::Value> {
+        let (draft, rows) = self.edit_context(thread)?;
+        let edit = draft.edit.as_ref()?;
+        let row = rows.iter().find(|r| r.event_id.as_deref() == Some(edit.event.as_str()) && self.display_row(r).editable);
+        Some(serde_json::json!({"eventId":edit.event, "text":edit.text, "rowId":row.map(|r| &r.id)}))
+    }
+
     fn open_draft(&mut self, room: &str, thread: Option<&EventId>) -> Option<&mut TextDraft> {
         if self.selection.room != room {
             return None;
@@ -54,6 +88,28 @@ impl State {
 }
 
 impl Backend {
+    pub fn set_message_edit(&self, room: &str, thread: Option<&str>, event: &str, text: Option<&str>) -> Result<()> {
+        let event = EventId::parse(event)?;
+        let root = thread.map(EventId::parse).transpose()?;
+        let mut state = self.state.write().unwrap();
+        anyhow::ensure!(state.selection.room == room, "the room is no longer open");
+        let (draft, rows) = state.edit_context(thread).context("conversation is no longer open")?;
+        if text.is_some() {
+            anyhow::ensure!(rows.iter().any(|r| r.event_id.as_deref() == Some(event.as_str()) && state.display_row(r).editable),
+                "this message cannot be edited here");
+        } else if draft.edit.as_ref().is_none_or(|e| e.event != event) {
+            return Ok(());
+        }
+        let edit = text.map(|text| EditDraft { event, text:text.into() });
+        if draft.edit == edit {
+            return Ok(());
+        }
+        state.open_draft(room, root.as_deref()).unwrap().edit.clone_from(&edit);
+        self.dispatch(Command::StoreMessageEdit { device:state.device.clone(), room:room.into(), root, edit });
+        let _ = self.wake.try_send(());
+        Ok(())
+    }
+
     /// The editor reports UTF-16 offsets; keep a byte range for edits to the Rust draft.
     pub fn remember_composer_selection(&self, room: &str, body: &str, start: usize, end: usize) {
         let mut state = self.state.write().unwrap();
@@ -189,6 +245,40 @@ impl Backend {
 }
 
 impl Actor {
+    pub(super) async fn store_message_edit(&self, device: &str, room: &str, root: Option<&EventId>, edit: Option<EditDraft>) -> Result<()> {
+        if !self.matches(device) {
+            return Ok(());
+        }
+        if self.handle.state.write().unwrap().open_draft(room, root).is_some_and(|d| d.edit != edit) {
+            return Ok(());
+        }
+        let store = self.account.as_ref().context("sign in first")?.client.state_store();
+        let key = edit_key(room, root);
+        match edit {
+            Some(edit) => store.set_custom_value_no_read(&key, serde_json::to_vec(&edit)?).await?,
+            None => { store.remove_custom_value(&key).await?; }
+        }
+        Ok(())
+    }
+
+    pub(super) async fn finish_message_edit(&self, room: &str, thread_row: bool, event: &EventId, sent: &str) -> Result<()> {
+        let (device, root) = {
+            let mut state = self.handle.state.write().unwrap();
+            let root = if thread_row {
+                let Some(conversation) = &state.conversation else { return Ok(()) };
+                Some(EventId::parse(&conversation.root)?)
+            } else { None };
+            let Some(draft) = state.open_draft(room, root.as_deref()) else { return Ok(()) };
+            if !draft.edit.as_ref().is_some_and(|d| d.event == event && d.text == sent) {
+                return Ok(());
+            }
+            draft.edit = None;
+            (state.device.clone(), root)
+        };
+        let _ = self.handle.wake.try_send(());
+        self.store_message_edit(&device, room, root.as_deref(), None).await
+    }
+
     pub(super) async fn save_draft(
         &self,
         device: &str,
@@ -261,7 +351,7 @@ impl Actor {
             else {
                 return;
             };
-            *draft = TextDraft::default();
+            *draft = TextDraft { edit: draft.edit.take(), ..TextDraft::default() };
             if thread.is_none()
                 && let Some(sender) = &s.typing_sender
             {

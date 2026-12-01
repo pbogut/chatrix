@@ -464,6 +464,11 @@ impl Actor {
                         EditedContent::RoomMessage(text_content(&body, markdown)?),
                     )
                     .await?;
+                if let Some(id) = event.event_id() {
+                    if let Err(e) = self.finish_message_edit(room, row.starts_with("thread-"), id, &body).await {
+                        self.handle.edit(|s| s.notice = format!("Message edited. Could not clear its saved edit: {e}"));
+                    }
+                }
             }
             MessageAction::React(key) => {
                 ensure!(!key.trim().is_empty(), "enter a reaction");

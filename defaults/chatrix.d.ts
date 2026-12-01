@@ -162,6 +162,8 @@ declare module "chatrix" {
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */
   export function composerDraft(): string | null;
   export function setComposerDraft(roomId: string, text: string, threadRoot?: string): void;
+  export function messageEditDraft(threadRoot?: string): {eventId: string; text: string; rowId: string | null} | null;
+  export function setMessageEditDraft(roomId: string, eventId: string, text: string | null, threadRoot?: string): void;
   /** Remember the room editor's UTF-16 selection on blur. Ignored if its draft has changed. */
   export function rememberComposerSelection(roomId: string, draft: string, start: number, end: number): void;
   /** Replace the saved selection, or append at the end of the room draft. Does not send. */

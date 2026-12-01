@@ -8,7 +8,7 @@ import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
 import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
-import { roomEffects, roomWidgets } from "chatrix";
+import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
@@ -139,6 +139,11 @@ export default class Timeline extends View {
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
+    this.input.on("change", () => {
+      if (this.mode === "Edit" && this.target && selectedRoom() === this.room) {
+        setMessageEditDraft(this.room, this.eventId, this.input.value());
+      }
+    });
     this.input.on("submit", (_, cx) => this.submit(cx));
     this.reactionChoices = new EmojiChoices((emoji, cx) => {
       if (this.mode === "React" && !this.busy) { this.input.set_value(emoji); this.submit(cx); }
@@ -184,6 +189,7 @@ export default class Timeline extends View {
       this.ignoreSender = null;
       if (name === "Forward") this.forwardPicker = new ForwardPicker(this.room, r.id);
       this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
+      if (name === "Edit") setMessageEditDraft(this.room, r.eventId, this.input.value());
       if (["Reply", "Thread", "Edit"].includes(name)) this.input.focus();
       if (name === "React") this.reactionChoices.start(cx);
       if (name === "Copy link" || name === "Retry") this.submit(cx);
@@ -214,14 +220,18 @@ export default class Timeline extends View {
       if (r.status.startsWith("Failed:")) actions.push("Retry");
       if (r.status) actions.push("Cancel");
     }
+    const close = cx => {
+      if (this.mode === "Edit") setMessageEditDraft(this.room, r.eventId, null);
+      this.target = null; cx.notify();
+    };
     const panel = v_flex().bg(colors.panel).border_t(1).border_color(colors.border).p(8).gap(4)
       .when(["Reply", "Thread", "Edit"].includes(this.mode), el => el.key_context("ChatrixMessageEdit")
         .on_action("cancel-message-edit", (_, cx) => {
           if (this.busy) return;
-          this.target = null; focusComposer(this.room); cx.notify();
+          close(cx); focusComposer(this.room);
         }))
       .child(h_flex().items_center().gap(8).child(div().flex_1().child(r.body.slice(0, 80)))
-          .child(button("Close", cx => { this.target = null; cx.notify(); })));
+          .child(button(this.mode === "Edit" ? "Cancel edit" : "Close", close)));
     if (this.mode === "Vote" && r.poll) {
       return panel.child(voteChoices(r.poll, this.choices, button, cx => {
           const room = this.room, choices = [...this.choices];
@@ -588,6 +598,11 @@ export default class Timeline extends View {
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
         .child(body);
     };
+    const edit = messageEditDraft();
+    if (edit?.rowId && (!this.target || this.mode === "Edit" && this.eventId === edit.eventId && this.target !== edit.rowId)) {
+      this.mode = "Edit"; this.eventId = edit.eventId; this.target = edit.rowId; this.error = "";
+      this.input.set_value(edit.text);
+    }
     const index = this.target ? timelineIndex(this.target) : null;
     const target = index === null ? null : timelineItem(index);
     const widgets = roomWidgets();
@@ -685,6 +700,15 @@ export default class Timeline extends View {
             .child(button("Return to live", returnToLive)))
             .when(!!this.navError, box => box.child(this.navError));
         })
+       .when(edit && !edit.rowId, el => el.child(h_flex().items_center().gap(6).px(8)
+         .child("Unfinished message edit")
+         .child(Button.new("find-edit").child("View edited message").on_click((_, cx) => {
+           cx.spawn(async cx => {
+             try { await openTimelineEvent(room, edit.eventId); }
+             catch (error) { this.navError = String(error); cx.notify(); }
+           });
+         }))
+         .child(Button.new("discard-edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))))
        .when(!!target, el => el.child(this.actions(target, colors)));
   }
 }
