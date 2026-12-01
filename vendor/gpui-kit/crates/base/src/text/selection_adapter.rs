@@ -173,11 +173,23 @@ impl TextViewSelectionAdapter {
                 // HERDR: use the same block bounds for selection reports and copy.
                 let adapter = &state.selection_adapter;
                 let copied = adapter.selected_text(state);
-                if !copied.is_empty() || state.effective_format() != super::SelectionFormat::Plain {
+                if state.effective_format() != super::SelectionFormat::Plain || state.select_all {
                     return copied;
                 }
-                // A context press can arrive before paint updates the inline selections.
-                adapter.selection.projected_run_text(cx)
+                if copied.is_empty() || copied.ends_with('\n') {
+                    // A context click can precede paint. After paint, the block
+                    // walker can also append a paragraph break outside the drag.
+                    let glyphs = adapter.selection.projected_run_text(cx);
+                    if copied.is_empty()
+                        || (!glyphs.is_empty()
+                            && copied
+                                .strip_prefix(&glyphs)
+                                .is_some_and(|tail| tail.chars().all(|c| c == '\n')))
+                    {
+                        return glyphs;
+                    }
+                }
+                copied
             },
             cx,
         );
