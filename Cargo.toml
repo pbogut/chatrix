@@ -27,6 +27,7 @@ geo-uri = "0.2"
 hex = "0.4"
 html5ever = "0.39"
 imbl = "7"
+iana-time-zone = "0.1"
 linkify = "0.10"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 gpui = { package = "gpui-pre", version = "=0.3.8" }

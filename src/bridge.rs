@@ -1344,6 +1344,7 @@ pub fn account(
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"),
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
+                "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
                 "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "warnUnknownInvite":s.prompt_before_invite(),

@@ -68,6 +68,8 @@ In **Settings > Appearance**, choose a text size to preview it and apply it to t
 
 In the IRC layout, drag the divider between sender names and message text. Each room remembers its width on this device. Double-click the divider to restore the default.
 
+**Preferences > Set timezone** changes the clocks and date dividers on this device. To share the zone with people who can read your Matrix profile, turn on **Publish timezone on public profile**. Turning it off removes the public timezone and keeps your local clock.
+
 Click **Settings** at the bottom of the spaces rail to change the theme without leaving your draft. Choose **All settings** there to open the full settings window.
 
 On Linux, press Alt or F10 to open the application menu. Use the arrow keys to choose a command or Escape to return to the draft. **Preferences > Window** can keep the menu bar visible and change whether quitting asks for confirmation.

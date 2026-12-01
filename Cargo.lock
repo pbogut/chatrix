@@ -1424,6 +1424,7 @@ dependencies = [
  "herdr-shell",
  "hex",
  "html5ever 0.39.0",
+ "iana-time-zone",
  "image",
  "imbl",
  "linkify",

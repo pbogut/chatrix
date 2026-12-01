@@ -1358,6 +1358,12 @@ export default class Account extends View {
       content.child(button("zone-back", "Back to preferences", cx => { this.zoneSearch = null; cx.notify(); }))
         .child(button("zone-chat", "Back to chat", () => closeSettings()))
         .child(label("Timezone: " + (p.userTimezone || "System default")))
+        .when(s.timezonePublishingSupported || s.timezonePublishing === true, el => el.child(
+          button("publish-zone", "Publish timezone on public profile: " + (s.timezonePublishing ? "on" : "off"),
+            cx => this.run(cx, "appearance", "userTimezonePublish", String(!s.timezonePublishing))).disabled(!!this.busy)))
+        .when(s.timezonePublishing === false, el => el.child(button("remove-zone", "Retry timezone removal",
+          cx => this.run(cx, "appearance", "userTimezonePublish", "false")).disabled(!!this.busy)))
+        .when(s.timezonePublishingSupported === false, el => el.child(label("Your homeserver does not allow publishing a timezone.")))
         .child(field("Search timezones", this.zoneSearch))
         .child(button("system-zone", "Use system timezone", cx => this.run(cx, "appearance", "userTimezone", "")))
         .children(matches.slice(0, this.zoneLimit).map(zone => button("zone-" + zone, zone,

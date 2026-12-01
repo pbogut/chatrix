@@ -194,6 +194,9 @@ impl Theme {
 pub struct Appearance {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_timezone: Option<String>,
+    /// False means the user switched off publishing but removal has not yet been confirmed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_timezone_publish: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub autocomplete_delay: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -464,6 +467,13 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
+            "userTimezonePublish" => {
+                next.user_timezone_publish = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
+            }
             "userTimezone" => {
                 next.user_timezone = if value.is_empty() {
                     None

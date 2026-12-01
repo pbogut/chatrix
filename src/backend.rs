@@ -43,6 +43,7 @@ mod widgets;
 mod url_previews;
 mod effects;
 mod developer_tools;
+mod timezone_profile;
 pub use developer_tools::Tool as DeveloperTool;
 mod verification_qr;
 pub(crate) use verification_qr::render as qr_image;
@@ -231,6 +232,7 @@ pub struct State {
     pub device_notifications_enabled: Option<bool>,
     pub desktop_notices: Vec<crate::desktop::Notice>,
     pub private_receipts_supported: Option<bool>,
+    pub timezone_publishing_supported: Option<bool>,
     url_preview_server: Option<bool>,
     account_url_previews: Option<bool>,
     pub room_state_revision: u64,
@@ -812,8 +814,12 @@ impl Actor {
                     result.map(drop)
                 }
                 Event::Synced(device, changed) if self.matches(&device) => {
+                    let reconnected = self.handle.state.read().unwrap().connection != "online";
                     self.handle.edit(|s| s.connection = "online");
                     self.publish_visits();
+                    if reconnected && let Err(error) = self.publish_timezone().await {
+                        self.handle.edit(|s| s.notice = format!("Updating public timezone: {error:#}"));
+                    }
                     self.synced(changed).await
                 }
                 Event::VisitsSaved(device, visits, result) if self.matches(&device) => self.visits_saved(visits, result),
@@ -1221,6 +1227,7 @@ impl Actor {
             let mut stream = Box::pin(client.sync_stream(settings).await);
             let mut first = true;
             let mut retry_preview_policy = None;
+            let mut retry_timezone_support = None;
             let mut retry_client_info = None;
             let client_info_event = crate::session::client_information::event_type(&device);
             let mut updates = client.room_info_notable_update_receiver();
@@ -1388,6 +1395,15 @@ impl Actor {
                                 if s.device == device {
                                     s.url_preview_server = supported.filter(|_| enabled.is_ok());
                                     s.account_url_previews = enabled.unwrap_or(None);
+                                }
+                            });
+                        }
+                        if first || retry_timezone_support.is_some_and(|at| std::time::Instant::now() >= at) {
+                            let supported = timezone_profile::supported(&client).await.ok();
+                            retry_timezone_support = supported.is_none().then(|| std::time::Instant::now() + Duration::from_secs(60));
+                            activity_handle.edit(|s| {
+                                if s.device == device {
+                                    s.timezone_publishing_supported = supported;
                                 }
                             });
                         }
@@ -1882,6 +1898,10 @@ impl Actor {
             }
             Command::Room(_) => unreachable!("room management is dispatched separately"),
             Command::Appearance(key, value) => {
+                if key == "userTimezonePublish" && value != "false" {
+                    ensure!(value == "true" && timezone_profile::supported(client).await?,
+                        "your homeserver does not allow publishing a timezone");
+                }
                 ensure!(
                     !matches!(key.as_str(), "feature_bridge_state" | "feature_mjolnir")
                         || self.deployment.feature_override(&key).is_none(),
@@ -1895,6 +1915,9 @@ impl Actor {
                     }
                     s.appearance = settings;
                 });
+                if matches!(key.as_str(), "userTimezone" | "userTimezonePublish") {
+                    self.publish_timezone().await?;
+                }
                 if key == "feature_mjolnir" {
                     self.synced(true).await?;
                 }
