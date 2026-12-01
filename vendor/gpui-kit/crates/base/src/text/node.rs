@@ -2221,19 +2221,52 @@ impl CodeBlock {
                     .child(lang)
             });
 
-        let scroll = matches!(style.code_block().overflow.y, Some(Overflow::Scroll));
+        // HTML blocks do not have Markdown source spans. Nested blocks can
+        // have the same sibling index; their parsed inline states are distinct.
+        let index = self.span.map_or_else(|| Arc::as_ptr(&self.state) as usize, |span| span.start);
+        let expand = style.expand_code_by_default().filter(|_| {
+            self.line_count >= 5 || (self.line_count == 4 && self.code().ends_with('\n'))
+        }).map(|default| {
+            let choice = window.use_keyed_state(("code-expansion", index), cx, |_, _| None::<bool>);
+            let expanded = choice.read(cx).unwrap_or(default);
+            let label = if expanded { "Collapse code block" } else { "Expand code block" };
+            let button = crate::Button::new("expand-code")
+                .accessibility_label(label)
+                .px_1()
+                .child(if expanded { "Collapse" } else { "Expand" })
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    choice.update(cx, |choice, cx| {
+                        *choice = Some(!expanded);
+                        cx.notify();
+                    });
+                });
+            (expanded, button)
+        });
+        let collapsed = expand.as_ref().is_some_and(|(expanded, _)| !expanded);
+        let scroll = collapsed || matches!(style.code_block().overflow.y, Some(Overflow::Scroll));
         let actions = node_cx.code_block_actions.as_ref().map(|actions| {
             div()
                 .id("actions")
                 .flex()
                 .justify_end()
                 .min_w_0()
-                .when(scroll, |el| el.absolute().top_2().right_2())
+                .when(scroll && expand.is_none(), |el| el.absolute().top_2().right_2())
                 .bg(style.code_background())
                 .rounded(cx.theme().tokens.radius.md)
                 .child(actions(self, window, cx))
         });
-        let (header, pinned_actions) = if scroll { (None, actions) } else { (actions, None) };
+        let separate_toolbar = expand.is_some();
+        let (header, pinned_actions) = if scroll || separate_toolbar { (None, actions) } else { (actions, None) };
+        let (toolbar, pinned_actions) = match expand {
+            Some((_, button)) => (
+                Some(h_flex().id(("code-toolbar", index)).justify_end().items_center()
+                    .text_color(style.muted_foreground()).bg(style.code_background())
+                    .child(button).children(pinned_actions)),
+                None,
+            ),
+            None => (None, pinned_actions),
+        };
         let interactive = node_cx.code_block_actions.is_some();
         let block = div()
             .w_full()
@@ -2253,6 +2286,7 @@ impl CodeBlock {
             .line_height(relative(1.6))
             .relative()
             .refine_style(&style.code_block())
+            .when(collapsed, |el| el.max_h(window.viewport_size().height * 0.3))
             .children(header)
             .map(|block| {
                 let inline = Inline::new(
@@ -2289,11 +2323,11 @@ impl CodeBlock {
             });
         // The id scopes the caller's action ids per code block, so plain ids
         // like `"copy"` don't collide across blocks.
-        let id = block_element_id("codeblock", self.span, options.ix);
+        let id = ElementId::from(("codeblock", index));
         let block = if scroll {
             let scroll_handle = window
                 .use_keyed_state(
-                    block_element_id("codeblock-scroll", self.span, options.ix),
+                    ("codeblock-scroll", index),
                     cx,
                     |_, _| ScrollHandle::default(),
                 )
@@ -2310,7 +2344,7 @@ impl CodeBlock {
                 .w_full()
                 .min_w_0()
                 .relative()
-                .child(block.id("scroll").track_scroll(&scroll_handle))
+                .child(block.id("scroll").overflow_y_scroll().track_scroll(&scroll_handle))
                 .child(ScrollableMask::new(Axis::Vertical, &scroll_handle).id(id))
                 .child(
                     div()
@@ -2330,6 +2364,10 @@ impl CodeBlock {
             }
         };
 
+        let block = match toolbar {
+            Some(toolbar) => div().w_full().min_w_0().child(toolbar).child(block).into_any_element(),
+            None => block,
+        };
         gapped(
             block,
             if options.is_last {

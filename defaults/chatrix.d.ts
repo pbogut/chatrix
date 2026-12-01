@@ -18,6 +18,7 @@ declare module "chatrix" {
     userTimezone: string | null;
     scrollToBottomOnSend: boolean; scrollToBottomInherited: boolean; scrollToBottomDeviceOverride: boolean;
     showCodeLineNumbers: boolean; codeLineNumbersDeviceOverride: boolean; codeLineNumbersInherited: boolean;
+    expandCodeByDefault: boolean; expandCodeDeviceOverride: boolean; expandCodeInherited: boolean;
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
     showPollsButton: boolean; pollsButtonDeviceOverride: boolean;

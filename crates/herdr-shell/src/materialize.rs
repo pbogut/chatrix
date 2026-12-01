@@ -318,6 +318,7 @@ struct Behavior {
     text_scrollable: Option<bool>,
     copy_code_blocks: bool,
     code_line_numbers: bool,
+    expand_code_by_default: Option<bool>,
     /// HERDR: `raw_html(false)` keeps a TextView's Markdown HTML as text.
     raw_html: Option<bool>,
     on_link_click: Option<CallbackId>,
@@ -1242,11 +1243,16 @@ fn materialize_text_view(
     } = *parts;
     // HERDR: a cheap clone, for the offsets below.
     let source_text = spec.text.clone();
+    let mut style = TextViewStyle::from_theme(&Theme::global(cx))
+        .with_code_line_numbers(behavior.code_line_numbers);
+    if let Some(expanded) = behavior.expand_code_by_default {
+        style = style.with_expandable_code_blocks(expanded);
+    }
     let mut view = match spec.format {
         crate::spec::TextViewFormat::Html => TextView::html(spec.id, spec.text),
         crate::spec::TextViewFormat::Markdown => TextView::markdown(spec.id, spec.text),
     }
-    .style(TextViewStyle::from_theme(&Theme::global(cx)).with_code_line_numbers(behavior.code_line_numbers));
+    .style(style);
     if let Some(selectable) = behavior.selectable {
         view = view.selectable(selectable);
     }
@@ -4003,6 +4009,7 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         "scrollable" => behavior.text_scrollable = Some(flag.unwrap_or(true)),
         "copy_code_blocks" => behavior.copy_code_blocks = flag.unwrap_or(true),
         "code_line_numbers" => behavior.code_line_numbers = flag.unwrap_or(true),
+        "expandable_code_blocks" => behavior.expand_code_by_default = Some(flag.unwrap_or(false)),
         "raw_html" => behavior.raw_html = Some(flag.unwrap_or(true)),
         "selected" => behavior.selected = flag.unwrap_or(true),
         "checked" => behavior.checked = flag.unwrap_or(true),

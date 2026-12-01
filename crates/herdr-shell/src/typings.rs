@@ -2518,6 +2518,8 @@ const BASE: &str = r#"  /** A row. */
     copy_code_blocks(value?: boolean): this;
     /** Number code lines in the gutter. Gutter text is excluded from selection and copying. */
     code_line_numbers(value?: boolean): this;
+    /** Add an expand/collapse button to long code blocks. Defaults to collapsed. */
+    expandable_code_blocks(expandedByDefault?: boolean): this;
     /**
      * Whether raw HTML in Markdown renders as HTML (the default). `false`
      * shows HTML tags and blocks as literal text. Markdown autolinks outside

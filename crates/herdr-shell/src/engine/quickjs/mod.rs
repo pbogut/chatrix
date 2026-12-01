@@ -7563,6 +7563,7 @@ impl ShellRuntime {
                 "scrollable",
                 "copy_code_blocks",
                 "code_line_numbers",
+                "expandable_code_blocks",
                 "raw_html",
                 "selected",
                 "checked",
@@ -8621,6 +8622,7 @@ impl ShellRuntime {
             | "scrollable"
             | "copy_code_blocks"
             | "code_line_numbers"
+            | "expandable_code_blocks"
             | "raw_html"
             | "selected"
             | "checked"
@@ -8684,6 +8686,7 @@ impl ShellRuntime {
                     "scrollable" => "scrollable",
                     "copy_code_blocks" => "copy_code_blocks",
                     "code_line_numbers" => "code_line_numbers",
+                    "expandable_code_blocks" => "expandable_code_blocks",
                     "raw_html" => "raw_html",
                     "selected" => "selected",
                     "checked" => "checked",

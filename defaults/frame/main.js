@@ -1547,13 +1547,22 @@ export default class Account extends View {
         .when(!p.nsfwPublicRoomsInherited, el => el.child(button("reset-directory-filter", "Restore default directory filter",
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
         .child(div().font_semibold().child("Code blocks"))
-        .when(!p.codeLineNumbersDeviceOverride, el => el.child(toggle("showCodeLineNumbers", "Show line numbers in code blocks", p.showCodeLineNumbers))
-          .when(!p.codeLineNumbersInherited, el => el.child(button("reset-code-numbers", "Restore default code line numbers",
-            cx => this.run(cx, "accountPreference", "showCodeLineNumbers", "")))))
-        .child(button("device-code-numbers", "Code line numbers on this device: " + (p.showCodeLineNumbers ? "on" : "off"),
-          cx => this.run(cx, "appearance", "showCodeLineNumbers", String(!p.showCodeLineNumbers))))
-        .when(p.codeLineNumbersDeviceOverride, el => el.child(button("inherit-code-numbers", "Use account code line numbers",
-          cx => this.run(cx, "appearance", "showCodeLineNumbers", ""))))
+        .map(el => {
+          for (const [key, title, name, deviceLabel, override, inherited] of [
+            ["showCodeLineNumbers", "Show line numbers in code blocks", "code line numbers", "Code line numbers", p.codeLineNumbersDeviceOverride, p.codeLineNumbersInherited],
+            ["expandCodeByDefault", "Expand code blocks by default", "code expansion", "Expand code blocks", p.expandCodeDeviceOverride, p.expandCodeInherited],
+          ]) {
+            if (!override) {
+              el.child(toggle(key, title, p[key]));
+              if (!inherited) el.child(button("reset-" + key, "Restore default " + name,
+                cx => this.run(cx, "accountPreference", key, "")));
+            }
+            el.child(button("device-" + key, deviceLabel + " on this device: " + (p[key] ? "on" : "off"),
+              cx => this.run(cx, "appearance", key, String(!p[key]))));
+            if (override) el.child(button("inherit-" + key, "Use account " + name, cx => this.run(cx, "appearance", key, "")));
+          }
+          return el;
+        })
         .child(div().font_semibold().child("Timeline preferences"))
         .map(developerModeControls)
         .child(label("These preferences apply to your Matrix account."))

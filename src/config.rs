@@ -208,6 +208,8 @@ pub struct SettingDefaults {
     pub scroll_to_bottom_on_send: Option<bool>,
     #[serde(rename = "showCodeLineNumbers")]
     pub show_code_line_numbers: Option<bool>,
+    #[serde(rename = "expandCodeByDefault")]
+    pub expand_code_by_default: Option<bool>,
     #[serde(rename = "ctrlFForSearch")]
     pub ctrl_f_for_search: bool,
     pub layout: crate::preferences::MessageLayout,

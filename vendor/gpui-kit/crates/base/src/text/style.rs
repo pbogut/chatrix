@@ -22,6 +22,7 @@ pub struct TextViewStyle {
     heading: Arc<dyn Fn(u8) -> StyleRefinement + Send + Sync + 'static>,
     code_block: StyleRefinement,
     code_line_numbers: bool,
+    expand_code_by_default: Option<bool>,
     table: StyleRefinement,
     table_head: StyleRefinement,
     table_cell: StyleRefinement,
@@ -45,6 +46,7 @@ impl PartialEq for TextViewStyle {
             && (1..=6).all(|level| (self.heading)(level) == (other.heading)(level))
             && self.code_block == other.code_block
             && self.code_line_numbers == other.code_line_numbers
+            && self.expand_code_by_default == other.expand_code_by_default
             && self.table == other.table
             && self.table_head == other.table_head
             && self.table_cell == other.table_cell
@@ -86,6 +88,7 @@ impl TextViewStyle {
             heading: Arc::new(|_| StyleRefinement::default()),
             code_block: StyleRefinement::default(),
             code_line_numbers: false,
+            expand_code_by_default: None,
             table: StyleRefinement::default(),
             table_head: StyleRefinement::default(),
             table_cell: StyleRefinement::default(),
@@ -171,6 +174,16 @@ impl TextViewStyle {
 
     pub(crate) fn code_line_numbers(&self) -> bool {
         self.code_line_numbers
+    }
+
+    /// Let the reader expand or collapse long code blocks.
+    pub fn with_expandable_code_blocks(mut self, expanded: bool) -> Self {
+        self.expand_code_by_default = Some(expanded);
+        self
+    }
+
+    pub(crate) fn expand_code_by_default(&self) -> Option<bool> {
+        self.expand_code_by_default
     }
 
     /// Sets the highlight style for inline code spans.

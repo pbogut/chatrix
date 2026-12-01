@@ -126,6 +126,7 @@ pub struct AccountPreferences {
     pub ctrl_enter_to_send: Option<bool>,
     pub scroll_to_bottom_on_send: Option<bool>,
     pub show_code_line_numbers: Option<bool>,
+    pub expand_code_by_default: Option<bool>,
     pub ctrl_f_for_search: Option<bool>,
     pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
@@ -192,6 +193,7 @@ impl AccountPreferences {
             ctrl_enter_to_send: read("MessageComposerInput.ctrlEnterToSend").as_bool(),
             scroll_to_bottom_on_send: read("scrollToBottomOnMessageSent").as_bool(),
             show_code_line_numbers: read("showCodeLineNumbers").as_bool(),
+            expand_code_by_default: read("expandCodeByDefault").as_bool(),
             ctrl_f_for_search: read("ctrlFForSearch").as_bool(),
             twelve_hour: read("showTwelveHourTimestamps").as_bool(),
             dont_send_typing: read("dontSendTypingNotifications")
@@ -244,6 +246,7 @@ impl AccountPreferences {
                 | "MessageComposerInput.ctrlEnterToSend"
                 | "scrollToBottomOnMessageSent"
                 | "showCodeLineNumbers"
+                | "expandCodeByDefault"
                 | "ctrlFForSearch"
                 | "SpotlightSearch.showNsfwPublicRooms"
                 | "alwaysShowTimestamps"
@@ -280,6 +283,7 @@ impl AccountPreferences {
                 | "MessageComposerInput.ctrlEnterToSend"
                 | "scrollToBottomOnMessageSent"
                 | "showCodeLineNumbers"
+                | "expandCodeByDefault"
                 | "ctrlFForSearch"
                 | "orphans-space"
                 | "video-rooms-space"

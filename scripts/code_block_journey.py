@@ -14,10 +14,12 @@ def element(page):
     from playwright.sync_api import expect
     gutter = page.locator(".mx_EventTile_lineNumbers").first
     expect(gutter.locator("span")).to_have_text(["1", "2", "3", "4"])
-    page.get_by_role("button", name="User menu").first.click()
-    page.get_by_role("menuitem", name="All settings", exact=True).click()
     dialog = page.locator(".mx_UserSettingsDialog")
-    dialog.get_by_text("Preferences", exact=True).first.click()
+    def preferences():
+        page.get_by_role("button", name="User menu").first.click()
+        page.get_by_role("menuitem", name="All settings", exact=True).click()
+        dialog.get_by_text("Preferences", exact=True).first.click()
+    preferences()
     toggle = dialog.get_by_role("switch", name=LABEL)
     expect(toggle).to_be_checked()
     dialog.get_by_text(LABEL, exact=True).click()
@@ -26,6 +28,14 @@ def element(page):
     page.keyboard.press("Escape")
     expect(gutter.locator("span")).to_have_text(["1", "2", "3", "4"])
     print("PASS: Element's code gutter showed lines 1 to 4 after the account reset from Chatrix.", flush=True)
+    expect(page.get_by_text("Expansion ready", exact=True)).to_be_visible(timeout=120000)
+    preferences()
+    expansion = dialog.get_by_role("switch", name="Expand code blocks by default")
+    expect(expansion).not_to_be_checked()
+    dialog.get_by_text("Expand code blocks by default", exact=True).click()
+    expect(expansion).to_be_checked()
+    expect(expansion).not_to_be_checked(timeout=180000)
+    print("PASS: Element restored collapsed code blocks after the Chatrix account reset.", flush=True)
 
 
 def run(app, server, until, open_element):
@@ -110,7 +120,36 @@ def run(app, server, until, open_element):
     assert gutter("Fennel", 800, 5) == [False] * 5
     change("Restore default code line numbers")
     assert gutter("Marigold", 440, 4) == [True] * 4
-    assert peer.wait(timeout=30) == 0
     saved = account_data(server, session, settings)
     assert KEY not in saved and saved["org.example.keep"] == {"fern":True}
     print("PASS: both Chatrix gutters followed Element's account setting. The device override restored the thread gutter after restart. Reset removed only the line-number override.", flush=True)
+
+    app.press_button("Close")
+    code = "\n".join(["Lavender", *[f"Leaf {i}" for i in range(14)], "Foxglove"])
+    send("expansion", {"msgtype":"m.text", "body":code, "format":"org.matrix.custom.html",
+        "formatted_body":"<p>Trellis</p><pre><code>" + code + "</code></pre><p>Garden</p>"})
+
+    def height():
+        return position("Garden", 440)[1] - position("Trellis", 440)[1]
+    collapsed = height()
+    app.press_button("Expand code block")
+    expanded = until("expanded code below the toolbar", lambda: (h := height()) > collapsed + 60 and h)
+    position("Foxglove", 440)
+    app.press_button("Collapse code block")
+    until("original collapsed height", lambda: abs(height() - collapsed) <= 2)
+    send("ready", {"msgtype":"m.text", "body":"Expansion ready"})
+    until("Element enabled expanded blocks", lambda: account_data(server, session, settings).get("expandCodeByDefault") is True, timeout=90)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    assert abs(height() - expanded) <= 2
+    change("Expand code blocks on this device: on")
+    assert abs(height() - collapsed) <= 2
+    assert account_data(server, session, settings)["expandCodeByDefault"] is True
+    change("Use account code expansion")
+    assert abs(height() - expanded) <= 2
+    change("Restore default code expansion")
+    assert abs(height() - collapsed) <= 2
+    assert peer.wait(timeout=30) == 0
+    assert "expandCodeByDefault" not in account_data(server, session, settings)
+    print(f"PASS: expanding the room code increased its height by {expanded-collapsed} px and exposed Foxglove. Restart picked up Element's expanded default. A device override collapsed the block; resetting restored the account and deployment defaults.", flush=True)
