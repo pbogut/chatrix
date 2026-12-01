@@ -46,6 +46,10 @@ pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value) -> 
             }
         }
         Some("read_events") => read_state(room, request).await,
+        Some(action @ ("invite" | "kick")) => {
+            manager_membership(room, action, request).await?;
+            Ok(json!({"success":true}))
+        }
         Some("send_event") => {
             let kind = request["type"].as_str().context("missing event type")?;
             ensure!(matches!(kind, "m.widgets" | super::widgets::STATE_TYPE | "io.element.integrations.installations"),
@@ -91,6 +95,35 @@ async fn state_content(room: &matrix_sdk::Room, kind: &str, key: &str) -> Result
         Some(Sync(raw)) => Ok(raw.get_field("content")?.unwrap_or(Value::Null)),
         _ => Ok(Value::Null),
     }
+}
+
+async fn manager_membership(room: &matrix_sdk::Room, action: &str, request: &Value) -> Result<()> {
+    use matrix_sdk::ruma::{
+        UserId, api::{client::state::get_state_event_for_key, error::ErrorKind},
+        events::{StateEventType, room::member::MembershipState},
+    };
+    let user = UserId::parse(request["user_id"].as_str().context("missing user ID")?)?;
+    let state = get_state_event_for_key::v3::Request::new(room.room_id().to_owned(), StateEventType::RoomMember, user.to_string());
+    let membership = match room.client().send(state).await {
+        Ok(r) => r.into_content().get_field::<MembershipState>("membership")?,
+        Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => None,
+        Err(e) => return Err(e.into()),
+    };
+    let present = matches!(membership, Some(MembershipState::Join | MembershipState::Invite));
+    if action == "invite" {
+        if !present {
+            let (_, levels) = super::roles::read_levels(room).await?;
+            ensure!(levels.user_can_invite(room.own_user_id()), "your role cannot invite people to this room");
+            room.invite_user_by_id(&user).await?;
+        }
+    } else if present || membership == Some(MembershipState::Knock) {
+        let (_, levels) = super::roles::read_levels(room).await?;
+        ensure!(levels.user_can_kick_user(room.own_user_id(), &user), "your role cannot remove this member");
+        let reason = request.get("reason").filter(|v| !v.is_null())
+            .map(|v| v.as_str().context("invalid kick reason")).transpose()?;
+        room.kick_user(&user, reason).await?;
+    }
+    Ok(())
 }
 
 async fn read_state(room: &matrix_sdk::Room, request: &Value) -> Result<Value> {

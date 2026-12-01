@@ -19,7 +19,9 @@ def interactive_manager(server, session, room):
     return """<body style="background:#427cbb"><button style="width:160px;height:80px"
       onclick="parent.postMessage({action:'close_scalar'}, '*')">Close manager</button>
       <button style="width:160px;height:80px" onclick="change(false)">Install widgets</button>
-      <button style="width:160px;height:80px" onclick="change(true)">Remove widgets</button>
+       <button style="width:160px;height:80px" onclick="change(true)">Remove widgets</button>
+       <div><button style="width:160px;height:70px" onclick="member('invite')">Invite Ivy</button>
+       <button style="width:160px;height:70px" onclick="member('kick')">Remove Ivy</button></div>
       <p>Garden integrations</p><output></output><script>
       const room = new URLSearchParams(location.search).get("room_id");
       let next = 0;
@@ -58,7 +60,7 @@ def interactive_manager(server, session, room):
         document.querySelector("output").textContent = "Room checks passed";
         document.body.style.background = "#37914a";
       }
-      async function change(remove) {
+       async function change(remove) {
         try {
           const personal = {userWidget:true, room_id:null, widget_id:"garden-picker", type:"m.stickerpicker",
             name:"Garden stickers", url:remove ? null : "https://widgets.example/stickers"};
@@ -90,7 +92,12 @@ def interactive_manager(server, session, room):
           document.querySelector("output").textContent = remove ? "Widgets removed" : "Widgets installed";
           document.body.style.background = remove ? "#c94c87" : changed.success ? "#ab74b2" : "#d9aa67";
         } catch (e) { document.querySelector("output").textContent = String(e); }
-      }
+       }
+       async function member(action) {
+         const reply = await ask(action, {user_id:"@ivy:chatrix.test", reason:"The garden integration was removed"});
+         document.querySelector("output").textContent = reply.success ? "Member updated" : reply.error.message;
+         document.body.style.background = reply.success ? (action === "invite" ? "#619a51" : "#91569a") : "#b85c26";
+       }
       run().catch(e => document.querySelector("output").textContent = String(e));
       </script>""".replace("EXPECTED", str(count)).replace("MATRIX_USER", json.dumps(session["user_id"]))
 
@@ -171,6 +178,8 @@ def element(page, session):
     expect(frame.get_by_text("Room checks passed")).to_be_visible()
     frame.get_by_role("button", name="Install widgets").click()
     expect(frame.get_by_text("Widgets installed")).to_be_visible(timeout=20000)
+    frame.get_by_role("button", name="Invite Ivy").click()
+    expect(frame.get_by_text("Member updated")).to_be_visible(timeout=20000)
     frame.get_by_role("button", name="Close manager").click()
     expect(page.locator("iframe[title='Integration manager']")).to_have_count(0)
     print("PASS: Element's disabled dialog made no manager request. After Chatrix enabled provisioning, Element registered, checked the account and displayed the room's integration manager.", flush=True)
@@ -416,6 +425,13 @@ def test_manager_window(app, server, until, owner):
             shared = "im.vector.modular.widgets/garden-room"
             installation = "io.element.integrations.installations/garden"
             bot = "m.room.bot.options/_%40ivy%3Achatrix.test"
+            ivy = "m.room.member/%40ivy%3Achatrix.test"
+            assert state(ivy)["membership"] == "invite"
+            def bot_button(x):
+                app.xdo("mousemove", "--window", window, x, 125, "click", 1)
+            bot_button(230)
+            until("ordinary member could not remove Ivy", lambda: painted("b85c26"))
+            assert state(ivy)["membership"] == "invite"
             widget_button(230)
             until("room update denied; personal picker saved", lambda: painted("d9aa67"))
             assert state(shared)["name"] == "Garden " + owner["user_id"]
@@ -426,6 +442,12 @@ def test_manager_window(app, server, until, owner):
             levels = state("m.room.power_levels/")
             levels.setdefault("users", {})[session["user_id"]] = 50
             state("m.room.power_levels/", levels)
+            bot_button(230)
+            until("moderator withdrew the invitation", lambda: painted("91569a"))
+            assert state(ivy)["membership"] == "leave" and state(ivy)["reason"] == "The garden integration was removed"
+            bot_button(75)
+            until("moderator invited Ivy", lambda: painted("619a51"))
+            assert state(ivy)["membership"] == "invite"
             widget_button(230)
             until("permitted update reached the manager's list", lambda: painted("ab74b2"))
             assert state(shared)["name"] == "Garden " + session["user_id"]
@@ -443,6 +465,7 @@ def test_manager_window(app, server, until, owner):
             print("PASS: both managers read the join rule and their user's membership, got null for missing bot options and limited member state to one or zero events. A missing member returned no events; a disallowed type and a timeline read returned errors.", flush=True)
             print("PASS: Element installed a room widget and personal picker. The Chatrix member could list both scopes and install their own picker but could not replace the room widget until promoted. Removing both from Chatrix kept the manager and the owner's picker.", flush=True)
             print("PASS: Element set the installation, bot options and plumbing status. Synapse kept the owner's values after a Chatrix member tried to change them. Promotion let the member set and clear all three. Both clients rejected a room-name write and a timeline send.", flush=True)
+            print("PASS: Element's manager invited Ivy. The Chatrix member could not withdraw the invitation until promoted. Synapse recorded the moderator's removal reason and their new invitation.", flush=True)
             path = "im.vector.modular.widgets/fern-card"
             fern = {"type":"m.custom", "name":"Fern", "url":base+"/api/fern"}
             state(path, fern)
