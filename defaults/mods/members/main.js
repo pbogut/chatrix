@@ -5,9 +5,9 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { audioPlayback, toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
-  messageLink, openMessageSource, openMessageShare } from "chatrix";
+  messageLink, openMessageSource, openMessageShare, toggleReaction } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
-import { EmojiPicker } from "./emoji.js";
+import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, mapLink } from "./share.js";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
@@ -24,6 +24,15 @@ export default class Members extends View {
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.mentions = new MentionCompletion(this.reply, cx);
     this.emoji = new EmojiPicker(this.reply, cx);
+    this.reactions = new EmojiChoices((emoji, cx) => {
+      const menu = this.threadMenu;
+      if (!menu?.reacting || this.busy) return;
+      const room = this.replyRoom;
+      this.run(cx, async () => {
+        await toggleReaction(room, menu.key, emoji);
+        if (this.threadMenu === menu) this.threadMenu = null;
+      });
+    }, cx);
     this.reply.set_auto_grow(1, 4);
     this.reply.set_submit_on_enter(true);
     this.reply.on("change", () => {
@@ -161,6 +170,7 @@ export default class Members extends View {
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
            const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
+           const reactions = Object.entries(row.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
            const preview = row.image && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && thumbnail(row.image);
            return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
@@ -175,7 +185,8 @@ export default class Members extends View {
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
-              .when(!!row.location, el => el.child(mapLink(row, colors)))
+               .when(!!row.location, el => el.child(mapLink(row, colors)))
+             .when(!!reactions && !row.hiddenByPolicy, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true}).flex_1().min_h(0)
           .on_item_secondary_click((key, event, cx) => {
@@ -199,13 +210,22 @@ export default class Members extends View {
             .when(pinAction === this.threadMenu.confirmPin, bar => bar.child(menuAction("Confirm " + pinAction,
               () => setMessagePinned(room.id, target.eventId, pinAction === "Pin"))))
             .child(menuAction("Cancel", () => {}, "Cancel thread pin change"))))
-          .when(!!target && !this.threadMenu.confirmPin, el => el.child(h_flex().flex_wrap().gap(4)
+          .when(!!target && this.threadMenu.reacting, el => el.child(v_flex().gap(4)
+            .child(this.reactions.render(colors, target.ownReactions, room.canRedactOwn))
+            .child(menuAction("Cancel", () => {}, "Close thread reactions"))))
+          .when(!!target && !this.threadMenu.confirmPin && !this.threadMenu.reacting, el => el.child(h_flex().flex_wrap().gap(4)
             .when(!!selection?.text, bar => bar.child(menuAction("Copy", cx => cx.write_to_clipboard(selection.text), "Copy thread selection")))
             .when(selection?.row != null && rows[selection.row]?.message && !!selection.text.trim(), bar =>
               bar.child(menuAction("Quote", () => {
                 this.reply.replace(quotedSelection(selection.text)); this.reply.focus();
               }, "Quote thread selection")))
             .when(!!target.eventId && !target.hiddenByPolicy, bar => bar
+              .when(target.message, b => b.child(Button.new("thread-react").accessibility_label("React")
+                .p(6).cursor_pointer().child("React").on_click((_, cx) => {
+                  this.threadMenu.reacting = true;
+                  this.reactions.start(cx);
+                  cx.notify();
+                })))
               .when(!!pinAction, b => b.child(Button.new("thread-pin").accessibility_label(pinAction)
                 .p(6).cursor_pointer().child(pinAction).on_click((_, cx) => {
                   this.threadMenu.confirmPin = pinAction;

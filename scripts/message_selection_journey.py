@@ -28,9 +28,9 @@ def run(alice, bob, until, server):
     alice.click("DM", left=70, right=438)
     alice.see("Welcome", left=440)
     path = server + "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="")
-    def api(route, content=None):
+    def api(route, content=None, version="v3"):
         headers = {"Authorization":"Bearer " + bob.session()["session"]["access_token"], "Content-Type":"application/json"}
-        request = Request(path + route, headers=headers, method="PUT" if content is not None else "GET",
+        request = Request(path.replace("/v3/rooms/", "/" + version + "/rooms/") + route, headers=headers, method="PUT" if content is not None else "GET",
                           data=json.dumps(content).encode() if content is not None else None)
         with urlopen(request) as response:
             return json.load(response)
@@ -95,6 +95,16 @@ def run(alice, bob, until, server):
     alice.press_button("Confirm Unpin")
     until("thread reply unpinned", lambda: pins() == before)
     print("PASS: cancelled pinning a thread reply, then pinned and unpinned its event ID without changing the other pins.", flush=True)
+    thread_menu("React")
+    alice.press_button("React with thumbs up")
+    def reactions():
+        return [e for e in api("/relations/" + quote(reply_id, safe="") + "/m.annotation/m.reaction", version="v1")["chunk"]
+                if e["sender"] == "@alice:chatrix.test" and e["content"]["m.relates_to"]["key"] == "👍"]
+    until("reaction on the thread reply", reactions)
+    thread_menu("React")
+    alice.press_button("Remove thumbs up")
+    until("thread reaction removed", lambda: not reactions())
+    print("PASS: the thread reaction picker added a thumbs up to the reply. Reopening the picker offered to remove it, and Bob's homeserver view showed it gone.", flush=True)
     thread_menu("View source")
     alice.press_button("Copy event ID")
     assert clipboard() == reply_id
