@@ -25,7 +25,11 @@ pub(super) fn install(cx: &mut App) {
     });
     window_command::<ToggleFullScreen>(cx, |_, window, _| window.toggle_fullscreen());
     window_command::<MinimizeWindow>(cx, |_, window, _| window.minimize_window());
-    window_command::<CloseWindow>(cx, |_, window, _| window.remove_window());
+    window_command::<CloseWindow>(cx, |_this, window, _| {
+        #[cfg(target_os = "linux")]
+        if _this.tray.hide_on_close(window) { return; }
+        window.remove_window();
+    });
     window_command::<OpenHelp>(cx, |this, _, cx| cx.open_url(&this.backend.help_url));
     window_command::<QuitApplication>(cx, |this, window, cx| {
         if !this

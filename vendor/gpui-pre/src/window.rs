@@ -6734,6 +6734,12 @@ impl Window {
         self.platform_window.minimize();
     }
 
+    /// Withdraw this window until activated, or minimize it on platforms
+    /// without a separate hide operation.
+    pub fn hide_window(&self) {
+        self.platform_window.hide_window();
+    }
+
     /// Toggle full screen status on the current window at the platform level.
     pub fn toggle_fullscreen(&self) {
         self.platform_window.toggle_fullscreen();

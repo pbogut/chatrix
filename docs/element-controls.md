@@ -306,7 +306,7 @@ Desktop-only Preferences use the [pinned desktop settings handlers](https://gith
 | Section / control | Choices and initial value | Platform | Effect to check |
 |---|---|---|---|
 | Startup / Open when you log in | No by default; Yes or Minimised | Linux desktop autostart, per OS user | `--startup` starts three fresh Openbox sessions. Yes opens the chat, Minimised starts the window iconified, and No removes the desktop entry. Restoring the minimised window shows the same device and draft. Other platforms still need checks. |
-| General / Show tray icon and minimise to it on close | On by default | Linux and Windows | Close the window, reopen from the tray, disable it and check close behavior after restart. |
+| General / Show tray icon and minimise to it on close | On by default | Linux and Windows in Element; device-local | `--tray` on Linux/X11 starts a tray host after sign-in. Close hides the window and the tray restores its draft. Stopping the host restores the hidden window. Without a host, or with the switch off, close exits. Off and on each survive restart. Windows remains unchecked. |
 | General / Enable hardware acceleration | On by default; restart to apply | Linux desktop, local window settings | `--graphics` turns acceleration off and reopens the chat with its draft. Preferences reports the software renderer and driver (`llvmpipe` on Xvfb). A second session on a separate device keeps acceleration on. Switching back to a physical GPU still needs a hardware check. |
 | General / Enable content protection | Off by default | Windows only in the pinned release | Compare a capture of the window with protection enabled and disabled. |
 | General / Always show the window menu bar | Off by default | Linux and Windows | `--desktop-menus` reads File, Edit, View, Window and Help from Element's X11 window. Chatrix pins the menu, restores it after restart and hides it again when disabled. |
@@ -469,8 +469,8 @@ The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a99
 | App menu > Hide Others | macOS, another app visible | The chat stays visible while the other app hides. |
 | App menu > Unhide | macOS, hidden apps | Restore the hidden apps. |
 | Help > Element Help | Deployment `help_url` | Capture the URL opened by the system browser and compare it with the configured help URL. |
-| Tray > Show/Hide | Linux or Windows, tray enabled | Hide and restore the window, then continue typing the same draft. |
-| Tray > Quit | Linux or Windows, tray enabled | Quit from the tray and check that the process exits. |
+| Tray > Show/Hide | Linux or Windows, tray enabled | `--tray` clicks the X11 icon to hide and restore the chat, then selects Show/Hide in the menu after restart. The same draft is visible. |
+| Tray > Quit | Linux or Windows, tray enabled | `--tray` selects Quit in the Linux tray menu with the chat hidden and checks the process exit code. |
 
 ## Message menu > Share
 

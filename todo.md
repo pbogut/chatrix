@@ -198,6 +198,8 @@ User settings, one checkbox per in-scope Element tab:
 
 - [x] **Notifications:** desktop, sound and email delivery; push rules, keywords, mentions, DMs, encrypted messages, per-room overrides and notification testing. The [notification journeys](docs/element-controls.md#user-settings--notifications) compare delivered and suppressed events in the account feed, desktop banners, recorded audio and two email inboxes. The device test covers independent channels, session silence and account mute.
 - [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
+
+`--tray` uses snixembed and trayer on Linux/X11. Closing hides the chat while a tray host is available. The tray restores the same session and draft. Losing the host also restores the hidden window. The device's tray choice survives restart, and Quit in the tray menu exits Chatrix.
 - [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
 
 `--edit-keys` checks Up and Down in a room and its open thread. Each composer kept its draft. The peer received one replacement of the older room message and one of the older thread reply.

@@ -279,6 +279,7 @@ pub struct X11WindowState {
     maximized_vertical: bool,
     maximized_horizontal: bool,
     hidden: bool,
+    withdrawn: bool,
     active: bool,
     /// Owned by the client's `WindowRef`, which combines the mapped state with
     /// `VisibilityNotify`; this is the last value it reported.
@@ -848,6 +849,7 @@ impl X11WindowState {
                 maximized_vertical: false,
                 maximized_horizontal: false,
                 hidden: false,
+                withdrawn: false,
                 appearance,
                 handle,
                 background_appearance: WindowBackgroundAppearance::Opaque,
@@ -1528,6 +1530,9 @@ impl PlatformWindow for X11Window {
     }
 
     fn activate(&self) {
+        if std::mem::take(&mut self.0.state.borrow_mut().withdrawn) {
+            check_reply(|| "X11 MapWindow failed.", self.0.xcb.map_window(self.0.x_window)).log_err();
+        }
         let data = [1, xproto::Time::CURRENT_TIME.into(), 0, 0, 0];
         let message = xproto::ClientMessageEvent::new(
             32,
@@ -1648,6 +1653,12 @@ impl PlatformWindow for X11Window {
                     .is_some_and(|ctx| ctx.supports_dual_source_blending())
             })
             .unwrap_or_default()
+    }
+
+    fn hide_window(&self) {
+        if check_reply(|| "X11 UnmapWindow failed.", self.0.xcb.unmap_window(self.0.x_window)).log_err().is_some() {
+            self.0.state.borrow_mut().withdrawn = true;
+        }
     }
 
     fn minimize(&self) {

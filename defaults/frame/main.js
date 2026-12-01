@@ -1554,6 +1554,9 @@ export default class Account extends View {
             .when(s.urlPreviews.encryptedOverride, d => d.child(button("reset-encrypted-url-previews", "Use default encrypted previews",
               cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", ""))))))
         .child(div().font_semibold().child("Window"))
+        .when(s.hasTrayPreference, el => el.child(button("minimize-to-tray",
+          "Show tray icon and minimise to it on close: " + (s.windowSettings.minimizeToTray ? "on" : "off"),
+          cx => this.run(cx, "windowPreference", "minimizeToTray", !s.windowSettings.minimizeToTray))))
         .when(!!s.renderer, el => el.child(button("hardware-acceleration",
           "Enable hardware acceleration: " + (s.windowSettings.hardwareAcceleration ? "on" : "off"),
           cx => this.run(cx, "windowPreference", "hardwareAcceleration", !s.windowSettings.hardwareAcceleration)))

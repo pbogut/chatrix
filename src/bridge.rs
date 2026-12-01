@@ -1600,6 +1600,7 @@ pub fn account(
                 "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"), "startup":startup,
+                "hasTrayPreference": cfg!(target_os = "linux"),
                 "renderer":renderer.as_ref().filter(|_| cfg!(target_os = "linux")).map(|gpu| json!({
                     "software":gpu.is_software_emulated, "name":gpu.device_name
                 })),
