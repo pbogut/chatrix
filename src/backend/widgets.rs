@@ -14,6 +14,7 @@ pub struct RoomWidgets {
     can_edit: bool,
     items: Vec<Widget>,
     pinned: Vec<String>,
+    pinned_widths: Vec<f64>,
 }
 
 #[derive(serde::Serialize)]
@@ -115,8 +116,8 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
         return Ok(None);
     }
     let items = definitions(room).await?;
-    let pinned = if items.is_empty() {
-        Vec::new()
+    let (pinned, pinned_widths) = if items.is_empty() {
+        (Vec::new(), Vec::new())
     } else {
         let settings = room
             .account_data(crate::preferences::EVENT.into())
@@ -131,7 +132,9 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
             }
             _ => Value::Null,
         };
-        pinned(&items, &settings, &shared)
+        let pinned = pinned(&items, &settings, &shared);
+        let widths = widths(&pinned, &settings, &shared);
+        (pinned, widths)
     };
     let can_edit = room
         .power_levels_or_default()
@@ -141,6 +144,7 @@ pub(super) async fn list(room: &Room, enabled: bool) -> Result<Option<RoomWidget
         can_edit,
         items,
         pinned,
+        pinned_widths,
     }))
 }
 
@@ -148,6 +152,41 @@ pub enum LayoutChange {
     Pin(bool),
     MoveLeft,
     MoveRight,
+    ResizeDivider { neighbour: String, fraction: f64 },
+}
+
+// WidgetLayoutStore fills unspecified slots with 100, then redistributes the
+// surplus or deficit equally, keeping every pinned widget at least 10% wide.
+fn widths(ids: &[String], settings: &Value, shared: &Value) -> Vec<f64> {
+    let personal = personal_layout(settings, shared);
+    let mut widths: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            personal
+                .and_then(|v| v["widgets"][id]["width"].as_f64())
+                .or_else(|| shared["content"]["widgets"][id]["width"].as_f64())
+                .unwrap_or(100.)
+                .clamp(10., 100.)
+        })
+        .collect();
+    if widths.is_empty() {
+        return widths;
+    }
+    let adjustment = (100. - widths.iter().sum::<f64>()) / widths.len() as f64;
+    for width in &mut widths {
+        *width = (*width + adjustment).max(10.);
+    }
+    for _ in 0..widths.len() {
+        let excess = widths.iter().sum::<f64>() - 100.;
+        if excess < 0.000001 {
+            break;
+        }
+        let count = widths.iter().filter(|w| **w > 10.).count();
+        for width in widths.iter_mut().filter(|w| **w > 10.) {
+            *width = (*width - excess / count as f64).max(10.);
+        }
+    }
+    widths
 }
 
 pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -> Result<()> {
@@ -178,7 +217,7 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
     let personal = personal_layout(&settings, &shared);
     let stale = personal.is_none() && settings["Widgets.layout"].is_object();
     let mut updates = Vec::new();
-    let field = match change {
+    match change {
         LayoutChange::Pin(pin) => {
             if current.iter().any(|w| w == id) == pin {
                 return Ok(());
@@ -191,12 +230,11 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
                         .and_then(|v| v["widgets"][key]["container"].as_str())
                         .or_else(|| shared["content"]["widgets"][key]["container"].as_str());
                     if position == Some("center") && key != id {
-                        updates.push((key.to_owned(), json!("right")));
+                        updates.push((key, "container", json!("right")));
                     }
                 }
             }
-            updates.push((id.to_owned(), json!(if pin { "top" } else { "right" })));
-            "container"
+            updates.push((id, "container", json!(if pin { "top" } else { "right" })));
         }
         LayoutChange::MoveLeft | LayoutChange::MoveRight => {
             let index = current
@@ -211,16 +249,31 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
                 ensure!(index + 1 < current.len(), "the widget is already last");
                 index + 1
             };
+            let widths = widths(&current, &settings, &shared);
             current.swap(index, neighbour);
-            updates.extend(
-                current
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, key)| (key, json!(i))),
-            );
-            "index"
+            for (i, key) in current.iter().enumerate() {
+                updates.push((key, "index", json!(i)));
+                updates.push((key, "width", json!(widths[i])));
+            }
         }
-    };
+        LayoutChange::ResizeDivider {
+            neighbour,
+            fraction,
+        } => {
+            ensure!((0.0..=1.0).contains(&fraction), "invalid widget width");
+            let left = current
+                .windows(2)
+                .position(|pair| pair[0] == id && pair[1] == neighbour)
+                .context("the pinned widgets changed; resize them again")?;
+            let mut widths = widths(&current, &settings, &shared);
+            let pair = widths[left] + widths[left + 1];
+            widths[left] = (pair * fraction).clamp(10., (pair - 10.).max(10.));
+            widths[left + 1] = pair - widths[left];
+            for (key, width) in current.iter().zip(widths) {
+                updates.push((key, "width", json!(width)));
+            }
+        }
+    }
     let layout = settings
         .as_object_mut()
         .unwrap()
@@ -246,7 +299,7 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
             }
         }
     }
-    for (id, value) in updates {
+    for (id, field, value) in updates {
         let placement = widgets
             .entry(id)
             .or_insert_with(|| json!({}))

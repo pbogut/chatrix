@@ -194,6 +194,30 @@ def run(app, server, until, open_element, other_device):
     assert card_x(bob, "Alder") < card_x(bob, "Maple")
     app.see("Widgetdraft", left=440)
     print("PASS: moving the middle card right and left changed its on-screen position. The new first card survived restart and offered only Move right. Bob's personal order and the room draft survived.", flush=True)
+    app.press_button("Widget options: " + middle)
+    def divider(device, number):
+        bounds = device.accessible_controls("--splitter-bounds", "Resize pinned widgets " + str(number)).strip()
+        return json.loads(bounds) if bounds else None
+    x, y, w, h = divider(app, 1)
+    second_x = divider(app, 2)[0]
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "mousedown", 1,
+            "mousemove_relative", "--", 28, 0, "sleep", "0.2", "mouseup", 1)
+    until("first divider moved without moving the second", lambda: abs(divider(app, 1)[0] - x - 28) < 3 and abs(divider(app, 2)[0] - second_x) < 2)
+    app.xdo("key", "Left")
+    until("arrow key resized focused divider", lambda: x + 3 < divider(app, 1)[0] < x + 24)
+    def shares(device):
+        start = card_x(device, middle)
+        end_x, _, end_w, _ = json.loads(device.accessible_controls("--bounds", "Widget options: " + last))
+        available = end_x + end_w - start - 12
+        return [(divider(device, i)[0] - start - (i - 1) * 6) / available for i in (1, 2)]
+    expected = shares(app)
+    laptop = other_device("laptop")
+    laptop.sign_in("alice")
+    until("another Alice session rendered the pinned cards", lambda: card_x(laptop, middle) is not None)
+    assert divider(laptop, 2)[0] > second_x + 60
+    actual = shares(laptop)
+    assert all(abs(a - b) < .02 for a, b in zip(expected, actual)), (expected, actual)
+    print("PASS: dragging the first divider widened one widget and left the third in place. Left resized the focused divider. Alice's second session restored both proportions in its wider chat.", flush=True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     config = app.config / "config.json"

@@ -787,6 +787,7 @@ pub fn chat(
     let widget_backend = backend.clone();
     let widget_layout = backend.clone();
     let widget_order = backend.clone();
+    let widget_size = backend.clone();
     let preview_backend = backend.clone();
     let draft_preview = backend.clone();
     let hide_previews = backend.clone();
@@ -928,6 +929,14 @@ pub fn chat(
             };
             let command = Command::ChangeWidgetLayout { room: args.string(0)?.into(), id: args.string(1)?.into(), change };
             let backend = widget_order.clone();
+            Ok(async move { execute(backend, command).await })
+        })
+        .async_function("resizePinnedWidgetPair", move |args| {
+            let change = crate::backend::WidgetLayoutChange::ResizeDivider {
+                neighbour: args.string(2)?.into(), fraction: args.number(3)?,
+            };
+            let command = Command::ChangeWidgetLayout { room: args.string(0)?.into(), id: args.string(1)?.into(), change };
+            let backend = widget_size.clone();
             Ok(async move { execute(backend, command).await })
         })
         .function("closeRoomPanel", {

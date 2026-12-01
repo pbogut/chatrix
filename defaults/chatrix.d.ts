@@ -192,9 +192,10 @@ declare module "chatrix" {
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];
   /** Definitions in the active room. Reading them does not contact the widget. */
-  export function roomWidgets(): {canEdit: boolean; pinned: string[]; items: {id: string; eventId: string; name: string; origin: string; sender: string}[]} | null;
+  export function roomWidgets(): {canEdit: boolean; pinned: string[]; pinnedWidths: number[]; items: {id: string; eventId: string; name: string; origin: string; sender: string}[]} | null;
   export function setRoomWidgetPinned(roomId: string, id: string, pinned: boolean): Promise<void>;
   export function movePinnedRoomWidget(roomId: string, id: string, direction: "left"|"right"): Promise<void>;
+  export function resizePinnedWidgetPair(roomId: string, leftId: string, rightId: string, leftFraction: number): Promise<void>;
   export function removeRoomWidget(roomId: string, id: string, eventId: string): Promise<void>;
   /** Reveal a policy-hidden event on this device and keep the rule in effect for other messages. */
   export function revealPolicyMessage(roomId: string, eventId: string): Promise<void>;

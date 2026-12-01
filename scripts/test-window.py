@@ -911,7 +911,7 @@ with ExitStack() as cleanup:
             run(alice, SERVER, until, open_element)
         elif sys.argv[1:] == ["--widgets"]:
             from widget_journey import run
-            run(alice, SERVER, until, open_element, lambda: Desktop("bob", root, cleanup))
+            run(alice, SERVER, until, open_element, lambda name="bob": Desktop(name, root, cleanup))
         elif sys.argv[1:] == ["--poll-buttons"]:
             from poll_buttons_journey import chatrix
             chatrix(alice, SERVER, until, open_element, root)

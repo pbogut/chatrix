@@ -134,6 +134,7 @@ function creationGroup(count, expanded, reveal) {
 export default class Timeline extends View {
   init(_, cx) {
     this.effects = cx.new(Effects);
+    this.widgetBar = new PinnedWidgets(cx);
     this.homeFocus = cx.focus_handle();
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
@@ -415,7 +416,6 @@ export default class Timeline extends View {
     this.home = null;
     let roomMembers;
     if (room !== this.room) {
-      this.widgetBar = new PinnedWidgets();
       this.spoilers = new Spoilers();
       this.linkPreviews = new LinkPreviews();
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;

@@ -12,7 +12,7 @@ desktop = Atspi.get_desktop(0)
 pid = int(sys.argv[1])
 buttons = {}
 focused = []
-role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK}.get(
+role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--splitter-bounds": Atspi.Role.SEPARATOR}.get(
     sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
 
 
@@ -45,7 +45,7 @@ elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"], ["--link"]):
     # "pressed" and retries the lookup against the next tree if needed.
     if node and node.get_n_actions() and node.do_action(0):
         print("pressed")
-elif sys.argv[2:3] == ["--bounds"]:
+elif sys.argv[2:3] in (["--bounds"], ["--splitter-bounds"]):
     node = buttons.get(sys.argv[3])
     if node:
         rect = node.get_extents(Atspi.CoordType.WINDOW)
