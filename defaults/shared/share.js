@@ -2,11 +2,15 @@ import { div, svg } from "gpui-kit";
 import { Button, Input, InputState, Link, Popover, h_flex, v_flex } from "gpui-base";
 import { openVoiceRecorder, openLocationShare, presentation, shareLocationPin } from "chatrix";
 
-export function attachButton(id, label, colors, disabled, choose) {
-  return Button.new(id).accessibility_label(label).tooltip(label).disabled(disabled)
+export function composerIcon(id, icon, label, colors) {
+  return Button.new(id).accessibility_label(label).tooltip(label)
     .w(26).h(26).flex_none().items_center().justify_center().rounded(13).cursor_pointer()
     .text_color(colors.text).hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-    .on_click((_, cx) => choose(cx)).child(svg("shipped/icons/attachment.svg").w(20).h(20));
+    .child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
+}
+
+export function attachButton(id, label, colors, disabled, choose) {
+  return composerIcon(id, "attachment", label, colors).disabled(disabled).on_click((_, cx) => choose(cx));
 }
 
 export function mapUrl([lat, lon]) {

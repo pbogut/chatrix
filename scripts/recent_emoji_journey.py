@@ -13,7 +13,10 @@ LEGACY = "io.element.recent_emoji"
 def element(page, server, session):
     from playwright.sync_api import expect
 
-    page.get_by_role("button", name="Emoji", exact=True).click()
+    button = page.get_by_role("button", name="Emoji", exact=True)
+    bounds = button.bounding_box()
+    assert (bounds["width"], bounds["height"]) == (26, 26), bounds
+    button.click()
     recent = page.locator("#mx_EmojiPicker_category_recent")
     expect(recent.locator(".mx_EmojiPicker_item")).to_have_text(["🌻", "🚀"])
     recent.get_by_role("button", name="🚀").click()
@@ -35,7 +38,11 @@ def chatrix(alice, server, until, open_element):
     alice.click("DM", left=70, right=438)
     alice.type_message("RoomGarden", left=440)
     alice.xdo("key", "Home", "Right", "Right", "Right", "Right")
-    alice.press_button("Choose room emoji")
+    def open_from_toolbar(label):
+        x, y, w, h = json.loads(alice.accessible_controls("--bounds", label))
+        assert (w, h) == (26, 26), (label, w, h)
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+    open_from_toolbar("Choose room emoji")
     until("legacy sunflower in picker", lambda: "Insert frequently used sunflower" in json.loads(alice.accessible_controls()))
     def choice(name):
         return "Insert " + name in json.loads(alice.accessible_controls())
@@ -66,7 +73,8 @@ def chatrix(alice, server, until, open_element):
     alice.press_button("Room info")
     alice.click("Threads", left=800)
     alice.click("Garden", left=800)
-    alice.press_button("Choose thread emoji")
+    until("thread toolbar", lambda: "Choose thread emoji" in json.loads(alice.accessible_controls()))
+    open_from_toolbar("Choose thread emoji")
     until("thread picker offers both frequently used choices", lambda: choice("frequently used rocket"))
     alice.xdo("key", "Right", "Right", "Return")
     alice.xdo("type", "Launch")
@@ -117,6 +125,7 @@ def chatrix(alice, server, until, open_element):
     react()
     alice.press_button("React with red heart")
     until("Bob received one heart on Coneflower", lambda: len(hearts()) == 1)
+    until("Alice closed the reaction picker", lambda: "Emoji category: Flags" not in json.loads(alice.accessible_controls()))
     react()
     alice.press_button("Remove red heart")
     until("Bob saw the heart removed", lambda: not hearts())

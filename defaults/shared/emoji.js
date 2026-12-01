@@ -2,6 +2,7 @@ import { div, list } from "gpui-kit";
 import { Button, Input, InputState, Popup, VirtualListScrollHandle, h_flex, v_flex } from "gpui-base";
 import { emojiCatalog, frequentEmoji, recordEmojiUse } from "chatrix";
 import { emojiForEmoticon } from "./emoticons.js";
+import { composerIcon } from "./share.js";
 
 const quick = [
   ["👍", "thumbs up"], ["👎", "thumbs down"], ["😄", "smile"], ["🎉", "party popper"],
@@ -120,6 +121,7 @@ export class EmojiChoices {
 export class EmojiPicker {
   constructor(input, cx) {
     this.input = input;
+    cx.bind_keys([{keystroke:"escape", action:"close-emoji-picker", context:"ChatrixEmojiPicker"}]);
     this.choices = new EmojiChoices((emoji, cx) => {
       this.open = false;
       input.replace(emoji);
@@ -139,13 +141,12 @@ export class EmojiPicker {
       cx.notify();
     };
     const title = thread ? "Choose thread emoji" : "Choose room emoji";
-    const picker = Popup.new("emoji-picker", Button.new("choose-emoji").accessibility_label(title).tooltip(title).cursor_pointer().p(4)
-      .on_click((_, cx) => toggle(!this.open, cx)).child("☺")).anchor("bottom_left");
+    const trigger = composerIcon("choose-emoji", "reaction", title, colors)
+      .when(this.open, el => el.bg(colors.selected)).on_click((_, cx) => toggle(!this.open, cx));
+    const picker = Popup.new("emoji-picker", trigger).anchor("bottom_left");
     if (!this.open) return picker;
     return picker.content(v_flex().id("emoji-options").w(284).max_w_full().p(8).gap(5).rounded(6).bg(colors.panel).text_color(colors.text)
-        .on_key_down((event, cx) => {
-          if (event.key === "escape") { toggle(false, cx); cx.stop_propagation(); }
-        })
+        .key_context("ChatrixEmojiPicker").on_action("close-emoji-picker", (_, cx) => toggle(false, cx))
         .on_mouse_down_out((_, cx) => { this.open = false; cx.notify(); })
         .child(this.choices.render(colors)));
   }
