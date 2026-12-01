@@ -142,6 +142,9 @@ export default class Members extends View {
         const rows = thread.rows.filter(row => row.sender);
         const target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
         const selection = this.threadMenu?.selection;
+        const pinAction = target?.message && target.eventId && !target.hiddenByPolicy && room.canPin
+          ? room.pinnedEvents.includes(target.eventId) ? "Unpin" : "Pin"
+          : null;
         const menuAction = (label, action, accessible = label) => Button.new("thread-" + label).accessibility_label(accessible)
           .cursor_pointer().p(6).child(label).on_click((_, cx) => {
             this.threadMenu = null;
@@ -192,13 +195,22 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
-          .when(!!target, el => el.child(h_flex().flex_wrap().gap(4)
+          .when(!!target && !!this.threadMenu.confirmPin, el => el.child(h_flex().flex_wrap().gap(4)
+            .when(pinAction === this.threadMenu.confirmPin, bar => bar.child(menuAction("Confirm " + pinAction,
+              () => setMessagePinned(room.id, target.eventId, pinAction === "Pin"))))
+            .child(menuAction("Cancel", () => {}, "Cancel thread pin change"))))
+          .when(!!target && !this.threadMenu.confirmPin, el => el.child(h_flex().flex_wrap().gap(4)
             .when(!!selection?.text, bar => bar.child(menuAction("Copy", cx => cx.write_to_clipboard(selection.text), "Copy thread selection")))
             .when(selection?.row != null && rows[selection.row]?.message && !!selection.text.trim(), bar =>
               bar.child(menuAction("Quote", () => {
                 this.reply.replace(quotedSelection(selection.text)); this.reply.focus();
               }, "Quote thread selection")))
             .when(!!target.eventId && !target.hiddenByPolicy, bar => bar
+              .when(!!pinAction, b => b.child(Button.new("thread-pin").accessibility_label(pinAction)
+                .p(6).cursor_pointer().child(pinAction).on_click((_, cx) => {
+                  this.threadMenu.confirmPin = pinAction;
+                  cx.notify();
+                })))
               .child(menuAction("Copy link", async cx => cx.write_to_clipboard(await messageLink(room.id, target.id))))
               .child(menuAction("Share", () => openMessageShare(room.id, target.id)))
               .child(menuAction("View source", () => openMessageSource(room.id, target.id)))

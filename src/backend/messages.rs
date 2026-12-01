@@ -189,13 +189,16 @@ impl Actor {
             "your role cannot pin messages"
         );
         if pin {
+            let in_room = timeline.item_by_event_id(&event).await.is_some();
+            let in_thread = if !in_room && let Some(thread) = &self.thread_timeline
+                && thread.timeline.room().room_id() == room.room_id()
+            {
+                thread.timeline.item_by_event_id(&event).await.is_some()
+            } else {
+                false
+            };
             ensure!(
-                timeline
-                    .items()
-                    .await
-                    .iter()
-                    .filter_map(|r| r.as_event())
-                    .any(|r| r.event_id() == Some(&event)),
+                in_room || in_thread,
                 "message is no longer in this room's timeline"
             );
         }

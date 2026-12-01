@@ -76,6 +76,25 @@ def run(alice, bob, until, server):
     def thread_menu(action):
         alice.xdo("mousemove", "--window", alice.window, *edge("fern", thread=True), "click", 3)
         alice.press_button(action)
+    thread_menu("Pin")
+    alice.press_button("Cancel thread pin change")
+    def pins():
+        from urllib.error import HTTPError
+        try:
+            return api("/state/m.room.pinned_events")["pinned"]
+        except HTTPError as error:
+            if error.code == 404:
+                return []
+            raise
+    before = pins()
+    assert reply_id not in before
+    thread_menu("Pin")
+    alice.press_button("Confirm Pin")
+    until("thread reply pinned by its own event ID", lambda: pins() == before + [reply_id])
+    thread_menu("Unpin")
+    alice.press_button("Confirm Unpin")
+    until("thread reply unpinned", lambda: pins() == before)
+    print("PASS: cancelled pinning a thread reply, then pinned and unpinned its event ID without changing the other pins.", flush=True)
     thread_menu("View source")
     alice.press_button("Copy event ID")
     assert clipboard() == reply_id
@@ -87,7 +106,10 @@ def run(alice, bob, until, server):
     alice.see("fern", left=800)
     thread_menu("Copy link")
     from urllib.parse import unquote
-    link = until("thread reply permalink", lambda: reply_id in unquote(clipboard()) and clipboard())
+    def copied_reply_link():
+        value = clipboard()
+        return value if value.startswith("https://matrix.to/") and reply_id in unquote(value) else None
+    link = until("thread reply permalink", copied_reply_link)
     thread_menu("Share")
     alice.press_button("Copy link")
     until("copied thread share link", lambda: "Link copied" in json.loads(alice.accessible_controls()))
@@ -122,3 +144,18 @@ def run(alice, bob, until, server):
     copied = clipboard()
     assert copied and not copied.strip(), repr(copied)
     print("PASS: selections stayed in their own panel. A whitespace selection could be copied but not quoted.", flush=True)
+    alice.xdo("mousemove", "--window", alice.window, *edge("fern", thread=True), "click", 3)
+    until("thread menu", lambda: "Close thread selection menu" in json.loads(alice.accessible_controls()))
+    assert "View related event" not in json.loads(alice.accessible_controls())
+    alice.press_button("Close thread selection menu")
+    alice.xdo("key", "ctrl+comma")
+    alice.press_button("Preferences")
+    alice.press_button("Developer mode: off")
+    alice.press_button("Back to chat")
+    for i in range(40):
+        api(f"/send/m.room.message/tail{i}", {"msgtype":"m.text", "body":f"Tulip {i}"})
+    alice.see("Tulip", left=440, right=800)
+    thread_menu("View related event")
+    alice.see("Willow", left=440, right=800)
+    alice.see("RoomDraft", left=440, right=800)
+    print("PASS: enabling developer mode added View related event to the thread menu. It returned the room timeline to the thread root and kept the draft.", flush=True)
