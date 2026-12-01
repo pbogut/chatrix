@@ -54,6 +54,7 @@ struct MeasuredItems {
     item_count: usize,
     first_index: i32,
     scroll_to: Option<usize>,
+    page: Option<i32>,
     last_visible: Rc<RefCell<Option<String>>>,
 }
 
@@ -146,6 +147,7 @@ pub(in crate::materialize) fn list(
                     item_count,
                     first_index: spec.first_index,
                     scroll_to: None,
+                    page: spec.page,
                     last_visible: Default::default(),
                 }
             });
@@ -174,6 +176,14 @@ pub(in crate::materialize) fn list(
                     retained.state.splice(0..retained.item_count, item_count);
                     retained.item_count = item_count;
                 }
+                retained.state.measure_previous_page(spec.page.is_some());
+                if let (Some(previous), Some(page)) = (retained.page, spec.page)
+                    && previous != page
+                {
+                    let distance = retained.state.viewport_bounds().size.height * 0.9;
+                    retained.state.scroll_by(if page > previous { distance } else { -distance });
+                }
+                retained.page = spec.page;
                 if spec.scroll_to != retained.scroll_to {
                     retained.scroll_to = spec.scroll_to;
                     if spec.follow_tail && spec.scroll_to == Some(item_count) {

@@ -83,8 +83,9 @@ def chatrix(app, server, until, open_element):
     app.send("Rhododendron")
     assert "m.relates_to" not in until("ordinary room send after reset", lambda: sent("Rhododendron"))
     visible_message("Rhododendron", 440)
-    for i in range(20):
-        post("branch" + str(i), "Branch " + str(i), root)
+    branches = "Maple Willow Hazel Apple Linden Beech Larch Laurel Fir Pine Aspen Holly Cypress Cedar Elm Birch Pear Yew Acacia Spruce".split()
+    for i, branch in enumerate(branches):
+        post("branch" + str(i), branch, root)
     app.type_message("RoomDraft", left=440)
     app.press_button("Room info")
     app.click("Threads", left=800)
@@ -113,7 +114,15 @@ def chatrix(app, server, until, open_element):
     app.xdo("key", "ctrl+End")
     visible_message("Verbena", 800)
     app.xdo("key", "ctrl+Home")
-    app.see("Sundial", left=800)
+    top = int(app.see("Sundial", left=800)["top"])
+    def thread_names():
+        return {word["text"] for word in app.words(region=(800, 1120))}
+    before = thread_names()
+    app.xdo("key", "Next")
+    until("Page Down moved the thread", lambda: "Sundial" not in (names := thread_names())
+          and len((names - before).intersection(branches)) >= 2 and "Verbena" not in names)
+    app.xdo("key", "Prior")
+    assert abs(int(app.see("Sundial", left=800)["top"]) - top) < 3
     app.see("RoomDraft", left=440, right=800)
     app.click("Close", left=800)
     def scroll_up_from(end):
@@ -159,6 +168,26 @@ def chatrix(app, server, until, open_element):
     app.xdo("key", "ctrl+End")
     visible_message("Crocus", 440)
     assert "Return to live" not in json.loads(app.accessible_controls())
+    # Returning to live subscribes to a fresh timeline. Its initial sync
+    # batch can fit entirely above the composer at this window height.
+    app.press_button("Load earlier messages")
+    app.xdo("key", "ctrl+End")
+    visible_message("Crocus", 440)
+    app.type_message("PageDraft", left=440)
+    app.see("PageDraft", left=440, right=800)
+    top = int(app.see("Crocus", left=440, right=800)["top"])
+    app.xdo("key", "Prior")
+    try:
+        until("Page Up from the room composer", lambda:
+              "Crocus" not in {word["text"] for word in app.words(region=(440, 800))})
+    except AssertionError:
+        print("Room after Page Up:", [(r["text"], r["top"]) for r in app.words(region=(440, 800))], flush=True)
+        raise
+    app.xdo("key", "Next")
+    assert abs(int(app.see("Crocus", left=440, right=800)["top"]) - top) < 3
+    app.xdo("type", "Intact")
+    app.see("PageDraftIntact", left=440, right=800)
+    print("PASS: Page Down advanced the thread by several replies. Page Up restored Sundial at the same height. Paging from the room composer returned to Crocus and kept its draft focused.", flush=True)
     print("PASS: Ctrl+End and Ctrl+Home scrolled the focused thread to Verbena and Sundial. Ctrl+End returned the historical room view to its live message.", flush=True)
     app.click("All", right=68)
     app.press_button("Encrypted workshop")

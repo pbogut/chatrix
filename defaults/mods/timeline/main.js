@@ -611,6 +611,8 @@ export default class Timeline extends View {
     const widgets = roomWidgets();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
       .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
+      .on_action("page-up", (_, cx) => { this.page = (this.page ?? 0) - 1; cx.notify(); })
+      .on_action("page-down", (_, cx) => { this.page = (this.page ?? 0) + 1; cx.notify(); })
       .on_action("latest-message", (_, cx) => {
         if (navigation.historical) {
           cx.spawn(async cx => {
@@ -633,7 +635,7 @@ export default class Timeline extends View {
           const index = itemAt(i);
           return typeof index === "number" ? timelineItem(index)?.id ?? String(index) : index;
         }, row,
-            {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo}).size_full()
+            {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo, page:this.page ?? 0}).size_full()
              .when(connection() === "online" && !navigation.historical, el => el.on_last_visible_item((key, cx) => {
               if (room !== selectedRoom()) return;
                const index = group && (key === "intro-encryption" || key === "intro-invites" || group.actions.has(key)) ? group.start :

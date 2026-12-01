@@ -609,6 +609,7 @@ pub struct ListSpec {
     pub follow_tail: bool,
     pub first_index: i32,
     pub scroll_to: Option<usize>,
+    pub page: Option<i32>,
     pub(crate) reorder: Option<Rc<ListReorder>>,
 }
 
@@ -638,6 +639,7 @@ impl ListSpec {
             follow_tail,
             first_index,
             scroll_to,
+            page: None,
             reorder: None,
         }
     }

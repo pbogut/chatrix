@@ -250,6 +250,8 @@ impl ChatWindow {
             KeyBinding::new("secondary-f", FocusRoomSearch, None),
             KeyBinding::new("secondary-home", JumpTimeline("first-message"), None),
             KeyBinding::new("secondary-end", JumpTimeline("latest-message"), None),
+            KeyBinding::new("pageup", JumpTimeline("page-up"), None),
+            KeyBinding::new("pagedown", JumpTimeline("page-down"), None),
             KeyBinding::new("secondary-home", gpui_base::input::MoveToStart, Some("ChatrixComposer > Input")),
             KeyBinding::new("secondary-end", gpui_base::input::MoveToEnd, Some("ChatrixComposer > Input")),
             KeyBinding::new("secondary-k", ToggleRoomSwitcher, None),
@@ -261,27 +263,6 @@ impl ChatWindow {
             ),
         ]);
         menus::install(cx);
-        App::on_action(cx, |action: &JumpTimeline, cx| {
-            let Some(chat) = cx.active_window().and_then(|w| w.downcast::<ChatWindow>()) else { return };
-            let name = action.0;
-            cx.defer(move |cx| {
-                let _ = chat.update(cx, |this, window, cx| {
-                    if this.frame.is_some() || this.share_view.is_some() || this.menu.is_some()
-                        || this.switcher_panel.is_some() || this.profile_panel.is_some()
-                        || window.has_active_prompt() || window.context_stack().iter().any(|k| k.contains("Input"))
-                    {
-                        return;
-                    }
-                    let in_thread = this.backend.state.read().unwrap().conversation.is_some()
-                        && this.panels.get("members").is_some_and(|p| p.focus.contains_focused(window, cx));
-                    if let Some(panel) = this.panels.get(if in_thread { "members" } else { "timeline" })
-                        && this.chat_focus.contains(&panel.focus, window)
-                    {
-                        ShellRoot::dispatch_root_action(&panel.root, name, window, cx);
-                    }
-                });
-            });
-        });
         App::on_action(cx, |action: &CycleLandmark, cx| {
             if let Some(window) = cx.active_window().and_then(|w| w.downcast::<ChatWindow>()) {
                 let backwards = action.backwards;
@@ -970,6 +951,26 @@ impl ChatWindow {
         .detach();
     }
 
+    fn scroll_timeline(&self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let contexts = window.context_stack();
+        let paging_composer = matches!(name, "page-up" | "page-down")
+            && contexts.iter().any(|key| key.contains("ChatrixComposer"));
+        if self.frame.is_some() || self.share_view.is_some() || self.menu.is_some()
+            || self.switcher_panel.is_some() || self.profile_panel.is_some()
+            || window.has_active_prompt() || (!paging_composer && contexts.iter().any(|key| key.contains("Input")))
+        {
+            return;
+        }
+        let in_thread = self.backend.state.read().unwrap().conversation.is_some()
+            && self.panels.get("members").is_some_and(|panel| panel.focus.contains_focused(window, cx));
+        if let Some(panel) = self.panels.get(if in_thread { "members" } else { "timeline" })
+            && self.chat_focus.contains(&panel.focus, window)
+            && ShellRoot::dispatch_root_action(&panel.root, name, window, cx)
+        {
+            cx.stop_propagation();
+        }
+    }
+
     fn cycle_landmark(&mut self, backwards: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.device.is_empty() || self.frame.is_some() || self.share_view.is_some() || self.profile_panel.is_some()
             || self.switcher_panel.is_some() || self.menu.is_some() || window.has_active_prompt()
@@ -1316,6 +1317,9 @@ impl Render for ChatWindow {
                 }
                 cx.stop_propagation();
             }))
+            .capture_action(cx.listener(|this, action: &JumpTimeline, window, cx| this.scroll_timeline(action.0, window, cx)))
+            .capture_action(cx.listener(|this, _: &gpui_base::input::MovePageUp, window, cx| this.scroll_timeline("page-up", window, cx)))
+            .capture_action(cx.listener(|this, _: &gpui_base::input::MovePageDown, window, cx| this.scroll_timeline("page-down", window, cx)))
             .capture_action(cx.listener(|this, _: &FocusRoomSearch, _, cx| {
                 let s = this.backend.state.read().unwrap();
                 if this.frame.is_none()

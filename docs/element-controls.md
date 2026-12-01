@@ -480,7 +480,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Search in room | Mod+F | Open room, search shortcut enabled | `--search` opens room search from the composer and returns to the draft. |
 | Dismiss read marker | Escape | Room timeline | From an unread marker, return to the bottom and check the updated marker. |
 | Oldest unread message | Shift+Page Up | Room with unread history | Start below the read marker; check which message appears after the jump. |
-| Scroll up / down | Page Up / Page Down | Timeline | Scroll several messages in both directions without changing rooms. |
+| Scroll up / down | Page Up / Page Down | Room or focused thread, including from its composer | `--send-scroll` pages past several replies and returns Sundial to the same height. From the room composer it pages up through loaded history and back down to Crocus, then continues typing in the same draft. |
 | First / last downloaded message | Mod+Home / Mod+End | Room or focused thread, outside an editor | On Linux `--send-scroll` jumps from Sundial to Verbena and back in the thread. From an older room event Ctrl+End returns to the live timeline. The room draft survives both thread shortcuts. |
 | Select room | Enter | Focused room-list item | `--keyboard` filters out the workshop, focuses the first DM without leaving the workshop, then opens the DM with Enter. |
 | Collapse / expand section | Left / Right | Focused section heading | `--sections` collapses Favourites and expands it again in Element and Chatrix. Right on the expanded heading focuses Willow. Left on Willow returns to the heading. The workshop draft stays open. |

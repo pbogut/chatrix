@@ -306,6 +306,8 @@ export default class Members extends View {
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
         return root.gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
           .on_action("first-message", (_, cx) => { this.threadEdge = "first"; cx.notify(); })
+          .on_action("page-up", (_, cx) => { this.threadPage = (this.threadPage ?? 0) - 1; cx.notify(); })
+          .on_action("page-down", (_, cx) => { this.threadPage = (this.threadPage ?? 0) + 1; cx.notify(); })
           .on_action("latest-message", (_, cx) => { this.threadEdge = "last"; cx.notify(); })
           .when(showStickersButton, el => el.on_action("thread-stickers", () => openStickerPicker(room.id, thread.root)))
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Thread"))
@@ -350,7 +352,7 @@ export default class Members extends View {
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
              .when(!!reactions && !row.hiddenByPolicy, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
-        }, {followTail:true, scrollTo}).flex_1().min_h(0)
+        }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
           .on_item_secondary_click((key, event, cx) => {
             if (this.busy) return;
             this.threadMenu = {root:thread.root, key, selection:event.selection};

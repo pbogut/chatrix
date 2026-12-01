@@ -66,6 +66,7 @@ struct StateInner {
     logical_scroll_top: Option<ListOffset>,
     alignment: ListAlignment,
     overdraw: Pixels,
+    measure_previous_page: bool,
     reset: bool,
     #[allow(clippy::type_complexity)]
     scroll_handler: Option<Box<dyn FnMut(&ListScrollEvent, &mut Window, &mut App)>>,
@@ -319,6 +320,7 @@ impl ListState {
             logical_scroll_top: None,
             alignment,
             overdraw,
+            measure_previous_page: false,
             scroll_handler: None,
             reset: false,
             scrollbar_drag_start_height: None,
@@ -336,6 +338,11 @@ impl ListState {
     pub fn measure_all(self) -> Self {
         self.0.borrow_mut().measuring_behavior = ListMeasuringBehavior::Measure(false);
         self
+    }
+
+    /// Keep a viewport of measured items above the scroll position for Page Up.
+    pub fn measure_previous_page(&self, enabled: bool) {
+        self.0.borrow_mut().measure_previous_page = enabled;
     }
 
     /// Pre-populate every unmeasured item with a uniform height hint so the scrollbar thumb
@@ -1177,7 +1184,12 @@ impl StateInner {
 
         // Measure items in the leading overdraw
         let mut leading_overdraw = scroll_top.offset_in_item;
-        while leading_overdraw < self.overdraw {
+        let leading_limit = if self.measure_previous_page {
+            available_height.max(self.overdraw)
+        } else {
+            self.overdraw
+        };
+        while leading_overdraw < leading_limit {
             cursor.prev();
             if let Some(item) = cursor.item() {
                 let size = if let ListItem::Measured { size, .. } = item {

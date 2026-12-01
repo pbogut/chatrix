@@ -25,6 +25,8 @@ The window sends `previous-room` and `next-room` actions to the root element of 
 
 F6 moves focus through the active space, the room-search button, a room row and the message field. Shift+F6 reverses the order. The window sends `focus-active-space` to the `spaces` block, `focus-room-search` and `focus-room-row` to `rooms`, and `focus-chat` to `composer` or to `timeline` on Home. Add each handler to the rendered root only when its target exists. In the room list, wrap the search control in a `div().key_context("ChatrixRoomListSearch")` so F6 continues from search. Focus the selected room if it is in the list, otherwise the first room shown. Moving focus leaves the open chat unchanged.
 
+The window sends `page-up` and `page-down` to the `timeline` block, or to `members` when its open thread has focus. A measured `list` can take a `page` counter: decrement it for Page Up or increment it for Page Down. Each step scrolls 90% of the visible height. `first-message` and `latest-message` target the same panels outside text fields. In a composer, Mod+Home and Mod+End move the text caret.
+
 After cancelling an inline reply or edit, call `focusComposer(roomId)` to return typing to the room draft. The visible composer receives `focus-chat` while that room is open. Focus the existing editor so it keeps its selection. A thread panel should focus its own reply field after cancelling a thread edit.
 
 ## Layout files

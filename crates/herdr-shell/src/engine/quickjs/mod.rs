@@ -6080,7 +6080,10 @@ globalThis.__gpui = (() => {
     const scrollTo = options.scrollTo ?? null;
     if (scrollTo !== null && (name !== "list" || !Number.isSafeInteger(scrollTo) || scrollTo < 0 || scrollTo > item_count))
       throw new TypeError("scrollTo must name an item or the end of the measured list");
-    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, reorder: options.reorder}));
+    const page = options.page ?? null;
+    if (page !== null && (name !== "list" || !Number.isInteger(page) || Math.abs(page) > 2147483647))
+      throw new TypeError("page must be a signed integer on a measured list");
+    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, page, reorder: options.reorder}));
   };
 
   const finiteNonNegative = (value, name) => {
@@ -9573,6 +9576,7 @@ fn list_constructor(
                     id, kind, count, get_key, callback, follow_tail, first_index, scroll_to,
                 );
                 spec.reorder = reorder;
+                spec.page = options.get("page")?;
                 Ok(store.push_node(Component::List(Rc::new(spec))))
             },
         ),
