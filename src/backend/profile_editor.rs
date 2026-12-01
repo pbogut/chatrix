@@ -171,6 +171,7 @@ impl Actor {
                         json!({"name":room.name().unwrap_or_default(), "topic":room.topic().unwrap_or_default(), "space":room.is_space(),
                     "trustedRecipientOverride":room.trusted_recipient_override().await?,
                     "encryptionHelp":self.deployment.help_encryption_url.as_deref().unwrap_or("https://element.io/help#encryption"),
+                    "reportEndpoint":self.deployment.bug_report_endpoint_url,
                     "avatar":self.handle.media.avatar(room.avatar_url()), "canName":can_name, "canTopic":can_topic, "canAvatar":can_avatar}),
                     );
                 }

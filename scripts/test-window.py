@@ -432,7 +432,8 @@ with ExitStack() as cleanup:
     if sys.argv[1:] in (["--room-settings"], ["--upgrade"]):
         config = root / "alice" / "config"
         config.mkdir(parents=True)
-        (config / "config.json").write_text(json.dumps({"features": {"feature_ask_to_join": True}}))
+        (config / "config.json").write_text(json.dumps({"bug_report_endpoint_url": "local" if sys.argv[1:] == ["--upgrade"] else None,
+                                                       "features": {"feature_ask_to_join": True}}))
     if sys.argv[1:] == ["--grouped-notifications"]:
         config = root / "bob" / "config"
         config.mkdir(parents=True)
@@ -1275,6 +1276,11 @@ with ExitStack() as cleanup:
         assert not any(w["text"].lower() == "upgrade" for w in bob.words(True, enlarged=True))
         alice.press_button("Upgrade")
         alice.press_button("Invite members to the replacement: on")
+        alice.press_button("Report a problem")
+        until("local diagnostic archive offered", lambda: "Download logs" in json.loads(alice.accessible_controls()))
+        assert "Send logs" not in json.loads(alice.accessible_controls())
+        alice.press_button("Back to upgrade")
+        until("report kept the invitation choice", lambda: "Invite members to the replacement: off" in json.loads(alice.accessible_controls()))
         alice.press_button("Cancel")
         try:
             state(ROOM, "m.room.tombstone")

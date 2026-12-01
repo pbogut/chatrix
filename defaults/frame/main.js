@@ -133,6 +133,10 @@ export default class Account extends View {
     this.accountRulesRevision = details().pushRulesRevision;
     this.run(cx, "accountNotifications", "read");
   }
+  openReport(endpoint, cx) {
+    this.report = {endpoint, issue:InputState.new(), context:InputState.new()};
+    this.info = ""; this.error = ""; cx.notify();
+  }
   openAliases(cx) {
     if (this.busy) return;
     this.aliases = null; this.aliasPage = true; this.deleteAlias = null;
@@ -839,10 +843,10 @@ export default class Account extends View {
         .child(button("clear", "Apply and restart", cx => this.run(cx, "clearTimelineCache")))
         .child(button("cancel", "Cancel", cx => { this.clearTimelines = false; this.error = ""; cx.notify(); }));
     } else if (this.report) {
-      const report = this.report, remote = this.about.reportEndpoint !== "local";
+      const report = this.report, remote = report.endpoint !== "local";
       content.child(div().font_semibold().child("Debug logs"))
         .child(label("The report includes app and crypto versions, OS, sync status, room count and recent warning and error locations."))
-        .when(remote, el => el.child(label("Collector: " + this.about.reportEndpoint))
+        .when(remote, el => el.child(label("Collector: " + report.endpoint))
           .child(field("Issue URL", report.issue)).child(field("Additional context", report.context))
           .child(button("submit", this.busy ? "Working…" : "Send logs", cx => {
             if (this.busy) return;
@@ -866,7 +870,7 @@ export default class Account extends View {
             this.busy = false; cx.notify();
           });
         }))
-        .child(button("cancel-report", "Back to Help", cx => {
+        .child(button("cancel-report", this.versionPage ? "Back to upgrade" : "Back to Help", cx => {
           if (!this.busy) { this.report = false; this.info = ""; this.error = ""; cx.notify(); }
         }));
     } else if (this.about) {
@@ -891,9 +895,7 @@ export default class Account extends View {
           .when(a.update === null, el => el.child(label("Chatrix is up to date.")))
           .when(!!a.update, el => el.child(link("release", `View release ${a.update.version}`, a.update.page)))
           .when(!!a.updateError, el => el.child(label("Update check failed: " + a.updateError))))
-        .when(a.reporting, el => el.child(button("debug-logs", "Debug logs", cx => {
-          this.report = {issue:InputState.new(), context:InputState.new()}; this.info = ""; this.error = ""; cx.notify();
-        })))
+        .when(a.reporting, el => el.child(button("debug-logs", "Debug logs", cx => this.openReport(a.reportEndpoint, cx))))
         .child(button("copy-versions", "Copy versions", cx => {
           cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
         }))
@@ -1514,6 +1516,8 @@ export default class Account extends View {
               this.inviteAfterUpgrade = v.offerInvites; this.confirmUpgrade = true; cx.notify();
             })))
             .when(this.confirmUpgrade, d => d.child(label("This creates a new room. History stays here. Members must join the new room."))
+              .when(this.fields.reportEndpoint, box => box.child(button("report-upgrade", "Report a problem", cx =>
+                this.openReport(this.fields.reportEndpoint, cx))))
               .when(v.cannotRelink, box => box.child(label("You cannot update all parent spaces. Ask their administrators to link the replacement room.")))
               .when(v.offerInvites, box => box.child(button("invite-members", "Invite members to the replacement: " + (this.inviteAfterUpgrade ? "on" : "off"), cx => {
                 if (!this.busy) { this.inviteAfterUpgrade = !this.inviteAfterUpgrade; cx.notify(); }
