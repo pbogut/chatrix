@@ -62,6 +62,8 @@ The same journey follows Alt+Up and Alt+Down around each client's filtered list,
 
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
+The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.
+
 `--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show an unread mention and a count of one on Home. Opening the DM clears its badge and shows the mentioned message on a highlighted background. The test checks the message color in both themes at both widths. The selected room has a separate edge marker in the list.
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.

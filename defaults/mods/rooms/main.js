@@ -73,13 +73,23 @@ export default class Rooms extends View {
       .child(Button.new("back").accessibility_label("Back to room menu").p(4).cursor_pointer()
         .on_click((_, cx) => { this.notificationRoom = null; cx.notify(); }).child("Back"));
   }
+  newSection(room) {
+    this.sectionName.set_value("");
+    this.sectionForm = {space:selectedSpace(), room};
+    this.sectionName.focus();
+  }
   saveSection(cx) {
     const form = this.sectionForm, name = this.sectionName.value();
     if (!form || (!form.remove && !name.trim())) return;
     this.run(cx, async () => {
       if (form.remove) await removeRoomListSection(form.tag);
       else if (form.tag) await renameRoomListSection(form.tag, name);
-      else await createRoomListSection(name, form.space);
+      else if (form.room) {
+        // Keep the new tag if the move fails so retrying won't create a second section.
+        form.created ??= await createRoomListSection(name, form.space);
+        await moveRoomToSection(form.room.id, form.created);
+        if (this.contextRoom === form.room.id) this.contextRoom = null;
+      } else await createRoomListSection(name, form.space);
       if (this.sectionForm === form) this.sectionForm = null;
     });
   }
@@ -105,11 +115,7 @@ export default class Rooms extends View {
           ([order, title]) => option(order, title, sort === order, () => setRoomListSort(order))))
         .child(div().font_semibold().child("Appearance"))
         .child(option("toggle-previews", previewLabel, previews, () => setRoomListMessagePreviews(!previews)))
-        .when(showSections, el => el.child(option("new-section", "New section", false, () => {
-          this.sectionName.set_value("");
-          this.sectionForm = {space:selectedSpace()};
-          this.sectionName.focus();
-        })))
+        .when(showSections, el => el.child(option("new-section", "New section", false, () => this.newSection(null))))
         .when(sections.filter(section => section.custom || section.tag === "chats").length > 1, el => el.child(option("reorder-sections", "Reorder sections", false, () => {
           this.reordering = {space:selectedSpace()};
         })))
@@ -426,13 +432,15 @@ export default class Rooms extends View {
       this.reordering = null;
     }
     if (this.sectionForm) {
-      const {space, tag, remove} = this.sectionForm;
+      const {space, tag, remove, room, created} = this.sectionForm;
       const section = tag && sections.find(s => s.tag === tag);
       if (showSections && space === group && page === "rooms" && (!tag || section)) {
-        const submit = remove ? "Confirm removal" : tag ? "Save section name" : "Create section";
+        const submit = created ? "Retry move" : remove ? "Confirm removal" : tag ? "Save section name" : "Create section";
         const title = remove ? "Remove " + section.title + "?" : tag ? "Edit section" : "Create a section";
         return root.gap(8).child(div().font_semibold().child(title))
-          .when(!remove, el => el.child(Input.new(this.sectionName).h(36).p(5).bg(colors.field)))
+          .when(!!room, el => el.child("Move " + room.name + " into this section."))
+          .when(!remove, el => el.child(Input.new(this.sectionName).disabled(!!created || !!this.busy).h(36).p(5).bg(colors.field)))
+          .when(!!created, el => el.child("Section created. The room still needs to be moved."))
           .when(remove && joined.some(room => room.sectionTags.includes(tag)),
             el => el.child("Rooms in this section will stay in your room list."))
           .child(Button.new("save-section").accessibility_label(submit).disabled(!!this.busy || (!remove && !this.sectionName.value().trim()))
@@ -505,17 +513,20 @@ export default class Rooms extends View {
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
     this.creating = false;
-    const action = (title, command) => chip(title, false, cx => this.run(cx, async task => {
+    const action = (title, command, control) => chip(title, false, cx => this.run(cx, async task => {
       await command(task); if (this.contextRoom === target.id) this.contextRoom = null;
-    }));
+    }), control);
+    const customSections = showSections && target ? roomListSections().filter(section => section.spaceId !== null) : [];
+    const currentSection = target && customSections.find(section => target.sectionTags.includes(section.tag));
     if (showSections && target && this.movingRoom === target.id) {
       return root.child(v_flex().id("move-room-scroll").size_full().overflow_y_scrollbar().gap(4)
         .child(div().font_semibold().child("Move " + target.name + " to section"))
-        .children(roomListSections().map(({tag, name}) => Button.new(tag).accessibility_label("Move to " + name)
+        .children(customSections.map(({tag, name}) => Button.new(tag).accessibility_label(currentSection?.tag === tag ? "Remove from " + name : "Move to " + name)
           .disabled(!!this.busy).p(4).cursor_pointer().on_click((_, cx) => this.run(cx, async () => {
-            await moveRoomToSection(target.id, tag);
+            await moveRoomToSection(target.id, currentSection?.tag === tag ? "chats" : tag);
             if (this.contextRoom === target.id) this.contextRoom = null;
-          })).child(name)))
+          })).child((currentSection?.tag === tag ? "✓ " : "") + name)))
+        .child(chip("New section", false, cx => { this.newSection(target); cx.notify(); }, "New section for " + target.name))
         .child(chip("Back", false, cx => { this.movingRoom = null; cx.notify(); }, "Back to room menu"))
         .when(!!this.notice, el => el.child(this.notice)));
     }
@@ -639,6 +650,8 @@ export default class Rooms extends View {
         .when(showSections, el => el.child(chip("Move to section", false, cx => {
           this.movingRoom = target.id; cx.notify();
         }, "Move " + target.name + " to section")))
+        .when(!!currentSection, el => el.child(action("Remove from section", () => moveRoomToSection(target.id, "chats"),
+          "Remove " + target.name + " from " + currentSection.name)))
         .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target))))
         .child(Button.new("notifications").accessibility_label("Notifications for " + target.name).p(4).rounded(5)
           .cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
