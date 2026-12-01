@@ -12,6 +12,7 @@ fn plain_text(room: &str, body: &str) -> Command {
         markdown: false,
         commands: false,
         mentions: false,
+        confirmed_invite: None,
     }
 }
 

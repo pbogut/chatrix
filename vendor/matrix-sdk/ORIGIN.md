@@ -14,6 +14,8 @@ from stored timeline chunks. It does not fetch events across a gap.
 The room API also stores a device-local recipient override for each room.
 Outgoing Megolm sessions and history shared on invitation both use the room's
 choice, falling back to the client's configured recipient strategy.
+`Room::invite_user_by_id_with_reason` uses the same history sharing and member
+refresh as `invite_user_by_id`, and accepts an optional invitation reason.
 
 Client discovery keeps the homeserver's `io.element.e2ee` policy, falling
 back to `im.vector.riot.e2ee`. The cache survives a restart by homeserver URL.

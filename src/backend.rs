@@ -393,6 +393,7 @@ pub enum Command {
         markdown: bool,
         commands: bool,
         mentions: bool,
+        confirmed_invite: Option<(String, bool)>,
     },
     SetPin(String, String, bool),
     AccountPreference(String, String),
@@ -1668,6 +1669,7 @@ impl Actor {
                 markdown,
                 commands,
                 mentions,
+                confirmed_invite,
             } => {
                 let room_context = root.is_none().then_some(room.as_str());
                 let action = messages::composer_action(&body, markdown, commands, room_context)?;
@@ -1706,6 +1708,16 @@ impl Actor {
                             };
                         }
                         self.people(action).await?;
+                    }
+                    messages::ComposerAction::Invite(user, reason) => {
+                        let never_warn = if let Some((session, choice)) = confirmed_invite {
+                            ensure!(self.handle.media.session_id().as_ref() == Some(&session), "session changed");
+                            Some(choice)
+                        } else { None };
+                        let result = self.invite_person(client, user.as_str(), &room, reason.as_deref(), never_warn).await?;
+                        if let Value::String(message) = result {
+                            return Ok(json!({"inviteWarning":message}));
+                        }
                     }
                     messages::ComposerAction::Topic => {
                         let room = timeline.room();

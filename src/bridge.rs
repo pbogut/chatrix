@@ -116,6 +116,7 @@ pub fn chat(
     let playback = media.clone();
     let recorder = frame.clone();
     let composer_frame = frame.clone();
+    let composer_invites = invite_prompts.clone();
     let composer_focus = frame.clone();
     let focus_media = backend.media.clone();
     let location = frame.clone();
@@ -154,9 +155,7 @@ pub fn chat(
                 Ok(async move {
                     let result = execute(backend.clone(), Command::People(People::Invite(user.clone(), room.clone()))).await?;
                     let HostValue::Str(message) = result else { return Ok(result) };
-                    let (reply, answer) = tokio::sync::oneshot::channel();
-                    prompts.try_send(InvitePrompt { message, reply }).map_err(|_| HostError::new("another invitation is pending"))?;
-                    let never_warn = answer.await.ok().flatten().ok_or_else(|| HostError::new("Invitation cancelled"))?;
+                    let never_warn = confirm_invitation(&prompts, message).await?;
                     execute(backend, Command::People(People::ConfirmInvite { user, room, session, never_warn })).await
                 })
             }
@@ -900,23 +899,25 @@ pub fn chat(
         })
         .async_function("sendText", move |args| {
             let room = args.string(0)?.to_owned();
-            let request = Command::Send {
-                room: room.clone(),
-                body: args.string(1)?.into(),
-                markdown: args.len() > 2 && args.boolean(2)?,
-                root: args
-                    .get(3)
-                    .filter(|v| !v.is_null())
-                    .map(|_| args.string(3).map(str::to_owned))
-                    .transpose()?,
-                commands: args.len() > 4 && args.boolean(4)?,
-                mentions: args.len() > 5 && args.boolean(5)?,
-            };
+            let body = args.string(1)?.to_owned();
+            let markdown = args.len() > 2 && args.boolean(2)?;
+            let root = args.get(3).filter(|v| !v.is_null()).map(|_| args.string(3).map(str::to_owned)).transpose()?;
+            let commands = args.len() > 4 && args.boolean(4)?;
+            let mentions = args.len() > 5 && args.boolean(5)?;
             let backend = backend.clone();
             let frame = composer_frame.clone();
+            let prompts = composer_invites.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
             Ok(async move {
-                let info = backend.request(request).await.map_err(|e| HostError::new(format!("{e:#}")))?;
+                let send = |confirmed_invite| backend.request(Command::Send {
+                    room: room.clone(), body: body.clone(), root: root.clone(),
+                    markdown, commands, mentions, confirmed_invite,
+                });
+                let mut info = send(None).await.map_err(|e| HostError::new(format!("{e:#}")))?;
+                if let Some(message) = info["inviteWarning"].as_str() {
+                    let choice = confirm_invitation(&prompts, message.to_owned()).await?;
+                    info = send(Some((session.clone(), choice))).await.map_err(|e| HostError::new(format!("{e:#}")))?;
+                }
                 if !info.is_null() {
                     frame.try_send(FramePage::ComposerInfo { room, session, info })
                         .map_err(|_| HostError::new("window closed"))?;
@@ -1008,6 +1009,12 @@ pub struct InvitePrompt {
     pub message: String,
     /// None cancels; true also turns off future warnings on the account.
     pub reply: tokio::sync::oneshot::Sender<Option<bool>>,
+}
+
+async fn confirm_invitation(prompts: &Sender<InvitePrompt>, message: String) -> Result<bool, HostError> {
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    prompts.try_send(InvitePrompt { message, reply }).map_err(|_| HostError::new("another invitation is pending"))?;
+    answer.await.ok().flatten().ok_or_else(|| HostError::new("Invitation cancelled"))
 }
 
 pub struct FilePicker {

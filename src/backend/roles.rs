@@ -62,7 +62,7 @@ pub(super) async fn set_calls(room: &Room, enable: bool) -> Result<()> {
     Ok(())
 }
 
-async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)> {
+pub(super) async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)> {
     ensure!(
         room.state() == RoomState::Joined,
         "join the room to view its roles"

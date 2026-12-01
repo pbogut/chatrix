@@ -108,6 +108,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--roles` uses `/op` to grant the default moderator level and a custom negative level. A member's attempted promotion fails. Cancelling `/deop` keeps the member's own admin level; confirming removes the override and preserves the room's other power levels.
 
+`--invite-warning` cancels `/invite` for a private profile and checks no invitation arrived. Sending the retained command again and confirming delivers the reason in the membership event. Returning to the encrypted workshop restores its draft. Email invitations remain open.
+
 `--avatar-commands` changes the account picture on the rail and the room picture on a peer's screen. Cancelling the native chooser leaves the room picture alone. Changing the room profile by media URL preserves its name, a custom membership field and the account picture.
 
 `--upgrade-commands` checks `/upgraderoom` from an ordinary member and an owner. Cancel keeps the version 11 room. Confirm creates a version 12 replacement with the requested additional creator, an invitation and a link to the predecessor. Returning to the workshop restores its draft.

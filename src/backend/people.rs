@@ -216,10 +216,10 @@ impl Actor {
                 let room = direct_chat(client, &UserId::parse(id)?).await?;
                 self.select_direct_chat(&room).await?;
             }
-            People::Invite(user, room) => return self.invite_person(client, user, room, None).await,
+            People::Invite(user, room) => return self.invite_person(client, &user, &room, None, None).await,
             People::ConfirmInvite { user, room, session, never_warn } => {
                 ensure!(self.handle.media.session_id().as_ref() == Some(&session), "session changed");
-                return self.invite_person(client, user, room, Some(never_warn)).await;
+                return self.invite_person(client, &user, &room, None, Some(never_warn)).await;
             }
             People::Ignore(id, ignore) => {
                 let user = UserId::parse(&id)?;
@@ -241,14 +241,15 @@ impl Actor {
         Ok(Value::Null)
     }
 
-    async fn invite_person(
-        &self, client: &matrix_sdk::Client, user: String, room: String, never_warn: Option<bool>,
+    pub(super) async fn invite_person(
+        &self, client: &matrix_sdk::Client, user: &str, room: &str, reason: Option<&str>, never_warn: Option<bool>,
     ) -> Result<Value> {
         use matrix_sdk::ruma::api::error::ErrorKind;
         let target = UserId::parse(user)?;
         let room = client.get_room(&matrix_sdk::ruma::RoomId::parse(room)?).context("room not found")?;
         ensure!(room.state() == matrix_sdk::RoomState::Joined, "join the room before inviting people");
-        ensure!(room.power_levels().await?.user_can_invite(room.own_user_id()), "your role cannot invite people to this room");
+        let (_, powers) = super::roles::read_levels(&room).await?;
+        ensure!(powers.user_can_invite(room.own_user_id()), "your role cannot invite people to this room");
         let warn = self.handle.state.read().unwrap().prompt_before_invite();
         if never_warn.is_none() && warn
             && let Err(error) = client.account().fetch_user_profile_of(&target).await
@@ -265,7 +266,7 @@ impl Actor {
                 client, "promptBeforeInviteUnknownUsers", "false",
             ).await?);
         }
-        room.invite_user_by_id(&target).await?;
+        room.invite_user_by_id_with_reason(&target, reason).await?;
         Ok(Value::Null)
     }
 }

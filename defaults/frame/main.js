@@ -418,7 +418,8 @@ export default class Account extends View {
         if (!thread) group("Room and profile", [
           ["/join, /j <room>", "Join a room by ID, alias or link."],
            ["/goto, /view <room>", "Open a room or preview it before joining."],
-           ["/part [#room:server]", "Review leaving this room or another joined room."],
+          ["/part [#room:server]", "Review leaving this room or another joined room."],
+          ["/invite @user:server [reason]", "Invite someone to this room."],
           ["/nick <name>", "Change your account display name."], ["/myroomnick <name>, /roomnick <name>", "Change your name in this room."],
           ["/myavatar, /myroomavatar, /roomavatar [mxc_url]", "Set your account, room profile or room picture. Omit the URL to choose a file."],
           ["/roomname <name>", "Rename this room."], ["/topic [topic]", "Read or change the room topic."],

@@ -2139,12 +2139,24 @@ impl Room {
     /// * `user_id` - The `UserId` of the user to invite to the room.
     #[instrument(skip_all)]
     pub async fn invite_user_by_id(&self, user_id: &UserId) -> Result<()> {
+        self.invite_user_by_id_with_reason(user_id, None).await
+    }
+
+    /// Invite a Matrix user, optionally including a reason in the membership event.
+    #[instrument(skip_all)]
+    pub async fn invite_user_by_id_with_reason(
+        &self,
+        user_id: &UserId,
+        reason: Option<&str>,
+    ) -> Result<()> {
         #[cfg(feature = "e2e-encryption")]
         if self.client.inner.enable_share_history_on_invite {
             shared_room_history::share_room_history(self, user_id.to_owned()).await?;
         }
 
-        let recipient = InvitationRecipient::UserId(InviteUserId::new(user_id.to_owned()));
+        let recipient = InvitationRecipient::UserId(assign!(
+            InviteUserId::new(user_id.to_owned()), { reason: reason.map(ToOwned::to_owned) }
+        ));
         let request = invite_user::v3::Request::new(self.room_id().to_owned(), recipient);
         self.client.send(request).await?;
 

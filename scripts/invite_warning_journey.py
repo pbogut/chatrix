@@ -83,3 +83,27 @@ def run(app, server, until, open_element):
     app.press_button("Back to chat")
     app.see("InviteDraft", left=440)
     print("PASS: Close sent no invitation. Invite anyway sent once. Never warn persisted across restart and allowed another hidden profile. Reset preserved the draft and unrelated settings.", flush=True)
+
+    garden = api("createRoom", {"name": "Marjoram", "preset": "private_chat"})["room_id"]
+    app.click("Close", left=70, right=438)
+    app.click("All", right=68)
+    app.press_button("Marjoram")
+    until("command room selected", lambda: app.selected() == garden)
+    command = "/invite @fern:chatrix.test Field survey"
+    app.type_message(command, left=440)
+    app.press_button("Send message")
+    app.see("private")
+    app.press_button("Close")
+    app.see("survey", left=440)
+    members = "rooms/" + quote(garden, safe="") + "/members?membership=invite"
+    assert not api(members)["chunk"]
+    app.press_button("Send message")
+    app.press_button("Invite anyway")
+    invited_fern = until("Fern's invitation", lambda: next((e for e in api(members)["chunk"]
+                         if e["state_key"] == "@fern:chatrix.test"), None))
+    assert invited_fern["content"]["reason"] == "Field survey"
+    assert key not in account_data(server, session, event)
+    app.click("All", right=68)
+    app.click("Encrypted", left=70, right=438)
+    app.see("InviteDraft", left=440)
+    print("PASS: cancelling /invite kept the command in its composer. Confirming invited Fern with the supplied reason and preserved the workshop draft.", flush=True)

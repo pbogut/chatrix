@@ -78,6 +78,7 @@ pub(super) enum ComposerAction {
     MarkDirect(bool),
     OpenRoom { address: String, join: bool },
     ReviewLeave(Option<String>),
+    Invite(matrix_sdk::ruma::OwnedUserId, Option<String>),
     Upgrade(matrix_sdk::ruma::RoomVersionId, Vec<matrix_sdk::ruma::OwnedUserId>),
     ChangeRole(matrix_sdk::ruma::OwnedUserId, Option<matrix_sdk::ruma::Int>),
     DirectChat(matrix_sdk::ruma::OwnedUserId, String),
@@ -203,6 +204,12 @@ pub(super) fn composer_action(
             };
             ensure!(args.next().is_none(), usage);
             return Ok(ComposerAction::ChangeRole(user, level));
+        }
+        "invite" => {
+            room_context.context("use this command in the room composer")?;
+            let (user, reason) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
+            let user = crate::mentions::command_user(user).context("Usage: /invite @user:server [reason]")?;
+            return Ok(ComposerAction::Invite(user, Some(reason.trim()).filter(|s| !s.is_empty()).map(str::to_owned)));
         }
         "remove" | "kick" | "ban" | "unban" => {
             use super::people::Moderation;
