@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, ensure};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::{io::BufRead, process::Stdio};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt},
@@ -11,6 +12,7 @@ use tokio::{
 struct Page {
     name: String,
     url: String,
+    manager: bool,
 }
 
 pub fn loadable_url(url: &Url) -> bool {
@@ -29,6 +31,16 @@ pub struct Viewer {
     content: Content,
     session: String,
     child: Child,
+    id: String,
+    relay: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for Viewer {
+    fn drop(&mut self) {
+        if let Some(task) = self.relay.take() {
+            task.abort();
+        }
+    }
 }
 
 pub enum Content {
@@ -37,6 +49,9 @@ pub enum Content {
 }
 
 impl Viewer {
+    pub fn manager_room(&self, id: &str) -> Option<&str> {
+        (self.id == id && matches!(self.content, Content::Manager(_))).then_some(&self.room)
+    }
     pub fn is_widget(&self, event: &str) -> bool {
         matches!(&self.content, Content::Widget(id) if id == event)
     }
@@ -46,6 +61,7 @@ impl Viewer {
         session: String,
         url: Url,
         name: &str,
+        backend: &crate::backend::Backend,
     ) -> Result<Self> {
         let mut child = tokio::process::Command::new(std::env::current_exe()?)
             .arg("--widget-viewer")
@@ -56,6 +72,7 @@ impl Viewer {
         let mut message = serde_json::to_vec(&Page {
             name: name.into(),
             url: url.into(),
+            manager: matches!(content, Content::Manager(_)),
         })?;
         message.push(b'\n');
         child
@@ -68,20 +85,46 @@ impl Viewer {
             .stdout
             .take()
             .context("missing widget startup response")?;
-        let ready = tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            tokio::io::BufReader::new(output).lines().next_line(),
-        )
-        .await??;
+        let mut lines = tokio::io::BufReader::new(output).lines();
+        let ready =
+            tokio::time::timeout(std::time::Duration::from_secs(10), lines.next_line()).await??;
         ensure!(
             ready.as_deref() == Some("ready"),
             "could not open the widget window"
         );
+        let id = matrix_sdk::ruma::TransactionId::new().to_string();
+        let relay = if matches!(content, Content::Manager(_)) {
+            let mut input = child.stdin.take().context("missing manager pipe")?;
+            let backend = backend.clone();
+            let viewer_id = id.clone();
+            Some(tokio::spawn(async move {
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let Ok(message) = serde_json::from_str::<ManagerRequest>(&line) else {
+                        break;
+                    };
+                    let result = backend
+                        .request(crate::backend::Command::ManagerRequest {
+                            viewer: viewer_id.clone(),
+                            request: message.request,
+                        })
+                        .await
+                        .unwrap_or_else(|e| json!({"error":{"message":e.to_string()}}));
+                    let response = json!([message.id, result]).to_string() + "\n";
+                    if input.write_all(response.as_bytes()).await.is_err() {
+                        break;
+                    }
+                }
+            }))
+        } else {
+            None
+        };
         Ok(Self {
             room,
             content,
             session,
             child,
+            id,
+            relay,
         })
     }
 
@@ -107,10 +150,15 @@ impl Viewer {
     }
 }
 
+#[derive(Deserialize, Serialize)]
+struct ManagerRequest {
+    id: u64,
+    request: Value,
+}
+
 /// This process owns only the webview. EOF from the chat process closes it even
 /// when the main window exited without running Rust destructors.
 pub fn run() -> Result<()> {
-    use std::io::Read;
     use tao::{
         event::{Event, WindowEvent},
         event_loop::{ControlFlow, EventLoopBuilder},
@@ -123,7 +171,7 @@ pub fn run() -> Result<()> {
     let url = Url::parse(&page.url)?;
     ensure!(loadable_url(&url), "unsupported widget URL");
     let origin = url.origin().ascii_serialization();
-    let event_loop = EventLoopBuilder::<()>::with_user_event().build();
+    let event_loop = EventLoopBuilder::<Option<(u64, Value)>>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title(format!("Chatrix widget · {} · {origin}", page.name))
         .with_inner_size(tao::dpi::LogicalSize::new(720., 480.))
@@ -135,10 +183,21 @@ pub fn run() -> Result<()> {
         .replace('&', "&amp;")
         .replace('"', "&quot;")
         .replace('<', "&lt;");
+    let nonce = matrix_sdk::ruma::TransactionId::new().to_string();
+    let key = matrix_sdk::ruma::TransactionId::new().to_string();
+    let script = if page.manager {
+        format!(
+            r#"<script nonce="{nonce}" data-origin="{origin}" data-key="{key}">{}</script>"#,
+            include_str!("manager_frame.js")
+        )
+    } else {
+        String::new()
+    };
     let html = format!(
         r#"<!doctype html><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src {origin}; style-src 'unsafe-inline'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src {origin}; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; base-uri 'none'">
 <style>html,body,iframe{{width:100%;height:100%;border:0;margin:0;display:block}}</style>
+{script}
 <iframe title="Widget content" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer" src="{src}"></iframe>"#
     );
     let builder = WebViewBuilder::new()
@@ -147,6 +206,23 @@ pub fn run() -> Result<()> {
         .with_permission_handler(|_| PermissionResponse::Deny)
         .with_download_started_handler(|_, _| false)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
+    let builder = if page.manager {
+        builder.with_ipc_handler(move |message| {
+            // Some webviews also expose IPC in subframes. Only the outer document has the key.
+            if message.body().len() <= 256 * 1024
+                && let Ok(data) = serde_json::from_str::<Value>(message.body())
+                && data["key"].as_str() == Some(&key)
+                && let Ok(request) = serde_json::from_value::<ManagerRequest>(data)
+            {
+                println!(
+                    "{}",
+                    serde_json::to_string(&request).expect("JSON manager request")
+                );
+            }
+        })
+    } else {
+        builder
+    };
     #[cfg(target_os = "linux")]
     let view = {
         use tao::platform::unix::WindowExtUnix;
@@ -161,14 +237,26 @@ pub fn run() -> Result<()> {
     let view = builder.build(&window)?;
     let proxy = event_loop.create_proxy();
     std::thread::spawn(move || {
-        let _ = std::io::stdin().read(&mut [0u8]);
-        let _ = proxy.send_event(());
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            let Ok(response) = serde_json::from_str(&line) else {
+                break;
+            };
+            if proxy.send_event(Some(response)).is_err() {
+                return;
+            }
+        }
+        let _ = proxy.send_event(None);
     });
     println!("ready");
     event_loop.run(move |event, _, flow| {
         let _ = (&window, &view);
         *flow = match event {
-            Event::UserEvent(())
+            Event::UserEvent(Some((id, response))) => {
+                let _ =
+                    view.evaluate_script(&format!("window.chatrixManagerReply({id},{response})"));
+                ControlFlow::Wait
+            }
+            Event::UserEvent(None)
             | Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..

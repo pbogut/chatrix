@@ -6,10 +6,46 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from urllib.parse import parse_qs, urlencode, urlsplit
-from urllib.request import urlopen
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
+from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
+
+
+def interactive_manager(server, session, room):
+    endpoint = server + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/joined_members"
+    with urlopen(Request(endpoint, headers={"Authorization":"Bearer " + session["access_token"]})) as result:
+        count = len(json.load(result)["joined"])
+    return """<body style="background:#427cbb"><button style="width:160px;height:80px"
+      onclick="parent.postMessage({action:'close_scalar'}, '*')">Close manager</button>
+      <p>Garden integrations</p><output></output><script>
+      const room = new URLSearchParams(location.search).get("room_id");
+      let next = 0;
+      function ask(action, fields = {}) {
+        return new Promise(resolve => {
+          const request_id = ++next;
+          function reply(event) {
+            if (event.source !== parent || event.data?.request_id !== request_id || !("response" in event.data)) return;
+            removeEventListener("message", reply);
+            resolve(event.data.response);
+          }
+          addEventListener("message", reply);
+          parent.postMessage({action, request_id, room_id: room, ...fields}, "*");
+        });
+      }
+      async function run() {
+        const [count, encrypted, send, elsewhere] = await Promise.all([
+          ask("get_membership_count"), ask("get_room_enc_state"),
+          ask("can_send_event", {event_type:"m.room.message", is_state:false}),
+          ask("get_membership_count", {room_id:"!unselected:chatrix.test"}),
+        ]);
+        if (count !== EXPECTED || encrypted !== true || send !== true || !elsewhere?.error?.message)
+          throw Error(JSON.stringify({count, encrypted, send, elsewhere}));
+        document.querySelector("output").textContent = "Room checks passed";
+        document.body.style.background = "#37914a";
+      }
+      run().catch(e => document.querySelector("output").textContent = String(e));
+      </script>""".replace("EXPECTED", str(count))
 
 
 def discovered_login(member, server):
@@ -49,7 +85,8 @@ def element(page, session):
         else:
             query = parse_qs(urlsplit(route.request.url).query)
             assert query["room_id"] == [os.environ["CHATRIX_TEST_ROOM"]]
-            route.fulfill(content_type="text/html", body="<p>Garden integrations</p>")
+            route.fulfill(content_type="text/html", body=interactive_manager(
+                os.environ["CHATRIX_TEST_SERVER"], session, query["room_id"][0]))
     page.context.route("https://manager.example/**", manager)
     later = page.get_by_role("button", name="Later", exact=True)
     page.add_locator_handler(later, lambda: later.click())
@@ -83,6 +120,10 @@ def element(page, session):
     add.click()
     expect(page.frame_locator("iframe[title='Integration manager']").get_by_text("Garden integrations")).to_be_visible(timeout=30000)
     assert "/register" in requests and "/account" in requests and "/ui" in requests
+    frame = page.frame_locator("iframe[title='Integration manager']")
+    expect(frame.get_by_text("Room checks passed")).to_be_visible()
+    frame.get_by_role("button", name="Close manager").click()
+    expect(page.locator("iframe[title='Integration manager']")).to_have_count(0)
     print("PASS: Element's disabled dialog made no manager request. After Chatrix enabled provisioning, Element registered, checked the account and displayed the room's integration manager.", flush=True)
 
 
@@ -183,6 +224,7 @@ def test_manager_window(app, server, until):
     room_id = app.selected()
     version = None
     agreements = []
+    interactive = False
     translated = "https://terms.example/de/privacy"
     def policy_url():
         return "https://terms.example/use/" + version
@@ -228,7 +270,8 @@ def test_manager_window(app, server, until):
                 assert path.path == "/ui" and query["scalar_token"] == ["garden-ticket"]
                 assert query["room_id"] == [room_id] and query["room_name"] == ["Encrypted workshop"]
                 requests.append("ui")
-                self.reply('<body style="background:#427cbb">Garden manager</body>', "text/html")
+                body = interactive_manager(server, session, room_id) if interactive else '<body style="background:#427cbb">Garden manager</body>'
+                self.reply(body, "text/html")
         def log_message(self, *args):
             pass
 
@@ -265,9 +308,9 @@ def test_manager_window(app, server, until):
             account_owner = session["user_id"]
             app.press_button("Connect to manager")
             window = until("manager opened its room-specific page", viewer)
-            def painted():
+            def painted(color="427cbb"):
                 pixels = subprocess.check_output(["import", "-window", window, "-depth", "8", "rgb:-"], env=app.env)
-                return pixels.count(bytes.fromhex("427cbb")) > 10000
+                return pixels.count(bytes.fromhex(color)) > 10000
             until("manager painted its blue page", painted)
             assert requests == ["register", "account", "register", "account", "ui"]
             account_data(server, session, EVENT, {"enabled":False})
@@ -304,10 +347,15 @@ def test_manager_window(app, server, until):
             app.xdo("key", "alt+F4")
             assert app.app.wait(timeout=15) == 0
             app.start()
+            interactive = True
             open_manager()
-            until("remembered terms reopened manager after restart", viewer)
+            window = until("remembered terms reopened manager after restart", viewer)
             assert len(agreements) == 1 and account_data(server, session, "m.accepted_terms") == expected
             print("PASS: cancelling terms sent no agreement. A policy version change cleared the selection. Only the manager's two policy URLs reached its terms endpoint. The accepted translation and other account fields survived restart, and previously accepted policies needed no second selection.", flush=True)
+            until("manager verified the SDK replies on its page", lambda: painted("37914a"))
+            app.xdo("mousemove", "--window", window, "70", "45", "click", "1")
+            until("the manager closed itself", lambda: not viewer())
+            print("PASS: the same manager page in Element and Chatrix read the current member count, encryption state and message permission, received an error for another room and closed from its own button.", flush=True)
         finally:
             service.shutdown()
             thread.join()

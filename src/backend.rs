@@ -440,6 +440,7 @@ pub enum Command {
     AccountPreference(String, String),
     IntegrationProvisioning(bool),
     LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>> },
+    ManagerRequest { viewer: String, request: Value },
     Message {
         room: String,
         row: String,
@@ -2047,8 +2048,18 @@ impl Actor {
                     integrations::Connection::Terms(terms) => return Ok(json!({"terms":terms})),
                     integrations::Connection::Open(url) => {
                         self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
-                            crate::widget_viewer::Content::Manager(reviewed), session, url, "Integration manager").await?);
+                            crate::widget_viewer::Content::Manager(reviewed), session, url, "Integration manager", &self.handle).await?);
                     }
+                }
+            }
+            Command::ManagerRequest { viewer, request } => {
+                let window = self.widget_viewer.as_mut().context("integration manager closed")?;
+                ensure!(window.active(&self.handle)?, "integration manager no longer active");
+                let room = window.manager_room(&viewer).context("integration manager changed")?.to_owned();
+                if request["action"] == "close_scalar" {
+                    self.widget_viewer = None;
+                } else {
+                    return integrations::room_query(self.timeline(&room)?.room(), &request).await;
                 }
             }
             Command::AccountPreference(key, value) => {
@@ -2170,7 +2181,7 @@ impl Actor {
                     }
                 });
                 self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
-                    crate::widget_viewer::Content::Widget(event), session, url, &review.name).await?);
+                    crate::widget_viewer::Content::Widget(event), session, url, &review.name, &self.handle).await?);
             }
             Command::ChangeWidgetLayout { room, id, change } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");

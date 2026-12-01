@@ -10,6 +10,37 @@ pub(super) enum Connection {
     Terms(Vec<Term>),
 }
 
+pub(super) async fn room_query(room: &matrix_sdk::Room, request: &Value) -> Result<Value> {
+    ensure!(
+        request["room_id"] == room.room_id().as_str(),
+        "the requested room is not open"
+    );
+    ensure!(
+        room.state() == matrix_sdk::RoomState::Joined,
+        "join the room first"
+    );
+    match request["action"].as_str() {
+        Some("get_membership_count") => Ok(room.joined_members_count().into()),
+        Some("get_room_enc_state") => Ok(super::room_access::RoomAccess::encryption(room)
+            .context("room encryption is not known yet")?
+            .into()),
+        Some("can_send_event") => {
+            let kind = request["event_type"]
+                .as_str()
+                .context("missing event type")?;
+            let levels = room.power_levels_or_default().await;
+            let allowed = if request["is_state"].as_bool() == Some(true) {
+                levels.user_can_send_state(room.own_user_id(), kind.into())
+            } else {
+                levels.user_can_send_message(room.own_user_id(), kind.into())
+            };
+            ensure!(allowed, "you do not have permission to send that event");
+            Ok(Value::Bool(true))
+        }
+        _ => anyhow::bail!("unsupported integration manager action"),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Manager {
     api: Url,
