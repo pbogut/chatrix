@@ -111,13 +111,13 @@ function creationGroup(count, expanded, reveal) {
 }
 
 export default class Timeline extends View {
-  init() {
+  init(_, cx) {
     this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
     this.input.on("submit", (_, cx) => this.submit(cx));
     this.reactionChoices = new EmojiChoices((emoji, cx) => {
       if (this.mode === "React" && !this.busy) { this.input.set_value(emoji); this.submit(cx); }
-    });
+    }, cx);
     this.search = InputState.new({placeholder: "Find a destination room…"});
     this.search.on("change", (_, cx) => cx.notify());
     this.query = InputState.new({placeholder: "Find messages…"});

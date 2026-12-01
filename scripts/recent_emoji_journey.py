@@ -67,7 +67,8 @@ def chatrix(alice, server, until, open_element):
     alice.click("Threads", left=800)
     alice.click("Garden", left=800)
     alice.press_button("Choose thread emoji")
-    alice.press_button("Insert rocket")
+    until("thread picker offers both frequently used choices", lambda: choice("frequently used rocket"))
+    alice.xdo("key", "Right", "Right", "Return")
     alice.xdo("type", "Launch")
     alice.xdo("key", "Return")
     history = server + "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="") + "/messages?dir=b&limit=20"

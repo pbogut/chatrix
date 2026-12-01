@@ -1,5 +1,5 @@
 import { div, list } from "gpui-kit";
-import { Button, Input, InputState, Popup, h_flex, v_flex } from "gpui-base";
+import { Button, Input, InputState, Popup, VirtualListScrollHandle, h_flex, v_flex } from "gpui-base";
 import { emojiCatalog, frequentEmoji, recordEmojiUse } from "chatrix";
 import { emojiForEmoticon } from "./emoticons.js";
 
@@ -11,20 +11,32 @@ const quick = [
 let catalog;
 const recentName = "Frequently used";
 const tabIcons = ["🕒", "😀", "🐕", "🍎", "⚽", "🚗", "💡", "⁉️", "🏁"];
+const steps = {left:-1, right:1, up:-8, down:8};
 
 export class EmojiChoices {
-  constructor(choose) {
+  constructor(choose, cx) {
     this.choose = choose;
+    this.gridScroll = VirtualListScrollHandle.new();
+    cx.bind_keys(Object.keys(steps).map(key => ({
+      keystroke:key, action:"emoji-result-" + key, context:"ChatrixEmojiSearch > Input",
+    })));
     this.search = InputState.new({placeholder:"Search emoji"});
-    this.search.on("change", (_, cx) => { this.category = null; cx.notify(); });
+    this.search.on("change", (_, cx) => {
+      this.category = null;
+      this.highlight = this.search.value().trim() ? 0 : -1;
+      this.gridScroll.scroll_to_item(0);
+      cx.notify();
+    });
     this.search.on("submit", (_, cx) => {
-      if (this.search.value().trim() && this.first) this.choose(this.first.emoji, cx);
+      if (this.highlighted) this.choose(this.highlighted, cx);
     });
   }
   start(cx) {
     catalog ??= emojiCatalog();
     this.tabFocus ??= tabIcons.map(() => cx.focus_handle());
     this.category = null;
+    this.highlight = -1;
+    this.gridScroll.scroll_to_item(0);
     this.search.set_value("");
     this.search.focus();
   }
@@ -42,7 +54,8 @@ export class EmojiChoices {
     const groups = [{name:recentName, choices:query ? recent.filter(matches) : recent}, ...this.groups];
     const enabled = groups.filter(group => group.choices.length);
     const active = enabled.find(group => group.name === this.category) ?? enabled[0];
-    this.first = active?.choices[0];
+    const highlighted = active?.choices[this.highlight]?.emoji;
+    this.highlighted = !mayRemove && own?.includes(highlighted) ? null : highlighted;
     const cell = (choice, inGrid, recent = false) => {
       const selected = own?.includes(choice.emoji);
       const verb = own ? (selected ? "Remove " : "React with ") : "Insert ";
@@ -50,11 +63,14 @@ export class EmojiChoices {
       const code = choice.shortcodes?.[0] ?? choice.shortcode;
       const button = Button.new(label).accessibility_label(label).tooltip(code ? `${choice.name} :${code}:` : choice.name)
         .w(32).h(32).rounded(5).cursor_pointer().hover(el => el.bg(colors.selected))
-        .when(!!selected, el => el.bg(colors.selected)).disabled(!!selected && !mayRemove).child(choice.emoji);
+        .when(!!selected || (inGrid && choice.emoji === highlighted), el => el.bg(colors.selected))
+        .disabled(!!selected && !mayRemove).child(choice.emoji);
       return inGrid ? button.item_action(choice.emoji) : button.on_click((_, cx) => this.choose(choice.emoji, cx));
     };
     const select = (group, cx) => {
       this.category = group.name;
+      this.highlight = -1;
+      this.gridScroll.scroll_to_item(0);
       this.tabFocus[groups.indexOf(group)].focus();
       cx.notify();
     };
@@ -71,14 +87,29 @@ export class EmojiChoices {
         .when(group === active, el => el.bg(colors.selected))
         .on_click((_, cx) => select(group, cx)).child(tabIcons[i]));
     }
-    const root = v_flex().w(268).max_w_full().gap(5).child(tabs)
-      .child(Input.new(this.search).w_full().h(32).px(6).bg(colors.field))
+    const field = div().key_context("ChatrixEmojiSearch").child(Input.new(this.search).w_full().h(32).px(6).bg(colors.field));
+    for (const [key, step] of Object.entries(steps)) field.on_action("emoji-result-" + key, (_, cx) => {
+      if (!active) return;
+      let group = active;
+      let next = this.highlight < 0 ? 0 : this.highlight + step;
+      if (next < 0 || next >= group.choices.length) {
+        const index = enabled.indexOf(group);
+        group = enabled[(index + Math.sign(step) + enabled.length) % enabled.length];
+        next = step < 0 ? group.choices.length - 1 : 0;
+      }
+      this.category = group.name;
+      this.highlight = next;
+      this.gridScroll.scroll_to_item(Math.floor(next / 8), "center");
+      cx.notify();
+    });
+    const root = v_flex().w(268).max_w_full().gap(5).child(tabs).child(field)
       .child(div().text_size(13).child(active?.name ?? "No matching emoji"));
     if (active) {
       const n = Math.ceil(active.choices.length / 8);
       root.child(list("emoji-grid-" + active.name + query, n, i => "row-" + i, i =>
         h_flex().h(32).children(active.choices.slice(i * 8, i * 8 + 8)
           .map(c => cell(c, true, active.name === recentName && !query)))).h(32 * Math.min(n, 5))
+        .track_scroll(this.gridScroll)
         .on_item_click((key, cx) => { if (!key.startsWith("row-")) this.choose(key, cx); }));
     }
     return root.when(!query, el => el.child(div().text_size(13).child("Quick reactions"))
@@ -87,7 +118,7 @@ export class EmojiChoices {
 }
 
 export class EmojiPicker {
-  constructor(input) {
+  constructor(input, cx) {
     this.input = input;
     this.choices = new EmojiChoices((emoji, cx) => {
       this.open = false;
@@ -95,7 +126,7 @@ export class EmojiPicker {
       input.focus();
       recordEmojiUse(emoji);
       cx.notify();
-    });
+    }, cx);
   }
   render(room, thread, colors) {
     if (this.room !== room || this.thread !== thread) {

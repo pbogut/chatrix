@@ -21,7 +21,7 @@ export default class Members extends View {
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.mentions = new MentionCompletion(this.reply, cx);
-    this.emoji = new EmojiPicker(this.reply);
+    this.emoji = new EmojiPicker(this.reply, cx);
     this.reply.set_auto_grow(1, 4);
     this.reply.set_submit_on_enter(true);
     this.reply.on("change", () => {
