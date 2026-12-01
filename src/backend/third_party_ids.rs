@@ -26,7 +26,7 @@ pub(super) async fn identity_server(
     Ok(default_identity_server(client, deployment).await)
 }
 
-async fn default_identity_server(
+pub(super) async fn default_identity_server(
     client: &Client,
     deployment: Option<&ServerConfig>,
 ) -> Option<String> {

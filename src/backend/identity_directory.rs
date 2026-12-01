@@ -22,17 +22,99 @@ struct Translation {
     url: String,
 }
 
-#[derive(Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 struct Term {
     name: String,
     version: String,
     url: String,
 }
 
-#[derive(Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct DirectoryReview {
     pub url: String,
     terms: Vec<Term>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct EmailInvitation {
+    address: String,
+    directory: DirectoryReview,
+    connect: bool,
+}
+
+impl EmailInvitation {
+    async fn destination(
+        room: &matrix_sdk::Room,
+        deployment: &crate::config::Deployment,
+    ) -> Result<(String, bool)> {
+        ensure!(
+            deployment.setting_defaults.third_party_id != Some(false),
+            "email invitations disabled by deployment"
+        );
+        let (_, powers) = super::roles::read_levels(room).await?;
+        ensure!(
+            powers.user_can_invite(room.own_user_id()),
+            "your role cannot invite people to this room"
+        );
+        let config = deployment.default_server_config.as_ref();
+        let client = room.client();
+        let current = super::third_party_ids::fetch_identity_server(&client, config).await?;
+        let (url, connect) = match current {
+            Some(url) => (url, false),
+            None => (super::third_party_ids::default_identity_server(&client, config).await
+                .context("connect an identity server in Security & Privacy > Discovery to invite by email")?, true),
+        };
+        Ok((Directory::new(&url)?.url, connect))
+    }
+
+    pub(super) async fn review(
+        address: String,
+        room: &matrix_sdk::Room,
+        deployment: &crate::config::Deployment,
+    ) -> Result<Self> {
+        let (url, connect) = Self::destination(room, deployment).await?;
+        let directory = review(&url).await?;
+        Ok(Self {
+            address,
+            directory,
+            connect,
+        })
+    }
+
+    pub(super) async fn send(
+        self,
+        room: &matrix_sdk::Room,
+        deployment: &crate::config::Deployment,
+    ) -> Result<()> {
+        use matrix_sdk::ruma::api::client::membership::Invite3pidInit;
+        let (url, connect) = Self::destination(room, deployment).await?;
+        ensure!(
+            url == self.directory.url && (!connect || self.connect),
+            "the identity server changed; review the invitation again"
+        );
+        let client = room.client();
+        let token = authorize(&client, &self.directory).await?;
+        if connect {
+            super::third_party_ids::save_identity_server(
+                &client,
+                None,
+                Some(&url),
+                deployment.default_server_config.as_ref(),
+            )
+            .await?;
+        }
+        room.invite_user_by_3pid(
+            Invite3pidInit {
+                id_server: url.trim_start_matches("https://").to_owned(),
+                id_access_token: token,
+                medium: Medium::Email,
+                address: self.address,
+            }
+            .into(),
+        )
+        .await?;
+        Ok(())
+    }
 }
 
 pub(super) struct SharingRequest {

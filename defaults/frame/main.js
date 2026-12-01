@@ -2,7 +2,7 @@ import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
-import { sendSourceEdit, composerInfo, confirmDeviceFingerprint } from "account";
+import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInvite } from "account";
 import { TextView } from "gpui-base";
 
 const permissionNames = {
@@ -389,6 +389,26 @@ export default class Account extends View {
             });
           }).disabled(!!this.busy))
           .child(button("cancel-verification", "Cancel", () => closeSettings()).disabled(!!this.busy));
+      } else if (this.commandInfo.emailInvite) {
+        const {address, directory, connect} = this.commandInfo.emailInvite;
+        page.child(label(`Your homeserver will send ${address} and the room details to ${directory.url}.`))
+          .child(label("Chatrix will identify your Matrix account to that server."))
+          .when(connect, el => el.child(label("This will connect your account to the default identity server.")))
+          .children(directory.terms.map((term, i) => button("invite-term-" + i, term.name + " · " + term.version,
+            cx => cx.open_url(term.url))))
+          .when(!!this.error, el => el.child(label(this.error)))
+          .child(button("confirm-email-invite", directory.terms.length ? "Agree and invite" : "Send email invitation", cx => {
+            if (this.busy) return;
+            this.busy = true; this.error = ""; cx.notify();
+            cx.spawn(async cx => {
+              try {
+                await confirmEmailInvite();
+                this.commandInfo = {title:"Invitation sent", text:"Invited " + address};
+              } catch (e) { this.error = String(e); }
+              this.busy = false; cx.notify();
+            });
+          }).disabled(!!this.busy))
+          .child(button("cancel-email-invite", "Cancel", () => closeSettings()).disabled(!!this.busy));
       } else if (this.commandInfo.selfRole) {
         const {room, user, level, effective} = this.commandInfo.selfRole;
         page.child(label(`Your power level in this room will be ${effective}. You may lose the ability to change it back.`))
@@ -420,6 +440,7 @@ export default class Account extends View {
            ["/goto, /view <room>", "Open a room or preview it before joining."],
           ["/part [#room:server]", "Review leaving this room or another joined room."],
           ["/invite @user:server [reason]", "Invite someone to this room."],
+          ...(this.commandInfo.emailInvites ? [["/invite email@example.org", "Review an invitation through an identity server."]] : []),
           ["/nick <name>", "Change your account display name."], ["/myroomnick <name>, /roomnick <name>", "Change your name in this room."],
           ["/myavatar, /myroomavatar, /roomavatar [mxc_url]", "Set your account, room profile or room picture. Omit the URL to choose a file."],
           ["/roomname <name>", "Rename this room."], ["/topic [topic]", "Read or change the room topic."],

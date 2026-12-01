@@ -10,7 +10,7 @@ import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from urllib.error import HTTPError
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -74,6 +74,7 @@ def run(app, root, server, until):
     removals = []
     verifications = {}
     deliveries = []
+    email_invitations = []
     class Directory(BaseHTTPRequestHandler):
         def reply(self, code, body):
             data = json.dumps(body).encode()
@@ -100,7 +101,9 @@ def run(app, root, server, until):
                     "name":"Directory policy", "url":base + "/privacy/" + version}}}})
             if self.path.endswith("/account") and auth == "Bearer " + token:
                 return self.reply(200, {"user_id":registrations[-1]})
-            if self.path.endswith("/hash_details") and auth == "Bearer " + token:
+            path = urlsplit(self.path)
+            if path.path.endswith("/hash_details") and (auth == "Bearer " + token
+                    or parse_qs(path.query).get("access_token") == [token]):
                 return self.reply(200, {"algorithms":["none", "sha256"], "lookup_pepper":pepper})
             self.reply(403, {})
 
@@ -120,6 +123,10 @@ def run(app, root, server, until):
             if self.path.endswith("/lookup") and auth == "Bearer " + token:
                 lookups.append(body)
                 return self.reply(200, {"mappings":{hashed(key):mxid for key, mxid in published.items()}})
+            if self.path.endswith("/store-invite") and auth == "Bearer " + token:
+                email_invitations.append(body)
+                return self.reply(200, {"token":"garden-invitation", "display_name":"Guest",
+                                       "public_key":base64.b64encode(secrets.token_bytes(32)).decode().rstrip("=")})
             if self.path.endswith("/requestToken") and auth == "Bearer " + token:
                 medium = self.path.split("/")[-2]
                 if medium == "email":
@@ -265,6 +272,55 @@ def run(app, root, server, until):
             until("only the phone mapping removed", lambda: "447700900101 msisdn" not in published)
             assert published == {"first@chatrix.test email":session["user_id"], "second@chatrix.test email":"@other:chatrix.test"}
             print("PASS: published an email after following its link and a phone after entering its SMS code. Revoking the phone kept both email listings.", flush=True)
+            app.press_button("Back to Security & Privacy")
+            app.press_button("Back to chat")
+            workshop = app.selected()
+            payload = json.dumps({"name":"Potting shed", "preset":"private_chat"}).encode()
+            with urlopen(Request(server + "/_matrix/client/v3/createRoom", payload, headers)) as response:
+                garden = json.load(response)["room_id"]
+            app.click("All", right=68)
+            app.press_button("Potting shed")
+            until("new invitation room opened", lambda: app.selected() == garden)
+            # A disconnected account must opt in before using the deployment default.
+            with urlopen(Request(account_data + "m.identity_server", json.dumps({"base_url":None, "custom":1}).encode(),
+                                 headers, method="PUT")):
+                pass
+            app.xdo("key", "alt+F4")
+            assert app.app.wait(timeout=15) == 0
+            config_file = app.config / "config.json"
+            config = json.loads(config_file.read_text()) if config_file.exists() else {}
+            config["default_server_config"] = {"m.homeserver":{"base_url":server}, "m.identity_server":{"base_url":base}}
+            config_file.write_text(json.dumps(config))
+            app.start()
+            app.see("Potting")
+            counts = len(registrations), len(lookups)
+            app.type_message("/invite guest@chatrix.test", left=440)
+            def review_invite():
+                app.press_button("Send message")
+                app.see("guest@chatrix.test")
+                app.see("default")
+            review_invite()
+            app.press_button("Cancel")
+            app.see("/invite", left=440)
+            assert counts == (len(registrations), len(lookups)) and not email_invitations
+            assert get("m.identity_server") == {"base_url":None, "custom":1}
+            review_invite()
+            app.press_button("Agree and invite")
+            app.see("sent")
+            assert get("m.identity_server") == {"base_url":base, "custom":1}
+            assert len(email_invitations) == 1
+            invite = email_invitations[0]
+            assert invite["room_id"] == garden and invite["address"] == "guest@chatrix.test" and invite["medium"] == "email"
+            endpoint = "rooms/" + quote(garden, safe="") + "/state/m.room.third_party_invite/garden-invitation"
+            with urlopen(Request(server + "/_matrix/client/v3/" + endpoint, headers=headers)) as response:
+                assert json.load(response)["display_name"] == "Guest"
+            app.press_button("Close")
+            until("sent invitation cleared the composer", lambda: not any(
+                "/invite" in word["text"] for word in app.words() if int(word["left"]) >= 440))
+            app.click("Encrypted", left=70, right=438)
+            app.see("Snowdrop", left=440)
+            assert app.selected() == workshop
+            print("PASS: cancelling an email invitation kept the default directory disconnected. Agree and invite connected it, delivered the address to that directory, and created a third-party invitation in the chosen room. The workshop draft survived.", flush=True)
         finally:
             directory.shutdown()
             thread.join()

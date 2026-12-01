@@ -1089,6 +1089,13 @@ pub fn account(
         _ => None,
     };
     let verification_backend = backend.clone();
+    let email_invite = match &initial_page {
+        FramePage::ComposerInfo { room, session, info } if info["emailInvite"].is_object() =>
+            serde_json::from_value(info["emailInvite"].clone()).ok().zip(info["command"].as_str())
+                .map(|(invite, body)| (room.clone(), session.clone(), invite, body.to_owned())),
+        _ => None,
+    };
+    let invite_backend = backend.clone();
     let export = match &initial_page {
         FramePage::RoomExport { room, session, name } => Some((room.clone(), session.clone(), name.clone())),
         _ => None,
@@ -1115,6 +1122,11 @@ pub fn account(
     };
     HostModule::new("account")
         .function("composerInfo", move |_| Ok(composer_info.clone()))
+        .async_function("confirmEmailInvite", move |_| {
+            let (room, session, invitation, body) = email_invite.clone().ok_or_else(|| HostError::new("review an email invitation first"))?;
+            let backend = invite_backend.clone();
+            Ok(async move { execute(backend, Command::ConfirmEmailInvite { room, session, body, invitation }).await })
+        })
         .async_function("confirmDeviceFingerprint", move |_| {
             let (session, device, fingerprint) = fingerprint_review.clone().ok_or_else(|| HostError::new("open a device verification first"))?;
             let backend = verification_backend.clone();

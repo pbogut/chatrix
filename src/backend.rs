@@ -470,6 +470,7 @@ pub enum Command {
     NotificationTargets(Option<(String, bool)>),
     AccountIdentifiers(matrix_sdk::ruma::thirdparty::Medium, IdentifierEdit),
     ReviewIdentityServer(String),
+    ConfirmEmailInvite { room: String, session: String, body: String, invitation: identity_directory::EmailInvitation },
     AddressSharingStatus(DirectoryReview),
     RequestAddressSharing { review: DirectoryReview, medium: matrix_sdk::ruma::thirdparty::Medium, address: String, country: String },
     PublishAddress { medium: matrix_sdk::ruma::thirdparty::Medium, address: String, code: String },
@@ -1685,6 +1686,7 @@ impl Actor {
                             .user_can_send_state(context.own_user_id(), matrix_sdk::ruma::events::StateEventType::RoomPowerLevels);
                         dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some(),
                             "canChangeRoles":can_change_roles,
+                            "emailInvites":self.deployment.setting_defaults.third_party_id != Some(false),
                             "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty())});
                     }
                     messages::ComposerAction::BugReport(text) => {
@@ -1718,6 +1720,12 @@ impl Actor {
                         if let Value::String(message) = result {
                             return Ok(json!({"inviteWarning":message}));
                         }
+                    }
+                    messages::ComposerAction::InviteEmail(address) => {
+                        let context = timeline.room();
+                        let invitation = identity_directory::EmailInvitation::review(address, context, &self.deployment).await?;
+                        return Ok(json!({"title":format!("Email invitation to {}", context.display_name().await?),
+                            "emailInvite":invitation, "command":body}));
                     }
                     messages::ComposerAction::Topic => {
                         let room = timeline.room();
@@ -1781,15 +1789,7 @@ impl Actor {
                     }
                 }
                 let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
-                self.handle.edit(|s| {
-                    let target = crate::media::AttachmentTarget { room: room.clone(), thread: root.clone() };
-                    let entries = s.send_history.entry(target).or_default();
-                    if entries.len() == 100 {
-                        entries.pop_front();
-                    }
-                    entries.push_back(body.clone());
-                });
-                self.clear_sent_draft(&room, &body, root.as_deref()).await;
+                self.record_sent_text(&room, body, root).await;
                 if let Some(destination) = direct_chat {
                     Box::pin(self.select_direct_chat(&destination)).await?;
                 }
@@ -2211,6 +2211,11 @@ impl Actor {
             Command::ReviewIdentityServer(url) => {
                 ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
                 return Ok(serde_json::to_value(identity_directory::review(&url).await?)?);
+            }
+            Command::ConfirmEmailInvite { room, session, body, invitation } => {
+                ensure!(self.handle.media.session_id().as_ref() == Some(&session), "session changed");
+                invitation.send(self.timeline(&room)?.room(), &self.deployment).await?;
+                self.record_sent_text(&room, body, None).await;
             }
             Command::AddressSharingStatus(review) => {
                 return identity_directory::sharing_status(client, &self.current_directory(client).await?, &review).await;

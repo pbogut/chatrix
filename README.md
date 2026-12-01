@@ -50,6 +50,8 @@ Moderators can type `/kick @user:server reason` or `/remove @user:server reason`
 
 Use `/invite @user:server [reason]` in the room composer to invite someone by Matrix ID. If their profile is private or unavailable, the usual invitation warning applies. Cancelling leaves the command in the draft.
 
+To invite someone by email, enter `/invite guest@example.org`. Review the address, identity server and its terms before sending. If you have disconnected your identity server, Chatrix asks before connecting to the default one. Email invitations do not support reasons.
+
 With permission to manage roles, use `/op @user:server` to grant power level 50, or specify another level after the ID. `/deop @user:server` removes the override so the room default applies. Chatrix asks before lowering your own level.
 
 Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H on macOS). Home lets you find someone to message, explore public rooms or create a private group. Private groups and new DMs use encryption by default unless the homeserver specifies otherwise. Home shows which choice applies before creating a group. Returning to a room restores its draft.

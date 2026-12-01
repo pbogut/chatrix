@@ -240,6 +240,18 @@ impl Actor {
         Ok(result?)
     }
 
+    pub(super) async fn record_sent_text(&self, room: &str, body: String, thread: Option<OwnedEventId>) {
+        self.clear_sent_draft(room, &body, thread.as_deref()).await;
+        self.handle.edit(|s| {
+            let target = crate::media::AttachmentTarget { room: room.to_owned(), thread };
+            let entries = s.send_history.entry(target).or_default();
+            if entries.len() == 100 {
+                entries.pop_front();
+            }
+            entries.push_back(body);
+        });
+    }
+
     pub(super) async fn clear_sent_draft(&self, room: &str, body: &str, thread: Option<&EventId>) {
         {
             let mut s = self.handle.state.write().unwrap();

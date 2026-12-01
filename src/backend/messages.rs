@@ -79,6 +79,7 @@ pub(super) enum ComposerAction {
     OpenRoom { address: String, join: bool },
     ReviewLeave(Option<String>),
     Invite(matrix_sdk::ruma::OwnedUserId, Option<String>),
+    InviteEmail(String),
     Upgrade(matrix_sdk::ruma::RoomVersionId, Vec<matrix_sdk::ruma::OwnedUserId>),
     ChangeRole(matrix_sdk::ruma::OwnedUserId, Option<matrix_sdk::ruma::Int>),
     DirectChat(matrix_sdk::ruma::OwnedUserId, String),
@@ -208,6 +209,11 @@ pub(super) fn composer_action(
         "invite" => {
             room_context.context("use this command in the room composer")?;
             let (user, reason) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
+            if linkify::LinkFinder::new().links(user).any(|link|
+                link.kind() == &linkify::LinkKind::Email && link.as_str() == user) {
+                ensure!(reason.trim().is_empty(), "Matrix email invitations do not support a reason");
+                return Ok(ComposerAction::InviteEmail(user.into()));
+            }
             let user = crate::mentions::command_user(user).context("Usage: /invite @user:server [reason]")?;
             return Ok(ComposerAction::Invite(user, Some(reason.trim()).filter(|s| !s.is_empty()).map(str::to_owned)));
         }
