@@ -25,6 +25,7 @@ export default class Members extends View {
     this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
+    cx.bind_keys([{keystroke:"escape", action:"cancel-thread-edit", context:"ChatrixThreadEdit > Input"}]);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
     this.mentions = new MentionCompletion(this.reply, cx);
     this.emoji = new EmojiPicker(this.reply, cx);
@@ -240,6 +241,10 @@ export default class Members extends View {
           .when(prompt === "Reported", el => el.child("Report sent to the homeserver")
             .child(menuAction("Done", () => {})))
           .when(!!target && !!prompt && prompt !== "Reported", el => el.child(v_flex().gap(4)
+            .when(prompt === "Edit", bar => bar.key_context("ChatrixThreadEdit").on_action("cancel-thread-edit", (_, cx) => {
+              if (this.busy) return;
+              this.threadMenu = null; this.reply.focus(); cx.notify();
+            }))
             .when(prompt === "Report", bar => bar.child("Reason for reporting this message")
               .when(!!reportNotice(), d => d.child(TextView.html("thread-report-notice", reportNotice()).scrollable(false).text_color(colors.text)))
               .child(Button.new("ignore-reported").accessibility_label("Ignore sender: " + (this.threadMenu.ignore ? "on" : "off"))

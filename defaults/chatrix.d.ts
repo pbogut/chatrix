@@ -155,6 +155,8 @@ declare module "chatrix" {
   export function rememberComposerSelection(roomId: string, draft: string, start: number, end: number): void;
   /** Replace the saved selection, or append at the end of the room draft. Does not send. */
   export function insertComposerText(roomId: string, text: string): void;
+  /** Return keyboard focus to the visible composer for this room, preserving its selection. */
+  export function focusComposer(roomId: string): void;
   /** A room editor restoring the draft consumes the caret after an insertion, once. */
   export function takeComposerCaret(roomId: string): number | null;
   /** Recall recently submitted text for this open room or thread. Moving past the newest entry restores the unsent draft. */

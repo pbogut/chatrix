@@ -25,6 +25,8 @@ The window sends `previous-room` and `next-room` actions to the root element of 
 
 F6 moves focus through the active space, the room-search button, a room row and the message field. Shift+F6 reverses the order. The window sends `focus-active-space` to the `spaces` block, `focus-room-search` and `focus-room-row` to `rooms`, and `focus-chat` to `composer` or to `timeline` on Home. Add each handler to the rendered root only when its target exists. In the room list, wrap the search control in a `div().key_context("ChatrixRoomListSearch")` so F6 continues from search. Focus the selected room if it is in the list, otherwise the first room shown. Moving focus leaves the open chat unchanged.
 
+After cancelling an inline reply or edit, call `focusComposer(roomId)` to return typing to the room draft. The visible composer receives `focus-chat` while that room is open. Focus the existing editor so it keeps its selection. A thread panel should focus its own reply field after cancelling a thread edit.
+
 ## Layout files
 
 The app watches `layout.json`. You can keep named copies beside it and copy one over `layout.json` to activate it. Rows lay out their `children` horizontally; columns lay them out vertically. A `block` has an `id` and a `content.mod` name. IDs identify panel instances, so use a different ID for each block. A size of `{"px": 220}` fixes that dimension. `{"weight": 1}` shares the remaining space. The default members block has `"when":"roomDetails"`: it takes space only while a room panel is open. Remove `when` to keep members visible, or remove the block to omit the panel.

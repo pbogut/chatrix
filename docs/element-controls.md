@@ -441,7 +441,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Undo edit | Mod+Z | Composer | `--drafts` uses Ctrl+Z on Linux to remove the final letter from a two-line draft. The previously sent message stays in the timeline. |
 | Redo edit | Ctrl+Y, Cmd+Shift+Z on macOS | Composer | `--drafts` restores the final letter with Ctrl+Y on Linux and copies both lines from the editor. |
 | Start / end of draft | Mod+Home / Mod+End | Composer | `--drafts` inserts a letter at each end with Ctrl+Home and Ctrl+End on Linux. The preceding message stays at the same height. |
-| Cancel reply or edit | Escape | Active composer reply or edit | Cancel, then send a plain message and inspect its relations. |
+| Cancel reply or edit | Escape | Focus in a room reply, room edit or thread edit | `--message-selection` cancels a room reply and edit, types at the original draft caret and sends an ordinary message with no reply or edit relation. Cancelling a thread edit returns typing to the thread draft. Neither discarded edit reaches the peer. |
 | Edit previous / next message | Up / Down | Composer, at the edit navigation boundary | Walk between two editable messages and check which one changes after saving. |
 | Previous / next send history | Ctrl+Alt+Up / Down | Focused composer. The latest 100 entries per room or thread stay in memory for this session. | `--drafts` recalls two messages, restores the unsent text and repeats after replacing the composer. Another room keeps its own history. `--threads` recalls a mention and a multiline reply in the thread, then returns to the unsent thread draft. |
 | Sticker picker | Mod+semicolon | Composer, sticker integration available | Cancel once, then pick a sticker and check its event type on the peer. |

@@ -13,7 +13,7 @@ import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
 import { pollResults, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
-import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, openMessageShare, openMessageSource } from "chatrix";
+import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, focusComposer, openMessageShare, openMessageSource } from "chatrix";
 
 const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
@@ -116,6 +116,7 @@ function creationGroup(count, expanded, reveal) {
 export default class Timeline extends View {
   init(_, cx) {
     this.homeFocus = cx.focus_handle();
+    cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
     this.input.on("submit", (_, cx) => this.submit(cx));
@@ -163,6 +164,7 @@ export default class Timeline extends View {
       this.ignoreSender = null;
       if (name === "Forward") this.forwardPicker = new ForwardPicker(this.room, r.id);
       this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
+      if (["Reply", "Thread", "Edit"].includes(name)) this.input.focus();
       if (name === "React") this.reactionChoices.start(cx);
       if (name === "Copy link" || name === "Retry") this.submit(cx);
       cx.notify();
@@ -192,6 +194,11 @@ export default class Timeline extends View {
       if (r.status) actions.push("Cancel");
     }
     const panel = v_flex().bg(colors.panel).border_t(1).border_color(colors.border).p(8).gap(4)
+      .when(["Reply", "Thread", "Edit"].includes(this.mode), el => el.key_context("ChatrixMessageEdit")
+        .on_action("cancel-message-edit", (_, cx) => {
+          if (this.busy) return;
+          this.target = null; focusComposer(this.room); cx.notify();
+        }))
       .child(h_flex().items_center().gap(8).child(div().flex_1().child(r.body.slice(0, 80)))
           .child(button("Close", cx => { this.target = null; cx.notify(); })));
     if (this.mode === "Vote" && r.poll) {

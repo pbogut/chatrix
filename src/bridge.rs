@@ -83,6 +83,7 @@ fn emoji_catalog() -> Value {
 pub enum FramePage {
     #[default]
     Chat,
+    FocusComposer { room: String, session: String },
     Account,
     Keyboard,
     Room { id: String, tab: &'static str },
@@ -115,6 +116,8 @@ pub fn chat(
     let playback = media.clone();
     let recorder = frame.clone();
     let composer_frame = frame.clone();
+    let composer_focus = frame.clone();
+    let focus_media = backend.media.clone();
     let location = frame.clone();
     let share = frame.clone();
     let share_backend = backend.clone();
@@ -926,6 +929,13 @@ pub fn chat(
                 }
                 Ok(HostValue::Null)
             })
+        })
+        .function("focusComposer", move |args| {
+            let room = args.string(0)?.to_owned();
+            let session = focus_media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            composer_focus.try_send(FramePage::FocusComposer { room, session })
+                .map_err(|_| HostError::new("window closed"))?;
+            Ok(HostValue::Null)
         })
         .function("openRoomSettings", move |args| {
             let id = args.string(0)?;

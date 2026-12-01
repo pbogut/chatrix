@@ -488,6 +488,19 @@ impl ChatWindow {
             while let Ok(page) = frame_rx.recv().await {
                 if this
                     .update_in(cx, |this, window, cx| {
+                        if let bridge::FramePage::FocusComposer { room, session } = &page {
+                            if matches!(this.frame_page, bridge::FramePage::Chat)
+                                && this.profile_panel.is_none() && this.switcher_panel.is_none()
+                                && this.menu.is_none() && !window.has_active_prompt()
+                                && this.backend.media.session_id().as_ref() == Some(session)
+                                && this.backend.state.read().unwrap().selection.room == *room
+                                && let Some(panel) = this.panels.get("composer")
+                                && this.chat_focus.contains(&panel.focus, window)
+                            {
+                                ShellRoot::dispatch_root_action(&panel.root, "focus-chat", window, cx);
+                            }
+                            return;
+                        }
                         if (this.frame.is_none() && this.share_view.is_none())
                             || matches!(page, bridge::FramePage::Chat)
                         {
