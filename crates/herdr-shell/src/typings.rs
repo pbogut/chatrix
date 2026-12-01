@@ -2530,6 +2530,8 @@ const BASE: &str = r#"  /** A row. */
     copy_code_blocks(value?: boolean): this;
     /** In a list row, dispatch matching link URLs to the list's on_item_click handler. */
     item_link(urlPrefix: string): this;
+    /** Resolve this exact image src against the application's assets. Other URLs keep their network policy. */
+    embedded_image(asset: string): this;
     /** Number code lines in the gutter. Gutter text is excluded from selection and copying. */
     code_line_numbers(value?: boolean): this;
     /** Add an expand/collapse button to long code blocks. Defaults to collapsed. */

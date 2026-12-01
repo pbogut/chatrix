@@ -110,6 +110,10 @@ Chatrix reveals Element's two spoilers independently, with their reasons. Elemen
 
 `--commands` completes a member mention and checks Bob's avatar in the picker, in the draft and after restart. Bob receives the linked Matrix ID and `m.mentions`. `--threads` checks a completed mention on a thread reply. The live suite decrypts an image with a mention in its caption.
 
+`--links` clicks a `matrix.to` mention in the DM to open Bob's profile. Clicking a `matrix:` room link inside a thread reply returns to the encrypted workshop and its unsent draft.
+
+`--mention-images` measures Bob's blue picture beside a received mention and the workshop's pink picture inside a thread reply. Both disappear when Element disables mention avatars. A Chatrix device override restores them across restart; resetting the account restores the switch in Element.
+
 `--message-selection` copies parts of two messages in display order. It quotes a word at the saved room caret and a formatted reply in its own thread. The peer receives both edits, and the room draft survives the thread send. Whitespace can be copied but not quoted.
 
 The same journey pins, unpins, reacts to and forwards a thread reply. Bob receives the forward in the encrypted workshop. Alice edits a multiline reply and removes it with a reason. The edit targets the reply's original event ID. Both drafts survive.

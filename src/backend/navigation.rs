@@ -155,7 +155,7 @@ impl super::Backend {
     }
 }
 
-fn parse_link(link: &str) -> Result<(MatrixId, Vec<OwnedServerName>)> {
+pub(super) fn parse_link(link: &str) -> Result<(MatrixId, Vec<OwnedServerName>)> {
     if link.starts_with("https://matrix.to/") {
         let uri = MatrixToUri::parse(link).context("invalid matrix.to link")?;
         Ok((uri.id().clone(), uri.via().to_vec()))

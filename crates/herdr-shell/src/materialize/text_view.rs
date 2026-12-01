@@ -29,8 +29,8 @@ const IMAGE_TIMEOUT: Duration = Duration::from_secs(30);
 
 type ImageResult = Result<Arc<RenderImage>, ImageCacheError>;
 
-pub(super) fn with_policy(view: TextView, policy: Rc<Policy>) -> impl IntoElement {
-    PolicyTextView { view, policy }
+pub(super) fn with_policy(view: TextView, policy: Rc<Policy>, embedded: Vec<SharedUri>) -> impl IntoElement {
+    PolicyTextView { view, policy, embedded }
 }
 
 /// CLI check constructs elements without drawing. Only layout may initialize
@@ -38,6 +38,7 @@ pub(super) fn with_policy(view: TextView, policy: Rc<Policy>) -> impl IntoElemen
 struct PolicyTextView {
     view: TextView,
     policy: Rc<Policy>,
+    embedded: Vec<SharedUri>,
 }
 
 impl IntoElement for PolicyTextView {
@@ -67,7 +68,7 @@ impl Element for PolicyTextView {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        self.view = image_sources(self.view.clone(), self.policy.clone(), window, cx);
+        self.view = image_sources(self.view.clone(), self.policy.clone(), self.embedded.clone(), window, cx);
         self.view.request_layout(id, inspector_id, window, cx)
     }
 
@@ -102,6 +103,7 @@ impl Element for PolicyTextView {
 fn image_sources(
     view: TextView,
     policy: Rc<Policy>,
+    embedded: Vec<SharedUri>,
     window: &mut Window,
     cx: &mut App,
 ) -> TextView {
@@ -128,6 +130,9 @@ fn image_sources(
         }
     });
     view.image_source(move |uri| {
+        if embedded.contains(uri) {
+            return ImageSource::Resource(gpui::Resource::Embedded(crate::AppAssets::cache_key(uri)));
+        }
         let images = images.clone();
         let uri = uri.clone();
         ImageSource::Custom(Arc::new(move |window, cx| {

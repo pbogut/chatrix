@@ -17,6 +17,7 @@ mod invite_policy;
 mod leaving;
 mod media_policy;
 mod membership;
+mod mention_images;
 mod messages;
 mod mjolnir;
 mod navigation;

@@ -7557,6 +7557,7 @@ impl ShellRuntime {
                 "item_action",
                 "item_key_action",
                 "item_link",
+                "embedded_image",
                 "on_last_visible_item",
                 "on_item_secondary_click",
                 "on_change",
@@ -8650,6 +8651,7 @@ impl ShellRuntime {
             | "item_action"
             | "item_key_action"
             | "item_link"
+            | "embedded_image"
             | "content_focus_handle"
             | "key_context"
             | "aria_level"
@@ -8716,6 +8718,7 @@ impl ShellRuntime {
                     "item_action" => "item_action",
                     "item_key_action" => "item_key_action",
                     "item_link" => "item_link",
+                    "embedded_image" => "embedded_image",
                     "content_focus_handle" => "content_focus_handle",
                     "key_context" => "key_context",
                     "aria_level" => "aria_level",

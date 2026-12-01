@@ -167,6 +167,7 @@ pub fn chat(
     let section_announcement = backend.clone();
     let home = backend.clone();
     let themes = backend.clone();
+    let mention_images = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
         .component("AudioSeekBar", move |args, _, _| audio_seek_bar::build(args, &seek_bar))
@@ -1104,6 +1105,10 @@ pub fn chat(
             Ok(crate::mentions::markup(&id).into())
         })
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
+        .function("messageMentionImages", move |args| {
+            let state = mention_images.state.read().unwrap();
+            Ok(host(state.mention_images(args.string(0)?, &mention_images.media)))
+        })
         .function("messageSpoilers", |args| {
             Ok(host(crate::spoilers::render(args.string(0)?, &string_array(args.value(1)?)?)))
         })

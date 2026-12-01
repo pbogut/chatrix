@@ -399,6 +399,10 @@ def capture(root, output, mode):
                         from code_block_journey import element
                         element(page)
                         return
+                    if mode == "--mention-images":
+                        from mention_image_journey import element
+                        element(page)
+                        return
                     if mode == "--gif-autoplay":
                         from gif_journey import element
                         element(page)

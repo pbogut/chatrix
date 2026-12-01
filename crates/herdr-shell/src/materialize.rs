@@ -324,6 +324,7 @@ struct Behavior {
     raw_html: Option<bool>,
     on_link_click: Option<CallbackId>,
     item_link_prefixes: Vec<String>,
+    embedded_images: Vec<gpui::SharedUri>,
     /// HERDR: `on_selection_change(handler)` on a TextView.
     on_selection_change: Option<CallbackId>,
     /// HERDR: `highlight_range(start, end, color)` on a TextView, in UTF-16
@@ -1347,7 +1348,7 @@ fn materialize_text_view(
         });
     }
     Styled::style(&mut view).refine(&refinement);
-    text_view::with_policy(view, spec.policy).into_any_element()
+    text_view::with_policy(view, spec.policy, behavior.embedded_images).into_any_element()
 }
 
 #[inline(never)]
@@ -4002,6 +4003,11 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         "item_link" => {
             if let [value] = args && let Ok(prefix) = value.as_str() {
                 behavior.item_link_prefixes.push(prefix.to_owned());
+            }
+        }
+        "embedded_image" => {
+            if let [value] = args && let Ok(path) = value.as_str() {
+                behavior.embedded_images.push(path.to_owned().into());
             }
         }
         "accessibility_label" => {

@@ -1,16 +1,21 @@
 import { Button, TextView, v_flex } from "gpui-base";
-import { messageSpoilers } from "chatrix";
+import { messageMentionImages, messageSpoilers } from "chatrix";
 
 // Bound to one timeline. An edit replaces the old HTML and conceals it again.
 export class Spoilers {
   constructor() {
     this.rows = new Map();
   }
-  render(id, html, size, {colors, showCodeLineNumbers, expandCodeByDefault, enableSyntaxHighlightLanguageDetection}) {
-    const text = body => TextView.html(id, body).scrollable(false).copy_code_blocks()
-      .item_link("https://matrix.to/#/").item_link("matrix:")
-      .code_line_numbers(showCodeLineNumbers).expandable_code_blocks(expandCodeByDefault)
-      .highlight_code_blocks(enableSyntaxHighlightLanguageDetection).text_size(size).text_color(colors.text);
+  render(id, html, size, {colors, showMentionAvatars, showCodeLineNumbers, expandCodeByDefault, enableSyntaxHighlightLanguageDetection}) {
+    const text = body => {
+      const mentions = showMentionAvatars && /matrix\.to\/#\/|matrix:/i.test(body) ? messageMentionImages(body) : null;
+      const view = TextView.html(id, mentions?.html ?? body).scrollable(false).copy_code_blocks()
+        .item_link("https://matrix.to/#/").item_link("matrix:")
+        .code_line_numbers(showCodeLineNumbers).expandable_code_blocks(expandCodeByDefault)
+        .highlight_code_blocks(enableSyntaxHighlightLanguageDetection).text_size(size).text_color(colors.text);
+      for (const asset of mentions?.assets ?? []) view.embedded_image(asset);
+      return view;
+    };
     if (!/data-mx-spoiler/i.test(html)) {
       this.rows.delete(id);
       return text(html);
