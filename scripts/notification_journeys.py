@@ -370,7 +370,7 @@ def room_sound(alice, bob, api, until, root):
     room_data = "user/%40bob%3Achatrix.test/rooms/" + quote(dm, safe="") + "/account_data/im.vector.web.settings"
     api(bob, room_data, "PUT", {"keep":"untouched"})
     def open_sound():
-        bob.click("Info", left=440)
+        bob.press_button("Room info")
         bob.click("settings", left=800)
         bob.see("General")
         bob.click("Notifications", buttons=True)

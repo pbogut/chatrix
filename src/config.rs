@@ -380,6 +380,11 @@ pub fn install(home: &Path) -> Result<()> {
         ("lock.svg", include_str!("../defaults/icons/lock.svg")),
         ("threads.svg", include_str!("../defaults/icons/threads.svg")),
         (
+            "room-info.svg",
+            include_str!("../defaults/icons/room-info.svg"),
+        ),
+        ("search.svg", include_str!("../defaults/icons/search.svg")),
+        (
             "invitation.svg",
             include_str!("../defaults/icons/invitation.svg"),
         ),

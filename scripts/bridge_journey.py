@@ -16,7 +16,7 @@ def bridges(alice, bob, api, room):
         assert all(w["text"].casefold() != "bridges" for w in app.words(True, enlarged=True))
 
     for app in (alice, bob):
-        app.click("Info", left=800)
+        app.press_button("Room info")
         general(app)
         absent(app)
         app.click("chat")
@@ -54,7 +54,7 @@ def bridges(alice, bob, api, room):
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
-    bob.click("info", left=440)
+    bob.press_button("Room info")
     general(bob)
     bob.click("Bridges", buttons=True)
     bob.see("Maple")
@@ -75,7 +75,7 @@ def bridges(alice, bob, api, room):
     labs()
     bob.see("deployment)")
     bob.click("chat")
-    bob.click("info", left=440)
+    bob.press_button("Room info")
     general(bob)
     bob.click("Bridges", buttons=True)
     bob.see("advertise")

@@ -124,7 +124,7 @@ def links(alice, bob, api, until):
     bob.see("Iris", left=440)
     api(alice, garden_path + "/leave", "POST", {})
     bob.click("Foxglove", left=70, right=438)
-    bob.click("info", left=440)
+    bob.press_button("Room info")
     bob.click("Invite", left=800)
     bob.click("Name", left=800)
     bob.xdo("type", person)

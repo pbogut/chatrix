@@ -83,7 +83,7 @@ def run(alice, bob, until, server):
              "formatted_body":"Green <strong>fern</strong> leaf", "m.relates_to":{"rel_type":"m.thread",
              "event_id":first, "is_falling_back":True, "m.in_reply_to":{"event_id":first}}}
     reply_id = api("/send/m.room.message/three", reply)["event_id"]
-    alice.click("Info", left=440)
+    alice.press_button("Room info")
     alice.click("Threads", left=800)
     alice.click("Willow", left=800)
     alice.see("fern", left=800)

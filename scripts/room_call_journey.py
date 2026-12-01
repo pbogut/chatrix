@@ -30,7 +30,7 @@ def call_permissions(alice, bob, api, room):
             assert allowed and "event_id" in result, (kind, result, api(bob, powers), api(bob, state+"m.room.create/"))
 
     for app in (alice, bob):
-        app.click("Info", left=800)
+        app.press_button("Room info")
         app.click("settings", left=800)
         app.click("Video", buttons=True)
     bob.see("permissions")
@@ -63,7 +63,7 @@ def call_permissions(alice, bob, api, room):
     assert bob.app.wait(timeout=15) == 0
     (bob.config / "config.json").write_text(json.dumps({"element_call":{"disable":True}}))
     bob.start()
-    bob.click("info", left=440)
+    bob.press_button("Room info")
     bob.click("settings", left=800)
     bob.see("General")
     assert not any(w["text"] == "Video" for w in bob.words(True, enlarged=True))

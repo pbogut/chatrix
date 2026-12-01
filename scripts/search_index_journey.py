@@ -113,7 +113,7 @@ def check_index(alice, bob, until):
         alice.start()
         alice.see("LavenderDraft", left=440)
         alice.see("Offline", left=68, right=438)
-        alice.click("Search", left=440)
+        alice.press_button("Search this room")
         alice.click("all", left=440)
         alice.click("device", left=440)
         alice.see("indexed", left=440)

@@ -159,26 +159,19 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                    stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
-        if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--space-tree"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--timezone"], ["--send-scroll"], ["--effects"])
-                or (sys.argv[1:] in (["--room-notifications"], ["--location"]) and name == "bob")
-                or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
-                or sys.argv[1:] == ["--startup"] or (sys.argv[1:] == ["--sessions"] and name == "laptop")
-                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"], ["--avatar-commands"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--upgrade-commands"], ["--roles"], ["--addresses"], ["--widgets"], ["--link-previews"], ["--preview-policy"], ["--devtools"])
-                or (sys.argv[1:] == ["--notification-email"] and name == "reset")
-                or (sys.argv[1:] in (["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"]) and name == "bob")):
-            runtime = root / f"{name}-runtime"
-            runtime.mkdir(mode=0o700)
-            self.env.update(XDG_RUNTIME_DIR=str(runtime), GSETTINGS_BACKEND="memory",
-                            ATSPI_DBUS_IMPLEMENTATION="dbus-daemon")
-            self.env.pop("AT_SPI_BUS_ADDRESS", None)
-            launcher = subprocess.Popen(["/usr/lib/at-spi-bus-launcher", "--launch-immediately"], env=self.env)
-            cleanup.callback(stop, launcher)
-            until("screen reader bus", lambda: self.run("gdbus", "call", "--session", "--dest", "org.a11y.Bus",
-                  "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress", check=False).returncode == 0)
-            self.run("gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
-                     "--method", "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>")
+        # Header actions are icons. Address them by their accessible names in
+        # every journey, including the shared sign-in and People helpers.
+        runtime = root / f"{name}-runtime"
+        runtime.mkdir(mode=0o700, exist_ok=True)
+        self.env.update(XDG_RUNTIME_DIR=str(runtime), GSETTINGS_BACKEND="memory",
+                        ATSPI_DBUS_IMPLEMENTATION="dbus-daemon")
+        self.env.pop("AT_SPI_BUS_ADDRESS", None)
+        launcher = subprocess.Popen(["/usr/lib/at-spi-bus-launcher", "--launch-immediately"], env=self.env)
+        cleanup.callback(stop, launcher)
+        until("screen reader bus", lambda: self.run("gdbus", "call", "--session", "--dest", "org.a11y.Bus",
+              "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress", check=False).returncode == 0)
+        self.run("gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
+                 "--method", "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>")
         if name == "alice" and sys.argv[1:] == ["--location"]:
             portal = subprocess.Popen(["/usr/bin/python3", "scripts/location-portal.py", str(root)], env=self.env)
             cleanup.callback(stop, portal)
@@ -401,7 +394,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.see("Private")
 
     def open_room_people(self):
-        self.click("info", left=440)
+        self.press_button("Room info")
         self.click("People", left=710)
 
     def member_text_x(self):
@@ -1068,13 +1061,21 @@ with ExitStack() as cleanup:
         print("PASS: the peer decrypted messages after access token expiry, both before and after a cold start. Chatrix kept the device, rotated the stored refresh token and restored the draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--accessibility"]:
-        expected = {"Open room settings", "Room info: Encrypted workshop", "Search this room", "2 members",
+        expected = {"Open room settings", "Room info", "Room info: Encrypted workshop", "Search this room", "2 members",
                     "Send message", "Attach a file", "Threads"}
         until("named header buttons in the screen reader tree", lambda: expected <= set(json.loads(alice.accessible_controls())))
         x, y, w, h = json.loads(alice.accessible_controls("--bounds", "2 members"))
         until("Bob's photo inside the header's member control",
               lambda: alice.color_area((42,191,206), f"{w}x{h}+{x}+{y}") > 120)
-        alice.press_button("Room info: Encrypted workshop")
+        for label in ("Search this room", "Room info"):
+            x, y, w, h = json.loads(alice.accessible_controls("--bounds", label))
+            assert w == 36 and h == 36, (label, w, h)
+            assert alice.color_area((163, 170, 178), f"{w}x{h}+{x}+{y}") >= 12, label
+        x, y, w, h = json.loads(alice.accessible_controls("--bounds", "Search this room"))
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+        alice.see("all", left=440)
+        alice.press_button("Search this room")
+        alice.press_button("Room info")
         alice.see("Pinned", left=800)
         alice.press_button("2 members")
         alice.see("Members", left=800)
@@ -1154,7 +1155,7 @@ with ExitStack() as cleanup:
         alice.click("All", right=68)
         alice.click("Outside", left=70, right=438)
         alice.see("Newest", left=440)
-        alice.click("Info", left=800)
+        alice.press_button("Room info")
         alice.click("Pinned", left=800)
         alice.see("Beginning", left=800)
         alice.click("Show", left=800)
@@ -1315,7 +1316,7 @@ with ExitStack() as cleanup:
         def membership():
             return api(alice, "GET", room + "/state/m.room.member/" + quote(user, safe=""))["membership"]
         for desktop in (alice, bob):
-            desktop.click("Info", left=800)
+            desktop.press_button("Room info")
             desktop.press_button("Open room settings")
             desktop.press_button("Security & Privacy")
             desktop.press_button("Back to General")
@@ -1369,7 +1370,7 @@ with ExitStack() as cleanup:
             alice.click("bob", buttons=True)
             alice.click(label, buttons=True)
             alice.click("Cancel" if cancel else "Confirm", buttons=True)
-        alice.click("Info", left=800)
+        alice.press_button("Room info")
         alice.click("settings", left=800)
         alice.click("Roles")
         levels = state(alice, ROOM, "m.room.power_levels")
@@ -1512,7 +1513,7 @@ with ExitStack() as cleanup:
         target = request("capabilities")["capabilities"]["m.room_versions"]["default"]
         request("rooms/" + quote(ROOM, safe="") + "/invite", {"user_id":"@charlie:chatrix.test"})
         for desktop in [alice, bob]:
-            desktop.click("Info", left=800)
+            desktop.press_button("Room info")
             advanced(desktop)
             desktop.see("Recommended")
             desktop.press_button("Copy ID")
@@ -1608,7 +1609,7 @@ with ExitStack() as cleanup:
         def resolve():
             return get("directory/room/" + quote(alias, safe="")).get("room_id")
         for desktop in [alice, bob]:
-            desktop.click("Info", left=800)
+            desktop.press_button("Room info")
             desktop.click("settings", left=800)
             desktop.click("addresses")
         bob.press_button("Show local addresses")
@@ -2146,7 +2147,7 @@ with ExitStack() as cleanup:
                         "is_falling_back":True, "m.in_reply_to":{"event_id":thread}}
                 return api(alice, path + text, "PUT", message)["event_id"]
             def thread_list():
-                bob.click("Info", left=440)
+                bob.press_button("Room info")
                 bob.click("Threads", left=800)
             bob.xdo("key", "ctrl+comma")
             bob.press_button("Preferences")
@@ -2301,7 +2302,7 @@ with ExitStack() as cleanup:
             bob.click("threads", left=800)
             bob.click("Encrypted", left=70, right=438)
             bob.see("Members", left=800)
-            bob.click("Info", left=800)
+            bob.press_button("Room info")
             bob.click("Threads", left=800)
             bob.see("No", left=800)
             bob.click("DM", left=70, right=438)
@@ -2658,7 +2659,7 @@ with ExitStack() as cleanup:
                                  {"kind":"event_match","key":"type","pattern":"test.special"}], "actions":[]}
         api(bob, push + "override/special", "PUT", custom)
         def open_notifications():
-            bob.click("Info", left=440)
+            bob.press_button("Room info")
             bob.click("settings", left=800)
             bob.see("General")
             bob.click("Notifications", buttons=True)
@@ -2969,7 +2970,7 @@ with ExitStack() as cleanup:
         bob = Desktop("bob", root, cleanup)
         bob.login()
         alice.type_message("Unsaved")
-        alice.click("Info", left=800)
+        alice.press_button("Room info")
         alice.click("settings", left=800)
         alice.see("General")
         alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
@@ -2985,7 +2986,7 @@ with ExitStack() as cleanup:
         alice.xdo("mousemove", "--window", alice.window, 560, 320, "click", "--repeat", 12, 4)
         alice.click("chat")
         alice.see("Unsaved", left=440)
-        bob.click("Info", left=800)
+        bob.press_button("Room info")
         bob.see("Wildflowers", left=800)
         topic_url = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/state/m.room.topic/"
         owner_headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
@@ -3119,7 +3120,7 @@ with ExitStack() as cleanup:
             "UIFeature.advancedSettings": False, "UIFeature.roomHistorySettings": False}}))
         alice.start()
         alice.see("Unsaved", left=440)
-        alice.click("info", left=440)
+        alice.press_button("Room info")
         alice.click("settings", left=800)
         alice.see("General")
         def absent(word):
@@ -4669,7 +4670,7 @@ with ExitStack() as cleanup:
                 return sum(r >= 249 and 166 <= g <= 178 and 45 <= b <= 57 for r,g,b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
             large_petals = until("large sunflower in Chatrix", lambda: n if (n := petals()) > 100 else None)
             def open_emoji_thread():
-                alice.click("Info", left=440)
+                alice.press_button("Room info")
                 alice.click("Threads", left=800)
                 alice.click("Garden", left=800)
                 alice.see("All", left=800)
@@ -4687,7 +4688,7 @@ with ExitStack() as cleanup:
             violet, sienna = (120, 63, 171), (181, 83, 46)
             until("both images displayed", lambda: alice.swatch(violet) and alice.swatch(sienna))
         if element_notifications:
-            alice.click("Info", left=800)
+            alice.press_button("Room info")
             alice.click("settings", left=800)
             alice.click("Notifications", buttons=True)
         if element_sidebar:
@@ -5097,7 +5098,7 @@ with ExitStack() as cleanup:
             alice.click("Enter")
             alice.xdo("type", "Branch")
             alice.xdo("key", "Return")
-            alice.click("Info", left=440)
+            alice.press_button("Room info")
             alice.click("Threads", left=800)
             alice.click("Leaflet", left=800)
             alice.see("Branch", left=800)
@@ -5375,7 +5376,7 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Return")
             download("Nettle", document)
             print("PASS: cancelled and then saved both an encrypted image and a captioned file on the receiver. Both downloads matched the sender's original bytes.", flush=True)
-            bob.click("Info", left=800)
+            bob.press_button("Room info")
             bob.click("Files", left=800)
             bob.see("Nettle", left=800)
             bob.see("Ochre", left=800)
@@ -5390,7 +5391,7 @@ with ExitStack() as cleanup:
             assert not any(w["text"] == "Hawthorn" for w in bob.words())
             alice.click("All", right=68)
             alice.click("Outside", left=70, right=438)
-            alice.click("Info", left=800)
+            alice.press_button("Room info")
             alice.click("Files", left=800)
             for _ in range(4):
                 if any(w["text"] == "swatch" and int(w["left"]) > 800 for w in alice.words()): break
@@ -5450,7 +5451,7 @@ with ExitStack() as cleanup:
     alice.xdo("mousemove", "--window", alice.window, int(button["left"]) - 45,
               int(button["top"]) + 4, "click", 1, "type", "Draft")
     alice.see("Draft", left=440)
-    alice.click("info", left=440)
+    alice.press_button("Room info")
     alice.see("favourites", left=800)
     alice.click("Close", left=800)
     until("room info closed", lambda: not any(r["text"] == "Close" for r in alice.words()))

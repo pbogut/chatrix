@@ -63,7 +63,7 @@ def chatrix(alice, server, until, open_element):
     alice.xdo("key", "ctrl+a", "ctrl+c", "End")
     until("emoji inserted at room cursor", lambda: alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == "Room🌻Garden")
 
-    alice.click("Info", left=440)
+    alice.press_button("Room info")
     alice.click("Threads", left=800)
     alice.click("Garden", left=800)
     alice.press_button("Choose thread emoji")
