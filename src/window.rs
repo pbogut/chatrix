@@ -937,7 +937,8 @@ impl ChatWindow {
             Kind::Row { children } => {
                 let measured = children
                     .iter()
-                    .any(|n| matches!(n.when, Some(VisibleWhen::RoomDetails)) && n.resize.is_some())
+                    .any(|n| matches!(n.when, Some(VisibleWhen::RoomDetails)) && n.resize.is_some()
+                        || maximised && matches!(n.when, Some(VisibleWhen::ChatTimeline)))
                     .then(|| Rc::new(Cell::new(0.)));
                 div()
                     .flex()
@@ -1003,18 +1004,24 @@ impl ChatWindow {
                 .max_w_full()
                 .occlude();
         }
-        if matches!(node.when, Some(VisibleWhen::ChatTimeline)) && maximised && !in_column {
-            return element.w(px(320.)).max_w(relative(0.5)).flex_none();
+        let chat_on_right = matches!(node.when, Some(VisibleWhen::ChatTimeline)) && maximised && !in_column;
+        if chat_on_right && self.narrow {
+            return element.w(px(420.)).max_w(relative(0.5)).flex_none();
         }
-        match node.size {
+        let (size, resize) = if chat_on_right {
+            (Some(Size::Px { px: 420. }), Some(Resize { min: 320., max: f32::MAX }))
+        } else {
+            (node.size, node.resize)
+        };
+        match size {
             Some(Size::SpaceRail { px: width, expanded_rail_px }) => {
                 let expanded = self.backend.state.read().unwrap().space_rail_expanded;
                 element.w(px(if expanded { expanded_rail_px } else { width })).flex_none()
             }
             Some(Size::Px { px: n }) if in_column => element.h(px(n)).flex_none(),
-            Some(Size::Px { px: width }) if node.resize.is_some() => {
-                let range = node.resize.unwrap();
-                let from_right = matches!(node.when, Some(VisibleWhen::RoomDetails));
+            Some(Size::Px { px: width }) if resize.is_some() => {
+                let range = resize.unwrap();
+                let from_right = chat_on_right || matches!(node.when, Some(VisibleWhen::RoomDetails));
                 let id = node.id.clone();
                 let state = self.backend.state.read().unwrap();
                 let mut size = state
@@ -1041,6 +1048,8 @@ impl ChatWindow {
                 }
                 let handle = div()
                     .id(SharedString::from(format!("resize-{id}")))
+                    .role(Role::Splitter)
+                    .aria_label(if chat_on_right { "Resize chat beside widget".to_owned() } else { format!("Resize {id}") })
                     .absolute()
                     .map(|el| {
                         if from_right {

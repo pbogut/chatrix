@@ -39,6 +39,8 @@ A horizontal panel with a fixed pixel width can set `"resize":{"min":200,"max":3
 
 A resizable `"when":"roomDetails"` panel has its handle on the left. It starts at 320 px in the default layout and can grow to half its parent row, which contains the chat and details. Its configured minimum still applies in narrow windows. Closing details and restarting Chatrix both preserve the width.
 
+With a maximised widget, the `"when":"chatTimeline"` column moves to the right. It starts at 420 px or half the available width. Dragging its left edge saves a width for this column on the device, independently of Room info.
+
 ## The mod API
 
 A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.

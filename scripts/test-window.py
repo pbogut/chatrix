@@ -317,6 +317,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         try:
             return until(f"{self.name}: {word}", locate)
         except AssertionError as error:
+            if self.app is not None and self.app.poll() is not None:
+                raise
             artifact = Path(os.environ.get("CHATRIX_TEST_ARTIFACTS", tempfile.gettempdir())) / f"chatrix-{self.name}-failure.png"
             self.run("import", "-window", self.window, str(artifact))
             print(f"Failure screenshot: {artifact}", flush=True)
@@ -3843,13 +3845,16 @@ with ExitStack() as cleanup:
         alice.see("AshTree", left=440)
         assert alice.selected() == ROOM
         print("PASS: Ctrl+. reopened People and returned focus to the same draft. Ctrl+/ from the composer opened keyboard settings.", flush=True)
-        def history_x():
-            return next((int(r["left"]) for r in alice.words() if r["text"] == "Load"), 0)
-        until("default sidebar width", lambda: 450 < history_x() < 465)
+        def sidebar_end():
+            bounds = alice.accessible_controls("--splitter-bounds", "Resize rooms").strip()
+            if bounds:
+                x, _, width, _ = json.loads(bounds)
+                return x + width
+        until("default sidebar width", lambda: sidebar_end() == 440)
         alice.xdo("mousemove", "--window", alice.window, 437, 360, "mousedown", 1)
         alice.xdo("mousemove", "--window", alice.window, 332, 360)
         alice.xdo("mouseup", 1)
-        until("drag narrowed sidebar", lambda: 340 < history_x() < 360)
+        until("drag narrowed sidebar", lambda: sidebar_end() == 335)
         alice.open_room_people()
         def members_x():
             return int(alice.see("Members", left=700)["left"])
@@ -3864,7 +3869,7 @@ with ExitStack() as cleanup:
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        until("resized sidebar restored", lambda: 340 < history_x() < 360)
+        until("resized sidebar restored", lambda: sidebar_end() == 335)
         until("right panel width restored after restart", lambda: 735 <= members_x() <= 746)
         layout = alice.config / "layout.json"
         original_layout = layout.read_text()
@@ -3896,19 +3901,21 @@ with ExitStack() as cleanup:
         alice.click("Close", left=800)
         laptop.see("Members", left=800)
         print("PASS: a closed panel stayed closed after restart. Ctrl+. reopened People. Closing it on this device left the same account's other window open.", flush=True)
+        from widget_journey import check_chat_width
+        check_chat_width(alice, laptop, SERVER, until)
         alice.xdo("mousemove", "--window", alice.window, 332, 360, "click", "--repeat", 2, 1)
-        until("double click collapsed sidebar", lambda: 90 < history_x() < 110)
+        until("double click collapsed sidebar", lambda: sidebar_end() == 84)
         alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
-        until("single click restored saved width", lambda: 340 < history_x() < 360)
+        until("single click restored saved width", lambda: sidebar_end() == 335)
         alice.xdo("windowsize", alice.window, 640, 740)
-        until("narrow window automatically collapsed sidebar", lambda: 90 < history_x() < 110)
+        until("narrow window automatically collapsed sidebar", lambda: sidebar_end() == 84)
         alice.click("Lab")
         alice.click("All")
         alice.click("Outside")
-        until("room selected and narrow list collapsed", lambda: alice.selected() != ROOM and 90 < history_x() < 110)
+        until("room selected and narrow list collapsed", lambda: alice.selected() != ROOM and sidebar_end() == 84)
         alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-narrow.png"))
         alice.xdo("windowsize", alice.window, 1120, 740)
-        until("wide window kept the last manual width", lambda: 340 < history_x() < 360)
+        until("wide window kept the last manual width", lambda: sidebar_end() == 335)
         print("PASS: dragged, restored, collapsed and reopened the sidebar; selected a room in a narrow window", flush=True)
         outside = alice.selected()
         alice.see("Newest", left=335)

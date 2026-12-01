@@ -42,6 +42,43 @@ def element(page, server, session):
     print("PASS: Element listed both Chatrix widgets, pinned one for Bob and reopened with neither pinned after his unpin from Chatrix.", flush=True)
 
 
+def check_chat_width(app, laptop, server, until):
+    """Run after resizing the room list in --layout. People is closed on app, open on laptop."""
+    room = quote(app.selected(), safe="")
+    state = server + "/_matrix/client/v3/rooms/" + room + "/state/"
+    headers = {"Authorization":"Bearer " + app.session()["session"]["access_token"], "Content-Type":"application/json"}
+    for path, content in (
+        ("im.vector.modular.widgets/fern", {"type":"m.custom", "name":"Fern", "url":"https://widgets.example/fern"}),
+        ("io.element.widgets.layout/", {"widgets":{"fern":{"container":"center"}}}),
+    ):
+        with urlopen(Request(state + path, json.dumps(content).encode(), headers, method="PUT")):
+            pass
+
+    def divider(device, label):
+        bounds = device.accessible_controls("--splitter-bounds", label).strip()
+        return json.loads(bounds)[0] if bounds else None
+    app.xdo("windowsize", "--sync", app.window, 1256, 740)
+    laptop.xdo("windowsize", "--sync", laptop.window, 1216, 740)
+    laptop.press_button("Show chat")
+    chat = "Resize chat beside widget"
+    until("420 px chat beside the widget", lambda: divider(app, chat) == 1256 - 420)
+    until("chat limited to half the other device's room view", lambda: divider(laptop, chat) == 1216 - 388)
+    app.xdo("mousemove", "--window", app.window, 838, 360, "mousedown", 1,
+            "mousemove_relative", "--", 60, 0, "sleep", "0.15", "mouseup", 1)
+    until("drag narrowed widget chat by 60 px", lambda: divider(app, chat) == 1256 - 360)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    until("restored 360 px chat beside widget", lambda: divider(app, chat) == 1120 - 360)
+    assert divider(laptop, chat) == 1216 - 388
+    app.press_button("Minimise")
+    app.open_room_people()
+    until("normal details retained 320 px", lambda: divider(app, "Resize members") == 800)
+    app.click("Close", left=800)
+    app.see("AshTree", left=335)
+    print("PASS: a maximised widget gave chat 420 px or half the available width. Dragging to 360 px survived restart. People kept its 320 px width, the second device kept its chat width and the draft survived.", flush=True)
+
+
 def run(app, server, until, open_element, other_device):
     room = app.selected()
     headers = {"Authorization": "Bearer " + app.session()["session"]["access_token"]}
