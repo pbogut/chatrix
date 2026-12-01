@@ -1059,20 +1059,26 @@ with ExitStack() as cleanup:
             alice.xdo("type", query)
         bob = Desktop("bob", root, cleanup)
         bob.login()
-        bob.send("Scarlet Primrose")
-        alice.see("Primrose", left=440)
+        for body in ["Hawthorn", "Scarlet Primrose", "Heather", "Scarlet Poppy", "Foxglove"]:
+            bob.send(body)
+        alice.see("Foxglove", left=440)
         alice.type_message("UnsentDraft")
         container = os.environ["CHATRIX_TEST_CONTAINER"]
         subprocess.run(["docker", "pause", container], check=True)
         try:
             search("sCaRlEt")
+            expected = ["Hawthorn", "Primrose", "Heather", "Poppy", "Foxglove"]
+            def search_rows():
+                words = sorted(alice.words(region=(440, 800)), key=lambda word: int(word["top"]))
+                return [word["text"] for word in words if word["text"] in expected]
+            until("two matches with one shared neighbour, in timeline order", lambda: search_rows() == expected)
             result("Scarlet Primrose")
             alice.see("earlier", left=440)
             alice.see("Primrose", left=440)
             alice.see("UnsentDraft", left=440)
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
-        print("PASS: searched a peer's decrypted message with the server paused. Opening the result preserved the room draft.", flush=True)
+        print("PASS: offline room search showed two decrypted matches with their three neighbours. Heather appeared once between the matches. Opening Primrose preserved the draft.", flush=True)
         alice.click("All", right=68)
         alice.click("Outside", left=70, right=438)
         alice.see("Newest", left=440)
@@ -1134,8 +1140,21 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Return")
         global_search("Archive")
         alice.see("20", left=440)
+        def check_archive_context(number):
+            alice.xdo("mousemove", "--window", alice.window, 560, 380, "click", "--repeat", 32, 4)
+            def at_boundary():
+                names = json.loads(alice.accessible_controls())
+                return (any(name.startswith("Show context from ") and name.endswith(f": Archive entry {number}") for name in names)
+                        and any(name.startswith("Show message from ") and name.endswith(f": Archive entry {number + 1}") for name in names))
+            try:
+                until(f"page includes its preceding Archive entry {number}", at_boundary)
+            except AssertionError:
+                print("Search controls:", alice.accessible_controls(), flush=True)
+                raise
+        check_archive_context(43)
         alice.press_button("More results")
         alice.see("40", left=440)
+        check_archive_context(23)
         global_search("Amber")
         alice.see("Sycamore", left=440)
         assert "Workshop DM" in result("Sequoia")

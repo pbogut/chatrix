@@ -345,7 +345,7 @@ impl Actor {
                 return crate::desktop::edit_room_sound(&room, edit).await;
             }
             RoomAction::SearchMessages(query, next) => {
-                return super::search::search_messages(client, query, next).await;
+                return super::search::search_messages(client, &self.handle, query, next).await;
             }
             RoomAction::SearchDevice(query, next) => {
                 return super::search::search_device(client, query, next).await;

@@ -17,6 +17,29 @@ import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace,
 
 const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
+// Show the newest group first, but read each conversation from top to bottom.
+function searchRows(hits) {
+  const matches = new Set(hits.map(hit => hit.id));
+  const groups = [];
+  const lastGroup = new Map();
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const hit = hits[i], span = [hit.before, hit, hit.after].filter(Boolean);
+    let group = lastGroup.get(hit.room);
+    if (!group || !span.some(row => group.ids.has(row.id))) {
+      group = {ids:new Set(), rows:[]};
+      lastGroup.set(hit.room, group);
+      groups.push(group);
+    }
+    group.newest = i;
+    for (const row of span) {
+      if (group.ids.has(row.id)) continue;
+      group.ids.add(row.id);
+      group.rows.push({...row, room:hit.room, match:matches.has(row.id)});
+    }
+  }
+  return groups.sort((a, b) => a.newest - b.newest).flatMap(group => group.rows);
+}
+
 function timeLabel(timestamp, twelveHour) {
   const date = new Date(timestamp), hours = date.getHours(), minutes = String(date.getMinutes()).padStart(2, "0");
   return twelveHour ? `${hours % 12 || 12}:${minutes}${hours < 12 ? "am" : "pm"}`
@@ -279,6 +302,7 @@ export default class Timeline extends View {
     const query = this.query.value().trim();
     const global = this.allRooms, page = this.globalResults;
     const {items, atStart} = global ? {items:page?.items ?? [], atStart:true} : searchRoomHistory(query);
+    const rows = searchRows(items);
     const names = global ? new Map(rooms().map(r => [r.id, r.name])) : null;
     const button = (id, text, action) => Button.new(id).accessibility_label(text).p(6).rounded(5).cursor_pointer()
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
@@ -300,20 +324,20 @@ export default class Timeline extends View {
         : "Find sends this query to your homeserver to search unencrypted messages.")))
       .when(!!query && (!global || (page && !page.loading && !this.searchError)), el => el.child(div().text_color(colors.muted).child(items.length
         ? `${items.length} ${items.length === 1 ? "match" : "matches"}` : atStart ? "No matching messages" : "No matches in loaded messages")))
-      .child(list("search-results-" + (global ? "all" : room), items.length, i => items[i].id, i => {
-        const r = items[i];
+      .child(list("search-results-" + (global ? "all" : room), rows.length, i => rows[i].id, i => {
+        const r = rows[i];
          const sender = contactLabel(r.sender) || r.name || r.sender;
          const roomName = global ? names.get(r.room) || r.room : "";
          return Button.new(r.id).item_action(r.id).w_full().justify_start().cursor_pointer()
-           .accessibility_label(`Show message from ${sender}${global ? " in " + roomName : ""}: ${r.body}`)
+            .accessibility_label(`${r.match ? "Show message" : "Show context"} from ${sender}${global ? " in " + roomName : ""}: ${r.body}`)
            .focus(el => el.bg(colors.selected)).border_b(1).border_color(colors.border)
            .child(v_flex().min_w(0).py(6).gap(3)
              .when(global, el => el.child(div().font_semibold().child(roomName)))
              .child(div().text_color(colors.accent).child(sender))
-             .child(div().child(r.body)));
+              .child(div().text_color(r.match ? colors.text : colors.muted).child(r.body)));
        }).flex_1().min_h(0).on_item_click((id, cx) => {
          if (global) {
-           const hit = items.find(item => item.id === id);
+            const hit = rows.find(item => item.id === id);
            if (hit) cx.spawn(async cx => {
              try { await openTimelineEvent(hit.room, hit.id); }
              catch (error) { this.searchError = String(error); cx.notify(); }

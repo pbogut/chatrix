@@ -17,6 +17,33 @@ use serde_json::{Value, json};
 pub(super) const CRAWLER_DELAY_KEY: &[u8] = b"chatrix.crawlerSleepTime";
 pub(super) const DEFAULT_DELAY_MS: u32 = 3000;
 
+impl super::State {
+    pub fn search_room_history(&self, query: &str) -> Value {
+        let query = query.trim().to_lowercase();
+        let mut items = Vec::new();
+        if !query.is_empty() {
+            let events: Vec<_> = self.rows.iter().filter(|row| row.event_id.is_some()).collect();
+            let visible = |row: &super::Row| {
+                (row.message || row.poll.is_some())
+                    && !self.hidden_by_policy(&self.selection.room, &row.sender, row.event_id.as_deref())
+            };
+            let summary = |row: &super::Row| json!({
+                "id":row.id, "sender":row.sender, "name":row.name, "body":row.body, "timestamp":row.timestamp,
+            });
+            let neighbour = |i: usize| events.get(i).filter(|row| visible(row)).map(|row| summary(row));
+            for (i, row) in events.iter().enumerate().rev() {
+                if visible(row) && row.body.to_lowercase().contains(&query) {
+                    let mut hit = summary(row);
+                    hit["before"] = json!(i.checked_sub(1).and_then(neighbour));
+                    hit["after"] = json!(neighbour(i + 1));
+                    items.push(hit);
+                }
+            }
+        }
+        json!({"items":items, "atStart":self.history_at_start})
+    }
+}
+
 pub(super) async fn saved_delay(client: &Client) -> Result<Option<u32>> {
     let bytes = client.state_store().get_custom_value(CRAWLER_DELAY_KEY).await?;
     Ok(bytes.map(|b| serde_json::from_slice(&b)).transpose()?)
@@ -96,41 +123,51 @@ pub(super) async fn search_device(client: &Client, query: String, next: String) 
     Ok(json!({"items":items, "next":more.then(|| (page_number + 1).to_string())}))
 }
 
-pub(super) async fn search_messages(client: &Client, query: String, next: String) -> Result<Value> {
+pub(super) async fn search_messages(client: &Client, backend: &super::Backend, query: String, next: String) -> Result<Value> {
     ensure!(!query.trim().is_empty(), "enter a search term");
     let mut criteria = Criteria::new(query);
     criteria.order_by = Some(OrderBy::Recent);
     criteria.keys = Some(vec![SearchKeys::ContentBody]);
     criteria.filter.types = Some(vec!["m.room.message".into()]);
     criteria.filter.limit = Some(20u32.into());
-    criteria.event_context.before_limit = 0u32.into();
-    criteria.event_context.after_limit = 0u32.into();
+    criteria.event_context.before_limit = 1u32.into();
+    criteria.event_context.after_limit = 1u32.into();
+    criteria.event_context.include_profile = true;
     let mut categories = Categories::new();
     categories.room_events = Some(criteria);
     let mut request = Request::new(categories);
     request.next_batch = (!next.is_empty()).then_some(next);
     let results = client.send(request).await?.search_categories.room_events;
     let ignored = client.subscribe_to_ignore_user_list_changes().get();
+    let state = backend.state.read().unwrap();
     let mut items = Vec::new();
     for hit in results.results {
         let Some(raw) = hit.result else { continue };
-        let Ok(AnyTimelineEvent::MessageLike(AnyMessageLikeEvent::RoomMessage(
-            MessageLikeEvent::Original(event),
-        ))) = raw.deserialize()
-        else {
+        let Some(room) = raw.get_field::<matrix_sdk::ruma::OwnedRoomId>("room_id").ok().flatten() else {
             continue;
         };
-        if ignored.contains(&event.sender)
-            || !client
-                .get_room(&event.room_id)
-                .is_some_and(|r| r.state() == RoomState::Joined)
-        {
+        if !client.get_room(&room).is_some_and(|r| r.state() == RoomState::Joined) {
             continue;
         }
-        items.push(json!({
-            "id":event.event_id, "room":event.room_id, "sender":event.sender,
-            "body":event.content.body(), "timestamp":event.origin_server_ts
-        }));
+        let summary = |raw: &matrix_sdk::ruma::serde::Raw<AnyTimelineEvent>| {
+            let AnyTimelineEvent::MessageLike(AnyMessageLikeEvent::RoomMessage(MessageLikeEvent::Original(event))) =
+                raw.deserialize().ok()? else { return None };
+            if event.room_id != room || ignored.contains(&event.sender)
+                || state.hidden_by_policy(room.as_str(), event.sender.as_str(), Some(event.event_id.as_str()))
+            {
+                return None;
+            }
+            let name = hit.context.profile_info.get(&event.sender).and_then(|p| p.displayname.as_deref());
+            Some(json!({
+                "id":event.event_id, "room":room, "sender":event.sender, "name":name.unwrap_or(event.sender.as_str()),
+                "body":event.content.body(), "timestamp":event.origin_server_ts
+            }))
+        };
+        if let Some(mut item) = summary(&raw) {
+            item["before"] = json!(hit.context.events_before.first().and_then(summary));
+            item["after"] = json!(hit.context.events_after.first().and_then(summary));
+            items.push(item);
+        }
     }
     Ok(json!({"items":items, "next":results.next_batch}))
 }

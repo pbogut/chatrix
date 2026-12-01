@@ -231,10 +231,12 @@ declare module "chatrix" {
   export function timelineLength(): number;
   export function timelineIndex(id: string): number | null;
   export function timelineItem(index: number): Row | null;
-  /** Search the selected room's locally decrypted, loaded history, newest first. */
-  export function searchRoomHistory(query: string): { items: Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">[]; atStart: boolean };
-  /** Search unencrypted messages on the server, or locally indexed messages on this device. Device queries stay offline. */
-  export function searchMessages(query: string, next: string, source?: "server" | "device"): Promise<{ items: (Pick<Row, "id" | "sender" | "body"> & {room: string; timestamp: number})[]; next: string | null }>;
+  export type SearchMessage = Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">;
+  /** Matches in the selected room's loaded history, newest first, with one visible message on either side when available. */
+  export function searchRoomHistory(query: string): { items: (SearchMessage & { before: SearchMessage | null; after: SearchMessage | null })[]; atStart: boolean };
+  export type GlobalSearchMessage = Pick<Row, "id" | "sender" | "body"> & {room: string; timestamp: number; name?: string};
+  /** Homeserver matches include a neighbouring message on either side when available. Device queries stay offline. */
+  export function searchMessages(query: string, next: string, source?: "server" | "device"): Promise<{ items: (GlobalSearchMessage & { before?: GlobalSearchMessage | null; after?: GlobalSearchMessage | null })[]; next: string | null }>;
   export function loadEarlierHistory(roomId: string): Promise<void>;
   /** Reveal an event in a joined room. Loads its surrounding history if needed. */
   export function openTimelineEvent(roomId: string, eventId: string): Promise<void>;

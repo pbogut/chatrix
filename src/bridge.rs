@@ -447,16 +447,7 @@ pub fn chat(
                 "roomPanel" => json!(s.room_panel),
                 "roomSearchOpen" => json!(s.room_search_request.is_some()),
                 "roomSearchRequest" => json!(s.room_search_request),
-                "searchRoomHistory" => {
-                    let query = args.string(0)?.trim().to_lowercase();
-                    let matches = s.rows.iter().rev()
-                        .filter(|r| !query.is_empty() && r.event_id.is_some() && (r.message || r.poll.is_some())
-                            && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())
-                            && r.body.to_lowercase().contains(&query))
-                        .map(|r| json!({"id":r.id, "sender":r.sender, "name":r.name, "body":r.body, "timestamp":r.timestamp}))
-                        .collect::<Vec<_>>();
-                    json!({"items": matches, "atStart":s.history_at_start})
-                }
+                "searchRoomHistory" => s.search_room_history(args.string(0)?),
                 "roomListPage" => json!(s.room_list_page),
                 "roomCreationPolicy" => json!(s.room_creation),
                 "roomListSections" => json!(s.preferences.room_sections),
