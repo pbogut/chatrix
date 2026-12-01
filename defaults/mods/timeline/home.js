@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { Button, Input, InputState, h_flex, v_flex } from "gpui-base";
-import { myProfile, openProfile, searchPeople, startDM, createRoom, showRoomListPage } from "chatrix";
+import { myProfile, openProfile, searchPeople, startDM, createRoom, roomCreationPolicy, showRoomListPage } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export class Home {
@@ -20,7 +20,7 @@ export class Home {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        if (page === "create") await createRoom(query, false, true);
+        if (page === "create") await createRoom(query, false, roomCreationPolicy().private.enabled);
         else if (person || query.startsWith("@") && query.includes(":")) await startDM(person || query);
         else {
           const results = await searchPeople(query);
@@ -47,7 +47,8 @@ export class Home {
       const create = this.page === "create";
       return root.child(v_flex().w(400).max_w_full().p(16).gap(8)
         .child(div().font_semibold().child(create ? "Create a private group chat" : "Send a direct message"))
-        .when(create, el => el.child("The room will be encrypted. Invite people after creating it."))
+        .when(create, el => el.child((roomCreationPolicy().private.enabled ? "The room will be encrypted." :
+          "The room will be unencrypted.") + " Invite people after creating it."))
         .child(Input.new(this.input).h(40).px(8).rounded(6).bg(colors.field))
         .child(action("submit", create ? "Create room" : "Find or message", cx => this.submit(cx))
           .bg(colors.button).text_color(colors.buttonText).child(create ? "Create room" : "Find or message"))

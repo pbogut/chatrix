@@ -22,7 +22,7 @@ Use **Room info** or **People** in the header to open the right panel. Click a s
 
 To open a contact from the keyboard, enter `/whois @user:server` in the composer. Escape closes the profile and returns focus to the draft.
 
-Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H on macOS). Home lets you find someone to message, explore public rooms or create a private encrypted group. Returning to a room restores its draft.
+Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H on macOS). Home lets you find someone to message, explore public rooms or create a private group. Private groups and new DMs use encryption by default unless the homeserver specifies otherwise. Home shows which choice applies before creating a group. Returning to a room restores its draft.
 
 In **Settings > Appearance**, choose a text size to preview it and apply it to the open room. **Show advanced** lets you use an installed font family or switch between bundled and system emoji. These choices stay on this device.
 

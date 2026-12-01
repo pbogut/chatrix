@@ -207,7 +207,19 @@ impl Actor {
                 let user = UserId::parse(id)?;
                 let room = match client.get_dm_room(&user) {
                     Some(room) => room,
-                    None => client.create_dm(&user).await?,
+                    None => {
+                        let policy = super::room_creation::RoomCreationPolicy::read(client).await?;
+                        if policy.direct.enabled {
+                            client.create_dm(&user).await?
+                        } else {
+                            use matrix_sdk::ruma::api::client::room::create_room::v3::{Request, RoomPreset};
+                            let mut request = Request::new();
+                            request.is_direct = true;
+                            request.invite.push(user);
+                            request.preset = Some(RoomPreset::TrustedPrivateChat);
+                            client.create_room(request).await?
+                        }
+                    }
                 };
                 self.select(room.room_id().as_str()).await?;
                 self.handle.edit(|s| {

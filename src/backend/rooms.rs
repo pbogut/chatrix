@@ -632,6 +632,10 @@ impl Actor {
                 encrypted,
             } => {
                 ensure!(!name.trim().is_empty(), "enter a room name");
+                let policy = super::room_creation::RoomCreationPolicy::read(client).await?;
+                let choice = if public { policy.public } else { policy.private };
+                ensure!(!choice.locked || choice.enabled == encrypted,
+                    "your server requires encryption to be {} for this room", if choice.enabled { "on" } else { "off" });
                 let mut request = create_room::v3::Request::new();
                 request.name = Some(name.trim().to_owned());
                 request.preset = Some(if public {

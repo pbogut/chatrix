@@ -341,6 +341,7 @@ pub fn chat(
         "roomSearchRequest",
         "searchRoomHistory",
         "roomListPage",
+        "roomCreationPolicy",
         "directoryServers",
         "roomListSections",
         "recentRoomSearches",
@@ -387,6 +388,7 @@ pub fn chat(
                     json!({"items": matches, "atStart":s.history_at_start})
                 }
                 "roomListPage" => json!(s.room_list_page),
+                "roomCreationPolicy" => json!(s.room_creation),
                 "roomListSections" => json!(s.preferences.room_sections),
                 "recentRoomSearches" => json!(s.preferences.recent_room_searches),
                 "recentlyViewedRooms" => json!(s.viewed_rooms()),
@@ -1134,6 +1136,7 @@ pub fn account(
                 "identityServer":s.identity_server,
                 "allowDeactivation":s.setting_defaults.deactivate.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
+                "roomCreation":s.room_creation,
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults,

@@ -29,6 +29,7 @@ mod registration;
 pub use registration::Register;
 mod roles;
 mod room_access;
+mod room_creation;
 mod rooms;
 mod space_people;
 mod search;
@@ -189,6 +190,7 @@ pub struct State {
     pub window_settings: crate::desktop::WindowSettings,
     pub restart_requested: bool,
     pub trusted_recipients_only: bool,
+    pub(crate) room_creation: room_creation::RoomCreationPolicy,
     pub persistent_search: bool,
     pub search_storage_error: Option<String>,
     pub identity_server: Option<String>,
@@ -2583,7 +2585,7 @@ impl Actor {
             }
             let (hide_invite_avatars, account_media_previews) =
                 media_policy::account_policy(client).await?;
-            let encryption_policy = client.cached_room_encryption_policy().await?;
+            let room_creation = room_creation::RoomCreationPolicy::read(client).await?;
             let joined = client.joined_rooms();
             let partners = joined.iter().flat_map(|room| room.direct_targets())
                 .filter_map(|id| id.as_user_id().map(ToString::to_string)).collect();
@@ -2653,7 +2655,7 @@ impl Actor {
                     show_media_previews,
                     media_preview_override,
                     access: room_access::RoomAccess::read(
-                        &room, &power, &self.deployment, encryption_policy["force_disable"] == true,
+                        &room, &power, &self.deployment, room_creation.force_disabled,
                     ),
                     pinned_events: room
                         .pinned_event_ids()
@@ -2722,6 +2724,7 @@ impl Actor {
                     s.selection.space.clear();
                 }
                 s.rooms = rooms;
+                s.room_creation = room_creation;
                 s.update_room_mutes();
                 s.other_rooms = other_rooms;
                 s.hide_invite_avatars = hide_invite_avatars;

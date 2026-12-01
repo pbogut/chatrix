@@ -155,7 +155,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -672,7 +672,8 @@ with ExitStack() as cleanup:
         print("PASS: Home survived restart, opened the public directory and Bob's DM, and created a private encrypted group. Returning to the workshop restored its draft.", flush=True)
         print("Captured Chatrix room, details, profile and settings:", output, flush=True)
         sys.exit(0)
-    if sys.argv[1:] == ["--account"]:
+    if sys.argv[1:] in (["--account"], ["--creation-policy"]):
+        from room_creation_journey import run as check_creation
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from threading import Thread
         requests = []
@@ -685,10 +686,10 @@ with ExitStack() as cleanup:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
+                policy = {"im.vector.riot.e2ee": {"force_disable": True}} if sys.argv[1:] == ["--creation-policy"] else {
+                    "io.element.e2ee": {"force_disable": True}, "im.vector.riot.e2ee": {"force_disable": False}}
                 self.wfile.write(json.dumps({"m.homeserver": {"base_url": SERVER},
-                                             "m.identity_server": {"base_url": "https://directory.example.org"},
-                                             "io.element.e2ee": {"force_disable": True},
-                                             "im.vector.riot.e2ee": {"force_disable": False}}).encode())
+                                             "m.identity_server": {"base_url": "https://directory.example.org"}, **policy}).encode())
         with ThreadingHTTPServer(("127.0.0.1", 0), Discovery) as discovery:
             worker = Thread(target=discovery.serve_forever, daemon=True)
             worker.start()
@@ -699,6 +700,9 @@ with ExitStack() as cleanup:
                 worker.join()
         saved = alice.session()
         assert requests == ["/.well-known/matrix/client"] and saved["server"].rstrip("/") == SERVER
+        if sys.argv[1:] == ["--creation-policy"]:
+            check_creation(alice, SERVER, ROOM, True, until)
+            sys.exit(0)
         def discovered_identity():
             alice.open_settings()
             alice.click("About")
@@ -734,6 +738,7 @@ with ExitStack() as cleanup:
         until("Alice's new encrypted workshop event", lambda: ciphertext() - before_send)
         print("PASS: the owner's unencrypted DM retained the discovered encryption lock after an offline discovery restart. The previously encrypted workshop still sent ciphertext.", flush=True)
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
+        check_creation(alice, SERVER, ROOM, False, until)
         other_login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
                        "password":"chatrix-test-password"}
         with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(other_login).encode(),

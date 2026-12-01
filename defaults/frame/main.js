@@ -1532,15 +1532,18 @@ export default class Account extends View {
       if (!access) content.child(label("You are no longer in this room."));
       else if (this.newRoom) {
         const draft = this.newRoom;
+        const policy = s.roomCreation[draft.public ? "public" : "private"];
+        const encrypted = policy.locked ? policy.enabled : draft.encrypted ?? policy.enabled;
         content.child(div().font_semibold().child("Create a new room"))
           .child(field("Name of the new room", draft.name))
           .child(button("new-room-access", draft.public ? "Public and listed" : "Private", cx => {
-            if (!this.busy) { draft.public = !draft.public; cx.notify(); }
+            if (!this.busy) { draft.public = !draft.public; draft.encrypted = null; cx.notify(); }
           }))
-          .child(button("new-room-encryption", draft.encrypted ? "Encryption: on" : "Encryption: off", cx => {
-            if (!this.busy) { draft.encrypted = !draft.encrypted; cx.notify(); }
+          .child(policy.locked ? label(encrypted ? "Encryption required by server" : "Encryption disabled by server")
+            : button("new-room-encryption", encrypted ? "Encryption: on" : "Encryption: off", cx => {
+            if (!this.busy) { draft.encrypted = !encrypted; cx.notify(); }
           }))
-          .child(button("create-room", "Create room", cx => this.run(cx, "createRoom", draft.name.value(), draft.public, draft.encrypted)))
+          .child(button("create-room", "Create room", cx => this.run(cx, "createRoom", draft.name.value(), draft.public, encrypted)))
           .child(button("cancel-create", "Cancel", cx => { if (!this.busy) { this.newRoom = null; this.error = ""; cx.notify(); } }));
       }
       else if (this.confirmEncryption) {

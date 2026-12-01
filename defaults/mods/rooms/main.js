@@ -6,7 +6,7 @@ import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
-import { dismissSectionsAnnouncement } from "chatrix";
+import { dismissSectionsAnnouncement, roomCreationPolicy } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -29,7 +29,6 @@ export default class Rooms extends View {
     this.query.on("submit", (_, cx) => this.search(cx, false));
     this.query.on("change", (_, cx) => { this.page = null; cx.notify(); });
     this.serverAddress = InputState.new({placeholder:"Directory server (example.org)"});
-    this.encrypted = true;
     this.filter = "";
     this.collapsed = new Set();
     this.sectionName = InputState.new({placeholder:"Section name"});
@@ -213,6 +212,8 @@ export default class Rooms extends View {
         .when(!!this.notice, el => el.child(this.notice));
     }
     const { showNsfwPublicRooms } = presentation();
+    const policy = roomCreationPolicy()[this.public ? "public" : "private"];
+    const encrypted = policy.locked ? policy.enabled : this.encrypted ?? policy.enabled;
     const servers = directoryServers();
     if (this.page && this.page.server !== servers.selected) this.page = null;
     const results = (this.page?.rooms ?? []).filter(room => showNsfwPublicRooms ||
@@ -236,10 +237,13 @@ export default class Rooms extends View {
         })))
         .when(!!this.page.next, d => d.child(button("more", "More results", cx => this.search(cx, true)))))
       .child(div().font_semibold().child("Create room"))
-      .child(button("visibility", this.public ? "Public and listed" : "Private", cx => { this.public = !this.public; cx.notify(); }))
-      .child(button("encryption", this.encrypted ? "Encryption: on" : "Encryption: off", cx => { this.encrypted = !this.encrypted; cx.notify(); }))
+      .child(button("visibility", this.public ? "Public and listed" : "Private", cx => {
+        this.public = !this.public; this.encrypted = null; cx.notify();
+      }))
+      .child(policy.locked ? div().child(encrypted ? "Encryption required by server" : "Encryption disabled by server")
+        : button("encryption", encrypted ? "Encryption: on" : "Encryption: off", cx => { this.encrypted = !encrypted; cx.notify(); }))
       .child(button("create", "Create with this name", cx => this.run(cx, async () => {
-        await createRoom(value(), !!this.public, this.encrypted); showRoomListPage("rooms");
+        await createRoom(value(), !!this.public, encrypted); showRoomListPage("rooms");
       })))
       .when(other.length > 0, el => el.child(div().font_semibold().child("Invitations and past rooms"))
         .children(other.map(entry)))
