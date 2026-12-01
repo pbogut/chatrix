@@ -699,10 +699,7 @@ impl ChatWindow {
             self.frame_page = bridge::FramePage::Chat;
         }
         self.share_view = None;
-        if let bridge::FramePage::Image { room, event, session, image } = &self.frame_page
-            && (self.backend.media.session_id().as_ref() != Some(session)
-                || self.backend.state.read().unwrap().image_attachment(room, event)
-                    .and_then(|row| row.large_image.as_ref()) != Some(image))
+        if let bridge::FramePage::Image(target) = &self.frame_page && !target.is_visible(&self.backend)
         {
             self.frame_page = bridge::FramePage::Chat;
         }
@@ -733,7 +730,7 @@ impl ChatWindow {
         }
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title(match self.frame_page {
-                bridge::FramePage::Image { .. } => "Chatrix · Image viewer",
+                bridge::FramePage::Image(_) => "Chatrix · Image viewer",
                 bridge::FramePage::MessageSource { .. } => "Chatrix · View source",
                 bridge::FramePage::RoomExport { .. } => "Chatrix · Export chat",
                 bridge::FramePage::ComposerInfo { .. } => "Chatrix · Command",
@@ -743,7 +740,7 @@ impl ChatWindow {
                 _ => "Chatrix · Account",
             });
             if self.frame.is_none() {
-                if matches!(self.frame_page, bridge::FramePage::Image { .. }) {
+                if matches!(self.frame_page, bridge::FramePage::Image(_)) {
                     self.focus_before_image = window.focused(cx);
                 }
                 self.backend.show_account_menu(false);

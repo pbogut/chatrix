@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { imageViewer, saveViewerImage, closeSettings } from "account";
+import { imageViewer, saveViewerImage, viewImageInRoom, thumbnail, closeSettings } from "account";
 
 export class ImageViewer {
   constructor(cx) {
@@ -27,7 +27,10 @@ export class ImageViewer {
   }
 
   render(prefs, button, label) {
-    const {title, picture} = imageViewer(prefs.autoplayGifs, this.turns);
+    const metadata = imageViewer(prefs.autoplayGifs, this.turns);
+    if (!metadata) return div();
+    const {title, picture, name, sender, avatar, timestamp} = metadata;
+    const photo = avatar && thumbnail(avatar);
     const {width, height} = this.viewport;
     const [iw, ih] = picture?.dimensions || [0, 0];
     const ready = !!picture?.asset && iw > 0 && ih > 0 && width > 0 && height > 0;
@@ -83,6 +86,16 @@ export class ImageViewer {
     return v_flex().size_full().p(12).gap(8).bg(prefs.colors.panel).text_color(prefs.colors.text)
       .key_context("ChatrixImageViewer").track_focus(this.focus)
       .on_action("save-image", (_, cx) => this.save(cx)).on_action("close-image", () => closeSettings())
+      .child(h_flex().items_center().gap(6)
+        .child(photo ? image(photo).w(24).h(24).rounded(12) :
+          div().w(24).h(24).rounded(12).bg(prefs.colors.selected).flex().items_center().justify_center().child((name || sender)[0]))
+        .child(div().child(name || sender))
+        .when(!!timestamp, el => el.child(button("image-timestamp", timestamp.date + " " + timestamp.clock, cx => {
+          cx.spawn(async cx => {
+            try { await viewImageInRoom(); closeSettings(); }
+            catch (e) { this.error = String(e); cx.notify(); }
+          });
+        }).accessibility_label("View image in room"))))
       .child(h_flex().flex_wrap().items_center().gap(8).child(div().flex_1().truncate().child(title))
         .child(button("zoom-out", "Zoom out", cx => magnify(zoom - 0.1, cx)).disabled(!ready || zoom <= fit))
         .child(button("zoom-in", "Zoom in", cx => magnify(zoom + 0.1, cx)).disabled(!ready || zoom >= max))

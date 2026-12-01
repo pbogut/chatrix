@@ -427,7 +427,7 @@ Source: [ImageView](https://github.com/element-hq/element-web/blob/a2a996ae50d80
 | Drag or click the image | Click a fitted image to magnify it. Drag the magnified image to pan; a click without a drag fits it again. | `--attachments` drags the square 85 px right and 35 px up. Clicking fits the image again. Closing and reopening restores the original size and square position. |
 | Rotate left / Rotate right | Turn the image 90 degrees and recalculate how it fits. | `--attachments` rotates a landscape image in each direction and checks which corner contains a green square. `--gif-autoplay` watches both frames of a rotated thread GIF. |
 | Download | Save the original when the client can download it. Mod+S in the viewer invokes this same action. | `--attachments` cancels once, then saves a rotated encrypted picture. The saved bytes match the sender's unrotated PNG. |
-| Sender / timestamp | An event image shows the sender's avatar and name. Its timestamp opens the exact event in the room. | Open a thread reply's image, check its sender, then follow the timestamp. Check which event is highlighted. |
+| Sender / timestamp | An event image shows the sender's avatar and name. Its timestamp opens the exact event in the room. | `--gif-autoplay` follows a thread image's timestamp. The main timeline highlights Clover, and IrisDraft stays in the composer. |
 | Options | Opens the message menu for this event, subject to the same permissions as in the timeline. | Open Options from a reply image and copy its link. Compare it with the link from the reply's menu. |
 | Close / Escape / click the backdrop | Close the viewer and return focus. Clicking the image itself handles zoom or pan. | Try each way of closing, then continue typing in the original draft. |
 

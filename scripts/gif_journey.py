@@ -114,3 +114,11 @@ def run(app, server, until, open_element):
     prefs = account_data(server, session, event)
     assert "autoplayGifs" not in prefs and prefs["org.example.keep"] == {"iris":True}
     print("PASS: both timelines showed still previews by default and played both colors after Element opted in. A device opt-out survived restart with IrisDraft. Reset restored both clients' defaults.", flush=True)
+    app.press_button("Open image: Clover")
+    app.see("alice")
+    app.press_button("View image in room")
+    caption = app.see("Clover", left=440, right=800)
+    crop = f"275x{caption['height']}+480+{caption['top']}"
+    assert any(app.color_area(color, crop) > 400 for color in [(225,230,236), (38,40,45)])
+    app.see("IrisDraft", left=440)
+    print("PASS: the thread image named its sender. Its timestamp opened and highlighted Clover in the main timeline beside the saved draft.", flush=True)
