@@ -2101,7 +2101,7 @@ impl Actor {
                 if request["action"] == "close_scalar" {
                     self.widget_viewer = None;
                 } else {
-                    if request["action"] == "set_widget" {
+                    if matches!(request["action"].as_str(), Some("set_widget" | "send_event" | "set_bot_options" | "set_plumbing_state")) {
                         manager.check_current(client, &self.deployment.integration_manager).await?;
                     }
                     return integrations::manager_action(self.timeline(&room)?.room(), &request).await;

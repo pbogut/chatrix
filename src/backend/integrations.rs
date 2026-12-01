@@ -46,6 +46,24 @@ pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value) -> 
             }
         }
         Some("read_events") => read_state(room, request).await,
+        Some("send_event") => {
+            let kind = request["type"].as_str().context("missing event type")?;
+            ensure!(matches!(kind, "m.widgets" | super::widgets::STATE_TYPE | "io.element.integrations.installations"),
+                "this event type cannot be changed by the integration manager");
+            let key = request["state_key"].as_str().context("a state key is required")?;
+            let event = send_state(room, kind, key, &request["content"]).await?;
+            Ok(json!({"room_id":room.room_id(), "event_id":event}))
+        }
+        Some("set_plumbing_state") => {
+            let status = request["status"].as_str().context("missing plumbing status")?;
+            send_state(room, "m.room.plumbing", "", &json!({"status":status})).await?;
+            Ok(json!({"success":true}))
+        }
+        Some("set_bot_options") => {
+            let user = matrix_sdk::ruma::UserId::parse(request["user_id"].as_str().context("missing user ID")?)?;
+            send_state(room, "m.room.bot.options", &format!("_{user}"), &request["content"]).await?;
+            Ok(json!({"success":true}))
+        }
         Some("get_membership_count") => Ok(room.joined_members_count().into()),
         Some("get_room_enc_state") => Ok(super::room_access::RoomAccess::encryption(room)
             .context("room encryption is not known yet")?
@@ -136,7 +154,7 @@ async fn manager_widgets(room: &matrix_sdk::Room, with_room: bool) -> Result<Val
 }
 
 async fn set_widget(room: &matrix_sdk::Room, request: &Value, with_room: bool) -> Result<()> {
-    use matrix_sdk::{deserialized_responses::RawAnySyncOrStrippedState::Sync, ruma::serde::Raw};
+    use matrix_sdk::ruma::serde::Raw;
     let personal = request["userWidget"].as_bool() == Some(true);
     ensure!(personal || with_room, "a room widget needs a room ID");
     let id = request["widget_id"]
@@ -192,27 +210,34 @@ async fn set_widget(room: &matrix_sdk::Room, request: &Value, with_room: bool) -
             .await?;
         return Ok(());
     }
-    let kind = super::widgets::STATE_TYPE;
+    send_state(room, super::widgets::STATE_TYPE, id, &content).await?;
+    Ok(())
+}
+
+async fn send_state(room: &matrix_sdk::Room, kind: &str, key: &str, content: &Value) -> Result<matrix_sdk::ruma::OwnedEventId> {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync;
+    ensure!(content.is_object(), "state event content must be an object");
     let (_, levels) = super::roles::read_levels(room).await?;
     ensure!(
         levels.user_can_send_state(room.own_user_id(), kind.into()),
-        "your role cannot change room widgets"
+        "your role cannot change {kind} state"
     );
     let mut updates = room.subscribe_to_updates();
-    let sent = room.send_state_event_raw(kind, id, content).await?.event_id;
+    let sent = room.send_state_event_raw(kind, key, content).await?.event_id;
     // The manager can ask for its list immediately after receiving success.
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         loop {
-            if let Some(Sync(raw)) = room.get_state_event(kind.into(), id).await?
+            if let Some(Sync(raw)) = room.get_state_event(kind.into(), key).await?
                 && raw.get_field::<String>("event_id")?.as_deref() == Some(sent.as_str())
             {
-                return Ok(());
+                return Ok::<(), anyhow::Error>(());
             }
             updates.recv().await?;
         }
     })
     .await
-    .context("widget saved; still waiting for sync")?
+    .context("room state saved; still waiting for sync")??;
+    Ok(sent)
 }
 
 #[derive(Clone, Debug, PartialEq)]

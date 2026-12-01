@@ -66,7 +66,18 @@ def interactive_manager(server, session, room):
             url:remove ? null : "https://widgets.example/room", data:{garden:"shared"}};
           const saved = await ask("set_widget", personal);
           if (!saved?.success) throw Error(JSON.stringify(saved));
-          const changed = await ask("set_widget", shared);
+           const changed = await ask("set_widget", shared);
+           const content = remove ? {} : {garden:MATRIX_USER};
+           const installed = await ask("send_event", {type:"io.element.integrations.installations", state_key:"garden", content});
+           const bot = await ask("set_bot_options", {user_id:"@ivy:chatrix.test", content});
+           const plumbing = await ask("set_plumbing_state", {status:remove ? "disabled" : MATRIX_USER});
+           const blocked = await ask("send_event", {type:"m.room.name", state_key:"", content:{name:"unexpected"}});
+           const message = await ask("send_event", {type:"m.widgets", content:{}});
+           if (!blocked?.error?.message || !message?.error?.message) throw Error("unexpected send permission");
+           if (changed?.success) {
+             if (installed.room_id !== room || !installed.event_id || !bot.success || !plumbing.success)
+               throw Error(JSON.stringify({installed, bot, plumbing}));
+           } else if (![installed, bot, plumbing].every(r => r?.error?.message)) throw Error("expected permission errors");
           const mine = await ask("get_widgets", {room_id:null});
           const all = await ask("get_widgets");
           const picker = mine.find(w => w.id === personal.widget_id);
@@ -403,9 +414,14 @@ def test_manager_window(app, server, until, owner):
                                      method="GET" if value is None else "PUT")) as response:
                     return json.load(response)
             shared = "im.vector.modular.widgets/garden-room"
+            installation = "io.element.integrations.installations/garden"
+            bot = "m.room.bot.options/_%40ivy%3Achatrix.test"
             widget_button(230)
             until("room update denied; personal picker saved", lambda: painted("d9aa67"))
             assert state(shared)["name"] == "Garden " + owner["user_id"]
+            for path in (installation, bot):
+                assert state(path) == {"garden":owner["user_id"]}
+            assert state("m.room.plumbing/") == {"status":owner["user_id"]}
             assert account_data(server, session, "m.widgets")["garden-picker"]["content"]["creatorUserId"] == session["user_id"]
             levels = state("m.room.power_levels/")
             levels.setdefault("users", {})[session["user_id"]] = 50
@@ -413,15 +429,20 @@ def test_manager_window(app, server, until, owner):
             widget_button(230)
             until("permitted update reached the manager's list", lambda: painted("ab74b2"))
             assert state(shared)["name"] == "Garden " + session["user_id"]
+            for path in (installation, bot):
+                assert state(path) == {"garden":session["user_id"]}
+            assert state("m.room.plumbing/") == {"status":session["user_id"]}
             widget_button(390)
             until("manager removed both widgets", lambda: painted("c94c87"))
             assert state(shared) == {} and account_data(server, session, "m.widgets") == {"garden":widget}
+            assert state(installation) == {} and state(bot) == {} and state("m.room.plumbing/") == {"status":"disabled"}
             assert "garden-picker" in account_data(server, owner, "m.widgets")
             app.xdo("mousemove", "--window", window, "70", "45", "click", "1")
             until("the manager closed itself", lambda: not viewer())
             print("PASS: the same manager page in Element and Chatrix read the current member count, encryption state and message permission, received an error for another room and closed from its own button.", flush=True)
             print("PASS: both managers read the join rule and their user's membership, got null for missing bot options and limited member state to one or zero events. A missing member returned no events; a disallowed type and a timeline read returned errors.", flush=True)
             print("PASS: Element installed a room widget and personal picker. The Chatrix member could list both scopes and install their own picker but could not replace the room widget until promoted. Removing both from Chatrix kept the manager and the owner's picker.", flush=True)
+            print("PASS: Element set the installation, bot options and plumbing status. Synapse kept the owner's values after a Chatrix member tried to change them. Promotion let the member set and clear all three. Both clients rejected a room-name write and a timeline send.", flush=True)
             path = "im.vector.modular.widgets/fern-card"
             fern = {"type":"m.custom", "name":"Fern", "url":base+"/api/fern"}
             state(path, fern)
