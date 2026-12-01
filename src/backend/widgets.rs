@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 pub(super) const STATE_TYPE: &str = "im.vector.modular.widgets";
 const LAYOUT_EVENT: &str = "io.element.widgets.layout";
+const ALLOWED_EVENT: &str = "im.vector.setting.allowed_widgets";
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +47,7 @@ struct Widget {
     name: String,
     origin: String,
     sender: String,
+    can_revoke_load: bool,
     #[serde(skip)]
     default_pinned: bool,
 }
@@ -77,6 +79,7 @@ async fn definitions(room: &Room) -> Result<Vec<Widget>> {
             id,
             event_id,
             sender,
+            can_revoke_load: false,
             default_pinned: matches!(kind, "jitsi" | "m.jitsi"),
             name: content["name"]
                 .as_str()
@@ -148,10 +151,16 @@ pub(super) async fn list(
     if deployment.setting_defaults.widgets == Some(false) {
         return Ok(None);
     }
-    let items = definitions(room).await?;
+    let mut items = definitions(room).await?;
     let (pinned, pinned_widths, pinned_height, maximised) = if items.is_empty() {
         (Vec::new(), Vec::new(), None, None)
     } else {
+        let allowed = room.account_data(ALLOWED_EVENT.into()).await?
+            .map(|r| r.get_field::<Value>("content")).transpose()?.flatten().unwrap_or_default();
+        for w in &mut items {
+            w.can_revoke_load = !w.default_pinned && allowed[&w.event_id].as_bool()
+                .unwrap_or(w.sender == room.own_user_id().as_str());
+        }
         let settings = room
             .account_data(crate::preferences::EVENT.into())
             .await?
@@ -432,22 +441,39 @@ pub(super) async fn publish_layout(room: &Room) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn remove(room: &Room, id: String, event: &str) -> Result<()> {
+async fn current_definition(room: &Room, id: &str, event: &str) -> Result<Value> {
     use matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::{
         Request, StateEventFormat,
     };
-    let (_, levels) = super::roles::read_levels(room).await?;
-    ensure!(
-        levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into()),
-        "your role cannot remove widgets from this room"
-    );
-    let mut request = Request::new(room.room_id().to_owned(), STATE_TYPE.into(), id.clone());
+    let mut request = Request::new(room.room_id().to_owned(), STATE_TYPE.into(), id.into());
     request.format = StateEventFormat::Event;
     let current = room.client().send(request).await?.into_event();
     ensure!(
         current.get_field::<String>("event_id")?.as_deref() == Some(event),
         "the widget changed; review it again"
     );
+    Ok(current.deserialize_as_unchecked()?)
+}
+
+pub(super) async fn revoke_load(room: &Room, id: &str, event: &str) -> Result<()> {
+    let current = current_definition(room, id, event).await?;
+    let kind = current["content"]["type"].as_str().context("missing widget definition")?;
+    ensure!(!matches!(kind, "jitsi" | "m.jitsi"), "local call widgets have no load approval");
+    let mut allowed = super::media_policy::room_account_content(room, ALLOWED_EVENT).await?;
+    ensure!(allowed.get(event).and_then(Value::as_bool).unwrap_or(current["sender"] == room.own_user_id().as_str()),
+        "this widget has no load approval");
+    allowed.insert(event.into(), Value::Bool(false));
+    room.set_account_data_raw(ALLOWED_EVENT.into(), matrix_sdk::ruma::serde::Raw::new(&allowed)?.cast_unchecked()).await?;
+    Ok(())
+}
+
+pub(super) async fn remove(room: &Room, id: String, event: &str) -> Result<()> {
+    let (_, levels) = super::roles::read_levels(room).await?;
+    ensure!(
+        levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into()),
+        "your role cannot remove widgets from this room"
+    );
+    current_definition(room, &id, event).await?;
     room.send_state_event_raw(STATE_TYPE, &id, json!({}))
         .await?;
     Ok(())

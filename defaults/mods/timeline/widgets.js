@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, Popover, h_flex, v_flex } from "gpui-base";
-import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, maximiseRoomWidget, movePinnedRoomWidget, resizePinnedWidgetPair, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
+import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, maximiseRoomWidget, movePinnedRoomWidget, resizePinnedWidgetPair, revokeRoomWidgetLoad, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
 
 export class PinnedWidgets {
   constructor(cx) {
@@ -77,7 +77,7 @@ export class PinnedWidgets {
       .h(this.drag?.key === heightKey ? this.drag.value : height)
       .on_size_change(({width}) => { this.available = Math.max(1, width - 24 - 6 * (widths.length - 1)); });
     widgets.pinned.forEach((id, index) => {
-      const {name, origin} = widgets.items.find(item => item.id === id);
+      const {name, origin, eventId, canRevokeLoad} = widgets.items.find(item => item.id === id);
       const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(name))
         .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(origin));
       const toggle = (open, cx) => { this.open = open ? id : null; this.error = ""; cx.notify(); };
@@ -102,7 +102,8 @@ export class PinnedWidgets {
               await maximiseRoomWidget(room, id);
               if (selectedRoom() === room) closeRoomPanel();
             })))
-            .child(menuAction("Unpin", () => setRoomWidgetPinned(room, id, false)))
+             .child(menuAction("Unpin", () => setRoomWidgetPinned(room, id, false)))
+             .when(canRevokeLoad, el => el.child(menuAction("Revoke permissions", () => revokeRoomWidgetLoad(room, id, eventId))))
             .when(!!this.error, el => el.child(this.error)))));
     });
     return v_flex().flex_none().child(strip)

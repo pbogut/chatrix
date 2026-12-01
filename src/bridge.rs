@@ -799,6 +799,7 @@ pub fn chat(
     let home = backend.clone();
     let pins = backend.clone();
     let widget_backend = backend.clone();
+    let revoke_widget = backend.clone();
     let open_widget = backend.clone();
     let widget_layout = backend.clone();
     let maximise_widget = backend.clone();
@@ -936,6 +937,11 @@ pub fn chat(
             let event = matrix_sdk::ruma::EventId::parse(args.string(1)?).map_err(|e| HostError::new(e.to_string()))?;
             let command = Command::OpenRoomWidget(args.string(0)?.into(), event);
             let backend = open_widget.clone();
+            Ok(async move { execute(backend, command).await })
+        })
+        .async_function("revokeRoomWidgetLoad", move |args| {
+            let command = Command::RevokeWidgetLoad { room: args.string(0)?.into(), id: args.string(1)?.into(), event: args.string(2)?.into() };
+            let backend = revoke_widget.clone();
             Ok(async move { execute(backend, command).await })
         })
         .async_function("setRoomWidgetPinned", move |args| {

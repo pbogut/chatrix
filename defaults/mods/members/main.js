@@ -3,7 +3,7 @@ import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, Te
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
-import { hasWidgetPanel, maximiseRoomWidget, openRoomWidget, openWidgetEvent, setRoomWidgetPinned } from "chatrix";
+import { hasWidgetPanel, maximiseRoomWidget, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
@@ -151,6 +151,8 @@ export default class Members extends View {
         .focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field)).cursor_pointer()
         .on_click((_, cx) => action(cx)).child(text);
       const review = this.removeWidget;
+      const revoke = widget => control("revoke-" + widget.id, "Revoke permissions: " + widget.name + " " + widget.id,
+        "Revoke permissions", cx => this.run(cx, () => revokeRoomWidgetLoad(room.id, widget.id, widget.eventId))).disabled(!!this.busy);
       const event = openWidgetEvent();
       const opened = event && widgets?.items.find(widget => widget.eventId === event);
       if (opened) {
@@ -159,6 +161,7 @@ export default class Members extends View {
           .child(div().font_semibold().child(opened.name)).child(div().child(opened.origin))
           .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + opened.sender))
           .child(div().child("Widget content has not been loaded."))
+          .when(opened.canRevokeLoad, el => el.child(revoke(opened)))
           .child(control("pin", "Pin " + opened.name, "Pin", cx => this.run(cx, async () => {
             await setRoomWidgetPinned(room.id, opened.id, true);
             if (selectedRoom() === room.id && roomPanel() === "extensions") showRoomPanel("extensions");
@@ -188,6 +191,7 @@ export default class Members extends View {
                 .when(pinned || maximised, el => el.tooltip(pinned ? "Unpin to view in the right panel" : "Minimise to view in the right panel")))
               .child(div().child(widget.origin))
               .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + widget.sender))
+              .when(widget.canRevokeLoad, el => el.child(revoke(widget)))
               .child(control("pin-" + widget.id, pinLabel, full ? "Unpin another widget first" : pinAction,
                 cx => this.run(cx, () => setRoomWidgetPinned(room.id, widget.id, !pinned)))
                 .disabled(!!this.busy || full).when(full, el => el.text_color(colors.muted)))

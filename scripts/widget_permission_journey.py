@@ -1,0 +1,105 @@
+"""Revoke a room widget's load permission on a second session."""
+import json
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+
+def element(page):
+    from playwright.sync_api import expect
+
+    requests = []
+    def serve(route):
+        requests.append(route.request.url)
+        route.fulfill(content_type="text/html", body="<p>Widget garden</p>")
+    page.context.route("https://widgets.example/**", serve)
+    later = page.get_by_role("button", name="Later", exact=True)
+    page.add_locator_handler(later, lambda: later.click())
+    listing = page.locator(".mx_ExtensionsCard")
+    card = page.locator(".mx_WidgetCard")
+    approve = card.get_by_role("button", name="Continue")
+    def show_list():
+        if card.is_visible():
+            card.get_by_role("button", name="Back", exact=True).click()
+        if not listing.is_visible():
+            entry = page.get_by_text("Extensions", exact=True).first
+            if not entry.is_visible():
+                page.get_by_role("button", name="Room info", exact=True).first.click()
+            entry.click()
+    def frame(name):
+        # Element mounts a persistent widget iframe outside the right-hand card.
+        return page.locator(f'iframe[src^="https://widgets.example/{name}"]')
+
+    for name in ("Mint", "Fern"):
+        show_list()
+        listing.get_by_text(name, exact=True).click()
+        expect(approve).to_be_visible()
+        assert not any(name in url for url in requests), requests
+        approve.click()
+        expect(frame(name).content_frame.get_by_text("Widget garden")).to_be_visible(timeout=30000)
+    # Leave Fern open while the other Bob device revokes its permission.
+    expect(approve).to_be_visible(timeout=90000)
+    expect(frame("Fern")).to_have_count(0)
+    before = len([url for url in requests if "Fern" in url])
+    show_list()
+    listing.get_by_text("Mint", exact=True).click()
+    expect(frame("Mint").content_frame.get_by_text("Widget garden")).to_be_visible(timeout=30000)
+    show_list()
+    listing.get_by_text("Fern", exact=True).click()
+    expect(approve).to_be_visible()
+    assert len([url for url in requests if "Fern" in url]) == before
+    print("PASS: Element loaded both services after Continue. Revocation in Chatrix removed Fern's open iframe. Reopening Fern asked again with no new request, while Mint still loaded.", flush=True)
+
+
+def run(owner, member, server, until, open_element):
+    room = quote(owner.selected(), safe="")
+    def api(device, path, value=None):
+        auth = {"Authorization":"Bearer " + device.session()["session"]["access_token"], "Content-Type":"application/json"}
+        request = Request(server + "/_matrix/client/v3/" + path, headers=auth,
+                          data=None if value is None else json.dumps(value).encode(), method="GET" if value is None else "PUT")
+        with urlopen(request) as response:
+            return json.load(response)
+    ids = {name: api(owner, f"rooms/{room}/state/im.vector.modular.widgets/{name}",
+                     {"type":"m.custom", "name":name, "url":"https://widgets.example/" + name})["event_id"] for name in ("Mint", "Fern")}
+    member.sign_in()
+    user = quote(member.session()["session"]["user_id"], safe="")
+    allowed = f"user/{user}/rooms/{room}/account_data/im.vector.setting.allowed_widgets"
+    api(member, allowed, {"other.widget":True})
+    x, y, _, h = json.loads(member.accessible_controls("--bounds", "Send message"))
+    member.xdo("mousemove", "--window", member.window, x - 40, y + h // 2, "click", 1, "type", "Dahlia")
+    member.press_button("Room info: Encrypted workshop")
+    member.press_button("Extensions")
+    member.press_button("Open Fern Fern")
+    revoke = "Revoke permissions: Fern Fern"
+    assert revoke not in json.loads(member.accessible_controls())
+    peer = open_element("--widget-permissions")
+    def both_approved():
+        assert peer.poll() is None, "Element stopped before approving both widgets"
+        data = api(member, allowed)
+        return all(data.get(id) is True for id in ids.values())
+    until("Element approved both widget events", both_approved, timeout=90)
+    member.press_button(revoke)
+    expected = {"other.widget": True, ids["Fern"]: False, ids["Mint"]: True}
+    until("only Fern's approval withdrawn", lambda: api(member, allowed) == expected)
+    until("revoked action disappeared", lambda: revoke not in json.loads(member.accessible_controls()))
+    assert peer.wait(timeout=45) == 0
+    member.xdo("key", "alt+F4")
+    assert member.app.wait(timeout=15) == 0
+    member.start()
+    member.press_button("Back to Extensions")
+    buttons = json.loads(member.accessible_controls())
+    assert revoke not in buttons and "Revoke permissions: Mint Mint" in buttons
+    member.see("Dahlia", left=440)
+    print("PASS: the member revoked only Fern's load approval. The Mint grant, unrelated account data and room draft survived restart.", flush=True)
+    owner.press_button("Room info: Encrypted workshop")
+    owner.press_button("Extensions")
+    owner.press_button("Pin Mint Mint")
+    owner.press_button("Widget options: Mint")
+    owner.press_button("Revoke permissions")
+    own_allowed = allowed.replace(user, quote(owner.session()["session"]["user_id"], safe=""))
+    until("pinned widget revoked only by its creator", lambda: api(owner, own_allowed).get(ids["Mint"]) is False)
+    owner.press_button("Open Fern Fern")
+    owner.press_button("Maximise Fern")
+    owner.press_button("Revoke permissions")
+    until("both creator grants revoked", lambda: api(owner, own_allowed) == dict.fromkeys(ids.values(), False))
+    assert api(member, allowed) == expected
+    print("PASS: revoking as the creator from Mint's pinned menu and Fern's maximised card changed only the creator's permissions.", flush=True)
