@@ -1342,12 +1342,16 @@ pub fn account(
         .function("details", move |args| {
             let s = state.read().unwrap();
             let room = args.string(0).ok();
+            #[cfg(target_os = "linux")]
+            let startup = json!(s.startup);
+            #[cfg(not(target_os = "linux"))]
+            let startup = Value::Null;
             Ok(host(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
                 "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
-                "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"),
+                "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"), "startup":startup,
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
@@ -1435,6 +1439,8 @@ pub fn account(
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "windowPreference" => Command::WindowPreference(arg(1)?, args.boolean(2)?),
+                #[cfg(target_os = "linux")]
+                "startup" => Command::Startup(arg(1)?),
                 "membershipList" => Command::Room(RoomAction::MembershipList {room:arg(1)?, banned:args.boolean(2)?}),
                 "roomNotifications" => Command::Room(RoomAction::NotificationMode(arg(1)?, arg(2)?)),
                 "roomSound" => {

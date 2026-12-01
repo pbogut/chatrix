@@ -211,6 +211,8 @@ pub struct State {
     room_effect: Option<effects::Active>,
     pub update: Option<crate::updates::Update>,
     pub window_settings: crate::desktop::WindowSettings,
+    #[cfg(target_os = "linux")]
+    pub startup: Option<crate::desktop::autostart::Startup>,
     pub restart_requested: bool,
     pub trusted_recipients_only: bool,
     pub(crate) room_creation: room_creation::RoomCreationPolicy,
@@ -505,6 +507,8 @@ pub enum Command {
     SetIdentityServer { expected: Option<String>, review: Option<DirectoryReview> },
     DesktopNotifications(String, Option<bool>),
     WindowPreference(String, bool),
+    #[cfg(target_os = "linux")]
+    Startup(String),
     AcknowledgeNotice,
     DismissUpdate(String),
     ClearUpdateDeferral,
@@ -769,6 +773,11 @@ impl Actor {
             Ok(settings) => self.handle.edit(|s| s.window_settings = settings),
             Err(error) => self.handle.edit(|s| s.notice = format!("Window settings: {error:#}")),
         }
+        #[cfg(target_os = "linux")]
+        match crate::desktop::autostart::Startup::read() {
+            Ok(mode) => self.handle.edit(|s| s.startup = Some(mode)),
+            Err(error) => self.handle.edit(|s| s.notice = format!("Reading startup preference: {error:#}")),
+        }
         match Account::restore(&self.data).await {
             Ok(Some(account)) => self.attach(account).await,
             Ok(None) => (),
@@ -890,7 +899,10 @@ impl Actor {
         self.identity_reset = None;
         self.account = None;
         self.handle.edit(|s| {
-            *s = State { ready: true, system_dark: s.system_dark, reduced_motion:s.reduced_motion, window_settings: s.window_settings, ..Default::default() }
+            *s = State { ready: true, system_dark: s.system_dark, reduced_motion:s.reduced_motion, window_settings: s.window_settings,
+                #[cfg(target_os = "linux")]
+                startup: s.startup,
+                ..Default::default() }
         });
         std::fs::remove_dir_all(directory)?;
         Ok(())
@@ -2179,6 +2191,11 @@ impl Actor {
                 let settings =
                     crate::desktop::NotificationSettings::change(&account.directory, &key, value)?;
                 self.handle.edit(|s| s.desktop_settings = settings);
+            }
+            #[cfg(target_os = "linux")]
+            Command::Startup(choice) => {
+                let mode = crate::desktop::autostart::Startup::set(&choice)?;
+                self.handle.edit(|s| s.startup = Some(mode));
             }
             Command::WindowPreference(key, value) => {
                 let settings = crate::desktop::WindowSettings::change(&self.data, &key, value)?;

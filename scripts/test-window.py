@@ -69,6 +69,8 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
+        if sys.argv[1:] == ["--startup"]:
+            self.env.update(XDG_CONFIG_HOME=str(root / name / "xdg"), XDG_CONFIG_DIRS=str(root / "system-config"))
         if sys.argv[1:] in (["--room-report"], ["--message-selection"]):
             self.config.mkdir(parents=True, exist_ok=True)
             (self.config / "config.json").write_text(json.dumps({"report_event": {"admin_message_md": "Include the **incident** date."}}))
@@ -161,7 +163,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or sys.argv[1:] in (["--about"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--space-tree"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--timezone"], ["--send-scroll"], ["--effects"])
                 or (sys.argv[1:] in (["--room-notifications"], ["--location"]) and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
-                or (sys.argv[1:] == ["--sessions"] and name == "laptop")
+                or sys.argv[1:] == ["--startup"] or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"], ["--avatar-commands"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--upgrade-commands"], ["--roles"], ["--addresses"], ["--widgets"], ["--link-previews"], ["--preview-policy"], ["--devtools"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
@@ -469,6 +471,10 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"room_directory": {
             "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--startup"]:
+        from startup_journey import run
+        run(alice, root, until, stop)
+        sys.exit(0)
     if sys.argv[1:] in (["--oauth"], ["--login-qr"]):
         from oauth_journey import run
         fresh = (lambda: Desktop("fresh", root, cleanup)) if sys.argv[1:] == ["--login-qr"] else None

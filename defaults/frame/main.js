@@ -1413,6 +1413,10 @@ export default class Account extends View {
             .when(s.urlPreviews.encryptedOverride, d => d.child(button("reset-encrypted-url-previews", "Use default encrypted previews",
               cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", ""))))))
         .child(div().font_semibold().child("Window"))
+        .when(!!s.startup, el => el.child(label("Open when you log in"))
+          .child(h_flex().gap(4).children([["disabled", "No"], ["enabled", "Yes"], ["minimised", "Minimised"]].map(
+            ([value, title]) => button("startup-" + value, title, cx => this.run(cx, "startup", value))
+              .accessibility_label("Open when you log in: " + title).disabled(s.startup === value || !!this.busy)))))
         .when(s.hasWindowMenuBar, el => el.child(button("window-menu-bar", "Always show the window menu bar: " + (s.windowSettings.alwaysShowMenuBar ? "on" : "off"),
           cx => this.run(cx, "windowPreference", "alwaysShowMenuBar", !s.windowSettings.alwaysShowMenuBar))))
         .child(button("warn-before-quit", "Warn before quitting: " + (s.windowSettings.warnBeforeExit ? "on" : "off"),

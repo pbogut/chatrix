@@ -8,6 +8,8 @@ use matrix_sdk::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(target_os = "linux")]
+pub mod autostart;
 
 pub fn event_type(device: &str) -> String {
     format!("org.matrix.msc3890.local_notification_settings.{device}")

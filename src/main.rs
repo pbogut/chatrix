@@ -33,13 +33,15 @@ fn main() -> Result<()> {
     let data = config::directory("CHATRIX_DATA_DIR", "XDG_DATA_HOME", ".local/share")?;
     std::fs::create_dir_all(&data)?;
     let mut args = std::env::args().skip(1);
-    let link = args.next();
+    let first = args.next();
+    let minimised = first.as_deref() == Some("--minimised");
+    let link = if minimised { None } else { first };
     ensure!(
         args.next().is_none()
             && link
                 .as_ref()
                 .is_none_or(|s| s.starts_with("matrix:") || s.starts_with("https://matrix.to/#/")),
-        "usage: chatrix [Matrix link]"
+        "usage: chatrix [--minimised | Matrix link]"
     );
     let (open_link, links) = async_channel::unbounded();
     let Some(_instance) = activation::acquire(&data, link.as_deref(), open_link.clone())? else {
@@ -72,9 +74,13 @@ fn main() -> Result<()> {
                 cx,
             ))),
             app_id: Some("chatrix".into()),
+            focus: !minimised,
             ..Default::default()
         };
         cx.open_window(options, |window, cx| {
+            if minimised {
+                window.on_next_frame(|window, _| window.minimize_window());
+            }
             cx.new(|cx| {
                 window::ChatWindow::new(home, backend, changed, links, window, cx)
                     .expect("open Chatrix window")
@@ -87,7 +93,9 @@ fn main() -> Result<()> {
             }
         })
         .detach();
-        cx.activate(true);
+        if !minimised {
+            cx.activate(true);
+        }
     });
     media.stop_playback();
     Ok(())

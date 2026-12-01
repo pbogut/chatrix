@@ -305,7 +305,7 @@ Desktop-only Preferences use the [pinned desktop settings handlers](https://gith
 
 | Section / control | Choices and initial value | Platform | Effect to check |
 |---|---|---|---|
-| Startup / Open when you log in | No by default; Yes or Minimised | Desktop with auto-launch support | Log in to a fresh OS session for each choice and check process and window visibility. |
+| Startup / Open when you log in | No by default; Yes or Minimised | Linux desktop autostart, per OS user | `--startup` starts three fresh Openbox sessions. Yes opens the chat, Minimised starts the window iconified, and No removes the desktop entry. Restoring the minimised window shows the same device and draft. Other platforms still need checks. |
 | General / Show tray icon and minimise to it on close | On by default | Linux and Windows | Close the window, reopen from the tray, disable it and check close behavior after restart. |
 | General / Enable hardware acceleration | On by default | Desktop | Restart and inspect the active renderer; check that chat still draws with acceleration off. |
 | General / Enable content protection | Off by default | Windows only in the pinned release | Compare a capture of the window with protection enabled and disabled. |
