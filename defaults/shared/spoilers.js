@@ -6,9 +6,10 @@ export class Spoilers {
   constructor() {
     this.rows = new Map();
   }
-  render(id, html, size, {colors, showCodeLineNumbers, expandCodeByDefault}) {
+  render(id, html, size, {colors, showCodeLineNumbers, expandCodeByDefault, enableSyntaxHighlightLanguageDetection}) {
     const text = body => TextView.html(id, body).scrollable(false).copy_code_blocks()
-      .code_line_numbers(showCodeLineNumbers).expandable_code_blocks(expandCodeByDefault).text_size(size).text_color(colors.text);
+      .code_line_numbers(showCodeLineNumbers).expandable_code_blocks(expandCodeByDefault)
+      .highlight_code_blocks(enableSyntaxHighlightLanguageDetection).text_size(size).text_color(colors.text);
     if (!/data-mx-spoiler/i.test(html)) {
       this.rows.delete(id);
       return text(html);

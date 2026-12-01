@@ -19,6 +19,7 @@ declare module "chatrix" {
     scrollToBottomOnSend: boolean; scrollToBottomInherited: boolean; scrollToBottomDeviceOverride: boolean;
     showCodeLineNumbers: boolean; codeLineNumbersDeviceOverride: boolean; codeLineNumbersInherited: boolean;
     expandCodeByDefault: boolean; expandCodeDeviceOverride: boolean; expandCodeInherited: boolean;
+    enableSyntaxHighlightLanguageDetection: boolean; detectCodeLanguageDeviceOverride: boolean; detectCodeLanguageInherited: boolean;
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
     showPollsButton: boolean; pollsButtonDeviceOverride: boolean;

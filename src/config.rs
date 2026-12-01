@@ -210,6 +210,8 @@ pub struct SettingDefaults {
     pub show_code_line_numbers: Option<bool>,
     #[serde(rename = "expandCodeByDefault")]
     pub expand_code_by_default: Option<bool>,
+    #[serde(rename = "enableSyntaxHighlightLanguageDetection")]
+    pub detect_code_language: Option<bool>,
     #[serde(rename = "ctrlFForSearch")]
     pub ctrl_f_for_search: bool,
     pub layout: crate::preferences::MessageLayout,

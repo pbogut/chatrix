@@ -2520,6 +2520,8 @@ const BASE: &str = r#"  /** A row. */
     code_line_numbers(value?: boolean): this;
     /** Add an expand/collapse button to long code blocks. Defaults to collapsed. */
     expandable_code_blocks(expandedByDefault?: boolean): this;
+    /** Highlight labelled code blocks. Optionally detect the language of unlabelled blocks. */
+    highlight_code_blocks(detectLanguage?: boolean): this;
     /**
      * Whether raw HTML in Markdown renders as HTML (the default). `false`
      * shows HTML tags and blocks as literal text. Markdown autolinks outside

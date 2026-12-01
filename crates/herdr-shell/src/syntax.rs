@@ -1,5 +1,9 @@
 // HERDR: built-in pure-Rust syntax highlighting for script editors, adapted from Base's showcase.
-use std::{collections::HashMap, ops::Range, sync::LazyLock};
+use std::{
+    collections::HashMap,
+    ops::Range,
+    sync::{Arc, LazyLock, OnceLock},
+};
 
 use gpui::{Context, HighlightStyle, SharedString, Window};
 use gpui_base::input::{
@@ -13,6 +17,67 @@ use syntect::{
 /// Loading the default syntax definitions deserializes a few megabytes, so share
 /// one set across every highlighter instance.
 static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
+
+type BlockHighlighter =
+    dyn Fn(&gpui_base::text::CodeBlock) -> Vec<(Range<usize>, HighlightStyle)> + Send + Sync;
+
+/// Keep the same callback between frames so TextView can reuse the parsed styles.
+pub(crate) fn code_highlighter(dark: bool, detect: bool) -> Arc<BlockHighlighter> {
+    static HIGHLIGHTERS: [[OnceLock<Arc<BlockHighlighter>>; 2]; 2] =
+        [const { [const { OnceLock::new() }; 2] }; 2];
+    HIGHLIGHTERS[usize::from(dark)][usize::from(detect)]
+        .get_or_init(|| {
+            let styles = if dark {
+                SyntaxStyles::default()
+            } else {
+                SyntaxStyles(
+                    [
+                        ("keyword", 0xa626a4),
+                        ("string", 0x50a14f),
+                        ("function", 0x4078f2),
+                        ("number", 0x986801),
+                        ("type", 0xc18401),
+                        ("boolean", 0x986801),
+                        ("constant", 0x986801),
+                        ("operator", 0x0184bc),
+                        ("comment", 0x747881),
+                    ]
+                    .into_iter()
+                    .map(|(key, color)| (key.to_owned(), gpui::rgb(color).into()))
+                    .collect(),
+                )
+            };
+            Arc::new(move |block| {
+                let code = block.code();
+                // Element measures JavaScript string length in UTF-16 code units.
+                if code.encode_utf16().nth(4096).is_some() {
+                    return Vec::new();
+                }
+                let explicit = block.lang().and_then(|label| find_syntax(&label));
+                let syntax = explicit.or_else(|| if detect { detect_syntax(&code) } else { None });
+                let Some(syntax) = syntax else {
+                    return Vec::new();
+                };
+                let mut highlighter = SyntectHighlighter::from_syntax(&syntax.name, syntax);
+                highlighter.reparse(&code);
+                highlighter
+                    .highlights
+                    .into_iter()
+                    .filter_map(|(range, name)| styles.style(name).map(|style| (range, style)))
+                    .collect()
+            })
+        })
+        .clone()
+}
+
+fn detect_syntax(code: &str) -> Option<&'static SyntaxReference> {
+    SYNTAX_SET
+        .find_syntax_by_first_line(code.lines().next()?)
+        .or_else(|| {
+            let language = betlang::detect(code.as_bytes()).language()?;
+            find_syntax(language.slug())
+        })
+}
 
 /// A small, WASM-compatible example adapter for Base's parser-independent
 /// highlighting API. Syntect identifies scopes; the application-owned resolver
@@ -32,13 +97,17 @@ impl SyntectHighlighter {
     pub(crate) fn new(language: &str) -> Option<Self> {
         let syntax = find_syntax(language)?;
 
-        Some(Self {
+        Some(Self::from_syntax(language, syntax))
+    }
+
+    fn from_syntax(language: &str, syntax: &'static SyntaxReference) -> Self {
+        Self {
             language: language.to_owned().into(),
             syntax,
             highlights: Vec::new(),
             fold_ranges: Vec::new(),
             semantic_names: HashMap::new(),
-        })
+        }
     }
 
     fn push_highlight(&mut self, range: Range<usize>, scopes: &ScopeStack) {
@@ -79,6 +148,14 @@ impl SyntectHighlighter {
 }
 
 fn find_syntax(language: &str) -> Option<&'static SyntaxReference> {
+    let language = match language {
+        "plaintext" | "text" => "txt",
+        "shell" | "shellscript" | "bash" => "sh",
+        "csharp" => "cs",
+        "objectivec" => "m",
+        "gemfile" | "gemspec" => "rb",
+        other => other,
+    };
     SYNTAX_SET
         .find_syntax_by_token(language)
         .or_else(|| SYNTAX_SET.find_syntax_by_extension(language))

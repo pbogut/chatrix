@@ -1551,6 +1551,7 @@ export default class Account extends View {
           for (const [key, title, name, deviceLabel, override, inherited] of [
             ["showCodeLineNumbers", "Show line numbers in code blocks", "code line numbers", "Code line numbers", p.codeLineNumbersDeviceOverride, p.codeLineNumbersInherited],
             ["expandCodeByDefault", "Expand code blocks by default", "code expansion", "Expand code blocks", p.expandCodeDeviceOverride, p.expandCodeInherited],
+            ["enableSyntaxHighlightLanguageDetection", "Enable automatic language detection for syntax highlighting", "language detection", "Detect code languages", p.detectCodeLanguageDeviceOverride, p.detectCodeLanguageInherited],
           ]) {
             if (!override) {
               el.child(toggle(key, title, p[key]));

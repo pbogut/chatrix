@@ -257,6 +257,11 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub expand_code_by_default: Option<bool>,
+    #[serde(
+        rename = "enableSyntaxHighlightLanguageDetection",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub detect_code_language: Option<bool>,
     #[serde(rename = "RoomList.preferredSorting")]
     pub room_list_sort: RoomListSort,
     #[serde(
@@ -464,6 +469,8 @@ impl Appearance {
             "codeLineNumbersDeviceOverride":self.show_code_line_numbers.is_some(), "codeLineNumbersInherited":account.show_code_line_numbers.is_none(),
             "expandCodeByDefault":self.expand_code_by_default.or(account.expand_code_by_default).or(defaults.expand_code_by_default).unwrap_or(false),
             "expandCodeDeviceOverride":self.expand_code_by_default.is_some(),"expandCodeInherited":account.expand_code_by_default.is_none(),
+            "enableSyntaxHighlightLanguageDetection":self.detect_code_language.or(account.detect_code_language).or(defaults.detect_code_language).unwrap_or(false),
+            "detectCodeLanguageDeviceOverride":self.detect_code_language.is_some(),"detectCodeLanguageInherited":account.detect_code_language.is_none(),
             "scrollToBottomInherited":account.scroll_to_bottom_on_send.is_none(),"scrollToBottomDeviceOverride":self.scroll_to_bottom_on_send.is_some(),
             "ctrlFForSearch":account.ctrl_f_for_search.unwrap_or(defaults.ctrl_f_for_search),
             "developerMode":self.developer_mode.or(account.developer_mode).unwrap_or(defaults.developer_mode),
@@ -539,10 +546,14 @@ impl Appearance {
                     Some(value.parse()?)
                 };
             }
-            "scrollToBottomOnMessageSent" | "showCodeLineNumbers" | "expandCodeByDefault" => {
+            "scrollToBottomOnMessageSent"
+            | "showCodeLineNumbers"
+            | "expandCodeByDefault"
+            | "enableSyntaxHighlightLanguageDetection" => {
                 let target = match key {
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,
                     "expandCodeByDefault" => &mut next.expand_code_by_default,
+                    "enableSyntaxHighlightLanguageDetection" => &mut next.detect_code_language,
                     _ => &mut next.scroll_to_bottom_on_send,
                 };
                 *target = if value.is_empty() {

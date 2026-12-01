@@ -36,6 +36,16 @@ def element(page):
     expect(expansion).to_be_checked()
     expect(expansion).not_to_be_checked(timeout=180000)
     print("PASS: Element restored collapsed code blocks after the Chatrix account reset.", flush=True)
+    page.keyboard.press("Escape")
+    expect(page.get_by_text("Highlight ready", exact=True)).to_be_visible(timeout=120000)
+    preferences()
+    label = "Enable automatic language detection for syntax highlighting"
+    language = dialog.get_by_role("switch", name=label)
+    expect(language).not_to_be_checked()
+    dialog.get_by_text(label, exact=True).click()
+    expect(language).to_be_checked()
+    expect(language).not_to_be_checked(timeout=180000)
+    print("PASS: Element saw the language detection override removed from the account.", flush=True)
 
 
 def run(app, server, until, open_element):
@@ -105,9 +115,11 @@ def run(app, server, until, open_element):
     assert gutter("Marigold", 440, 4) == [True] * 4
     assert gutter("Fennel", 800, 5) == [True] * 4 + [False]
     settings = "im.vector.web.settings"
-    account_data(server, session, settings, {**account_data(server, session, settings), "org.example.keep":{"fern":True}})
     peer = open_element("--code-blocks", CHATRIX_TEST_ROOM=room)
     until("Element disabled line numbers", lambda: account_data(server, session, settings).get(KEY) is False, timeout=90)
+    # Seed after Element's first sync and its own read/modify/write. The
+    # assertion below checks that Chatrix preserves other clients' fields.
+    account_data(server, session, settings, {**account_data(server, session, settings), "org.example.keep":{"fern":True}})
     until("unnumbered room block", lambda: gutter("Marigold", 440, 4) == [False] * 4)
     assert gutter("Fennel", 800, 5) == [False] * 5
     change("Code line numbers on this device: off")
@@ -150,6 +162,48 @@ def run(app, server, until, open_element):
     assert abs(height() - expanded) <= 2
     change("Restore default code expansion")
     assert abs(height() - collapsed) <= 2
-    assert peer.wait(timeout=30) == 0
     assert "expandCodeByDefault" not in account_data(server, session, settings)
     print(f"PASS: expanding the room code increased its height by {expanded-collapsed} px and exposed Foxglove. Restart picked up Element's expanded default. A device override collapsed the block; resetting restored the account and deployment defaults.", flush=True)
+
+    root = send("labelled", {"msgtype":"m.text", "body":"Botany", "format":"org.matrix.custom.html",
+        "formatted_body":'<pre><code class="language-python">def garden():\n    return "Iris"</code></pre>'})
+    send("inferred", {"msgtype":"m.text", "body":"Python sample", "format":"org.matrix.custom.html",
+        "formatted_body":'<pre><code>import random\n\ndef plant(seeds):\n    return random.choice(seeds)</code></pre>',
+        "m.relates_to":{"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
+    app.press_button("Room info")
+    app.press_button("Threads")
+    app.click("Botany", left=800)
+    purple = (198, 120, 221)
+    def highlighted_import():
+        # Locate the uncoloured module name; the subpixel-rendered keyword
+        # can read as "inport" in OCR once it turns purple.
+        x, y = position("random", 800, 1120)
+        return app.color_area(purple, f"56x19+{x-56}+{y-3}") >= 5
+    assert app.word_ink("return", purple, 440, 800)
+    assert not highlighted_import()
+    send("highlight-ready", {"msgtype":"m.text", "body":"Highlight ready"})
+    until("detected language in the open thread", highlighted_import, timeout=100)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    assert highlighted_import()
+    change("Detect code languages on this device: on")
+    assert not highlighted_import()
+    assert app.word_ink("return", purple, 440, 800)
+    assert account_data(server, session, settings)["enableSyntaxHighlightLanguageDetection"] is True
+    change("Use account language detection")
+    assert highlighted_import()
+    change("Restore default language detection")
+    assert not highlighted_import()
+    assert peer.wait(timeout=30) == 0
+    saved = account_data(server, session, settings)
+    assert "enableSyntaxHighlightLanguageDetection" not in saved and saved["org.example.keep"] == {"fern":True}
+    print("PASS: the labelled Python keyword stayed highlighted with detection off. Enabling detection in Element coloured the unlabelled thread reply across restart. The device opt-out and account reset restored plain text only in the unlabelled block.", flush=True)
+    app.press_button("Close")
+    for word, units in [("assert", 4096), ("raise", 4097)]:
+        body = word + ' ValueError("rose")\n' + "# 🌿\n" * 800 + "#"
+        body += "." * (units - len(body.encode("utf-16-le")) // 2)
+        send(word, {"msgtype":"m.text", "body":word, "format":"org.matrix.custom.html",
+            "formatted_body":'<pre><code class="language-python">' + body + "</code></pre>"})
+        assert app.word_ink(word, purple, 440, 1120) == (units == 4096)
+    print("PASS: Python highlighted at exactly 4096 UTF-16 units. At 4097 the keyword remained plain, with the same emoji in both blocks.", flush=True)
