@@ -113,7 +113,7 @@ pub fn chat(
     let downloads = backend.clone();
     let audio = backend.clone();
     let video = backend.clone();
-    let playback = media.clone();
+    let playback = backend.clone();
     let recorder = frame.clone();
     let composer_frame = frame.clone();
     let composer_invites = invite_prompts.clone();
@@ -264,7 +264,16 @@ pub fn chat(
         .async_function("chooseAttachment", move |args| {
             Ok(pick_file(picker.clone(), Some(attachment_target(args, 1)?)))
         })
-        .function("audioPlayback", move |_| Ok(host(playback.audio_playback())))
+        .function("audioPlayback", move |args| {
+            if args.is_empty() { return Ok(host(playback.media.audio_playback(None))); }
+            let room = args.string(0)?;
+            let event = args.string(1)?;
+            let state = playback.state.read().unwrap();
+            if !state.download(room, event).is_some_and(|file| file.audio) {
+                return Ok(HostValue::Null);
+            }
+            Ok(host(playback.media.audio_playback(Some((room, event)))))
+        })
         .function("openVoiceRecorder", move |args| {
             recorder.try_send(FramePage::Voice(attachment_target(args, 1)?))
                 .map_err(|_| HostError::new("window closed"))?;
@@ -310,11 +319,12 @@ pub fn chat(
             })
         })
         .function("toggleAudio", move |args| {
+            let room = args.string(0)?;
             let event = args.string(1)?;
             let state = audio.state.read().unwrap();
-            let file = state.download(args.string(0)?, event)
+            let file = state.download(room, event)
                 .ok_or_else(|| HostError::new("audio is no longer available"))?;
-            audio.media.toggle_audio(event, file).map_err(|e| HostError::new(e.to_string()))?;
+            audio.media.toggle_audio(room, event, file).map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
         })
         .async_function("playVideo", move |args| {

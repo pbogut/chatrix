@@ -972,7 +972,7 @@ impl Actor {
     }
     async fn attach(&mut self, account: Arc<Account>) {
         let client = account.client.clone();
-        self.handle.media.attach(client.clone());
+        self.handle.media.attach(&account);
         let device = client.device_id().unwrap().to_string();
         let tx = self.handle.tx.clone();
         let (typing_tx, mut typing_rx) = tokio::sync::watch::channel(

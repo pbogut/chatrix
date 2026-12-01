@@ -9,7 +9,7 @@ import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, VideoPlayer } from "./audio.js";
-import { audioPlayback, toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
+import { toggleAudio, roomLink, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { formatTimestamp } from "chatrix";
@@ -234,7 +234,6 @@ export default class Members extends View {
               if (this.threadMenu === menu) this.threadMenu = null;
             });
           });
-        const playback = audioPlayback();
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
         return root.gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
@@ -261,7 +260,7 @@ export default class Members extends View {
                  SelectableText.new("reply-" + row.id, row.body, i).min_w(0)))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
               .when(row.hasPreviewLinks && !!row.eventId, el => el.child(this.linkPreviews.render(room.id, row, thread.root, colors)))
-               .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
+               .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, room.id, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
                 .when(!!row.location, el => el.child(mapLink(row, colors)))
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))

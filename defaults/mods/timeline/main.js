@@ -20,7 +20,7 @@ import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
 import { pollResults, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
-import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, focusComposer, openMessageShare, openMessageSource } from "chatrix";
+import { toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, focusComposer, openMessageShare, openMessageSource } from "chatrix";
 
 const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
@@ -397,7 +397,6 @@ export default class Timeline extends View {
   render() {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const navigation = timelineNavigation();
-    const playback = audioPlayback();
     const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = presentation();
     if (room !== this.room || layout !== "irc") { this.senderDrag = null; this.widthError = ""; }
     const clockWidth = Math.ceil((12 + fontDelta) * (twelveHour ? 5 : 3.8));
@@ -558,7 +557,7 @@ export default class Timeline extends View {
                 : div().min_w(0).text_size(bodySize).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
             .when(r.hasPreviewLinks && !!r.eventId, el => el.child(this.linkPreviews.render(room, r, null, colors)))
-             .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, playback, colors)))
+             .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, room, colors)))
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
             .when(!!r.location, el => el.child(mapLink(r, colors)))
             .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))

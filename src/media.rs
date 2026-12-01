@@ -99,6 +99,7 @@ struct Session {
     ready_bytes: usize,
     draft: Option<(String, Vec<u8>)>,
     attachments: HashMap<AttachmentTarget, Attachment>,
+    voice_clocks: audio::VoiceClocks,
     playback: Option<audio::Playback>,
     video: Option<tokio::sync::oneshot::Sender<()>>,
 }
@@ -212,16 +213,17 @@ impl Media {
         }
     }
 
-    pub fn attach(&self, client: Client) {
+    pub fn attach(&self, account: &crate::session::Account) {
         *self.session.lock().unwrap() = Some(Session {
             id: TransactionId::new().to_string(),
-            client,
+            client: account.client.clone(),
             by_source: Default::default(),
             images: Default::default(),
             link_previews: Default::default(),
             ready_bytes: 0,
             draft: None,
             attachments: HashMap::new(),
+            voice_clocks: audio::VoiceClocks::load(&account.directory),
             playback: None,
             video: None,
         });

@@ -96,7 +96,7 @@ impl Media {
         let source = file.source.clone();
         let (cancel, cancelled) = tokio::sync::oneshot::channel();
         session.video = Some(cancel);
-        session.playback = None;
+        session.stop_audio(false);
         let _ = self.changed.try_send(());
         Ok(self.runtime.spawn(async move {
             tokio::select! {

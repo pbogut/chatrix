@@ -2,7 +2,13 @@ use super::{Download, Media, MediaFormat, MediaRequestParameters, MediaSource};
 use anyhow::{Context, Result, ensure};
 use rodio::{Decoder, OutputStreamBuilder, Sink, Source};
 use serde_json::{Value, json};
-use std::{io::Cursor, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    io::Cursor,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 fn decode(bytes: Vec<u8>) -> Result<Box<dyn Source + Send>> {
     // OpusHead begins the first packet, just after the first Ogg page's segment table.
@@ -71,11 +77,83 @@ pub(super) fn opus_source(bytes: Vec<u8>) -> Result<impl Source + Send> {
 }
 
 pub(super) struct Playback {
+    room: String,
     event: String,
+    voice: bool,
+    offset: Duration,
     request: String,
     sink: Option<Arc<Sink>>,
     error: Option<String>,
     task: tokio::task::AbortHandle,
+}
+
+pub(super) struct VoiceClocks {
+    file: PathBuf,
+    rooms: BTreeMap<String, BTreeMap<String, u64>>,
+}
+
+impl VoiceClocks {
+    pub(super) fn load(directory: &Path) -> Self {
+        let file = directory.join("voice-positions.json");
+        let rooms = match std::fs::read(&file) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+                tracing::warn!("Reading saved voice message positions: {e}");
+                BTreeMap::new()
+            }),
+            Err(error) => {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    tracing::warn!("Reading saved voice message positions: {error}");
+                }
+                BTreeMap::new()
+            }
+        };
+        Self { file, rooms }
+    }
+
+    fn position(&self, room: &str, event: &str) -> u64 {
+        self.rooms
+            .get(room)
+            .and_then(|events| events.get(event))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn save(&mut self, playback: &Playback, finished: bool) -> Result<()> {
+        let Some(sink) = playback.sink.as_ref().filter(|_| playback.voice) else {
+            return Ok(());
+        };
+        let position = if finished || sink.empty() {
+            0
+        } else {
+            (playback.offset + sink.get_pos()).as_millis() as u64
+        };
+        if self.position(&playback.room, &playback.event) == position {
+            return Ok(());
+        }
+        let mut rooms = self.rooms.clone();
+        let events = rooms.entry(playback.room.clone()).or_default();
+        if position == 0 {
+            events.remove(&playback.event);
+            if events.is_empty() {
+                rooms.remove(&playback.room);
+            }
+        } else {
+            events.insert(playback.event.clone(), position);
+        }
+        crate::config::write_file(&self.file, &serde_json::to_vec(&rooms)?)?;
+        self.rooms = rooms;
+        Ok(())
+    }
+}
+
+impl super::Session {
+    pub(super) fn stop_audio(&mut self, finished: bool) {
+        if let Some(current) = self.playback.take()
+            && let Err(e) = self.voice_clocks.save(&current, finished)
+        {
+            tracing::warn!("Saving voice message position: {e}");
+        }
+    }
 }
 
 impl Drop for Playback {
@@ -88,9 +166,22 @@ impl Drop for Playback {
 }
 
 impl Media {
-    pub fn audio_playback(&self) -> Value {
+    pub fn audio_playback(&self, target: Option<(&str, &str)>) -> Value {
         let guard = self.session.lock().unwrap();
-        let Some(playback) = guard.as_ref().and_then(|s| s.playback.as_ref()) else {
+        let Some(session) = guard.as_ref() else {
+            return Value::Null;
+        };
+        let Some(playback) = session
+            .playback
+            .as_ref()
+            .filter(|p| target.is_none_or(|(room, event)| p.room == room && p.event == event))
+        else {
+            if let Some((room, event)) = target {
+                let position = session.voice_clocks.position(room, event);
+                if position > 0 {
+                    return json!({"event":event, "status":"paused", "error":null, "positionMs":position});
+                }
+            }
             return Value::Null;
         };
         let status = match &playback.sink {
@@ -99,17 +190,22 @@ impl Media {
             None if playback.error.is_some() => "failed",
             None => "loading",
         };
-        json!({"event":playback.event, "status":status, "error": playback.error})
+        let position = playback.offset
+            + playback
+                .sink
+                .as_ref()
+                .map_or(Duration::ZERO, |s| s.get_pos());
+        json!({"event":playback.event, "status":status, "error": playback.error, "positionMs":position.as_millis() as u64})
     }
 
     pub fn stop_playback(&self) {
         if let Some(s) = self.session.lock().unwrap().as_mut() {
-            s.playback = None;
+            s.stop_audio(false);
             s.video = None;
         }
     }
 
-    pub fn toggle_audio(&self, event: &str, file: &Download) -> Result<()> {
+    pub fn toggle_audio(&self, room: &str, event: &str, file: &Download) -> Result<()> {
         ensure!(file.audio, "this message has no audio");
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut().context("sign in first")?;
@@ -117,13 +213,14 @@ impl Media {
         if let Some(current) = session
             .playback
             .as_ref()
-            .filter(|p| p.event == event && p.error.is_none())
+            .filter(|p| p.room == room && p.event == event && p.error.is_none())
         {
             if let Some(sink) = &current.sink {
                 if sink.is_paused() {
                     sink.play();
                 } else {
                     sink.pause();
+                    session.voice_clocks.save(current, false)?;
                 }
             } else {
                 session.playback = None;
@@ -132,26 +229,35 @@ impl Media {
             return Ok(());
         }
 
+        session.stop_audio(false);
+        let offset = Duration::from_millis(if file.voice {
+            session.voice_clocks.position(room, event)
+        } else {
+            0
+        });
         let request = matrix_sdk::ruma::TransactionId::new().to_string();
         let client = session.client.clone();
         let source = file.source.clone();
         let media = self.clone();
         let worker = request.clone();
         let task = self.runtime.spawn(async move {
-            let result = media.play_audio(client, source, &worker).await;
+            let result = media.play_audio(client, source, &worker, offset).await;
             let mut guard = media.session.lock().unwrap();
             if let Some(session) = guard.as_mut()
                 && let Some(current) = session.playback.as_mut().filter(|p| p.request == worker)
             {
                 match result {
-                    Ok(()) => session.playback = None,
+                    Ok(()) => session.stop_audio(true),
                     Err(e) => current.error = Some(format!("{e:#}")),
                 }
                 let _ = media.changed.try_send(());
             }
         });
         session.playback = Some(Playback {
+            room: room.to_owned(),
             event: event.to_owned(),
+            voice: file.voice,
+            offset,
             request,
             sink: None,
             error: None,
@@ -166,6 +272,7 @@ impl Media {
         client: matrix_sdk::Client,
         source: MediaSource,
         request: &str,
+        offset: Duration,
     ) -> Result<()> {
         let cache = matches!(source, MediaSource::Plain(_));
         let bytes = client
@@ -181,7 +288,7 @@ impl Media {
         let media = self.clone();
         let request = request.to_owned();
         tokio::task::spawn_blocking(move || {
-            let decoder = decode(bytes)?;
+            let decoder = decode(bytes)?.skip_duration(offset);
             let mut output =
                 OutputStreamBuilder::open_default_stream().context("open audio output")?;
             output.log_on_drop(false);

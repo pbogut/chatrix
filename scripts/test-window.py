@@ -86,7 +86,7 @@ class Desktop:
         # for the receiving desktop in the notification journey.
         audio = root / f"{name}-alsa.conf"
         self.audio_capture = root / f"{name}-notification.wav"
-        if name == "bob" and sys.argv[1:] == ["--audio"]:
+        if name in ("bob", "laptop") and sys.argv[1:] == ["--audio"]:
             # Pace the null sink so a pause can be observed before playback ends.
             record = f"|ffmpeg -loglevel error -re -f s16le -ar 48000 -ac 1 -i pipe:0 -y {self.audio_capture}"
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{record}" format "raw" }}
@@ -5282,6 +5282,8 @@ with ExitStack() as cleanup:
         bob.xdo("key", "alt+F4")
         assert bob.app.wait(timeout=15) == 0
         print("PASS: a bad recording showed a decoder error and a retry action. Another recording still played and the window closed while paused.", flush=True)
+        from voice_position_journey import run
+        run(SERVER, root, alice, bob, lambda: Desktop("laptop", root, cleanup), until)
         sys.exit(0)
     if element_media or sys.argv[1:] == ["--attachments"]:
         sample = root / "ochre.png"
