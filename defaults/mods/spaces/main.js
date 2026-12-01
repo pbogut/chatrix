@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { setDeviceTheme } from "chatrix";
+import { openRoomSettings, selectedRoom, setDeviceTheme } from "chatrix";
 import { rooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
@@ -11,7 +11,8 @@ export default class Spaces extends View {
     this.branchFocus = cx.focus_handle();
     this.treeLimit = 128;
   }
-  quickSettings({colors, theme, customThemes}) {
+  quickSettings({colors, theme, customThemes, developerMode}) {
+    const room = selectedRoom();
     const themes = [["system", "Match system theme"], ["light", "Light"], ["dark", "Dark"],
       ...customThemes.map(name => ["custom-" + name, name])];
     const selected = theme === "light-high-contrast" ? "light" : theme;
@@ -30,9 +31,13 @@ export default class Spaces extends View {
         }).child("Settings"))
       .content(v_flex().w(230).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
         .child(div().font_semibold().child("Quick settings"))
-        .child(button("quick-all-settings", "All settings").on_click((_, cx) => {
-          this.quickOpen = false; cx.notify(); openSettings();
-        }).child("All settings"))
+         .child(button("quick-all-settings", "All settings").on_click((_, cx) => {
+           this.quickOpen = false; cx.notify(); openSettings();
+         }).child("All settings"))
+        .when(developerMode && !!room, el => el.child(button("quick-developer-tools", "Developer tools")
+          .on_click((_, cx) => {
+            this.quickOpen = false; cx.notify(); openRoomSettings(room, "developer");
+          }).child("Developer tools")))
         .child(button("quick-theme", title).on_click((_, cx) => { this.themeList = !this.themeList; cx.notify(); }).child(title))
         .when(this.themeList, el => el.child(v_flex().id("theme-options").max_h(280).overflow_y_scrollbar()
           .children(themes.map(([id, name]) => button(id, name).disabled(!!this.savingTheme).on_click((_, cx) => {

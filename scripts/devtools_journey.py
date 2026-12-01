@@ -16,10 +16,16 @@ def run(app, server, until, other_user):
     def copy(control):
         app.press_button(control)
         return app.run("xclip", "-selection", "clipboard", "-o").stdout
+    def no_quick_tools():
+        app.press_button("Quick settings")
+        until("quick settings open", lambda: "All settings" in json.loads(app.accessible_controls()))
+        assert "Developer tools" not in json.loads(app.accessible_controls())
+        app.xdo("mousemove", "--window", app.window, 470, 90, "click", 1)
     app.sign_in()
     if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
         app.press_button("Dismiss sections announcement")
     workshop = app.selected()
+    no_quick_tools()
     room_menu("DM")
     assert "Developer tools for Workshop DM" not in json.loads(app.accessible_controls())
     app.press_button("Close menu for Workshop DM")
@@ -32,6 +38,15 @@ def run(app, server, until, other_user):
     until("developer mode on the account", lambda: account_data(server, session, "im.vector.web.settings").get("developerMode") is True)
     app.press_button("Close")
     compose("Roomdraft")
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    assert copy("Copy room ID") == workshop
+    app.press_button("Close")
+    app.xdo("key", "ctrl+alt+h")
+    no_quick_tools()
+    app.xdo("key", "alt+Left")
+    app.see("Roomdraft", left=440)
+    print("PASS: Quick settings opened developer tools for the workshop. Home and a room with developer mode off omitted the command. Back restored the workshop draft.", flush=True)
     room_menu("DM")
     app.press_button("Developer tools for Workshop DM")
     dm = copy("Copy room ID")
