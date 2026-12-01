@@ -3,7 +3,7 @@ import { openStickerPicker } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu } from "./share.js";
+import { ShareMenu, attachButton } from "./share.js";
 import { PollEditor } from "./poll.js";
 import { ComposerLinkPreview } from "./link-previews.js";
 import { Button, h_flex, v_flex, TextareaState, Textarea } from "gpui-base";
@@ -98,8 +98,7 @@ export default class Composer extends View {
        .when(!!room && !file, el => el.child(this.linkPreview.render(cx, room, null, draft, colors)))
         .child(h_flex().flex_wrap().items_center().gap(4).text_size(13 + fontDelta)
           .child(h_flex().items_center().gap(4).max_w_full().flex_wrap()
-           .child(Button.new("attach").accessibility_label("Attach a file").disabled(!!this.busy || draft === null)
-             .cursor_pointer().px(4).py(6).on_click((_, cx) => this.choose(cx)).child("Attach"))
+            .child(attachButton("attach", "Attach a file", colors, !!this.busy || draft === null, cx => this.choose(cx)))
          .when(!!room && draft !== null && !file, el => el.child(this.shareMenu.render(room, null, colors)))
          .when(!!room && draft !== null && showPollsButton, el => el.child(this.pollEditor.render(room, null, colors)))
            .when(!!room && draft !== null, el => el.child(this.emoji.render(room, null, colors)))

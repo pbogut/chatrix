@@ -9,7 +9,7 @@ def run(sender, bob, root, until):
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=505:duration=4",
                     "-f", "lavfi", "-i", "sine=frequency=935:duration=8", "-filter_complex",
                     "[0:a][1:a]concat=n=2:v=0:a=1", "-c:a", "libopus", str(sample)], check=True)
-    sender.click("Attach")
+    sender.click_attachment()
     sender.pick_file(sample)
     sender.send("Wren")
     button = "Play audio: Wren.ogg"

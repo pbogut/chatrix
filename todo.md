@@ -52,6 +52,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 `--keyboard` runs Ctrl+K, the DM name, Enter, `/whois @bob:chatrix.test` and Escape in Element Desktop and Chatrix. Both return to typing in the DM. Chatrix repeats the journey with a hot-reloaded personal room list and keeps the workshop draft.
 
+The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline.
+
 The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
 
 On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without losing either room's draft. Opening Home after going back starts a new forward history.

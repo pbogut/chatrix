@@ -59,7 +59,7 @@ def run(app, server, player, sample, until):
     app.press_button("Threads")
     app.click("HarbourLights", left=800)
     app.see("Boathouse", left=800)
-    app.click("Attach", left=800)
+    app.click_attachment(thread=True)
     app.pick_file(sample)
     app.type_message("ThreadHarbour", left=800)
     app.xdo("key", "Return")

@@ -229,6 +229,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def press_button(self, name):
         until(f"{self.name}: accessible button {name}", lambda: self.accessible_controls("--press-if-present", name).strip() == "pressed")
 
+    def click_attachment(self, thread=False):
+        name = "Attach a file to thread" if thread else "Attach a file"
+        bounds = until(name, lambda: self.accessible_controls("--bounds", name).strip())
+        x, y, w, h = json.loads(bounds)
+        assert (w, h) == (26, 26), (name, bounds)
+        self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
+
     def apply_and_restart(self):
         old_pid = self.xdo("getwindowpid", self.window).stdout.strip()
         self.click("Apply", buttons=True)
@@ -2410,13 +2417,13 @@ with ExitStack() as cleanup:
             print("PASS: the first thread appeared in an already-open empty list. A second page contained the oldest thread; earlier replies loaded in the conversation. Switching rooms replaced the list.", flush=True)
             room_file = root / "Ledger"
             room_file.write_text("Keep this in the room composer")
-            bob.click("Attach", left=440, right=800)
+            bob.click_attachment()
             bob.pick_file(room_file)
             bob.see("Ledger", left=440, right=800)
             bob.click("Cedar", left=800)
             picture = root / "Chestnut.png"
             subprocess.run(["convert", "-size", "64x64", "xc:#a16639", str(picture)], check=True)
-            bob.click("Attach", left=800)
+            bob.click_attachment(thread=True)
             bob.pick_file(picture)
             until("thread composer preview", lambda: bob.color_area((161, 102, 57), "320x180+800+560") > 400)
             bob.click("Remove", left=800)
@@ -5398,7 +5405,7 @@ with ExitStack() as cleanup:
                         "[0:v][1:v]concat=n=2:v=1:a=0[clip]", "-map", "[clip]", "-map", "2:a",
                         "-c:v", "libx264", "-g", "12", str(sample)], check=True)
         bob.click("Close", left=800)
-        alice.click("Attach")
+        alice.click_attachment()
         alice.pick_file(sample)
         until("selected clip shows its blue poster", lambda: alice.swatch((0, 0, 254)))
         alice.send("HarbourLights")
@@ -5432,7 +5439,7 @@ with ExitStack() as cleanup:
                         "sine=frequency=625:duration=8", str(sample)], check=True)
         bob.click("Close", left=800)
         bob.audio_capture.unlink(missing_ok=True)
-        alice.click("Attach")
+        alice.click_attachment()
         alice.pick_file(sample)
         alice.send("Bluebell")
         bob.see("Bluebell", left=440)
@@ -5467,7 +5474,7 @@ with ExitStack() as cleanup:
         seek_audio(alice, bob, root, until)
         broken = root / "Broken.wav"
         broken.write_bytes(b"not audio")
-        alice.click("Attach")
+        alice.click_attachment()
         alice.pick_file(broken)
         alice.send("Damaged")
         bob.click("Damaged", left=440)
@@ -5486,7 +5493,7 @@ with ExitStack() as cleanup:
         sample = root / "ochre.png"
         subprocess.run(["convert", "-size", "720x400", "xc:#b75d29", "-fill", "#20bf60",
                         "-draw", "rectangle 220,130 259,169", str(sample)], check=True)
-        alice.click("Attach")
+        alice.click_attachment()
         alice.pick_file(sample)
         until("selected picture preview", lambda: alice.swatch((183, 93, 41)))
         alice.send("Ochre")
@@ -5541,7 +5548,7 @@ with ExitStack() as cleanup:
             video = root / "Cobalt.webm"
             subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=480x270:d=5:r=12",
                             "-c:v", "libvpx", str(video)], check=True)
-            alice.click("Attach")
+            alice.click_attachment()
             alice.pick_file(video)
             until("sender's video poster", lambda: any(alice.swatch((0, 0, b)) for b in (253, 254, 255)))
             alice.send("Cobalt")
@@ -5595,7 +5602,7 @@ with ExitStack() as cleanup:
             bob.click("Files", left=800)
             bob.see("Nettle", left=800)
             bob.see("Ochre", left=800)
-            alice.click("Attach")
+            alice.click_attachment()
             alice.pick_file(document)
             alice.see("Seedling.txt", left=440)
             alice.send("Hawthorn")

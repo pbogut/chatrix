@@ -16,7 +16,7 @@ import { MentionCompletion } from "./mentions.js";
 import { formatTimestamp } from "chatrix";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, mapLink, mapUrl } from "./share.js";
+import { ShareMenu, attachButton, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
@@ -507,7 +507,7 @@ export default class Members extends View {
               if (!this.busy) discardAttachment(room.id, file.id, thread.root);
             }))))
           .child(h_flex().items_center().gap(4)
-             .child(button("attach-thread-file", "Attach", choose))
+              .child(attachButton("attach-thread-file", "Attach a file to thread", colors, !!this.busy, choose))
             .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
              .when(showPollsButton, el => el.child(this.pollEditor.render(room.id, thread.root, colors)))
              .when(showStickersButton, el => el.child(Button.new("thread-stickers").p(4).cursor_pointer()
