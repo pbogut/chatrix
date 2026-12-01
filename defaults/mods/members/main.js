@@ -123,6 +123,7 @@ export default class Members extends View {
     const room = rooms().find(r => r.id === selectedRoom());
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
     if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
+    const previousRoot = this.replyRoot;
     this.replyRoot = null;
     if (this.threadMenu && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadMenu.root)) {
       this.threadMenu = null;
@@ -150,6 +151,8 @@ export default class Members extends View {
     if (roomPanel() === "threads") {
       const thread = threadConversation();
       if (thread) {
+        const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
+        this.sendRevision = thread.sendRevision;
         this.replyRoot = thread.root; this.replyRoom = room.id;
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
@@ -212,7 +215,7 @@ export default class Members extends View {
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
              .when(!!reactions && !row.hiddenByPolicy, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
-        }, {followTail:true}).flex_1().min_h(0)
+        }, {followTail:true, scrollTo:revealEnd ? rows.length : null}).flex_1().min_h(0)
           .on_item_secondary_click((key, event, cx) => {
             if (this.busy) return;
             this.threadMenu = {root:thread.root, key, selection:event.selection};

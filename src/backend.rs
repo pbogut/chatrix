@@ -1662,12 +1662,14 @@ impl Actor {
                 commands,
                 mentions,
             } => {
-                let timeline = self.composer_timeline(&room, root.as_deref()).await?;
                 let room_context = root.is_none().then_some(room.as_str());
+                let action = messages::composer_action(&body, markdown, commands, room_context)?;
+                let sending = matches!(action, messages::ComposerAction::Send(_));
+                let timeline = self.composer_timeline(&room, root.as_deref(), sending).await?;
                 let mut dialog = Value::Null;
                 let mut direct_chat = None;
                 let mut room_link = None;
-                match messages::composer_action(&body, markdown, commands, room_context)? {
+                match action {
                     messages::ComposerAction::Help => {
                         let context = timeline.room();
                         let can_change_roles = room_context.is_some() && context.power_levels_or_default().await
@@ -1686,6 +1688,7 @@ impl Actor {
                             crate::mentions::apply(&mut content);
                         }
                         timeline.send(RoomMessageEventContent::from(content).into()).await?;
+                        self.reveal_after_send(&room, root.as_deref());
                     }
                     messages::ComposerAction::People(action) => {
                         if let People::Ignore(id, ignore) = &action {
@@ -1900,10 +1903,12 @@ impl Actor {
                 hidden,
             } => {
                 let poll = polls::start(question, answers, hidden)?;
-                self.composer_timeline(&target.room, target.thread.as_ref().map(|id| id.as_str()))
+                let root = target.thread.as_ref().map(|id| id.as_str());
+                self.composer_timeline(&target.room, root, true)
                     .await?
                     .send(poll.into())
                     .await?;
+                self.reveal_after_send(&target.room, root);
             }
             Command::ShareLocation {
                 target,
@@ -1919,7 +1924,8 @@ impl Actor {
                 } else {
                     format!("{description}: {uri}")
                 };
-                self.composer_timeline(&target.room, target.thread.as_ref().map(|id| id.as_str()))
+                let root = target.thread.as_ref().map(|id| id.as_str());
+                self.composer_timeline(&target.room, root, true)
                     .await?
                     .send_location(
                         body,
@@ -1930,6 +1936,7 @@ impl Actor {
                         None,
                     )
                     .await?;
+                self.reveal_after_send(&target.room, root);
             }
             Command::Earlier(id) => {
                 let at_start = self.timeline(&id)?.paginate_backwards(40).await?;
@@ -1972,11 +1979,13 @@ impl Actor {
                     caption: (!caption.trim().is_empty()).then_some(text),
                     ..upload
                 };
-                self.composer_timeline(&target.room, target.thread.as_ref().map(|id| id.as_str()))
+                let root = target.thread.as_ref().map(|id| id.as_str());
+                self.composer_timeline(&target.room, root, true)
                     .await?
                     .send_attachment(content, mime, config)
                     .use_send_queue()
                     .await?;
+                self.reveal_after_send(&target.room, root);
                 self.handle.media.discard_attachment(&target, &draft);
                 self.clear_sent_draft(&target.room, &caption, target.thread.as_deref())
                     .await;
@@ -2541,21 +2550,40 @@ impl Actor {
             .filter(|t| t.room().room_id().as_str() == room)
             .context("room is no longer open")
     }
-    async fn composer_timeline(&mut self, room: &str, thread: Option<&str>) -> Result<&Timeline> {
+    async fn composer_timeline(&mut self, room: &str, thread: Option<&str>, sending: bool) -> Result<Arc<Timeline>> {
         if let Some(root) = thread {
-            return self.open_thread_timeline(room, root);
+            return self.open_thread_timeline(room, root).cloned();
         }
-        let historical = {
+        let (historical, jump) = {
             let state = self.handle.state.read().unwrap();
             ensure!(state.selection.room == room, "room is no longer open");
-            state.navigation.historical
+            (state.navigation.historical, state.appearance.scroll_to_bottom_on_send(&state.preferences, &state.setting_defaults))
         };
         // The SDK can infer a thread relation from an event-focused timeline.
-        // Only the thread composer should inherit that relation.
-        if historical || self.active.is_none() {
+        // Send from a live timeline without replacing the reader's history.
+        if historical && sending && !jump {
+            let builder = self.timeline(room)?.room().timeline_builder();
+            return Ok(Arc::new(tokio::spawn(builder.build()).await??));
+        }
+        if (historical && sending) || self.active.is_none() {
             self.open_timeline(room, None).await?;
         }
-        Ok(self.timeline(room)?)
+        self.timeline(room).cloned()
+    }
+
+    fn reveal_after_send(&self, room: &str, thread: Option<&str>) {
+        self.handle.edit(|s| {
+            if s.selection.room != room || !s.appearance.scroll_to_bottom_on_send(&s.preferences, &s.setting_defaults) {
+                return;
+            }
+            if let Some(root) = thread {
+                if let Some(conversation) = s.conversation.as_mut().filter(|c| c.root == root) {
+                    conversation.send_revision += 1;
+                }
+            } else {
+                s.navigation.reveal_end();
+            }
+        });
     }
     fn save_selection(&self) -> Result<()> {
         let path = self

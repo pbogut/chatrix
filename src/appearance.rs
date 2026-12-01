@@ -220,6 +220,11 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub show_polls_button: Option<bool>,
+    #[serde(
+        rename = "scrollToBottomOnMessageSent",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub scroll_to_bottom_on_send: Option<bool>,
     #[serde(rename = "RoomList.preferredSorting")]
     pub room_list_sort: RoomListSort,
     #[serde(
@@ -252,6 +257,17 @@ pub enum RoomListSort {
 }
 
 impl Appearance {
+    pub fn scroll_to_bottom_on_send(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> bool {
+        self.scroll_to_bottom_on_send
+            .or(account.scroll_to_bottom_on_send)
+            .or(defaults.scroll_to_bottom_on_send)
+            .unwrap_or(true)
+    }
+
     fn palette(theme: &Theme, themes: &[CustomTheme], system_dark: bool) -> (bool, Value) {
         let custom = theme.custom(themes);
         let dark = matches!(theme, Theme::Dark)
@@ -398,6 +414,8 @@ impl Appearance {
             "insertTrailingColon":account.insert_trailing_colon.or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
             "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
+            "scrollToBottomOnSend":self.scroll_to_bottom_on_send(account, defaults),
+            "scrollToBottomInherited":account.scroll_to_bottom_on_send.is_none(),"scrollToBottomDeviceOverride":self.scroll_to_bottom_on_send.is_some(),
             "ctrlFForSearch":account.ctrl_f_for_search.unwrap_or(defaults.ctrl_f_for_search),
             "developerMode":self.developer_mode.or(account.developer_mode).unwrap_or(defaults.developer_mode),
             "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
@@ -445,6 +463,13 @@ impl Appearance {
                 next.match_system_theme = Some(false);
             }
             "use_system_theme" => next.match_system_theme = Some(value.parse()?),
+            "scrollToBottomOnMessageSent" => {
+                next.scroll_to_bottom_on_send = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                }
+            }
             "MessageComposerInput.showPollsButton" => {
                 next.show_polls_button = if value.is_empty() {
                     None

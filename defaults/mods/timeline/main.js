@@ -401,6 +401,7 @@ export default class Timeline extends View {
     }
     this.lastSearchRequest = request;
     if (request !== null) return this.searchResults(room, colors, fontDelta);
+    const revealEnd = this.navRevision != null && navigation.revision !== this.navRevision && !navigation.target;
     if (navigation.revision !== this.navRevision) {
       this.navRevision = navigation.revision;
       if (navigation.target) this.reveal = this.highlight = navigation.target;
@@ -419,7 +420,7 @@ export default class Timeline extends View {
     this.anchorIndex = Math.floor(length / 2);
     const anchor = itemAt(this.anchorIndex);
     this.anchor = typeof anchor === "number" ? timelineItem(anchor)?.id : null;
-    const scrollTo = position(reveal);
+    const scrollTo = revealEnd ? length : position(reveal);
     this.reveal = null;
     const id = "messages-" + room + "-" + navigation.generation;
     const info = group?.room;

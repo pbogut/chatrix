@@ -1,0 +1,149 @@
+"""Exercise jump on send in a historical room timeline, the live room, and a thread."""
+import json
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from session_record_journey import account_data
+
+KEY = "scrollToBottomOnMessageSent"
+
+
+def element(page):
+    from playwright.sync_api import expect
+    page.get_by_role("button", name="User menu").first.click()
+    page.get_by_role("menuitem", name="All settings", exact=True).click()
+    dialog = page.locator(".mx_UserSettingsDialog")
+    dialog.get_by_text("Preferences", exact=True).first.click()
+    label = "Jump to the bottom of the timeline when you send a message"
+    toggle = dialog.get_by_role("switch", name=label)
+    expect(toggle).to_be_checked()
+    dialog.get_by_text(label, exact=True).click()
+    expect(toggle).not_to_be_checked()
+    expect(toggle).to_be_checked(timeout=150000)
+    print("PASS: Element's open Preferences restored jump on send after the account reset in Chatrix.", flush=True)
+
+
+def chatrix(app, server, until, open_element):
+    app.type_message("Sorrel", left=440)
+    app.click("DM", left=70, right=438)
+    room = app.selected()
+    session = app.session()["session"]
+    def request(path, data=None):
+        req = Request(server + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/" + path,
+                      headers={"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"},
+                      method="PUT" if data is not None else "GET",
+                      data=json.dumps(data).encode() if data is not None else None)
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
+    def post(key, body, relation=None):
+        content = {"msgtype":"m.text", "body":body}
+        if relation:
+            content["m.relates_to"] = {"rel_type":"m.thread", "event_id":relation, "m.in_reply_to":{"event_id":relation}, "is_falling_back":True}
+        return request("send/m.room.message/" + key, content)["event_id"]
+    def preferences():
+        app.xdo("key", "ctrl+comma")
+        app.press_button("Preferences")
+    def change(button):
+        preferences()
+        app.press_button(button)
+        app.press_button("Back to chat")
+    def restart():
+        app.xdo("key", "alt+F4")
+        assert app.app.wait(timeout=15) == 0
+        app.start()
+    root = post("root", "Arboretum")
+    reply = post("reply", "Sundial", root)
+    for i in range(70):
+        post(str(i), f"Seedling {i}")
+    event = "im.vector.web.settings"
+    settings = account_data(server, session, event)
+    account_data(server, session, event, {**settings, "org.example.keep":{"orchid":True}})
+    peer = open_element("--send-scroll", CHATRIX_TEST_ROOM=room)
+    until("Element disabled jump on send", lambda: account_data(server, session, event).get(KEY) is False, timeout=90)
+    restart()
+    app.send("/goto https://matrix.to/#/" + quote(room, safe="") + "/" + quote(reply, safe=""))
+    app.see("live", left=440)
+    position = int(app.see("Sundial", left=440)["top"])
+    def sent(body):
+        return next((e["content"] for e in request("messages?dir=b&limit=5")["chunk"]
+                     if e["content"].get("body") == body), None)
+    def visible_message(body, left):
+        bounds = json.loads(app.accessible_controls("--bounds", "Choose thread emoji" if left == 800 else "Send message"))
+        bottom = bounds[1] - 4
+        until(body + " visible above the composer", lambda: any(
+            r["text"] == body and 65 < int(r["top"]) < bottom for r in app.words(region=(left, 1120))))
+    app.send("Fern")
+    assert "m.relates_to" not in until("room send while reading old thread reply", lambda: sent("Fern"))
+    assert abs(int(app.see("Sundial", left=440)["top"]) - position) < 3
+    app.see("live", left=440)
+    change("Restore default jump on send")
+    assert peer.wait(timeout=30) == 0
+    settings = account_data(server, session, event)
+    assert KEY not in settings and settings["org.example.keep"] == {"orchid":True}
+    app.send("Rhododendron")
+    assert "m.relates_to" not in until("ordinary room send after reset", lambda: sent("Rhododendron"))
+    visible_message("Rhododendron", 440)
+    for i in range(20):
+        post("branch" + str(i), "Branch " + str(i), root)
+    app.type_message("RoomDraft", left=440)
+    app.press_button("Room info")
+    app.click("Threads", left=800)
+    app.click("Arboretum", left=800)
+    def scroll_to_root():
+        app.xdo("mousemove", "--window", app.window, 960, 400, "click", "--repeat", 28, 4)
+        return int(app.see("Sundial", left=800)["top"])
+    def thread_send(text):
+        app.type_message(text, left=800)
+        app.xdo("key", "Return")
+        relation = until("thread message " + text, lambda: sent(text))["m.relates_to"]
+        assert relation["rel_type"] == "m.thread" and relation["event_id"] == root
+    scroll_to_root()
+    thread_send("Azalea")
+    visible_message("Azalea", 800)
+    change("Jump to bottom when sending: on")
+    top = scroll_to_root()
+    thread_send("Verbena")
+    assert abs(int(app.see("Sundial", left=800)["top"]) - top) < 3
+    app.see("RoomDraft", left=440, right=800)
+    app.click("Close", left=800)
+    def scroll_up_from(end):
+        names = "Cedar Oak Poppy Alder Larch Almond Aspen Tulip Birch Lilac Ash Coral Olive Linden Spruce Poplar Violet Iris Rowan Fuchsia Pine Lime Basil Mint Rose Juniper".split()
+        for i, name in enumerate(names):
+            post(end + str(i), name)
+        post(end, end)
+        app.see(end, left=440)
+        app.xdo("mousemove", "--window", app.window, 650, 400, "click", "--repeat", 4, 4)
+        rows = app.words(region=(440, 1120))
+        assert all(r["text"] != end for r in rows), rows
+        anchor = next(r for r in rows if r["text"] in names and 150 < int(r["top"]) < 550)
+        return anchor["text"], int(anchor["top"])
+    anchor, top = scroll_up_from("Acacia")
+    app.press_button("Send message")
+    assert "m.relates_to" not in until("live room send", lambda: sent("RoomDraft"))
+    assert abs(int(app.see(anchor, left=440)["top"]) - top) < 3
+    change("Jump to bottom on this device: off")
+    assert account_data(server, session, event)[KEY] is False
+    config = app.config / "config.json"
+    deployment = json.loads(config.read_text()) if config.exists() else {}
+    deployment.setdefault("setting_defaults", {})[KEY] = False
+    config.write_text(json.dumps(deployment))
+    restart()
+    app.see("Send", left=440)
+    scroll_up_from("Magnolia")
+    app.send("Camellia")
+    until("device override room send", lambda: sent("Camellia"))
+    visible_message("Camellia", 440)
+    change("Use account jump on send")
+    change("Restore default jump on send")
+    anchor, top = scroll_up_from("Wisteria")
+    app.send("Crocus")
+    until("deployment fallback room send", lambda: sent("Crocus"))
+    assert abs(int(app.see(anchor, left=440)["top"]) - top) < 3
+    final = account_data(server, session, event)
+    assert KEY not in final and final["org.example.keep"] == {"orchid":True}
+    app.click("All", right=68)
+    app.press_button("Encrypted workshop")
+    app.see("Sorrel", left=440)
+    print("PASS: sending Fern after restart kept the old thread reply at the same height. After resetting the preference, sending Rhododendron jumped to it. Both were room messages and the workshop draft survived.", flush=True)
+    print("PASS: in the thread panel, sending Azalea jumped to the new reply. With jump disabled, Verbena reached the same thread while Sundial stayed at its previous height and the room draft stayed open.", flush=True)
+    print(f"PASS: a manual scroll in the live room survived a send. A device override survived restart and jumped to Camellia. Clearing both overrides kept {anchor} in view using the deployment default.", flush=True)

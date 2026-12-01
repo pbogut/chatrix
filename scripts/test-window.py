@@ -154,7 +154,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
-                or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
+                or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"], ["--send-scroll"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
@@ -834,7 +834,7 @@ with ExitStack() as cleanup:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
-    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"]):
+    if sys.argv[1:] in (["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--send-scroll"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -859,6 +859,9 @@ with ExitStack() as cleanup:
         elif sys.argv[1:] == ["--poll-buttons"]:
             from poll_buttons_journey import chatrix
             chatrix(alice, SERVER, until, open_element, root)
+        elif sys.argv[1:] == ["--send-scroll"]:
+            from send_scroll_journey import chatrix
+            chatrix(alice, SERVER, until, open_element)
         elif sys.argv[1:] == ["--recent-emoji"]:
             from recent_emoji_journey import chatrix
             chatrix(alice, SERVER, until, open_element)

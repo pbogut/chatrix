@@ -176,7 +176,9 @@ pub(in crate::materialize) fn list(
                 }
                 if spec.scroll_to != retained.scroll_to {
                     retained.scroll_to = spec.scroll_to;
-                    if let Some(item_ix) = spec.scroll_to {
+                    if spec.follow_tail && spec.scroll_to == Some(item_count) {
+                        retained.state.set_follow_mode(gpui::FollowMode::Tail);
+                    } else if let Some(item_ix) = spec.scroll_to {
                         retained.state.scroll_to(gpui::ListOffset {
                             item_ix,
                             offset_in_item: px(0.),

@@ -39,6 +39,11 @@ impl TimelineNavigation {
         self.revision += 1;
         self.target = Some(row);
     }
+
+    pub(super) fn reveal_end(&mut self) {
+        self.revision += 1;
+        self.target = None;
+    }
 }
 
 impl State {

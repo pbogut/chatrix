@@ -17,6 +17,7 @@ pub struct Conversation {
     pub root: String,
     pub(super) rows: Rows,
     at_start: bool,
+    pub(super) send_revision: u64,
     #[serde(flatten)]
     pub(super) draft: super::drafts::TextDraft,
 }
@@ -26,7 +27,7 @@ impl Conversation {
         let filter = state.timeline_filter();
         let rows = self.rows.iter().filter(|r| filter.shows(r.notice) || r.event_id.as_deref() == Some(self.root.as_str()));
         serde_json::json!({"root":self.root, "rows":rows.map(|r| state.display_row(r)).collect::<Vec<_>>(),
-            "atStart":self.at_start, "draft":self.draft.text, "draftError":self.draft.error})
+            "atStart":self.at_start, "sendRevision":self.send_revision, "draft":self.draft.text, "draftError":self.draft.error})
     }
 }
 
@@ -81,7 +82,7 @@ impl Actor {
         &self,
         room: &str,
         root: &str,
-    ) -> Result<&matrix_sdk_ui::Timeline> {
+    ) -> Result<&Arc<matrix_sdk_ui::Timeline>> {
         self.timeline(room)?;
         ensure!(
             self.handle

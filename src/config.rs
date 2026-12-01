@@ -154,6 +154,8 @@ pub struct SettingDefaults {
     pub insert_trailing_colon: Option<bool>,
     #[serde(rename = "MessageComposerInput.ctrlEnterToSend")]
     pub ctrl_enter_to_send: bool,
+    #[serde(rename = "scrollToBottomOnMessageSent")]
+    pub scroll_to_bottom_on_send: Option<bool>,
     #[serde(rename = "ctrlFForSearch")]
     pub ctrl_f_for_search: bool,
     pub layout: crate::preferences::MessageLayout,

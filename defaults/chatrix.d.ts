@@ -15,6 +15,7 @@ declare module "chatrix" {
     showRoomActivity: boolean; roomActivityInherited: boolean;
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
+    scrollToBottomOnSend: boolean; scrollToBottomInherited: boolean; scrollToBottomDeviceOverride: boolean;
     ctrlEnterToSend: boolean; ctrlEnterInherited: boolean;
     suggestEmoji: boolean; suggestEmojiInherited: boolean;
     showPollsButton: boolean; pollsButtonDeviceOverride: boolean;
@@ -185,7 +186,7 @@ declare module "chatrix" {
   export function threadActivity(): {room: string; level: "activity" | "notification" | "highlight"; timestamp: number}[];
   export function loadMoreThreads(roomId: string): void;
   export function openThread(roomId: string, rootEventId: string): Promise<void>;
-  export function threadConversation(): { root: string; rows: Row[]; atStart: boolean; draft: string; draftError: string } | null;
+  export function threadConversation(): { root: string; rows: Row[]; atStart: boolean; sendRevision: number; draft: string; draftError: string } | null;
   export function loadEarlierReplies(roomId: string, rootEventId: string): Promise<void>;
   export function setMessagePinned(roomId: string, eventId: string, pinned: boolean): Promise<void>;
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */

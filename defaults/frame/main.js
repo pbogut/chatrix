@@ -1331,6 +1331,13 @@ export default class Account extends View {
         .when(!p.bigEmojiInherited, el => el.child(button("inherit-big-emoji", "Restore default emoji size",
           cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", ""))))
         .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
+        .when(!p.scrollToBottomDeviceOverride, el => el.child(toggle("scrollToBottomOnMessageSent", "Jump to bottom when sending", p.scrollToBottomOnSend))
+          .when(!p.scrollToBottomInherited, el => el.child(button("reset-scroll-to-bottom", "Restore default jump on send",
+            cx => this.run(cx, "accountPreference", "scrollToBottomOnMessageSent", "")))))
+        .child(button("device-scroll-to-bottom", "Jump to bottom on this device: " + (p.scrollToBottomOnSend ? "on" : "off"),
+          cx => this.run(cx, "appearance", "scrollToBottomOnMessageSent", String(!p.scrollToBottomOnSend))))
+        .when(p.scrollToBottomDeviceOverride, el => el.child(button("inherit-scroll-to-bottom", "Use account jump on send",
+          cx => this.run(cx, "appearance", "scrollToBottomOnMessageSent", ""))))
         .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour))
         .child(button("show-receipts", `Show read receipts: ${p.showReadReceipts ? "on" : "off"}`,
           cx => this.run(cx, "accountPreference", "hideReadReceipts", String(p.showReadReceipts))))

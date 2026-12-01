@@ -2202,7 +2202,7 @@ const ELEMENTS: &str = r#"
     render: (index: number, cx: Context) => Element,
     options?: {
       followTail?: boolean; firstIndex?: number;
-      /** Place this item at the top when the target changes. */
+      /** Place this item at the top when the target changes. Pass item_count to scroll to the bottom and resume followTail. */
       scrollTo?: number | null;
       /** Only the listed keys can be dragged or receive a drop within this list. Each value labels its drag preview. */
       reorder?: { labels: Record<string, string>; onDrop(source: string, target: string, cx: Context): void };

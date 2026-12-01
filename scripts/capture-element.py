@@ -369,6 +369,10 @@ def capture(root, output, mode):
                         from poll_buttons_journey import element
                         element(page)
                         return
+                    if mode == "--send-scroll":
+                        from send_scroll_journey import element
+                        element(page)
+                        return
                     if mode == "--themes":
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
                         composer.fill("QuickDraft")

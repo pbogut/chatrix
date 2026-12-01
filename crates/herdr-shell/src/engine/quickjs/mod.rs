@@ -6078,8 +6078,8 @@ globalThis.__gpui = (() => {
     const firstIndex = options.firstIndex ?? 0;
     if (!Number.isSafeInteger(firstIndex)) throw new TypeError("firstIndex must be an integer");
     const scrollTo = options.scrollTo ?? null;
-    if (scrollTo !== null && (name !== "list" || !Number.isSafeInteger(scrollTo) || scrollTo < 0 || scrollTo >= item_count))
-      throw new TypeError("scrollTo must name an item in the measured list");
+    if (scrollTo !== null && (name !== "list" || !Number.isSafeInteger(scrollTo) || scrollTo < 0 || scrollTo > item_count))
+      throw new TypeError("scrollTo must name an item or the end of the measured list");
     return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, reorder: options.reorder}));
   };
 
