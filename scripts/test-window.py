@@ -2593,6 +2593,17 @@ with ExitStack() as cleanup:
         peer_headers = {"Authorization": "Bearer " + bob.session()["session"]["access_token"], "Content-Type": "application/json"}
         with urlopen(Request(SERVER + "/_matrix/client/v3/knock/" + space_path, data=b"{}", headers=peer_headers)):
             pass
+        alice.press_button("Room directory")
+        alice.press_button("Publish")
+        listing = SERVER + "/_matrix/client/v3/directory/list/room/" + space_path
+        def listing_visibility():
+            with urlopen(Request(listing, headers=peer_headers)) as response:
+                return json.load(response)["visibility"]
+        until("ask-to-join space listed", lambda: listing_visibility() == "public")
+        alice.press_button("Unpublish")
+        until("ask-to-join space unlisted", lambda: listing_visibility() == "private")
+        alice.press_button("Back to Visibility")
+        alice.see("knock")
         alice.press_button("Anyone can join")
         alice.see("public")
         if "Anyone, including guests" in json.loads(alice.accessible_controls()):

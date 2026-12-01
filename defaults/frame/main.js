@@ -1491,7 +1491,7 @@ export default class Account extends View {
       }
     } else if (this.directoryPage && this.editor) {
       const entry = this.directoryEntry;
-      content.child(button("back", this.fields.space ? "Back to Visibility" : "Back to General", cx => {
+      content.child(button("back", this.fields.space ? "Back to Visibility" : this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
         if (!this.busy) { this.directoryPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room directory"))
@@ -1612,7 +1612,8 @@ export default class Account extends View {
               cx.notify();
             }) : label(text));
           })
-          .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule)));
+          .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule))
+            .when(access.join === "knock", d => d.child(button("knock-directory", "Room directory", cx => this.openDirectory(cx)))));
         if (space || s.roomHistorySettings) {
           content.child(label("Who can read history · " + access.history));
           if (!space && (access.join !== "public" || access.encrypted || ["joined","invited"].includes(access.history))) {

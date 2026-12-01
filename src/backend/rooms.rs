@@ -399,7 +399,7 @@ impl Actor {
                 if room.is_space() {
                     let support = client.supported_versions().await?;
                     ensure!(
-                        room.is_public() == Some(true)
+                        matches!(room.join_rule(), Some(JoinRule::Public | JoinRule::Knock))
                             && (support.versions.iter().any(|v| *v >= MatrixVersion::V1_4)
                                 || support
                                     .features
