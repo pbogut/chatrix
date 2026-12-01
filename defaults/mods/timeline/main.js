@@ -1,5 +1,5 @@
 import { View, div, list, image, svg } from "gpui-kit";
-import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
+import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, cancelMessage, setMessagePinned, forwardMessage, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, roomSearchRequest, showRoomSearch, searchRoomHistory, searchMessages, openTimelineEvent, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
@@ -10,7 +10,8 @@ import { EmojiChoices } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
-import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth } from "chatrix";
+import { quotedSelection } from "./format.js";
+import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText } from "chatrix";
 
 const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
@@ -153,7 +154,7 @@ export default class Timeline extends View {
     });
   }
   actions(r, colors) {
-    const button = (title, action) => div().id("action-" + title).cursor_pointer().p(5)
+    const button = (title, action) => Button.new("action-" + title).accessibility_label(title).cursor_pointer().p(5)
       .bg(colors.field).hover(el => el.bg(colors.selected)).rounded(4)
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
     const choose = (name, cx) => {
@@ -166,6 +167,8 @@ export default class Timeline extends View {
       cx.notify();
     };
     const actions = [];
+    if (this.selection?.text) actions.push("Copy");
+    if (this.canQuote) actions.push("Quote");
     if (r.eventId) {
       if (r.message) actions.push("Reply", "Thread", "React", "Forward");
       if (r.attachment) actions.push("Download");
@@ -231,7 +234,12 @@ export default class Timeline extends View {
       .when(this.mode === "React", el => el.child(this.reactionChoices.render(colors, r.ownReactions,
         rooms().find(room => room.id === this.room)?.canRedactOwn)))
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
-        .children(actions.map(name => button(name, cx => {
+         .children(actions.map(name => button(name, cx => {
+           if (name === "Copy" || name === "Quote") {
+             if (name === "Copy") cx.write_to_clipboard(this.selection.text);
+             else insertComposerText(this.room, quotedSelection(this.selection.text));
+             this.target = null; cx.notify(); return;
+           }
           if (name === "View profile") {
             this.target = null; cx.notify();
             cx.spawn(async () => { await openProfile(r.sender); });
@@ -536,7 +544,8 @@ export default class Timeline extends View {
                  (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))
                : r.formattedBody ? TextView.html("formatted-" + r.id, r.formattedBody)
               .scrollable(false).text_size(bodySize).text_color(colors.text)
-               : div().min_w(0).text_size(bodySize).child(r.body))))
+                : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
+                : div().min_w(0).text_size(bodySize).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
              .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, playback, colors)))
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
@@ -634,11 +643,14 @@ export default class Timeline extends View {
                 cx.notify();
               } else if (item?.sender && !item.location) cx.spawn(async () => { await openProfile(item.sender); });
             })
-            .on_item_secondary_click((key, _, cx) => {
+             .on_item_secondary_click((key, event, cx) => {
               if (this.busy) return;
               const i = timelineIndex(key);
                if (i !== null && timelineItem(i)?.sender && !timelineItem(i).hiddenByPolicy) {
-                this.target = key; this.mode = ""; this.error = ""; cx.notify();
+                 this.selection = event.selection;
+                 const source = this.selection?.row == null ? null : itemAt(this.selection.row);
+                 this.canQuote = typeof source === "number" && timelineItem(source)?.message && !!this.selection.text.trim();
+                 this.target = key; this.mode = ""; this.error = ""; cx.notify();
               }
             }))
           .child(Scrollbar.vertical(id).absolute().inset_0())

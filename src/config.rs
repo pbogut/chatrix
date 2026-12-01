@@ -228,10 +228,6 @@ pub fn install(home: &Path) -> Result<()> {
         )?;
         if matches!(*name, "composer" | "members") {
             install_shipped(
-                &home.join("shipped/mods").join(name).join("format.js"),
-                include_str!("../defaults/shared/format.js"),
-            )?;
-            install_shipped(
                 &home.join("shipped/mods").join(name).join("mentions.js"),
                 include_str!("../defaults/shared/mentions.js"),
             )?;
@@ -261,6 +257,10 @@ pub fn install(home: &Path) -> Result<()> {
             )?;
         }
         if matches!(*name, "composer" | "timeline" | "members") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("format.js"),
+                include_str!("../defaults/shared/format.js"),
+            )?;
             install_shipped(
                 &home.join("shipped/mods").join(name).join("emoticons.js"),
                 include_str!("../defaults/shared/emoticons.js"),

@@ -108,3 +108,7 @@ export function formatDraft(input, style, closing) {
     input.set_selected_range({start, end:start + formatted.length});
   }
 }
+
+export function quotedSelection(text) {
+  return "\n" + text.trim().split(/\r?\n/).map(line => "> " + line).join("\n") + "\n\n ";
+}

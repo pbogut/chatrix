@@ -1,5 +1,6 @@
 import { View, div, list, image, svg } from "gpui-kit";
-import { Button, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
+import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
+import { quotedSelection } from "./format.js";
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, VideoPlayer } from "./audio.js";
@@ -78,6 +79,9 @@ export default class Members extends View {
     const room = rooms().find(r => r.id === selectedRoom());
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
     this.replyRoot = null;
+    if (this.threadSelection && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadSelection.root)) {
+      this.threadSelection = null;
+    }
     if (roomPanel() === "files") {
       const {items, atStart} = roomFiles();
       return root.gap(8)
@@ -123,13 +127,19 @@ export default class Members extends View {
               .child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
                 .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
                .when(row.emote, el => el.child("* " + name))
-               .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody).scrollable(false) : div().min_w(0).child(row.body)))
+               .child(row.formattedBody ? TextView.html("reply-" + row.id, row.formattedBody)
+                 .scrollable(false).text_color(colors.text).text_size(row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta) :
+                 SelectableText.new("reply-" + row.id, row.body, i).min_w(0)))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, playback, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
               .when(!!row.location, el => el.child(mapLink(row, colors)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true}).flex_1().min_h(0)
+          .on_item_secondary_click((_, event, cx) => {
+            this.threadSelection = event.selection && {root:thread.root, ...event.selection};
+            cx.notify();
+          })
           .on_item_click((key, cx) => {
             const row = rows.find(r => r.id === key);
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
@@ -142,6 +152,19 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
+          .when(this.threadSelection?.root === thread.root, el => el.child(h_flex().gap(4)
+            .child(Button.new("copy-thread-selection").accessibility_label("Copy thread selection")
+              .cursor_pointer().p(6).child("Copy").on_click((_, cx) => {
+              cx.write_to_clipboard(this.threadSelection.text); this.threadSelection = null; cx.notify();
+              }))
+            .when(this.threadSelection?.row != null && rows[this.threadSelection.row]?.message && !!this.threadSelection.text.trim(), bar =>
+              bar.child(Button.new("quote-thread-selection").accessibility_label("Quote thread selection")
+                .cursor_pointer().p(6).child("Quote").on_click((_, cx) => {
+                this.reply.replace(quotedSelection(this.threadSelection.text)); this.reply.focus();
+                this.threadSelection = null; cx.notify();
+                })))
+            .child(Button.new("close-thread-selection").accessibility_label("Close thread selection menu")
+              .cursor_pointer().p(6).child("Cancel").on_click((_, cx) => { this.threadSelection = null; cx.notify(); }))))
           .when(!!file, el => el.child(h_flex().items_center().gap(4)
             .when(!!draftPreview, d => d.child(image(draftPreview).w(26).h(26)))
             .child(div().flex_1().truncate().child(file.name))
