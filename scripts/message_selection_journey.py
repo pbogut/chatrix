@@ -1,5 +1,6 @@
 """Use the message menu on a real mouse selection."""
 import json
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -40,8 +41,21 @@ def run(alice, bob, until, server):
         with urlopen(request) as response:
             return json.load(response)
     first = api("/send/m.room.message/one", {"msgtype":"m.text", "body":"Oak Willow Ash"})["event_id"]
-    api("/send/m.room.message/two", {"msgtype":"m.text", "body":"Lime Birch Elm"})
+    second = api("/send/m.room.message/two", {"msgtype":"m.text", "body":"Lime Birch Elm"})["event_id"]
     alice.see("Birch", left=440, right=800)
+    # Moving the unread divider between measuring the two mouse targets
+    # changes which line is under the pointer. Wait for the room to settle.
+    session = alice.session()["session"]
+    marker = server + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/rooms/" + quote(alice.selected(), safe="") + "/account_data/m.fully_read"
+    def marked_read():
+        try:
+            with urlopen(Request(marker, headers={"Authorization":"Bearer " + session["access_token"]}), timeout=5) as response:
+                return json.load(response).get("event_id") == second
+        except HTTPError as error:
+            if error.code == 404:
+                return False
+            raise
+    until("fully-read divider reached Birch before selection", marked_read, timeout=45)
     alice.xdo("mousemove", "--window", alice.window, *edge("Willow"), "click", 3)
     until("message menu", lambda: "Copy link" in json.loads(alice.accessible_controls()))
     assert {"Copy","Quote"}.isdisjoint(json.loads(alice.accessible_controls()))
@@ -196,7 +210,9 @@ def run(alice, bob, until, server):
     alice.xdo("mousemove", "--window", alice.window, *edge("Birch"), "click", 3)
     until("room actions", lambda: "Copy link" in json.loads(alice.accessible_controls()))
     assert {"Copy","Quote"}.isdisjoint(json.loads(alice.accessible_controls()))
-    close_menu_with("Close")
+    # Both the room message actions and the thread pane have a Close button.
+    alice.click("Close", buttons=True, left=440, right=800)
+    until("room actions closed beside thread", lambda: "Reply" not in json.loads(alice.accessible_controls()))
     select("fern", "fern", thread=True)
     alice.press_button("Copy thread selection")
     assert clipboard() == "fern", repr(clipboard())
