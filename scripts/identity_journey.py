@@ -31,18 +31,23 @@ def enable_recovery(app, password="chatrix-test-password"):
 
 def verify_peers(alice, bob, until):
     alice.open_member("bob")
-    alice.click("Verify", buttons=True)
+    alice.press_button("Verify identity")
+    try:
+        until("contact verification started", lambda: "Cancel verification" in json.loads(alice.accessible_controls()))
+    except AssertionError as error:
+        raise AssertionError("Sender's verification screen: " + " ".join(w["text"] for w in alice.words())) from error
     open_settings(bob)
     for app in (alice, bob):
         scroll_settings(app, True)
-    bob.click("Accept", buttons=True)
+    bob.press_button("Accept verification request")
     for app in (alice, bob):
-        app.see("match", buttons=True)
+        until("SAS comparison ready", lambda: "They match" in json.loads(app.accessible_controls()))
+        scroll_settings(app, True)
     def sas(app):
         return [w["text"] for w in app.words() if re.fullmatch(r"\d{4}", w["text"])]
     until("three matching SAS numbers", lambda: len(sas(alice)) == 3 and sas(alice) == sas(bob))
     for app in (alice, bob):
-        app.click("match", buttons=True)
+        app.press_button("They match")
     for app in (alice, bob):
         app.see("done")
         scroll_settings(app, False)

@@ -89,6 +89,19 @@ impl RoomAccess {
         let settings = room.privacy_settings();
         match key {
             "read" => room.request_encryption_state().await?,
+            "recipients" => {
+                ensure!(
+                    !room.is_space() && access.encrypted == Some(true),
+                    "choose an encrypted chat room"
+                );
+                let choice = match value {
+                    "verified" => Some(true),
+                    "all" => Some(false),
+                    "inherit" => None,
+                    _ => bail!("unknown room recipient setting"),
+                };
+                room.set_trusted_recipient_override(choice).await?;
+            }
             "calls" => {
                 ensure!(access.element_call.is_some(), "room calls are disabled");
                 super::roles::set_calls(room, value.parse()?).await?;

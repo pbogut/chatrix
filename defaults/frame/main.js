@@ -222,6 +222,8 @@ export default class Account extends View {
         }
         if (action === "roomAccess" && args[1] === "restricted") this.allowed = null;
         if (action === "roomAccess" && args[1] === "encryption") this.confirmEncryption = null;
+        if (action === "roomAccess" && args[1] === "recipients" && this.editor?.id === args[0])
+          this.fields.trustedRecipientOverride = args[2] === "inherit" ? null : args[2] === "verified";
         if (action === "roomVersion") {
           this.version = result; this.confirmUpgrade = false;
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
@@ -1548,6 +1550,13 @@ export default class Account extends View {
           ? button("enable-encryption", "Enable encryption", cx => {
             this.confirmEncryption = access.join === "public" ? "public" : "enable"; cx.notify();
           }) : label(access.encrypted === null ? "Checking encryption status…" : access.encrypted ? "Encryption enabled" : "Encryption disabled")))
+          .when(!space && access.encrypted, el => {
+            const choice = this.fields.trustedRecipientOverride;
+            return el.child(label("Encrypted message recipients in this room on this device"))
+              .child(option("recipients", "inherit", `Use device setting (${s.blacklistUnverifiedDevices ? "verified devices only" : "all devices"})`, choice == null, true))
+              .child(option("recipients", "verified", "Verified devices only", choice === true, true))
+              .child(option("recipients", "all", "Allow unverified devices", choice === false, true));
+          })
           .child(label("Who can join · " + access.join))
           .child(option("join", "invite", "Invitation only", access.join === "invite", access.canJoinRule))
           .child(option("join", "public", "Anyone can join", access.join === "public", access.canJoinRule))

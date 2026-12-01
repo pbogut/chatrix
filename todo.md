@@ -137,6 +137,8 @@ User settings, one checkbox per in-scope Element tab:
 
 `--recipients` checks **Never send encrypted messages to unverified devices** with two receiving devices. Only the SAS-verified device decrypts the message while the restriction is on. The sender keeps its room, draft and device ID across the change. Turning the restriction off restores delivery to both devices.
 
+The same journey restricts recipients in one encrypted room. The other room and Alice's second device still reach both receivers. After restart, a room can allow unverified devices despite a verified-only device default. Resetting that room restores the device default on the next send.
+
 - [x] **Help & About:** `--about` checks installed versions, an optional release feed, server details, configured links and explicit access-token reveal. A newer release opens in the browser. `--account` checks offline identity-server discovery data, `--diagnostics` downloads and submits reports, and `--cache` clears cached timelines without losing drafts or keys.
 
 Room, space and platform settings:

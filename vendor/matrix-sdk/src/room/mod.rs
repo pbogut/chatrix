@@ -36,7 +36,8 @@ pub use identity_status_changes::IdentityStatusChanges;
 use matrix_sdk_base::crypto::types::events::room::encrypted::EncryptedEvent;
 #[cfg(feature = "e2e-encryption")]
 use matrix_sdk_base::crypto::{
-    IdentityStatusChange, RoomIdentityProvider, UserIdentity, types::events::CryptoContextInfo,
+    CollectStrategy, IdentityStatusChange, RoomIdentityProvider, UserIdentity,
+    types::events::CryptoContextInfo,
 };
 pub use matrix_sdk_base::store::StoredThreadSubscription;
 use matrix_sdk_base::{
@@ -2549,6 +2550,42 @@ impl Room {
             .await
     }
 
+    /// The override for this room on this device. `None` uses the client default.
+    #[cfg(feature = "e2e-encryption")]
+    pub async fn trusted_recipient_override(&self) -> Result<Option<bool>> {
+        let key = format!("room-key-recipients:{}", self.room_id());
+        let value = self.client.state_store().get_custom_value(key.as_bytes()).await?;
+        Ok(value.map(|bytes| serde_json::from_slice(&bytes)).transpose()?)
+    }
+
+    /// Set which devices may receive keys for new sends in this room.
+    #[cfg(feature = "e2e-encryption")]
+    pub async fn set_trusted_recipient_override(&self, value: Option<bool>) -> Result<()> {
+        let key = format!("room-key-recipients:{}", self.room_id());
+        let store = self.client.state_store();
+        if let Some(value) = value {
+            store.set_custom_value(key.as_bytes(), serde_json::to_vec(&value)?).await?;
+        } else {
+            store.remove_custom_value(key.as_bytes()).await?;
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "e2e-encryption")]
+    async fn key_sharing_client(&self) -> Result<matrix_sdk_base::BaseClient> {
+        // BaseClient clones share the stores and Olm machine. Only the strategy
+        // passed to this key-share changes; concurrent rooms keep their defaults.
+        let mut client = self.client.base_client().clone();
+        if let Some(verified) = self.trusted_recipient_override().await? {
+            client.room_key_recipient_strategy = if verified {
+                CollectStrategy::OnlyTrustedDevices
+            } else {
+                CollectStrategy::AllDevices
+            };
+        }
+        Ok(client)
+    }
+
     /// Share a group session for a room.
     ///
     /// # Panics
@@ -2559,7 +2596,7 @@ impl Room {
     async fn share_room_key(&self) -> Result<()> {
         self.ensure_room_joined()?;
 
-        let requests = self.client.base_client().share_room_key(self.room_id()).await?;
+        let requests = self.key_sharing_client().await?.share_room_key(self.room_id()).await?;
 
         for request in requests {
             let response = self.client.send_to_device(&request).await?;

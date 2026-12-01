@@ -5,3 +5,7 @@ Both crates are licensed under Apache-2.0.
 Chatrix names each search index directory `room-` followed by the SHA-256
 digest of the Matrix room ID. The index builder, lookup and cleanup all use
 this format. Chatrix versions before this change used only in-memory indexes.
+
+The room API also stores a device-local recipient override for each room.
+Outgoing Megolm sessions and history shared on invitation both use the room's
+choice, falling back to the client's configured recipient strategy.

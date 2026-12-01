@@ -1,3 +1,8 @@
+import json
+import os
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
 from identity_journey import enable_recovery, open_settings, scroll_settings, verify_peers
 
 
@@ -47,3 +52,70 @@ def recipients(alice, desktop, room, until):
         app.see("Tarragon", left=440)
     assert alice.session()["session"]["device_id"] == device
     print("PASS: Bob's sender policy was unchanged. After Alice disabled the restriction both devices decrypted her next message.", flush=True)
+
+    def post(app, path, body):
+        req = Request(os.environ["CHATRIX_TEST_SERVER"] + "/_matrix/client/v3/" + path,
+                      json.dumps(body).encode(), {"Content-Type":"application/json",
+                      "Authorization":"Bearer " + app.session()["session"]["access_token"]})
+        with urlopen(req) as response:
+            return json.load(response)
+    herbarium = post(alice, "createRoom", {"name":"Herbarium", "invite":["@bob:chatrix.test"],
+                     "initial_state":[{"type":"m.room.encryption", "state_key":"",
+                                       "content":{"algorithm":"m.megolm.v1.aes-sha2"}}]})["room_id"]
+    post(bob, "join/" + quote(herbarium, safe=""), {})
+    def select(app, name):
+        app.click("All", right=70)
+        app.click(name, left=70, right=438)
+    def open_recipients(app):
+        app.press_button("Open room settings")
+        app.press_button("Security & Privacy")
+    def set_choice(app, choice):
+        app.press_button(choice)
+        until("recipient choice saved", lambda: choice not in json.loads(app.accessible_controls()))
+        app.press_button("Back to chat")
+    for app in (alice, bob, other):
+        select(app, "Herbarium")
+    alice.send("Cress")
+    for app in (bob, other):
+        app.see("Cress", left=440)
+    open_recipients(alice)
+    set_choice(alice, "Verified devices only")
+    alice.send("Verbena")
+    bob.see("Verbena", left=440)
+    other.see("decryption", left=440)
+    assert not any(w["text"] == "Verbena" for w in other.words())
+
+    laptop = desktop("laptop")
+    laptop.login("alice")
+    select(laptop, "Herbarium")
+    laptop.send("Thyme")
+    for app in (bob, other):
+        app.see("Thyme", left=440)
+    for app in (alice, bob, other):
+        select(app, "Encrypted")
+    alice.send("Chervil")
+    for app in (bob, other):
+        app.see("Chervil", left=440)
+    print("PASS: only the verified device read Verbena in Herbarium after both devices read Cress there. Both read Chervil in the workshop and Thyme from Alice's other device in Herbarium.", flush=True)
+    open_policy(alice)
+    alice.apply_and_restart()
+    for app in (alice, bob, other):
+        select(app, "Herbarium")
+    open_recipients(alice)
+    until("explicit choice survived restart", lambda: "Use device setting (verified devices only)" in json.loads(alice.accessible_controls()))
+    assert "Verified devices only" not in json.loads(alice.accessible_controls())
+    set_choice(alice, "Allow unverified devices")
+    alice.send("Sorrel")
+    for app in (bob, other):
+        app.see("Sorrel", left=440)
+    open_recipients(alice)
+    set_choice(alice, "Use device setting (verified devices only)")
+    alice.send("Anise")
+    bob.see("Anise", left=440)
+    def withheld_after_sorrel():
+        words = other.words()
+        y = next((int(w["top"]) for w in words if w["text"] == "Sorrel"), None)
+        return y is not None and any("decryption" in w["text"].lower() and int(w["top"]) > y for w in words)
+    until("reset withheld the next message after Sorrel", withheld_after_sorrel)
+    assert not any(w["text"] == "Anise" for w in other.words())
+    print("PASS: after restart, allowing unverified devices in Herbarium overrode the verified-only device default. Inheriting it again withheld the next room key from the unverified receiver.", flush=True)
