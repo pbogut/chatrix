@@ -1247,6 +1247,20 @@ export default class Account extends View {
     } else if (this.rolesPage && this.editor) {
       const roles = this.permissions || this.roles;
       const action = this.permissions ? "permissions" : "memberRoles";
+      if (roles && !this.busy && !this.roleGroup && !this.roleUser && !this.refreshingRoles && this.roleRevision !== s.roomStateRevision) {
+        this.roleRevision = s.roomStateRevision;
+        this.refreshingRoles = true;
+        cx.spawn(async cx => {
+          try {
+            const latest = await perform(action, this.editor.id);
+            if (!this.busy && roles === (this.permissions || this.roles)) {
+              if (this.permissions) this.permissions = latest;
+              else this.roles = latest;
+            }
+          } catch (e) { this.error = String(e); }
+          finally { this.refreshingRoles = false; cx.notify(); }
+        });
+      }
       const choose = (cx, member, level) => {
         const n = Number(level);
         if (!String(level).trim() || !Number.isSafeInteger(n) || (roles.maximum !== null && n > roles.maximum)) {
@@ -1295,7 +1309,9 @@ export default class Account extends View {
           const key = id.replace(/^event\//, "");
           return {id, name: permissionNames[key] || key, level, editable:roles.editable && (roles.maximum === null || roles.maximum >= level)};
         }) : roles.users;
-        const matches = entries.filter(m => (m.id + " " + m.name).toLowerCase().includes(q));
+        const group = this.permissions ? "all" : this.roleFilter;
+        const matches = entries.filter(m => (group === "privileged" ? m.level === null || m.level > roles.defaultLevel :
+          group === "muted" ? m.level !== null && m.level < roles.defaultLevel : true) && (m.id + " " + m.name).toLowerCase().includes(q));
         content.child(button("toggle-permissions", this.permissions ? "Member roles" : "Permission levels", cx => {
           this.roleQuery.set_value(""); this.run(cx, this.permissions ? "memberRoles" : "permissions", this.editor.id);
          })).when(!this.permissions, el => el.child(button("bans", "Banned members", cx => this.openMembership(cx, true))))
@@ -1303,7 +1319,12 @@ export default class Account extends View {
             this.roleGroup = new Set(); this.roleQuery.set_value(""); this.level.set_value(String(roles.defaultLevel)); cx.notify();
           })))
           .child(button("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id)))
+          .when(!this.permissions, el => el.child(h_flex().flex_wrap().gap(4)
+            .children(["all", "privileged", "muted"].map(group => button("show-" + group, "Show " + group + " members", cx => {
+              this.roleFilter = group; cx.notify();
+            })))))
           .child(field(this.permissions ? "Find permission" : "Find member", this.roleQuery))
+          .when(!matches.length, el => el.child(label("No matching " + (this.permissions ? "permissions" : "members"))))
           .children(matches.slice(0, 50).map(m => {
             const text = `${m.name}${this.permissions ? "" : " · " + m.id} · ${title(m.level)}${m.level === null ? "" : " " + m.level}`;
             return m.editable ? button("member-" + m.id, text, cx => { this.roleUser = m; this.level.set_value(String(m.level)); cx.notify(); }) : label(text);
@@ -1699,7 +1720,7 @@ export default class Account extends View {
            this.run(cx, "roomVersion", this.editor.id, "read", "");
          }))).child(button("roles", "Roles & Permissions", cx => {
            if (this.busy) return;
-           this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleQuery.set_value("");
+           this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleFilter = "all"; this.roleQuery.set_value("");
            this.run(cx, "memberRoles", this.editor.id);
          })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
             this.accessPage = true; this.addressCheck = null; this.allowed = null; this.confirmEncryption = null; this.advancedAccess = false; this.error = ""; this.info = "";

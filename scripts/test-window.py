@@ -1163,15 +1163,31 @@ with ExitStack() as cleanup:
         levels = state(alice, ROOM, "m.room.power_levels")
         levels["com.example.setting"] = {"keep": True}
         state(alice, ROOM, "m.room.power_levels", levels)
+        bob.press_button("Open room settings")
+        bob.press_button("Roles & Permissions")
+        bob.press_button("Show privileged members")
+        assert "Add privileged members" not in json.loads(bob.accessible_controls())
         change_role("Moderator", cancel=True)
         assert state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test", 0) == 0
         alice.click("Moderator", buttons=True)
         alice.click("Confirm", buttons=True)
         until("moderator power on the peer", lambda: state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test") == 50)
+        bob.see("Moderator")
         state(bob, ROOM, "m.room.topic", {"topic": "Calendula"})
         assert state(alice, ROOM, "m.room.topic")["topic"] == "Calendula"
         change_role("Member")
         until("restored member level", lambda: state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test") == 0)
+        until("Bob disappeared from the privileged list", lambda: all(w["text"] != "Moderator" for w in bob.words()))
+        bob.press_button("Show muted members")
+        bob.see("matching")
+        muted = state(alice, ROOM, "m.room.power_levels")
+        muted["users"]["@charlie:chatrix.test"] = -1
+        state(alice, ROOM, "m.room.power_levels", muted)
+        bob.see("charlie")
+        muted["users"].pop("@charlie:chatrix.test")
+        state(alice, ROOM, "m.room.power_levels", muted)
+        bob.see("matching")
+        print("PASS: Bob's open role filters followed his promotion and demotion and Charlie's mute and unmute.", flush=True)
         assert state(alice, ROOM, "m.room.power_levels")["com.example.setting"] == {"keep": True}
         try:
             state(bob, ROOM, "m.room.topic", {"topic": "Denied"})

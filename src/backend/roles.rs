@@ -98,10 +98,11 @@ pub enum RoleChange {
 }
 
 pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Result<Value> {
-    let (mut content, mut levels) = read_levels(room).await?;
+    ensure!(room.state() == RoomState::Joined, "join the room to view its roles");
     let own = room.own_user_id();
-    let current = levels.for_user(own);
-    if let Some(change) = change {
+    let levels = if let Some(change) = change {
+        let (mut content, mut levels) = read_levels(room).await?;
+        let current = levels.for_user(own);
         let (ids, value, add_privileged) = match change {
             RoleChange::Member(id, value) => (vec![id], value, false),
             RoleChange::AddPrivileged(ids, value) => (ids, value, true),
@@ -141,7 +142,10 @@ pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Res
         }
         room.send_state_event_raw("m.room.power_levels", "", content)
             .await?;
-    }
+        levels
+    } else {
+        room.power_levels_or_default().await
+    };
     let mut names = BTreeMap::new();
     for user in levels.users.keys() {
         names.insert(user.clone(), (user.localpart().to_owned(), false));
@@ -162,7 +166,7 @@ pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Res
         })
         .collect::<Vec<_>>();
     Ok(
-        json!({"users":users, "defaultLevel":levels.users_default, "maximum":number(current),
+        json!({"users":users, "defaultLevel":levels.users_default, "maximum":number(levels.for_user(own)),
             "editable":levels.user_can_send_state(own, StateEventType::RoomPowerLevels)}),
     )
 }
@@ -233,9 +237,10 @@ fn thresholds(room: &Room, levels: &RoomPowerLevels) -> BTreeMap<String, Int> {
 }
 
 pub(super) async fn permissions(room: &Room, change: Option<(String, i64)>) -> Result<Value> {
-    let (mut raw, mut levels) = read_levels(room).await?;
+    ensure!(room.state() == RoomState::Joined, "join the room to view its permissions");
     let user = room.own_user_id();
-    if let Some((key, n)) = change {
+    let levels = if let Some((key, n)) = change {
+        let (mut raw, levels) = read_levels(room).await?;
         let value = Int::try_from(n)?;
         let fields = thresholds(room, &levels);
         let old = fields.get(&key).context("unknown permission")?;
@@ -256,8 +261,10 @@ pub(super) async fn permissions(room: &Room, change: Option<(String, i64)>) -> R
         room.send_state_event_raw("m.room.power_levels", "", &raw)
             .await?;
         // Editing a default can change several inherited event thresholds.
-        levels = read_levels(room).await?.1;
-    }
+        read_levels(room).await?.1
+    } else {
+        room.power_levels_or_default().await
+    };
     Ok(
         json!({"fields":thresholds(room, &levels), "editable":levels.user_can_send_state(user, StateEventType::RoomPowerLevels),
         "maximum":number(levels.for_user(user)), "defaultLevel":levels.users_default}),
