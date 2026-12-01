@@ -1617,6 +1617,9 @@ impl Actor {
                 let mut dialog = Value::Null;
                 let mut direct_chat = None;
                 match messages::composer_action(&body, markdown, commands, room_context)? {
+                    messages::ComposerAction::Help => {
+                        dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some()});
+                    }
                     messages::ComposerAction::Send(mut content) => {
                         if mentions {
                             crate::mentions::apply(&mut content);

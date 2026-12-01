@@ -1852,6 +1852,14 @@ with ExitStack() as cleanup:
             multiline("Oak", "Larch", "shift+Return", "Return")
             print("PASS: Shift+Enter composed two lines. The account's send shortcut survived restart; Enter inserted a line and Ctrl+Enter sent both. Reset restored Enter to send.", flush=True)
             state_path = "rooms/" + quote(alice.selected(), safe="") + "/state/"
+            before_help = api(bob, history)["chunk"][0]["event_id"]
+            alice.send("/help")
+            alice.see("commands")
+            alice.see("emoticon")
+            alice.press_button("Close")
+            until("room composer after command help", lambda: "Send message" in json.loads(alice.accessible_controls()))
+            assert api(bob, history)["chunk"][0]["event_id"] == before_help
+            print("PASS: /help listed message commands and closed without posting a room event.", flush=True)
             alice.send("/topic")
             alice.see("No")
             alice.press_button("Close")

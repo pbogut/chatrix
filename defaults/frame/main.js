@@ -336,11 +336,42 @@ export default class Account extends View {
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
     if (this.commandInfo) {
-      const {title, text, html} = this.commandInfo;
-      return v_flex().id("command-result").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
-        .child(div().font_semibold().child(title))
-        .child(html ? TextView.html("room-topic", html).scrollable(false).text_color(c.text) : div().child(text))
-        .child(button("close-command", "Close", () => closeSettings()));
+      const {title, text, html, help, thread} = this.commandInfo;
+      const page = v_flex().id("command-result").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
+        .child(div().font_semibold().child(title));
+      const close = button("close-command", "Close", () => closeSettings());
+      if (help) {
+        page.child(close);
+        const group = (title, rows) => {
+          page.child(div().font_semibold().child(title));
+          for (const [command, description] of rows) {
+            page.child(h_flex().gap(12).child(div().w(250).child(command)).child(div().flex_1().child(description)));
+          }
+        };
+        group("Messages", [
+          ["/plain <message>", "Send plain text."], ["/html <message>", "Send formatted HTML."],
+          ["/me <action>", "Send an emote."], ["/shrug, /tableflip, /unflip, /lenny", "Send an emoticon with optional text."],
+          ["//<text>", "Send a literal slash."],
+        ]);
+        group("Actions", [
+          ["/query @user:server", "Open a direct chat."], ["/msg @user:server [message]", "Open a direct chat and optionally send text."],
+          ["/ignore @user:server", "Hide new messages from this user."], ["/unignore @user:server", "Show their new messages again."],
+        ]);
+        if (!thread) group("Room and profile", [
+          ["/nick <name>", "Change your account display name."], ["/myroomnick <name>, /roomnick <name>", "Change your name in this room."],
+          ["/roomname <name>", "Rename this room."], ["/topic [topic]", "Read or change the room topic."],
+          ["/converttodm, /converttoroom", "Change whether this room appears under People."],
+          ["/remove, /kick @user:server [reason]", "Remove a member or withdraw an invitation."],
+          ["/ban @user:server [reason]", "Ban a user."], ["/unban @user:server", "Lift a ban."],
+        ]);
+        group("Advanced", [
+          ["/help", "List commands."], ["/whois @user:server", "View a profile."],
+          ...(!thread ? [["/discardsession", "Start a new outbound encryption session on your next send."]] : []),
+        ]);
+      } else {
+        page.child(html ? TextView.html("room-topic", html).scrollable(false).text_color(c.text) : div().child(text)).child(close);
+      }
+      return page;
     }
     if (this.exportName != null) {
       const locks = this.exportLocks;

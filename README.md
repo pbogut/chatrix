@@ -20,7 +20,7 @@ Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises O
 
 Use **Room info** or **People** in the header to open the right panel. Click a sender or member to see their profile, open a DM or save a contact name that only this device uses. Search the member list and press Enter to search the homeserver directory. Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 
-To open a contact from the keyboard, enter `/whois @user:server` in the composer. Escape closes the profile and returns focus to the draft.
+Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.
 
 `/query @user:server` opens your DM with that person. `/msg @user:server hello` also sends the supplied text there. To list the current room under People for your account, use `/converttodm`. `/converttoroom` removes it from People without changing membership or history.
 

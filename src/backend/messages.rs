@@ -67,6 +67,7 @@ pub(super) fn text_content(
 
 pub(super) enum ComposerAction {
     Send(RoomMessageEventContentWithoutRelation),
+    Help,
     DiscardSession,
     Topic,
     SetTopic(String),
@@ -94,6 +95,7 @@ pub(super) fn composer_action(
         .unwrap_or((command, ""));
     let arg = arg.trim_start();
     let message = match name {
+        "help" => return Ok(ComposerAction::Help),
         "converttodm" | "converttoroom" => {
             room_context.context("use this command in the room composer")?;
             ensure!(arg.is_empty(), "Usage: /{name}");
