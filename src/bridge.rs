@@ -1386,6 +1386,7 @@ pub fn account(
                 "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
                 "roomVersion" => Command::Room(RoomAction::Version {
                     room:arg(1)?, action:arg(2)?, target:arg(3)?, invite:args.len() > 4 && args.boolean(4)?,
+                    creators:(5..args.len()).map(arg).collect::<Result<_,_>>()?,
                 }),
                 "visitRoom" => Command::Room(RoomAction::Join(arg(1)?, None)),
                 "visitPredecessor" => Command::Room(RoomAction::OpenLink(arg(1)?)),

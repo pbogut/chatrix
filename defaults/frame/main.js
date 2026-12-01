@@ -81,6 +81,14 @@ export default class Account extends View {
       this.leave = this.commandInfo.leave;
       this.leaveChildren = new Set();
     }
+    if (this.commandInfo?.upgrade) {
+      this.upgradeCommand = this.commandInfo;
+      this.commandInfo = null;
+      this.version = this.upgradeCommand.upgrade;
+      this.versionPage = true;
+      this.confirmUpgrade = true;
+      this.inviteAfterUpgrade = this.version.offerInvites;
+    }
     if (this.commandInfo?.reportEndpoint) {
       this.openReport(this.commandInfo.reportEndpoint, cx);
       this.report.context.set_value(this.commandInfo.text);
@@ -413,6 +421,7 @@ export default class Account extends View {
           ["/nick <name>", "Change your account display name."], ["/myroomnick <name>, /roomnick <name>", "Change your name in this room."],
           ["/myavatar, /myroomavatar, /roomavatar [mxc_url]", "Set your account, room profile or room picture. Omit the URL to choose a file."],
           ["/roomname <name>", "Rename this room."], ["/topic [topic]", "Read or change the room topic."],
+          ["/upgraderoom <version> [@creator:server ...]", "Review a room upgrade and any additional creators."],
           ["/converttodm, /converttoroom", "Change whether this room appears under People."],
           ["/remove, /kick @user:server [reason]", "Remove a member or withdraw an invitation."],
           ["/ban @user:server [reason]", "Ban a user."], ["/unban @user:server", "Lift a ban."],
@@ -1773,16 +1782,17 @@ export default class Account extends View {
           })))
           .when(!history.atStart, el => el.child(button("earlier-polls", "Load earlier polls", cx => this.run(cx, "earlierPolls", room))));
       }
-    } else if (this.versionPage && this.editor) {
+    } else if (this.versionPage) {
       const v = this.version;
       const rule = this.accessUpgrade;
+      const command = this.upgradeCommand;
       const back = cx => {
         if (!this.busy) { this.versionPage = false; this.accessUpgrade = null; this.error = ""; cx.notify(); }
       };
-      content.child(button("back-general", rule ? "Back to Security & Privacy" : "Back to General", back))
+      content.when(!command, el => el.child(button("back-general", rule ? "Back to Security & Privacy" : "Back to General", back)))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child(rule ? "Upgrade required for " + (rule === "knock" ? "Ask to join" : "Space members") : "Advanced"))
-        .when(!rule, el => el.child(button("version-refresh", "Refresh information", cx => this.run(cx, "roomVersion", this.editor.id, "read", ""))));
+        .child(div().font_semibold().child(command ? "Upgrade " + command.title : rule ? "Upgrade required for " + (rule === "knock" ? "Ask to join" : "Space members") : "Advanced"))
+        .when(!rule && !command, el => el.child(button("version-refresh", "Refresh information", cx => this.run(cx, "roomVersion", this.editor.id, "read", ""))));
       if (v) {
         content.child(label("Internal ID: " + v.id)).child(button("copy-id", "Copy ID", cx => cx.write_to_clipboard(v.id)))
           .child(label("Room version: " + v.version))
@@ -1792,20 +1802,22 @@ export default class Account extends View {
             .when(v.inviteError, d => d.child(label("Upgraded, but invitations could not be completed: " + v.inviteError)))
             .when(v.linkError, d => d.child(label("Upgraded, but some space links could not be updated: " + v.linkError)))
             .child(button("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", ""))))
-          .when(!v.successor && v.recommended, el => el.child(label("Recommended version: " + v.target))
+          .when(!v.successor && v.recommended, el => el.child(label((command ? "Requested version: " : "Recommended version: ") + v.target))
             .when(v.canUpgrade && !this.confirmUpgrade, d => d.child(button("upgrade", "Upgrade", cx => {
               this.inviteAfterUpgrade = v.offerInvites; this.confirmUpgrade = true; cx.notify();
             })))
             .when(this.confirmUpgrade, d => d.child(label("This creates a new room. History stays here. Members must join the new room."))
-              .when(this.fields.reportEndpoint, box => box.child(button("report-upgrade", "Report a problem", cx =>
+              .when(command?.creators.length, box => box.child(label("Additional creators: " + command.creators.join(", "))))
+              .when(this.fields?.reportEndpoint, box => box.child(button("report-upgrade", "Report a problem", cx =>
                 this.openReport(this.fields.reportEndpoint, cx))))
               .when(v.cannotRelink, box => box.child(label("You cannot update all parent spaces. Ask their administrators to link the replacement room.")))
               .when(v.offerInvites, box => box.child(button("invite-members", "Invite members to the replacement: " + (this.inviteAfterUpgrade ? "on" : "off"), cx => {
                 if (!this.busy) { this.inviteAfterUpgrade = !this.inviteAfterUpgrade; cx.notify(); }
               })))
               .child(button("confirm-upgrade", "Confirm upgrade to " + v.target, cx =>
-                this.run(cx, "roomVersion", v.id, rule ? "upgradeAccess" : "upgrade", rule || v.target, this.inviteAfterUpgrade)))
-              .child(button("cancel-upgrade", "Cancel", rule ? back : cx => { this.confirmUpgrade = false; cx.notify(); }))));
+                this.run(cx, "roomVersion", v.id, command ? "upgradeCommand" : rule ? "upgradeAccess" : "upgrade",
+                  rule || v.target, this.inviteAfterUpgrade, ...(command?.creators || []))).disabled(!!this.busy))
+              .child(button("cancel-upgrade", "Cancel", command ? () => closeSettings() : rule ? back : cx => { this.confirmUpgrade = false; cx.notify(); }).disabled(!!this.busy))));
       }
     } else if (this.aliasPage && this.editor) {
       const a = this.aliases;

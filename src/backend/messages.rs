@@ -78,6 +78,7 @@ pub(super) enum ComposerAction {
     MarkDirect(bool),
     OpenRoom { address: String, join: bool },
     ReviewLeave(Option<String>),
+    Upgrade(matrix_sdk::ruma::RoomVersionId, Vec<matrix_sdk::ruma::OwnedUserId>),
     ChangeRole(matrix_sdk::ruma::OwnedUserId, Option<matrix_sdk::ruma::Int>),
     DirectChat(matrix_sdk::ruma::OwnedUserId, String),
     People(super::People),
@@ -122,6 +123,14 @@ pub(super) fn composer_action(
             let alias = arg.trim();
             ensure!(alias.is_empty() || (alias.starts_with('#') && !alias.contains(char::is_whitespace)), "Usage: /part [#room:server]");
             return Ok(ComposerAction::ReviewLeave((!alias.is_empty()).then(|| alias.to_owned())));
+        }
+        "upgraderoom" => {
+            room_context.context("use this command in the room composer")?;
+            let mut args = arg.split_whitespace();
+            let version = args.next().context("Usage: /upgraderoom <version> [@creator:server ...]")?.try_into()?;
+            let creators = args.map(crate::mentions::command_user).collect::<Result<Vec<_>>>()
+                .context("additional creators must be Matrix user IDs")?;
+            return Ok(ComposerAction::Upgrade(version, creators));
         }
         "query" | "msg" => {
             let (id, message) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));

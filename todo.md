@@ -106,6 +106,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--avatar-commands` changes the account picture on the rail and the room picture on a peer's screen. Cancelling the native chooser leaves the room picture alone. Changing the room profile by media URL preserves its name, a custom membership field and the account picture.
 
+`--upgrade-commands` checks `/upgraderoom` from an ordinary member and an owner. Cancel keeps the version 11 room. Confirm creates a version 12 replacement with the requested additional creator, an invitation and a link to the predecessor. Returning to the workshop restores its draft.
+
 `--polls` cancels a poll in the thread composer, posts another, votes for Fern and ends voting from the reply menu. The peer receives the thread relation and the final result. Both composers keep their drafts.
 
 `--poll-buttons` hides Poll in Element and both Chatrix composers. A Chatrix device override survives restart without changing Element. Resetting the account override restores the deployment default and preserves unrelated account data.

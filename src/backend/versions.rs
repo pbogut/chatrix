@@ -90,6 +90,7 @@ pub(super) async fn version_page(
     target: &str,
     invite: bool,
     required_version: Option<RoomVersionId>,
+    creators: &[OwnedUserId],
 ) -> Result<Value> {
     ensure!(
         room.state() == RoomState::Joined,
@@ -113,6 +114,12 @@ pub(super) async fn version_page(
         .await
         .user_can_send_state(room.own_user_id(), StateEventType::RoomTombstone);
     let mut successor = room.successor_room().map(|r| r.room_id);
+    if matches!(action, "reviewCommand" | "upgradeCommand") {
+        ensure!(can_upgrade, "your role cannot upgrade this room");
+        ensure!(successor.is_none(), "this room already has a replacement");
+        ensure!(creators.is_empty() || next_version.rules().is_some_and(|r| r.authorization.additional_room_creators),
+            "room version {next_version} does not support additional creators");
+    }
     let offer_invites = matches!(
         room.join_rule().unwrap_or(JoinRule::Invite),
         JoinRule::Invite | JoinRule::Knock
@@ -124,7 +131,8 @@ pub(super) async fn version_page(
             .await?
             .iter()
             .any(|(_, _, editable)| !editable);
-    if matches!(action, "upgrade" | "upgradeAccess") {
+    let upgrading = matches!(action, "upgrade" | "upgradeAccess" | "upgradeCommand");
+    if upgrading {
         ensure!(
             recommended && can_upgrade && successor.is_none(),
             "this room cannot be upgraded"
@@ -143,8 +151,9 @@ pub(super) async fn version_page(
         } else {
             Vec::new()
         };
-        let request =
+        let mut request =
             upgrade_room::v3::Request::new(room.room_id().to_owned(), next_version.clone());
+        request.additional_creators = creators.to_vec();
         let next = client.send(request).await?.replacement_room;
         if !invitees.is_empty() {
             invite_error = invite_to_replacement(room, &next, &invitees)
@@ -155,7 +164,7 @@ pub(super) async fn version_page(
         successor = Some(next);
     }
     let mut link_error = None;
-    if matches!(action, "upgrade" | "upgradeAccess" | "relink") {
+    if upgrading || action == "relink" {
         let next = successor.as_deref().context("no replacement room")?;
         link_error = replace_space_links(room, next)
             .await

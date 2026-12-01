@@ -1734,6 +1734,11 @@ impl Actor {
                         let options = Box::pin(self.leave_from_settings(target, None)).await?;
                         dialog = json!({"leave":options});
                     }
+                    messages::ComposerAction::Upgrade(version, creators) => {
+                        let context = timeline.room();
+                        let review = versions::version_page(context, "reviewCommand", "", false, Some(version), &creators).await?;
+                        dialog = json!({"upgrade":review, "creators":creators, "title":context.display_name().await?.to_string()});
+                    }
                     messages::ComposerAction::DirectChat(user, text) => {
                         let destination = people::direct_chat(client, &user).await?;
                         if !text.is_empty() {

@@ -160,7 +160,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"], ["--avatar-commands"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--upgrade-commands"], ["--roles"], ["--addresses"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -1381,7 +1381,7 @@ with ExitStack() as cleanup:
         assert levels()["com.example.setting"] == {"keep": True}
         print("PASS: /op granted level 50, set a custom negative level and denied an unauthorised promotion. Cancelling /deop kept Bob's admin role; confirming removed his override and preserved unrelated power levels.", flush=True)
         sys.exit(0)
-    if sys.argv[1:] == ["--upgrade"]:
+    if sys.argv[1:] in (["--upgrade"], ["--upgrade-commands"]):
         bob = Desktop("bob", root, cleanup)
         bob.login()
         def request(path, body=None, method=None):
@@ -1391,6 +1391,10 @@ with ExitStack() as cleanup:
                 return json.load(response)
         def state(room, event, key=""):
             return request("rooms/" + quote(room, safe="") + "/state/" + event + "/" + quote(key, safe=""))
+        if sys.argv[1:] == ["--upgrade-commands"]:
+            from upgrade_commands_journey import run
+            run(alice, bob, SERVER, request, state, until)
+            sys.exit(0)
         def selected_space():
             return json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
         def advanced(desktop):

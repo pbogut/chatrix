@@ -36,6 +36,8 @@ Use `/goto #garden` to preview a room on your homeserver, or `/join #garden` to 
 
 Use `/part` to leave the current room, or `/part #garden` to leave another joined room by its advertised alias. The confirmation shows which room you are leaving.
 
+`/upgraderoom 12 @bob:example.org` opens the upgrade confirmation for the current room. Review the target version, additional creators and whether to invite members. Confirming creates a replacement room. Earlier history stays in the original room.
+
 In the room composer, `/nick Holly` changes your account display name. `/myroomnick Holly` or `/roomnick Holly` changes it only in that room. Use `/roomname Conservatory` to rename a room if your role permits it.
 
 Use `/myavatar`, `/myroomavatar` or `/roomavatar` to choose a picture for your account, your profile in the current room, or the room itself. Preview the file and save it, or supply an existing `mxc://` media URL after the command to use it directly.

@@ -153,6 +153,7 @@ pub enum RoomAction {
         action: String,
         target: String,
         invite: bool,
+        creators: Vec<String>,
     },
     Addresses {
         room: String,
@@ -401,6 +402,7 @@ impl Actor {
                 action,
                 target,
                 invite,
+                creators,
             } => {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
@@ -412,10 +414,13 @@ impl Actor {
                         &self.deployment,
                     );
                     Some(versions.required_upgrade(&target).context("this access upgrade is not available")?)
+                } else if action == "upgradeCommand" {
+                    Some(target.as_str().try_into()?)
                 } else {
                     None
                 };
-                return super::versions::version_page(&room, &action, &target, invite, required_version).await;
+                let creators = creators.into_iter().map(UserId::parse).collect::<Result<Vec<_>, _>>()?;
+                return super::versions::version_page(&room, &action, &target, invite, required_version, &creators).await;
             }
             RoomAction::Addresses {
                 room,
