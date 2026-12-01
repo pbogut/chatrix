@@ -120,6 +120,7 @@ pub struct AccountPreferences {
     pub show_stickers_button: Option<bool>,
     pub dont_suggest_emoji: Option<bool>,
     pub disable_big_emoji: Option<bool>,
+    pub hide_mention_avatars: Option<bool>,
     pub auto_replace_emoji: Option<bool>,
     pub surround_with: Option<bool>,
     pub insert_trailing_colon: Option<bool>,
@@ -190,6 +191,7 @@ impl AccountPreferences {
             show_stickers_button: read("MessageComposerInput.showStickersButton").as_bool(),
             dont_suggest_emoji: read("MessageComposerInput.dontSuggestEmoji").as_bool(),
             disable_big_emoji: read("TextualBody.disableBigEmoji").as_bool(),
+            hide_mention_avatars: read("Pill.shouldHidePillAvatar").as_bool(),
             auto_replace_emoji: read("MessageComposerInput.autoReplaceEmoji").as_bool(),
             surround_with: read("MessageComposerInput.surroundWith").as_bool(),
             insert_trailing_colon: read("MessageComposerInput.insertTrailingColon").as_bool(),
@@ -244,6 +246,7 @@ impl AccountPreferences {
                 | "MessageComposerInput.autoReplaceEmoji"
                 | "MessageComposerInput.surroundWith"
                 | "TextualBody.disableBigEmoji"
+                | "Pill.shouldHidePillAvatar"
                 | "MessageComposerInput.useMarkdown"
                 | "MessageComposerInput.showPollsButton"
                 | "MessageComposerInput.showStickersButton"
@@ -284,6 +287,7 @@ impl AccountPreferences {
                 | "MessageComposerInput.autoReplaceEmoji"
                 | "MessageComposerInput.surroundWith"
                 | "TextualBody.disableBigEmoji"
+                | "Pill.shouldHidePillAvatar"
                 | "MessageComposerInput.useMarkdown"
                 | "MessageComposerInput.showPollsButton"
                 | "MessageComposerInput.showStickersButton"

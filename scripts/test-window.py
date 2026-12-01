@@ -2072,19 +2072,35 @@ with ExitStack() as cleanup:
             def received(text):
                 return next((event["content"] for event in api(bob, history)["chunk"]
                              if event["content"].get("body") == text), None)
+            def send_setting(button):
+                alice.xdo("key", "ctrl+comma")
+                alice.press_button("Preferences")
+                alice.press_button(button)
+                until("composer setting updated", lambda: button not in json.loads(alice.accessible_controls()))
+                alice.press_button("Back to chat")
+            def mention_pixels():
+                return alice.color_area((42, 191, 206), "550x70+550+650")
             alice.type_message("Parsley @bo")
             until("Bob's thumbnail in the completion menu",
                   lambda: alice.color_area((42, 191, 206), "550x100+550+550") > 240)
             alice.xdo("key", "Return")
             alice.xdo("type", "please")
             alice.see("please", left=440)
-            until("Bob's thumbnail inside the composer",
-                  lambda: alice.color_area((42, 191, 206), "550x70+550+650") > 90)
+            until("Bob's thumbnail inside the composer", lambda: mention_pixels() > 90)
+            send_setting("Show avatars in user, room and event mentions: on")
+            alice.see("please", left=440)
+            until("account preference hid the thumbnail", lambda: mention_pixels() == 0)
+            send_setting("Show mention avatars on this device: off")
+            until("device preference showed the thumbnail", lambda: mention_pixels() > 90)
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
-            until("restored mention thumbnail",
-                  lambda: alice.color_area((42, 191, 206), "550x70+550+650") > 90)
+            until("restored mention thumbnail", lambda: mention_pixels() > 90)
+            send_setting("Use account mention avatars")
+            alice.see("please", left=440)
+            until("restored account preference", lambda: mention_pixels() == 0)
+            send_setting("Restore default mention avatars")
+            until("default shows the mention thumbnail", lambda: mention_pixels() > 90)
             alice.click("Send", left=440)
             mentioned = until("restored mention sent", lambda: received("Parsley @bob:chatrix.test please"))
             assert mentioned["m.mentions"] == {"user_ids":["@bob:chatrix.test"]}
@@ -2130,12 +2146,6 @@ with ExitStack() as cleanup:
                 alice.xdo("key", send_key)
                 until("one multiline event received", lambda: received(first + "\n" + second))
             multiline("Birch", "Ash", "shift+Return", "Return")
-            def send_setting(button):
-                alice.xdo("key", "ctrl+comma")
-                alice.press_button("Preferences")
-                alice.press_button(button)
-                until("composer setting updated", lambda: button not in json.loads(alice.accessible_controls()))
-                alice.press_button("Back to chat")
             def complete_sunflower(app, prefix):
                 app.type_message(prefix + " :sunflower")
                 app.xdo("key", "Tab")

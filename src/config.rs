@@ -212,6 +212,8 @@ pub struct SettingDefaults {
     pub show_nsfw_public_rooms: bool,
     #[serde(rename = "TextualBody.disableBigEmoji")]
     pub disable_big_emoji: bool,
+    #[serde(rename = "Pill.shouldHidePillAvatar")]
+    pub hide_mention_avatars: bool,
     #[serde(rename = "MessageComposerInput.autoReplaceEmoji")]
     pub auto_replace_emoji: bool,
     #[serde(rename = "MessageComposerInput.showPollsButton")]

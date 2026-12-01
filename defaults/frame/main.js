@@ -1503,15 +1503,18 @@ export default class Account extends View {
     } else if (this.preferences && !this.timelinePage) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
-      const scopedToggle = (el, key, title, name, deviceLabel, override, inherited) => {
+      const scopedToggle = (el, key, title, name, deviceLabel, override, inherited, invertedKey) => {
+        const storedKey = invertedKey || key;
+        const next = String(invertedKey ? p[key] : !p[key]);
         if (!override) {
-          el.child(toggle(key, title, p[key]));
+          el.child(button(key, title + (p[key] ? ": on" : ": off"),
+            cx => this.run(cx, "accountPreference", storedKey, next)));
           if (!inherited) el.child(button("reset-" + key, "Restore default " + name,
-            cx => this.run(cx, "accountPreference", key, "")));
+            cx => this.run(cx, "accountPreference", storedKey, "")));
         }
         el.child(button("device-" + key, deviceLabel + " on this device: " + (p[key] ? "on" : "off"),
-          cx => this.run(cx, "appearance", key, String(!p[key]))));
-        if (override) el.child(button("inherit-" + key, "Use account " + name, cx => this.run(cx, "appearance", key, "")));
+          cx => this.run(cx, "appearance", storedKey, next)));
+        if (override) el.child(button("inherit-" + key, "Use account " + name, cx => this.run(cx, "appearance", storedKey, "")));
         return el;
       };
       content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
@@ -1591,6 +1594,8 @@ export default class Account extends View {
         .map(el => scopedToggle(el, "expandCodeByDefault", "Expand code blocks by default", "code expansion", "Expand code blocks", p.expandCodeDeviceOverride, p.expandCodeInherited))
         .map(el => scopedToggle(el, "enableSyntaxHighlightLanguageDetection", "Enable automatic language detection for syntax highlighting", "language detection", "Detect code languages", p.detectCodeLanguageDeviceOverride, p.detectCodeLanguageInherited))
         .child(div().font_semibold().child("Timeline preferences"))
+        .map(el => scopedToggle(el, "showMentionAvatars", "Show avatars in user, room and event mentions", "mention avatars",
+          "Show mention avatars", p.mentionAvatarsDeviceOverride, p.mentionAvatarsInherited, "Pill.shouldHidePillAvatar"))
         .map(developerModeControls)
         .child(label("These preferences apply to your Matrix account."))
         .when(s.reducedMotion, el => el.child(label("Chat effects are off while your system requests reduced motion.")))

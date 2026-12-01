@@ -261,6 +261,11 @@ pub struct Appearance {
     #[serde(rename = "autoplayVideo", skip_serializing_if = "Option::is_none")]
     pub autoplay_video: Option<bool>,
     #[serde(
+        rename = "Pill.shouldHidePillAvatar",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub hide_mention_avatars: Option<bool>,
+    #[serde(
         rename = "expandCodeByDefault",
         skip_serializing_if = "Option::is_none"
     )]
@@ -483,6 +488,8 @@ impl Appearance {
             "autoReplaceEmoji":account.auto_replace_emoji.unwrap_or(defaults.auto_replace_emoji),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
             "surroundWith":account.surround_with.unwrap_or(defaults.surround_with),"surroundWithInherited":account.surround_with.is_none(),
             "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
+            "showMentionAvatars":!self.hide_mention_avatars.or(account.hide_mention_avatars).unwrap_or(defaults.hide_mention_avatars),
+            "mentionAvatarsDeviceOverride":self.hide_mention_avatars.is_some(),"mentionAvatarsInherited":account.hide_mention_avatars.is_none(),
             "insertTrailingColon":account.insert_trailing_colon.or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
             "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
@@ -584,12 +591,14 @@ impl Appearance {
             "scrollToBottomOnMessageSent"
             | "autoplayGifs"
             | "autoplayVideo"
+            | "Pill.shouldHidePillAvatar"
             | "showCodeLineNumbers"
             | "expandCodeByDefault"
             | "enableSyntaxHighlightLanguageDetection" => {
                 let target = match key {
                     "autoplayGifs" => &mut next.autoplay_gifs,
                     "autoplayVideo" => &mut next.autoplay_video,
+                    "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,
                     "expandCodeByDefault" => &mut next.expand_code_by_default,
                     "enableSyntaxHighlightLanguageDetection" => &mut next.detect_code_language,

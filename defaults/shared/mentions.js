@@ -95,8 +95,9 @@ export class MentionCompletion {
   editor(editor, colors, enabled = true, thread = null) {
     const choices = enabled ? this.choices(this.query()) : [];
     this.showing = choices.length > 0 && !this.delay;
+    const showAvatar = presentation().showMentionAvatars;
     const pill = (user, name, picture) => h_flex().items_center().gap(3).rounded(6).px(3).bg(colors.selected)
-      .child(avatar(picture, name, user, 16)).child(div().text_size(13).child(name));
+      .when(showAvatar, el => el.child(avatar(picture, name, user, 16))).child(div().text_size(13).child(name));
     editor.token(({token}) => {
       const member = members().find(m => m.id === token.id);
       return pill(token.id, contactLabel(token.id) || member?.name || token.id, member?.avatar);

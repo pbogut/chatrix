@@ -32,6 +32,7 @@ declare module "chatrix" {
     readMarkerInViewThresholdMs: number; readMarkerInViewThresholdMsInherited: boolean;
     readMarkerOutOfViewThresholdMs: number; readMarkerOutOfViewThresholdMsInherited: boolean;
     bigEmoji: boolean; bigEmojiInherited: boolean;
+    showMentionAvatars: boolean; mentionAvatarsDeviceOverride: boolean; mentionAvatarsInherited: boolean;
     locationSharing: boolean;
     /** Visibility is effective for the open room. The inherited flags report whether the account has an explicit global choice. */
     showRedactions: boolean; redactionsInherited: boolean;
