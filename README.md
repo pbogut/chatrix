@@ -24,6 +24,8 @@ To open a contact from the keyboard, enter `/whois @user:server` in the composer
 
 In the room composer, `/nick Holly` changes your account display name. `/myroomnick Holly` or `/roomnick Holly` changes it only in that room. Use `/roomname Conservatory` to rename a room if your role permits it.
 
+Enter `/topic` to read the room topic, or `/topic **New topic**` to change it if your role allows. `/ignore @user:server` hides that user's new messages across your account. `/unignore @user:server` shows their new messages again. In an encrypted room, `/discardsession` starts a new outbound encryption session on your next send.
+
 Moderators can type `/kick @user:server reason` or `/remove @user:server reason` to remove someone or withdraw an invitation. `/ban @user:server reason` prevents rejoining until `/unban @user:server`. The reason is optional.
 
 Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H on macOS). Home lets you find someone to message, explore public rooms or create a private group. Private groups and new DMs use encryption by default unless the homeserver specifies otherwise. Home shows which choice applies before creating a group. Returning to a room restores its draft.

@@ -1718,6 +1718,20 @@ with ExitStack() as cleanup:
             thread_activity(alice, bob, other, api, until)
             sys.exit(0)
         if sys.argv[1:] == ["--commands"]:
+            history = "rooms/" + quote(ROOM, safe="") + "/messages?dir=b&limit=20"
+            def megolm_ids():
+                return [e["content"]["session_id"] for e in api(bob, history)["chunk"]
+                        if e["type"] == "m.room.encrypted" and e["sender"] == "@alice:chatrix.test"]
+            alice.send("Dillweed")
+            bob.see("Dillweed", left=440)
+            before = megolm_ids()
+            alice.send("/discardsession")
+            until("discard command cleared", lambda: not any("discardsession" in w["text"] for w in alice.words()))
+            alice.send("Aniseed")
+            bob.see("Aniseed", left=440)
+            after = megolm_ids()
+            assert after[1:] == before and after[0] != before[0], (before, after)
+            print("PASS: /discardsession rotated only the next outbound Megolm session. Bob decrypted both messages, and the command added no room event.", flush=True)
             for app in (alice, bob):
                 app.click("DM", left=70, right=438)
                 app.click("Close", left=800)
@@ -1817,6 +1831,38 @@ with ExitStack() as cleanup:
             multiline("Oak", "Larch", "shift+Return", "Return")
             print("PASS: Shift+Enter composed two lines. The account's send shortcut survived restart; Enter inserted a line and Ctrl+Enter sent both. Reset restored Enter to send.", flush=True)
             state_path = "rooms/" + quote(alice.selected(), safe="") + "/state/"
+            alice.send("/topic")
+            alice.see("No")
+            alice.press_button("Close")
+            alice.send("/topic **Primrose** in bloom")
+            def updated_topic():
+                try:
+                    return api(bob, state_path + "m.room.topic")
+                except HTTPError as error:
+                    if error.code != 404:
+                        raise
+            topic = until("new room topic", updated_topic)
+            assert topic["topic"] == "**Primrose** in bloom"
+            assert any("<strong>Primrose</strong>" in t["body"] for t in topic["m.topic"]["m.text"])
+            bob.send("/topic")
+            bob.see("Primrose")
+            bob.press_button("Close")
+            print("PASS: /topic showed the empty topic, then the owner set a Markdown topic and the member opened it. Synapse stored both plain and HTML versions.", flush=True)
+            ignored_path = "user/%40alice%3Achatrix.test/account_data/m.ignored_user_list"
+            alice.type_message("/ignore @bob:chatrix.test")
+            alice.press_button("Send message")
+            alice.see("hidden")
+            assert "@bob:chatrix.test" in api(alice, ignored_path)["ignored_users"]
+            alice.press_button("Close")
+            alice.type_message("/unignore @bob:chatrix.test")
+            alice.press_button("Send message")
+            alice.see("visible")
+            assert "@bob:chatrix.test" not in api(alice, ignored_path)["ignored_users"]
+            alice.press_button("Close")
+            bob.send("Peppermint")
+            alice.see("Peppermint", left=440)
+            assert received("/ignore @bob:chatrix.test") is None
+            print("PASS: /ignore and /unignore updated Alice's account list without posting either command. Bob's next message appeared after unignore.", flush=True)
             member = state_path + "m.room.member/%40alice%3Achatrix.test"
             profile = "profile/%40alice%3Achatrix.test/displayname"
             alice.send("/nick Holly")

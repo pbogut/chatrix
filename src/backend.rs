@@ -1614,6 +1614,7 @@ impl Actor {
             } => {
                 let timeline = self.composer_timeline(&room, root.as_deref()).await?;
                 let room_context = root.is_none().then_some(room.as_str());
+                let mut dialog = Value::Null;
                 match messages::composer_action(&body, markdown, commands, room_context)? {
                     messages::ComposerAction::Send(mut content) => {
                         if mentions {
@@ -1622,7 +1623,26 @@ impl Actor {
                         timeline.send(RoomMessageEventContent::from(content).into()).await?;
                     }
                     messages::ComposerAction::People(action) => {
+                        if let People::Ignore(id, ignore) = &action {
+                            dialog = if *ignore {
+                                json!({"title":"User ignored", "text":format!("New messages from {id} will be hidden.")})
+                            } else {
+                                json!({"title":"User unignored", "text":format!("New messages from {id} will be visible again.")})
+                            };
+                        }
                         self.people(action).await?;
+                    }
+                    messages::ComposerAction::Topic => {
+                        let room = timeline.room();
+                        dialog = json!({"title":room.display_name().await?.to_string(),
+                            "text":room.topic().filter(|s| !s.is_empty()).unwrap_or_else(|| "No topic set".into()),
+                            "html":profile_editor::formatted_topic(room).await?});
+                    }
+                    messages::ComposerAction::SetTopic(topic) => {
+                        self.edit_profile(EditTarget::Room(room.clone()), ProfileEdit::Topic(topic)).await?;
+                    }
+                    messages::ComposerAction::DiscardSession => {
+                        timeline.room().discard_room_key().await?;
                     }
                     messages::ComposerAction::Rename(target, name) => {
                         self.edit_profile(target, ProfileEdit::Name(name)).await?;
@@ -1638,6 +1658,7 @@ impl Actor {
                     entries.push_back(body.clone());
                 });
                 self.clear_sent_draft(&room, &body, root.as_deref()).await;
+                return Ok(dialog);
             }
             Command::Message { room, row, action } => {
                 return self.message_action(&room, &row, action).await;

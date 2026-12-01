@@ -91,6 +91,7 @@ pub enum FramePage {
     Share { room: String, session: String, event_link: Option<String>, room_link: String, from_message: bool },
     MessageSource { room: String, row: String, session: String, source: Value },
     RoomExport { room: String, session: String, name: String },
+    ComposerInfo { room: String, session: String, info: Value },
 }
 
 pub fn chat(
@@ -113,6 +114,7 @@ pub fn chat(
     let video = backend.clone();
     let playback = media.clone();
     let recorder = frame.clone();
+    let composer_frame = frame.clone();
     let location = frame.clone();
     let share = frame.clone();
     let share_backend = backend.clone();
@@ -900,8 +902,9 @@ pub fn chat(
             }).collect())))
         })
         .async_function("sendText", move |args| {
+            let room = args.string(0)?.to_owned();
             let request = Command::Send {
-                room: args.string(0)?.into(),
+                room: room.clone(),
                 body: args.string(1)?.into(),
                 markdown: args.len() > 2 && args.boolean(2)?,
                 root: args
@@ -913,7 +916,16 @@ pub fn chat(
                 mentions: args.len() > 5 && args.boolean(5)?,
             };
             let backend = backend.clone();
-            Ok(async move { execute(backend, request).await })
+            let frame = composer_frame.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            Ok(async move {
+                let info = backend.request(request).await.map_err(|e| HostError::new(format!("{e:#}")))?;
+                if !info.is_null() {
+                    frame.try_send(FramePage::ComposerInfo { room, session, info })
+                        .map_err(|_| HostError::new("window closed"))?;
+                }
+                Ok(HostValue::Null)
+            })
         })
         .function("openRoomSettings", move |args| {
             let id = args.string(0)?;
@@ -1051,6 +1063,10 @@ pub fn account(
     let history = state.clone();
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
+    let composer_info = match &initial_page {
+        FramePage::ComposerInfo { info, .. } => host(info.clone()),
+        _ => HostValue::Null,
+    };
     let export = match &initial_page {
         FramePage::RoomExport { room, session, name } => Some((room.clone(), session.clone(), name.clone())),
         _ => None,
@@ -1076,6 +1092,7 @@ pub fn account(
         _ => None,
     };
     HostModule::new("account")
+        .function("composerInfo", move |_| Ok(composer_info.clone()))
         .function("exportRoomName", move |_| Ok(host(json!(export_name))))
         .function("roomExportLocks", move |_| Ok(host(json!(locks))))
         .function("roomExportProgress", move |_| Ok(host(json!(*export_progress.borrow()))))

@@ -2,7 +2,8 @@ import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
-import { sendSourceEdit } from "account";
+import { sendSourceEdit, composerInfo } from "account";
+import { TextView } from "gpui-base";
 
 const permissionNames = {
   users_default: "Default member level", events_default: "Send messages", state_default: "Change other room settings",
@@ -60,6 +61,7 @@ export default class Account extends View {
     });
     const initial = details(), room = initial.settingsRoom;
     this.source = messageSource();
+    this.commandInfo = composerInfo();
     this.exportName = exportRoomName();
     this.exportLocks = roomExportLocks();
     this.exportFormat = this.exportLocks.format ?? "Html";
@@ -329,6 +331,13 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
+    if (this.commandInfo) {
+      const {title, text, html} = this.commandInfo;
+      return v_flex().id("command-result").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
+        .child(div().font_semibold().child(title))
+        .child(html ? TextView.html("room-topic", html).scrollable(false).text_color(c.text) : div().child(text))
+        .child(button("close-command", "Close", () => closeSettings()));
+    }
     if (this.exportName != null) {
       const locks = this.exportLocks;
       return v_flex().id("chat-export").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)

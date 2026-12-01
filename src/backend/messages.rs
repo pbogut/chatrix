@@ -67,6 +67,9 @@ pub(super) fn text_content(
 
 pub(super) enum ComposerAction {
     Send(RoomMessageEventContentWithoutRelation),
+    DiscardSession,
+    Topic,
+    SetTopic(String),
     People(super::People),
     Rename(super::EditTarget, String),
 }
@@ -89,6 +92,19 @@ pub(super) fn composer_action(
         .unwrap_or((command, ""));
     let arg = arg.trim_start();
     let message = match name {
+        "topic" => {
+            room_context.context("use this command in the room composer")?;
+            return Ok(if arg.is_empty() { ComposerAction::Topic } else { ComposerAction::SetTopic(arg.into()) });
+        }
+        "ignore" | "unignore" => {
+            let id = crate::mentions::command_user(arg).with_context(|| format!("Usage: /{name} @user:server"))?;
+            return Ok(ComposerAction::People(super::People::Ignore(id.to_string(), name == "ignore")));
+        }
+        "discardsession" => {
+            room_context.context("use this command in the room composer")?;
+            ensure!(arg.is_empty(), "Usage: /discardsession");
+            return Ok(ComposerAction::DiscardSession);
+        }
         "nick" | "myroomnick" | "roomnick" | "roomname" => {
             let room = room_context.context("use this command in the room composer")?;
             ensure!(!arg.trim().is_empty(), "Usage: /{name} <name>");
