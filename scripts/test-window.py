@@ -69,7 +69,7 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
-        if (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"])):
+        if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"])):
             opener = root / "xdg-open"
             opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_OPENED_URL"\n')
             opener.chmod(0o700)
@@ -155,7 +155,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -2486,18 +2486,22 @@ with ExitStack() as cleanup:
         assert not any(w["text"] == "Save" for w in bob.words(True, enlarged=True))
         bob.click("Privacy")
         assert not any(w["text"] == "Ask" for w in bob.words())
+        opened_help = Path(bob.env["CHATRIX_OPENED_URL"])
+        bob.press_button("Learn about history sharing")
+        until("member opened history help", lambda: opened_help.exists() and
+              opened_help.read_text().strip() == "https://element.io/en/help#e2ee-history-sharing")
         alice.click("settings", left=800)
         alice.click("Privacy")
         alice.click("Since")
         bob.see("invited")
-        alice.click("Anyone")
+        alice.press_button("Anyone can join")
         alice.click("Cancel")
         bob.see("invite")
-        alice.click("Anyone")
+        alice.press_button("Anyone can join")
         alice.click("Make")
         bob.see("public")
         alice.see("public")
-        alice.click("only", buttons=True)
+        alice.press_button("Invitation only")
         bob.see("invite")
         alice.click("chat")
         def restricted_history_badge():
@@ -2523,9 +2527,10 @@ with ExitStack() as cleanup:
         peer_headers = {"Authorization": "Bearer " + bob.session()["session"]["access_token"], "Content-Type": "application/json"}
         with urlopen(Request(SERVER + "/_matrix/client/v3/knock/" + space_path, data=b"{}", headers=peer_headers)):
             pass
-        alice.click("Anyone")
+        alice.press_button("Anyone can join")
         alice.see("public")
-        alice.click("including")
+        if "Anyone, including guests" in json.loads(alice.accessible_controls()):
+            alice.press_button("Anyone, including guests")
         alice.see("world_readable")
         alice.click("advanced")
         alice.see("Guest", buttons=True)
@@ -2579,7 +2584,7 @@ with ExitStack() as cleanup:
         print("PASS: the restricted room rejected the outsider and admitted the same user after joining the allowed space; clearing the list restored invitation-only access", flush=True)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
-        (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {
+        (alice.config / "config.json").write_text(json.dumps({"help_encryption_url": SERVER + "/encryption-guide", "setting_defaults": {
             "UIFeature.advancedSettings": False, "UIFeature.roomHistorySettings": False}}))
         alice.start()
         alice.see("Unsaved", left=440)
@@ -2592,6 +2597,7 @@ with ExitStack() as cleanup:
         alice.click("Privacy")
         alice.see("invite")
         assert absent("history") and absent("since")
+        assert "Learn about history sharing" not in json.loads(alice.accessible_controls())
         alice.click("chat")
         alice.click("contents", left=70, right=438)
         alice.click("settings", left=70, right=438)
@@ -2613,10 +2619,12 @@ with ExitStack() as cleanup:
         bob.click("Privacy")
         bob.see("disabled")
         assert not any(w["text"] == "Enable" for w in bob.words(True, enlarged=True))
-        alice.click("Anyone")
+        alice.press_button("Anyone can join")
         alice.see("public")
         alice.click("Enable", buttons=True)
         alice.click("Continue", buttons=True)
+        alice.press_button("Learn about encryption")
+        until("owner opened deployment encryption guide", lambda: opened_help.read_text().strip() == SERVER + "/encryption-guide")
         alice.click("Cancel", buttons=True)
         bob.see("disabled")
         alice.click("Enable", buttons=True)
@@ -3480,6 +3488,10 @@ with ExitStack() as cleanup:
         alice.click("chat")
         assert alice.selected() == ROOM
         print("PASS: copied installed versions, opened deployment help and legal links, returned to room", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--room-alternatives"]:
+        from room_alternatives_journey import run
+        run(alice, SERVER, ROOM, until)
         sys.exit(0)
     if sys.argv[1:] == ["--recipients"]:
         from recipient_journey import recipients

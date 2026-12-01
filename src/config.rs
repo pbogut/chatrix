@@ -20,6 +20,7 @@ pub struct Deployment {
     default_theme: Option<String>,
     pub setting_defaults: SettingDefaults,
     pub help_url: Option<String>,
+    pub help_encryption_url: Option<String>,
     pub help_key_storage_url: Option<String>,
     pub bug_report_endpoint_url: Option<String>,
     pub posthog: Option<PosthogConfig>,

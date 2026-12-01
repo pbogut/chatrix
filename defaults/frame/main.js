@@ -233,7 +233,7 @@ export default class Account extends View {
           else { this.roles = result; this.permissions = null; }
           this.roleUser = null; this.confirmRole = null;
         }
-        if (["visitRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
+        if (["visitRoom", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "closePollHistory") this.pollsPage = false;
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
         if (action === "leaveSelection") closeSettings();
@@ -1501,6 +1501,11 @@ export default class Account extends View {
     } else if (this.accessPage && this.editor) {
       const id = this.editor.id, space = this.fields.space, access = roomAccess(id);
       const set = (cx, key, value) => this.run(cx, "roomAccess", id, key, String(value));
+      const createInstead = (isPublic, cx) => {
+        this.newRoom = {name:InputState.new({placeholder:"Room name"}), public:isPublic, encrypted:!isPublic};
+        this.confirmPublic = false; this.confirmEncryption = null;
+        this.newRoom.name.focus(); cx.notify();
+      };
       const option = (key, value, title, selected, editable) => {
         const text = (selected ? "✓ " : "") + title;
         if (!editable || selected) return label(text);
@@ -1512,14 +1517,30 @@ export default class Account extends View {
           set(cx, key, value);
         });
       };
-      content.child(button("back-general", "Back to General", cx => { this.accessPage = false; this.confirmPublic = false; this.info = ""; this.error = ""; cx.notify(); }))
+      content.child(button("back-general", "Back to General", cx => { if (!this.busy) { this.accessPage = false; this.newRoom = null; this.confirmPublic = false; this.confirmEncryption = null; this.info = ""; this.error = ""; cx.notify(); } }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child(space ? "Visibility" : "Security & Privacy"));
       if (!access) content.child(label("You are no longer in this room."));
+      else if (this.newRoom) {
+        const draft = this.newRoom;
+        content.child(div().font_semibold().child("Create a new room"))
+          .child(field("Name of the new room", draft.name))
+          .child(button("new-room-access", draft.public ? "Public and listed" : "Private", cx => {
+            if (!this.busy) { draft.public = !draft.public; cx.notify(); }
+          }))
+          .child(button("new-room-encryption", draft.encrypted ? "Encryption: on" : "Encryption: off", cx => {
+            if (!this.busy) { draft.encrypted = !draft.encrypted; cx.notify(); }
+          }))
+          .child(button("create-room", "Create room", cx => this.run(cx, "createRoom", draft.name.value(), draft.public, draft.encrypted)))
+          .child(button("cancel-create", "Cancel", cx => { if (!this.busy) { this.newRoom = null; this.error = ""; cx.notify(); } }));
+      }
       else if (this.confirmEncryption) {
         const publicRoom = this.confirmEncryption === "public";
         content.child(label(publicRoom ? "Anyone can join this public room and receive keys for new messages."
           : "Encryption is permanent. Earlier messages will stay unencrypted."))
+          .when(!publicRoom, el => el.child(button("encryption-help", "Learn about encryption",
+            cx => cx.open_url(this.fields.encryptionHelp))))
+          .when(publicRoom, el => el.child(button("create-private", "Create a private room instead", cx => createInstead(false, cx))))
           .child(button("confirm-encryption", publicRoom ? "Continue" : "Confirm encryption", cx => {
             if (this.busy) return;
             if (publicRoom) { this.confirmEncryption = "enable"; cx.notify(); }
@@ -1543,6 +1564,7 @@ export default class Account extends View {
               cx.notify();
             })));
       } else if (this.confirmPublic) content.child(label("Anyone will be able to join this encrypted room."))
+        .child(button("create-public", "Create a public room instead", cx => createInstead(true, cx)))
         .child(button("confirm-public", "Make public", cx => { this.confirmPublic = false; set(cx, "join", "public"); }))
         .child(button("cancel", "Cancel", cx => { this.confirmPublic = false; cx.notify(); }));
       else {
@@ -1578,6 +1600,8 @@ export default class Account extends View {
           content.child(option("history", "shared", "All members", access.history === "shared", access.canHistory))
             .when(space || access.history === "world_readable" || (access.join === "public" && access.encrypted === false),
               el => el.child(option("history", "world_readable", "Anyone, including guests", access.history === "world_readable", access.canHistory)));
+          if (!space) content.child(button("history-help", "Learn about history sharing",
+            cx => cx.open_url("https://element.io/en/help#e2ee-history-sharing")));
         }
         content.when(space && access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
             .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))
