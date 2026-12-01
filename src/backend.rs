@@ -2583,6 +2583,7 @@ impl Actor {
             }
             let (hide_invite_avatars, account_media_previews) =
                 media_policy::account_policy(client).await?;
+            let encryption_policy = client.cached_room_encryption_policy().await?;
             let joined = client.joined_rooms();
             let partners = joined.iter().flat_map(|room| room.direct_targets())
                 .filter_map(|id| id.as_user_id().map(ToString::to_string)).collect();
@@ -2651,7 +2652,9 @@ impl Actor {
                 rooms.push(Room {
                     show_media_previews,
                     media_preview_override,
-                    access: room_access::RoomAccess::read(&room, &power, &self.deployment),
+                    access: room_access::RoomAccess::read(
+                        &room, &power, &self.deployment, encryption_policy["force_disable"] == true,
+                    ),
                     pinned_events: room
                         .pinned_event_ids()
                         .unwrap_or_default()

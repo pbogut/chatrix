@@ -33,6 +33,7 @@ pub struct RoomAccess {
     can_guests: bool,
     can_enable_encryption: bool,
     element_call: Option<bool>,
+    encryption_force_disabled: bool,
     can_change_element_call: bool,
 }
 
@@ -47,6 +48,7 @@ impl RoomAccess {
         power: &RoomPowerLevels,
         deployment: &crate::config::Deployment,
     ) -> Self {
+        encryption_force_disabled: bool,
         let can_edit = |event| power.user_can_send_state(room.own_user_id(), event);
         let rule = room.join_rule().unwrap_or(JoinRule::Invite);
         let version = room.version();
@@ -72,7 +74,10 @@ impl RoomAccess {
             can_edit_topic: can_edit(StateEventType::RoomTopic),
             can_history: can_edit(StateEventType::RoomHistoryVisibility),
             can_guests: can_edit(StateEventType::RoomGuestAccess),
-            can_enable_encryption: !room.is_space() && can_edit(StateEventType::RoomEncryption),
+            can_enable_encryption: !room.is_space()
+                && !encryption_force_disabled
+                && can_edit(StateEventType::RoomEncryption),
+            encryption_force_disabled,
             element_call: (!room.is_space() && !deployment.element_call.disable)
                 .then(|| super::roles::calls_enabled(power)),
             can_change_element_call: can_edit(StateEventType::RoomPowerLevels),
@@ -85,7 +90,13 @@ impl RoomAccess {
         value: &str,
         deployment: &crate::config::Deployment,
     ) -> Result<()> {
-        let access = Self::read(room, &room.power_levels_or_default().await, deployment);
+        let policy = room.client().cached_room_encryption_policy().await?;
+        let access = Self::read(
+            room,
+            &room.power_levels_or_default().await,
+            deployment,
+            policy["force_disable"] == true,
+        );
         let settings = room.privacy_settings();
         match key {
             "read" => room.request_encryption_state().await?,
@@ -109,6 +120,10 @@ impl RoomAccess {
             "encryption" => {
                 ensure!(
                     value == "enable" && access.can_enable_encryption,
+                ensure!(
+                    !access.encryption_force_disabled,
+                    "your server requires encryption to stay disabled"
+                );
                     "your role cannot enable encryption in this room"
                 );
                 room.enable_encryption().await?;

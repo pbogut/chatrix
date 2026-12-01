@@ -753,7 +753,8 @@ impl ClientBuilder {
         };
         let well_known = match well_known {
             Some(response) => {
-                let value = TtlValue::new(Some(response.into()));
+                response.save_encryption_policy(base_client.state_store(), &homeserver).await?;
+                let value = TtlValue::new(Some(response.standard.into()));
                 // Restoring a session by homeserver URL bypasses discovery. Keep
                 // what we just learned, as we do after refreshing the cache.
                 if let Err(error) = base_client
@@ -1013,6 +1014,10 @@ pub enum ClientBuildError {
     /// Error looking up the .well-known endpoint on auto-discovery
     #[error("Error looking up the .well-known endpoint on auto-discovery")]
     AutoDiscovery(Box<FromHttpResponseError<RumaApiError>>),
+
+    /// Failed to retain the discovered homeserver's encryption policy.
+    #[error("Could not save discovered encryption policy: {0}")]
+    DiscoveryStore(#[from] matrix_sdk_base::StoreError),
 
     /// Error when building the sliding sync version.
     #[error(transparent)]

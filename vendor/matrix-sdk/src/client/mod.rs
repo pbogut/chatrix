@@ -2571,21 +2571,18 @@ impl Client {
         &self,
         url: String,
     ) -> Option<discover_homeserver::Response> {
-        let well_known = self
-            .inner
-            .http_client
-            .send(
-                discover_homeserver::Request::new(),
-                Some(RequestConfig::short_retry()),
-                url,
-                None,
-                (),
-                Default::default(),
-            )
-            .await;
+        let well_known = self.inner.http_client.discover(url).await;
 
         match well_known {
-            Ok(well_known) => Some(well_known),
+            Ok(well_known) => {
+                let homeserver = self.homeserver();
+                if Url::parse(&well_known.standard.homeserver.base_url).ok().as_ref() == Some(&homeserver)
+                    && let Err(error) = well_known.save_encryption_policy(self.state_store(), &homeserver).await
+                {
+                    warn!("error when caching encryption policy: {error}");
+                }
+                Some(well_known.standard)
+            }
             Err(http_error) => {
                 // It is perfectly valid to not have a well-known file. Maybe we
                 // should check for a specific error code to be sure?
@@ -3010,6 +3007,14 @@ impl Client {
             return None;
         }
         discovered.identity_server.map(|info| info.base_url)
+    }
+
+    /// Element's room encryption configuration from the last successful
+    /// discovery for this homeserver, including after an offline restart.
+    pub async fn cached_room_encryption_policy(&self) -> Result<serde_json::Value> {
+        let key = format!("well-known-encryption:{}", self.homeserver());
+        let bytes = self.state_store().get_custom_value(key.as_bytes()).await?;
+        Ok(bytes.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
     }
 
     /// Get information about the homeserver's advertised RTC transports by

@@ -9,3 +9,6 @@ this format. Chatrix versions before this change used only in-memory indexes.
 The room API also stores a device-local recipient override for each room.
 Outgoing Megolm sessions and history shared on invitation both use the room's
 choice, falling back to the client's configured recipient strategy.
+
+Client discovery keeps the homeserver's `io.element.e2ee` policy, falling
+back to `im.vector.riot.e2ee`. The cache survives a restart by homeserver URL.

@@ -14,13 +14,13 @@
 
 use ruma::{
     OwnedServerName, ServerName,
-    api::client::discovery::{discover_homeserver, get_supported_versions},
+    api::client::discovery::get_supported_versions,
 };
 use tracing::debug;
 use url::Url;
 
 use crate::{
-    ClientBuildError, HttpError, config::RequestConfig, http_client::HttpClient,
+    ClientBuildError, HttpError, config::RequestConfig, http_client::{ClientDiscovery, HttpClient},
     sanitize_server_name,
 };
 
@@ -50,7 +50,7 @@ pub(super) struct HomeserverDiscoveryResult {
     pub server: Option<Url>,
     pub homeserver: Url,
     pub supported_versions: Option<get_supported_versions::Response>,
-    pub well_known: Option<discover_homeserver::Response>,
+    pub well_known: Option<ClientDiscovery>,
 }
 
 impl HomeserverConfig {
@@ -91,7 +91,7 @@ impl HomeserverConfig {
 
                 HomeserverDiscoveryResult {
                     server: Some(server),
-                    homeserver: Url::parse(&well_known.homeserver.base_url)?,
+                    homeserver: Url::parse(&well_known.standard.homeserver.base_url)?,
                     supported_versions: None,
                     well_known: Some(well_known),
                 }
@@ -127,7 +127,7 @@ async fn discover_homeserver_from_server_name_or_url(
         Option<Url>,
         Url,
         Option<get_supported_versions::Response>,
-        Option<discover_homeserver::Response>,
+        Option<ClientDiscovery>,
     ),
     ClientBuildError,
 > {
@@ -156,7 +156,7 @@ async fn discover_homeserver_from_server_name_or_url(
                 Ok((server, well_known)) => {
                     return Ok((
                         Some(server),
-                        Url::parse(&well_known.homeserver.base_url)?,
+                        Url::parse(&well_known.standard.homeserver.base_url)?,
                         None,
                         Some(well_known),
                     ));
@@ -195,7 +195,7 @@ async fn discover_homeserver(
     server_name: &ServerName,
     protocol: &UrlScheme,
     http_client: &HttpClient,
-) -> Result<(Url, discover_homeserver::Response), ClientBuildError> {
+) -> Result<(Url, ClientDiscovery), ClientBuildError> {
     debug!("Trying to discover the homeserver");
 
     let server = Url::parse(&match protocol {
@@ -204,21 +204,14 @@ async fn discover_homeserver(
     })?;
 
     let well_known = http_client
-        .send(
-            discover_homeserver::Request::new(),
-            Some(RequestConfig::short_retry()),
-            server.to_string(),
-            None,
-            (),
-            Default::default(),
-        )
+        .discover(server.to_string())
         .await
         .map_err(|e| match e {
             HttpError::Api(err) => ClientBuildError::AutoDiscovery(err),
             err => ClientBuildError::Http(err),
         })?;
 
-    debug!(homeserver_url = well_known.homeserver.base_url, "Discovered the homeserver");
+    debug!(homeserver_url = well_known.standard.homeserver.base_url, "Discovered the homeserver");
 
     Ok((server, well_known))
 }

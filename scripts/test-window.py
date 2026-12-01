@@ -155,7 +155,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"])
-                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"])
+                or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
             runtime = root / f"{name}-runtime"
@@ -686,7 +686,9 @@ with ExitStack() as cleanup:
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 self.wfile.write(json.dumps({"m.homeserver": {"base_url": SERVER},
-                                             "m.identity_server": {"base_url": "https://directory.example.org"}}).encode())
+                                             "m.identity_server": {"base_url": "https://directory.example.org"},
+                                             "io.element.e2ee": {"force_disable": True},
+                                             "im.vector.riot.e2ee": {"force_disable": False}}).encode())
         with ThreadingHTTPServer(("127.0.0.1", 0), Discovery) as discovery:
             worker = Thread(target=discovery.serve_forever, daemon=True)
             worker.start()
@@ -705,13 +707,34 @@ with ExitStack() as cleanup:
             alice.click("chat")
         discovered_identity()
         alice.xdo("key", "alt+F4")
+        def discovery_policy():
+            alice.click("All", right=70)
+            alice.click("DM", left=70, right=438)
+            alice.press_button("Open room settings")
+            alice.press_button("Security & Privacy")
+            alice.see("requires")
+            assert "Enable encryption" not in json.loads(alice.accessible_controls())
+            alice.press_button("Back to chat")
+            alice.click("Encrypted", left=70, right=438)
         assert alice.app.wait(timeout=15) == 0
+        discovery_policy()
         alice.start()
         alice.see("Encrypted")
         assert alice.session()["session"]["device_id"] == saved["session"]["device_id"]
         discovered_identity()
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
         other_login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
+        discovery_policy()
+        headers = {"Authorization":"Bearer " + saved["session"]["access_token"]}
+        def ciphertext():
+            path = "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/messages?dir=b&limit=10"
+            with urlopen(Request(SERVER + path, headers=headers), timeout=10) as response:
+                return {e["event_id"] for e in json.load(response)["chunk"] if
+                        e["type"] == "m.room.encrypted" and e["sender"] == saved["session"]["user_id"]}
+        before_send = ciphertext()
+        alice.send("Fennel")
+        until("Alice's new encrypted workshop event", lambda: ciphertext() - before_send)
+        print("PASS: the owner's unencrypted DM retained the discovered encryption lock after an offline discovery restart. The previously encrypted workshop still sent ciphertext.", flush=True)
                        "password":"chatrix-test-password"}
         with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(other_login).encode(),
                              {"Content-Type":"application/json"})) as response:

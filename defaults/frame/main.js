@@ -1580,7 +1580,8 @@ export default class Account extends View {
         content.when(!space, el => el.child(access.encrypted === false && access.canEnableEncryption
           ? button("enable-encryption", "Enable encryption", cx => {
             this.confirmEncryption = access.join === "public" ? "public" : "enable"; cx.notify();
-          }) : label(access.encrypted === null ? "Checking encryption status…" : access.encrypted ? "Encryption enabled" : "Encryption disabled")))
+          }) : label(access.encrypted === null ? "Checking encryption status…" : access.encrypted ? "Encryption enabled" :
+            access.encryptionForceDisabled ? "Your server requires encryption to stay disabled." : "Encryption disabled")))
           .when(!space && access.encrypted, el => {
             const choice = this.fields.trustedRecipientOverride;
             return el.child(label("Encrypted message recipients in this room on this device"))

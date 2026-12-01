@@ -31,7 +31,7 @@ Element 1.12.25 exposes room access under **Security & Privacy** and space acces
 
 The [room Security & Privacy tab][room-security] also distinguishes these read-only states:
 
-- If client discovery advertises `io.element.e2ee.force_disable: true`, an unencrypted room explains why the owner cannot enable encryption. Element falls back to `im.vector.riot.e2ee` if the newer object is absent. Test the same owner with and without the policy and verify an existing encrypted room still sends ciphertext.
+- `--account` advertises `io.element.e2ee.force_disable: true` and a conflicting legacy value. The owner's unencrypted DM shows the server restriction, including after restart with discovery offline. A new workshop message still reaches the server as ciphertext. Without the policy, `--room-settings` lets the owner enable encryption. The legacy `im.vector.riot.e2ee` object applies when the newer one is absent.
 - A room whose *state* is encrypted shows a separate checked, disabled indicator. Ordinary message encryption alone must not show it.
 - A public room with world-readable history warns that making the room private will also restrict future history. `--room-alternatives` adds an address from the warning in Glasshouse and resolves it as Bob. With the address warning gone, choosing world-readable history shows the history warning. Restoring shared history removes it.
 

@@ -32,6 +32,7 @@ use matrix_sdk_base::SendOutsideWasm;
 use ruma::api::{
     IncomingResponse, OutgoingRequest, OutgoingRequestExt, SupportedVersions,
     auth_scheme::{self, AuthScheme, SendAccessToken},
+    client::discovery::discover_homeserver,
     error::{DeserializationError, FromHttpResponseError, IntoHttpError},
     path_builder,
 };
@@ -99,6 +100,14 @@ impl HttpClient {
     /// The underlying [`reqwest::Client`].
     pub fn raw(&self) -> &reqwest::Client {
         &self.inner
+    }
+
+    pub(crate) async fn discover(&self, server: String) -> HttpResult<ClientDiscovery> {
+        let config = RequestConfig::short_retry();
+        let request = self
+            .serialize_request(discover_homeserver::Request::new(), config, server, None, ())
+            .map_err(HttpError::IntoHttp)?;
+        self.send_http_request(request, config, Default::default()).instrument(make_span(self, &config)).await
     }
 
     fn get_request_id(&self) -> String {
@@ -277,6 +286,46 @@ fn make_span(client: &HttpClient, config: &RequestConfig) -> tracing::Span {
 /// The raw body of a response to a request sent with
 /// [`HttpClient::send_raw()`].
 struct RawResponse(Vec<u8>);
+
+/// Keep Element's encryption policy from the same response that established
+/// the homeserver. Ruma's standard response discards these extension keys.
+pub(crate) struct ClientDiscovery {
+    pub(crate) standard: discover_homeserver::Response,
+    encryption: serde_json::Value,
+}
+
+impl IncomingResponse for ClientDiscovery {
+    type EndpointError = ruma::api::error::Error;
+
+    fn try_from_http_response_inner(
+        response: http::Response<&[u8]>,
+    ) -> Result<Self, DeserializationError> {
+        let body: serde_json::Value = serde_json::from_slice(response.body())?;
+        let encryption = body.get("io.element.e2ee")
+            .filter(|value| value.is_object())
+            .or_else(|| body.get("im.vector.riot.e2ee"))
+            .cloned()
+            .unwrap_or_default();
+        let standard = discover_homeserver::Response::try_from_http_response_inner(response)?;
+        Ok(Self { standard, encryption })
+    }
+}
+
+impl ClientDiscovery {
+    pub(crate) async fn save_encryption_policy(
+        &self,
+        store: &matrix_sdk_base::store::DynStateStore,
+        homeserver: &url::Url,
+    ) -> Result<(), matrix_sdk_base::StoreError> {
+        let key = format!("well-known-encryption:{homeserver}");
+        if self.encryption.is_object() {
+            store.set_custom_value(key.as_bytes(), self.encryption.to_string().into_bytes()).await?;
+        } else {
+            store.remove_custom_value(key.as_bytes()).await?;
+        }
+        Ok(())
+    }
+}
 
 impl IncomingResponse for RawResponse {
     type EndpointError = ruma::api::error::Error;

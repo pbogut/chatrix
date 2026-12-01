@@ -44,6 +44,7 @@ declare module "chatrix" {
     canEditTopic: boolean;
     restrictedSupported: boolean; allowedSpaces: string[]; canJoinRule: boolean; canHistory: boolean; canGuests: boolean; canEnableEncryption: boolean;
   }
+    encryptionForceDisabled: boolean;
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; dmPartner: string | null; canRedactOwn: boolean; canRedactOthers: boolean;
     sectionTags: string[];
     spacePeople: {enabled: boolean; inherited: boolean; dmPartners: string[]} | null;
