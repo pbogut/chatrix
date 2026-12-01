@@ -1,6 +1,7 @@
 """Inspect the AT-SPI tree of a disposable Chatrix window. Run with system Python."""
 import json
 import sys
+from contextlib import contextmanager
 
 import gi
 
@@ -16,6 +17,16 @@ role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--statu
     sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
 
 
+@contextmanager
+def while_present():
+    try:
+        yield
+    except GLib.Error as error:
+        # A render can retire the node between any two AT-SPI calls.
+        if not error.message.startswith(("/org/a11y/atspi/accessible/", "Unknown object '/org/a11y/atspi/accessible/")):
+            raise
+
+
 def visit(node):
     if sys.argv[2:3] == ["--focused"] and node.get_state_set().contains(Atspi.StateType.FOCUSED):
         focused.append(node.get_name())
@@ -24,12 +35,8 @@ def visit(node):
     for i in range(node.get_child_count()):
         child = node.get_child_at_index(i)
         if child:
-            try:
+            with while_present():
                 visit(child)
-            except GLib.Error as error:
-                # The window can replace a subtree while AT-SPI is reading it.
-                if not error.message.startswith(("/org/a11y/atspi/accessible/", "Unknown object '/org/a11y/atspi/accessible/")):
-                    raise
 
 
 for i in range(desktop.get_child_count()):
@@ -45,17 +52,20 @@ elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"], ["--link"]):
     node = buttons.get(sys.argv[3])
     # A rerender can retire the node after the walk. The caller waits for
     # "pressed" and retries the lookup against the next tree if needed.
-    if node and node.get_n_actions() and node.do_action(0):
-        print("pressed")
+    with while_present():
+        if node and node.get_n_actions() and node.do_action(0):
+            print("pressed")
 elif sys.argv[2:3] in (["--bounds"], ["--splitter-bounds"]):
     node = buttons.get(sys.argv[3])
     if node:
-        rect = node.get_extents(Atspi.CoordType.WINDOW)
-        print(json.dumps([rect.x, rect.y, rect.width, rect.height]))
+        with while_present():
+            rect = node.get_extents(Atspi.CoordType.WINDOW)
+            print(json.dumps([rect.x, rect.y, rect.width, rect.height]))
 elif sys.argv[2:3] == ["--can-press"]:
     node = buttons.get(sys.argv[3])
     if node:
-        print(json.dumps(bool(node.get_action_iface() and node.get_n_actions())))
+        with while_present():
+            print(json.dumps(bool(node.get_action_iface() and node.get_n_actions())))
 elif len(sys.argv) > 2:
     node = buttons[sys.argv[2]]
     assert node.get_n_actions() and node.do_action(0), f"no action for {sys.argv[2]}"
