@@ -472,7 +472,7 @@ pub fn chat(
                 "roomEffects" => json!(s.effect_names()),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
                     && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>(),
-                    "atStart":s.history_at_start}),
+                    "atStart":s.navigation.at_start}),
                 "mediaPreviewVisible" => {
                     let room = args.string(0)?;
                     let sender = args.string(1)?;

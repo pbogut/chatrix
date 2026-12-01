@@ -590,8 +590,9 @@ export default class Timeline extends View {
     const index = this.target ? timelineIndex(this.target) : null;
     const target = index === null ? null : timelineItem(index);
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
-      .when(!!room, el => el.child(div().id("older").cursor_pointer().px(16).py(5).text_size(12)
-        .on_click(() => loadEarlier(room)).child("Load earlier messages")))
+      .when(!group && !navigation.atStart, el => el.child(Button.new("older").accessibility_label("Load earlier messages")
+        .cursor_pointer().justify_start().px(16).py(5).text_size(12).focus(d => d.bg(colors.selected))
+         .on_click(() => loadEarlier(room)).child("Load earlier messages")))
       .child(div().flex_1().min_h(0).relative()
         .when(layout === "irc", el => el.id("irc-timeline").on_size_change(({width}, cx) => {
           if (width !== this.listWidth) { this.listWidth = width; cx.notify(); }

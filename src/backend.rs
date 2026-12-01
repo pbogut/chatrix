@@ -280,7 +280,6 @@ pub struct State {
     pub rows: Rows,
     filtered_rows: std::sync::OnceLock<Rows>,
     room_visibility: timeline_filter::RoomVisibility,
-    pub history_at_start: bool,
     pub navigation: navigation::TimelineNavigation,
     pub poll_history: Option<polls::History>,
     pub room_search_request: Option<u32>,
@@ -2108,7 +2107,7 @@ impl Actor {
             }
             Command::Earlier(id) => {
                 let at_start = self.timeline(&id)?.paginate_backwards(40).await?;
-                self.handle.edit(|s| s.history_at_start = at_start);
+                self.handle.edit(|s| s.navigation.at_start = at_start);
             }
             Command::SendAttachment {
                 target,
@@ -2874,7 +2873,6 @@ impl Actor {
             }
             s.navigation.replace(target.is_some());
             s.timeline_rows_mut().clear();
-            s.history_at_start = false;
             s.room_search_request = None;
         });
         let generation = self.handle.state.read().unwrap().navigation.generation;

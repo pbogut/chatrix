@@ -43,7 +43,7 @@ impl super::State {
                 }
             }
         }
-        json!({"items":items, "atStart":self.history_at_start})
+        json!({"items":items, "atStart":self.navigation.at_start})
     }
 }
 

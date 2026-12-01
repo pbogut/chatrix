@@ -1171,7 +1171,6 @@ with ExitStack() as cleanup:
             if any(w["text"] == "Beginning" for w in alice.words()): break
             alice.click("earlier", left=440)
         alice.click("Beginning", left=440)
-        alice.see("earlier", left=440)
         alice.see("Beginning", left=440)
         alice.see("Archive", left=440)
         assert not any(w["text"] == "Newest" and int(w["left"]) > 440 for w in alice.words())
@@ -5509,20 +5508,21 @@ with ExitStack() as cleanup:
     alice.click("Outside")
     until("open another room", lambda: alice.selected() != ROOM)
     alice.see("Newest")
-    alice.click("earlier")
+    alice.press_button("Load earlier messages")
     # Scroll the timeline itself, away from the live tail.
     def scroll_to_history():
         alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 10, 4)
         words = {r["text"] for r in alice.words() if 440 <= int(r["left"]) < 930}
         return "Archive" in words and "Newest" not in words
     until("older page", scroll_to_history)
-    alice.click("earlier")
+    alice.press_button("Load earlier messages")
     assert "Newest" not in {r["text"] for r in alice.words() if 440 <= int(r["left"]) < 930}
     def reached_start():
         alice.xdo("mousemove", "--window", alice.window, 500, 360, "click", "--repeat", 2, 4)
         return any(r["text"].lower() == "created" for r in alice.words() if int(r["left"]) >= 440)
     try:
         until("start of room history", reached_start)
+        assert "Load earlier messages" not in json.loads(alice.accessible_controls())
     except AssertionError:
         alice.run("import", "-window", alice.window,
                   str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-room-history.png"))

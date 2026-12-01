@@ -22,6 +22,7 @@ pub struct LinkedRoom {
 pub struct TimelineNavigation {
     pub(super) generation: u64,
     pub(super) historical: bool,
+    pub(crate) at_start: bool,
     pub(super) at_end: bool,
     revision: u64,
     target: Option<String>,
@@ -31,6 +32,7 @@ impl TimelineNavigation {
     pub(super) fn replace(&mut self, historical: bool) {
         self.generation += 1;
         self.historical = historical;
+        self.at_start = false;
         self.at_end = false;
         self.target = None;
     }
