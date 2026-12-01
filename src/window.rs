@@ -87,6 +87,7 @@ pub struct ChatWindow {
     focus_before_details: Option<FocusHandle>,
     focus_before_search: Option<FocusHandle>,
     focus_before_press: Option<FocusHandle>,
+    focus_before_image: Option<FocusHandle>,
     drag: Option<PanelDrag>,
     narrow: bool,
     last_notification_sound: Option<std::time::Instant>,
@@ -363,6 +364,7 @@ impl ChatWindow {
             focus_before_details: None,
             focus_before_search: None,
             focus_before_press: None,
+            focus_before_image: None,
             drag: None,
             narrow: false,
             last_notification_sound: None,
@@ -598,6 +600,7 @@ impl ChatWindow {
         if self.device != device {
             self.drag = None;
             self.focus_before_search = None;
+            self.focus_before_image = None;
             self.panels.clear();
             self.profile_panel = None;
             self.focus_before_profile = None;
@@ -692,6 +695,13 @@ impl ChatWindow {
             self.frame_page = bridge::FramePage::Chat;
         }
         self.share_view = None;
+        if let bridge::FramePage::Image { room, event, session, image } = &self.frame_page
+            && (self.backend.media.session_id().as_ref() != Some(session)
+                || self.backend.state.read().unwrap().image_attachment(room, event)
+                    .and_then(|row| row.large_image.as_ref()) != Some(image))
+        {
+            self.frame_page = bridge::FramePage::Chat;
+        }
         if let bridge::FramePage::Stickers { target, session, .. } = &self.frame_page
             && (self.backend.media.session_id().as_ref() != Some(session) || !target.is_open(&self.backend.state.read().unwrap()))
         {
@@ -719,6 +729,7 @@ impl ChatWindow {
         }
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title(match self.frame_page {
+                bridge::FramePage::Image { .. } => "Chatrix · Image viewer",
                 bridge::FramePage::MessageSource { .. } => "Chatrix · View source",
                 bridge::FramePage::RoomExport { .. } => "Chatrix · Export chat",
                 bridge::FramePage::ComposerInfo { .. } => "Chatrix · Command",
@@ -728,6 +739,9 @@ impl ChatWindow {
                 _ => "Chatrix · Account",
             });
             if self.frame.is_none() {
+                if matches!(self.frame_page, bridge::FramePage::Image { .. }) {
+                    self.focus_before_image = window.focused(cx);
+                }
                 self.backend.show_account_menu(false);
                 policy::set_default(
                     Policy::new()
@@ -749,6 +763,9 @@ impl ChatWindow {
             }
         } else {
             if self.frame.take().is_some() {
+                if let Some(previous) = self.focus_before_image.take() {
+                    previous.focus(window, cx);
+                }
                 self.backend
                     .dispatch(crate::backend::Command::ClosePollHistory);
             }

@@ -96,6 +96,8 @@ declare module "chatrix" {
   export function thumbnail(ref: MediaRef, avatarSize?: number): string | null;
   /** Save the original attachment through a native dialog. False if cancelled. */
   export function downloadAttachment(roomId: string, eventId: string): Promise<boolean>;
+  /** Open a visible image attachment in the app's image viewer. */
+  export function openImage(roomId: string, eventId: string): void;
   export interface AudioPlayback { event:string; status:"loading"|"playing"|"paused"|"failed"; error:string|null; positionMs:number }
   export function audioPlayback(): AudioPlayback | null;
   /** Includes a voice message paused earlier on this device. */

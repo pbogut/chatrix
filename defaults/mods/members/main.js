@@ -22,6 +22,7 @@ import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
+import { openImage } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -375,8 +376,9 @@ export default class Members extends View {
             this.threadMenu = {root:thread.root, key, selection:event.selection};
             cx.notify();
           })
-           .on_item_click((key, cx) => {
-             if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;
+            .on_item_click((key, cx) => {
+              if (key.startsWith("open-image:")) { openImage(room.id, key.slice(11)); return; }
+              if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;
              const row = rows.find(r => r.id === key);
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
               else if (row?.attachment?.audio && row.eventId) toggleAudio(room.id, row.eventId);

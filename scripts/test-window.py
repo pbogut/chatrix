@@ -5533,6 +5533,20 @@ with ExitStack() as cleanup:
         else:
             bob.see("Ochre")
             until("decrypted image shown in Bob's timeline", lambda: bob.swatch((183, 93, 41)))
+            bob.type_message("GalleryDraft", left=440)
+            bob.press_button("Open image: Ochre")
+            until("image viewer", lambda: "Download image" in json.loads(bob.accessible_controls()))
+            until("full-size decrypted image", lambda: bob.color_area((183, 93, 41), "1120x600+0+85") > 100000)
+            bob.xdo("key", "ctrl+s")
+            bob.pick_file(None, save=True)
+            until("cancel kept the viewer open", lambda: "Close image" in json.loads(bob.accessible_controls()))
+            saved = root / "viewer-ochre.png"
+            bob.xdo("key", "ctrl+s")
+            bob.pick_file(saved, save=True)
+            until("viewer saved the original image", lambda: saved.exists() and saved.read_bytes() == sample.read_bytes())
+            bob.xdo("key", "Escape")
+            bob.see("GalleryDraft", left=440)
+            print("PASS: Ctrl+S in the image viewer cancelled once, then saved the original encrypted attachment byte for byte. Escape returned to GalleryDraft.", flush=True)
             def download(label, original):
                 def open_download():
                     caption = bob.see(label, left=440)
@@ -5569,7 +5583,8 @@ with ExitStack() as cleanup:
             alice.send("Hawthorn")
             bob.see("Hawthorn", left=800)
             bob.click("DM", left=70, right=438)
-            bob.see("Files", left=800)
+            bob.press_button("Room info")
+            bob.press_button("Files")
             bob.see("No", left=800)
             assert not any(w["text"] == "Hawthorn" for w in bob.words())
             alice.click("All", right=68)

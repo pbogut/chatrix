@@ -95,6 +95,7 @@ pub enum FramePage {
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
     Share { room: String, session: String, event_link: Option<String>, room_link: String, from_message: bool },
+    Image { room: String, event: String, session: String, image: String },
     MessageSource { room: String, row: String, session: String, source: Value },
     RoomExport { room: String, session: String, name: String },
     ComposerInfo { room: String, session: String, info: Value },
@@ -117,6 +118,8 @@ pub fn chat(
     let media = backend.media.clone();
     let attachments = media.clone();
     let downloads = backend.clone();
+    let images = backend.clone();
+    let image_frame = frame.clone();
     let audio = backend.clone();
     let video = backend.clone();
     let playback = backend.clone();
@@ -380,6 +383,17 @@ pub fn chat(
                 Ok(HostValue::Null)
             })
         })
+        .function("openImage", move |args| {
+            let room = args.string(0)?;
+            let event = args.string(1)?;
+            let state = images.state.read().unwrap();
+            let image = state.image_attachment(room, event).and_then(|row| row.large_image.clone())
+                .ok_or_else(|| HostError::new("image is no longer visible"))?;
+            let session = images.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            image_frame.try_send(FramePage::Image { room:room.into(), event:event.into(), session, image })
+                .map_err(|_| HostError::new("image viewer unavailable"))?;
+            Ok(HostValue::Null)
+        })
         .async_function("downloadAttachment", move |args| {
             let state = downloads.state.read().unwrap();
             let file = state
@@ -390,27 +404,7 @@ pub fn chat(
             let session = media
                 .session_id()
                 .ok_or_else(|| HostError::new("sign in first"))?;
-            let (reply, rx) = tokio::sync::oneshot::channel();
-            native_files
-                .try_send(NativeFilePicker {
-                    dialog: FileDialog::Save(file.name.clone()),
-                    reply,
-                })
-                .map_err(|_| HostError::new("file chooser busy"))?;
-            Ok(async move {
-                let Some(path) = rx
-                    .await
-                    .map_err(|_| HostError::new("window closed"))?
-                    .map_err(|e| HostError::new(e.to_string()))?
-                else {
-                    return Ok(HostValue::Bool(false));
-                };
-                media
-                    .save_download(session, file, path)
-                    .await
-                    .map_err(|e| HostError::new(format!("{e:#}")))?;
-                Ok(HostValue::Bool(true))
-            })
+            Ok(save_attachment(native_files.clone(), media, session, file))
         })
         .function("attachment", move |args| {
             Ok(host(attachments.attachment(&attachment_target(args, 1)?, |f| {
@@ -533,8 +527,7 @@ pub fn chat(
                 "mediaPreviewVisible" => {
                     let room = args.string(0)?;
                     let sender = args.string(1)?;
-                    let explicit = args.string(2).ok().and_then(|id| s.media_event_overrides.get(id));
-                    json!(explicit.copied().unwrap_or_else(|| sender == s.user || s.rooms.iter().any(|r| r.id == room && r.show_media_previews)))
+                    json!(s.preview_visible(room, sender, args.string(2).ok()))
                 }
                 "mediaPreviewOverride" => json!(s.media_event_overrides.get(args.string(0)?)),
                 "roomThreads" => json!(s.threads),
@@ -1275,6 +1268,16 @@ pub struct NativeFilePicker {
     pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<std::path::PathBuf>>>,
 }
 
+async fn save_attachment(picker: Sender<NativeFilePicker>, media: crate::media::Media, session: String, file: crate::media::Download) -> Result<HostValue, HostError> {
+    let (reply, rx) = tokio::sync::oneshot::channel();
+    picker.try_send(NativeFilePicker { dialog: FileDialog::Save(file.name.clone()), reply })
+        .map_err(|_| HostError::new("file chooser busy"))?;
+    let Some(path) = rx.await.map_err(|_| HostError::new("window closed"))?
+        .map_err(|e| HostError::new(e.to_string()))? else { return Ok(HostValue::Bool(false)) };
+    media.save_download(session, file, path).await.map_err(|e| HostError::new(format!("{e:#}")))?;
+    Ok(HostValue::Bool(true))
+}
+
 pub fn account(
     backend: &Backend,
     frame: Sender<FramePage>,
@@ -1365,11 +1368,36 @@ pub fn account(
         _ => None,
     };
     let source_backend = backend.clone();
+    let viewer = match &initial_page {
+        FramePage::Image { room, event, session, image } => Some((room.clone(), event.clone(), session.clone(), image.clone())),
+        _ => None,
+    };
+    let picture = viewer.as_ref().and_then(|(room, event, _, image)| state.read().unwrap().image_attachment(room, event)
+        .map(|row| (row.body.clone(), image.clone(), row.animated_image.clone())));
+    let image_backend = backend.clone();
+    let viewer_media = backend.media.clone();
+    let image_picker = account_picker.clone();
     let initial_room = match initial_page {
         FramePage::Room { id, tab } => Some((id, tab)),
         _ => None,
     };
     HostModule::new("account")
+        .function("imageViewer", move |_| {
+            let Some((title, image, animation)) = &picture else { return Ok(HostValue::Null) };
+            let animated = animation.as_ref().and_then(|id| viewer_media.thumbnail(id));
+            let (asset, failed) = animated.map(|asset| (Some(asset), false))
+                .or_else(|| viewer_media.viewer_image(image)).unwrap_or((None, true));
+            Ok(host(json!({"title":title, "asset":asset, "failed":failed})))
+        })
+        .async_function("saveViewerImage", move |_| {
+            let (room, event, session, image) = viewer.as_ref().ok_or_else(|| HostError::new("open an image first"))?;
+            let state = image_backend.state.read().unwrap();
+            let file = state.image_attachment(room, event).filter(|row| row.large_image.as_ref() == Some(image))
+                .and_then(|row| row.attachment.clone())
+                .filter(|_| image_backend.media.session_id().as_ref() == Some(session))
+                .ok_or_else(|| HostError::new("image is no longer available"))?;
+            Ok(save_attachment(image_picker.clone(), image_backend.media.clone(), session.clone(), file))
+        })
         .function("widgetPermission", move |_| Ok(host(json!(widget_prompt))))
         .function("answerWidget", move |args| {
             let id = permission_id.as_deref().ok_or_else(|| HostError::new("open a widget permission request first"))?;

@@ -196,6 +196,7 @@ struct Entry {
 enum Preview {
     Avatar(u32),
     Still(u32),
+    Viewer,
     Gif,
 }
 
@@ -442,6 +443,20 @@ impl Media {
     pub fn register_gif(&self, source: MediaSource) -> Option<String> {
         self.session.lock().unwrap().as_mut()?.register(source, Preview::Gif)
     }
+
+    /// Fetch the original for the viewer; bound its display copy independently of the download.
+    pub fn viewer_image(&self, id: &str) -> Option<(Option<String>, bool)> {
+        let variant = {
+            let mut guard = self.session.lock().unwrap();
+            let session = guard.as_mut()?;
+            let source = session.images.get(id)?.request.source.clone();
+            session.register(source, Preview::Viewer)?
+        };
+        let asset = self.thumbnail(&variant);
+        let failed = asset.is_none() && self.session.lock().unwrap().as_ref()
+            .and_then(|s| s.images.get(&variant)).is_some_and(|entry| matches!(entry.state, Load::Failed(_)));
+        Some((asset, failed))
+    }
 }
 
 impl Session {
@@ -454,7 +469,7 @@ impl Session {
         }
         let id = TransactionId::new().to_string();
         let format = match (&source, preview) {
-            (MediaSource::Encrypted(_), _) | (_, Preview::Gif) => MediaFormat::File,
+            (MediaSource::Encrypted(_), _) | (_, Preview::Gif | Preview::Viewer) => MediaFormat::File,
             (_, Preview::Avatar(edge)) => MediaFormat::Thumbnail(MediaThumbnailSettings::with_method(
                 matrix_sdk::ruma::api::client::media::get_content_thumbnail::v3::Method::Crop,
                 edge.into(),
@@ -516,6 +531,7 @@ impl Media {
                 let bytes = client.media().get_media_content(&request, cache).await?;
                 tokio::task::spawn_blocking(move || match preview {
                     Preview::Gif => checked_gif(bytes),
+                    Preview::Viewer => thumbnail_png(&bytes, 2048),
                     Preview::Avatar(edge) | Preview::Still(edge) => thumbnail_png(&bytes, edge),
                 }).await?
             }

@@ -1,4 +1,5 @@
 import { div, image } from "gpui-kit";
+import { Button } from "gpui-base";
 import { thumbnail } from "chatrix";
 
 export function pictureAsset(row, large, autoplay) {
@@ -16,5 +17,11 @@ export function picture(asset, row, large) {
   const scale = width && height ? Math.min(1, maxWidth / width, maxHeight / height) : 1;
   const preview = image(asset).w(width ? Math.max(1, Math.round(width * scale)) : maxWidth)
     .h(height ? Math.max(1, Math.round(height * scale)) : maxHeight).max_w_full();
-  return row.sticker ? div().max_w_full().tooltip(row.body).accessibility_label(row.body).child(preview) : preview;
+  if (row.sticker) return div().max_w_full().tooltip(row.body).accessibility_label(row.body).child(preview);
+  if (row.eventId && row.attachment && !row.attachment.video && !row.attachment.audio) {
+    const action = "open-image:" + row.eventId;
+    return Button.new(action).item_action(action).accessibility_label("Open image: " + row.body)
+      .max_w_full().cursor_pointer().child(preview);
+  }
+  return preview;
 }

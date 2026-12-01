@@ -515,7 +515,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Next / previous landmark | F6 / Shift+F6 | Desktop main window | `--keyboard` wraps in both directions through the active space, room search, selected or first room row, and composer or Home. Chatrix skips a collapsed or removed room list. Opening People does not add a stop. |
 | Dismiss dialog or menu | Escape | Focus in an open dialog or menu | Close the topmost dialog and check focus returns to its trigger. |
 | Activate button | Enter | Focused button | Tab to a control and activate it once. |
-| Save | Mod+S | Focus in the [image viewer](#image-viewer), with a downloadable image | Save the image from the keyboard. Compare it with the original and check that cancelling the chooser keeps the viewer open. |
+| Save | Mod+S | Focus in the [image viewer](#image-viewer), with a downloadable image | `--attachments` cancels the chooser once, then saves the encrypted image from the viewer and compares it byte for byte with the sender's file. Escape returns to the room draft. |
 | Cancel completion | Escape | Open suggestion list | `--commands` dismisses the sunflower suggestion and sends the literal `:sunflower` only on the next Enter. |
 | Next / previous suggestion | Down / Up | Open suggestion list | `--commands` selects Bob with Down, then selects Alice with Down followed by Up in the next draft. The peer receives the selected Matrix ID. |
 | Accept suggestion | Enter | Open suggestion list | `--commands` accepts Alice with Enter and checks Synapse before typing the next word. Only the completed message is sent. |

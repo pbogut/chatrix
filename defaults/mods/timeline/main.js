@@ -10,6 +10,7 @@ import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
 import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
+import { openImage } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
@@ -682,7 +683,8 @@ export default class Timeline extends View {
         }, row,
             {followTail: true, firstIndex: this.firstIndex ?? 0, scrollTo, page:this.page ?? 0, dwell}).size_full()
              .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
-              .on_item_click((id, cx) => {
+               .on_item_click((id, cx) => {
+                 if (id.startsWith("open-image:")) { openImage(room, id.slice(11)); return; }
                 if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx, room)) return;
                 if (id === "intro-enable") {
                  if (info?.access.canEnableEncryption) openRoomSettings(room, "security");

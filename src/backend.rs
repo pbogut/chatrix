@@ -367,7 +367,7 @@ impl State {
             .or(self.appearance.bridge_state)
             .unwrap_or(false)
     }
-    pub fn download(&self, room: &str, event: &str) -> Option<&crate::media::Download> {
+    fn media_row(&self, room: &str, event: &str) -> Option<&Row> {
         if self.selection.room != room {
             return None;
         }
@@ -376,9 +376,23 @@ impl State {
             .chain(&self.pinned_rows)
             .chain(self.conversation.iter().flat_map(|c| &c.rows))
             .find(|r| r.event_id.as_deref() == Some(event))
-            .filter(|r| !self.hidden_by_policy(room, &r.sender, Some(event)))?
-            .attachment
-            .as_ref()
+            .filter(|r| !self.hidden_by_policy(room, &r.sender, Some(event)))
+            .map(AsRef::as_ref)
+    }
+
+    pub fn download(&self, room: &str, event: &str) -> Option<&crate::media::Download> {
+        self.media_row(room, event)?.attachment.as_ref()
+    }
+
+    pub fn preview_visible(&self, room: &str, sender: &str, event: Option<&str>) -> bool {
+        event.and_then(|id| self.media_event_overrides.get(id)).copied().unwrap_or_else(||
+            sender == self.user || self.rooms.iter().any(|r| r.id == room && r.show_media_previews))
+    }
+
+    pub fn image_attachment(&self, room: &str, event: &str) -> Option<&Row> {
+        self.media_row(room, event).filter(|r| r.large_image.is_some()
+            && r.attachment.as_ref().is_some_and(|file| !file.audio && !file.video)
+            && self.preview_visible(room, &r.sender, Some(event)))
     }
 
     pub fn grouped_notifications(&self) -> bool {
