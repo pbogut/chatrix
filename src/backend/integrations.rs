@@ -29,6 +29,16 @@ pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value) -> 
         _ => ensure!(has_room, "missing room ID"),
     }
     match request["action"].as_str() {
+        Some("join_rules_state") => state_content(room, "m.room.join_rules", "").await,
+        Some(action @ ("bot_options" | "membership_state")) => {
+            let user = matrix_sdk::ruma::UserId::parse(request["user_id"].as_str().context("missing user ID")?)?;
+            if action == "bot_options" {
+                state_content(room, "m.room.bot.options", &format!("_{user}")).await
+            } else {
+                state_content(room, "m.room.member", user.as_str()).await
+            }
+        }
+        Some("read_events") => read_state(room, request).await,
         Some("get_membership_count") => Ok(room.joined_members_count().into()),
         Some("get_room_enc_state") => Ok(super::room_access::RoomAccess::encryption(room)
             .context("room encryption is not known yet")?
@@ -48,6 +58,40 @@ pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value) -> 
         }
         _ => anyhow::bail!("unsupported integration manager action"),
     }
+}
+
+async fn state_content(room: &matrix_sdk::Room, kind: &str, key: &str) -> Result<Value> {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync;
+    match room.get_state_event(kind.into(), key).await? {
+        Some(Sync(raw)) => Ok(raw.get_field("content")?.unwrap_or(Value::Null)),
+        _ => Ok(Value::Null),
+    }
+}
+
+async fn read_state(room: &matrix_sdk::Room, request: &Value) -> Result<Value> {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync;
+    let kind = request["type"].as_str().context("missing event type")?;
+    ensure!(matches!(kind, "m.room.power_levels" | "m.room.encryption" | "m.room.member" | "m.room.name"
+        | "m.widgets" | super::widgets::STATE_TYPE | "io.element.integrations.installations"),
+        "this event type cannot be read by the integration manager");
+    let limit = match request.get("limit") {
+        Some(value) => value.as_f64().filter(|n| *n >= 0.0).context("invalid event limit")? as usize,
+        None => usize::MAX,
+    };
+    let entries = match &request["state_key"] {
+        Value::String(key) => room.get_state_event(kind.into(), key).await?.into_iter().collect(),
+        Value::Bool(true) => room.get_state_events(kind.into()).await?,
+        _ => anyhow::bail!("choose a state key or request all keys"),
+    };
+    let mut events = Vec::new();
+    for entry in entries.into_iter().take(limit) {
+        if let Sync(raw) = entry {
+            let mut event = raw.deserialize_as_unchecked::<Value>()?;
+            event["room_id"] = json!(room.room_id());
+            events.push(event);
+        }
+    }
+    Ok(json!({"events":events}))
 }
 
 async fn account_widgets(client: &Client) -> Result<serde_json::Map<String, Value>> {

@@ -41,8 +41,20 @@ def interactive_manager(server, session, room):
           ask("can_send_event", {event_type:"m.room.message", is_state:false}),
           ask("get_membership_count", {room_id:"!unselected:chatrix.test"}),
         ]);
-        if (count !== EXPECTED || encrypted !== true || send !== true || !elsewhere?.error?.message)
-          throw Error(JSON.stringify({count, encrypted, send, elsewhere}));
+         if (count !== EXPECTED || encrypted !== true || send !== true || !elsewhere?.error?.message)
+           throw Error(JSON.stringify({count, encrypted, send, elsewhere}));
+        const [join, member, options, one, absent, none, forbidden, timeline] = await Promise.all([
+          ask("join_rules_state"), ask("membership_state", {user_id:MATRIX_USER}), ask("bot_options", {user_id:MATRIX_USER}),
+          ask("read_events", {type:"m.room.member", state_key:true, limit:1}),
+          ask("read_events", {type:"m.room.member", state_key:"@nobody:chatrix.test"}),
+          ask("read_events", {type:"m.room.member", state_key:true, limit:0}),
+          ask("read_events", {type:"m.room.history_visibility", state_key:""}),
+          ask("read_events", {type:"m.room.member"}),
+        ]);
+        if (!join?.join_rule || member.membership !== "join" || options !== null ||
+            one.events.length !== 1 || one.events[0].type !== "m.room.member" || !one.events[0].event_id ||
+            absent.events.length || none.events.length || !forbidden?.error?.message || !timeline?.error?.message)
+          throw Error(JSON.stringify({join, member, options, one, absent, none, forbidden, timeline}));
         document.querySelector("output").textContent = "Room checks passed";
         document.body.style.background = "#37914a";
       }
@@ -406,6 +418,7 @@ def test_manager_window(app, server, until, owner):
             app.xdo("mousemove", "--window", window, "70", "45", "click", "1")
             until("the manager closed itself", lambda: not viewer())
             print("PASS: the same manager page in Element and Chatrix read the current member count, encryption state and message permission, received an error for another room and closed from its own button.", flush=True)
+            print("PASS: both managers read the join rule and their user's membership, got null for missing bot options and limited member state to one or zero events. A missing member returned no events; a disallowed type and a timeline read returned errors.", flush=True)
             print("PASS: Element installed a room widget and personal picker. The Chatrix member could list both scopes and install their own picker but could not replace the room widget until promoted. Removing both from Chatrix kept the manager and the owner's picker.", flush=True)
         finally:
             service.shutdown()
