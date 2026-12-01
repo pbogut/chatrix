@@ -233,7 +233,7 @@ export default class Account extends View {
           else { this.roles = result; this.permissions = null; }
           this.roleUser = null; this.confirmRole = null;
         }
-        if (["visitRoom", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
+        if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "closePollHistory") this.pollsPage = false;
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
         if (action === "leaveSelection") closeSettings();
@@ -1451,7 +1451,7 @@ export default class Account extends View {
         content.child(label("Internal ID: " + v.id)).child(button("copy-id", "Copy ID", cx => cx.write_to_clipboard(v.id)))
           .child(label("Room version: " + v.version))
           .when(!v.federated, el => el.child(label("This room cannot federate with other homeservers.")))
-          .when(v.predecessor, el => el.child(button("predecessor", "Open predecessor", cx => this.run(cx, "visitRoom", v.predecessor))))
+          .when(v.predecessor, el => el.child(button("predecessor", "Open predecessor", cx => this.run(cx, "visitPredecessor", v.predecessor))))
           .when(v.successor, el => el.child(button("replacement", "Open replacement", cx => this.run(cx, "visitRoom", v.successor)))
             .when(v.linkError, d => d.child(label("Upgraded, but some space links could not be updated: " + v.linkError)))
             .child(button("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", ""))))

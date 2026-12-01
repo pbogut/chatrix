@@ -90,9 +90,21 @@ pub(super) async fn version_page(room: &Room, action: &str, target: &str) -> Res
             .err()
             .map(|e| e.to_string());
     }
+    let predecessor = create.predecessor.map(|previous| {
+        // Older room versions include a tombstone event ID. A space opens
+        // its child list; a replacement chat can jump back to that event.
+        #[allow(deprecated)]
+        if !room.is_space()
+            && let Some(event) = previous.event_id
+        {
+            previous.room_id.matrix_to_event_uri(event)
+        } else {
+            previous.room_id.matrix_to_uri()
+        }
+    });
     Ok(json!({
         "id":room.room_id(), "version":create.room_version, "federated":create.federate,
         "target":versions.default, "recommended":recommended, "canUpgrade":can_upgrade,
-        "predecessor":create.predecessor.map(|p| p.room_id), "successor":successor, "linkError":link_error
+        "predecessor":predecessor.map(|link| link.to_string()), "successor":successor, "linkError":link_error
     }))
 }

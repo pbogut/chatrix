@@ -92,10 +92,10 @@ Both dialogs show Advanced by default. `--room-settings` restarts with `setting_
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| Copy internal ID | Current immutable room ID | Room or space; clipboard on this device | Paste the copied ID. Two rooms with the same name must have distinct IDs. |
-| Room version and federation | Version from `m.room.create`; show when the room cannot federate | Read-only creation state | Compare with the homeserver state before and after an upgrade. |
+| Copy internal ID | Current immutable room ID | Room or space; clipboard on this device | `--upgrade` reads back the original ID from both members' clipboards and the replacement ID after opening the new room. |
+| Room version and federation | Version from `m.room.create`; show when the room cannot federate | Read-only creation state | `--upgrade` compares the replacement version with the server default and checks the federation notice in Conservatory. |
 | Upgrade / confirm / cancel | Recommended homeserver default when the current version is unstable | Requires permission to send `m.room.tombstone`; unavailable after upgrading | `--upgrade` cancels once, then confirms. Check the new ID and version, old tombstone, predecessor and space hierarchy. An ordinary member sees the recommendation without the upgrade action. |
-| Open predecessor / replacement | Navigate by room ID | Requires a related room; server controls membership | Open the upgraded chat and return to its original timeline. Opening the replacement space should select the space and keep the current chat. |
+| Open predecessor / replacement | Open the previous chat at its referenced event if present, or select the related room or space | Requires a related room; server controls membership | `--upgrade` follows both kinds of predecessor. Conservatory links to Snowberry in the previous timeline. Opening the replacement space keeps the current chat. |
 
 ## Room settings > Bridges
 

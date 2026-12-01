@@ -1210,9 +1210,10 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--upgrade"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()
-        def request(path):
-            headers = {"Authorization": "Bearer " + alice.session()["session"]["access_token"]}
-            with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, headers=headers)) as response:
+        def request(path, body=None, method=None):
+            headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
+            data = None if body is None else json.dumps(body).encode()
+            with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, data=data, headers=headers, method=method)) as response:
                 return json.load(response)
         def state(room, event, key=""):
             return request("rooms/" + quote(room, safe="") + "/state/" + event + "/" + quote(key, safe=""))
@@ -1227,6 +1228,8 @@ with ExitStack() as cleanup:
             desktop.click("Info", left=800)
             advanced(desktop)
             desktop.see("Recommended")
+            desktop.click("Copy", buttons=True)
+            assert desktop.run("xclip", "-selection", "clipboard", "-o").stdout == ROOM
         assert not any(w["text"].lower() == "upgrade" for w in bob.words(True, enlarged=True))
         alice.click("Upgrade")
         alice.click("Cancel")
@@ -1240,12 +1243,18 @@ with ExitStack() as cleanup:
         alice.see("replacement")
         room = state(ROOM, "m.room.tombstone")["replacement_room"]
         assert state(room, "m.room.create")["room_version"] == target
-        assert state(room, "m.room.create")["predecessor"]["room_id"] == ROOM
+        predecessor = state(room, "m.room.create")["predecessor"]
+        assert predecessor["room_id"] == ROOM
         alice.click("replacement")
         until("opened the replacement", lambda: alice.selected() == room)
         advanced(alice)
+        alice.click("Copy", buttons=True)
+        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == room
         alice.click("predecessor")
         until("returned to the old timeline", lambda: alice.selected() == ROOM)
+        if predecessor.get("event_id"):
+            alice.see("live", left=440)
+            print("PASS: the predecessor link opened the old event in timeline context.", flush=True)
         alice.click("Lab", right=70)
         space = selected_space()
         assert state(space, "m.space.child", room)["via"] and not state(space, "m.space.child", ROOM).get("via")
@@ -1261,6 +1270,21 @@ with ExitStack() as cleanup:
         assert state(new_space, "m.space.child", room)["via"]
         assert alice.selected() == ROOM
         print("PASS: upgraded an unstable room and its parent space; preserved child links, opened the replacement and returned to predecessor history", flush=True)
+        outside = next(r for r in request("joined_rooms")["joined_rooms"] if state(r, "m.room.name")["name"] == "Outside space")
+        landmark = request("rooms/" + quote(outside, safe="") + "/send/m.room.message/landmark",
+                           {"msgtype":"m.text", "body":"Snowberry"}, "PUT")
+        request("createRoom", {"name":"Conservatory", "room_version":"11", "creation_content":{
+            "m.federate":False, "predecessor":{"room_id":outside, "event_id":landmark["event_id"]}}})
+        alice.click("All", right=70)
+        if any(w["text"] == "Back" and 70 < int(w["left"]) < 438 for w in alice.words()):
+            alice.click("Back", left=70, right=438)
+        alice.click("Conservatory", left=70, right=438)
+        advanced(alice)
+        alice.see("federate")
+        alice.click("predecessor")
+        alice.see("Snowberry", left=440, right=800)
+        alice.see("live", left=440)
+        print("PASS: Advanced identified a non-federating room and opened the event named by its predecessor in timeline context.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--addresses"]:
         bob = Desktop("bob", root, cleanup)
