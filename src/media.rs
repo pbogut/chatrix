@@ -15,7 +15,7 @@ use std::{
 
 mod audio;
 mod chat_export;
-pub use chat_export::{ExportFormat, ExportOptions, ExportRange};
+pub use chat_export::ExportLocks;
 mod video;
 pub mod voice;
 

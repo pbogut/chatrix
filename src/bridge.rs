@@ -1056,6 +1056,7 @@ pub fn account(
         _ => None,
     };
     let export_name = export.as_ref().map(|(_, _, name)| name.clone());
+    let locks = backend.export_locks;
     let export_backend = backend.clone();
     let export_picker = account_picker.clone();
     let (cancel_export, export_cancelled) = tokio::sync::watch::channel(());
@@ -1070,6 +1071,7 @@ pub fn account(
     };
     HostModule::new("account")
         .function("exportRoomName", move |_| Ok(host(json!(export_name))))
+        .function("roomExportLocks", move |_| Ok(host(json!(locks))))
         .function("roomExportProgress", move |_| Ok(host(json!(*export_progress.borrow()))))
         .function("cancelRoomExport", move |_| {
             cancel_export.send_replace(());
@@ -1077,27 +1079,15 @@ pub fn account(
         })
         .async_function("saveRoomExport", move |args| {
             let (room, session, _) = export.clone().ok_or_else(|| HostError::new("open Export chat first"))?;
-            let format: crate::media::ExportFormat = serde_json::from_value(json!(args.string(0)?))
+            let format = serde_json::from_value(json!(args.string(0)?))
                 .map_err(|_| HostError::new("unknown export format"))?;
-            let range = match args.string(1)? {
-                "current" => crate::media::ExportRange::Current,
-                "beginning" => crate::media::ExportRange::Beginning,
-                "last" => {
-                    let count = args.string(2)?.parse::<usize>().ok().filter(|n| (1..=100_000_000).contains(n))
-                        .ok_or_else(|| HostError::new("Enter a message count between 1 and 100000000"))?;
-                    crate::media::ExportRange::Last(count)
-                }
-                _ => return Err(HostError::new("unknown export range")),
-            };
+            let range = serde_json::from_value(json!(args.string(1)?))
+                .map_err(|_| HostError::new("unknown export range"))?;
+            let options = locks.options(format, range, args.string(2)?, args.boolean(3)?, args.string(4)?)
+                .map_err(|e| HostError::new(e.to_string()))?;
             let mut cancel = export_cancelled.clone();
             cancel.borrow_and_update();
-            let attachment_bytes = if args.boolean(3)? {
-                let mb = args.string(4)?.parse::<u64>().ok().filter(|n| (1..=2000).contains(n))
-                    .ok_or_else(|| HostError::new("Enter an attachment limit between 1 and 2000 MB"))?;
-                Some(mb * 1024 * 1024)
-            } else { None };
-            let extension = if attachment_bytes.is_some() { "zip" } else { format.extension() };
-            let options = crate::media::ExportOptions { format, range, attachment_bytes };
+            let extension = if options.attachment_bytes.is_some() { "zip" } else { options.format.extension() };
             let backend = export_backend.clone();
             let status = export_status.clone();
             status.send_replace(String::new());

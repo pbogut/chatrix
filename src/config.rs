@@ -24,6 +24,7 @@ pub struct Deployment {
     pub help_key_storage_url: Option<String>,
     pub bug_report_endpoint_url: Option<String>,
     pub report_event: ReportEvent,
+    pub force_chat_export_parameters: crate::media::ExportLocks,
     pub posthog: Option<PosthogConfig>,
     pub update_feed_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,

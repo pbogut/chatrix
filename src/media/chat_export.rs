@@ -17,12 +17,19 @@ use tokio::sync::watch;
 mod attachments;
 use attachments::Files;
 
-#[derive(Clone, Copy, PartialEq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, PartialEq, serde::Deserialize, serde::Serialize)]
 pub enum ExportFormat {
     Html,
+    #[serde(rename = "PlainText")]
     Text,
     Json,
+}
+
+#[derive(Clone, Copy, serde::Deserialize, serde::Serialize)]
+pub enum RangeChoice {
+    Timeline,
+    LastNMessages,
+    Beginning,
 }
 
 #[derive(Clone, Copy)]
@@ -36,6 +43,55 @@ pub struct ExportOptions {
     pub format: ExportFormat,
     pub range: ExportRange,
     pub attachment_bytes: Option<u64>,
+}
+
+#[derive(Clone, Copy, Default, serde::Deserialize, serde::Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ExportLocks {
+    format: Option<ExportFormat>,
+    range: Option<RangeChoice>,
+    number_of_messages: Option<u32>,
+    include_attachments: Option<bool>,
+    size_mb: Option<u32>,
+}
+
+impl ExportLocks {
+    pub fn options(
+        self,
+        format: ExportFormat,
+        range: RangeChoice,
+        count: &str,
+        include: bool,
+        size: &str,
+    ) -> Result<ExportOptions> {
+        let range = match self.range.unwrap_or(range) {
+            RangeChoice::Timeline => ExportRange::Current,
+            RangeChoice::Beginning => ExportRange::Beginning,
+            RangeChoice::LastNMessages => {
+                let count = self
+                    .number_of_messages
+                    .or_else(|| count.parse().ok())
+                    .filter(|n| (1..=100_000_000).contains(n))
+                    .context("Enter a message count between 1 and 100000000")?;
+                ExportRange::Last(count as usize)
+            }
+        };
+        let attachment_bytes = if self.include_attachments.unwrap_or(include) {
+            let mb = self
+                .size_mb
+                .or_else(|| size.parse().ok())
+                .filter(|n| (1..=2000).contains(n))
+                .context("Enter an attachment limit between 1 and 2000 MB")?;
+            Some(u64::from(mb) * 1024 * 1024)
+        } else {
+            None
+        };
+        Ok(ExportOptions {
+            format: self.format.unwrap_or(format),
+            range,
+            attachment_bytes,
+        })
+    }
 }
 
 impl ExportFormat {

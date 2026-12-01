@@ -608,3 +608,14 @@ Sources: [Help & About][help] and the [debug logs dialog][report]. Link destinat
 [password]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/ChangePassword.tsx
 [deactivate]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/DeactivateAccountDialog.tsx
 [devices]: https://github.com/element-hq/element-web/tree/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/devices
+### Room info > Export chat
+
+These choices apply to one export. Chatrix reads deployment locks from `force_chat_export_parameters` at startup. A locked field has no editable control.
+
+| Control | Choices and default | Effect and check |
+|---|---|---|
+| Format | HTML by default; plain text or JSON | `--chat-export` reads each file. HTML preserves bold text and escapes literal markup. JSON preserves event IDs and exports the latest edited content. |
+| Export range | Current timeline by default; last N or from the beginning | The fixture saves the last three messages and all 65 seeded messages. It excludes another room's events. |
+| Number of messages | Last N only. Default 100; 1 to 100,000,000 | Zero produces a validation message. After restart the configured limit of two applies to the actual plain-text file. |
+| Include attachments / Total attachment size limit | Off; when on, 8 MiB by default, 1 to 2000 MiB | A ZIP contains a decrypted copy of the peer's file. At 1 MiB, a larger file retains its caption without its bytes. |
+| Save / Cancel export / Continue / Stop | Native destination picker. Confirm to stop an export already in progress. | Cancelling the picker or stopping during history pagination leaves no destination file. The room panel and unsent draft survive. |

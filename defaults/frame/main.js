@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, v_flex, h_flex } from "gpui-base";
-import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
+import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 
 const permissionNames = {
@@ -60,12 +60,14 @@ export default class Account extends View {
     const initial = details(), room = initial.settingsRoom;
     this.source = messageSource();
     this.exportName = exportRoomName();
-    this.exportFormat = "html";
-    this.exportRange = "current";
+    this.exportLocks = roomExportLocks();
+    this.exportFormat = this.exportLocks.format ?? "Html";
+    this.exportRange = this.exportLocks.range ?? "Timeline";
+    this.exportFiles = this.exportLocks.includeAttachments ?? false;
     this.exportCount = InputState.new();
-    this.exportCount.set_value("100");
+    this.exportCount.set_value(String(this.exportLocks.numberOfMessages ?? 100));
     this.exportSize = InputState.new();
-    this.exportSize.set_value("8");
+    this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.keyboard = initial.keyboardSettings;
     if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.security);
   }
@@ -327,22 +329,24 @@ export default class Account extends View {
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
     if (this.exportName != null) {
-      return v_flex().size_full().p(16).gap(8).bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)
+      const locks = this.exportLocks;
+      return v_flex().id("chat-export").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)
         .child(div().font_semibold().child("Export chat: " + this.exportName))
         .child(label("Messages that this device can decrypt will be readable in the file."))
-        .child(h_flex().flex_wrap().gap(6).children([["html","HTML"], ["text","Plain text"], ["json","JSON"]].map(([value, name]) =>
+        .when(locks.format == null, el => el.child(h_flex().flex_wrap().gap(6).children([["Html","HTML"], ["PlainText","Plain text"], ["Json","JSON"]].map(([value, name]) =>
           button("format-" + value, name, cx => { this.exportFormat = value; this.info = ""; cx.notify(); })
-            .disabled(!!this.busy).when(this.exportFormat === value, el => el.child(" ✓")))))
-        .child(label("Export range"))
-        .child(h_flex().flex_wrap().gap(6).children([["current","Current timeline"], ["last","Last number of messages"], ["beginning","From the beginning"]].map(([value, name]) =>
+            .disabled(!!this.busy).when(this.exportFormat === value, el => el.child(" ✓"))))))
+        .when(locks.range == null, el => el.child(label("Export range"))
+          .child(h_flex().flex_wrap().gap(6).children([["Timeline","Current timeline"], ["LastNMessages","Last number of messages"], ["Beginning","From the beginning"]].map(([value, name]) =>
           button("range-" + value, name, cx => { this.exportRange = value; this.info = ""; cx.notify(); })
-            .disabled(!!this.busy).when(this.exportRange === value, el => el.child(" ✓")))))
-        .when(this.exportRange === "last", el => el.child(label("Number of messages")).child(Input.new(this.exportCount)
+            .disabled(!!this.busy).when(this.exportRange === value, el => el.child(" ✓"))))))
+        .when(this.exportRange === "LastNMessages" && locks.numberOfMessages == null, el => el.child(label("Number of messages")).child(Input.new(this.exportCount)
           .disabled(!!this.busy).h(36).w(160).p(7).bg(c.field).text_color(c.text)))
-        .child(button("include-files", "Include attachments: " + (this.exportFiles ? "on" : "off"), cx => {
+        .when(locks.includeAttachments == null, el => el.child(button("include-files", "Include attachments: " + (this.exportFiles ? "on" : "off"), cx => {
           this.exportFiles = !this.exportFiles; this.info = ""; cx.notify();
-        }).disabled(!!this.busy))
-        .when(!!this.exportFiles, el => el.child(field("Total attachment size limit (MB)", this.exportSize)))
+        }).disabled(!!this.busy)))
+        .when(this.exportFiles && locks.sizeMb == null, el => el.child(label("Total attachment size limit (MB)")).child(Input.new(this.exportSize)
+          .disabled(!!this.busy).h(36).w(160).p(7).bg(c.field).text_color(c.text)))
         .child(button("save-export", "Save chat export", cx => {
           if (this.busy) return;
           this.busy = true; this.error = ""; this.info = ""; cx.notify();

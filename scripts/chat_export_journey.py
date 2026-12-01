@@ -145,3 +145,55 @@ def run(alice, bob, until, directory, server):
     assert bodies[bodies.index("Beginning"):bodies.index("Newest") + 1] == [
         "Beginning", *(f"Archive entry {i}" for i in range(1, 64)), "Newest"]
     print("PASS: stopping a history export with Synapse paused wrote no file. After reconnect, the last-three export had exactly three messages and the full export contained all 65 seeded messages in order.", flush=True)
+
+    alice.press_button("Close")
+    room_url = server + "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="")
+    def put(suffix, content):
+        req = Request(room_url + suffix, method="PUT", data=json.dumps(content).encode(), headers={
+            "Authorization": "Bearer " + alice.session()["session"]["access_token"],
+            "Content-Type": "application/json"})
+        with urlopen(req) as response:
+            return json.load(response)["event_id"]
+    def message(body):
+        return {"msgtype":"m.text", "body":body}
+    edited = put("/send/m.room.message/first", message("Blueberry"))
+    removed = put("/send/m.room.message/second", message("Blackberry"))
+    put("/send/m.room.message/edit", dict(message("* Gooseberry"), **{
+        "m.new_content":message("Gooseberry"), "m.relates_to":{"rel_type":"m.replace", "event_id":edited}}))
+    put("/redact/" + quote(removed, safe="") + "/redact", {})
+    alice.see("Gooseberry", left=440)
+    alice.press_button("Export chat")
+    alice.press_button("JSON")
+    save("edited.json")
+    edited_export = (directory / "edited.json").read_text()
+    events = {e["event_id"]: e for e in json.loads(edited_export)["messages"]}
+    assert events[edited]["content"]["body"] == "Gooseberry"
+    assert events[removed]["content"] == {}
+    assert all(word not in edited_export for word in ("Blueberry", "Blackberry", "Persimmon", "Pearwood"))
+    print("PASS: the transcript used the original event ID with its edited body, removed the redacted content and excluded messages from the encrypted workshop.", flush=True)
+
+    config = alice.config / "config.json"
+    deployment = json.loads(config.read_text()) if config.exists() else {}
+    deployment["force_chat_export_parameters"] = {
+        "range":"LastNMessages", "numberOfMessages":2, "format":"PlainText", "includeAttachments":False}
+    config.write_text(json.dumps(deployment))
+    alice.press_button("Close")
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("Gooseberry", left=440)
+    if "Export chat" not in json.loads(alice.accessible_controls()):
+        alice.press_button("Room info: Outside space")
+    put("/send/m.room.message/third", message("Lime"))
+    put("/send/m.room.message/fourth", message("Kumquat"))
+    alice.see("Kumquat", left=440)
+    alice.press_button("Export chat")
+    controls = json.loads(alice.accessible_controls())
+    assert all(name not in controls for name in ("JSON", "Current timeline", "Include attachments: off"))
+    alice.press_button("Save chat export")
+    path = directory / "managed.txt"
+    alice.pick_file(path, save=True)
+    until("saved configured transcript", path.exists)
+    lines = path.read_text().splitlines()
+    assert len(lines) == 2 and lines[0].endswith(": Lime") and lines[1].endswith(": Kumquat"), lines
+    print("PASS: after restart, deployment-forced plain text, last two messages and attachments off were read-only and determined the saved file.", flush=True)

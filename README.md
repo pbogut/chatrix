@@ -90,6 +90,8 @@ Choose **Share** from the message menu to copy or scan a link to that event. Tur
 
 Select **Include attachments** to save a ZIP with the transcript and media files. The total attachment limit defaults to 8 MiB. The transcript keeps messages for skipped files, and the export screen shows how many files were skipped.
 
+To fix export options for a deployment, set `force_chat_export_parameters` in `config.json`. For example, `{"format":"PlainText","range":"LastNMessages","numberOfMessages":100,"includeAttachments":false}` fixes those four choices. Omitted fields remain editable. Other formats are `Html` and `Json`; other ranges are `Timeline` and `Beginning`. `sizeMb` sets the attachment limit in MiB.
+
 **Room info > Report room** sends your reason to your homeserver administrator. You can stay in the room. Selecting **Leave room** asks for confirmation after the report is sent. Deployments can add instructions to the report form with `report_event.admin_message_md` in `config.json`.
 
 Choose **View source** on a sent message to inspect or copy its Matrix event. For an encrypted message, you can compare the decrypted JSON with the original encrypted event. For an edit, the viewer shows the replacement event and its ID.
