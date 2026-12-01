@@ -1749,7 +1749,9 @@ export default class Account extends View {
             this.accessPage = true; this.addressCheck = null; this.allowed = null; this.confirmEncryption = null; this.advancedAccess = false; this.error = ""; this.info = "";
            if (!f.space && roomAccess(this.editor.id)?.encrypted == null) this.run(cx, "roomAccess", this.editor.id, "read", "");
            else cx.notify();
-          })).when(!f.space, d => d.child(button("join-requests", "People", cx => this.openMembership(cx, false)))
+           })).when(!f.space, d => d
+             .when(roomAccess(this.editor.id)?.join === "knock" && roomAccess(this.editor.id)?.knockSupported,
+               row => row.child(button("join-requests", "People", cx => this.openMembership(cx, false))))
             .when(roomAccess(this.editor.id)?.elementCall != null, row => row.child(button("room-calls", "Voice & Video", cx => {
               this.callPage = true; this.error = ""; this.info = ""; cx.notify();
             })))

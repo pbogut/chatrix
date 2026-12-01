@@ -57,7 +57,7 @@ When creating a room, a server-enforced preset takes precedence over the discove
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| Join requests / See more / See less | Pending knocks show the person's ID, name, time and reason. Long reasons start truncated. | Room membership; expansion is local to the dialog | `--requests` receives a new knock without reopening the page and expands a reason longer than 120 characters. |
+| Join requests / See more / See less | Pending knocks show the person's ID, name, time and reason. Long reasons start truncated. | People appears for a knock room with `feature_ask_to_join` enabled. Expansion is local to the dialog. | In `--requests` neither user sees People in the invitation-only room. After the join rule changes, only Alice's enabled device shows the tab. She receives a new knock without reopening the page and expands a reason longer than 120 characters. |
 | Approve / Deny | Invite the requester or reject the knock | Invite and kick permissions are checked independently | `--requests` denies the first knock, approves the next and joins as the requester using the resulting invitation. |
 
 ## Room settings > Notifications
@@ -74,7 +74,7 @@ The [room notification tab](https://github.com/element-hq/element-web/blob/a2a99
 | All messages | Notify with the default sound | `room` push rule | Send an ordinary message; check the notification contains its event ID and a sound tweak. |
 | Mentions & keywords | Suppress ordinary room messages | `room` push rule below mention and content rules | Send ordinary and mentioned messages and compare the resulting notifications. |
 | Mute | Suppress mentions as well as ordinary messages | `override` push rule for this room | Restart, send a mention and verify it is absent from the receiver's notifications. |
-| Notification settings link | Open the account notification page | Available beside Default and Mentions & keywords | Change an account rule, return to this room and check inherited behavior. |
+| Notification settings link | Open the account notification page | Available from the room notification settings | `--room-notifications` follows this link after resetting the room to Default. Turning account notifications off suppresses a mention in the DM; turning them back on restores delivery. |
 | Browse / Save sound | Choose an audio file, then upload it | `notificationSound` in room account data, falling back to the account setting | `--room-sound` selects a WAV with the native file picker. The room setting changes only on Save. After restart, the test checks its name and records 520 Hz. Reset preserves unrelated settings and restores the default 740 Hz tone. Setting an account sound then plays 520 Hz without creating a room override. |
 | Reset sound | Return to default | Requires a custom sound | Reset, restart and compare this room's sound with a second room. |
 

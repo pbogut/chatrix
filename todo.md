@@ -143,7 +143,7 @@ The same journey restricts recipients in one encrypted room. The other room and 
 
 Room, space and platform settings:
 
-- [ ] **Room settings:** General; People and join requests; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. Include addresses and publishing, guest access, history visibility, encryption, room versions/upgrades, and personal overrides. Verify administrator and ordinary-member views of the same room.
+- [x] **Room settings:** General; People and join requests; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. `--addresses`, `--room-settings` and `--room-alternatives` compare what the owner and an ordinary member can change. `--requests` tests knocks and bans; `--roles` follows promotions on the member's open settings page. `--upgrade` reopens Security on the replacement and checks its version and join rule. The [room controls](docs/element-controls.md#room-settings--notifications) cover notification rules and sounds. `--recipients`, `--redactions` and `--membership-events` cover personal overrides.
 
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.
 

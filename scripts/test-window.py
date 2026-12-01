@@ -154,7 +154,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
-                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"])
+                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"], ["--requests"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--thread-activity"]) and name == "bob")):
@@ -429,7 +429,7 @@ with ExitStack() as cleanup:
     BINARY = Path(binary_dir) / "chatrix"
     BINARY.hardlink_to(BUILD_BINARY)
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
-    if sys.argv[1:] in (["--room-settings"], ["--upgrade"]):
+    if sys.argv[1:] in (["--room-settings"], ["--upgrade"], ["--requests"]):
         config = root / "alice" / "config"
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"bug_report_endpoint_url": "local" if sys.argv[1:] == ["--upgrade"] else None,
@@ -1111,11 +1111,19 @@ with ExitStack() as cleanup:
                 return json.load(response)
         def membership():
             return api(alice, "GET", room + "/state/m.room.member/" + quote(user, safe=""))["membership"]
+        for desktop in (alice, bob):
+            desktop.click("Info", left=800)
+            desktop.press_button("Open room settings")
+            desktop.press_button("Security & Privacy")
+            desktop.press_button("Back to General")
+            assert "People" not in json.loads(desktop.accessible_controls())
         api(alice, "PUT", room + "/state/m.room.join_rules", {"join_rule": "knock"})
+        alice.press_button("People")
+        bob.press_button("Security & Privacy")
+        bob.see("knock")
+        bob.press_button("Back to General")
+        assert "People" not in json.loads(bob.accessible_controls())
         api(bob, "POST", room + "/leave", {})
-        alice.click("Info", left=800)
-        alice.click("settings", left=800)
-        alice.click("People")
         alice.see("pending")
         knock = "knock/" + quote(ROOM, safe="")
         api(bob, "POST", knock, {"reason": "Please allow me to join the workshop. " * 4 + "Dandelion"})
