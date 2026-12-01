@@ -66,6 +66,10 @@ def recipients(alice, desktop, room, until):
     def select(app, name):
         app.click("All", right=70)
         app.click(name, left=70, right=438)
+        expected = herbarium if name == "Herbarium" else room
+        until(f"{app.name}: {name} selected", lambda: app.selected() == expected)
+        title = "Herbarium" if expected == herbarium else "Encrypted workshop"
+        until(f"{app.name}: {title} header", lambda: "Room info: " + title in json.loads(app.accessible_controls()))
     def open_recipients(app):
         app.press_button("Open room settings")
         app.press_button("Security & Privacy")
@@ -102,7 +106,10 @@ def recipients(alice, desktop, room, until):
     for app in (alice, bob, other):
         select(app, "Herbarium")
     open_recipients(alice)
-    until("explicit choice survived restart", lambda: "Use device setting (verified devices only)" in json.loads(alice.accessible_controls()))
+    try:
+        until("explicit choice survived restart", lambda: "Use device setting (verified devices only)" in json.loads(alice.accessible_controls()))
+    except AssertionError as error:
+        raise AssertionError(f"Room {alice.selected()} after restart: {alice.accessible_controls()}") from error
     assert "Verified devices only" not in json.loads(alice.accessible_controls())
     set_choice(alice, "Allow unverified devices")
     alice.send("Sorrel")

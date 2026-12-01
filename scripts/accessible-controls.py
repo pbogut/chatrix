@@ -35,8 +35,9 @@ for i in range(desktop.get_child_count()):
 
 if sys.argv[2:3] in (["--press-if-present"], ["--menu-item"]):
     node = buttons.get(sys.argv[3])
-    if node:
-        assert node.get_n_actions() and node.do_action(0), f"no action for {sys.argv[3]}"
+    # A rerender can retire the node after the walk. The caller waits for
+    # "pressed" and retries the lookup against the next tree if needed.
+    if node and node.get_n_actions() and node.do_action(0):
         print("pressed")
 elif sys.argv[2:3] == ["--bounds"]:
     node = buttons.get(sys.argv[3])
