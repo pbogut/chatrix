@@ -1,0 +1,63 @@
+"""Change three different pictures from the room composer."""
+import json
+import subprocess
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+
+def run(alice, bob, server, root, until):
+    def api(app, path, value=None):
+        req = Request(server + "/_matrix/client/v3/" + path,
+                      headers={"Authorization":"Bearer " + app.session()["session"]["access_token"], "Content-Type":"application/json"},
+                      data=None if value is None else json.dumps(value).encode(), method="GET" if value is None else "PUT")
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
+    room = alice.selected()
+    state = "rooms/" + quote(room, safe="") + "/state/"
+    alice_id = quote(alice.session()["session"]["user_id"], safe="")
+    bob_id = quote(bob.session()["session"]["user_id"], safe="")
+    profile = "profile/" + alice_id + "/avatar_url"
+    member = state + "m.room.member/" + alice_id
+    bob_picture = api(bob, "profile/" + bob_id + "/avatar_url")["avatar_url"]
+    alice.click("DM", left=70, right=438)
+    alice.type_message("Amaranth")
+    alice.click("All", right=68)
+    alice.click("Encrypted", left=70, right=438)
+    alice.send("/myavatar " + bob_picture)
+    until("Alice's global picture changed", lambda: api(bob, profile).get("avatar_url") == bob_picture)
+    until("Alice's new picture on the rail", lambda: alice.color_area((42, 191, 206), "67x54+0+0") > 500)
+    original = api(alice, state + "m.room.avatar")
+    alice.send("/roomavatar")
+    alice.pick_file(None)
+    alice.see("Send", left=440)
+    assert api(bob, state + "m.room.avatar") == original
+    sample = root / "tangerine.png"
+    subprocess.run(["convert", "-size", "80x80", "xc:#db6b29", str(sample)], check=True)
+    alice.send("/roomavatar")
+    alice.pick_file(sample)
+    alice.see("preview")
+    assert api(bob, state + "m.room.avatar") == original
+    alice.press_button("Save changes")
+    until("room picture saved", lambda: api(bob, state + "m.room.avatar") != original)
+    room_picture = api(bob, state + "m.room.avatar")["url"]
+    until("new room picture reached Bob's header", lambda: bob.color_area((219, 107, 41), "60x60+440+0") > 700)
+    alice.press_button("Back to chat")
+    current = api(alice, member)
+    api(alice, member, {**current, "displayname":"Clementine", "org.example.garden":{"bed":3}})
+    bob.see("Clementine", left=800)
+    alice.send("/myroomavatar " + room_picture)
+    until("room profile updated", lambda: api(bob, member).get("avatar_url") == room_picture)
+    saved = api(bob, member)
+    assert saved["displayname"] == "Clementine" and saved["org.example.garden"] == {"bed":3}
+    assert api(bob, profile)["avatar_url"] == bob_picture
+    bob.send("/roomavatar " + bob_picture)
+    bob.see("role", left=440)
+    assert api(alice, state + "m.room.avatar")["url"] == room_picture
+    alice.send("/roomavatar " + bob_picture)
+    until("existing room media selected", lambda: api(bob, state + "m.room.avatar").get("url") == bob_picture)
+    alice.send("/myavatar https://example.org/picture.png")
+    alice.see("media", left=440)
+    assert api(bob, profile)["avatar_url"] == bob_picture
+    alice.click("DM", left=70, right=438)
+    alice.see("Amaranth", left=440)
+    print("PASS: /myavatar changed the account picture on the rail. Cancelling /roomavatar kept the old picture; previewing and saving a file changed Bob's header. /myroomavatar preserved the room display name, custom membership field and account avatar. Only the owner could change the room picture by MXC. An HTTPS URL was rejected and the DM draft survived.", flush=True)

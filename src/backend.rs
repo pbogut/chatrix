@@ -1744,6 +1744,17 @@ impl Actor {
                     messages::ComposerAction::Rename(target, name) => {
                         self.edit_profile(target, ProfileEdit::Name(name)).await?;
                     }
+                    messages::ComposerAction::Avatar(target, Some(uri)) => {
+                        self.edit_profile(target, ProfileEdit::AvatarUrl(uri)).await?;
+                    }
+                    messages::ComposerAction::Avatar(target, None) => {
+                        let (kind, id, title) = match &target {
+                            EditTarget::Account => ("account", "", "My profile"),
+                            EditTarget::Membership(id) => ("member", id.as_str(), "My room profile"),
+                            EditTarget::Room(id) => ("room", id.as_str(), "Room settings"),
+                        };
+                        dialog = json!({"chooseAvatar":kind, "id":id, "title":title});
+                    }
                 }
                 let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
                 self.handle.edit(|s| {

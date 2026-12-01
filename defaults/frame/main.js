@@ -63,6 +63,20 @@ export default class Account extends View {
     const initial = details(), room = initial.settingsRoom;
     this.source = messageSource();
     this.commandInfo = composerInfo();
+    if (this.commandInfo?.chooseAvatar) {
+      const {chooseAvatar: target, id, title} = this.commandInfo;
+      this.commandInfo = null;
+      this.busy = true;
+      cx.spawn(async cx => {
+        try {
+          await this.loadEditor(target, id, title);
+          if (!this.fields.canAvatar) throw new Error("You cannot change this picture");
+          this.draft = await chooseAvatar();
+          if (!this.draft) closeSettings();
+        } catch (e) { this.error = String(e); }
+        this.busy = false; cx.notify();
+      });
+    }
     if (this.commandInfo?.leave) {
       this.leave = this.commandInfo.leave;
       this.leaveChildren = new Set();
@@ -397,6 +411,7 @@ export default class Account extends View {
            ["/goto, /view <room>", "Open a room or preview it before joining."],
            ["/part [#room:server]", "Review leaving this room or another joined room."],
           ["/nick <name>", "Change your account display name."], ["/myroomnick <name>, /roomnick <name>", "Change your name in this room."],
+          ["/myavatar, /myroomavatar, /roomavatar [mxc_url]", "Set your account, room profile or room picture. Omit the URL to choose a file."],
           ["/roomname <name>", "Rename this room."], ["/topic [topic]", "Read or change the room topic."],
           ["/converttodm, /converttoroom", "Change whether this room appears under People."],
           ["/remove, /kick @user:server [reason]", "Remove a member or withdraw an invitation."],

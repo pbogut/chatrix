@@ -112,6 +112,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
         if (sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
+                or (sys.argv[1:] == ["--avatar-commands"] and name == "alice")
                 or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"]))
                 or (name == "fresh" and sys.argv[1:] == ["--login-qr"])):
             # Activate the GTK file chooser on this test display and private bus.
@@ -158,7 +159,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
                 or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--message-source"], ["--search"], ["--search-index"], ["--element-messages"], ["--commands"], ["--autocomplete-delay"], ["--room-report"], ["--chat-export"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
-                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"])
+                or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--login-qr"], ["--managed-account"], ["--requests"], ["--manual-verification"], ["--links"], ["--spaces"], ["--avatar-commands"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
                 or (sys.argv[1:] == ["--notification-email"] and name == "reset")
                 or (sys.argv[1:] in (["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"]) and name == "bob")):
@@ -1168,6 +1169,12 @@ with ExitStack() as cleanup:
         bob = Desktop("bob", root, cleanup)
         bob.login()
         check_message_sharing(alice, bob, until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--avatar-commands"]:
+        from avatar_commands_journey import run
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        run(alice, bob, SERVER, root, until)
         sys.exit(0)
     if sys.argv[1:] == ["--message-source"]:
         from message_source_journey import run as check_source

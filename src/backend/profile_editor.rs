@@ -23,6 +23,7 @@ pub enum ProfileEdit {
     Name(String),
     Topic(String),
     Avatar(Option<String>),
+    AvatarUrl(OwnedMxcUri),
 }
 
 pub(super) async fn formatted_topic(room: &matrix_sdk::Room) -> Result<Option<String>> {
@@ -111,6 +112,11 @@ impl Actor {
                         account.set_avatar_url(Some(&uri)).await?;
                         return Ok(json!(self.handle.media.avatar(Some(uri))));
                     }
+                    ProfileEdit::AvatarUrl(uri) => {
+                        ensure!(client.homeserver_capabilities().can_change_avatar().await?,
+                            "this homeserver does not allow changing the profile picture");
+                        account.set_avatar_url(Some(&uri)).await?;
+                    }
                     ProfileEdit::Avatar(None) => account.set_avatar_url(None).await?,
                     ProfileEdit::Topic(_) => bail!("only rooms have topics"),
                 }
@@ -126,36 +132,33 @@ impl Actor {
         );
         let own = room.own_user_id();
         if matches!(target, EditTarget::Membership(_)) {
-            let event = room
-                .get_state_event_static_for_key::<RoomMemberEventContent, _>(own)
-                .await?
-                .context("room profile unavailable")?
-                .deserialize()?;
-            let matrix_sdk::deserialized_responses::SyncOrStrippedState::Sync(
-                matrix_sdk::ruma::events::SyncStateEvent::Original(event),
-            ) = event
-            else {
-                bail!("no editable room membership")
-            };
-            let mut content = event.content;
-            match edit {
+            let mut raw = super::rooms::link_content(&room, StateEventType::RoomMember, own.as_str()).await?;
+            ensure!(raw["membership"] == "join", "no editable room membership");
+            let content: RoomMemberEventContent = serde_json::from_value(raw.clone())?;
+            let (field, value) = match edit {
                 ProfileEdit::Read => {
                     return Ok(json!({"name":content.displayname.unwrap_or_default(),
                     "avatar":self.handle.media.avatar(content.avatar_url), "canName":true, "canAvatar":true}));
                 }
                 ProfileEdit::Name(name) => {
-                    content.displayname = Some(name.trim().to_owned()).filter(|v| !v.is_empty())
+                    ("displayname", Some(name.trim().to_owned()).filter(|v| !v.is_empty()))
                 }
                 ProfileEdit::Avatar(id) => {
-                    content.avatar_url = match id {
-                        Some(id) => Some(self.upload_avatar(client, &id).await?),
+                    ("avatar_url", match id {
+                        Some(id) => Some(self.upload_avatar(client, &id).await?.to_string()),
                         None => None,
-                    }
+                    })
                 }
+                ProfileEdit::AvatarUrl(uri) => ("avatar_url", Some(uri.to_string())),
                 ProfileEdit::Topic(_) => bail!("only rooms have topics"),
+            };
+            if let Some(value) = value {
+                raw[field] = value.into();
+            } else if let Some(map) = raw.as_object_mut() {
+                map.remove(field);
             }
-            let avatar = content.avatar_url.clone();
-            room.send_state_event_for_key(own, content).await?;
+            let avatar = raw["avatar_url"].as_str().map(OwnedMxcUri::from);
+            room.send_state_event_raw("m.room.member", own.as_str(), raw).await?;
             return Ok(json!(self.handle.media.avatar(avatar)));
         } else {
             let member = room
@@ -191,6 +194,9 @@ impl Actor {
                 }
                 ProfileEdit::Avatar(None) if can_avatar => {
                     room.remove_avatar().await?;
+                }
+                ProfileEdit::AvatarUrl(uri) if can_avatar => {
+                    room.set_avatar_url(&uri, None).await?;
                 }
                 _ => bail!("your role cannot change this room setting"),
             }

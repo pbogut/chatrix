@@ -104,6 +104,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--roles` uses `/op` to grant the default moderator level and a custom negative level. A member's attempted promotion fails. Cancelling `/deop` keeps the member's own admin level; confirming removes the override and preserves the room's other power levels.
 
+`--avatar-commands` changes the account picture on the rail and the room picture on a peer's screen. Cancelling the native chooser leaves the room picture alone. Changing the room profile by media URL preserves its name, a custom membership field and the account picture.
+
 `--polls` cancels a poll in the thread composer, posts another, votes for Fern and ends voting from the reply menu. The peer receives the thread relation and the final result. Both composers keep their drafts.
 
 `--poll-buttons` hides Poll in Element and both Chatrix composers. A Chatrix device override survives restart without changing Element. Resetting the account override restores the deployment default and preserves unrelated account data.

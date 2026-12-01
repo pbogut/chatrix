@@ -82,6 +82,7 @@ pub(super) enum ComposerAction {
     DirectChat(matrix_sdk::ruma::OwnedUserId, String),
     People(super::People),
     Rename(super::EditTarget, String),
+    Avatar(super::EditTarget, Option<matrix_sdk::ruma::OwnedMxcUri>),
 }
 
 pub(super) fn composer_action(
@@ -149,6 +150,22 @@ pub(super) fn composer_action(
                 anyhow::bail!("Usage: /verify <device-id> <device-fingerprint>");
             };
             return Ok(ComposerAction::ReviewDevice { device: device.into(), fingerprint: fingerprint.into() });
+        }
+        "myavatar" | "myroomavatar" | "roomavatar" => {
+            let room = room_context.context("use this command in the room composer")?;
+            let uri = if arg.trim().is_empty() {
+                None
+            } else {
+                let uri: matrix_sdk::ruma::OwnedMxcUri = arg.trim().into();
+                uri.validate().context("enter an mxc:// media URL or leave it empty to choose a picture")?;
+                Some(uri)
+            };
+            let target = match name {
+                "myavatar" => super::EditTarget::Account,
+                "roomavatar" => super::EditTarget::Room(room.into()),
+                _ => super::EditTarget::Membership(room.into()),
+            };
+            return Ok(ComposerAction::Avatar(target, uri));
         }
         "nick" | "myroomnick" | "roomnick" | "roomname" => {
             let room = room_context.context("use this command in the room composer")?;
