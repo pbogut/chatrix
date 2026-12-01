@@ -89,7 +89,7 @@ class Desktop:
         # for the receiving desktop in the notification journey.
         audio = root / f"{name}-alsa.conf"
         self.audio_capture = root / f"{name}-notification.wav"
-        if name in ("bob", "laptop") and sys.argv[1:] == ["--audio"]:
+        if name in ("bob", "laptop") and sys.argv[1:] in (["--audio"], ["--video"]):
             # Pace the null sink so a pause can be observed before playback ends.
             record = f"|ffmpeg -loglevel error -re -f s16le -ar 48000 -ac 1 -i pipe:0 -y {self.audio_capture}"
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{record}" format "raw" }}
@@ -5393,8 +5393,10 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--video"]:
         sample = root / "Harbour.mp4"
         subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=blue:s=320x240:d=6:r=12",
-                        "-f", "lavfi", "-i", "color=yellow:s=320x240:d=30:r=12", "-filter_complex",
-                        "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", "-g", "12", str(sample)], check=True)
+                        "-f", "lavfi", "-i", "color=yellow:s=320x240:d=30:r=12",
+                        "-f", "lavfi", "-i", "sine=frequency=755:duration=36", "-filter_complex",
+                        "[0:v][1:v]concat=n=2:v=1:a=0[clip]", "-map", "[clip]", "-map", "2:a",
+                        "-c:v", "libx264", "-g", "12", str(sample)], check=True)
         bob.click("Close", left=800)
         alice.click("Attach")
         alice.pick_file(sample)
@@ -5420,6 +5422,8 @@ with ExitStack() as cleanup:
         bob.click("DM", left=70, right=438)
         until("the old room's player closed", lambda: not player())
         print("PASS: the received video waited for Play. mpv showed the original blue frame, sought to yellow while paused and closed on room change.", flush=True)
+        from video_autoplay_journey import run
+        run(bob, SERVER, player, until)
         sys.exit(0)
     if sys.argv[1:] == ["--audio"]:
         from notification_journeys import recorded_tone

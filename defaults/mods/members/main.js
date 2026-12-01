@@ -6,7 +6,7 @@ import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
-import { picture, pictureAsset, imageButton } from "./picture.js";
+import { timelinePicture, imageButton } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
@@ -354,13 +354,13 @@ export default class Members extends View {
            const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
            const reactions = Object.entries(row.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
-           const preview = media && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && pictureAsset(row, large, prefs.autoplayGifs);
+            const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
            return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
                .child(div().text_color(colors.accent).child(name))
                .when(timestamps || layout === "irc", el => el.child(div().text_size(12 + fontDelta)
                  .text_color(colors.muted).child(formatTimestamp(row.timestamp)?.clock || ""))))
-              .when(!!preview, el => el.child(picture(preview, row, large)))
+               .when(!!preview, el => el.child(preview))
               .when(!row.sticker || !preview, el => el.child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
                 .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
                .when(row.emote, el => el.child("* " + name))
@@ -481,7 +481,7 @@ export default class Members extends View {
               .when(target.message, b => b.child(openPrompt("Forward")))
               .when(!!target.attachment, b => b.child(menuAction("Download",
                 () => downloadAttachment(room.id, target.eventId))))
-              .when(!!target.image, b => {
+              .when(!!target.image || target.attachment?.video, b => {
                 const visible = mediaPreviewVisible(room.id, target.sender, target.eventId);
                 return b.child(menuAction(visible ? "Hide preview" : "Show preview",
                   () => setMediaPreview(room.id, target.id, !visible)))

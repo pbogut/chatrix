@@ -1,6 +1,14 @@
 import { div, image } from "gpui-kit";
 import { Button } from "gpui-base";
-import { thumbnail } from "chatrix";
+import { thumbnail, VideoPreview } from "chatrix";
+
+export function timelinePicture(room, row, large, prefs) {
+  const asset = pictureAsset(row, large, prefs.autoplayGifs);
+  const still = asset && picture(asset, row, large);
+  if (!row.attachment?.video || !row.eventId || !prefs.autoplayVideo) return still;
+  return VideoPreview.new("video-" + row.id, {roomId:room, eventId:row.eventId, large})
+    .when(!!still, el => el.child(still));
+}
 
 export function pictureAsset(row, large, autoplay) {
   const animation = row.animatedImage && thumbnail(row.animatedImage);

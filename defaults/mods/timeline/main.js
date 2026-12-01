@@ -14,7 +14,7 @@ import { openImage, takeMessageMenuRequest } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
-import { picture, pictureAsset } from "./picture.js";
+import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
@@ -201,7 +201,7 @@ export default class Timeline extends View {
       if (r.externalUrl) actions.push("Source URL");
       if (r.location) actions.push("Open in OpenStreetMap");
       if (r.attachment?.audio || r.attachment?.video || r.location) actions.push("View profile");
-      if (r.image) {
+       if (r.image || r.attachment?.video) {
         actions.push(mediaPreviewVisible(this.room, r.sender, r.eventId) ? "Hide preview" : "Show preview");
         if (mediaPreviewOverride(r.eventId) !== null) actions.push("Use room setting");
       }
@@ -570,8 +570,8 @@ export default class Timeline extends View {
       const grouped = layout === "group" && r.message && previous?.message && r.sender === previous.sender
         && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp < 300000;
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
-      const visibleMedia = media && mediaPreviewVisible(room, r.sender, r.eventId || "");
-       const preview = visibleMedia && pictureAsset(r, large, prefs.autoplayGifs);
+       const visibleMedia = (media || r.attachment?.video) && mediaPreviewVisible(room, r.sender, r.eventId || "");
+       const preview = visibleMedia && timelinePicture(room, r, large, prefs);
       const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
       const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;
       const clock = showTime ? formatTimestamp(r.timestamp)?.clock || "" : "";
@@ -586,8 +586,8 @@ export default class Timeline extends View {
           .when(!bubble && highlighted, el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && !!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
-             .when(!!preview, el => el.child(picture(preview, r, large)))
-           .when(media && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
+              .when(!!preview, el => el.child(preview))
+            .when((media || r.attachment?.video) && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
             .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta))

@@ -367,7 +367,7 @@ impl State {
             .or(self.appearance.bridge_state)
             .unwrap_or(false)
     }
-    fn media_row(&self, room: &str, event: &str) -> Option<&Row> {
+    pub fn media_row(&self, room: &str, event: &str) -> Option<&Row> {
         if self.selection.room != room {
             return None;
         }
@@ -3663,9 +3663,8 @@ pub(crate) fn row(
             }
             if let MessageType::Video(content) = msg.msgtype()
                 && let Some(info) = content.info.as_ref()
-                && let Some(thumbnail) = &info.thumbnail_source
             {
-                row.image = media.register(thumbnail.clone(), 360);
+                row.image = info.thumbnail_source.as_ref().and_then(|thumbnail| media.register(thumbnail.clone(), 360));
                 row.large_image = row.image.clone();
                 row.dimensions = info
                     .width

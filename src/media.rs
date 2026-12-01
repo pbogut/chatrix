@@ -96,6 +96,7 @@ pub struct Media {
     changed: async_channel::Sender<()>,
     permits: Arc<tokio::sync::Semaphore>,
     preview_permits: Arc<tokio::sync::Semaphore>,
+    video_permits: Arc<tokio::sync::Semaphore>,
 }
 
 struct Session {
@@ -240,6 +241,7 @@ impl Media {
             changed,
             permits: Arc::new(tokio::sync::Semaphore::new(4)),
             preview_permits: Arc::new(tokio::sync::Semaphore::new(4)),
+            video_permits: Arc::new(tokio::sync::Semaphore::new(4)),
         }
     }
 

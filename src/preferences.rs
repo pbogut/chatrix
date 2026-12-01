@@ -127,6 +127,7 @@ pub struct AccountPreferences {
     pub scroll_to_bottom_on_send: Option<bool>,
     pub show_code_line_numbers: Option<bool>,
     pub autoplay_gifs: Option<bool>,
+    pub autoplay_video: Option<bool>,
     pub expand_code_by_default: Option<bool>,
     pub detect_code_language: Option<bool>,
     pub ctrl_f_for_search: Option<bool>,
@@ -196,6 +197,7 @@ impl AccountPreferences {
             scroll_to_bottom_on_send: read("scrollToBottomOnMessageSent").as_bool(),
             show_code_line_numbers: read("showCodeLineNumbers").as_bool(),
             autoplay_gifs: read("autoplayGifs").as_bool(),
+            autoplay_video: read("autoplayVideo").as_bool(),
             expand_code_by_default: read("expandCodeByDefault").as_bool(),
             detect_code_language: read("enableSyntaxHighlightLanguageDetection").as_bool(),
             ctrl_f_for_search: read("ctrlFForSearch").as_bool(),
@@ -251,6 +253,7 @@ impl AccountPreferences {
                 | "scrollToBottomOnMessageSent"
                 | "showCodeLineNumbers"
                 | "autoplayGifs"
+                | "autoplayVideo"
                 | "expandCodeByDefault"
                 | "enableSyntaxHighlightLanguageDetection"
                 | "ctrlFForSearch"
@@ -290,6 +293,7 @@ impl AccountPreferences {
                 | "scrollToBottomOnMessageSent"
                 | "showCodeLineNumbers"
                 | "autoplayGifs"
+                | "autoplayVideo"
                 | "expandCodeByDefault"
                 | "enableSyntaxHighlightLanguageDetection"
                 | "ctrlFForSearch"

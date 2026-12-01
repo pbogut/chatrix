@@ -1,0 +1,48 @@
+import json
+import subprocess
+
+from session_record_journey import account_data
+
+
+def run(app, server, player, until):
+    session = app.session()["session"]
+    key = "im.vector.web.settings"
+    prefs = account_data(server, session, key)
+    account_data(server, session, key, {**prefs, "org.example.video": "keep"})
+    app.click("Encrypted", left=70, right=438)
+    app.see("HarbourLights", left=440)
+    app.audio_capture.unlink(missing_ok=True)
+
+    def choose(label):
+        app.open_settings()
+        app.press_button("Preferences")
+        app.press_button(label)
+        app.press_button("Back to chat")
+        app.see("HarbourLights", left=440)
+
+    def yellow():
+        raw = subprocess.check_output(["import", "-window", app.window, "-crop", "650x590+440+65",
+                                       "-resize", "10%", "-depth", "8", "rgb:-"], env=app.env)
+        return sum(r > 230 and g > 230 and b < 20 for r, g, b in zip(raw[::3], raw[1::3], raw[2::3])) > 150
+
+    choose("Autoplay videos: off")
+    until("encrypted clip advanced to yellow in the timeline", yellow)
+    assert not player() and not app.audio_capture.exists()
+    choose("Autoplay videos on this device: on")
+    until("the poster replaced the playing video", lambda: app.color_area((0, 0, 254)) > 20000)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    until("the blue poster returned after restart", lambda: app.color_area((0, 0, 254)) > 20000)
+    assert account_data(server, session, key)["autoplayVideo"] is True
+    choose("Use account video autoplay")
+    until("the inherited account setting played the clip", yellow)
+    word = app.see("HarbourLights", left=440)
+    app.xdo("mousemove", "--window", app.window, int(word["left"]) + 4, int(word["top"]) + 4, "click", 3)
+    app.press_button("Hide preview")
+    app.see("hidden", left=440)
+    assert not yellow() and not app.audio_capture.exists()
+    choose("Restore default video autoplay")
+    data = account_data(server, session, key)
+    assert "autoplayVideo" not in data and data["org.example.video"] == "keep"
+    print("PASS: the encrypted clip advanced from blue to yellow inside the room without opening mpv or the audio device. The device opt-out survived restart. Inheriting the account choice restored playback; hiding the event removed it.", flush=True)

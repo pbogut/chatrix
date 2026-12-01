@@ -1585,6 +1585,7 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
         .child(div().font_semibold().child("Images and videos"))
         .map(el => scopedToggle(el, "autoplayGifs", "Autoplay GIFs", "GIF autoplay", "Autoplay GIFs", p.autoplayGifsDeviceOverride, p.autoplayGifsInherited))
+        .map(el => scopedToggle(el, "autoplayVideo", "Autoplay videos", "video autoplay", "Autoplay videos", p.autoplayVideoDeviceOverride, p.autoplayVideoInherited))
         .child(div().font_semibold().child("Code blocks"))
         .map(el => scopedToggle(el, "showCodeLineNumbers", "Show line numbers in code blocks", "code line numbers", "Code line numbers", p.codeLineNumbersDeviceOverride, p.codeLineNumbersInherited))
         .map(el => scopedToggle(el, "expandCodeByDefault", "Expand code blocks by default", "code expansion", "Expand code blocks", p.expandCodeDeviceOverride, p.expandCodeInherited))

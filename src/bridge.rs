@@ -8,6 +8,7 @@ use herdr_shell::{HostArguments, HostError, HostModule, HostValue};
 use serde_json::{Value, json};
 mod image_viewer;
 mod audio_seek_bar;
+mod video_preview;
 use image_viewer::ImageTarget;
 
 fn host(value: Value) -> HostValue {
@@ -126,6 +127,7 @@ pub fn chat(
     let audio = backend.clone();
     let seeker = backend.clone();
     let seek_bar = backend.clone();
+    let video_preview = backend.clone();
     let video = backend.clone();
     let playback = backend.clone();
     let recorder = frame.clone();
@@ -168,6 +170,7 @@ pub fn chat(
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
         .component("AudioSeekBar", move |args, _, _| audio_seek_bar::build(args, &seek_bar))
+        .component("VideoPreview", move |args, _, _| video_preview::build(args, &video_preview))
         .async_function("invitePerson", {
             let backend = backend.clone();
             move |args| {

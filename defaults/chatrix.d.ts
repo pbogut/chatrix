@@ -3,6 +3,7 @@ declare module "chatrix" {
   export type MediaRef = string;
   export type RoomListSort = "Recency" | "Unread" | "Alphabetic";
   export interface Presentation {
+    autoplayVideo: boolean; autoplayVideoDeviceOverride: boolean; autoplayVideoInherited: boolean;
     theme: "system" | "light" | "dark" | "light-high-contrast" | `custom-${string}`;
     preferredTheme: "light" | "dark" | "light-high-contrast" | `custom-${string}`; customThemes: string[];
     themeInherited: boolean; dark: boolean; compact: boolean; fontDelta: number; font: string;
@@ -111,6 +112,8 @@ declare module "chatrix" {
   /** Play, pause or resume this audio message. Toggling while loading cancels. */
   export function toggleAudio(roomId: string, eventId: string): void;
   export function playVideo(roomId: string, eventId: string): Promise<void>;
+  /** Show a muted video in a timeline row when autoplay and media previews are enabled. Children supply the poster. */
+  export const VideoPreview: { new: (id: string, props: {roomId: string; eventId: string; large?: boolean}) => import("gpui-kit").NativeElement };
   /** Open the app's microphone recorder. The user reviews and attaches the recording to this composer. */
   export function openVoiceRecorder(roomId: string, threadRoot?: string): void;
   export function openLocationShare(roomId: string, threadRoot?: string): void;

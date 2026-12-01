@@ -88,6 +88,31 @@ pub(super) fn poster(bytes: &[u8]) -> Result<ImagePreview> {
     })
 }
 impl Media {
+    pub fn muted_video_frames(
+        &self,
+        file: &Download,
+        width: u32,
+        height: u32,
+    ) -> Option<async_channel::Receiver<image::Frame>> {
+        let client = self.session.lock().unwrap().as_ref()?.client.clone();
+        let source = file.source.clone();
+        let permits = self.video_permits.clone();
+        let (sender, receiver) = async_channel::bounded(1);
+        self.runtime.spawn(async move {
+            let play = async {
+                let _permit = permits.acquire().await?;
+                let input = video_file(client, source).await?;
+                stream_frames(input, width, height, &sender).await
+            };
+            tokio::select! {
+                biased;
+                _ = sender.closed() => (),
+                result = play => if let Err(error) = result { tracing::warn!("Decoding muted video: {error}"); },
+            }
+        });
+        Some(receiver)
+    }
+
     pub fn play_video(&self, file: &Download) -> Result<tokio::task::JoinHandle<Result<()>>> {
         ensure!(file.video, "this message has no video");
         let mut guard = self.session.lock().unwrap();
@@ -108,14 +133,84 @@ impl Media {
     }
 }
 
-async fn play(client: matrix_sdk::Client, source: MediaSource) -> Result<()> {
+async fn video_file(client: matrix_sdk::Client, source: MediaSource) -> Result<std::fs::File> {
     let cache = matches!(source, MediaSource::Plain(_));
     let request = MediaRequestParameters {
         source,
         format: MediaFormat::File,
     };
     let bytes = client.media().get_media_content(&request, cache).await?;
-    let input = tokio::task::spawn_blocking(move || input_file(&bytes)).await??;
+    Ok(tokio::task::spawn_blocking(move || input_file(&bytes)).await??)
+}
+
+async fn stream_frames(
+    input: std::fs::File,
+    width: u32,
+    height: u32,
+    sender: &async_channel::Sender<image::Frame>,
+) -> Result<()> {
+    use tokio::io::AsyncReadExt;
+    let scale = format!(
+        "fps=15,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+    );
+    let mut child = tokio::process::Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-max_pixels",
+            "33554432",
+            "-threads",
+            "2",
+            "-protocol_whitelist",
+            "fd",
+            "-format_whitelist",
+            VIDEO_FORMATS,
+            "-i",
+            "fd:",
+            "-map",
+            "0:V:0",
+            "-an",
+            "-sn",
+            "-dn",
+            "-vf",
+            &scale,
+            "-threads",
+            "1",
+            "-pix_fmt",
+            "bgra",
+            "-f",
+            "rawvideo",
+            "pipe:1",
+        ])
+        .stdin(input)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut frames = child.stdout.take().context("missing video output")?;
+    let mut ticks = tokio::time::interval(std::time::Duration::from_secs_f64(1. / 15.));
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        let mut pixels = vec![0; width as usize * height as usize * 4];
+        match frames.read_exact(&mut pixels).await {
+            Ok(_) => (),
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(error) => return Err(error.into()),
+        }
+        ticks.tick().await;
+        let frame = image::RgbaImage::from_raw(width, height, pixels)
+            .context("invalid frame dimensions")?;
+        if sender.send(image::Frame::new(frame)).await.is_err() {
+            return Ok(());
+        }
+    }
+    ensure!(child.wait().await?.success(), "video decoder failed");
+    Ok(())
+}
+
+async fn play(client: matrix_sdk::Client, source: MediaSource) -> Result<()> {
+    let input = video_file(client, source).await?;
     let status = tokio::process::Command::new("mpv")
         .args([
             "--no-config",

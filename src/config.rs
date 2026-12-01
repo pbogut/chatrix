@@ -234,6 +234,8 @@ pub struct SettingDefaults {
     pub show_code_line_numbers: Option<bool>,
     #[serde(rename = "autoplayGifs")]
     pub autoplay_gifs: Option<bool>,
+    #[serde(rename = "autoplayVideo")]
+    pub autoplay_video: Option<bool>,
     #[serde(rename = "expandCodeByDefault")]
     pub expand_code_by_default: Option<bool>,
     #[serde(rename = "enableSyntaxHighlightLanguageDetection")]

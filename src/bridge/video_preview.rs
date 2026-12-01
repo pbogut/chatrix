@@ -1,0 +1,121 @@
+use crate::backend::Backend;
+use gpui::{prelude::*, *};
+use herdr_shell::{ComponentArgs, HostValue};
+use std::sync::Arc;
+
+pub(super) fn build(mut args: ComponentArgs<'_>, backend: &Backend) -> AnyElement {
+    let poster = div().children(args.take_children());
+    let props = args.props();
+    let id = |key| props.get(key).and_then(HostValue::as_str);
+    let (Some(room), Some(event)) = (id("roomId"), id("eventId")) else {
+        return poster.into_any_element();
+    };
+    let state = backend.state.read().unwrap();
+    let Some(row) = state.media_row(room, event) else {
+        return div().into_any_element();
+    };
+    if !state.preview_visible(room, &row.sender, Some(event)) {
+        return div().into_any_element();
+    }
+    let Some(file) = row.attachment.as_ref().filter(|file| file.video) else {
+        return poster.into_any_element();
+    };
+    if !state
+        .appearance
+        .autoplay_video(&state.preferences, &state.setting_defaults)
+    {
+        return poster.into_any_element();
+    }
+    let large = props.get("large").and_then(HostValue::as_bool) == Some(true);
+    let (w, h) = row
+        .dimensions
+        .filter(|(w, h)| *w > 0 && *h > 0)
+        .unwrap_or((320, 240));
+    let (max_w, max_h) = if large {
+        (800., 600.)
+    } else if h > w {
+        (183., 324.)
+    } else {
+        (324., 324.)
+    };
+    let scale = (max_w / w as f64).min(max_h / h as f64).min(1.);
+    let size = (
+        (w as f64 * scale).round().max(1.) as u32,
+        (h as f64 * scale).round().max(1.) as u32,
+    );
+    VideoPreview {
+        id: format!("{}:{room}:{event}:{}x{}", args.id(), size.0, size.1).into(),
+        file: file.clone(),
+        media: backend.media.clone(),
+        size,
+        poster,
+    }
+    .into_any_element()
+}
+
+#[derive(IntoElement)]
+struct VideoPreview {
+    id: SharedString,
+    file: crate::media::Download,
+    media: crate::media::Media,
+    size: (u32, u32),
+    poster: Div,
+}
+
+impl RenderOnce for VideoPreview {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (w, h) = self.size;
+        let view = window.use_keyed_state(self.id, cx, |_, cx| {
+            cx.new(|cx| Frames::new(self.media.muted_video_frames(&self.file, w, h), cx))
+        });
+        self.poster
+            .relative()
+            .w(px(w as f32))
+            .h(px(h as f32))
+            .max_w_full()
+            .overflow_hidden()
+            .child(div().absolute().inset_0().child(view.read(cx).clone()))
+    }
+}
+
+struct Frames {
+    frame: Option<Arc<RenderImage>>,
+    _receive: Task<()>,
+}
+
+impl Frames {
+    fn new(frames: Option<async_channel::Receiver<image::Frame>>, cx: &mut Context<Self>) -> Self {
+        cx.on_release(|this, cx| {
+            if let Some(last) = this.frame.take() {
+                cx.drop_image(last, None);
+            }
+        })
+        .detach();
+        let receive = cx.spawn(async move |this, cx| {
+            let Some(frames) = frames else { return };
+            while let Ok(frame) = frames.recv().await {
+                let updated = this.update(cx, |this, cx| {
+                    if let Some(old) = this.frame.replace(Arc::new(RenderImage::new([frame]))) {
+                        cx.drop_image(old, None);
+                    }
+                    cx.notify();
+                });
+                if updated.is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            frame: None,
+            _receive: receive,
+        }
+    }
+}
+
+impl Render for Frames {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().when_some(self.frame.clone(), |d, frame| {
+            d.child(img(frame).size_full().object_fit(ObjectFit::Contain))
+        })
+    }
+}
