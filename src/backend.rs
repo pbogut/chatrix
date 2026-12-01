@@ -38,6 +38,7 @@ mod thread_activity;
 mod threads;
 mod versions;
 mod verification_qr;
+pub(crate) use verification_qr::render as qr_image;
 pub(crate) mod login_qr;
 mod timeline_filter;
 pub use people::{People, Profile};

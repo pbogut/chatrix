@@ -12,7 +12,7 @@ pub(super) fn image(qr: &QrVerification) -> Result<Arc<gpui::Image>> {
     render(&qr.to_qr_code()?)
 }
 
-pub(super) fn render(
+pub(crate) fn render(
     code: &matrix_sdk_crypto::matrix_sdk_qrcode::qrcode::QrCode,
 ) -> Result<Arc<gpui::Image>> {
     let modules = code.width() as u32;

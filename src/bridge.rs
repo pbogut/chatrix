@@ -88,6 +88,7 @@ pub enum FramePage {
     Room { id: String, security: bool },
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
+    ShareMessage { room: String, session: String, event_link: String, room_link: String },
 }
 
 pub fn chat(
@@ -111,6 +112,8 @@ pub fn chat(
     let playback = media.clone();
     let recorder = frame.clone();
     let location = frame.clone();
+    let share = frame.clone();
+    let share_backend = backend.clone();
     let discard = media.clone();
     let drafts = backend.clone();
     let selection = backend.clone();
@@ -258,6 +261,25 @@ pub fn chat(
             location.try_send(FramePage::Location(attachment_target(args, 1)?))
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
+        })
+        .async_function("openMessageShare", move |args| {
+            let room = args.string(0)?.to_owned();
+            let row = args.string(1)?.to_owned();
+            let backend = share_backend.clone();
+            let frame = share.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            Ok(async move {
+                let event = execute(backend.clone(), Command::Message {
+                    room: room.clone(), row, action: MessageAction::Permalink,
+                }).await?;
+                let destination = execute(backend, Command::Room(RoomAction::Permalink(room.clone()))).await?;
+                let (HostValue::Str(event_link), HostValue::Str(room_link)) = (event, destination) else {
+                    return Err(HostError::new("could not create a shareable link"));
+                };
+                frame.try_send(FramePage::ShareMessage { room, session, event_link, room_link })
+                    .map_err(|_| HostError::new("share window unavailable"))?;
+                Ok(HostValue::Null)
+            })
         })
         .function("toggleAudio", move |args| {
             let event = args.string(1)?;

@@ -93,6 +93,10 @@ pub struct SettingDefaults {
     pub advanced_settings: Option<bool>,
     #[serde(rename = "UIFeature.roomHistorySettings")]
     pub room_history_settings: Option<bool>,
+    #[serde(rename = "UIFeature.shareQrCode")]
+    pub share_qr_code: Option<bool>,
+    #[serde(rename = "UIFeature.shareSocial")]
+    pub share_social: Option<bool>,
     #[serde(rename = "RoomList.showMessagePreview")]
     pub message_previews: bool,
     #[serde(rename = "RoomList.showSections")]

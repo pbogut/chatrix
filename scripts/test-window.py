@@ -69,7 +69,7 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
-        if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"])):
+        if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"])):
             opener = root / "xdg-open"
             opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_OPENED_URL"\n')
             opener.chmod(0o700)
@@ -153,7 +153,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         if (sys.argv[1:] in (["--accessibility"], ["--desktop-menus"], ["--reference"], ["--discovery"], ["--previews"], ["--room-order"], ["--sections"], ["--element-notifications"], ["--element-sidebar"], ["--element-emoji"], ["--element-composer"], ["--element-directory"], ["--keyboard"], ["--oauth"], ["--pairing-qr"])
                 or sys.argv[1:] in (["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--themes"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--timestamps"])
                 or (sys.argv[1:] == ["--room-notifications"] and name == "bob")
-                or sys.argv[1:] in (["--message-selection"], ["--element-messages"], ["--commands"])
+                or sys.argv[1:] in (["--message-selection"], ["--message-sharing"], ["--element-messages"], ["--commands"])
                 or (sys.argv[1:] == ["--sessions"] and name == "laptop")
                 or sys.argv[1:] in (["--directory-servers"], ["--invite-warning"], ["--login-qr"], ["--managed-account"], ["--requests"])
                 or sys.argv[1:] in (["--recipients"], ["--identity"], ["--room-settings"], ["--room-alternatives"], ["--account"], ["--creation-policy"], ["--upgrade"], ["--roles"], ["--addresses"])
@@ -1099,6 +1099,12 @@ with ExitStack() as cleanup:
         alice.see("UnsentDraft", left=440)
         assert alice.selected() == ROOM
         print("PASS: a search across rooms found an encrypted message on this device while the homeserver was paused. Opening it restored the encrypted room and its draft.", flush=True)
+        sys.exit(0)
+    if sys.argv[1:] == ["--message-sharing"]:
+        from message_sharing_journey import run as check_message_sharing
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        check_message_sharing(alice, bob, until)
         sys.exit(0)
     if sys.argv[1:] == ["--message-selection"]:
         from message_selection_journey import run as check_message_selection

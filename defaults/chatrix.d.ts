@@ -265,6 +265,8 @@ declare module "chatrix" {
   export function redactMessage(roomId: string, row: string, reason: string): Promise<void>;
   export function reportMessage(roomId: string, row: string, reason: string): Promise<void>;
   export function messageLink(roomId: string, row: string): Promise<string>;
+  /** Open the share dialog for a sent event in the active timeline. */
+  export function openMessageShare(roomId: string, row: string): Promise<void>;
   export function retryMessage(roomId: string, row: string): Promise<void>;
   export function cancelMessage(roomId: string, row: string): Promise<void>;
   export interface AttachmentDraft { id: MediaRef; name: string; type: string; size: number }

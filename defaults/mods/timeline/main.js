@@ -11,7 +11,7 @@ import { descendantsOf } from "./spaces.js";
 import { audioControl, VideoPlayer } from "./audio.js";
 import { mapLink } from "./share.js";
 import { quotedSelection } from "./format.js";
-import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText } from "chatrix";
+import { audioPlayback, toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, openMessageShare } from "chatrix";
 
 const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
@@ -178,7 +178,7 @@ export default class Timeline extends View {
         if (mediaPreviewOverride(r.eventId) !== null) actions.push("Use room setting");
       }
       if (r.editable) actions.push("Edit");
-      actions.push("Copy link");
+       actions.push("Copy link", "Share");
       if (!r.own) actions.push("Report");
       const permissions = rooms().find(room => room.id === this.room);
       const mayRedact = r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers;
@@ -245,12 +245,13 @@ export default class Timeline extends View {
             cx.spawn(async () => { await openProfile(r.sender); });
             return;
           }
-          if (!["Download", "Hide preview", "Show preview", "Use room setting"].includes(name)) return choose(name, cx);
+           if (!["Download", "Share", "Hide preview", "Show preview", "Use room setting"].includes(name)) return choose(name, cx);
           const room = this.room;
           this.busy = true; this.error = ""; cx.notify();
           cx.spawn(async cx => {
             try {
-              if (name === "Download") await downloadAttachment(room, r.eventId);
+               if (name === "Share") await openMessageShare(room, r.id);
+               else if (name === "Download") await downloadAttachment(room, r.eventId);
               else if (name === "Use room setting") await setMediaPreview(room, r.id);
               else await setMediaPreview(room, r.id, name === "Show preview");
               if (this.target === r.id) this.target = null;

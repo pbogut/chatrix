@@ -1,0 +1,171 @@
+use crate::bridge::FramePage;
+use gpui::{prelude::*, *};
+use gpui_base::Button;
+use matrix_sdk_crypto::matrix_sdk_qrcode::qrcode::QrCode;
+use std::sync::Arc;
+
+struct Link {
+    url: String,
+    qr: Option<Arc<Image>>,
+}
+
+impl Link {
+    fn new(url: String, show_qr: bool) -> Self {
+        let qr = if show_qr {
+            QrCode::new(url.as_bytes())
+                .ok()
+                .and_then(|code| crate::backend::qr_image(&code).ok())
+        } else {
+            None
+        };
+        Self { url, qr }
+    }
+}
+
+pub(super) struct ShareMessage {
+    event_link: Link,
+    room_link: Link,
+    show_qr: bool,
+    show_social: bool,
+    specific_event: bool,
+    copied: bool,
+    focus: FocusHandle,
+    close: async_channel::Sender<FramePage>,
+}
+
+impl ShareMessage {
+    pub fn new(
+        event_link: String,
+        room_link: String,
+        defaults: &crate::config::SettingDefaults,
+        close: async_channel::Sender<FramePage>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        let show_qr = defaults.share_qr_code.unwrap_or(true);
+        Self {
+            event_link: Link::new(event_link, show_qr),
+            room_link: Link::new(room_link, show_qr),
+            show_qr,
+            show_social: defaults.share_social.unwrap_or(true),
+            specific_event: true,
+            copied: false,
+            focus,
+            close,
+        }
+    }
+
+    fn link(&self) -> &Link {
+        if self.specific_event {
+            &self.event_link
+        } else {
+            &self.room_link
+        }
+    }
+}
+
+impl Render for ShareMessage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let button = |id: &'static str, label: &'static str| {
+            Button::new(id)
+                .accessibility_label(label)
+                .border_1()
+                .rounded_md()
+                .py_1()
+                .px_2()
+                .child(label)
+        };
+        let choice = if self.specific_event {
+            "Link to this message: on"
+        } else {
+            "Link to this message: off"
+        };
+        div()
+            .flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    let _ = this.close.try_send(FramePage::Chat);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .p_5()
+                    .gap_3()
+                    .w(px(480.))
+                    .max_w_full()
+                    .child(div().text_xl().child("Share message"))
+                    .when_some(self.link().qr.clone(), |el, code| {
+                        el.child(img(code).size(px(200.)))
+                    })
+                    .when(self.show_qr && self.link().qr.is_none(), |el| {
+                        el.child("QR code unavailable for this link")
+                    })
+                    .child(self.link().url.clone())
+                    .child(
+                        button("link-target", choice).on_click(cx.listener(|this, _, _, cx| {
+                            this.specific_event = !this.specific_event;
+                            this.copied = false;
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        button(
+                            "copy-link",
+                            if self.copied {
+                                "Link copied"
+                            } else {
+                                "Copy link"
+                            },
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                this.link().url.clone(),
+                            ));
+                            this.copied = true;
+                            cx.notify();
+                        })),
+                    )
+                    .when(self.show_social, |el| {
+                        let services = [
+                            (
+                                "Facebook",
+                                "https://www.facebook.com/sharer/sharer.php",
+                                "u",
+                            ),
+                            ("Twitter", "https://twitter.com/home", "status"),
+                            (
+                                "LinkedIn",
+                                "https://www.linkedin.com/shareArticle?mini=true",
+                                "url",
+                            ),
+                            ("Reddit", "https://www.reddit.com/submit", "url"),
+                            ("Email", "mailto:", "body"),
+                        ];
+                        el.child(div().flex().flex_wrap().gap_2().children(services.map(
+                            |(name, base, key)| {
+                                button(name, name).on_click(cx.listener(move |this, _, _, cx| {
+                                    let mut url =
+                                        reqwest::Url::parse(base).expect("fixed sharing URL");
+                                    url.query_pairs_mut().append_pair(key, &this.link().url);
+                                    cx.open_url(url.as_str());
+                                }))
+                            },
+                        )))
+                    })
+                    .child(
+                        button("close", "Close").on_click(cx.listener(|this, _, _, _| {
+                            let _ = this.close.try_send(FramePage::Chat);
+                        })),
+                    ),
+            )
+    }
+}

@@ -399,6 +399,17 @@ The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a99
 | Tray > Show/Hide | Linux or Windows, tray enabled | Hide and restore the window, then continue typing the same draft. |
 | Tray > Quit | Linux or Windows, tray enabled | Quit from the tray and check that the process exits. |
 
+## Message menu > Share
+
+The [share dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/ShareDialog.tsx) starts with the selected event's permalink. `--message-sharing` exercises these controls in a DM.
+
+| Control | Choices and scope | Effect and test |
+|---|---|---|
+| Link to this message | On each time the message dialog opens; off selects the room | Bob opens Alice's event link from another room. Turning it off removes the event ID. |
+| Copy link | Current dialog selection | The clipboard contains the event or room permalink. Closing the dialog preserves the draft. |
+| QR code | Deployment `UIFeature.shareQrCode`, on by default | Both on-screen codes decode to the copied links. Turning the feature off removes the code but keeps Copy link. |
+| Facebook / Twitter / LinkedIn / Reddit / Email | Deployment `UIFeature.shareSocial`, on by default | The system URL handler receives the chosen permalink in the service's query or email body. Disabling these buttons leaves the QR code available. |
+
 ## User settings > Keyboard
 
 Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/KeyboardUserSettingsTab.tsx) lists shortcuts. It does not edit or store key bindings. The [action list](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcuts.ts) supplies the defaults. [Display rules](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcutUtils.ts) account for the OS, desktop client and composer settings. `Mod` below means Ctrl on Linux and Windows, Cmd on macOS. Rows without a named journey describe checks still to run.
