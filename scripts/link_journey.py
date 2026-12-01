@@ -165,3 +165,22 @@ def links(alice, bob, api, until):
     until("originating composer restored", lambda: alice.selected() == dm)
     assert not any("Mango" in row["text"] for row in alice.words())
     print("PASS: /query opened the existing DM. /msg sent literal text to that DM and retained its separate unsent draft. Neither command created another room.", flush=True)
+
+    clover = api(bob, "createRoom", "POST", {
+        "name":"Clover", "room_alias_name":"clover", "preset":"public_chat",
+    })["room_id"]
+    alice.send("/view #clover")
+    alice.click("Cancel", right=438)
+    assert alice.selected() == dm and clover not in api(alice, "joined_rooms")["joined_rooms"]
+    alice.send("/j " + clover + " chatrix.test")
+    until("joined Clover by routed ID", lambda: alice.selected() == clover)
+    assert clover in api(alice, "joined_rooms")["joined_rooms"]
+    alice.send("/goto " + link)
+    alice.see("Obelisk", left=440)
+    assert alice.selected() == room
+    alice.send("/join #clover")
+    until("returned to Clover by short alias", lambda: alice.selected() == clover)
+    alice.send("/goto " + source)
+    alice.see("MapleDraft", left=440)
+    assert alice.selected() == source
+    print("PASS: /view previewed a short alias without joining. /j joined by routed ID. /goto opened the historical event and restored the encrypted room's own draft.", flush=True)

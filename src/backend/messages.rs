@@ -73,6 +73,7 @@ pub(super) enum ComposerAction {
     Topic,
     SetTopic(String),
     MarkDirect(bool),
+    OpenRoom { address: String, join: bool },
     DirectChat(matrix_sdk::ruma::OwnedUserId, String),
     People(super::People),
     Rename(super::EditTarget, String),
@@ -98,6 +99,13 @@ pub(super) fn composer_action(
     let message = match name {
         "help" => return Ok(ComposerAction::Help),
         "rageshake" | "bugreport" => return Ok(ComposerAction::BugReport(arg.into())),
+        "join" | "j" | "goto" | "view" => {
+            room_context.context("use this command in the room composer")?;
+            return Ok(ComposerAction::OpenRoom {
+                address: arg.into(),
+                join: matches!(name, "join" | "j"),
+            });
+        }
         "converttodm" | "converttoroom" => {
             room_context.context("use this command in the room composer")?;
             ensure!(arg.is_empty(), "Usage: /{name}");

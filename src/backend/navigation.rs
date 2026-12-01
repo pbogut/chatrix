@@ -1,9 +1,9 @@
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
-    RoomState,
+    Client, Room, RoomState,
     ruma::{
-        EventId, MatrixToUri, MatrixUri, OwnedEventId, OwnedRoomId, OwnedServerName, RoomId,
-        matrix_uri::MatrixId,
+        EventId, MatrixToUri, MatrixUri, OwnedEventId, OwnedRoomId, OwnedServerName, RoomAliasId,
+        RoomId, ServerName, matrix_uri::MatrixId,
     },
 };
 use serde::Serialize;
@@ -53,32 +53,55 @@ impl State {
     }
 }
 
-impl Actor {
-    pub(super) async fn open_link(&mut self, link: &str) -> Result<()> {
-        let link = link.trim();
-        let (target, mut via) = if link.starts_with("https://matrix.to/") {
-            let uri = MatrixToUri::parse(link).context("invalid matrix.to link")?;
-            (uri.id().clone(), uri.via().to_vec())
+fn parse_link(link: &str) -> Result<(MatrixId, Vec<OwnedServerName>)> {
+    if link.starts_with("https://matrix.to/") {
+        let uri = MatrixToUri::parse(link).context("invalid matrix.to link")?;
+        Ok((uri.id().clone(), uri.via().to_vec()))
+    } else {
+        let uri = MatrixUri::parse(link).context("enter a matrix: or https://matrix.to/ link")?;
+        Ok((uri.id().clone(), uri.via().to_vec()))
+    }
+}
+
+impl LinkedRoom {
+    pub(super) async fn from_command(client: &Client, args: &str) -> Result<Self> {
+        let mut words = args.split_whitespace();
+        let address = words
+            .next()
+            .context("enter a room ID, alias or permalink")?;
+        let (target, via) = if address.starts_with('!') {
+            let via = words
+                .map(ServerName::parse)
+                .collect::<Result<Vec<_>, _>>()?;
+            (MatrixId::Room(RoomId::parse(address)?), via)
         } else {
-            let uri =
-                MatrixUri::parse(link).context("enter a matrix: or https://matrix.to/ link")?;
-            (uri.id().clone(), uri.via().to_vec())
-        };
-        let (id, event) = match target {
-            MatrixId::User(user) => {
-                self.people(People::Open(user.to_string())).await?;
-                self.handle.edit(|s| {
-                    s.room_list_page = RoomListPage::Rooms;
-                    s.narrow_navigation = false;
-                });
-                return Ok(());
+            ensure!(words.next().is_none(), "expected one room address");
+            if address.starts_with('#') {
+                let alias = if address.contains(':') {
+                    RoomAliasId::parse(address)?
+                } else {
+                    let domain = client.user_id().context("sign in first")?.server_name();
+                    RoomAliasId::parse(format!("{address}:{domain}"))?
+                };
+                (MatrixId::RoomAlias(alias), vec![])
+            } else {
+                parse_link(address)?
             }
+        };
+        Self::resolve(client, target, via).await
+    }
+
+    async fn resolve(
+        client: &Client,
+        target: MatrixId,
+        mut via: Vec<OwnedServerName>,
+    ) -> Result<Self> {
+        let (id, event) = match target {
             MatrixId::Room(id) => (id.into(), None),
             MatrixId::RoomAlias(alias) => (alias.into(), None),
             MatrixId::Event(room, event) => (room, Some(event)),
-            _ => anyhow::bail!("unsupported Matrix link"),
+            _ => anyhow::bail!("expected a room or event link"),
         };
-        let client = &self.account.as_ref().context("sign in first")?.client;
         let room_id = match <&RoomId>::try_from(&*id) {
             Ok(id) => id.to_owned(),
             Err(alias) => {
@@ -91,18 +114,61 @@ impl Actor {
                 resolved.room_id
             }
         };
-        if let Some(room) = client
-            .get_room(&room_id)
+        Ok(Self {
+            room: room_id,
+            event,
+            via,
+        })
+    }
+
+    pub(super) async fn join_if_needed(&self, client: &Client) -> Result<Option<Room>> {
+        if client
+            .get_room(&self.room)
+            .is_some_and(|r| r.state() == RoomState::Joined)
+        {
+            return Ok(None);
+        }
+        let joined = client.join_room_by_id_or_alias((&*self.room).into(), &self.via).await?;
+        Ok(Some(joined))
+    }
+}
+
+impl Actor {
+    pub(super) async fn open_link(&mut self, link: &str) -> Result<()> {
+        let (target, via) = parse_link(link.trim())?;
+        if let MatrixId::User(user) = target {
+            self.people(People::Open(user.to_string())).await?;
+            self.handle.edit(|s| {
+                s.room_list_page = RoomListPage::Rooms;
+                s.narrow_navigation = false;
+            });
+            return Ok(());
+        }
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let link = LinkedRoom::resolve(client, target, via).await?;
+        self.show_linked_room(link, None).await
+    }
+
+    pub(super) async fn show_linked_room(
+        &mut self,
+        link: LinkedRoom,
+        newly_joined: Option<Room>,
+    ) -> Result<()> {
+        if let Some(room) = newly_joined {
+            Box::pin(self.open_joined(&room)).await?;
+            self.visit_linked_room(&room, link.event.as_deref()).await
+        } else if let Some(room) = self
+            .account
+            .as_ref()
+            .context("sign in first")?
+            .client
+            .get_room(&link.room)
             .filter(|r| r.state() == RoomState::Joined)
         {
-            self.visit_linked_room(&room, event.as_deref()).await
+            self.visit_linked_room(&room, link.event.as_deref()).await
         } else {
             self.handle
-                .show_room_list_page(RoomListPage::LinkedRoom(LinkedRoom {
-                    room: room_id,
-                    event,
-                    via,
-                }));
+                .show_room_list_page(RoomListPage::LinkedRoom(link));
             Ok(())
         }
     }
@@ -115,11 +181,8 @@ impl Actor {
         };
         ensure!(link.room.as_str() == expected, "room link changed");
         let client = &self.account.as_ref().context("sign in first")?.client;
-        let room = client
-            .join_room_by_id_or_alias((&*link.room).into(), &link.via)
-            .await?;
-        self.open_joined(&room).await?;
-        self.visit_linked_room(&room, link.event.as_deref()).await
+        let room = link.join_if_needed(client).await?;
+        self.show_linked_room(link, room).await
     }
 
     async fn visit_linked_room(

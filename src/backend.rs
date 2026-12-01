@@ -1557,7 +1557,16 @@ impl Actor {
             }
             return Ok(Value::Null);
         }
+        // Joining at an event loads room state and a historical timeline. Keep
+        // the general command handler's stack frame out of that SDK call chain.
+        if let Command::Room(action) = c {
+            return Box::pin(self.manage_room(action)).await;
+        }
         let account = self.account.clone().context("sign in first")?;
+        Box::pin(self.signed_in_command(c, account)).await
+    }
+
+    async fn signed_in_command(&mut self, c: Command, account: Arc<Account>) -> Result<Value> {
         let client = &account.client;
         let record_search = matches!(&c, Command::SelectSearchResult(_));
         match c {
@@ -1616,6 +1625,7 @@ impl Actor {
                 let room_context = root.is_none().then_some(room.as_str());
                 let mut dialog = Value::Null;
                 let mut direct_chat = None;
+                let mut room_link = None;
                 match messages::composer_action(&body, markdown, commands, room_context)? {
                     messages::ComposerAction::Help => {
                         dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some(),
@@ -1657,6 +1667,11 @@ impl Actor {
                     messages::ComposerAction::MarkDirect(direct) => {
                         people::mark_direct_chat(timeline.room(), direct).await?;
                     }
+                    messages::ComposerAction::OpenRoom { address, join } => {
+                        let link = navigation::LinkedRoom::from_command(client, &address).await?;
+                        let joined = if join { link.join_if_needed(client).await? } else { None };
+                        room_link = Some((link, joined));
+                    }
                     messages::ComposerAction::DirectChat(user, text) => {
                         let destination = people::direct_chat(client, &user).await?;
                         if !text.is_empty() {
@@ -1681,12 +1696,15 @@ impl Actor {
                 if let Some(destination) = direct_chat {
                     Box::pin(self.select_direct_chat(&destination)).await?;
                 }
+                if let Some((link, joined)) = room_link {
+                    Box::pin(self.show_linked_room(link, joined)).await?;
+                }
                 return Ok(dialog);
             }
             Command::Message { room, row, action } => {
                 return self.message_action(&room, &row, action).await;
             }
-            Command::Room(action) => return self.manage_room(action).await,
+            Command::Room(_) => unreachable!("room management is dispatched separately"),
             Command::Appearance(key, value) => {
                 ensure!(
                     !matches!(key.as_str(), "feature_bridge_state" | "feature_mjolnir")

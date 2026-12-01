@@ -362,6 +362,8 @@ export default class Account extends View {
           ["/ignore @user:server", "Hide new messages from this user."], ["/unignore @user:server", "Show their new messages again."],
         ]);
         if (!thread) group("Room and profile", [
+          ["/join, /j <room>", "Join a room by ID, alias or link."],
+          ["/goto, /view <room>", "Open a room or preview it before joining."],
           ["/nick <name>", "Change your account display name."], ["/myroomnick <name>, /roomnick <name>", "Change your name in this room."],
           ["/roomname <name>", "Rename this room."], ["/topic [topic]", "Read or change the room topic."],
           ["/converttodm, /converttoroom", "Change whether this room appears under People."],
