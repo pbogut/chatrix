@@ -288,7 +288,8 @@ def capture(root, output, mode):
     config.write_text(json.dumps({
         "default_server_config": {"m.homeserver": {"base_url": server, "server_name": "chatrix.test"}},
         "force_verification": False, "default_theme": "dark", "disable_guests": True,
-        "show_labs_settings": True, "setting_defaults": {"analyticsOptIn": False},
+        "show_labs_settings": True, "setting_defaults": {"analyticsOptIn": False,
+            **({"UIFeature.allowCreatingPublicSpaces":False} if mode == "--public-spaces" else {})},
         **({"posthog":{"project_api_key":"fixture", "api_host":server}} if mode in ("--session-records", "--analytics") else {}),
         **({"integrations_rest_url":"https://manager.example", "integrations_ui_url":"https://manager.example/ui"} if mode == "--integration-provisioning" else {}),
         "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir"},
@@ -367,6 +368,10 @@ def capture(root, output, mode):
                     if mode == "--visual":
                         from visual_journey import capture_element
                         capture_element(page, shot)
+                        return
+                    if mode == "--public-spaces":
+                        from public_spaces_journey import element
+                        element(page, server, session)
                         return
                     if mode is None or mode == "--reference":
                         fallback = page.get_by_role("button", name="User menu").first.locator("[data-color]").first

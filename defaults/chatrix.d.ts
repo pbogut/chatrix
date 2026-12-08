@@ -35,6 +35,8 @@ declare module "chatrix" {
     showMentionAvatars: boolean; mentionAvatarsDeviceOverride: boolean; mentionAvatarsInherited: boolean;
     useOnlyCurrentProfiles: boolean; currentProfilesDeviceOverride: boolean; currentProfilesInherited: boolean;
     locationSharing: boolean;
+    /** Deployment choice for creating public spaces; private creation stays available. */
+    allowPublicSpaces: boolean;
     /** Visibility is effective for the open room. The inherited flags report whether the account has an explicit global choice. */
     showRedactions: boolean; redactionsInherited: boolean;
     showJoinLeaves: boolean; joinLeavesInherited: boolean;
@@ -151,6 +153,7 @@ declare module "chatrix" {
   export function otherRooms(): OtherRoom[];
   export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
   export function roomCreationPolicy(): Record<"public" | "private" | "direct", {enabled: boolean; locked: boolean}>;
+  /** Rejects public creation when presentation().allowPublicSpaces is false. */
   export function createSpace(name: string, publicSpace: boolean, aliasLocalpart: string, topic: string): Promise<string>;
   export function setSpaceChild(spaceId: string, childId: string, suggested: boolean, order: string): Promise<void>;
   /** Include DMs with members of this space and its subspaces. Omit enabled to reset. */

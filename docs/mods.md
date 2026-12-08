@@ -49,6 +49,8 @@ With a maximised widget, the `"when":"chatTimeline"` column moves to the right. 
 
 A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.
 
+`presentation().allowPublicSpaces` reports the deployment's public-space creation choice. Use it when offering the public/private selector. `createSpace()` rejects a public request when the setting is off; private creation stays available.
+
 | Exports | What a chat mod can do |
 |---|---|
 | `rooms()`, `selectedSpace()`, `selectSpace(id)`, `sidebar()` | Read joined rooms and spaces, their child rooms and the account's sidebar choices. A room summary includes its `canonicalAlias`, its history and encryption settings in `access`, and the member's `access.canEditTopic` permission. An empty ID selects **All**. `home-space` selects Home, `orphans-space` selects rooms outside a space, and `video-rooms-space` selects call rooms when the group is enabled. |

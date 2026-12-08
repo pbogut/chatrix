@@ -687,6 +687,11 @@ with ExitStack() as cleanup:
         alice.login()
         capture_chatrix(alice, Path(os.environ["CHATRIX_TEST_ARTIFACTS"]), until)
         sys.exit(0)
+    if sys.argv[1:] == ["--public-spaces"]:
+        from public_spaces_journey import chatrix
+        alice.login()
+        chatrix(alice, SERVER, until, lambda: Desktop("laptop", root, cleanup))
+        sys.exit(0)
     if sys.argv[1:] in (["--registration"], ["--registration-token"]):
         from update_feed_fixture import ReleaseFeed
         feed = ReleaseFeed(cleanup, SERVER, "v99.1.0")

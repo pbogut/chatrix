@@ -200,7 +200,7 @@ if [[ ${1:-} == --notification-email || ${1:-} == --registration-token || ${1:-}
 fi
 CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" alice bob chatrix-test-password "${1:-}")
 export CHATRIX_TEST_ROOM
-if [[ ${1:-} == --reference || ${1:-} == --keyboard || ${1:-} == --visual || ${1:-} == --desktop-menus || ${1:-} == --room-order || ${1:-} == --themes ]]; then
+if [[ ${1:-} == --reference || ${1:-} == --keyboard || ${1:-} == --visual || ${1:-} == --desktop-menus || ${1:-} == --room-order || ${1:-} == --themes || ${1:-} == --public-spaces ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     if [[ $1 == --visual ]]; then
         # Opening the DM in Element clears Alice's unread mention on every

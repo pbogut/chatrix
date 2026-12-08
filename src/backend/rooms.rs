@@ -754,6 +754,8 @@ impl Actor {
                 alias,
                 topic,
             } => {
+                ensure!(!public || self.deployment.setting_defaults.allow_public_spaces != Some(false),
+                    "public space creation disabled by deployment");
                 use matrix_sdk::ruma::{
                     events::room::history_visibility::{
                         HistoryVisibility, RoomHistoryVisibilityEventContent,

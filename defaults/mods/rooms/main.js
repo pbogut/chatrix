@@ -498,21 +498,23 @@ export default class Rooms extends View {
     const invites = otherRooms().filter(r => r.membership === "invited").length;
     const target = joined.find(r => r.id === this.contextRoom);
     if (page === "createSpace") {
+      const {allowPublicSpaces} = presentation();
       if (!this.creating) {
         this.creating = true; this.spacePublic = false; this.notice = ""; this.spaceName.set_value(""); this.alias.set_value(""); this.topic.set_value("");
       }
+      if (!allowPublicSpaces) this.spacePublic = false;
       const field = input => Input.new(input).h(36).p(5).bg(colors.field);
       return root.child(v_flex().gap(8).child(div().font_semibold().child("Create space"))
         .child(field(this.spaceName)).child(field(this.topic))
-        .child(chip(this.spacePublic ? "Public: anyone can join" : "Private: invite only", false, cx => {
+        .child(allowPublicSpaces ? chip(this.spacePublic ? "Public: anyone can join" : "Private: invite only", false, cx => {
           if (!this.busy) { this.spacePublic = !this.spacePublic; cx.notify(); }
-        }))
+        }, "Space visibility: " + (this.spacePublic ? "public" : "private")) : div().child("Private: invite only"))
         .when(this.spacePublic, el => el.child(field(this.alias)))
         .child(chip("Save space", false, cx => this.run(cx, async () => {
           await createSpace(this.spaceName.value(), this.spacePublic, this.alias.value(), this.topic.value());
           showRoomListPage("rooms");
-        })))
-        .child(chip("Cancel", false, () => { if (!this.busy) showRoomListPage("rooms"); }))
+        }), "Save space"))
+        .child(chip("Cancel", false, () => { if (!this.busy) showRoomListPage("rooms"); }, "Cancel space creation"))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
     this.creating = false;

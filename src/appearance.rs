@@ -491,6 +491,7 @@ impl Appearance {
             "stickersButtonDeviceOverride":self.show_stickers_button.is_some(), "accountStickersButton":account_stickers,
             "stickersButtonInherited":account.show_stickers_button.is_none(),
             "locationSharing":defaults.location_sharing.unwrap_or(true),
+            "allowPublicSpaces":defaults.allow_public_spaces.unwrap_or(true),
             "accountPollsButton":account_polls_button,"pollsButtonInherited":account.show_polls_button.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autocompleteDelay":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
