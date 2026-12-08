@@ -721,6 +721,8 @@ impl Actor {
                 public,
                 encrypted,
             } => {
+                ensure!(!public || self.deployment.setting_defaults.allow_public_rooms != Some(false),
+                    "public room creation disabled by deployment");
                 ensure!(!name.trim().is_empty(), "enter a room name");
                 let policy = super::room_creation::RoomCreationPolicy::read(client).await?;
                 let choice = if public { policy.public } else { policy.private };

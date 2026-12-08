@@ -222,7 +222,8 @@ export default class Rooms extends View {
         .child(room ? entry(room) : "This invitation is no longer pending.")
         .when(!!this.notice, el => el.child(this.notice));
     }
-    const { showNsfwPublicRooms } = presentation();
+    const { showNsfwPublicRooms, allowPublicRooms } = presentation();
+    if (!allowPublicRooms) this.public = false;
     const policy = roomCreationPolicy()[this.public ? "public" : "private"];
     const encrypted = policy.locked ? policy.enabled : this.encrypted ?? policy.enabled;
     const servers = directoryServers();
@@ -248,9 +249,9 @@ export default class Rooms extends View {
         })))
         .when(!!this.page.next, d => d.child(button("more", "More results", cx => this.search(cx, true)))))
       .child(div().font_semibold().child("Create room"))
-      .child(button("visibility", this.public ? "Public and listed" : "Private", cx => {
+      .child(allowPublicRooms ? button("visibility", this.public ? "Public and listed" : "Private", cx => {
         this.public = !this.public; this.encrypted = null; cx.notify();
-      }))
+      }) : div().child("Private"))
       .child(policy.locked ? div().child(encrypted ? "Encryption required by server" : "Encryption disabled by server")
         : button("encryption", encrypted ? "Encryption: on" : "Encryption: off", cx => { this.encrypted = !encrypted; cx.notify(); }))
       .child(button("create", "Create with this name", cx => this.run(cx, async () => {

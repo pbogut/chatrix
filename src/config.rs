@@ -186,6 +186,8 @@ pub struct SettingDefaults {
     pub location_sharing: Option<bool>,
     #[serde(rename = "UIFeature.allowCreatingPublicSpaces")]
     pub allow_public_spaces: Option<bool>,
+    #[serde(rename = "UIFeature.allowCreatingPublicRooms")]
+    pub allow_public_rooms: Option<bool>,
     #[serde(rename = "UIFeature.widgets")]
     pub widgets: Option<bool>,
     #[serde(rename = "UIFeature.urlPreviews")]

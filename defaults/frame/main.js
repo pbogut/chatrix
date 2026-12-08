@@ -2183,6 +2183,7 @@ export default class Account extends View {
         this.run(cx, "roomVersion", id, "reviewAccess", rule);
       });
       const createInstead = (isPublic, cx) => {
+        isPublic = isPublic && s.presentation.allowPublicRooms;
         this.newRoom = {name:InputState.new({placeholder:"Room name"}), public:isPublic, encrypted:!isPublic};
         this.confirmPublic = false; this.confirmEncryption = null;
         this.newRoom.name.focus(); cx.notify();
@@ -2208,9 +2209,9 @@ export default class Account extends View {
         const encrypted = policy.locked ? policy.enabled : draft.encrypted ?? policy.enabled;
         content.child(div().font_semibold().child("Create a new room"))
           .child(field("Name of the new room", draft.name))
-          .child(button("new-room-access", draft.public ? "Public and listed" : "Private", cx => {
+          .child(s.presentation.allowPublicRooms ? button("new-room-access", draft.public ? "Public and listed" : "Private", cx => {
             if (!this.busy) { draft.public = !draft.public; draft.encrypted = null; cx.notify(); }
-          }))
+          }) : label("Private"))
           .child(policy.locked ? label(encrypted ? "Encryption required by server" : "Encryption disabled by server")
             : button("new-room-encryption", encrypted ? "Encryption: on" : "Encryption: off", cx => {
             if (!this.busy) { draft.encrypted = !encrypted; cx.notify(); }

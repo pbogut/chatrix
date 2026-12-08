@@ -37,6 +37,8 @@ declare module "chatrix" {
     locationSharing: boolean;
     /** Deployment choice for creating public spaces; private creation stays available. */
     allowPublicSpaces: boolean;
+    /** Deployment choice for creating public rooms; existing room access is unchanged. */
+    allowPublicRooms: boolean;
     /** Visibility is effective for the open room. The inherited flags report whether the account has an explicit global choice. */
     showRedactions: boolean; redactionsInherited: boolean;
     showJoinLeaves: boolean; joinLeavesInherited: boolean;
@@ -151,6 +153,7 @@ declare module "chatrix" {
   export interface OtherRoom { id: string; name: string; space: boolean; direct: boolean; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
   export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
   export function otherRooms(): OtherRoom[];
+  /** Rejects public creation when presentation().allowPublicRooms is false. */
   export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
   export function roomCreationPolicy(): Record<"public" | "private" | "direct", {enabled: boolean; locked: boolean}>;
   /** Rejects public creation when presentation().allowPublicSpaces is false. */

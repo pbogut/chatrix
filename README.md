@@ -138,6 +138,8 @@ Choose **Attach**, drop a file onto the chat, or paste an image or copied file i
 
 The plus button below the spaces opens **Create space**. Deployments can set `UIFeature.allowCreatingPublicSpaces` to `false` in `config.json` under `setting_defaults` to offer only private spaces. Removing the key restores public creation.
 
+`UIFeature.allowCreatingPublicRooms` controls the public choice in room creation separately. When it is `false`, the directory and the alternative creation form in room settings create private rooms. Existing rooms keep their access rules.
+
 Click an image in a room or thread to open the viewer. Use the wheel to zoom around the pointer and drag to pan. Rotate left or right to turn the picture. **Download image** or Ctrl+S (Cmd+S on macOS) saves the original, regardless of rotation. Escape returns to chat.
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.

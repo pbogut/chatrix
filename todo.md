@@ -64,6 +64,8 @@ The room and thread composers use a paperclip for the file picker. `--video` mea
 
 `--public-spaces` disables public creation in Element and Chatrix through `UIFeature.allowCreatingPublicSpaces`. Both create private spaces without aliases. Chatrix keeps the restriction after restart, rejects a public request from a personal mod and restores the public selector when the deployment removes the key. Another device and the open draft are unaffected.
 
+`--public-rooms` checks the independent `UIFeature.allowCreatingPublicRooms` setting. Element and Chatrix create encrypted private rooms. Chatrix applies the choice to both creation entry points and the mod API, retains it after restart and restores public creation when the key is removed. Existing room access and the original draft stay intact.
+
 The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
 
 On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without losing either room's draft. Opening Home after going back starts a new forward history.
