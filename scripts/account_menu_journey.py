@@ -29,6 +29,8 @@ def run(app, until):
     focus("Account menu")
     app.xdo("key", "Return")
     focused("My profile")
+    assert "Manage account" not in json.loads(app.accessible_controls())
+    assert "Feedback" not in json.loads(app.accessible_controls())
     for key, label in [("Up", "All settings"), ("Down", "My profile"),
                        ("Down", "Welcome home"), ("End", "All settings"), ("Home", "My profile")]:
         app.xdo("key", key)

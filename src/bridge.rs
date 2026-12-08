@@ -95,6 +95,7 @@ pub enum FramePage {
     Security,
     LinkDevice,
     Feedback,
+    ManageAccount,
     WidgetPermission(String),
     Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager>, screen:crate::backend::ManagerScreen },
     Stickers { target: AttachmentTarget, session: String, picker: Option<crate::backend::stickers::Picker>, manager: Option<crate::backend::IntegrationManager> },
@@ -530,7 +531,7 @@ pub fn chat(
                 "directoryServers" => s.directory_servers(),
                 "sidebar" => json!(s.preferences.sidebar),
                 "accountMenuOpen" => json!(s.account_menu_open),
-                "accountMenuActions" => json!({"feedback":feedback_enabled}),
+                "accountMenuActions" => json!({"feedback":feedback_enabled, "manageAccount":s.account_management.is_some()}),
                 "spaceRailExpanded" => json!(s.space_rail_expanded),
                 "myProfile" => match &s.identity {
                     Some(identity) => json!(identity),
@@ -1242,6 +1243,7 @@ pub fn chat(
                     "sessions" => FramePage::Sessions,
                     "linkDevice" => FramePage::LinkDevice,
                     "feedback" => FramePage::Feedback,
+                    "manageAccount" => FramePage::ManageAccount,
                     _ => return Err(HostError::new("unknown account settings page")),
                 },
             };
@@ -1383,6 +1385,7 @@ pub fn account(
     let security = matches!(initial_page, FramePage::Security);
     let link_device = matches!(initial_page, FramePage::LinkDevice);
     let feedback = matches!(initial_page, FramePage::Feedback);
+    let manage_account = matches!(initial_page, FramePage::ManageAccount);
     let stickers_page = matches!(initial_page, FramePage::Stickers { .. });
     let manager_page = matches!(initial_page, FramePage::Integrations { .. }) || stickers_page;
     let picker_launch = match &initial_page {
@@ -1694,7 +1697,8 @@ pub fn account(
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|(id, tab)| s.rooms.iter().find(|r| &r.id == id)
                     .map(|r| json!({"id":r.id,"space":r.space,"tab":tab}))),
-                "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device, "feedbackSettings":feedback,
+                "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device,
+                "feedbackSettings":feedback, "manageAccountSettings":manage_account,
                 "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),

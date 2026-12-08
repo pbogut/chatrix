@@ -134,6 +134,18 @@ export default class Account extends View {
       this.feedbackPage = true;
       this.run(cx, "about");
     }
+    if (initial.manageAccountSettings) {
+      this.busy = true;
+      cx.spawn(async cx => {
+        try {
+          const account = await perform("editProfile", "account", "", "read");
+          if (!account.manageAccount) throw new Error("This homeserver does not provide an account management page.");
+          cx.open_url(account.manageAccount);
+          closeSettings();
+        } catch (error) { this.error = String(error.message || error); }
+        this.busy = false; cx.notify();
+      });
+    }
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
     else if (room?.tab === "developer") this.toolbox = {room:room.id};
     else if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab === "security");

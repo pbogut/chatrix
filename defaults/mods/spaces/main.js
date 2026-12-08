@@ -9,7 +9,7 @@ export default class Spaces extends View {
   init(_, cx) {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
-    this.accountItems = Array.from({length:6}, () => cx.focus_handle());
+    this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
   quickSettings({colors, theme, customThemes, developerMode, fontDelta}, expanded) {
@@ -185,7 +185,8 @@ export default class Spaces extends View {
               if (!["up", "down", "home", "end"].includes(event.key)) return;
               if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
               const items = this.accountItems.filter((_, index) =>
-                (index !== 0 || !!me) && (index !== 4 || accountActions.feedback));
+                (index !== 0 || !!me) && (index !== 4 || accountActions.manageAccount)
+                && (index !== 5 || accountActions.feedback));
               const current = items.findIndex(handle => handle.is_focused());
               const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
                 : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
@@ -197,8 +198,9 @@ export default class Spaces extends View {
              .child(item("home-page", "Welcome home", 1, () => openHome()))
              .child(item("link-device", "Link new device", 2, () => openSettings("linkDevice")))
              .child(item("security", "Security & Privacy", 3, () => openSettings("security")))
-             .when(accountActions.feedback, el => el.child(item("feedback", "Feedback", 4, () => openSettings("feedback"))))
-              .child(item("all-settings", "All settings", 5, () => openSettings()))))
+             .when(accountActions.manageAccount, el => el.child(item("manage-account", "Manage account", 4, () => openSettings("manageAccount"))))
+             .when(accountActions.feedback, el => el.child(item("feedback", "Feedback", 5, () => openSettings("feedback"))))
+              .child(item("all-settings", "All settings", 6, () => openSettings()))))
           .child(Button.new("expand-spaces").accessibility_label(toggleLabel).tooltip(toggleLabel)
             .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))

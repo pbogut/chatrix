@@ -72,6 +72,8 @@ The same journey opens Security & Privacy directly and follows Link new device o
 
 `--diagnostics` checks the account menu's conditional Feedback entry. With reporting off it is absent. Local reporting offers downloads without a Send action. The remote form sends nothing on cancellation and submits only after Send logs. Both cancellation and completion preserve the room draft; rejected submissions retain their context for retry.
 
+`--managed-account` opens the provider's management URL from the account menu and My profile. After restart, Enter on Manage account opens the same URL with the draft intact. Device-management links preserve the provider's query parameters and add the requested device ID.
+
 The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
 
 On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without losing either room's draft. Opening Home after going back starts a new forward history.

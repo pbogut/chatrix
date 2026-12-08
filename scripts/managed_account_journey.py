@@ -67,16 +67,20 @@ http {{
                          {"Content-Type":"application/json"})) as response:
         other = json.load(response)["device_id"]
     alice.type_message("Oriole")
+    alice.press_button("Account menu")
+    alice.press_button("Manage account")
+    until("account-menu management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management])
+    alice.see("Oriole", left=440)
     alice.xdo("key", "ctrl+comma")
     alice.see("pairing")
     alice.click("profile", buttons=True)
     alice.see("username", buttons=True)
     assert not any(w["text"].casefold() in {"deactivate", "phone", "email"} for w in alice.words(True, enlarged=True))
     alice.click("Manage", buttons=True)
-    until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management])
+    until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management, management])
     alice.click("Back", buttons=True)
     alice.click("Sessions", buttons=True)
-    for number, (name, device_id) in enumerate([("Chatrix", device), ("Fern", other)], start=2):
+    for number, (name, device_id) in enumerate([("Chatrix", device), ("Fern", other)], start=3):
         alice.press_button("Device details for " + name)
         controls = json.loads(alice.accessible_controls())
         assert not any(s == "Select all shown" or s.startswith(("Select session ", "Sign out session ")) for s in controls), controls
@@ -87,4 +91,13 @@ http {{
     alice.click("Back", buttons=True)
     alice.click("chat", buttons=True)
     alice.see("Oriole", left=440)
-    print("PASS: My profile opened the account URL. Sessions opened each device at the provider without offering local bulk revocation. The room draft survived.", flush=True)
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("Oriole", left=440)
+    alice.press_button("Account menu")
+    until("provider link available after restart", lambda: alice.accessible_controls("--focus-if-present", "Manage account").strip() == "focused")
+    alice.xdo("key", "Return")
+    until("keyboard opened the provider after restart", lambda: len(lines := opened.read_text().splitlines()) == 5 and lines[-1] == management)
+    alice.see("Oriole", left=440)
+    print("PASS: The account menu and My profile opened the provider's account URL. Sessions opened each device without offering local bulk revocation. Enter reopened the menu link after restart, preserving the room draft.", flush=True)

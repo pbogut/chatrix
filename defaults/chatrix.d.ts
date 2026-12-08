@@ -380,9 +380,9 @@ declare module "chatrix" {
   export function discardAttachment(roomId: string, id: MediaRef, threadRoot?: string): void;
   export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean, threadRoot?: string): Promise<void>;
   /** Open app-owned settings. linkDevice starts QR linking when the homeserver supports it. */
-  export function openSettings(page?: "account" | "security" | "sessions" | "linkDevice" | "feedback"): void;
-  /** Conditional account-menu actions configured by this deployment. */
-  export function accountMenuActions(): { feedback: boolean };
+  export function openSettings(page?: "account" | "security" | "sessions" | "linkDevice" | "feedback" | "manageAccount"): void;
+  /** Conditional account-menu actions offered by the deployment and account provider. */
+  export function accountMenuActions(): { feedback: boolean; manageAccount: boolean };
   export function openRoomSettings(roomId: string, tab?: "general" | "security" | "leave" | "developer"): void;
   export function roomLink(roomId: string): Promise<string>;
   export function threadLink(roomId: string, rootEventId: string): Promise<string>;

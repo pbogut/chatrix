@@ -51,7 +51,12 @@ impl Actor {
                 .unwrap_or_else(|| id.localpart().into()),
             avatar: self.handle.media.avatar(profile.get_static::<AvatarUrl>()?),
         };
-        self.handle.edit(|s| s.identity = Some(identity));
+        let management = client.oauth().cached_server_metadata().await.ok()
+            .and_then(|metadata| metadata.account_management_uri).map(|uri| uri.to_string());
+        self.handle.edit(|s| {
+            s.identity = Some(identity);
+            s.account_management = management;
+        });
         Ok(())
     }
     async fn upload_avatar(&self, client: &matrix_sdk::Client, id: &str) -> Result<OwnedMxcUri> {

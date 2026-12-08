@@ -315,6 +315,7 @@ pub struct State {
     send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<String>>,
     pub user: String,
     pub identity: Option<Member>,
+    pub account_management: Option<String>,
     pub device: String,
     pub devices: Vec<String>,
     pub session_reminders: session_reminders::Reminders,
