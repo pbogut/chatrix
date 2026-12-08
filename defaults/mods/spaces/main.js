@@ -3,13 +3,13 @@ import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { openRoomSettings, selectedRoom, setDeviceTheme } from "chatrix";
 import { rooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
-  accountMenuOpen, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
+  accountMenuOpen, accountMenuActions, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
   init(_, cx) {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
-    this.accountItems = Array.from({length:5}, () => cx.focus_handle());
+    this.accountItems = Array.from({length:6}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
   quickSettings({colors, theme, customThemes, developerMode, fontDelta}, expanded) {
@@ -147,6 +147,7 @@ export default class Spaces extends View {
     const appearance = presentation();
     const { colors, fontDelta } = appearance;
     const me = myProfile();
+    const accountActions = accountMenuActions();
     const expanded = spaceRailExpanded(), toggleLabel = expanded ? "Collapse spaces" : "Expand spaces";
     const {rows, hasMore} = this.spaceTree(spaces, roomMap, expanded);
     // When the selected space is hidden inside a collapsed branch, F6 lands
@@ -183,7 +184,8 @@ export default class Spaces extends View {
             .on_key_down((event, cx) => {
               if (!["up", "down", "home", "end"].includes(event.key)) return;
               if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
-              const items = this.accountItems.slice(me ? 0 : 1);
+              const items = this.accountItems.filter((_, index) =>
+                (index !== 0 || !!me) && (index !== 4 || accountActions.feedback));
               const current = items.findIndex(handle => handle.is_focused());
               const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
                 : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
@@ -195,7 +197,8 @@ export default class Spaces extends View {
              .child(item("home-page", "Welcome home", 1, () => openHome()))
              .child(item("link-device", "Link new device", 2, () => openSettings("linkDevice")))
              .child(item("security", "Security & Privacy", 3, () => openSettings("security")))
-              .child(item("all-settings", "All settings", 4, () => openSettings()))))
+             .when(accountActions.feedback, el => el.child(item("feedback", "Feedback", 4, () => openSettings("feedback"))))
+              .child(item("all-settings", "All settings", 5, () => openSettings()))))
           .child(Button.new("expand-spaces").accessibility_label(toggleLabel).tooltip(toggleLabel)
             .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))

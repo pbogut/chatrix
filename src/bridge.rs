@@ -94,6 +94,7 @@ pub enum FramePage {
     Sessions,
     Security,
     LinkDevice,
+    Feedback,
     WidgetPermission(String),
     Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager>, screen:crate::backend::ManagerScreen },
     Stickers { target: AttachmentTarget, session: String, picker: Option<crate::backend::stickers::Picker>, manager: Option<crate::backend::IntegrationManager> },
@@ -480,6 +481,7 @@ pub fn chat(
         "reportNotice",
         "sidebar",
         "accountMenuOpen",
+        "accountMenuActions",
         "spaceRailExpanded",
         "myProfile",
         "avatarFallback",
@@ -508,6 +510,7 @@ pub fn chat(
         "hasWidgetPanel",
     ] {
         let state = backend.state.clone();
+        let feedback_enabled = backend.feedback_enabled;
         module = module.function(name, move |args| {
             let s = state.read().unwrap();
             Ok(host(match name {
@@ -527,6 +530,7 @@ pub fn chat(
                 "directoryServers" => s.directory_servers(),
                 "sidebar" => json!(s.preferences.sidebar),
                 "accountMenuOpen" => json!(s.account_menu_open),
+                "accountMenuActions" => json!({"feedback":feedback_enabled}),
                 "spaceRailExpanded" => json!(s.space_rail_expanded),
                 "myProfile" => match &s.identity {
                     Some(identity) => json!(identity),
@@ -1237,6 +1241,7 @@ pub fn chat(
                     "security" => FramePage::Security,
                     "sessions" => FramePage::Sessions,
                     "linkDevice" => FramePage::LinkDevice,
+                    "feedback" => FramePage::Feedback,
                     _ => return Err(HostError::new("unknown account settings page")),
                 },
             };
@@ -1377,6 +1382,7 @@ pub fn account(
     let sessions = matches!(initial_page, FramePage::Sessions | FramePage::LinkDevice);
     let security = matches!(initial_page, FramePage::Security);
     let link_device = matches!(initial_page, FramePage::LinkDevice);
+    let feedback = matches!(initial_page, FramePage::Feedback);
     let stickers_page = matches!(initial_page, FramePage::Stickers { .. });
     let manager_page = matches!(initial_page, FramePage::Integrations { .. }) || stickers_page;
     let picker_launch = match &initial_page {
@@ -1688,7 +1694,7 @@ pub fn account(
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|(id, tab)| s.rooms.iter().find(|r| &r.id == id)
                     .map(|r| json!({"id":r.id,"space":r.space,"tab":tab}))),
-                "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device,
+                "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device, "feedbackSettings":feedback,
                 "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),

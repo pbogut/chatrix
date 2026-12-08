@@ -36,7 +36,7 @@ Use `/spoiler <message>` in a room or thread to send concealed text. Choose **Re
 
 **Preferences > Link previews** controls whether the homeserver looks up links in drafts and messages. Previews in encrypted rooms require a separate opt-in on each device. While you type, the room or thread composer shows the first available card. A sent message shows up to two cards until you choose to show more.
 
-If diagnostic reports are configured, `/bugreport [description]` or `/rageshake [description]` opens the report form. You can review it, download the logs or return to chat. Sending logs requires a configured collector and a separate confirmation.
+If diagnostic reports are configured, choose **Feedback** in the account menu, or use `/bugreport [description]` or `/rageshake [description]`. You can review the form, download the logs or return to chat. Sending logs requires a configured collector and a separate confirmation.
 
 If your deployment offers usage analytics, **Learn more about analytics** shows who receives room-visit counts and what Chatrix sends. Visits are reported only after you opt in. You can change that account-wide choice in **Security & Privacy** or in Element.
 

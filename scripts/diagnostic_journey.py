@@ -14,22 +14,31 @@ def reports(alice, root):
         alice.xdo("key", "ctrl+comma")
         alice.click("About")
 
-    def restart(endpoint):
+    def restart(endpoint, menu=False):
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         (alice.config / "config.json").write_text(json.dumps({"bug_report_endpoint_url":endpoint}))
         alice.start()
         alice.see("Encrypted", left=440)
-        help_page()
+        if menu:
+            alice.press_button("Account menu")
+            alice.button_bounds("Feedback")
+            assert alice.accessible_controls("--focus-if-present", "Feedback").strip() == "focused"
+            alice.xdo("key", "Return")
+        else:
+            help_page()
 
     alice.send("MarshMarigold")
     alice.see("MarshMarigold", left=440)
+    alice.press_button("Account menu")
+    assert "Feedback" not in json.loads(alice.accessible_controls())
+    alice.xdo("key", "Escape")
     help_page()
     alice.see("Homeserver")
     assert not any(w["text"] == "Debug" for w in alice.words())
-    restart("local")
-    alice.click("Debug")
-    assert not any(w["text"] == "Send" for w in alice.words())
+    restart("local", menu=True)
+    alice.button_bounds("Download logs")
+    assert "Send logs" not in json.loads(alice.accessible_controls())
     alice.click("Download")
     alice.pick_file(None, save=True)
     alice.see("Cancelled")
@@ -108,5 +117,21 @@ def reports(alice, root):
         alice.see("MarshMarigold", left=440)
         assert len(posts) == 3 and posts[2]["text"] == b"Missing thumbnail"
         print("PASS: /rageshake prefilled a report and cancelled without a request. /bugreport sent its description only after confirmation and returned to the encrypted chat.", flush=True)
+        alice.type_message("PetuniaDraft")
+        alice.press_button("Account menu")
+        alice.press_button("Feedback")
+        alice.press_button("Back to chat")
+        assert len(posts) == 3
+        alice.see("PetuniaDraft", left=440)
+        alice.press_button("Account menu")
+        alice.press_button("Feedback")
+        alice.click("context", dy=28)
+        alice.xdo("type", "Menu feedback")
+        alice.press_button("Send logs")
+        alice.see("accepted")
+        alice.press_button("Close")
+        alice.see("PetuniaDraft", left=440)
+        assert len(posts) == 4 and posts[3]["text"] == b"Menu feedback"
+        print("PASS: Feedback was absent without configuration, opened local-only logs when configured locally, and submitted to the remote collector only after Send logs. Cancel and completion both restored the draft.", flush=True)
         server.shutdown()
     print("PASS: cancel and empty submission sent nothing. The collector rejected one report with a policy link; retry sent the same context, URL and compressed log without a Matrix credential.", flush=True)

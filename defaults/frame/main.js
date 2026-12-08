@@ -130,6 +130,10 @@ export default class Account extends View {
       this.security = true;
       this.run(cx, "offlineDevice");
     }
+    if (initial.feedbackSettings) {
+      this.feedbackPage = true;
+      this.run(cx, "about");
+    }
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
     else if (room?.tab === "developer") this.toolbox = {room:room.id};
     else if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab === "security");
@@ -384,7 +388,12 @@ export default class Account extends View {
             else this.info = "This homeserver does not support QR sign-in. Sign in on the new device, then verify it from Sessions.";
           }
         }
-        if (action === "about") this.about = result;
+        if (action === "about") {
+          if (this.feedbackPage) {
+            this.commandInfo = {title:"Feedback", text:"Diagnostic reporting is not configured."};
+            if (result.reporting) this.openReport(result.reportEndpoint, cx);
+          } else this.about = result;
+        }
         if (action === "revealAccessToken" && this.about) this.about.token = result;
         if (action === "endSessions" || action === "renameSession") {
           this.sessionEdit = null; this.endDevices = null; this.selectedDevices.clear();
