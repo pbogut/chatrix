@@ -76,11 +76,17 @@ def capture_chatrix(app, output, until):
             app.xdo("windowsize", "--sync", app.window, width, HEIGHT)
             app.see(marker, left=440 if width == 1120 else 80)
             if view == "dm":
-                message = app.see("Welcome", left=440 if width == 1120 else 80)
-                area = f"300x24+{message['left']}+{int(message['top']) - 3}"
                 color = (37, 39, 31) if theme == "dark" else (255, 248, 224)
+                message, area = None, None
+                def highlighted():
+                    # The timeline can settle after the first post-resize frame.
+                    # Measure the current text position with its current pixels.
+                    nonlocal message, area
+                    message = app.see("Welcome", left=440 if width == 1120 else 80)
+                    area = f"300x24+{message['left']}+{int(message['top']) - 3}"
+                    return app.color_area(color, area) > 1200
                 try:
-                    until("received mention highlighted in the conversation", lambda: app.color_area(color, area) > 1200)
+                    until("received mention highlighted in the conversation", highlighted)
                 except AssertionError:
                     app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-{width}-mention-failure.png"))
                     print("Mention bounds:", message, "highlight pixels:", app.color_area(color, area), flush=True)
