@@ -976,7 +976,7 @@ pub fn chat(
                     serde_json::from_value(json!(args.string(0)?))
                         .map_err(|_| HostError::new("unknown room list page"))?
                 };
-            room_list.show_room_list_page(page);
+            room_list.dispatch(Command::ShowRoomListPage(page));
             Ok(HostValue::Null)
         })
         .async_function("setMessagePinned", move |args| {

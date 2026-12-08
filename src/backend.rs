@@ -517,6 +517,7 @@ pub enum Command {
     ReturnToLive(String),
     Later(String),
     SelectSpace(String),
+    ShowRoomListPage(RoomListPage),
     NavigateHistory { forward: bool },
     SetSpaceBranchExpanded(Vec<String>, bool),
     RemoveWidget { room: String, id: String, event: String },
@@ -2334,6 +2335,7 @@ impl Actor {
                 let settings = crate::appearance::Appearance::hide_link_previews(&account.directory, event, hidden)?;
                 self.handle.edit(|s| s.appearance = settings);
             }
+            Command::ShowRoomListPage(page) => self.handle.show_room_list_page(page),
             Command::SelectSpace(id) => {
                 {
                     let s = self.handle.state.read().unwrap();

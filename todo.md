@@ -62,6 +62,8 @@ The room and thread composers use a paperclip for the file picker. `--video` mea
 
 The collapsed Home control now uses an 18 px house icon inside a 40 px selection outline. `--visual` checks those dimensions in Element and the visible icon in Chatrix across all 12 paired views. The expanded rail keeps its Home label.
 
+`--room-activity` checks Home's notification badge. Quiet activity shows a grey dot when enabled, except in low-priority rooms. The choice survives restart and reset hides the dot. Enter on the expanded badge opens an unread mention. Reading it clears the counter; Mark unread shows a green dot and muting removes it. Returning to the original room restores its draft.
+
 `--spaces` opens the rail's Create space button by pointer, Space and Enter. Expanding the rail adds its label. The journey creates private and public spaces, checks their server state and alias, and restores the selected space after restart.
 
 `--public-spaces` disables public creation in Element and Chatrix through `UIFeature.allowCreatingPublicSpaces`. Both create private spaces without aliases. Chatrix keeps the restriction after restart, rejects a public request from a personal mod and restores the public selector when the deployment removes the key. Another device and the open draft are unaffected.
@@ -90,7 +92,7 @@ On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without 
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.
 
-`--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show an unread mention and a count of one on Home. Opening the DM clears its badge and shows the mentioned message on a highlighted background. The test checks the message color in both themes at both widths. The selected room has a separate edge marker in the list.
+`--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show a count of one on the DM and two on the Home rail badge, including the invitation. Opening the DM clears its list badge, reduces Home's count to one and shows the mentioned message on a highlighted background. The test checks the colors and counts in both themes at both widths. Opening the remaining invitation from Chatrix's Home badge and declining clears the badge without losing the workshop draft. The selected room has a separate edge marker in the list.
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.
 

@@ -151,6 +151,7 @@ declare module "chatrix" {
   export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;
+  /** Navigation runs in request order, including after selectSpace(). */
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
   export function connection(): "" | "syncing" | "online" | "offline";
   export function sidebar(): { home: boolean; allRoomsInHome: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };

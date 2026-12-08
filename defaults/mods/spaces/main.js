@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { openRoomSettings, selectedRoom, setDeviceTheme } from "chatrix";
-import { rooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
+import { rooms, otherRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, accountMenuActions, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
@@ -138,6 +138,39 @@ export default class Spaces extends View {
       cx.notify();
     });
   }
+  homeNotifications(roomMap, prefs, appearance) {
+    const parents = new Set([...roomMap.values()].filter(r => r.space).flatMap(r => r.children));
+    const candidates = [...roomMap.values(), ...otherRooms().filter(r => r.membership === "invited")];
+    let count = 0, level = 0, target = null;
+    for (const room of candidates) {
+      if (room.space || (!prefs.allRoomsInHome && !room.direct && parents.has(room.id))) continue;
+      const invited = room.membership === "invited";
+      if (!invited && room.muted) continue;
+      const total = invited ? 1 : room.notificationCount || room.mentions;
+      const priority = invited || room.mentions > 0 ? 3 : total || room.markedUnread ? 2
+        : room.unread > 0 && !room.lowPriority && appearance.showRoomActivity ? 1 : 0;
+      count += total || 0;
+      if (priority > level) { level = priority; target = room; }
+    }
+    return {count, level, target};
+  }
+  homeBadge({count, level, target}, colors) {
+    const label = "Home: " + (count ? `${count} notifications` : level === 2 ? "marked unread" : "unread activity")
+      + (level === 3 ? ", mentions or invitations" : "") + ". Open first unread room";
+    return Button.new("home-notifications").accessibility_label(label).tooltip(label)
+      .absolute().flex_none().items_center().justify_center()
+      .rounded(12).bg(level === 3 ? colors.critical : level === 2 ? colors.brand : colors.muted)
+      .text_color("#ffffff").text_size(12).font_semibold().cursor_pointer()
+      .when(!!count, el => el.min_w(18).h(18).px(4))
+      .when(!count, el => el.w(10).h(10).border(2).border_color(colors.rail))
+      .focus(el => el.border(2).border_color(colors.accent))
+      .on_click((_, cx) => {
+        cx.stop_propagation();
+        selectSpace("home-space");
+        if (target.membership === "invited") showRoomListPage({invitation:target.id});
+        else selectRoom(target.id);
+      }).when(!!count, el => el.child(count > 99 ? "99+" : String(count)));
+  }
   render(cx) {
     const prefs = sidebar();
     const roomMap = new Map(rooms().map(r => [r.id, r]));
@@ -145,6 +178,7 @@ export default class Spaces extends View {
     const spaces = spaceOrder().map(id => roomMap.get(id) || {id, name:names[id]});
     const active = selectedSpace();
     const appearance = presentation();
+    const homeNotifications = this.homeNotifications(roomMap, prefs, appearance);
     const { colors, fontDelta } = appearance;
     const me = myProfile();
     const accountActions = accountMenuActions();
@@ -217,13 +251,13 @@ export default class Spaces extends View {
               .when(home && !expanded, el => el.flex_none().w(44).h(48).p(0).items_center().justify_center()
                 .bg(colors.rail).tooltip(s.name))
                .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, path.length > 1 ? 24 : 30, true)))
-               .when(home, el => el.child(div().w(expanded ? 32 : 40).h(expanded ? 32 : 40).flex_none()
+                .when(home, el => el.child(div().w(expanded ? 32 : 40).h(expanded ? 32 : 40).flex_none()
                  .rounded(12).p(expanded ? 0 : 4)
                  .when(!expanded && s.id === active, box => box.border(3).border_color(colors.text).p(1))
                  .child(div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
-                   .child(svg("shipped/icons/home.svg").w(18).h(18)))))
+                    .child(svg("shipped/icons/home.svg").w(18).h(18)))))
                .when(!home || expanded, el => el.child(div().truncate().child(s.name)));
-             const row = h_flex().id("branch-" + key).items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
+              const row = h_flex().id("branch-" + key).relative().items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
                .when(home && !expanded, el => el.justify_center())
               .on_key_down((e, cx) => {
                 if (e.modifiers.alt || e.modifiers.platform || e.modifiers.control || e.modifiers.shift) return;
@@ -248,7 +282,9 @@ export default class Spaces extends View {
               row.child(Button.new("toggle-" + key).w(14).flex_none().cursor_pointer().accessibility_label(label).tooltip(label)
                 .focus(el => el.bg(colors.selected)).on_click((_, cx) => this.toggleBranch(path, !open, cx)).child(open ? "⌄" : "›"));
             }
-            return row.child(s.id === "home-space" ? this.homeContext(entry, prefs.allRoomsInHome, colors) : entry);
+             return row.child(home ? this.homeContext(entry, prefs.allRoomsInHome, colors) : entry)
+               .when(home && homeNotifications.level > 0, el => el.child(this.homeBadge(homeNotifications, colors)
+                 .top(expanded ? 3 : 1).when(expanded, badge => badge.left(21)).when(!expanded, badge => badge.right(0))));
           }))
           .when(hasMore, el => el.child(Button.new("more-spaces").child("More spaces").on_click((_, cx) => {
             this.treeLimit += 128; cx.notify();

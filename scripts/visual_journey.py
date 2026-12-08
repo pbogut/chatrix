@@ -1,5 +1,6 @@
 """Capture the same three conversations and window sizes on both clients."""
 import os
+import json
 import subprocess
 
 
@@ -44,6 +45,8 @@ def capture_element(page, shot):
             selection = home.locator(".mx_SpaceButton_selectionWrapper").bounding_box()
             assert (icon["width"], icon["height"]) == (18, 18)
             assert (selection["width"], selection["height"]) == (40, 40)
+            badge = home.get_by_role("button")
+            expect(badge).to_have_text("2" if theme == "dark" and view == "home" else "1")
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -132,6 +135,11 @@ def capture_chatrix(app, output, until):
             assert (w, h) == (44, 48), (x, y, w, h)
             home_color = (163,170,178) if theme == "dark" else (81,89,99)
             until("visible Home icon", lambda: app.color_area(home_color, f"18x18+{x+13}+{y+15}") > 60)
+            count = 2 if theme == "dark" and view == "home" else 1
+            label = f"Home: {count} notifications, mentions or invitations. Open first unread room"
+            bx, by, bw, bh = app.button_bounds(label)
+            color = (255, 91, 101) if theme == "dark" else (189, 7, 19)
+            until("red Home notification badge", lambda: app.color_area(color, f"{bw}x{bh}+{bx}+{by}") > 60)
             basename = f"{theme}-{width}-{view}.png"
             path = output / ("chatrix-" + basename)
             app.run("import", "-window", app.window, str(path))
@@ -157,3 +165,17 @@ def capture_chatrix(app, output, until):
         app.click("Encrypted", left=68, right=440)
         capture_sizes(theme, "room", "Encryption")
     print("Captured 12 pairs: Home, DM and encrypted room in both themes at 1120 and 640 px.", flush=True)
+    x, y, _, h = app.button_bounds("Send message")
+    app.xdo("mousemove", "--window", app.window, x - 45, y + h // 2, "click", 1, "type", "HomeBadgeDraft")
+    app.press_button("Home: 1 notifications, mentions or invitations. Open first unread room")
+    app.button_bounds("Accept")
+    app.button_bounds("Decline")
+    app.press_button("Decline")
+    app.press_button("Confirm decline")
+    until("Home invitation badge clears", lambda: not any(
+        name.startswith("Home:") for name in json.loads(app.accessible_controls())))
+    app.press_button("Back to rooms")
+    app.click("Lab", right=68)
+    app.click("Encrypted", left=68, right=440)
+    app.see("HomeBadgeDraft", left=440)
+    print("PASS: Home aggregated the mention and invitation, dropped the read DM, opened the invitation from its badge and cleared after decline. The room draft survived.", flush=True)

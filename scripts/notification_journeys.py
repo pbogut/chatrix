@@ -303,6 +303,20 @@ def grouped_invitations(alice, bob, api, until, rules, feed, notified):
 
 
 def room_activity(alice, bob, api, until):
+    import json
+    def badge(state, color=None):
+        label = "Home: " + state + ". Open first unread room" if state else None
+        until("Home badge " + (state or "cleared"), lambda: next((name for name in
+            json.loads(bob.accessible_controls()) if name.startswith("Home:")), None) == label)
+        if color:
+            x, y, w, h = bob.button_bounds(label)
+            until("Home badge colour", lambda: bob.color_area(color, f"{w}x{h}+{x}+{y}") > 15)
+        return label
+    def menu():
+        label = next(name for name in json.loads(bob.accessible_controls())
+                     if name == "Orchard" or name.startswith("Orchard,"))
+        x, y, w, h = bob.button_bounds(label)
+        bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 3)
     room = api(alice, "createRoom", "POST", {"name":"Orchard", "invite":["@bob:chatrix.test"]})["room_id"]
     escaped = quote(room, safe="")
     api(bob, "join/" + escaped, "POST", {})
@@ -322,6 +336,7 @@ def room_activity(alice, bob, api, until):
     bob.see("Orchard", left=70, right=438)
     bob.click("Unreads", left=70, right=438)
     until("quiet room hidden from Unreads by default", lambda: not visible())
+    badge(None)
     def preference(word):
         bob.xdo("key", "ctrl+comma")
         bob.see("pairing")
@@ -331,19 +346,50 @@ def room_activity(alice, bob, api, until):
         bob.see("Encrypted", left=440)
     preference("activity")
     bob.see("Orchard", left=70, right=438)
+    badge("unread activity", (163,170,178))
+    menu()
+    bob.press_button("Set low priority for Orchard")
+    badge(None)
+    menu()
+    bob.press_button("Restore priority for Orchard")
+    badge("unread activity", (163,170,178))
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.see("Encrypted", left=440)
     bob.click("Unreads", left=70, right=438)
     bob.see("Orchard", left=70, right=438)
+    badge("unread activity", (163,170,178))
     preference("default")
     until("reset hid the quiet room", lambda: not visible())
+    badge(None)
     mention = send("Tangerine", True)
     bob.see("Orchard", left=70, right=438)
     events = {n["event"]["event_id"] for n in api(bob,"notifications?limit=30")["notifications"]}
     assert mention in events and quiet not in events
     print("PASS: changing room list activity revealed a quiet unread room, persisted across restart and reset without hiding a subsequent mention", flush=True)
+    label = badge("1 notifications, mentions or invitations", (255,91,101))
+    bob.type_message("HomeCounterDraft")
+    bob.press_button("Expand spaces")
+    badge("1 notifications, mentions or invitations", (255,91,101))
+    until("Home badge keyboard focus", lambda:
+          bob.accessible_controls("--focus-if-present", label).strip() == "focused")
+    bob.xdo("key", "Return")
+    bob.see("Tangerine", left=440)
+    badge(None)
+    bob.press_button("Collapse spaces")
+    bob.press_button("Filter by Unreads")
+    bob.press_button("All")
+    bob.click("Encrypted", left=70, right=438)
+    bob.see("HomeCounterDraft", left=440)
+    menu()
+    bob.press_button("Mark Orchard as unread")
+    badge("marked unread", (18,154,120))
+    menu()
+    bob.press_button("Notifications for Orchard")
+    bob.press_button("Mute")
+    badge(None)
+    print("PASS: Home's activity dot respected low priority, restart and reset. The expanded badge opened a mention with Enter and cleared after reading. Mark unread showed green; muting cleared it. The original draft survived.", flush=True)
 
 
 def thread_activity(alice, bob, other, api, until):
