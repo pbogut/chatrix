@@ -51,6 +51,8 @@ With a maximised widget, the `"when":"chatTimeline"` column moves to the right. 
 
 `TextareaState.set_underlines(text, ranges, color)` draws wavy underlines for that exact text snapshot. Ranges use UTF-16 offsets. Edits clear the underlines; selection, inline tokens and undo history stay intact. The shipped `spelling.js` helper combines this operation with the dictionary API. Personal composers can use the same operations.
 
+`addSpellingWord(word)` adds one word to the device's personal dictionary without editing the draft. `presentation().spellingDictionary` contains the learned words. `checkSpelling()` accepts those words regardless of case or enabled language.
+
 A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.
 
 `presentation().allowPublicSpaces` reports the deployment's public-space creation choice. Use it when offering the public/private selector. `createSpace()` rejects a public request when the setting is off; private creation stays available.

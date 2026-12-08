@@ -1535,6 +1535,13 @@ export default class Account extends View {
               this.run(cx, "appearance", "spellcheckLanguages", JSON.stringify(next));
             }).disabled(this.busy || selected && p.spellcheckLanguages.length === 1);
           })))
+          .child(button("personal-dictionary", "Personal dictionary: " + p.spellingDictionary.length + " words", cx => {
+            this.spellingDictionary = !this.spellingDictionary; cx.notify();
+          }))
+          .when(this.spellingDictionary, box => box
+            .when(!p.spellingDictionary.length, el => el.child(label("No words added.")))
+            .children(p.spellingDictionary.map(word => button("forget-" + word, "Remove " + word + " from dictionary",
+              cx => this.run(cx, "appearance", "forgetSpelling", word)))))
           .when(p.spellcheckOverride, box => box.child(button("reset-spelling", "Restore default spell check",
             cx => this.run(cx, "appearance", "resetSpellcheck", "")))))
         .when(p.spellcheckAvailable.length === 0, el => el.child(label("Spell check unavailable: install a supported local dictionary and restart.")))

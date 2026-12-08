@@ -170,6 +170,7 @@ pub fn chat(
     let mention_images = backend.clone();
     let spelling = backend.state.clone();
     let spelling_suggestions = backend.state.clone();
+    let spelling_dictionary = backend.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
         .component("AudioSeekBar", move |args, _, _| audio_seek_bar::build(args, &seek_bar))
@@ -1113,7 +1114,15 @@ pub fn chat(
             let appearance = &spelling.read().unwrap().appearance;
             if appearance.spellcheck == Some(false) { return Ok(host(json!([]))); }
             crate::spelling::check(args.string(0)?, &appearance.spelling_languages())
-                .map(|words| host(json!(words))).map_err(|e| HostError::new(e.to_string()))
+                .map(|mut words| {
+                    words.retain(|word| !appearance.spelling_dictionary.contains(&word.word.to_lowercase()));
+                    host(json!(words))
+                }).map_err(|e| HostError::new(e.to_string()))
+        })
+        .async_function("addSpellingWord", move |args| {
+            let backend = spelling_dictionary.clone();
+            let word = args.string(0)?.to_owned();
+            Ok(async move { execute(backend, Command::Appearance("learnSpelling".into(), word)).await })
         })
         .function("spellingSuggestions", move |args| {
             let appearance = &spelling_suggestions.read().unwrap().appearance;

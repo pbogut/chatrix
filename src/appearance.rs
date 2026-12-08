@@ -196,6 +196,8 @@ pub struct Appearance {
     pub spellcheck: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spellcheck_languages: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub spelling_dictionary: std::collections::BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_timezone: Option<String>,
     /// False means the user switched off publishing but removal has not yet been confirmed.
@@ -509,6 +511,7 @@ impl Appearance {
             "spellcheckLanguages":self.spelling_languages(),
             "spellcheckAvailable":crate::spelling::languages(),
             "spellcheckOverride":self.spellcheck.is_some() || self.spellcheck_languages.is_some(),
+            "spellingDictionary":self.spelling_dictionary,
             "autocompleteDelayInherited":self.autocomplete_delay.is_none(),
             "readMarkerInViewThresholdMs":self.read_marker_in_view_threshold_ms.or(defaults.read_marker_in_view_threshold_ms).unwrap_or(3000),
             "readMarkerInViewThresholdMsInherited":self.read_marker_in_view_threshold_ms.is_none(),
@@ -567,6 +570,23 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
+            "learnSpelling" | "forgetSpelling" => {
+                anyhow::ensure!(
+                    !value.is_empty()
+                        && value.len() <= 128
+                        && value.chars().any(char::is_alphabetic)
+                        && value
+                            .chars()
+                            .all(|c| c.is_alphabetic() || c == '\'' || c == '’'),
+                    "Choose a single word for the spelling dictionary"
+                );
+                let word = value.to_lowercase();
+                if key == "learnSpelling" {
+                    next.spelling_dictionary.insert(word);
+                } else {
+                    next.spelling_dictionary.remove(&word);
+                }
+            }
             "resetSpellcheck" => {
                 next.spellcheck = None;
                 next.spellcheck_languages = None;

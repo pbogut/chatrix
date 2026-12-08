@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, Popup, v_flex } from "gpui-base";
-import { checkSpelling, spellingSuggestions, presentation, selectedRoom } from "chatrix";
+import { checkSpelling, spellingSuggestions, addSpellingWord, presentation, selectedRoom } from "chatrix";
 
 export class Spellcheck {
   constructor(input, cx) {
@@ -17,7 +17,7 @@ export class Spellcheck {
   editor(editor, colors, cx, enabled, thread) {
     const text = this.input.value(), p = presentation();
     this.scope = JSON.stringify([selectedRoom(), thread]);
-    const key = JSON.stringify([this.scope, text, enabled, p.spellcheck, p.spellcheckLanguages]);
+    const key = JSON.stringify([this.scope, text, enabled, p.spellcheck, p.spellcheckLanguages, p.spellingDictionary]);
     if (this.key !== key) {
       this.key = key;
       this.menu = null;
@@ -60,6 +60,16 @@ export class Spellcheck {
             }
             this.menu = null; this.input.focus(); cx.notify();
           })))
+        .child(Button.new("learn-spelling").child("Add to dictionary").accessibility_label("Add " + menu.word + " to dictionary")
+          .on_click((_, cx) => {
+            this.menu = null; this.input.focus();
+            cx.spawn(async cx => {
+              try { await addSpellingWord(menu.word); }
+              catch (e) { this.error = String(e.message || e); }
+              cx.notify();
+            });
+            cx.notify();
+          }))
         .child(Button.new("dismiss-spelling").child("Dismiss spelling suggestions").on_click((_, cx) => {
           this.menu = null; this.input.focus(); cx.notify();
         })))))

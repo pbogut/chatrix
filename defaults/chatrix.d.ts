@@ -44,6 +44,8 @@ declare module "chatrix" {
     spellcheckLanguages: string[];
     spellcheckAvailable: string[];
     spellcheckOverride: boolean;
+    /** Words accepted by this device's personal spelling dictionary. */
+    spellingDictionary: string[];
     /** Visibility is effective for the open room. The inherited flags report whether the account has an explicit global choice. */
     showRedactions: boolean; redactionsInherited: boolean;
     showJoinLeaves: boolean; joinLeavesInherited: boolean;
@@ -339,6 +341,8 @@ declare module "chatrix" {
   /** Local dictionary checks for drafts up to 64 KiB. Ranges use UTF-16 offsets. */
   export function checkSpelling(text: string): {start:number, end:number, word:string}[];
   export function spellingSuggestions(word: string): string[];
+  /** Accept a word on this device. Does not edit or send the draft. */
+  export function addSpellingWord(word: string): Promise<void>;
   /** Look up Unicode emoji by name or shortcode. Returns up to eight matches. */
   export function emojiSuggestions(query: string): {emoji:string, name:string, shortcode:string | null}[];
   /** Unicode emoji in picker order, grouped for browsing without a search. */

@@ -86,6 +86,8 @@ In the IRC layout, drag the divider between sender names and message text. Each 
 
 On Linux, **Preferences > Enable spell check** checks room and thread drafts using installed Enchant dictionaries. Choose one or more **Spell check languages** for this device. Right-click an underlined word, or put the caret in it and press Shift+F10, to choose a correction. Corrections support Undo and Redo. **Restore default spell check** enables checking with the system language, falling back to an installed dictionary. Restart after installing dictionaries.
 
+Choose **Add to dictionary** in the correction menu to accept a word on this device. This keeps the draft as written. **Preferences > Personal dictionary** lets you remove learned words. Resetting spellcheck preferences keeps the personal dictionary.
+
 Click **Settings** at the bottom of the spaces rail to change the theme without leaving your draft. Choose **All settings** there to open the full settings window.
 
 On Linux, press Alt or F10 to open the application menu. Use the arrow keys to choose a command or Escape to return to the draft. **Preferences > Window** can keep the menu bar visible and change whether quitting asks for confirmation.
