@@ -39,6 +39,11 @@ declare module "chatrix" {
     allowPublicSpaces: boolean;
     /** Deployment choice for creating public rooms; existing room access is unchanged. */
     allowPublicRooms: boolean;
+    /** Device-local spellcheck, using installed dictionaries. */
+    spellcheck: boolean;
+    spellcheckLanguages: string[];
+    spellcheckAvailable: string[];
+    spellcheckOverride: boolean;
     /** Visibility is effective for the open room. The inherited flags report whether the account has an explicit global choice. */
     showRedactions: boolean; redactionsInherited: boolean;
     showJoinLeaves: boolean; joinLeavesInherited: boolean;
@@ -331,6 +336,9 @@ declare module "chatrix" {
   export function mentionMarkup(userId: string): string;
   /** UTF-16 offsets of explicit user links outside code in the draft. */
   export function mentionSpans(text: string): {start:number, end:number, user:string}[];
+  /** Local dictionary checks for drafts up to 64 KiB. Ranges use UTF-16 offsets. */
+  export function checkSpelling(text: string): {start:number, end:number, word:string}[];
+  export function spellingSuggestions(word: string): string[];
   /** Look up Unicode emoji by name or shortcode. Returns up to eight matches. */
   export function emojiSuggestions(query: string): {emoji:string, name:string, shortcode:string | null}[];
   /** Unicode emoji in picker order, grouped for browsing without a search. */

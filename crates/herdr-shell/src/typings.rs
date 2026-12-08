@@ -3312,6 +3312,9 @@ const BASE: &str = r#"  /** A row. */
     set_auto_grow(min_rows: number, max_rows: number): void;
     /** Wraps long lines instead of scrolling sideways. Default is on. */
     set_soft_wrap(wrap: boolean): void;
+    /** Transient wavy underlines for an exact text snapshot. UTF-16 ranges.
+     * Edits clear them. Leaves selection, tokens and undo history intact. */
+    set_underlines(text: string, ranges: InputRange[], color: string): void;
     /** Moves the keyboard onto the textarea. */
     focus(): void;
     /**

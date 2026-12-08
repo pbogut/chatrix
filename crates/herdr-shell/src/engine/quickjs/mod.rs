@@ -6491,6 +6491,7 @@ globalThis.__gpui = (() => {
         oneBased(max_rows, "set_auto_grow(min_rows, max_rows) max_rows"),
       ),
     set_soft_wrap: (wrap) => __textarea_set_soft_wrap(handle, Boolean(wrap)),
+    set_underlines: (text, ranges, color) => __textarea_set_underlines(handle, [text, ranges, color]),
     focus: () => __textarea_focus(handle),
     blur: () => __textarea_blur(handle),
     release: () => __textarea_release(handle),

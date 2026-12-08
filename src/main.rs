@@ -12,6 +12,7 @@ mod live_tests;
 mod media;
 mod mentions;
 mod spoilers;
+mod spelling;
 mod preferences;
 mod session;
 mod sections;

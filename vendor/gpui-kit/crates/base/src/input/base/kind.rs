@@ -343,8 +343,22 @@ impl InputModeKind for InputMode {
 impl InputModeKind for TextareaMode {
     const MULTI_LINE: bool = true;
 
-    /// Ordinary multi-line text needs nothing beyond the shared engine.
-    type Extras = ();
+    type Extras = TextareaExtras;
+
+    fn adjust_annotations(state: &mut InputBaseState<Self>, _: &std::ops::Range<usize>, _: usize) {
+        state.extras.underlines.clear();
+    }
+}
+
+#[derive(Default)]
+pub struct TextareaExtras {
+    pub(crate) underlines: Vec<TextDecoration>,
+}
+
+impl InputExtras for TextareaExtras {
+    fn decoration_layers(&self) -> Vec<&[TextDecoration]> {
+        vec![&self.underlines]
+    }
 }
 // `EditorMode`'s implementation lives with the editor code, next to the
 // language features it dispatches to.

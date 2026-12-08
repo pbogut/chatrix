@@ -66,6 +66,7 @@ tao = { version = "=0.38.0", default-features = false, features = ["rwh_06", "x1
 wry = { version = "=0.58.2", default-features = false, features = ["os-webview"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+enchant = "0.3"
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "location", "settings"] }
 ksni = { version = "0.3.8", default-features = false, features = ["async-io"] }
 gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.8" }

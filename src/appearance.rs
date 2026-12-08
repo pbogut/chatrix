@@ -193,6 +193,10 @@ impl Theme {
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub spellcheck: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spellcheck_languages: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub user_timezone: Option<String>,
     /// False means the user switched off publishing but removal has not yet been confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -312,6 +316,11 @@ pub enum RoomListSort {
 }
 
 impl Appearance {
+    pub fn spelling_languages(&self) -> Vec<String> {
+        self.spellcheck_languages
+            .clone()
+            .unwrap_or_else(crate::spelling::default_languages)
+    }
     pub fn current_profiles(
         &self,
         account: &crate::preferences::AccountPreferences,
@@ -496,6 +505,10 @@ impl Appearance {
             "accountPollsButton":account_polls_button,"pollsButtonInherited":account.show_polls_button.is_none(),
             "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autocompleteDelay":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
+            "spellcheck":self.spellcheck.unwrap_or(true),
+            "spellcheckLanguages":self.spelling_languages(),
+            "spellcheckAvailable":crate::spelling::languages(),
+            "spellcheckOverride":self.spellcheck.is_some() || self.spellcheck_languages.is_some(),
             "autocompleteDelayInherited":self.autocomplete_delay.is_none(),
             "readMarkerInViewThresholdMs":self.read_marker_in_view_threshold_ms.or(defaults.read_marker_in_view_threshold_ms).unwrap_or(3000),
             "readMarkerInViewThresholdMsInherited":self.read_marker_in_view_threshold_ms.is_none(),
@@ -554,6 +567,32 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
+            "resetSpellcheck" => {
+                next.spellcheck = None;
+                next.spellcheck_languages = None;
+            }
+            "spellcheck" => {
+                next.spellcheck = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                }
+            }
+            "spellcheckLanguages" => {
+                next.spellcheck_languages = if value.is_empty() {
+                    None
+                } else {
+                    let languages: Vec<String> = serde_json::from_str(value)?;
+                    anyhow::ensure!(
+                        !languages.is_empty()
+                            && languages
+                                .iter()
+                                .all(|l| crate::spelling::languages().contains(l)),
+                        "Choose an installed spelling dictionary"
+                    );
+                    Some(languages)
+                };
+            }
             "userTimezonePublish" => {
                 next.user_timezone_publish = if value.is_empty() {
                     None

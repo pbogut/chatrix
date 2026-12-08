@@ -168,6 +168,8 @@ pub fn chat(
     let home = backend.clone();
     let themes = backend.clone();
     let mention_images = backend.clone();
+    let spelling = backend.state.clone();
+    let spelling_suggestions = backend.state.clone();
     let mut module = HostModule::new("chatrix")
         .declarations(declarations)
         .component("AudioSeekBar", move |args, _, _| audio_seek_bar::build(args, &seek_bar))
@@ -1107,6 +1109,17 @@ pub fn chat(
             Ok(crate::mentions::markup(&id).into())
         })
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
+        .function("checkSpelling", move |args| {
+            let appearance = &spelling.read().unwrap().appearance;
+            if appearance.spellcheck == Some(false) { return Ok(host(json!([]))); }
+            crate::spelling::check(args.string(0)?, &appearance.spelling_languages())
+                .map(|words| host(json!(words))).map_err(|e| HostError::new(e.to_string()))
+        })
+        .function("spellingSuggestions", move |args| {
+            let appearance = &spelling_suggestions.read().unwrap().appearance;
+            crate::spelling::suggest(args.string(0)?, &appearance.spelling_languages())
+                .map(|words| host(json!(words))).map_err(|e| HostError::new(e.to_string()))
+        })
         .function("messageMentionImages", move |args| {
             let state = mention_images.state.read().unwrap();
             let show = args.len() < 2 || args.boolean(1)?;

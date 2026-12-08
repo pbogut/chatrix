@@ -1,6 +1,6 @@
 //! Shared token data conversion for built-in and registered input state bindings.
 use crate::{ComponentDataValue as Data, StateMethodDescriptor};
-use anyhow::{Result, anyhow, bail};
+use anyhow::{anyhow, bail, Result};
 use gpui::{App, Entity, Window};
 use gpui_base::input::{
     EditorState, InlineToken, InlineTokenClickEvent, InlineTokenContext, InlineTokenError,
@@ -75,6 +75,25 @@ fn range(text: &str, value: &Data) -> Result<std::ops::Range<usize>> {
         return Err(InlineTokenError::InvalidRange.into());
     }
     Ok(range)
+}
+
+pub(crate) fn underline_textarea(
+    entity: &Entity<TextareaState>,
+    args: &[Data],
+    cx: &mut App,
+) -> Result<()> {
+    let [Data::String(text), Data::Array(ranges), Data::String(color)] = args else {
+        bail!("set_underlines expects text, UTF-16 ranges and a color");
+    };
+    let ranges = ranges
+        .iter()
+        .map(|value| range(text, value))
+        .collect::<Result<Vec<_>>>()?;
+    let color = crate::value::Bridged::Str(color.clone()).as_color()?;
+    entity.update(cx, |state, cx| {
+        state.set_underlines(text, ranges, color, cx)
+    });
+    Ok(())
 }
 fn decode_content(value: &Data) -> Result<InputContent> {
     let text = string(field(value, "text")?)?;

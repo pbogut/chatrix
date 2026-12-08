@@ -10,7 +10,7 @@ With a recent stable Rust toolchain and the native build dependencies for GPUI i
 cargo run --locked
 ```
 
-On Linux the build needs a C/C++ toolchain, CMake, pkg-config, ALSA, fontconfig, OpenSSL, X11/XCB, Wayland, xkbcommon, GTK 3 and WebKitGTK 4.1 development files. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
+On Linux the build needs a C/C++ toolchain, CMake, pkg-config, ALSA, fontconfig, OpenSSL, X11/XCB, Wayland, xkbcommon, GTK 3, Enchant 2 and WebKitGTK 4.1 development files. Install Hunspell dictionaries for the languages you write in. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
 
 Enter your Matrix ID and password. Chatrix looks up the homeserver for the domain in your ID. You can also enter a server name or URL; a username without a domain defaults to matrix.org. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
 
@@ -83,6 +83,8 @@ In **Settings > Appearance**, choose a text size to preview it and apply it to t
 In the IRC layout, drag the divider between sender names and message text. Each room remembers its width on this device. Double-click the divider to restore the default.
 
 **Preferences > Set timezone** changes the clocks and date dividers on this device. To share the zone with people who can read your Matrix profile, turn on **Publish timezone on public profile**. Turning it off removes the public timezone and keeps your local clock.
+
+On Linux, **Preferences > Enable spell check** checks room and thread drafts using installed Enchant dictionaries. Choose one or more **Spell check languages** for this device. Right-click an underlined word, or put the caret in it and press Shift+F10, to choose a correction. Corrections support Undo and Redo. **Restore default spell check** enables checking with the system language, falling back to an installed dictionary. Restart after installing dictionaries.
 
 Click **Settings** at the bottom of the spaces rail to change the theme without leaving your draft. Choose **All settings** there to open the full settings window.
 
@@ -233,6 +235,8 @@ The default config directory is `$XDG_CONFIG_HOME/chatrix` or `~/.config/chatrix
 
 ```sh
 cargo test --locked -p chatrix
+# With English and Polish dictionaries installed:
+cargo test --locked -p chatrix spelling::tests -- --ignored
 scripts/test-synapse
 scripts/test-synapse --windows
 scripts/test-synapse --interop

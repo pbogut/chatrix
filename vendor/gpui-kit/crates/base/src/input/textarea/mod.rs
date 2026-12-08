@@ -9,6 +9,41 @@ use super::{InputBaseState, TextareaMode};
 /// this type — those methods live on [`super::EditorState`].
 pub type TextareaState = InputBaseState<TextareaMode>;
 
+impl TextareaState {
+    /// Replace transient underlines for this exact text snapshot. Edits clear them.
+    /// Ranges use UTF-8 bytes and do not alter selection, tokens or undo history.
+    pub fn set_underlines(
+        &mut self,
+        text: &str,
+        ranges: Vec<std::ops::Range<usize>>,
+        color: gpui::Hsla,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        if self.value().as_ref() != text {
+            return;
+        }
+        let style = gpui::HighlightStyle {
+            underline: Some(gpui::UnderlineStyle {
+                thickness: gpui::px(1.),
+                color: Some(color),
+                wavy: true,
+            }),
+            ..Default::default()
+        };
+        let decorations = ranges
+            .into_iter()
+            .filter(|r| {
+                r.start < r.end && text.is_char_boundary(r.start) && text.is_char_boundary(r.end)
+            })
+            .map(|r| super::TextDecoration::new(r, style))
+            .collect::<Vec<_>>();
+        if self.extras.underlines != decorations {
+            self.extras.underlines = decorations;
+            cx.notify();
+        }
+    }
+}
+
 /// An unstyled ordinary multi-line text input.
 #[derive(IntoElement)]
 pub struct Textarea {

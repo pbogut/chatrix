@@ -5,6 +5,7 @@ import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
+import { Spellcheck } from "./spelling.js";
 
 const markdownKeys = {
   b:"bold", i:"italics", e:"code", "shift-l":"link", ">":"quote", "shift->":"quote",
@@ -14,6 +15,7 @@ const delimiters = {'"':'"', "_":"_", "`":"`", "'":"'", "*":"*", "~":"~", "$":"$
 export class MentionCompletion {
   constructor(input, cx) {
     this.input = input;
+    this.spelling = new Spellcheck(input, cx);
     this.highlight = 0;
     bindEditKeys(cx, "ChatrixComposer", false);
     cx.bind_keys([
@@ -92,7 +94,7 @@ export class MentionCompletion {
   complete() {
     return !this.delay && this.choose(this.choices(this.query())[this.highlight]);
   }
-  editor(editor, colors, enabled = true, thread = null) {
+  editor(editor, colors, enabled = true, thread = null, cx) {
     const choices = enabled ? this.choices(this.query()) : [];
     this.showing = choices.length > 0 && !this.delay;
     const showAvatar = presentation().showMentionAvatars;
@@ -115,7 +117,7 @@ export class MentionCompletion {
         .on_action("mention-down", (_, cx) => move(1, cx))
         .on_action("mention-tab", (_, cx) => { this.choose(choices[this.highlight]); cx.notify(); });
     }
-    wrapper.child(Popup.new("mention-completion", editor.w_full()).anchor("bottom_left").w_full()
+    wrapper.child(Popup.new("mention-completion", this.spelling.editor(editor.w_full(), colors, cx, enabled, thread)).anchor("bottom_left").w_full()
       .when(this.showing, el => el.content(v_flex().p(6).w(250).rounded(6).bg(colors.panel).text_color(colors.text)
         .children(choices.map((m, i) => {
           const name = m.emoji ? m.name : contactLabel(m.id) || m.name || m.id;

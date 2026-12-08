@@ -670,6 +670,14 @@ with ExitStack() as cleanup:
         from timezone_journey import run
         run(alice, lambda name: Desktop(name, root, cleanup), SERVER, until)
         sys.exit(0)
+    if sys.argv[1:] == ["--spellcheck"]:
+        from spelling_journey import run
+        run(alice, lambda: Desktop("laptop", root, cleanup), until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--spellcheck-thread"]:
+        from spelling_journey import thread
+        thread(alice, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--devtools"]:
         from devtools_journey import run
         run(alice, SERVER, until, lambda name: Desktop(name, root, cleanup))

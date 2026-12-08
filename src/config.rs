@@ -363,6 +363,10 @@ pub fn install(home: &Path) -> Result<()> {
                 &home.join("shipped/mods").join(name).join("mentions.js"),
                 include_str!("../defaults/shared/mentions.js"),
             )?;
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("spelling.js"),
+                include_str!("../defaults/shared/spelling.js"),
+            )?;
         }
         if matches!(*name, "rooms" | "timeline") {
             install_shipped(

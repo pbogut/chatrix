@@ -1522,6 +1522,22 @@ export default class Account extends View {
           .child(button("view-shortcuts", "View shortcuts", cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
           .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); })))
         .child(div().font_semibold().child("General"))
+        .when(p.spellcheckAvailable.length > 0, el => el
+          .child(button("spellcheck", "Enable spell check: " + (p.spellcheck ? "on" : "off"),
+            cx => this.run(cx, "appearance", "spellcheck", String(!p.spellcheck))))
+          .when(p.spellcheck, box => box.child(button("spelling-languages", "Spell check languages: " + p.spellcheckLanguages.join(", "), cx => {
+            this.spellingLanguages = !this.spellingLanguages; cx.notify();
+          })))
+          .when(p.spellcheck && this.spellingLanguages, box => box.children(p.spellcheckAvailable.map(language => {
+            const selected = p.spellcheckLanguages.includes(language);
+            return button("spelling-" + language, language + (selected ? ": selected" : ": not selected"), cx => {
+              const next = selected ? p.spellcheckLanguages.filter(l => l !== language) : [...p.spellcheckLanguages, language];
+              this.run(cx, "appearance", "spellcheckLanguages", JSON.stringify(next));
+            }).disabled(this.busy || selected && p.spellcheckLanguages.length === 1);
+          })))
+          .when(p.spellcheckOverride, box => box.child(button("reset-spelling", "Restore default spell check",
+            cx => this.run(cx, "appearance", "resetSpellcheck", "")))))
+        .when(p.spellcheckAvailable.length === 0, el => el.child(label("Spell check unavailable: install a supported local dictionary and restart.")))
         .child(button("choose-timezone", "Set timezone", cx => {
           this.zones = timezones().sort();
           this.zoneLimit = 30;
