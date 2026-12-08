@@ -1775,13 +1775,19 @@ with ExitStack() as cleanup:
         alice.xdo("key", "ctrl+a", "BackSpace")
         print("PASS: number shortcuts switched the spaces rail from the composer, kept its draft and ignored a missing ninth space.", flush=True)
         alice.xdo("mousemove", "--window", alice.window, 437, 360, "click", "--repeat", 2, 1)
-        alice.click("Add", right=68)
+        x, y, w, h = alice.button_bounds("Create space")
+        assert (w, h) == (40, 40)
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
         alice.click("Cancel")
         alice.xdo("mousemove", "--window", alice.window, 74, 360, "click", 1)
+        alice.press_button("Expand spaces")
+        alice.see("Create", right=240)
+        alice.press_button("Collapse spaces")
         before = selected_space()
         for name, public in [("Fern", False), ("Iris", True)]:
             alice.xdo("mousemove", "--window", alice.window, 500, 400)
-            alice.click("Add", right=68)
+            until("Create space keyboard focus", lambda: alice.accessible_controls("--focus-if-present", "Create space").strip() == "focused")
+            alice.xdo("key", "Return" if public else "space")
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-create-space-form.png"))
             # Timeline state events can also contain "name".
             input_name = until("space name field", lambda: next((r for r in alice.words()
@@ -1812,7 +1818,7 @@ with ExitStack() as cleanup:
         alice.start()
         alice.see("Iris")
         assert selected_space() == before and alice.selected() == ROOM
-        print("PASS: created private and public spaces from the rail; checked state, public alias and restored selection", flush=True)
+        print("PASS: the 40 px Create space icon opened by pointer, Space and Enter; the expanded rail showed its label. Created private and public spaces, checked state, public alias and restored selection.", flush=True)
         alice.click("contents", left=70)
         for name, order in [("Fern", "Z"), ("Outside", "A")]:
             alice.click(name, left=70)

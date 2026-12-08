@@ -36,6 +36,9 @@ def capture_element(page, shot):
                 box, icon = button.bounding_box(), button.locator("svg").bounding_box()
                 assert (box["width"], box["height"]) == (32, 32)
                 assert (icon["width"], icon["height"]) == (24, 24)
+            add = page.locator(".mx_SpaceButton_new")
+            icon = add.locator("svg").bounding_box()
+            assert (icon["width"], icon["height"]) == (18, 18)
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -99,6 +102,21 @@ def capture_chatrix(app, output, until):
                 assert (w, h) == (32, 32)
                 color = (163,170,178) if theme == "dark" else (81,89,99)
                 until("visible rail icon: " + label, lambda: app.color_area(color, f"{w}x{h}+{x}+{y}") > 60)
+            x, y, w, h = app.button_bounds("Create space")
+            assert (w, h) == (40, 40)
+            def add_ink():
+                # The 1.5 px strokes are antialiased in linear colour space.
+                # Count contrasting pixels rather than requiring opaque text colour.
+                pixels = subprocess.check_output(["import", "-window", app.window, "-crop",
+                    f"18x18+{x+11}+{y+11}", "-depth", "8", "rgb:-"], env=app.env)
+                return sum(min(pixel) > 100 if theme == "dark" else max(pixel) < 180
+                           for pixel in zip(pixels[::3], pixels[1::3], pixels[2::3]))
+            try:
+                until("visible Create space icon", lambda: add_ink() >= 20)
+            except AssertionError:
+                app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-{width}-add-failure.png"))
+                print("Create space bounds:", (x, y, w, h), "ink pixels:", add_ink(), flush=True)
+                raise
             basename = f"{theme}-{width}-{view}.png"
             path = output / ("chatrix-" + basename)
             app.run("import", "-window", app.window, str(path))

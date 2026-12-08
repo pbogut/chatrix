@@ -60,6 +60,8 @@ The room and thread composers use a paperclip for the file picker. `--video` mea
 
 `--visual` also measures the Threads and Quick settings buttons in every paired view. Both clients use 32 × 32 px buttons and 24 px icons. Chatrix's icons follow the light and dark text colours.
 
+`--spaces` opens the rail's Create space button by pointer, Space and Enter. Expanding the rail adds its label. The journey creates private and public spaces, checks their server state and alias, and restores the selected space after restart.
+
 The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
 
 On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without losing either room's draft. Opening Home after going back starts a new forward history.
