@@ -348,6 +348,28 @@ def room_activity(alice, bob, api, until):
 
 def thread_activity(alice, bob, other, api, until):
     import json
+    title = "Thread activity centre"
+    def rail_label(device):
+        return next((label for label in json.loads(device.accessible_controls()) if label.startswith(title)), None)
+    def rail(device, keyboard=False):
+        label = until("thread activity button", lambda: rail_label(device))
+        if keyboard:
+            until("thread button focused", lambda: device.accessible_controls("--focus-if-present", label).strip() == "focused")
+            device.xdo("key", "Return")
+        else:
+            device.press_button(label)
+    def badge(level):
+        label = title + (": " + level if level else "")
+        until("thread activity " + (level or "read"), lambda: rail_label(bob) == label)
+        x, y, w, h = bob.button_bounds(label)
+        assert (w, h) == (32, 32)
+        crop = f"8x8+{x + 22}+{y + 2}"
+        if level:
+            color = {"unread mention":(255,91,101), "unread messages":(18,154,120), "unread activity":(163,170,178)}[level]
+            until("thread indicator colour: " + level, lambda: bob.color_area(color, crop) >= 25)
+        else:
+            assert bob.color_area((255,91,101), crop) == 0
+        return x, y, w, h
     def room(name):
         room_id = api(alice, "createRoom", "POST", {"name":name, "invite":["@bob:chatrix.test"]})["room_id"]
         api(bob, "join/" + quote(room_id, safe=""), "POST", {})
@@ -362,17 +384,22 @@ def thread_activity(alice, bob, other, api, until):
         return api(sender or alice, "rooms/" + quote(target, safe="") + "/send/m.room.message/" + text, "PUT", content)["event_id"]
     quiet_root, noisy_root = send(quiet, "Bamboo"), send(noisy, "Candle")
     silence = send(quiet, "Sparrow", quiet_root)
+    badge(None)
+    send(noisy, "Glow", noisy_root)
+    badge("unread messages")
     mention = send(noisy, "Nightlight", noisy_root, True)
-    bob.click("Threads", right=68)
-    bob.see("Mention")
+    x, y, w, h = badge("unread mention")
+    bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+    bob.button_bounds("Threads in Lantern: unread mention")
     feed = {n["event"]["event_id"] for n in api(bob,"notifications?limit=30")["notifications"]}
     assert mention in feed and silence not in feed
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.button_bounds("Quick settings")
-    bob.click("Threads", right=68)
-    bob.click("Mention")
+    badge("unread mention")
+    rail(bob, keyboard=True)
+    bob.press_button("Threads in Lantern: unread mention")
     bob.see("Candle", left=800)
     assert bob.selected() == noisy
     label = "Threads: unread mention"
@@ -384,9 +411,10 @@ def thread_activity(alice, bob, other, api, until):
     bob.see("Nightlight", left=800)
     until("reading the thread cleared the header indicator", lambda: "Threads" in json.loads(bob.accessible_controls())
           and bob.color_area((255, 91, 101), badge_area) == 0)
-    bob.click("Threads", right=68)
+    badge(None)
+    rail(bob)
     bob.see("notifications", right=400)
-    print("PASS: a threaded mention survived restart in the activity centre. Selecting it opened the right room's thread list, and reading the reply cleared the centre while the quiet thread stayed hidden.", flush=True)
+    print("PASS: the 32 px thread activity button changed from a green notification to a red mention. Pointer and Enter each opened it. After restart the accessible room action opened Lantern; reading the reply cleared both indicators while the quiet thread stayed hidden.", flush=True)
     def setting(word):
         bob.xdo("key", "ctrl+comma")
         bob.see("pairing")
@@ -400,19 +428,23 @@ def thread_activity(alice, bob, other, api, until):
     # Dismiss the popover outside its trigger before opening settings.
     bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
     setting("centre")
-    bob.click("Threads", right=68)
+    badge("unread activity")
+    bob.press_button("Expand spaces")
+    bob.see("Threads", right=240)
+    bob.press_button("Collapse spaces")
+    rail(bob)
     bob.see("SilentGarden", right=400)
-    other.click("Threads", right=68)
+    rail(other)
     other.see("notifications", right=400)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.button_bounds("Quick settings")
-    bob.click("Threads", right=68)
+    rail(bob)
     bob.see("SilentGarden", right=400)
     bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
     setting("filter")
-    bob.click("Threads", right=68)
+    rail(bob)
     bob.see("notifications", right=400)
     assert silence not in {n["event"]["event_id"] for n in api(bob, "notifications?limit=30")["notifications"]}
     print("PASS: disabling the thread filter showed quiet activity without creating a notification. The device choice survived restart; reset hid the unread quiet thread again.", flush=True)
@@ -422,7 +454,7 @@ def thread_activity(alice, bob, other, api, until):
     bob.start()
     bob.button_bounds("Quick settings")
     def centre(word):
-        bob.click("Threads", right=68)
+        rail(bob)
         bob.see(word, right=400)
         bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
     centre("SilentGarden")

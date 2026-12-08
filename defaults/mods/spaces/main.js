@@ -75,23 +75,39 @@ export default class Spaces extends View {
           }).child(label))
         .when(!!this.homeError, el => el.child(this.homeError)));
   }
-  threadMenu(colors, roomMap, notificationsOnly) {
-    const unread = threadActivity().filter(a => (!notificationsOnly || a.level !== "activity") && roomMap.has(a.room));
+  threadMenu({colors, fontDelta, threadNotificationsOnly}, roomMap, expanded) {
+    const unread = threadActivity().filter(a => (!threadNotificationsOnly || a.level !== "activity") && roomMap.has(a.room));
+    const descriptions = {highlight:"unread mention", notification:"unread messages", activity:"unread activity"};
+    const level = ["highlight", "notification", "activity"].find(level => unread.some(a => a.level === level));
+    const indicator = {highlight:colors.critical, notification:colors.brand, activity:colors.muted};
+    const label = "Thread activity centre" + (level ? ": " + descriptions[level] : "");
     const rows = unread.map(a => {
       const room = roomMap.get(a.room);
-      return h_flex().id("threads-" + room.id).items_center().gap(6).p(6).cursor_pointer()
-        .hover(el => el.bg(colors.selected)).on_click((_, cx) => {
+      return Button.new("threads-" + room.id).accessibility_label("Threads in " + room.name + ": " + descriptions[a.level])
+        .w_full().h(48).items_center().gap(6).px(6).cursor_pointer()
+        .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected)).on_click((_, cx) => {
           this.threads = false; cx.notify(); selectRoom(room.id); showRoomPanel("threads");
-        }).child(avatar(room.avatar, room.name, room.id, 28)).child(div().flex_1().child(room.name))
-        .child({highlight: "Mention", notification: "Unread", activity: "Activity"}[a.level]);
+        }).child(avatar(room.avatar, room.name, room.id, 32)).child(div().flex_1().truncate().child(room.name))
+        .child(div().w(8).h(8).rounded(4).flex_none().bg(indicator[a.level]));
     });
-    return Popover.new("thread-activity").open(!!this.threads)
+    return Popover.new("thread-activity").anchor("bottom_left").open(!!this.threads)
       .on_open_change((open, cx) => { this.threads = open; cx.notify(); })
-      .trigger(div().id("threads").cursor_pointer().text_size(12).accessibility_label("Thread activity centre")
-        .text_color(unread.length ? colors.accent : colors.text).child("Threads"))
+      .trigger(Button.new("threads").accessibility_label(label).tooltip("Threads")
+        .h(32).rounded(8).items_center().text_color(colors.muted).cursor_pointer()
+        .when(!expanded, el => el.w(32).justify_center())
+        .when(expanded, el => el.px(8).gap(14).text_size(16 + fontDelta))
+        .hover(el => el.bg(colors.selected).text_color(colors.text))
+        .focus(el => el.border(2).border_color(colors.accent))
+        .on_click((event, cx) => {
+          if (event.source !== "mouse") { this.threads = !this.threads; cx.notify(); }
+        })
+        .child(div().relative().w(24).h(24).flex_none()
+          .child(svg("shipped/icons/threads.svg").w(24).h(24))
+          .when(!!level, el => el.child(div().absolute().right(-2).top(-2).w(8).h(8).rounded(4).bg(indicator[level]))))
+        .when(expanded, el => el.child("Threads")))
       .content(v_flex().w(250).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
         .child(div().font_semibold().child("Thread activity"))
-        .when(!unread.length, el => el.child(notificationsOnly ? "No thread notifications" : "No unread threads"))
+        .when(!unread.length, el => el.child(threadNotificationsOnly ? "No thread notifications" : "No unread threads"))
         .child(v_flex().id("thread-rooms").max_h(300).overflow_y_scrollbar().children(rows)));
   }
   spaceTree(spaces, roomMap, expanded) {
@@ -128,7 +144,7 @@ export default class Spaces extends View {
     const spaces = spaceOrder().map(id => roomMap.get(id) || {id, name:names[id]});
     const active = selectedSpace();
     const appearance = presentation();
-    const { colors, fontDelta, threadNotificationsOnly } = appearance;
+    const { colors, fontDelta } = appearance;
     const me = myProfile();
     const expanded = spaceRailExpanded(), toggleLabel = expanded ? "Collapse spaces" : "Expand spaces";
     const {rows, hasMore} = this.spaceTree(spaces, roomMap, expanded);
@@ -209,7 +225,8 @@ export default class Spaces extends View {
           .when(!!this.treeError, el => el.child(this.treeError)))
        .child(div().id("add-space").cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta).accessibility_label("Create space")
          .on_click(() => showRoomListPage("createSpace")).child(expanded ? "Create a space" : "Add"))
-       .when(hasRoomPanel(), el => el.child(this.threadMenu(colors, roomMap, threadNotificationsOnly)))
+       .when(hasRoomPanel(), el => el.child(h_flex().w_full().when(!expanded, el => el.justify_center())
+         .child(this.threadMenu(appearance, roomMap, expanded))))
       .child(h_flex().w_full().mb(4).when(!expanded, el => el.justify_center())
         .child(this.quickSettings(appearance, expanded)));
   }
