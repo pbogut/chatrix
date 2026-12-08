@@ -205,17 +205,26 @@ export default class Spaces extends View {
             .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
-          .children(rows.map(({space:s, path, key, open, children}) => {
-            const entry = Button.new("space-" + key).accessibility_label(s.name)
+           .children(rows.map(({space:s, path, key, open, children}) => {
+             const home = s.id === "home-space";
+             const entry = Button.new("space-" + key).accessibility_label(s.name)
              .when(key === this.branchKey || key === activeRow?.key,
                el => el.track_focus(key === this.branchKey ? this.branchFocus : this.activeSpace))
              .when(expanded, el => el.gap(8)).when(!expanded, el => el.flex_col().items_start())
              .flex_1().min_w(0).justify_start().px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
              .bg(s.id === active ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
-             .focus(el => el.border(2).border_color(colors.accent))
-              .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, path.length > 1 ? 24 : 30, true)))
-              .child(div().truncate().child(s.name));
-            const row = h_flex().id("branch-" + key).items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
+              .focus(el => el.border(2).border_color(colors.accent))
+              .when(home && !expanded, el => el.flex_none().w(44).h(48).p(0).items_center().justify_center()
+                .bg(colors.rail).tooltip(s.name))
+               .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, path.length > 1 ? 24 : 30, true)))
+               .when(home, el => el.child(div().w(expanded ? 32 : 40).h(expanded ? 32 : 40).flex_none()
+                 .rounded(12).p(expanded ? 0 : 4)
+                 .when(!expanded && s.id === active, box => box.border(3).border_color(colors.text).p(1))
+                 .child(div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
+                   .child(svg("shipped/icons/home.svg").w(18).h(18)))))
+               .when(!home || expanded, el => el.child(div().truncate().child(s.name)));
+             const row = h_flex().id("branch-" + key).items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
+               .when(home && !expanded, el => el.justify_center())
               .on_key_down((e, cx) => {
                 if (e.modifiers.alt || e.modifiers.platform || e.modifiers.control || e.modifiers.shift) return;
                 let focus;

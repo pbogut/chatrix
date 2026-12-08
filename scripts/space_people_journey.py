@@ -49,7 +49,7 @@ def chatrix(alice, until, open_element):
         assert peer.poll() is None
         return not visible_dm()
     until("Element disabled People in Lab", hidden, timeout=100)
-    alice.click("Home", right=68)
+    alice.press_button("Home")
     until("DM stays on Home", visible_dm)
     alice.click("Lab", right=68)
     alice.click("Bay", left=74, right=438)

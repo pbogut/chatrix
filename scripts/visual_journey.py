@@ -39,6 +39,11 @@ def capture_element(page, shot):
             add = page.locator(".mx_SpaceButton_new")
             icon = add.locator("svg").bounding_box()
             assert (icon["width"], icon["height"]) == (18, 18)
+            home = page.locator('.mx_SpaceButton[aria-label="Home"]')
+            icon = home.locator("svg").first.bounding_box()
+            selection = home.locator(".mx_SpaceButton_selectionWrapper").bounding_box()
+            assert (icon["width"], icon["height"]) == (18, 18)
+            assert (selection["width"], selection["height"]) == (40, 40)
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -123,6 +128,10 @@ def capture_chatrix(app, output, until):
                 app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-{width}-add-failure.png"))
                 print("Create space bounds:", (x, y, w, h), "ink pixels:", add_ink(), flush=True)
                 raise
+            x, y, w, h = app.button_bounds("Home")
+            assert (w, h) == (44, 48), (x, y, w, h)
+            home_color = (163,170,178) if theme == "dark" else (81,89,99)
+            until("visible Home icon", lambda: app.color_area(home_color, f"18x18+{x+13}+{y+15}") > 60)
             basename = f"{theme}-{width}-{view}.png"
             path = output / ("chatrix-" + basename)
             app.run("import", "-window", app.window, str(path))

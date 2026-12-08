@@ -4954,7 +4954,7 @@ with ExitStack() as cleanup:
             alice.click("Home")
             alice.see("Show")
             alice.click("chat")
-            alice.click("Home", right=68)
+            alice.press_button("Home")
             until("Home space selected", lambda:
                   json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"] == "home-space")
             alice.xdo("key", "alt+F4")
