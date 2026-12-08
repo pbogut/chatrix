@@ -686,6 +686,10 @@ with ExitStack() as cleanup:
         from editor_menu_journey import run
         run(alice, until)
         sys.exit(0)
+    if sys.argv[1:] == ["--account-menu"]:
+        from account_menu_journey import run
+        run(alice, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--devtools"]:
         from devtools_journey import run
         run(alice, SERVER, until, lambda name: Desktop(name, root, cleanup))

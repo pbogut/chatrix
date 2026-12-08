@@ -78,6 +78,8 @@ With permission to manage roles, use `/op @user:server` to grant power level 50,
 
 Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H on macOS). Home lets you find someone to message, explore public rooms or create a private group. Private groups and new DMs use encryption by default unless the homeserver specifies otherwise. Home shows which choice applies before creating a group. Returning to a room restores its draft.
 
+Open the account menu with Ctrl+backtick or Cmd+backtick, or focus the account avatar and press Enter or Space. Up and Down move between menu items; Home and End select the first and last. Escape returns focus to where you opened it.
+
 In **Settings > Appearance**, choose a text size to preview it and apply it to the open room. **Show advanced** lets you use an installed font family or switch between bundled and system emoji. These choices stay on this device.
 
 In the IRC layout, drag the divider between sender names and message text. Each room remembers its width on this device. Double-click the divider to restore the default.

@@ -526,7 +526,11 @@ pub fn chat(
                 "sidebar" => json!(s.preferences.sidebar),
                 "accountMenuOpen" => json!(s.account_menu_open),
                 "spaceRailExpanded" => json!(s.space_rail_expanded),
-                "myProfile" => json!(s.identity),
+                "myProfile" => match &s.identity {
+                    Some(identity) => json!(identity),
+                    None if !s.user.is_empty() => json!({"id":s.user, "name":s.user, "avatar":null}),
+                    None => Value::Null,
+                },
                 "avatarFallback" => crate::appearance::avatar_fallback(
                     args.string(0)?,
                     args.string(1)?,

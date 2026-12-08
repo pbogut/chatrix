@@ -236,7 +236,7 @@ elif [[ ${1:-} == --stickers || ${1:-} == --sticker-buttons || ${1:-} == --code-
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
-elif [[ ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --spellcheck-dictionary || ${1:-} == --editor-menu ]]; then
+elif [[ ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --spellcheck-dictionary || ${1:-} == --editor-menu || ${1:-} == --account-menu ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

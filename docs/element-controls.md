@@ -316,6 +316,21 @@ Desktop-only Preferences use the [pinned desktop settings handlers](https://gith
 
 ## Context menus and controls in the room view
 
+The [pinned account-menu model](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/viewmodels/menus/UserMenuViewModel.ts) also defines these conditional entry points:
+
+| Account menu control | Prerequisite | Scope and effect | Chatrix acceptance |
+|---|---|---|---|
+| Welcome home | A configured home page in Element | Window navigation; no settings write | Opens Home and preserves the room draft. |
+| Link new device | Authenticated account | Opens Sessions with QR pairing requested | Pairing works in Sessions; the account-menu shortcut remains open. |
+| Security & Privacy | Authenticated account | Opens that settings tab | The settings tab works; its account-menu shortcut remains open. |
+| Manage account | OIDC metadata supplies an account-management URI | Opens the provider's account page | Provider links work in Account; the account-menu link remains open. |
+| Feedback | Deployment enables feedback | Opens a report dialog; opening does not submit | Reporting works through Help and slash commands; the account-menu shortcut remains open. |
+| All settings | Always | Opens user settings | Keyboard, pointer and accessibility activation must reach the same app-owned settings. |
+| Create account / Sign in | Guest account | Starts the corresponding authentication flow | Chatrix offers these before authentication. Guest sessions remain an open parity gap. |
+| Set / clear status | Authenticated account and `feature_user_status` | Publishes or clears account status | Future Labs milestone. |
+
+`--account-menu` checks Enter, Space, Ctrl+backtick, pointer and accessibility activation in Chatrix. It follows Up/Down and Home/End through the menu and opens My profile, Home and All settings. Escape restores the original focus. A personal rail repeats the journey after hot reload and an offline restart, with the draft intact. The account menu uses the signed-in Matrix ID before the profile loads.
+
 Element writes these settings outside the account settings dialog. The [room list header](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/viewmodels/room-list/RoomListHeaderViewModel.ts), [section actions](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/stores/room-list-v3/section.ts) and [space preferences dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/SpacePreferencesDialog.tsx) define the entry points. These are acceptance checks unless a passing journey is named.
 
 | Path | Choices and initial value | Scope and availability | Effect to check |

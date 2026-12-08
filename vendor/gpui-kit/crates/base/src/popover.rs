@@ -20,12 +20,12 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new(
             "enter",
             Confirm { secondary: false },
-            Some("Popover && !Input"),
+            Some("PopoverTrigger && !Popover && !Input"),
         ),
         KeyBinding::new(
             "space",
             Confirm { secondary: false },
-            Some("Popover && !Input"),
+            Some("PopoverTrigger && !Popover && !Input"),
         ),
     ]);
 }
@@ -332,7 +332,9 @@ impl RenderOnce for Popover {
             .when_some(self.on_position, |this, callback| {
                 this.on_position(callback)
             })
-            .key_context(CONTEXT)
+            // Enter/Space toggle the trigger. Inside the open surface they
+            // belong to its focused control, such as a menu button.
+            .key_context("PopoverTrigger")
             .on_action({
                 let state = state.clone();
                 move |_: &Confirm, window, cx| {

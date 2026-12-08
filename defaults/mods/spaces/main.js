@@ -9,6 +9,7 @@ export default class Spaces extends View {
   init(_, cx) {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
+    this.accountItems = [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()];
     this.treeLimit = 128;
   }
   quickSettings({colors, theme, customThemes, developerMode, fontDelta}, expanded) {
@@ -161,24 +162,38 @@ export default class Spaces extends View {
         }
       }
     }
-    const item = (id, title, action) => div().id(id).cursor_pointer().rounded(6).p(6)
-      .hover(el => el.bg(colors.selected)).on_click((_, cx) => { showAccountMenu(false); action(cx); }).child(title);
+    const item = (id, title, index, action) => Button.new(id).accessibility_label(title)
+      .track_focus(this.accountItems[index]).justify_start().cursor_pointer().rounded(6).p(6)
+      .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+      .on_click((_, cx) => { showAccountMenu(false); action(cx); }).child(title);
     return v_flex().size_full().bg(colors.rail).border_r(1).border_color(colors.border)
       .when(!!activeRow, el => el.on_action("focus-active-space", () => {
         (this.branchKey === activeRow.key ? this.branchFocus : this.activeSpace).focus();
       }))
        .p(8).gap(8).text_color(colors.text).text_size(16 + fontDelta)
-        .child(h_flex().items_center().justify_between().child(Popover.new("user-menu").open(accountMenuOpen())
-          .on_open_change(open => showAccountMenu(open))
-          .trigger(h_flex().id("account").items_center().gap(8).cursor_pointer().tooltip("Account menu").accessibility_label("Account menu")
+         .child(h_flex().items_center().justify_between().child(Popover.new("user-menu").open(accountMenuOpen())
+           .track_focus(this.accountItems[me ? 0 : 1])
+           .on_open_change(open => showAccountMenu(open))
+           .trigger(Button.new("account").items_center().justify_start().gap(8).rounded(8).cursor_pointer().tooltip("Account menu").accessibility_label("Account menu")
+             .hover(el => el.bg(colors.selected)).focus(el => el.border(2).border_color(colors.accent))
+             .on_click(event => { if (event.source !== "mouse") showAccountMenu(!accountMenuOpen()); })
             .child(avatar(me?.avatar, me?.name || "Account", me?.id || "Account", 36))
             .when(expanded, el => el.child(div().truncate().child(me?.name || "Account"))))
-         .content(v_flex().w(220).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
+          .content(v_flex().w(220).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
+            .on_key_down((event, cx) => {
+              if (!["up", "down", "home", "end"].includes(event.key)) return;
+              if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
+              const items = this.accountItems.slice(me ? 0 : 1);
+              const current = items.findIndex(handle => handle.is_focused());
+              const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
+                : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
+              items[next].focus(); cx.stop_propagation();
+            })
            .child(div().font_semibold().child(me?.name || "Account"))
            .when(!!me, el => el.child(div().text_size(12).child(me.id))
-             .child(item("profile", "My profile", cx => cx.spawn(async () => { await openProfile(me.id); }))))
-            .child(item("home-page", "Welcome home", () => openHome()))
-             .child(item("all-settings", "All settings", () => openSettings()))))
+              .child(item("profile", "My profile", 0, cx => cx.spawn(async () => { await openProfile(me.id); }))))
+             .child(item("home-page", "Welcome home", 1, () => openHome()))
+              .child(item("all-settings", "All settings", 2, () => openSettings()))))
           .child(Button.new("expand-spaces").accessibility_label(toggleLabel).tooltip(toggleLabel)
             .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))

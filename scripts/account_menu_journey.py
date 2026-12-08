@@ -1,0 +1,115 @@
+"""Exercise the rail account menu with keyboard, pointer and a personal mod."""
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+
+def run(app, until):
+    app.login()
+    app.type_message("Marigold")
+    room = app.selected()
+
+    def focused(label):
+        try:
+            until("focus on " + label, lambda: label in json.loads(app.accessible_controls("--focused")))
+        except AssertionError:
+            print("Focus:", app.accessible_controls("--focused"), "Controls:", app.accessible_controls(), flush=True)
+            app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "account-menu-failure.png"))
+            raise
+
+    def focus(label):
+        until("focusable " + label, lambda: app.accessible_controls("--focus-if-present", label).strip() == "focused")
+        focused(label)
+
+    def closed():
+        until("account menu closed", lambda: "Welcome home" not in json.loads(app.accessible_controls()))
+
+    focus("Account menu")
+    app.xdo("key", "Return")
+    focused("My profile")
+    for key, label in [("Up", "All settings"), ("Down", "My profile"),
+                       ("Down", "Welcome home"), ("End", "All settings"), ("Home", "My profile")]:
+        app.xdo("key", key)
+        focused(label)
+    app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "account-menu.png"))
+    app.xdo("key", "Escape")
+    closed()
+    focused("Account menu")
+    app.xdo("key", "space")
+    focused("My profile")
+    app.xdo("key", "End")
+    focused("All settings")
+    app.xdo("key", "Return")
+    app.see("Preferences", buttons=True)
+    app.press_button("Back to chat")
+    app.see("Marigold", left=440)
+    app.type_message("")
+    app.xdo("key", "ctrl+grave")
+    focused("My profile")
+    app.xdo("key", "Escape")
+    closed()
+    app.xdo("key", "End")
+    app.xdo("type", "!")
+    app.see("Marigold!", left=440)
+
+    x, y, w, h = app.button_bounds("Account menu")
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    focused("My profile")
+    app.press_button("My profile")
+    app.press_button("Close profile")
+    app.press_button("Account menu")
+    app.press_button("Welcome home")
+    app.see("Welcome", left=440)
+    app.press_button("All")
+    app.click("Encrypted", left=70, right=438)
+    until("original room", lambda: app.selected() == room)
+    app.see("Marigold!", left=440)
+
+    app.press_button("Expand spaces")
+    focus("Account menu")
+    app.xdo("key", "Return")
+    focused("My profile")
+    app.xdo("key", "Escape")
+    closed()
+    app.press_button("Collapse spaces")
+    personal = app.config / "mods/personal-spaces"
+    shutil.copytree(app.config / "shipped/mods/spaces", personal)
+    main = personal / "main.js"
+    main.write_text(main.read_text().replace('"Account menu"', '"Personal account menu"'))
+    layout = app.config / "layout.json"
+    original = layout.read_text()
+    replacement = original.replace('"mod":"spaces"', '"mod":"personal-spaces"')
+    assert replacement != original
+    layout.write_text(replacement)
+    focus("Personal account menu")
+    app.xdo("key", "Return")
+    focused("My profile")
+    app.xdo("key", "Escape")
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    container = os.environ["CHATRIX_TEST_CONTAINER"]
+    subprocess.run(["docker", "pause", container], check=True)
+    try:
+        app.start()
+        app.see("Marigold!", left=440)
+        focus("Personal account menu")
+        app.xdo("key", "space")
+        focused("My profile")
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True)
+    app.xdo("key", "End")
+    focused("All settings")
+    app.xdo("key", "space")
+    app.see("Preferences", buttons=True)
+    app.press_button("Back to chat")
+    app.see("Marigold!", left=440)
+    focus("Quick settings")
+    app.xdo("key", "Return")
+    focus("All settings")
+    app.xdo("key", "space")
+    app.see("Preferences", buttons=True)
+    app.press_button("Back to chat")
+    app.see("Marigold!", left=440)
+    print("PASS: Account menu opened with Enter, Space, shortcut, pointer and its accessible action. Arrow/Home/End navigation, profile, Home and settings worked. Escape restored focus. Expanded and personal rails kept the draft across hot reload and offline restart. Quick settings also activated its focused button with Space.", flush=True)
