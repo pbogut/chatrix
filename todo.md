@@ -58,6 +58,8 @@ The room and thread composers use a paperclip for the file picker. `--video` mea
 
 `--thread-activity` checks the rail's 32 px Threads button, its green notification, red mention and grey activity indicators, and opening it with Enter or the pointer. After restart, choosing Lantern by its accessible name opens that room's threads. Reading the reply clears both the rail and header indicators.
 
+`--visual` also measures the Threads and Quick settings buttons in every paired view. Both clients use 32 × 32 px buttons and 24 px icons. Chatrix's icons follow the light and dark text colours.
+
 The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
 
 On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without losing either room's draft. Opening Home after going back starts a new forward history.

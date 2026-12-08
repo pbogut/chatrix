@@ -30,6 +30,12 @@ def capture_element(page, shot):
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_have_count(0)
             if view == "room":
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_contain_text("2")
+            for selector in (".mx_ThreadsActivityCentreButton", ".mx_QuickSettingsButton"):
+                button = page.locator(selector)
+                expect(button).to_be_visible()
+                box, icon = button.bounding_box(), button.locator("svg").bounding_box()
+                assert (box["width"], box["height"]) == (32, 32)
+                assert (icon["width"], icon["height"]) == (24, 24)
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -70,7 +76,12 @@ def capture_chatrix(app, output, until):
                 message = app.see("Welcome", left=440 if width == 1120 else 80)
                 area = f"300x24+{message['left']}+{int(message['top']) - 3}"
                 color = (37, 39, 31) if theme == "dark" else (255, 248, 224)
-                until("received mention highlighted in the conversation", lambda: app.color_area(color, area) > 1200)
+                try:
+                    until("received mention highlighted in the conversation", lambda: app.color_area(color, area) > 1200)
+                except AssertionError:
+                    app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-{width}-mention-failure.png"))
+                    print("Mention bounds:", message, "highlight pixels:", app.color_area(color, area), flush=True)
+                    raise
             if view == "room":
                 left = 515 if width == 1120 else 144
                 until("Bob's photo in the group header",
@@ -83,6 +94,11 @@ def capture_chatrix(app, output, until):
                           lambda: app.color_area((18, 154, 120), badge_area) > 180)
                 else:
                     assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
+            for label in ("Thread activity centre", "Quick settings"):
+                x, y, w, h = app.button_bounds(label)
+                assert (w, h) == (32, 32)
+                color = (163,170,178) if theme == "dark" else (81,89,99)
+                until("visible rail icon: " + label, lambda: app.color_area(color, f"{w}x{h}+{x}+{y}") > 60)
             basename = f"{theme}-{width}-{view}.png"
             path = output / ("chatrix-" + basename)
             app.run("import", "-window", app.window, str(path))
