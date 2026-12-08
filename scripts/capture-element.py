@@ -415,6 +415,10 @@ def capture(root, output, mode):
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
                         composer.fill("QuickDraft")
                         quick = page.get_by_role("button", name="Quick settings", exact=True)
+                        box = quick.bounding_box()
+                        icon = quick.locator("svg").bounding_box()
+                        assert (box["width"], box["height"]) == (32, 32)
+                        assert (icon["width"], icon["height"]) == (24, 24)
                         quick.click()
                         picker = page.locator(".mx_QuickThemeSwitcher")
                         picker.get_by_text("Dark", exact=True).click()

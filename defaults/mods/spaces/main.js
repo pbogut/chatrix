@@ -1,4 +1,4 @@
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { openRoomSettings, selectedRoom, setDeviceTheme } from "chatrix";
@@ -11,7 +11,7 @@ export default class Spaces extends View {
     this.branchFocus = cx.focus_handle();
     this.treeLimit = 128;
   }
-  quickSettings({colors, theme, customThemes, developerMode}) {
+  quickSettings({colors, theme, customThemes, developerMode, fontDelta}, expanded) {
     const room = selectedRoom();
     const themes = [["system", "Match system theme"], ["light", "Light"], ["dark", "Dark"],
       ...customThemes.map(name => ["custom-" + name, name])];
@@ -24,11 +24,17 @@ export default class Spaces extends View {
         this.quickOpen = open; this.themeList = false; this.themeError = ""; cx.notify();
       })
       .trigger(Button.new("settings").accessibility_label("Quick settings").tooltip("Quick settings")
-        .cursor_pointer().text_size(12).on_click((event, cx) => {
+        .h(32).rounded(8).items_center().text_color(colors.muted).cursor_pointer()
+        .when(!expanded, el => el.w(32).justify_center())
+        .when(expanded, el => el.px(8).gap(14).text_size(16 + fontDelta))
+        .hover(el => el.bg(colors.selected).text_color(colors.text))
+        .focus(el => el.border(2).border_color(colors.accent))
+        .on_click((event, cx) => {
           if (event.source !== "mouse") {
             this.quickOpen = !this.quickOpen; this.themeList = false; this.themeError = ""; cx.notify();
           }
-        }).child("Settings"))
+        }).child(svg("shipped/icons/settings.svg").w(24).h(24).flex_none())
+        .when(expanded, el => el.child("Settings")))
       .content(v_flex().w(230).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
         .child(div().font_semibold().child("Quick settings"))
          .child(button("quick-all-settings", "All settings").on_click((_, cx) => {
@@ -204,6 +210,7 @@ export default class Spaces extends View {
        .child(div().id("add-space").cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta).accessibility_label("Create space")
          .on_click(() => showRoomListPage("createSpace")).child(expanded ? "Create a space" : "Add"))
        .when(hasRoomPanel(), el => el.child(this.threadMenu(colors, roomMap, threadNotificationsOnly)))
-      .child(this.quickSettings(appearance));
+      .child(h_flex().w_full().mb(4).when(!expanded, el => el.justify_center())
+        .child(this.quickSettings(appearance, expanded)));
   }
 }

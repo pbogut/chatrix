@@ -468,6 +468,10 @@ pub fn install(home: &Path) -> Result<()> {
         ),
         ("search.svg", include_str!("../defaults/icons/search.svg")),
         (
+            "settings.svg",
+            include_str!("../defaults/icons/settings.svg"),
+        ),
+        (
             "attachment.svg",
             include_str!("../defaults/icons/attachment.svg"),
         ),

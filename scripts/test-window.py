@@ -336,8 +336,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
                   int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
 
+    def button_bounds(self, label):
+        bounds = until(label, lambda: self.accessible_controls("--bounds", label).strip())
+        return json.loads(bounds)
+
     def open_settings(self):
-        self.see("Settings", right=68)
+        self.button_bounds("Quick settings")
         self.xdo("key", "ctrl+comma")
         self.see("Appearance", buttons=True)
 
@@ -3805,15 +3809,26 @@ with ExitStack() as cleanup:
             return alice.word_ink("Marjoram", color, 440, 800)
         until("dark accent on the message link", lambda: link_ink((102,219,194)))
         alice.type_message("QuickDraft", left=440)
+        x, y, w, h = alice.button_bounds("Quick settings")
+        gear = f"{w}x{h}+{x}+{y}"
+        until("dark theme settings gear", lambda: alice.color_area((163,170,178), gear) > 80)
         quick_theme("Dark", "Light")
         until("quick settings repainted the rail", lambda: alice.corner() == "ffffff")
         until("light accent on the same link", lambda: link_ink((0,118,96)))
         alice.see("QuickDraft", left=440)
-        alice.click("Settings", right=68)
+        x, y, w, h = alice.button_bounds("Quick settings")
+        assert (w, h) == (32, 32)
+        alice.xdo("mousemove", "--window", alice.window, 400, 400)
+        until("light theme settings gear", lambda: alice.color_area((81,89,99), gear) > 80)
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
         alice.press_button("All settings")
         alice.press_button("Appearance")
         alice.press_button("✓ Light")
         alice.press_button("Back to chat")
+        alice.press_button("Expand spaces")
+        alice.see("Settings", right=240)
+        alice.press_button("Collapse spaces")
+        print("PASS: the collapsed rail's 32 px Quick settings button opened by pointer. Its gear changed colour with the theme. Expanding the rail added the Settings label.", flush=True)
         def appearance():
             alice.open_settings()
             alice.click("Appearance")

@@ -54,6 +54,8 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline. `--recent-emoji` measures the smiley button at the same size in Element and in both Chatrix composers. Selecting a sunflower inserts it at the room caret; sending a rocket in a thread leaves the room draft in place.
 
+`--themes` measures the collapsed rail's Quick settings button at 32 × 32 px in both clients. Chatrix's 24 px gear changes colour with the theme. The expanded rail adds the Settings label.
+
 The same journey follows Alt+Up and Alt+Down around each client's filtered list, including the invitation. Alt+Shift+Up and Alt+Shift+Down skip read rooms. Reversing the order in a personal mod reverses the shortcuts in Chatrix.
 
 On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without losing either room's draft. Opening Home after going back starts a new forward history.

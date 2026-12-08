@@ -185,7 +185,7 @@ def grouped_notifications(alice, bob, api, until, second_device):
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
-    bob.see("Settings")
+    bob.button_bounds("Quick settings")
     open_notifications(bob)
     bob.click("Reset", buttons=True)
     bob.see("Confirm", buttons=True)
@@ -210,7 +210,7 @@ def grouped_notifications(alice, bob, api, until, second_device):
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
-    bob.see("Settings")
+    bob.button_bounds("Quick settings")
     open_notifications(bob)
     bob.see("rules", buttons=True)
     second = second_device()
@@ -370,7 +370,7 @@ def thread_activity(alice, bob, other, api, until):
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
-    bob.see("Settings")
+    bob.button_bounds("Quick settings")
     bob.click("Threads", right=68)
     bob.click("Mention")
     bob.see("Candle", left=800)
@@ -396,7 +396,7 @@ def thread_activity(alice, bob, other, api, until):
         bob.click(word, buttons=True)
         bob.xdo("mousemove", "--window", bob.window, 620, 280, "click", "--repeat", 7, 4)
         bob.click("chat")
-        bob.see("Settings", right=68)
+        bob.button_bounds("Quick settings")
     # Dismiss the popover outside its trigger before opening settings.
     bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
     setting("centre")
@@ -407,7 +407,7 @@ def thread_activity(alice, bob, other, api, until):
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
-    bob.see("Settings", right=68)
+    bob.button_bounds("Quick settings")
     bob.click("Threads", right=68)
     bob.see("SilentGarden", right=400)
     bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
@@ -420,7 +420,7 @@ def thread_activity(alice, bob, other, api, until):
     assert bob.app.wait(timeout=15) == 0
     (bob.config / "config.json").write_text(json.dumps({"setting_defaults":{"Notifications.tac_only_notifications":False}}))
     bob.start()
-    bob.see("Settings", right=68)
+    bob.button_bounds("Quick settings")
     def centre(word):
         bob.click("Threads", right=68)
         bob.see(word, right=400)
