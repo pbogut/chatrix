@@ -138,6 +138,13 @@ def thread(app, server, until):
     app.see("world", left=800)
     app.see("hello", left=440, right=800)
     until("thread correction cleared underline", lambda: underline_pixels(app, "320x120+800+620") == 0)
+    app.xdo("key", "shift+F10")
+    app.press_button("Undo")
+    until("thread menu undid its own correction", lambda: underline_pixels(app, "320x120+800+620") > 0)
+    app.xdo("key", "shift+F10")
+    app.press_button("Redo")
+    app.see("world", left=800)
+    app.see("hello", left=440, right=800)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     app.start()

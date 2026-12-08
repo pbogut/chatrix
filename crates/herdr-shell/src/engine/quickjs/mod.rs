@@ -6492,6 +6492,7 @@ globalThis.__gpui = (() => {
       ),
     set_soft_wrap: (wrap) => __textarea_set_soft_wrap(handle, Boolean(wrap)),
     set_underlines: (text, ranges, color) => __textarea_set_underlines(handle, [text, ranges, color]),
+    edit_button: (id, action) => element(__textarea_edit_button(handle, String(id), String(action))),
     focus: () => __textarea_focus(handle),
     blur: () => __textarea_blur(handle),
     release: () => __textarea_release(handle),

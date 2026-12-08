@@ -682,6 +682,10 @@ with ExitStack() as cleanup:
         from spelling_journey import dictionary
         dictionary(alice, lambda: Desktop("laptop", root, cleanup), until)
         sys.exit(0)
+    if sys.argv[1:] == ["--editor-menu"]:
+        from editor_menu_journey import run
+        run(alice, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--devtools"]:
         from devtools_journey import run
         run(alice, SERVER, until, lambda name: Desktop(name, root, cleanup))

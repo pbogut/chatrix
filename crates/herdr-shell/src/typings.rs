@@ -3315,6 +3315,10 @@ const BASE: &str = r#"  /** A row. */
     /** Transient wavy underlines for an exact text snapshot. UTF-16 ranges.
      * Edits clear them. Leaves selection, tokens and undo history intact. */
     set_underlines(text: string, ranges: InputRange[], color: string): void;
+    /** A native button that edits this textarea on user activation, using its
+     * selection and undo history. Its on_click handler runs after the action
+     * is queued. Building a button does not read or write the clipboard. */
+    edit_button(id: string, action: "undo" | "redo" | "cut" | "copy" | "paste" | "paste_and_match_style" | "select_all"): Element;
     /** Moves the keyboard onto the textarea. */
     focus(): void;
     /**

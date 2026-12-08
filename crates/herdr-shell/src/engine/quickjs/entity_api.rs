@@ -458,6 +458,24 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         ),
     )?;
 
+    let edit_runtime = runtime.clone();
+    globals.set(
+        "__textarea_edit_button",
+        Func::from(
+            move |ctx: Ctx<'_>,
+                  handle: EntityHandle,
+                  id: String,
+                  action: String|
+                  -> JsResult<SpecId> {
+                let store = alive(&ctx, &edit_runtime)?;
+                live_textarea(&ctx, &edit_runtime, handle)?;
+                let action = crate::input_tokens::TextareaEditAction::parse(&action)
+                    .map_err(|e| Exception::throw_type(&ctx, &e.to_string()))?;
+                Ok(store.push_component(Component::TextareaEditButton(id, handle, action)))
+            },
+        ),
+    )?;
+
     let discard_textarea = runtime.clone();
     globals.set(
         "__textarea_release",

@@ -217,6 +217,8 @@ User settings, one checkbox per in-scope Element tab:
 
 `--spellcheck-dictionary` adds `wrld` to this device's personal dictionary without changing the draft. Restart keeps the word accepted while another device still underlines it. Resetting spellcheck preferences keeps learned words. Removing the word in Preferences restores its underline across restart.
 
+`--editor-menu` cuts and pastes a selected word, copies a word and the whole draft, pastes plain text and uses native Undo/Redo. Cut and Copy are disabled without a selection. Escape returns to typing, and restart restores the draft. `--spellcheck-thread` also undoes and redoes a thread correction from its menu while preserving the room draft.
+
 `--tray` uses snixembed and trayer on Linux/X11. Closing hides the chat while a tray host is available. The tray restores the same session and draft. Losing the host also restores the hidden window. The device's tray choice survives restart, and Quit in the tray menu exits Chatrix.
 - [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
 

@@ -8,6 +8,45 @@ use gpui_base::input::{
 };
 use std::rc::Rc;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TextareaEditAction {
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    PasteAndMatchStyle,
+    SelectAll,
+}
+
+impl TextareaEditAction {
+    pub(crate) fn parse(action: &str) -> Result<Self> {
+        Ok(match action {
+            "undo" => Self::Undo,
+            "redo" => Self::Redo,
+            "cut" => Self::Cut,
+            "copy" => Self::Copy,
+            "paste" => Self::Paste,
+            "paste_and_match_style" => Self::PasteAndMatchStyle,
+            "select_all" => Self::SelectAll,
+            _ => bail!("unknown textarea editing action"),
+        })
+    }
+
+    pub(crate) fn action(self) -> Box<dyn gpui::Action> {
+        use gpui_base::input;
+        match self {
+            Self::Undo => Box::new(input::Undo),
+            Self::Redo => Box::new(input::Redo),
+            Self::Cut => Box::new(input::Cut),
+            Self::Copy => Box::new(input::Copy),
+            Self::Paste => Box::new(input::Paste),
+            Self::PasteAndMatchStyle => Box::new(input::PasteAndMatchStyle),
+            Self::SelectAll => Box::new(input::SelectAll),
+        }
+    }
+}
+
 fn object(fields: impl IntoIterator<Item = (&'static str, Data)>) -> Data {
     Data::Object(
         fields

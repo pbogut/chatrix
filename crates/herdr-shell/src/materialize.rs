@@ -873,6 +873,7 @@ fn materialize_node(
         Component::Registered(_)
             | Component::Collapsible
             | Component::Button(_)
+            | Component::TextareaEditButton(..)
             | Component::Popover(_)
             | Component::HoverCard(_)
             | Component::Popup(_)
@@ -1113,7 +1114,10 @@ fn materialize_component(
             element.style().refine(&parts.refinement);
             element.into_any_element()
         }
-        Component::Button(id) => materialize_button(runtime, id, parts, arena.list_click, window),
+        Component::Button(id) => materialize_button(runtime, id, parts, arena.list_click, None, window),
+        Component::TextareaEditButton(id, handle, action) => {
+            materialize_button(runtime, id, parts, arena.list_click, Some((handle, action)), window)
+        }
         Component::Link(id) => materialize_link(runtime, id, parts),
         Component::Checkbox(id) => materialize_checkbox(runtime, id, parts),
         Component::Switch(id) => materialize_switch(runtime, id, parts),
@@ -1382,6 +1386,7 @@ fn materialize_button(
     id: String,
     parts: Box<MaterializeParts>,
     list_click: Option<CallbackId>,
+    edit: Option<(crate::entities::EntityHandle, crate::input_tokens::TextareaEditAction)>,
     window: &mut Window,
 ) -> AnyElement {
     let MaterializeParts {
@@ -1428,7 +1433,21 @@ fn materialize_button(
         button = button.role(role);
     }
 
-    if let Some(callback) = behavior.on_click {
+    if let Some((handle, action)) = edit {
+        let callback = behavior.on_click;
+        let runtime = Rc::downgrade(runtime);
+        button = button.on_click(move |event, window, cx| {
+            if let Some(store) = runtime.upgrade()
+                && let Some(input) = store.entities().textarea(handle)
+            {
+                input.update(cx, |state, cx| state.focus(window, cx));
+                window.dispatch_action(action.action(), cx);
+                if let Some(callback) = callback {
+                    dispatch_click(&runtime, callback, event, window, cx);
+                }
+            }
+        });
+    } else if let Some(callback) = behavior.on_click {
         let runtime = Rc::downgrade(runtime);
         button = button.on_click(move |event, window, cx| {
             dispatch_click(&runtime, callback, event, window, cx);
@@ -2619,6 +2638,7 @@ fn honours_input(component: &Component) -> bool {
             | Component::HFlex
             | Component::VFlex
             | Component::Button(_)
+            | Component::TextareaEditButton(..)
             | Component::Link(_)
             | Component::Checkbox(_)
             | Component::Switch(_)
@@ -3048,6 +3068,7 @@ fn motion_element_id(
 ) -> gpui::ElementId {
     match component {
         Component::Button(id)
+        | Component::TextareaEditButton(id, ..)
         | Component::Link(id)
         | Component::Checkbox(id)
         | Component::Switch(id)

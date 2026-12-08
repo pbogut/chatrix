@@ -245,6 +245,12 @@ pub(crate) enum Component {
     #[allow(dead_code)] // Constructed by descriptor-driven QuickJS installation in the next layer.
     Registered(RegisteredComponentSpec),
     Button(String),
+    /// Editing runs only on native activation, not through a callable clipboard API.
+    TextareaEditButton(
+        String,
+        crate::entities::EntityHandle,
+        crate::input_tokens::TextareaEditAction,
+    ),
     Link(String),
     Checkbox(String),
     Switch(String),
@@ -720,6 +726,7 @@ impl Component {
             Component::Scrollbar(_) => "Scrollbar",
             Component::Input(_) => "Input",
             Component::Textarea(_) => "Textarea",
+            Component::TextareaEditButton(..) => "Button",
             // HERDR: source editor in spec diagnostics.
             Component::Editor(_) => "Editor",
             Component::NumberInput(_) => "NumberInput",
@@ -1370,6 +1377,7 @@ impl SpecArena {
             )),
             Component::Text(value)
             | Component::Button(value)
+            | Component::TextareaEditButton(value, ..)
             | Component::Link(value)
             | Component::Checkbox(value)
             | Component::Switch(value)

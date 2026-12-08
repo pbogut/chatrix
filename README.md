@@ -88,6 +88,8 @@ On Linux, **Preferences > Enable spell check** checks room and thread drafts usi
 
 Choose **Add to dictionary** in the correction menu to accept a word on this device. This keeps the draft as written. **Preferences > Personal dictionary** lets you remove learned words. Resetting spellcheck preferences keeps the personal dictionary.
 
+Right-click a room or thread draft, or press Shift+F10, for Undo, Redo, Cut, Copy, Paste, Paste and Match Style, and Select all. These actions use that composer's selection and edit history. Escape closes the menu and returns to typing.
+
 Click **Settings** at the bottom of the spaces rail to change the theme without leaving your draft. Choose **All settings** there to open the full settings window.
 
 On Linux, press Alt or F10 to open the application menu. Use the arrow keys to choose a command or Escape to return to the draft. **Preferences > Window** can keep the menu bar visible and change whether quitting asks for confirmation.
