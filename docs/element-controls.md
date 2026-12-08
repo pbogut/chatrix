@@ -321,8 +321,8 @@ The [pinned account-menu model](https://github.com/element-hq/element-web/blob/a
 | Account menu control | Prerequisite | Scope and effect | Chatrix acceptance |
 |---|---|---|---|
 | Welcome home | A configured home page in Element | Window navigation; no settings write | Opens Home and preserves the room draft. |
-| Link new device | Authenticated account | Opens Sessions with QR pairing requested | Pairing works in Sessions; the account-menu shortcut remains open. |
-| Security & Privacy | Authenticated account | Opens that settings tab | The settings tab works; its account-menu shortcut remains open. |
+| Link new device | Authenticated account | Opens Sessions with QR pairing requested | `--login-qr` opens the code from the account menu, expires it, rejects an incorrect check code and signs in a fresh device through MAS. Both confirmation codes are readable through AT-SPI. The new device decrypts history and sends after restart. `--account-menu` checks the sign-in and verification instructions on a server without QR support. |
+| Security & Privacy | Authenticated account | Opens that settings tab | `--account-menu` opens the tab directly and returns to the original draft. |
 | Manage account | OIDC metadata supplies an account-management URI | Opens the provider's account page | Provider links work in Account; the account-menu link remains open. |
 | Feedback | Deployment enables feedback | Opens a report dialog; opening does not submit | Reporting works through Help and slash commands; the account-menu shortcut remains open. |
 | All settings | Always | Opens user settings | Keyboard, pointer and accessibility activation must reach the same app-owned settings. |

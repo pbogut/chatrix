@@ -9,7 +9,7 @@ export default class Spaces extends View {
   init(_, cx) {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
-    this.accountItems = [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()];
+    this.accountItems = Array.from({length:5}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
   quickSettings({colors, theme, customThemes, developerMode, fontDelta}, expanded) {
@@ -193,7 +193,9 @@ export default class Spaces extends View {
            .when(!!me, el => el.child(div().text_size(12).child(me.id))
               .child(item("profile", "My profile", 0, cx => cx.spawn(async () => { await openProfile(me.id); }))))
              .child(item("home-page", "Welcome home", 1, () => openHome()))
-              .child(item("all-settings", "All settings", 2, () => openSettings()))))
+             .child(item("link-device", "Link new device", 2, () => openSettings("linkDevice")))
+             .child(item("security", "Security & Privacy", 3, () => openSettings("security")))
+              .child(item("all-settings", "All settings", 4, () => openSettings()))))
           .child(Button.new("expand-spaces").accessibility_label(toggleLabel).tooltip(toggleLabel)
             .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))

@@ -13,6 +13,7 @@ desktop = Atspi.get_desktop(0)
 pid = int(sys.argv[1])
 buttons = {}
 focused = []
+text = []
 role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
         "--timers": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER, "--splitter-bounds": Atspi.Role.SEPARATOR}.get(
     sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
@@ -29,6 +30,8 @@ def while_present():
 
 
 def visit(node):
+    if sys.argv[2:3] == ["--text"] and node.get_name():
+        text.append(node.get_name())
     if sys.argv[2:3] == ["--focused"] and node.get_state_set().contains(Atspi.StateType.FOCUSED):
         focused.append(node.get_name())
     if node.get_role() == role:
@@ -45,7 +48,9 @@ for i in range(desktop.get_child_count()):
     if app and app.get_process_id() == pid:
         visit(app)
 
-if sys.argv[2:3] == ["--focused"]:
+if sys.argv[2:3] == ["--text"]:
+    print(json.dumps(text))
+elif sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
 elif sys.argv[2:3] in (["--status"], ["--timers"]):
     print(json.dumps(sorted(buttons)))

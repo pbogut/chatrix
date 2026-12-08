@@ -92,6 +92,8 @@ pub enum FramePage {
     Keyboard,
     Analytics,
     Sessions,
+    Security,
+    LinkDevice,
     WidgetPermission(String),
     Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager>, screen:crate::backend::ManagerScreen },
     Stickers { target: AttachmentTarget, session: String, picker: Option<crate::backend::stickers::Picker>, manager: Option<crate::backend::IntegrationManager> },
@@ -1227,8 +1229,18 @@ pub fn chat(
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
-        .function("openSettings", move |_| {
-            let _ = frame.try_send(FramePage::Account);
+        .function("openSettings", move |args| {
+            let page = match args.get(0).filter(|value| !value.is_null()) {
+                None => FramePage::Account,
+                Some(_) => match args.string(0)? {
+                    "account" => FramePage::Account,
+                    "security" => FramePage::Security,
+                    "sessions" => FramePage::Sessions,
+                    "linkDevice" => FramePage::LinkDevice,
+                    _ => return Err(HostError::new("unknown account settings page")),
+                },
+            };
+            frame.try_send(page).map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
 }
@@ -1362,7 +1374,9 @@ pub fn account(
     let space_choices = state.clone();
     let keyboard = matches!(initial_page, FramePage::Keyboard);
     let analytics_prompt = matches!(initial_page, FramePage::Analytics);
-    let sessions = matches!(initial_page, FramePage::Sessions);
+    let sessions = matches!(initial_page, FramePage::Sessions | FramePage::LinkDevice);
+    let security = matches!(initial_page, FramePage::Security);
+    let link_device = matches!(initial_page, FramePage::LinkDevice);
     let stickers_page = matches!(initial_page, FramePage::Stickers { .. });
     let manager_page = matches!(initial_page, FramePage::Integrations { .. }) || stickers_page;
     let picker_launch = match &initial_page {
@@ -1674,7 +1688,8 @@ pub fn account(
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|(id, tab)| s.rooms.iter().find(|r| &r.id == id)
                     .map(|r| json!({"id":r.id,"space":r.space,"tab":tab}))),
-                "keyboardSettings":keyboard, "sessionSettings":sessions, "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
+                "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device,
+                "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),

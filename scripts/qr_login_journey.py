@@ -24,7 +24,10 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
 
     fresh.press_button("Scan a login QR image")
     fresh.pick_file(None)
-    app.press_button("Link a new device by QR")
+    app.press_button("Back to settings")
+    app.press_button("Back to chat")
+    app.press_button("Account menu")
+    app.press_button("Link new device")
     until("unused QR code for expiry", capture)
     until("Synapse expired the unused rendezvous", lambda: "Done" in json.loads(app.accessible_controls()), timeout=150)
     app.see("expired")
@@ -40,8 +43,15 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
         scan()
         fresh.see("check")
         def digits():
-            return next((r["text"] for r in fresh.words() if re.fullmatch(r"\d\d", r["text"])), None)
-        check = until("new device shows a two-digit check code", digits)
+            return next((text.removeprefix("Check code: ") for text in
+                         json.loads(fresh.accessible_controls("--text"))
+                         if re.fullmatch(r"Check code: \d\d", text)), None)
+        try:
+            check = until("new device shows a two-digit check code", digits)
+        except AssertionError:
+            print("QR screen text:", fresh.accessible_controls("--text"), flush=True)
+            fresh.run("import", "-window", fresh.window, os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "check-code-failure.png"))
+            raise
         app.click("Two-digit", 28)
         app.xdo("type", check if correct else f"{(int(check) + 1) % 100:02}")
         app.press_button("Confirm check code")
@@ -70,8 +80,16 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
             page.locator("input[name=password]").fill("Orchid-in-the-greenhouse-2026")
             page.get_by_role("button", name="Continue", exact=True).click()
         if page.locator("input[name=code]").is_visible():
-            code = until("six-character provider code", lambda: next(
-                (r["text"] for r in fresh.words() if re.fullmatch(r"[A-Z0-9]{6}", r["text"])), None))
+            def provider_code():
+                labels = json.loads(fresh.accessible_controls("--text"))
+                return next((text.removeprefix("Provider code: ") for text in labels
+                             if re.fullmatch(r"Provider code: [A-Z0-9]{6}", text)), None)
+            try:
+                code = until("six-character provider code", provider_code)
+            except AssertionError:
+                print("QR screen text:", fresh.accessible_controls("--text"), flush=True)
+                fresh.run("import", "-window", fresh.window, os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "provider-code-failure.png"))
+                raise
             page.locator("input[name=code]").fill(code)
             page.get_by_role("button", name="Continue", exact=True).click()
         assert page.locator("label[for=confirm_device]").is_visible(), page.locator("main").inner_text()

@@ -80,6 +80,8 @@ Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H
 
 Open the account menu with Ctrl+backtick or Cmd+backtick, or focus the account avatar and press Enter or Space. Up and Down move between menu items; Home and End select the first and last. Escape returns focus to where you opened it.
 
+The account menu opens **Security & Privacy** directly. **Link new device** opens Sessions and displays a login QR code when the homeserver supports it. Otherwise, sign in on the new device and verify it from Sessions.
+
 In **Settings > Appearance**, choose a text size to preview it and apply it to the open room. **Show advanced** lets you use an installed font family or switch between bundled and system emoji. These choices stay on this device.
 
 In the IRC layout, drag the divider between sender names and message text. Each room remembers its width on this device. Double-click the divider to restore the default.

@@ -123,7 +123,12 @@ export default class Account extends View {
     this.stickersPage = initial.stickersPage;
     if (initial.sessionSettings) {
       this.sessionPage = true;
+      this.linkDevice = initial.linkDeviceSettings;
       this.run(cx, "listSessions");
+    }
+    if (initial.securitySettings) {
+      this.security = true;
+      this.run(cx, "offlineDevice");
     }
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
     else if (room?.tab === "developer") this.toolbox = {room:room.id};
@@ -373,6 +378,11 @@ export default class Account extends View {
           this.sessions = result;
           const others = new Set(result.filter(d => !d.current && !d.manageSession && matchesSessionFilter(d, this.sessionFilter)).map(d => d.id));
           for (const id of this.selectedDevices) if (!others.has(id)) this.selectedDevices.delete(id);
+          if (this.linkDevice && this.sessionPage) {
+            this.linkDevice = false;
+            if (details().canGrantLogin) await perform("grantLoginQr");
+            else this.info = "This homeserver does not support QR sign-in. Sign in on the new device, then verify it from Sessions.";
+          }
         }
         if (action === "about") this.about = result;
         if (action === "revealAccessToken" && this.about) this.about.token = result;
@@ -764,9 +774,11 @@ export default class Account extends View {
         .child(label("QR connection: " + s.loginQr.rendezvous))
         .child(button("start-login-qr", "Sign in to this homeserver", cx => this.run(cx, "startLoginQr")));
       if (step === "checkCode") content.child(label("Enter this check code on your signed-in device:"))
-        .child(div().text_size(26).font_semibold().child(s.loginQr.code));
+        .child(div().role("status").accessibility_label("Check code: " + s.loginQr.code)
+          .text_size(26).font_semibold().child(s.loginQr.code));
       if (step === "providerCode") content.child(label("Compare this code if your account provider asks:"))
-        .child(div().text_size(24).font_semibold().child(s.loginQr.code));
+        .child(div().role("status").accessibility_label("Provider code: " + s.loginQr.code)
+          .text_size(24).font_semibold().child(s.loginQr.code));
       if (step === "starting") content.child(label("Connecting to your homeserver…"));
       if (step === "show") content.child(label("Scan this code on the device you want to sign in."))
         .child(LoginCode.new("login-qr", {}));
@@ -1398,6 +1410,7 @@ export default class Account extends View {
         this.sessionFilter = name; this.sessionEdit = null; clearSelection(); cx.notify();
       };
       const leaveSessions = () => {
+        this.linkDevice = false;
         this.sessionPage = false; this.sessionEdit = null;
         this.sessionFilter = "All"; this.expanded = null; clearSelection();
       };
