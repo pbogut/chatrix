@@ -221,7 +221,7 @@ pub struct SettingDefaults {
     #[serde(rename = "useOnlyCurrentProfiles")]
     pub current_profiles: Option<bool>,
     #[serde(rename = "MessageComposerInput.autoReplaceEmoji")]
-    pub auto_replace_emoji: bool,
+    pub auto_replace_emoji: Option<bool>,
     #[serde(rename = "MessageComposerInput.showPollsButton")]
     pub show_polls_button: Option<bool>,
     #[serde(rename = "MessageComposerInput.showStickersButton")]
@@ -231,7 +231,7 @@ pub struct SettingDefaults {
     #[serde(rename = "MessageComposerInput.useMarkdown")]
     pub markdown: Option<bool>,
     #[serde(rename = "MessageComposerInput.dontSuggestEmoji")]
-    pub dont_suggest_emoji: bool,
+    pub dont_suggest_emoji: Option<bool>,
     #[serde(rename = "MessageComposerInput.insertTrailingColon")]
     pub insert_trailing_colon: Option<bool>,
     #[serde(rename = "MessageComposerInput.ctrlEnterToSend")]

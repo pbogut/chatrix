@@ -253,6 +253,21 @@ pub struct Appearance {
     )]
     pub show_stickers_button: Option<bool>,
     #[serde(
+        rename = "MessageComposerInput.useMarkdown",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub markdown: Option<bool>,
+    #[serde(
+        rename = "MessageComposerInput.dontSuggestEmoji",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dont_suggest_emoji: Option<bool>,
+    #[serde(
+        rename = "MessageComposerInput.autoReplaceEmoji",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub auto_replace_emoji: Option<bool>,
+    #[serde(
         rename = "scrollToBottomOnMessageSent",
         skip_serializing_if = "Option::is_none"
     )]
@@ -318,18 +333,19 @@ pub enum RoomListSort {
 }
 
 impl Appearance {
-    pub(crate) fn composer_button_settings(
+    pub(crate) fn composer_settings(
         &self,
         account: &crate::preferences::AccountPreferences,
         defaults: &crate::config::SettingDefaults,
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
-        for (key, device, account, config, locked) in [
+        for (key, device, account, config, default, locked) in [
             (
                 "MessageComposerInput.showPollsButton",
                 self.show_polls_button,
                 account.show_polls_button,
                 defaults.show_polls_button,
+                true,
                 false,
             ),
             (
@@ -337,14 +353,40 @@ impl Appearance {
                 self.show_stickers_button,
                 account.show_stickers_button,
                 defaults.show_stickers_button,
+                true,
                 defaults.widgets == Some(false),
+            ),
+            (
+                "MessageComposerInput.useMarkdown",
+                self.markdown,
+                account.markdown,
+                defaults.markdown,
+                true,
+                false,
+            ),
+            (
+                "MessageComposerInput.suggestEmoji",
+                self.dont_suggest_emoji.map(|v| !v),
+                account.dont_suggest_emoji.map(|v| !v),
+                defaults.dont_suggest_emoji.map(|v| !v),
+                true,
+                false,
+            ),
+            (
+                "MessageComposerInput.autoReplaceEmoji",
+                self.auto_replace_emoji,
+                account.auto_replace_emoji,
+                defaults.auto_replace_emoji,
+                false,
+                false,
             ),
         ] {
             settings.insert(
                 key.into(),
                 serde_json::json!({
-                    "device":device, "account":account, "config":config, "locked":locked,
-                    "effective":!locked && device.or(account).or(config).unwrap_or(true),
+                    "device":device, "account":account, "config":config, "default":default, "locked":locked,
+                    "accountEffective":!locked && account.or(config).unwrap_or(default),
+                    "effective":!locked && device.or(account).or(config).unwrap_or(default),
                 }),
             );
         }
@@ -529,7 +571,7 @@ impl Appearance {
             "showJoinLeaves":!timeline.hide_join_leaves.unwrap_or_default(),"joinLeavesInherited":account.timeline.hide_join_leaves.is_none(),
             "showDisplaynameChanges":!timeline.hide_displayname_changes.unwrap_or_default(),"displaynameChangesInherited":account.timeline.hide_displayname_changes.is_none(),
             "showAvatarChanges":!timeline.hide_avatar_changes.unwrap_or_default(),"avatarChangesInherited":account.timeline.hide_avatar_changes.is_none(),
-            "markdown":account.markdown.or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
+            "markdown":self.markdown.or(account.markdown).or(defaults.markdown).unwrap_or(true),"markdownInherited":account.markdown.is_none(),
             "showPollsButton":self.show_polls_button.unwrap_or(account_polls_button),"pollsButtonDeviceOverride":self.show_polls_button.is_some(),
             "showStickersButton":defaults.widgets != Some(false) && self.show_stickers_button.unwrap_or(account_stickers),
             "stickersButtonDeviceOverride":self.show_stickers_button.is_some(), "accountStickersButton":account_stickers,
@@ -538,7 +580,7 @@ impl Appearance {
             "allowPublicSpaces":defaults.allow_public_spaces.unwrap_or(true),
             "allowPublicRooms":defaults.allow_public_rooms.unwrap_or(true),
             "accountPollsButton":account_polls_button,"pollsButtonInherited":account.show_polls_button.is_none(),
-            "suggestEmoji":!account.dont_suggest_emoji.unwrap_or(defaults.dont_suggest_emoji),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
+            "suggestEmoji":!self.dont_suggest_emoji.or(account.dont_suggest_emoji).or(defaults.dont_suggest_emoji).unwrap_or(false),"suggestEmojiInherited":account.dont_suggest_emoji.is_none(),
             "autocompleteDelay":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
             "spellcheck":self.spellcheck.unwrap_or(true),
             "spellcheckLanguages":self.spelling_languages(),
@@ -551,7 +593,7 @@ impl Appearance {
             "readMarkerOutOfViewThresholdMs":self.read_marker_out_of_view_threshold_ms.or(defaults.read_marker_out_of_view_threshold_ms).unwrap_or(30000),
             "readMarkerOutOfViewThresholdMsInherited":self.read_marker_out_of_view_threshold_ms.is_none(),
             "userTimezone":self.timezone().map(|tz| tz.name()),
-            "autoReplaceEmoji":account.auto_replace_emoji.unwrap_or(defaults.auto_replace_emoji),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
+            "autoReplaceEmoji":self.auto_replace_emoji.or(account.auto_replace_emoji).or(defaults.auto_replace_emoji).unwrap_or(false),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
             "surroundWith":account.surround_with.unwrap_or(defaults.surround_with),"surroundWithInherited":account.surround_with.is_none(),
             "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
             "showMentionAvatars":!self.hide_mention_avatars.or(account.hide_mention_avatars).unwrap_or(defaults.hide_mention_avatars),
@@ -700,6 +742,9 @@ impl Appearance {
                 };
             }
             "scrollToBottomOnMessageSent"
+            | "MessageComposerInput.useMarkdown"
+            | "MessageComposerInput.dontSuggestEmoji"
+            | "MessageComposerInput.autoReplaceEmoji"
             | "autoplayGifs"
             | "autoplayVideo"
             | "Pill.shouldHidePillAvatar"
@@ -708,6 +753,9 @@ impl Appearance {
             | "expandCodeByDefault"
             | "enableSyntaxHighlightLanguageDetection" => {
                 let target = match key {
+                    "MessageComposerInput.useMarkdown" => &mut next.markdown,
+                    "MessageComposerInput.dontSuggestEmoji" => &mut next.dont_suggest_emoji,
+                    "MessageComposerInput.autoReplaceEmoji" => &mut next.auto_replace_emoji,
                     "autoplayGifs" => &mut next.autoplay_gifs,
                     "autoplayVideo" => &mut next.autoplay_video,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,

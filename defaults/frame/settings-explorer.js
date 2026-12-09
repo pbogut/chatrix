@@ -9,6 +9,9 @@ const settings = [
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
   ["MessageComposerInput.showPollsButton", "MessageComposerInput.showPollsButton"],
   ["MessageComposerInput.showStickersButton", "MessageComposerInput.showStickersButton"],
+  ["MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown"],
+  ["MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji"],
+  ["MessageComposerInput.autoReplaceEmoji", "MessageComposerInput.autoReplaceEmoji"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
@@ -34,7 +37,7 @@ export class SettingsExplorer {
     });
   }
   value(scope, setting = this.setting) {
-    const composer = details().composerButtonSettings[setting[0]];
+    const composer = details().composerSettings[setting[0]];
     if (composer) return composer[scope === "global" ? "effective" : scope] ?? null;
     const badges = setting[0] === "Notifications.alwaysShowBadgeCounts";
     const stored = (badges ? this.badges : this.data)?.[scope]?.[setting[1]];
@@ -52,7 +55,7 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        if (details().composerButtonSettings[name]) {
+        if (details().composerSettings[name]) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
         } else if (name === "Notifications.alwaysShowBadgeCounts") {
           this.badges = await perform("badgeCountSettings", this.room, scope, stored);
@@ -84,9 +87,9 @@ export class SettingsExplorer {
     page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
       const badges = this.setting[0] === "Notifications.alwaysShowBadgeCounts";
-      const composer = details().composerButtonSettings[this.setting[0]];
+      const composer = details().composerSettings[this.setting[0]];
       const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
-      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + !badges))
+      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (composer?.default ?? !badges)))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
         .when(!!composer?.locked, el => el.child(label("Widgets are disabled by this deployment.")))
         .child(label(global).role("status").accessibility_label(global))

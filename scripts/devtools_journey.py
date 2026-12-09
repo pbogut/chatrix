@@ -66,7 +66,7 @@ def run(app, server, until, other_user):
     assert "2" in words and any("chatrix.test" in word for word in words), words
     app.press_button("Back to developer tools")
     state_explorer(app, server, session, dm, copy)
-    settings_explorer(app, server, session, dm, until)
+    settings_explorer(app, server, session, dm, until, other_user)
     app.press_button("Use default developer mode")
     until("removed account override", lambda: "developerMode" not in account_data(server, session, "im.vector.web.settings"))
     app.press_button("Close")
@@ -234,7 +234,7 @@ def space_timeline(app, server, session, workshop, until, compose):
     print("PASS: developer mode exposed Lab's timeline in a personal rail. A live message stayed in that space through sync, back/forward navigation and restart. Space and workshop drafts stayed separate.", flush=True)
 
 
-def settings_explorer(app, server, session, room, until):
+def settings_explorer(app, server, session, room, until, other_user):
     headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
     user = quote(session["user_id"], safe="")
     paths = {
@@ -366,7 +366,88 @@ def settings_explorer(app, server, session, room, until):
         assert key not in api("Account")
         app.press_button("Back to settings list")
     assert api("Account")["org.chatrix.keep"] == {"nested":17}
+    editing_keys = [
+        ("MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown", True),
+        ("MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji", True),
+        ("MessageComposerInput.autoReplaceEmoji", "MessageComposerInput.autoReplaceEmoji", False),
+    ]
+    for key, stored, default in editing_keys:
+        app.press_button(key)
+        effective(default, default)
+        edit("Account", "false")
+        effective(False, False)
+        edit("Device", "true")
+        effective(True, True)
+        assert api("Account")[stored] is (key != stored)
+        app.press_button("Back to settings list")
+    app.press_button("Close")
+
+    def editing_effects(device, draft, enabled):
+        controls = json.loads(device.accessible_controls())
+        assert ("Text formatting" in controls) is enabled, controls
+        x, y, _, h = device.button_bounds("Send message")
+        device.xdo("mousemove", "--window", device.window, x - 40, y + h // 2, "click", 1)
+        device.xdo("key", "ctrl+End", "type", " :sunflower")
+        if enabled:
+            device.button_bounds("Insert sunflower")
+        else:
+            device.see("sunflower", left=440)
+            assert "Insert sunflower" not in json.loads(device.accessible_controls())
+        device.xdo("key", "ctrl+a", "BackSpace", "type", draft + " :) ")
+        expected = draft + (" 🙂 " if enabled else " :) ")
+        def copied():
+            device.xdo("key", "ctrl+a", "ctrl+c")
+            result = device.run("xclip", "-selection", "clipboard", "-o", check=False)
+            return result.returncode == 0 and result.stdout == expected
+        until("emoticon replacement in the focused draft", copied)
+        device.xdo("key", "BackSpace", "type", draft)
+        if draft:
+            device.see(draft, left=440)
+
+    editing_effects(app, "Roomdraft", True)
+    peer = other_user("explorer-peer")
+    peer.sign_in("alice")
+    if "Dismiss sections announcement" in json.loads(peer.accessible_controls()):
+        peer.press_button("Dismiss sections announcement")
+    editing_effects(peer, "", False)
+    peer.xdo("key", "alt+F4")
+    assert peer.app.wait(timeout=15) == 0
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("Roomdraft", left=440)
+    editing_effects(app, "Roomdraft", True)
+    app.open_settings()
+    app.press_button("Preferences")
+    for label in ("Enable Markdown: off", "Automatically replace plain text Emoji: off",
+                  "Enable Emoji suggestions while typing: off",
+                  "Use account Markdown setting", "Use account emoji suggestions setting",
+                  "Use account emoticon replacement setting"):
+        app.button_bounds(label)
+    app.press_button("Back to chat")
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    app.press_button("Settings explorer")
+    for key, _, _ in editing_keys:
+        app.press_button(key)
+        effective(True, True)
+        edit("Device", "null")
+        effective(False, False)
+        app.press_button("Back to settings list")
+    app.press_button("Close")
+    editing_effects(app, "Roomdraft", False)
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    app.press_button("Settings explorer")
+    for key, stored, default in editing_keys:
+        app.press_button(key)
+        edit("Account", "null")
+        effective(default, default)
+        assert stored not in api("Account")
+        app.press_button("Back to settings list")
+    assert api("Account")["org.chatrix.keep"] == {"nested":17}
     app.press_button("Back to developer tools")
+    print("PASS: explorer Markdown, emoji autocomplete and emoticon replacement followed device overrides across restart. A second device kept the disabled account values. Resetting device overrides changed the native editor; account resets restored each default without losing the draft or unrelated fields.", flush=True)
     print("PASS: explorer composer controls followed device over account precedence across restart. Resetting the device hid each toolbar button; resetting the account restored it and kept unrelated fields and the draft.", flush=True)
     print("PASS: Settings explorer filtered timeline keys, rejected non-boolean JSON, wrote all five scopes and restored device values after restart. Null removed overrides while preserving nested data. Receipts omitted shared-room editing.", flush=True)
     print("PASS: the compatibility badge-count key exposed only account and personal-room scopes. Reopening kept both values; resetting restored inheritance without removing unrelated nested fields.", flush=True)
