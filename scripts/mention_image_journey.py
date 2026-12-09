@@ -32,6 +32,11 @@ def run(app, server, until, open_element):
     workshop = app.selected()
     app.click("DM", left=70, right=438)
     app.see("Welcome", left=440)
+    app.type_message("/devtools", left=440)
+    app.press_button("Send message")
+    app.press_button("Developer mode: off")
+    app.button_bounds("Developer mode: on")
+    app.press_button("Close")
     room = app.selected()
     session = app.session()["session"]
     def request(method, path, body, token=None):
@@ -73,7 +78,18 @@ def run(app, server, until, open_element):
         app.press_button("Preferences")
         app.press_button(button)
         app.press_button("Back to chat")
-    change("Show mention avatars on this device: off")
+    def explorer(scope, value, expected):
+        app.press_button("Quick settings")
+        app.press_button("Developer tools")
+        app.press_button("Settings explorer")
+        app.press_button("Pill.shouldShowPillAvatar")
+        app.press_button("Edit " + scope)
+        app.click("JSON", dy=34)
+        app.xdo("key", "ctrl+a", "type", value)
+        app.press_button("Save setting value")
+        until("mention-avatar explorer value", lambda: "Value: " + str(expected).lower() in json.loads(app.accessible_controls("--status")))
+        app.press_button("Close")
+    explorer("Device", "true", True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     app.start()
@@ -81,7 +97,7 @@ def run(app, server, until, open_element):
     assert account_data(server, session, settings)[KEY] is True
     change("Use account mention avatars")
     until("inherited hidden thread picture", lambda: picture("Juniper", pink, 800) == 0)
-    change("Restore default mention avatars")
+    explorer("Account", "null", True)
     until("default shows the thread picture", lambda: picture("Juniper", pink, 800) > 100)
     assert KEY not in account_data(server, session, settings)
     message("Sweetpea", "Sweetpea")

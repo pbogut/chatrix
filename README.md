@@ -68,6 +68,8 @@ The read-marker delays use the same editor: `readMarkerInViewThresholdMs` defaul
 
 The `autoplayGifs` and `autoplayVideo` explorer controls show their device, account and deployment values. Both default to off. Resetting with `null` removes only the chosen override.
 
+The explorer also edits `Pill.shouldShowPillAvatar` and `useOnlyCurrentProfiles` at device or account scope. Both default to true. Mention pictures use the inverse `Pill.shouldHidePillAvatar` storage key. Deployment values remain read-only.
+
 With Developer mode on, a space's menu offers **See room timeline (devtools)**. This opens the space's own Matrix events. Back and Forward switch between it and the previous room, with separate drafts.
 
 To verify another session on your account by fingerprint, copy its device ID and fingerprint from **Settings > Encryption** on that device. Enter `/verify <device-id> <fingerprint>` in the room composer on a device with your signing keys. Compare the details in the confirmation before choosing **Verify session**.

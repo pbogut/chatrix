@@ -15,6 +15,8 @@ BOOLEAN_SETTINGS = [
     ("scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent", True),
     ("autoplayGifs", "autoplayGifs", False),
     ("autoplayVideo", "autoplayVideo", False),
+    ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
+    ("useOnlyCurrentProfiles", "useOnlyCurrentProfiles", True),
 ]
 MENTION_PUNCTUATION = "MessageComposerInput.insertTrailingColon"
 
@@ -77,7 +79,7 @@ def element(page):
         assert json.loads(inputs.nth(0).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         assert json.loads(inputs.nth(1).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         close()
-    print("PASS: Element's explorer wrote all nine composer and media settings, then read the opposite account values set through Chatrix.", flush=True)
+    print("PASS: Element's explorer wrote all eleven composer, media and profile settings, then read the opposite account values set through Chatrix.", flush=True)
 
 
 def chatrix(app, server, until, open_element, root):

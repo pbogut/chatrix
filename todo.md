@@ -160,6 +160,10 @@ The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer
 
 `--gif-autoplay` turns off GIF playback on the device through the explorer, restarts with the room draft intact, then resets the account value through the explorer. Element's open Preferences follows the reset. Hover/focus playback, the rotated viewer and room/thread message actions still pass.
 
+The explorer edits `Pill.shouldShowPillAvatar` using inverse `Pill.shouldHidePillAvatar` storage, and `useOnlyCurrentProfiles`. `--mention-images` and `--historical-profiles` set device overrides through the explorer, restart and verify the resulting pictures and names in room and thread messages. Removing account overrides in the explorer restores the defaults in both clients. Event links, spoilers, historical membership pictures and the original draft still pass.
+
+`--settings-explorer` checks both profile keys alongside the nine composer and media settings. It writes account values in Element, changes them in Chatrix, reads them back in Element and removes the overrides without losing unrelated fields.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.

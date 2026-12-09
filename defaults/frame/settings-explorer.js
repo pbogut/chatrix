@@ -21,6 +21,8 @@ const settings = [
   ["readMarkerOutOfViewThresholdMs", "readMarkerOutOfViewThresholdMs"],
   ["autoplayGifs", "autoplayGifs"],
   ["autoplayVideo", "autoplayVideo"],
+  ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
+  ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],

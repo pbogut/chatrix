@@ -443,6 +443,22 @@ impl Appearance {
                 false,
                 false,
             ),
+            (
+                "Pill.shouldShowPillAvatar",
+                self.hide_mention_avatars.map(|v| !v),
+                account.hide_mention_avatars.map(|v| !v),
+                defaults.hide_mention_avatars.map(|v| !v),
+                true,
+                false,
+            ),
+            (
+                "useOnlyCurrentProfiles",
+                self.current_profiles,
+                account.current_profiles,
+                defaults.current_profiles,
+                true,
+                false,
+            ),
         ] {
             settings.insert(
                 key.into(),
@@ -686,7 +702,7 @@ impl Appearance {
             "autoReplaceEmoji":self.auto_replace_emoji.or(account.auto_replace_emoji).or(defaults.auto_replace_emoji).unwrap_or(false),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
             "surroundWith":self.surround_with.or(account.surround_with).or(defaults.surround_with).unwrap_or(false),"surroundWithInherited":account.surround_with.is_none(),
             "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
-            "showMentionAvatars":!self.hide_mention_avatars.or(account.hide_mention_avatars).unwrap_or(defaults.hide_mention_avatars),
+            "showMentionAvatars":!self.hide_mention_avatars.or(account.hide_mention_avatars).or(defaults.hide_mention_avatars).unwrap_or(false),
             "mentionAvatarsDeviceOverride":self.hide_mention_avatars.is_some(),"mentionAvatarsInherited":account.hide_mention_avatars.is_none(),
             "useOnlyCurrentProfiles":self.current_profiles(account, defaults),
             "currentProfilesDeviceOverride":self.current_profiles.is_some(),"currentProfilesInherited":account.current_profiles.is_none(),
