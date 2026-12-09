@@ -104,6 +104,8 @@ The menu's Home and Manage/Explore entries select the space and open its content
 
 The private-space Invite entry uses `showRoomListPage({inviteTo: id})`. The same journey opens Lab's form from a personal rail while Home stays selected, closes without sending, then reopens and invites Bob. The chat and draft stay unchanged. A member without invite permission has no Invite entry.
 
+Public spaces offer Invite even without permission to invite by Matrix ID. It opens the app-owned share dialog for the space without changing the open chat. `--space-people` checks Element's public sharing control, copies Cove's space-only link, decodes its QR code and repeats after restart. `--message-sharing` passes the existing room/event, QR and external-sharing checks.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.

@@ -30,6 +30,8 @@ With Home focused, Enter or Space selects its room group. Shift+F10 or the Menu 
 
 Right-click a space avatar, or focus it and press Shift+F10, to open **Preferences** for that space without switching your room group. The People choice controls whether its members' DMs appear in that space's room list.
 
+The same menu opens a space's contents and offers Settings or Leave according to your permissions. **Invite** opens the invitation form for a private space or a shareable link and QR code for a public space.
+
 Each room remembers its open panel on this device, including which thread you were reading. Close the panel to keep it closed on return. Press Ctrl+. or Cmd+. to reopen the last card.
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.

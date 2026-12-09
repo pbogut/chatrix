@@ -691,17 +691,19 @@ impl ChatWindow {
         }
         if let bridge::FramePage::Share { room, session, event_link, room_link, from_message } = &self.frame_page {
             let state = self.backend.state.read().unwrap();
+            let space = state.rooms.iter().any(|entry| entry.id == *room && entry.space);
             if self.backend.media.session_id().as_ref() == Some(session)
-                && state.selection.room == *room
+                && (state.selection.room == *room || (!*from_message && space))
             {
                 if self.share_view.is_none() {
                     let view = cx.new(|cx| share_message::ShareMessage::new(
-                        event_link.clone(), room_link.clone(), *from_message, &state.setting_defaults,
+                        event_link.clone(), room_link.clone(), *from_message, space, &state.setting_defaults,
                         self.frame_tx.clone(), window, cx,
                     ));
                     self.share_view = Some(view.into());
                 }
-                window.set_window_title(if *from_message { "Chatrix · Share message" } else { "Chatrix · Share room" });
+                window.set_window_title(if *from_message { "Chatrix · Share message" }
+                    else if space { "Chatrix · Share space" } else { "Chatrix · Share room" });
                 return Ok(());
             }
             self.frame_page = bridge::FramePage::Chat;

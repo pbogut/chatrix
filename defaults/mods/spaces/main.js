@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { descendantsOf } from "./spaces.js";
-import { openRoomSettings, selectedRoom, setDeviceTheme } from "chatrix";
+import { openRoomSettings, openRoomShare, selectedRoom, setDeviceTheme } from "chatrix";
 import { rooms, otherRooms, failedSendRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, accountMenuActions, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
@@ -82,20 +82,35 @@ export default class Spaces extends View {
         .when(!!this.homeError, el => el.child(this.homeError)));
   }
   spaceContext(trigger, space, key, colors) {
+    const publicSpace = space.access.join === "public", canInvite = publicSpace || space.canInvite;
     const item = (id, title, index, action, label = title) => Button.new(id).accessibility_label(label)
       .track_focus(this.spaceItems[index]).p(6).justify_start().cursor_pointer()
       .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
-      .on_click((_, cx) => { this.spaceOptions = null; cx.notify(); action(); }).child(title);
+      .on_click((_, cx) => { this.spaceOptions = null; cx.notify(); action(cx); }).child(title);
     const contents = () => { selectSpace(space.id); showRoomListPage({spaceContents:space.id}); };
+    const invite = cx => {
+      if (!publicSpace) { showRoomListPage({inviteTo:space.id}); return; }
+      this.spaceMenuError = null;
+      cx.spawn(async cx => {
+        try { await openRoomShare(space.id); }
+        catch (error) {
+          this.spaceMenuError = {key, message:String(error)}; this.spaceOptions = key; cx.notify();
+        }
+      });
+    };
     return Popover.new("space-options-" + key).mouse_button("right").open(this.spaceOptions === key)
       .track_focus(this.spaceItems[0])
-      .on_open_change((open, cx) => { this.spaceOptions = open ? key : null; cx.notify(); })
+      .on_open_change((open, cx) => {
+        this.spaceOptions = open ? key : null;
+        if (!open) this.spaceMenuError = null;
+        cx.notify();
+      })
       .trigger(trigger)
       .content(v_flex().w(230).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
         .on_key_down((event, cx) => {
           if (!["up", "down", "home", "end"].includes(event.key)) return;
           if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
-          const items = this.spaceItems.filter((_, index) => index !== 1 || space.canInvite);
+          const items = this.spaceItems.filter((_, index) => index !== 1 || canInvite);
           const current = items.findIndex(handle => handle.is_focused());
           const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
             : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
@@ -103,14 +118,14 @@ export default class Spaces extends View {
         })
         .child(div().font_semibold().truncate().child(space.name))
         .child(item("space-home", "Home", 0, contents, "Space home"))
-        .when(space.canInvite, el => el.child(item("space-invite", "Invite", 1,
-          () => showRoomListPage({inviteTo:space.id}), "Invite to " + space.name)))
+        .when(canInvite, el => el.child(item("space-invite", "Invite", 1, invite, "Invite to " + space.name)))
         .child(item("space-contents", space.canManageChildren ? "Manage and explore rooms" : "Explore rooms", 2, contents))
         .child(item("space-preferences", "Preferences", 3, () => showRoomListPage({spacePreferences:space.id}), "Space preferences"))
         .child(item("space-settings", space.canOpenSpaceSettings ? "Settings" : "Leave space", 4,
           () => openRoomSettings(space.id, space.canOpenSpaceSettings ? "general" : "leave"),
           space.canOpenSpaceSettings ? "Space settings" : "Leave " + space.name)
-          .when(!space.canOpenSpaceSettings, el => el.text_color(colors.critical))));
+          .when(!space.canOpenSpaceSettings, el => el.text_color(colors.critical)))
+        .when(this.spaceMenuError?.key === key, el => el.child(this.spaceMenuError.message)));
   }
   threadMenu({colors, fontDelta, threadNotificationsOnly}, roomMap, expanded) {
     const unread = threadActivity().filter(a => (!threadNotificationsOnly || a.level !== "activity") && roomMap.has(a.room));

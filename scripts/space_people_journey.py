@@ -2,7 +2,8 @@
 import json
 import os
 import shutil
-from urllib.parse import quote
+import subprocess
+from urllib.parse import quote, unquote, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -20,6 +21,12 @@ def element(page):
     page.get_by_role("treeitem", name="Lab", exact=True).get_by_role("button", name="Lab", exact=True).click()
     dm = page.get_by_test_id("room-name").filter(has_text="Workshop DM")
     expect(dm).to_be_visible()
+    cove = page.get_by_role("treeitem", name="Cove", exact=True).get_by_role("button", name="Cove", exact=True)
+    cove.click(button="right")
+    page.get_by_role("menuitem", name="Invite", exact=True).click()
+    expect(page.locator(".mx_SpacePublicShare")).to_be_visible()
+    expect(page.locator(".mx_SpacePublicShare")).to_contain_text("link")
+    page.keyboard.press("Escape")
     menu = page.get_by_role("button", name="Open space menu")
     def people():
         menu.click()
@@ -201,3 +208,32 @@ def chatrix(alice, until, open_element):
     with urlopen(Request(os.environ["CHATRIX_TEST_SERVER"] + path, headers={"Authorization":"Bearer " + session["access_token"]})) as result:
         assert json.load(result) == {"other":{"keep":True}}
     print("PASS: People is private to the account in each space. The reset kept other room settings and the open draft.", flush=True)
+    public_selection = json.loads(selection.read_text())
+    for restart in (False, True):
+        if restart:
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+        until("focus public Cove", lambda: alice.accessible_controls("--focus-if-present", "Cove").strip() == "focused")
+        alice.xdo("key", "shift+F10")
+        alice.button_bounds("Leave Cove")
+        alice.xdo("key", "Down")
+        until("public-space Invite focused", lambda: "Invite to Cove" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "Return")
+        alice.press_button("Copy link")
+        alice.button_bounds("Link copied")
+        link = alice.run("xclip", "-selection", "clipboard", "-o").stdout
+        target = unquote(urlsplit(link).fragment.partition("?")[0]).removeprefix("/")
+        assert target.startswith("!") and "/" not in target, link
+        path = "/_matrix/client/v3/rooms/" + quote(target, safe="") + "/state/m.room.name"
+        with urlopen(Request(os.environ["CHATRIX_TEST_SERVER"] + path,
+                             headers={"Authorization":"Bearer " + session["access_token"]})) as result:
+            assert json.load(result)["name"] == "Cove"
+        screenshot = alice.config.parent / "space-share-code.png"
+        alice.run("import", "-window", alice.window, str(screenshot))
+        code = subprocess.run(["zbarimg", "-q", "--raw", str(screenshot)], capture_output=True, text=True)
+        assert code.stdout.strip() == link
+        alice.xdo("key", "Escape")
+        alice.see("SpaceDraft", left=440)
+        assert json.loads(selection.read_text()) == public_selection
+    print("PASS: a public-space member without invite permission opened Invite, copied Cove's room-only link and decoded its QR code. Restart kept the action working and the original selection and draft intact.", flush=True)

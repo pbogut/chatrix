@@ -29,6 +29,7 @@ pub(super) struct ShareMessage {
     show_social: bool,
     specific_event: bool,
     from_message: bool,
+    space: bool,
     copied: bool,
     focus: FocusHandle,
     close: async_channel::Sender<FramePage>,
@@ -39,6 +40,7 @@ impl ShareMessage {
         event_link: Option<String>,
         room_link: String,
         from_message: bool,
+        space: bool,
         defaults: &crate::config::SettingDefaults,
         close: async_channel::Sender<FramePage>,
         window: &mut Window,
@@ -54,6 +56,7 @@ impl ShareMessage {
             show_social: defaults.share_social.unwrap_or(true),
             specific_event: from_message,
             from_message,
+            space,
             copied: false,
             focus,
             close,
@@ -108,6 +111,8 @@ impl Render for ShareMessage {
                     .max_w_full()
                     .child(div().text_xl().child(if self.from_message {
                         "Share message"
+                    } else if self.space {
+                        "Share space"
                     } else {
                         "Share room"
                     }))

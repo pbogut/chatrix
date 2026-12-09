@@ -377,6 +377,7 @@ declare module "chatrix" {
   export function messageLink(roomId: string, row: string): Promise<string>;
   /** Open the share dialog for a sent event in the active timeline. */
   export function openMessageShare(roomId: string, row: string): Promise<void>;
+  /** Share the open room or a joined space without selecting it. Spaces share only their room link. */
   export function openRoomShare(roomId: string): Promise<void>;
   export function openRoomExport(roomId: string): void;
   export function openMessageSource(roomId: string, row: string): Promise<void>;
