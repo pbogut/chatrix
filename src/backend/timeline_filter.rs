@@ -50,6 +50,11 @@ pub(super) struct RoomVisibility {
 
 impl RoomVisibility {
     fn effective(&self, state: &State, room: &str) -> TimelineVisibility {
+        // Receipt visibility has personal scopes only, never shared room state.
+        let shared = TimelineVisibility {
+            hide_read_receipts: None,
+            ..self.shared
+        };
         state
             .appearance
             .timeline
@@ -61,7 +66,7 @@ impl RoomVisibility {
                 .unwrap_or_default())
             .or(self.personal)
             .or(state.preferences.timeline)
-            .or(self.shared)
+            .or(shared)
             .or(state.setting_defaults.timeline)
     }
 
@@ -204,6 +209,10 @@ impl Actor {
         } else {
             Some(value.parse::<bool>()?)
         };
+        ensure!(
+            scope != "shared" || key != "hideReadReceipts",
+            "read receipt visibility cannot be set for other members"
+        );
         if id.is_empty() {
             ensure!(
                 matches!(scope, "device" | "read"),

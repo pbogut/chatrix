@@ -2039,7 +2039,9 @@ export default class Account extends View {
           }
         }
         for (const [key, name] of [["hideRedactions", "Removed messages"], ["hideJoinLeaves", "Joins and leaves"],
-          ["hideDisplaynameChanges", "Display name changes"], ["hideAvatarChanges", "Profile picture changes"], ["showChatEffects", "Chat effects"]]) {
+          ["hideDisplaynameChanges", "Display name changes"], ["hideAvatarChanges", "Profile picture changes"],
+          ["hideReadReceipts", "Read receipts"], ["showChatEffects", "Chat effects"]]) {
+          if (scope === "shared" && key === "hideReadReceipts") continue;
           const current = page.settings[scope][key];
           const effect = key === "showChatEffects";
           const shown = effect ? !s.reducedMotion && page.settings.effective[key] !== false : !page.settings.effective[key];

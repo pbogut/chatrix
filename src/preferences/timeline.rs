@@ -11,6 +11,7 @@ pub struct TimelineVisibility {
     pub hide_join_leaves: Option<bool>,
     pub hide_displayname_changes: Option<bool>,
     pub hide_avatar_changes: Option<bool>,
+    pub hide_read_receipts: Option<bool>,
 }
 
 impl TimelineVisibility {
@@ -21,6 +22,7 @@ impl TimelineVisibility {
             "hideJoinLeaves" => &mut self.hide_join_leaves,
             "hideDisplaynameChanges" => &mut self.hide_displayname_changes,
             "hideAvatarChanges" => &mut self.hide_avatar_changes,
+            "hideReadReceipts" => &mut self.hide_read_receipts,
             _ => anyhow::bail!("unknown timeline setting"),
         };
         *field = value;
@@ -35,6 +37,7 @@ impl TimelineVisibility {
             hide_join_leaves: boolean("hideJoinLeaves"),
             hide_displayname_changes: boolean("hideDisplaynameChanges"),
             hide_avatar_changes: boolean("hideAvatarChanges"),
+            hide_read_receipts: boolean("hideReadReceipts"),
         }
     }
 
@@ -47,6 +50,7 @@ impl TimelineVisibility {
                 .hide_displayname_changes
                 .or(lower.hide_displayname_changes),
             hide_avatar_changes: self.hide_avatar_changes.or(lower.hide_avatar_changes),
+            hide_read_receipts: self.hide_read_receipts.or(lower.hide_read_receipts),
         }
     }
 }

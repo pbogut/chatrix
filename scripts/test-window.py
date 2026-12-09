@@ -2051,6 +2051,8 @@ with ExitStack() as cleanup:
         until("restored public receipt reached the homeserver", lambda: receipt_positions().get("m.read") == event)
         until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
         print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
+        from receipt_visibility_journey import run
+        run(alice, bob, lambda: Desktop("laptop", root, cleanup), SERVER, until)
         sys.exit(0)
     if sys.argv[1:] in (["--notification-prompt"], ["--room-notifications"], ["--message-notifications"], ["--grouped-notifications"], ["--event-notifications"], ["--keyword-notifications"], ["--room-sound"], ["--room-activity"], ["--notification-email"], ["--commands"], ["--threads"], ["--send-queue"], ["--thread-activity"], ["--polls"], ["--links"], ["--room-calls"], ["--bridges"], ["--mjolnir"]):
         bob = Desktop("bob", root, cleanup)

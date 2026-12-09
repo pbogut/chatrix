@@ -232,6 +232,8 @@ In **Preferences > Moderation and safety**, choose whether to show other people'
 
 Under **Room settings > Timeline visibility**, choose **Show**, **Hide** or **Inherit** for removed messages, joins and leaves, and changes to a member's name or picture. These choices apply to your account in that room. If your role can change the room defaults, choose **Edit shared room defaults** to change what members see when they have no preference of their own.
 
+The same page controls **Read receipts** for your account or just this room on this device. **Preferences > Device timeline overrides** takes priority across all rooms on this device. Inherit restores the next level. Receipt visibility cannot be set for other members and does not change whether you send public receipts.
+
 Choose **Edit overrides for this room on this device** to keep a choice local. **Preferences > Device timeline overrides** applies to all rooms on this device and takes priority over room-specific choices. **Inherit** removes only the choice at the level you are editing.
 
 Turn on **Labs > New ways to ignore people** to open **Ignored users** in settings. Add Matrix user or server patterns to your personal list, or subscribe to someone else's list by room ID or alias. Following a shared list joins its room; unsubscribing leaves it. Click **Reveal message** to show one matching message on this device.

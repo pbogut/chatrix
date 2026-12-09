@@ -135,7 +135,6 @@ pub struct AccountPreferences {
     pub ctrl_f_for_search: Option<bool>,
     pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
-    pub hide_receipts: Option<bool>,
     pub timeline: TimelineVisibility,
     pub send_receipts: Option<bool>,
     pub dont_send_typing: bool,
@@ -210,7 +209,6 @@ impl AccountPreferences {
                 .as_bool()
                 .unwrap_or(false),
             hide_typing: !read("showTypingNotifications").as_bool().unwrap_or(true),
-            hide_receipts: read("hideReadReceipts").as_bool(),
             timeline: TimelineVisibility::from_content(content),
             send_receipts: read("sendReadReceipts").as_bool(),
         }

@@ -491,7 +491,7 @@ impl Appearance {
             "imageSize":account.image_size.unwrap_or(defaults.image_size),"imageSizeInherited":account.image_size.is_none(),
             "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
-            "showReadReceipts":!account.hide_receipts.unwrap_or(defaults.hide_receipts),"readReceiptsInherited":account.hide_receipts.is_none(),
+            "showReadReceipts":!timeline.hide_read_receipts.unwrap_or_default(),"readReceiptsInherited":account.timeline.hide_read_receipts.is_none(),
             "showRedactions":!timeline.hide_redactions.unwrap_or_default(),"redactionsInherited":account.timeline.hide_redactions.is_none(),
             "showJoinLeaves":!timeline.hide_join_leaves.unwrap_or_default(),"joinLeavesInherited":account.timeline.hide_join_leaves.is_none(),
             "showDisplaynameChanges":!timeline.hide_displayname_changes.unwrap_or_default(),"displaynameChangesInherited":account.timeline.hide_displayname_changes.is_none(),
