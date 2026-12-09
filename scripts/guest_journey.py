@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -97,6 +98,8 @@ def run(app, server, until, stop):
     app.see("PreviewSeed00", left=440)
     api(f"rooms/{room}/send/m.room.message/preview-refresh",
         {"msgtype": "m.text", "body": "PreviewLarkspur"}, owner, "PUT")
+    app.button_bounds("Show new preview messages")
+    app.see("PreviewSeed00", left=440)
     app.press_button("Refresh preview history")
     app.see("PreviewLarkspur", left=440)
     app.run("import", "-window", app.window, str(artifacts / "unjoined-history.png"))
@@ -170,6 +173,26 @@ def run(app, server, until, stop):
     app.press_button("Explore Public Rooms")
     app.press_button("GuestGallery")
     app.see("GalleryLavender", left=440)
+    live = api(f"rooms/{gallery}/send/m.room.message/gallery-live",
+        {"msgtype": "m.text", "body": "GalleryLive"}, owner, "PUT")["event_id"]
+    app.see("GalleryLive", left=440)
+    api(f"rooms/{gallery}/redact/{live}/gallery-redaction", {}, owner, "PUT")
+    app.see("Removed", left=440)
+    personal = app.config / "mods" / "live-preview-timeline"
+    shutil.copytree(app.config / "shipped" / "mods" / "timeline", personal)
+    helper = personal / "room-preview.js"
+    helper.write_text(helper.read_text().replace("Text history preview", "Personal history preview"))
+    layout_file = app.config / "layout.json"
+    original_layout = layout_file.read_text()
+    assert '"mod":"timeline"' in original_layout
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    api(f"rooms/{gallery}/send/m.room.message/gallery-reloaded",
+        {"msgtype": "m.text", "body": "GalleryReloaded"}, owner, "PUT")
+    app.see("GalleryReloaded", left=440)
+    layout_file.write_text(original_layout)
+    app.see("GalleryReloaded", left=440)
+    print("PASS: public previews received new messages and redactions without Refresh, kept an older page in place, and continued updating with a replacement timeline mod.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))

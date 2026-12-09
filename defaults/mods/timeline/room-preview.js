@@ -1,6 +1,6 @@
 import { div, list } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, roomListPage, showRoomListPage, formatTimestamp } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp } from "chatrix";
 
 export class RoomPreview {
   constructor(room, event) {
@@ -9,6 +9,7 @@ export class RoomPreview {
   load(cx, mode = "latest") {
     if (this.busy) return;
     const older = mode === "older";
+    this.revision = linkedRoomPreviewUpdate()?.revision;
     this.busy = true; this.error = ""; this.scrollTo = undefined; cx.notify();
     cx.spawn(async cx => {
       try {
@@ -21,6 +22,8 @@ export class RoomPreview {
         const added = page.messages.filter(message => !existing.has(message.eventId));
         this.messages = older ? [...added, ...this.messages] : added;
         this.next = page.next; this.loaded = true;
+        this.mode = mode; this.liveError = "";
+        if (mode === "latest") this.newMessages = false;
         this.focus = page.focus || (older ? this.focus : null);
         this.scrollTo = page.focus ? this.messages.findIndex(message => message.eventId === page.focus)
           : older ? 0 : this.messages.length;
@@ -28,7 +31,24 @@ export class RoomPreview {
       finally { this.busy = false; cx.notify(); }
     });
   }
+  update() {
+    const update = linkedRoomPreviewUpdate();
+    if (!this.loaded || this.busy || !update || update.revision === this.revision) return;
+    this.revision = update.revision; this.liveError = update.error || "";
+    if (!update.page) return;
+    const page = update.page;
+    if (this.mode === "latest" && this.atEnd !== false) {
+      this.messages = page.messages; this.next = page.next;
+      this.scrollTo = this.messages.length; this.newMessages = false;
+    } else {
+      const current = new Set(this.messages.map(message => message.eventId));
+      const latest = new Map(page.messages.map(message => [message.eventId, message]));
+      this.messages = this.messages.map(message => latest.get(message.eventId) || message);
+      this.newMessages = page.messages.some(message => !current.has(message.eventId));
+    }
+  }
   render(colors, fontDelta) {
+    this.update();
     const button = (id, label, text, action, loading = true) => Button.new(id).accessibility_label(label)
       .px(8).py(5).rounded(6).cursor_pointer().disabled(loading && this.busy)
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
@@ -41,7 +61,9 @@ export class RoomPreview {
           .when(!!this.event, el => el.child(button("linked-preview-message", "Show linked message", "Linked message", cx => this.load(cx, "linked"))))
           .child(button("close-preview-history", "Close room preview", "Close preview", () => showRoomListPage("rooms"), false))))
       .when(!!this.error, el => el.child(div().px(12).child("History unavailable: " + this.error)))
+      .when(!!this.liveError, el => el.child(div().px(12).child("Live preview unavailable: " + this.liveError)))
       .when(this.busy, el => el.child(div().px(12).child("Loading history…")))
+      .when(!!this.newMessages, el => el.child(button("new-preview-messages", "Show new preview messages", "New messages", cx => this.load(cx))))
       .when(this.loaded && !this.messages.length, el => el.child(div().p(12).child("No messages in this page.")))
       .when(!!this.next, el => el.child(button("older-preview-history", "Load earlier preview messages", "Load earlier messages", cx => this.load(cx, "older"))))
       .child(div().flex_1().min_h(0).child(list("preview-history-" + this.room + "-" + (this.event || "latest"), this.messages.length,
@@ -55,6 +77,9 @@ export class RoomPreview {
               .child(div().text_size(12 + fontDelta).text_color(colors.muted)
                 .child(formatTimestamp(message.timestamp)?.clock || "")))
             .child(SelectableText.new("preview-" + message.eventId, message.body, i).min_w(0));
-        }, {followTail:true, scrollTo:this.scrollTo}).size_full()));
+        }, {followTail:true, scrollTo:this.scrollTo}).size_full().on_last_visible_item((id, cx) => {
+          const atEnd = id === this.messages.at(-1)?.eventId;
+          if (atEnd !== this.atEnd) { this.atEnd = atEnd; cx.notify(); }
+        })));
   }
 }

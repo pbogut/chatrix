@@ -70,7 +70,7 @@ The shared `previewLinkedRoom(roomId)` API reads metadata using the current link
 
 The shared `previewLinkedRoomMessages(roomId, before?)` API returns chronological text previews with an older-page cursor. `--guest-session` reads 31 messages over two pages, checks concealed spoilers and removed text, and confirms that neither the joined-room list nor server membership changes. Stale room IDs and private-history requests are rejected.
 
-The shipped timeline uses that API for a read-only text preview when an unjoined room link is open. `--guest` reads public messages in the main panel, loads an older page and refreshes a newly sent message, then verifies absent membership. Its authenticated check hides the previous room's composer, header actions and details during the preview, then cancels and restores the same room, draft and details without joining. Rich content and live updates remain open.
+The shipped timeline uses that API for a read-only text preview when an unjoined room link is open. `--guest` reads public messages in the main panel, loads an older page and refreshes a newly sent message, then verifies absent membership. Its authenticated check hides the previous room's composer, header actions and details during the preview, then cancels and restores the same room, draft and details without joining. Rich content and changes outside the newest page remain open.
 
 Guest directory results open that preview rather than joining. `--guest` reads a world-readable room that forbids guest membership. Cancellation retains the directory results and guest identity. Explicit Join by ID or alias still joins guest-enabled rooms.
 
@@ -88,7 +88,9 @@ All 20 `--guest` GUI checks pass. An unjoined event link opens its highlighted o
 
 `--notification-prompt` checks the previous room while a public-history preview is active. Its new mention reaches the native notification history. Closing restores the draft and suppresses banners for visible messages again. Notification opt-in, dismissal, disabled banners and restart checks still pass.
 
-Rust now polls the open preview's newest text page every five seconds while online. `linkedRoomPreviewUpdate()` exposes a revision, page or error to mods. The live backend test receives new and redacted messages, then closes the link and verifies that the snapshot stays cleared. Route generations reject stale responses, and signing out stops the watcher. Connecting these updates to the shipped timeline remains open.
+Rust polls the open preview's newest text page every five seconds while online. `linkedRoomPreviewUpdate()` exposes a revision, page or error to mods. The live backend test receives new and redacted messages, then closes the link and verifies that the snapshot stays cleared. Route generations reject stale responses, and signing out stops the watcher.
+
+All 21 `--guest` GUI checks pass with live text previews. The latest page updates without Refresh, including redactions. Reading older history keeps its position and offers New messages. A distinctly named personal timeline receives updates through the same API. Rich content and changes outside the newest page remain open.
 
 - [x] Use [LoggedInView, LeftPanel, RoomView and RightPanel][element-layout] to match panel order, initial widths, resize handles, collapsed states and narrow-window navigation. `--reference` opens room info from the title and General settings from the room avatar. `--layout` opens settings from the account menu, drags and restores both sidebars, and selects a room at 640 px. Opening and closing room details keeps an older message at the same height and returns typing to the same room draft.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.
