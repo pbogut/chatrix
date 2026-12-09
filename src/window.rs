@@ -1348,7 +1348,8 @@ impl Render for ChatWindow {
         let font = state.appearance.ui_font(&self.available_fonts);
         let base_size = 16. + f32::from(state.appearance.font_delta);
         let details = state.room_panel.is_some();
-        let maximised = state.has_widget_panel && state.room_search_request.is_none()
+        let maximised = !matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_))
+            && state.has_widget_panel && state.room_search_request.is_none()
             && state.room_widgets.as_ref().is_some_and(|w| w.maximised.is_some());
         let room = !state.selection.room.is_empty();
         let requested = state.verification["phase"] == "requested";

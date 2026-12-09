@@ -301,3 +301,26 @@ def run(app, server, until, stop):
     members = api(f"rooms/{unjoined}/members", None, bob, "GET")["chunk"]
     assert not any(event["state_key"] == "@alice:chatrix.test" for event in members)
     print("PASS: authenticated preview hid the previous room's composer, header actions and details. Cancelling restored the same room, draft and details without joining the previewed room.", flush=True)
+    api(f"rooms/{previous_room}/state/im.vector.modular.widgets/fern",
+        {"type": "m.custom", "name": "PreviewFern", "url": "https://widgets.example/fern"}, owner, "PUT")
+    layout = {"widgets": {"fern": {"container": "center"}}}
+    api(f"rooms/{previous_room}/state/io.element.widgets.layout/", layout, owner, "PUT")
+    app.button_bounds("Unmaximise")
+    app.button_bounds("Open room settings")
+    app.click("Manage", left=70, right=438)
+    app.click("Name", left=70, right=438)
+    app.xdo("type", "https://matrix.to/#/" + unjoined)
+    app.press_button("Open Matrix link")
+    app.see("PreviewSorrel", left=440)
+    controls = json.loads(app.accessible_controls())
+    assert not any(name in controls for name in
+                   ("Unmaximise", "Minimise", "Load widget", "Show chat", "Open room settings")), controls
+    app.run("import", "-window", app.window, str(artifacts / "preview-over-widget.png"))
+    app.press_button("Cancel")
+    app.button_bounds("Unmaximise")
+    app.button_bounds("Open room settings")
+    app.press_button("Show chat")
+    app.see("PreviewReturnDraft", left=440)
+    assert api(f"rooms/{previous_room}/state/io.element.widgets.layout/", None, owner, "GET") == layout
+    assert app.selected() == previous_room
+    print("PASS: public history replaced the previous room's maximised widget. Closing the preview restored the widget and details; Show chat restored the draft without changing the saved widget layout.", flush=True)

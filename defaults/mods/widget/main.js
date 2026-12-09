@@ -1,9 +1,10 @@
 import { View, div } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
-import { closeRoomPanel, loadRoomWidget, openIntegrationManager, presentation, revokeRoomWidgetLoad, roomPanel, roomWidgets, selectedRoom, setRoomWidgetPinned } from "chatrix";
+import { closeRoomPanel, loadRoomWidget, openIntegrationManager, presentation, revokeRoomWidgetLoad, roomListPage, roomPanel, roomWidgets, selectedRoom, setRoomWidgetPinned } from "chatrix";
 
 export default class MaximisedWidget extends View {
   render() {
+    if (roomListPage().linkedRoom) return div();
     const room = selectedRoom(), widgets = roomWidgets();
     const widget = widgets?.items.find(w => w.id === widgets.maximised);
     if (!widget) return div();

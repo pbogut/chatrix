@@ -72,7 +72,9 @@ The shared `previewLinkedRoomMessages(roomId, before?)` API returns chronologica
 
 The shipped timeline uses that API for a read-only text preview when an unjoined room link is open. `--guest` reads public messages in the main panel, loads an older page and refreshes a newly sent message, then verifies absent membership. Its authenticated check hides the previous room's composer, header actions and details during the preview, then cancels and restores the same room, draft and details without joining. Rich content, live updates and preview restoration after restart remain open.
 
-Guest directory results open that preview rather than joining. All 15 `--guest` GUI checks pass, including reading a world-readable room that forbids guest membership. Cancellation retains the directory results and guest identity. Explicit Join by ID or alias still joins guest-enabled rooms.
+Guest directory results open that preview rather than joining. `--guest` reads a world-readable room that forbids guest membership. Cancellation retains the directory results and guest identity. Explicit Join by ID or alias still joins guest-enabled rooms.
+
+All 16 `--guest` checks pass with a maximised widget in the previous room. Public history replaces the widget; closing the preview restores the widget and details. Show chat restores the draft, and the saved widget layout remains unchanged.
 
 - [x] Use [LoggedInView, LeftPanel, RoomView and RightPanel][element-layout] to match panel order, initial widths, resize handles, collapsed states and narrow-window navigation. `--reference` opens room info from the title and General settings from the room avatar. `--layout` opens settings from the account menu, drags and restores both sidebars, and selects a room at 640 px. Opening and closing room details keeps an older message at the same height and returns typing to the same room draft.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.
