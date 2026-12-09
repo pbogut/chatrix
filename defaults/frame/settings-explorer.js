@@ -15,6 +15,7 @@ const settings = [
   ["MessageComposerInput.ctrlEnterToSend", "MessageComposerInput.ctrlEnterToSend"],
   ["MessageComposerInput.surroundWith", "MessageComposerInput.surroundWith"],
   ["MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon"],
+  ["scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],

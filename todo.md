@@ -150,6 +150,8 @@ The explorer also edits `MessageComposerInput.surroundWith` and `MessageComposer
 
 `--settings-explorer` checks both keys in both directions with Element alongside the other four composer behavior settings. Element auto-writes the leading-colon default on read, so this fixture changes its existing boolean rather than waiting for an echo of an unchanged or removed value.
 
+The explorer also edits `scrollToBottomOnMessageSent`. `--send-scroll` enables its device override through the explorer, restarts with a disabled deployment default and verifies that sending jumps to the new message. Clearing the device override in Preferences and the account override in the explorer restores the deployment behavior. `--settings-explorer` checks account edits in both directions with Element and removes the override.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.

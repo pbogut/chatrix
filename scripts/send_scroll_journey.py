@@ -82,6 +82,21 @@ def chatrix(app, server, until, open_element):
         preferences()
         app.press_button(button)
         app.press_button("Back to chat")
+    def explorer(expected, scope=None, value=None):
+        app.send("/devtools")
+        app.press_button("Settings explorer")
+        app.press_button(KEY)
+        assert not any(name in json.loads(app.accessible_controls()) for name in
+                       ("Edit Shared room", "Edit Your account in this room", "Edit Room on this device"))
+        if scope:
+            app.press_button("Edit " + scope)
+            app.click("JSON", dy=34)
+            app.xdo("key", "ctrl+a", "type", value)
+            app.press_button("Save setting value")
+        until("explorer jump-on-send value", lambda: {
+            "Value: " + str(expected).lower(), "Value in this room: " + str(expected).lower()
+        }.issubset(set(json.loads(app.accessible_controls("--status")))))
+        app.press_button("Close")
     def restart():
         app.xdo("key", "alt+F4")
         assert app.app.wait(timeout=15) == 0
@@ -206,7 +221,7 @@ def chatrix(app, server, until, open_element):
     app.xdo("key", "Return")
     assert "m.relates_to" not in until("typed into the room composer after jumping", lambda: sent("AfterJump"))
     print("PASS: scrolling up exposed the jump button. Clicking it showed the last room send, hid the button and returned typing to the room composer.", flush=True)
-    change("Jump to bottom on this device: off")
+    explorer(True, "Device", "true")
     assert account_data(server, session, event)[KEY] is False
     config = app.config / "config.json"
     deployment = json.loads(config.read_text()) if config.exists() else {}
@@ -214,12 +229,13 @@ def chatrix(app, server, until, open_element):
     config.write_text(json.dumps(deployment))
     restart()
     app.see("Send", left=440)
+    explorer(True)
     scroll_up_from("Magnolia")
     app.send("Camellia")
     until("device override room send", lambda: sent("Camellia"))
     visible_message("Camellia", 440)
     change("Use account jump on send")
-    change("Restore default jump on send")
+    explorer(False, "Account", "null")
     anchor, top = scroll_up_from("Wisteria")
     app.send("Crocus")
     until("deployment fallback room send", lambda: sent("Crocus"))

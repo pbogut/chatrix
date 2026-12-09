@@ -419,6 +419,14 @@ impl Appearance {
                 true,
                 false,
             ),
+            (
+                "scrollToBottomOnMessageSent",
+                self.scroll_to_bottom_on_send,
+                account.scroll_to_bottom_on_send,
+                defaults.scroll_to_bottom_on_send,
+                true,
+                false,
+            ),
         ] {
             settings.insert(
                 key.into(),

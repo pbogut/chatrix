@@ -12,6 +12,7 @@ COMPOSER_SETTINGS = [
     ("MessageComposerInput.ctrlEnterToSend", "MessageComposerInput.ctrlEnterToSend", False),
     ("MessageComposerInput.surroundWith", "MessageComposerInput.surroundWith", False),
     ("MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon", True),
+    ("scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent", True),
 ]
 MENTION_PUNCTUATION = "MessageComposerInput.insertTrailingColon"
 
@@ -74,7 +75,7 @@ def element(page):
         assert json.loads(inputs.nth(0).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         assert json.loads(inputs.nth(1).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         close()
-    print("PASS: Element's explorer wrote all six composer settings, then read the opposite account values set through Chatrix.", flush=True)
+    print("PASS: Element's explorer wrote all seven composer settings, then read the opposite account values set through Chatrix.", flush=True)
 
 
 def chatrix(app, server, until, open_element, root):
