@@ -99,6 +99,53 @@ async fn guest_session_reads_public_history() -> Result<()> {
     }).await?;
     ensure!(link.as_str().is_some_and(|link| link.contains(event.response.event_id.as_str())));
     println!("PASS: guest message writes were rejected before enqueueing; reading and copying a permalink remained available.");
+    let mut request = Request::new();
+    request.preset = Some(RoomPreset::PublicChat);
+    request.initial_state = vec![Raw::new(&serde_json::json!({
+        "type":"m.room.history_visibility", "state_key":"", "content":{"history_visibility":"world_readable"},
+    }))?.cast_unchecked()];
+    let public = owner.client.create_room(request).await?;
+    for index in 0..31 {
+        let content = if index == 30 {
+            RoomMessageEventContent::text_html("SecretBlossom", "<span data-mx-spoiler>SecretBlossom</span>")
+        } else {
+            RoomMessageEventContent::text_plain(format!("Preview{index:02}"))
+        };
+        let sent = public.send(content).await?;
+        if index == 15 { public.redact(&sent.response.event_id, None, None).await?; }
+    }
+    use crate::backend::RoomAction;
+    backend.request(Command::Room(RoomAction::OpenLink(format!("https://matrix.to/#/{}", public.room_id())))).await?;
+    let page = backend.request(Command::Room(RoomAction::PreviewLinkedRoomMessages {
+        room: public.room_id().to_string(), before: None,
+    })).await?;
+    let messages = page["messages"].as_array().context("preview messages missing")?;
+    ensure!(messages.len() == 30 && messages[0]["body"] == "Preview01", "preview order or page size changed");
+    ensure!(messages[29]["body"] == "[Spoiler]" && !page.to_string().contains("SecretBlossom"), "preview revealed a spoiler");
+    ensure!(messages.iter().any(|message| message["body"] == "Removed message"), "redacted preview missing");
+    let earlier = backend.request(Command::Room(RoomAction::PreviewLinkedRoomMessages {
+        room: public.room_id().to_string(), before: Some(page["next"].as_str().context("missing preview cursor")?.into()),
+    })).await?;
+    ensure!(earlier["messages"].as_array().is_some_and(|messages| messages.len() == 1 && messages[0]["body"] == "Preview00"),
+        "earlier preview missing or duplicated");
+    let members = owner.client.send(
+        matrix_sdk::ruma::api::client::membership::get_member_events::v3::Request::new(public.room_id().to_owned()),
+    ).await?;
+    ensure!(!members.chunk.iter().any(|entry| entry.get_field::<String>("state_key").ok().flatten().as_deref()
+        == Some(user.as_str())), "preview API joined the room");
+    ensure!(!backend.state.read().unwrap().rooms.iter().any(|room| room.id == public.room_id().as_str()),
+        "preview API added a room to the joined list");
+    println!("PASS: the preview API paged through 31 unjoined messages, concealed spoilers and removed text, and created no membership.");
+    let private = owner.client.create_room(Request::new()).await?;
+    backend.request(Command::Room(RoomAction::OpenLink(format!("https://matrix.to/#/{}", private.room_id())))).await?;
+    let stale = backend.request(Command::Room(RoomAction::PreviewLinkedRoomMessages {
+        room: public.room_id().to_string(), before: None,
+    })).await.expect_err("stale preview accepted");
+    ensure!(stale.to_string().contains("room link changed"), "{stale}");
+    backend.request(Command::Room(RoomAction::PreviewLinkedRoomMessages {
+        room: private.room_id().to_string(), before: None,
+    })).await.expect_err("private history exposed to a guest");
+    println!("PASS: stale preview requests were rejected, and the homeserver denied private history to the guest.");
     Ok(())
 }
 

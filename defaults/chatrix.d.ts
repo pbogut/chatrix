@@ -200,6 +200,11 @@ declare module "chatrix" {
     id: string; name: string | null; topic: string | null; alias: string | null;
     members: number; avatar: string | null; worldReadable: boolean | null; joinRule: string | null;
   }>;
+  /** Read text previews without joining. Pass next as before to load an older page. */
+  export function previewLinkedRoomMessages(roomId: string, before?: string): Promise<{
+    messages: {eventId: string; sender: string; timestamp: number; body: string}[];
+    next: string | null;
+  }>;
   export function knockRoom(idOrAlias: string, reason: string, viaServer?: string): Promise<void>;
   export function leaveRoom(id: string): Promise<void>;
   export function forgetRoom(id: string): Promise<void>;

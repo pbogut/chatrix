@@ -684,6 +684,7 @@ pub fn chat(
         "openMatrixLink",
         "joinLinkedRoom",
         "previewLinkedRoom",
+        "previewLinkedRoomMessages",
         "knockRoom",
         "leaveRoom",
         "forgetRoom",
@@ -769,6 +770,9 @@ pub fn chat(
                 "openMatrixLink" => RoomAction::OpenLink(id),
                 "joinLinkedRoom" => RoomAction::JoinLinkedRoom(id),
                 "previewLinkedRoom" => RoomAction::PreviewLinkedRoom(id),
+                "previewLinkedRoomMessages" => RoomAction::PreviewLinkedRoomMessages {
+                    room: id, before: optional_text(1)?.map(str::to_owned),
+                },
                 "knockRoom" => RoomAction::Knock(id, args.string(1)?.into(), via(2)?),
                 "leaveRoom" => RoomAction::Leave(id),
                 "setFavourite" => RoomAction::Favourite(id, args.boolean(1)?),

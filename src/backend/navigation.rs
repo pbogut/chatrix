@@ -398,6 +398,36 @@ impl Actor {
         }))
     }
 
+    pub(super) async fn preview_linked_room_messages(
+        &self, expected: &str, before: Option<String>,
+    ) -> Result<serde_json::Value> {
+        use matrix_sdk::ruma::api::client::message::get_message_events::v3::Request;
+        use serde_json::{Value, json};
+        let RoomListPage::LinkedRoom(link) = self.handle.state.read().unwrap().room_list_page.clone()
+        else { anyhow::bail!("open a room link first"); };
+        ensure!(link.room.as_str() == expected, "room link changed");
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let mut request = Request::backward(link.room);
+        request.from = before;
+        request.limit = 30u32.into();
+        request.filter.types = Some(vec!["m.room.message".into()]);
+        let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
+        let messages: Vec<_> = page.chunk.iter().rev().filter_map(|raw| {
+            let event: Value = raw.deserialize_as_unchecked().ok()?;
+            if event["type"] != "m.room.message" || event["content"]["m.relates_to"]["rel_type"] == "m.replace" {
+                return None;
+            }
+            let content = event.pointer("/unsigned/m.relations/m.replace/content/m.new_content")
+                .unwrap_or(&event["content"]);
+            Some(json!({
+                "eventId":event["event_id"].as_str()?, "sender":event["sender"].as_str()?,
+                "timestamp":event["origin_server_ts"].as_u64()?,
+                "body":crate::spoilers::preview(content, "Removed message"),
+            }))
+        }).collect();
+        Ok(json!({"messages":messages, "next":page.end.filter(|end| end != &page.start)}))
+    }
+
     async fn visit_linked_room(
         &mut self,
         room: &matrix_sdk::Room,
