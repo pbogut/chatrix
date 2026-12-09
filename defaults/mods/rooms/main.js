@@ -45,6 +45,7 @@ export default class Rooms extends View {
     this.childSearch.on("change", (_, cx) => cx.notify());
     this.order = InputState.new({placeholder: "Sort order (optional)"});
     this.invitee = InputState.new({placeholder: "Matrix ID to invite"});
+    this.routeInvite = new InviteForm("");
     this.spaceName = InputState.new({placeholder: "Space name"});
     this.alias = InputState.new({placeholder: "Address localpart"});
     this.topic = InputState.new({placeholder: "Description (optional)"});
@@ -407,6 +408,16 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
+    if (page.inviteTo) {
+      const target = joined.find(room => room.id === page.inviteTo);
+      if (!target) return root.child("Room or space unavailable")
+        .child(chip("Back", false, () => showRoomListPage("rooms"), "Back to rooms"));
+      if (this.routeInvite.roomId !== target.id) {
+        this.routeInvite.roomId = target.id;
+        this.routeInvite.query.set_value(""); this.routeInvite.results = []; this.routeInvite.notice = "";
+      }
+      return root.child(this.routeInvite.render(target, colors, () => showRoomListPage("rooms")));
+    }
     if (page.spacePreferences) {
       const target = spaces.get(page.spacePreferences);
       const back = chip("Back", false, () => showRoomListPage("rooms"), "Back to space rooms");

@@ -85,6 +85,10 @@ if sys.argv[5:] == ["--roles"]:
 if sys.argv[5:] == ["--space-people"]:
     bay = api("POST", "createRoom", {"name":"Bay", "creation_content":{"type":"m.space"},
               "invite":[a["user_id"]]}, tokens[1])["room_id"]
+    powers_path = "rooms/" + quote(bay, safe="") + "/state/m.room.power_levels"
+    powers = api("GET", powers_path, token=tokens[1])
+    powers["invite"] = 50
+    api("PUT", powers_path, powers, tokens[1])
     api("POST", "join/" + quote(bay, safe=""), {}, tokens[0])
     api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(bay, safe=""),
         {"via":["chatrix.test"]}, tokens[0])

@@ -102,6 +102,8 @@ The avatar menu offers Settings when the member can edit the space's avatar, nam
 
 The menu's Home and Manage/Explore entries select the space and open its contents through `showRoomListPage({spaceContents: id})`. `--space-people` uses a personal rail and list for both owner entries. An ordinary member opens a child room from Explore, then uses navigation history to restore the previous chat and draft.
 
+The private-space Invite entry uses `showRoomListPage({inviteTo: id})`. The same journey opens Lab's form from a personal rail while Home stays selected, closes without sending, then reopens and invites Bob. The chat and draft stay unchanged. A member without invite permission has no Invite entry.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.

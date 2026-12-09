@@ -47,8 +47,10 @@ export class InviteForm {
           cx.spawn(async cx => {
             try {
               await invitePerson(id, room.id);
-              this.query.set_value(""); this.notice = "Invitation sent to " + id;
-            } catch (e) { this.notice = String(e); }
+              if (this.roomId === room.id) {
+                this.query.set_value(""); this.notice = "Invitation sent to " + id;
+              }
+            } catch (e) { if (this.roomId === room.id) this.notice = String(e); }
             this.sending = false; cx.notify();
           });
         }).bg(colors.button).text_color(colors.buttonText)))

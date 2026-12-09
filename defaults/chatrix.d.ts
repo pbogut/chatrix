@@ -153,12 +153,13 @@ declare module "chatrix" {
   /** Move a joined room to a section, or back to "chats". Preserves unrelated tags. */
   export function moveRoomToSection(roomId: string, tag: string): Promise<void>;
   export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string} | {spacePreferences: string}
-    | {spaceContents: string}
+    | {spaceContents: string} | {inviteTo: string}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;
   /** Navigation runs in request order, including after selectSpace().
    * spacePreferences opens the named joined space without changing the selected group or chat.
    * spaceContents lists the named joined space's children and its permitted management actions.
+   * inviteTo opens an invitation form for a joined room or space without selecting it.
    */
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
   export function connection(): "" | "syncing" | "online" | "offline";

@@ -55,7 +55,7 @@ def chatrix(alice, until, open_element):
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
     alice.button_bounds("Space settings")
     assert "Leave Lab" not in json.loads(alice.accessible_controls())
-    for key, name in (("Down", "Manage and explore rooms"), ("Down", "Space preferences"),
+    for key, name in (("Down", "Invite to Lab"), ("Down", "Manage and explore rooms"), ("Down", "Space preferences"),
                       ("Down", "Space settings"), ("Down", "Space home"),
                       ("Up", "Space settings"), ("Home", "Space home"), ("End", "Space settings")):
         alice.xdo("key", key)
@@ -88,7 +88,7 @@ def chatrix(alice, until, open_element):
         until("focus Lab", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
         alice.xdo("key", key)
         until("space Home focused", lambda: "Space home" in json.loads(alice.accessible_controls("--focused")))
-        alice.xdo("key", "Down", "Down")
+        alice.xdo("key", "Down", "Down", "Down")
         until("space choice focused", lambda: "Personal space preferences" in json.loads(alice.accessible_controls("--focused")))
         alice.xdo("key", "Escape")
         until("Escape restores Lab", lambda: "Lab" in json.loads(alice.accessible_controls("--focused")))
@@ -105,6 +105,35 @@ def chatrix(alice, until, open_element):
         alice.see("SpaceDraft", left=440)
         alice.press_button("Back to rooms")
     print("PASS: Home and Manage and explore selected Lab's contents through the personal rail and list, keeping the open chat and draft.", flush=True)
+    lab_id = json.loads(selection.read_text())["space"]
+    alice.press_button("Home")
+    until("Home selected before inviting to Lab", lambda: json.loads(selection.read_text())["space"] == "home-space")
+    invite_selection = json.loads(selection.read_text())
+    session = alice.session()["session"]
+    def invited():
+        path = "/_matrix/client/v3/rooms/" + quote(lab_id, safe="") + "/members?membership=invite"
+        with urlopen(Request(os.environ["CHATRIX_TEST_SERVER"] + path,
+                             headers={"Authorization":"Bearer " + session["access_token"]})) as result:
+            return {event["state_key"] for event in json.load(result)["chunk"]}
+    def close_invite():
+        x, y, w, h = alice.button_bounds("Close", 70, 438)
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+        alice.button_bounds("Jump to room")
+    for send in (False, True):
+        until("focus Lab for invitation", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        alice.xdo("key", "shift+F10")
+        alice.press_button("Invite to Lab")
+        if not send:
+            alice.click("Name", left=70, right=438)
+            alice.xdo("type", "@bob:chatrix.test")
+        if send:
+            alice.press_button("Send invitation")
+            until("space invitation reached Bob", lambda: "@bob:chatrix.test" in invited())
+        close_invite()
+        assert ("@bob:chatrix.test" in invited()) == send
+        assert json.loads(selection.read_text()) == invite_selection and alice.selected() == original["room"]
+    alice.see("SpaceDraft", left=440)
+    print("PASS: the personal rail opened Lab's invitation form. Closing sent nothing; Send invitation invited Bob without changing the group, chat or draft.", flush=True)
     alice.click("Lab", right=68)
     until("subspace member's DM in Lab", visible_dm)
     peer = open_element("--space-people")
@@ -123,6 +152,7 @@ def chatrix(alice, until, open_element):
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
     alice.button_bounds("Leave Bay")
     assert "Space settings" not in json.loads(alice.accessible_controls())
+    assert "Invite to Bay" not in json.loads(alice.accessible_controls())
     alice.xdo("key", "End")
     until("Leave Bay focused", lambda: "Leave Bay" in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "space")
@@ -155,7 +185,7 @@ def chatrix(alice, until, open_element):
     until("focus restored Lab", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
     alice.xdo("key", "shift+F10")
     until("space Home focused after restart", lambda: "Space home" in json.loads(alice.accessible_controls("--focused")))
-    alice.xdo("key", "Down", "Down")
+    alice.xdo("key", "Down", "Down", "Down")
     until("space preference focused after restart", lambda: "Personal space preferences" in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "Return")
     alice.button_bounds("Show space members' DMs: off")

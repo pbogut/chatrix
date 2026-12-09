@@ -11,7 +11,7 @@ export default class Spaces extends View {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
     this.homeItem = cx.focus_handle();
-    this.spaceItems = Array.from({length:4}, () => cx.focus_handle());
+    this.spaceItems = Array.from({length:5}, () => cx.focus_handle());
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
@@ -95,16 +95,19 @@ export default class Spaces extends View {
         .on_key_down((event, cx) => {
           if (!["up", "down", "home", "end"].includes(event.key)) return;
           if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
-          const current = this.spaceItems.findIndex(handle => handle.is_focused());
-          const next = event.key === "home" ? 0 : event.key === "end" ? 3
-            : (current + (event.key === "up" ? 3 : 1)) % 4;
-          this.spaceItems[next].focus(); cx.stop_propagation();
+          const items = this.spaceItems.filter((_, index) => index !== 1 || space.canInvite);
+          const current = items.findIndex(handle => handle.is_focused());
+          const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
+            : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
+          items[next].focus(); cx.stop_propagation();
         })
         .child(div().font_semibold().truncate().child(space.name))
         .child(item("space-home", "Home", 0, contents, "Space home"))
-        .child(item("space-contents", space.canManageChildren ? "Manage and explore rooms" : "Explore rooms", 1, contents))
-        .child(item("space-preferences", "Preferences", 2, () => showRoomListPage({spacePreferences:space.id}), "Space preferences"))
-        .child(item("space-settings", space.canOpenSpaceSettings ? "Settings" : "Leave space", 3,
+        .when(space.canInvite, el => el.child(item("space-invite", "Invite", 1,
+          () => showRoomListPage({inviteTo:space.id}), "Invite to " + space.name)))
+        .child(item("space-contents", space.canManageChildren ? "Manage and explore rooms" : "Explore rooms", 2, contents))
+        .child(item("space-preferences", "Preferences", 3, () => showRoomListPage({spacePreferences:space.id}), "Space preferences"))
+        .child(item("space-settings", space.canOpenSpaceSettings ? "Settings" : "Leave space", 4,
           () => openRoomSettings(space.id, space.canOpenSpaceSettings ? "general" : "leave"),
           space.canOpenSpaceSettings ? "Space settings" : "Leave " + space.name)
           .when(!space.canOpenSpaceSettings, el => el.text_color(colors.critical))));
