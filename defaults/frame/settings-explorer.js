@@ -17,6 +17,8 @@ const settings = [
   ["MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon"],
   ["scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent"],
   ["autocompleteDelay", "autocompleteDelay"],
+  ["readMarkerInViewThresholdMs", "readMarkerInViewThresholdMs"],
+  ["readMarkerOutOfViewThresholdMs", "readMarkerOutOfViewThresholdMs"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
@@ -42,8 +44,8 @@ export class SettingsExplorer {
     });
   }
   value(scope, setting = this.setting) {
-    const composer = details().composerSettings[setting[0]];
-    if (composer) return composer[scope === "global" ? "effective" : scope] ?? null;
+    const definition = details().scopedSettings[setting[0]];
+    if (definition) return definition[scope === "global" ? "effective" : scope] ?? null;
     const badges = setting[0] === "Notifications.alwaysShowBadgeCounts";
     const stored = (badges ? this.badges : this.data)?.[scope]?.[setting[1]];
     if (stored == null) return scope === "effective" || scope === "global" ? !badges : null;
@@ -53,7 +55,7 @@ export class SettingsExplorer {
     let value;
     try {
       value = JSON.parse(this.edit.value());
-      const definition = details().composerSettings[this.setting[0]];
+      const definition = details().scopedSettings[this.setting[0]];
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
@@ -64,7 +66,7 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        if (details().composerSettings[name]) {
+        if (details().scopedSettings[name]) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
         } else if (name === "Notifications.alwaysShowBadgeCounts") {
           this.badges = await perform("badgeCountSettings", this.room, scope, stored);
@@ -96,20 +98,20 @@ export class SettingsExplorer {
     page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
       const badges = this.setting[0] === "Notifications.alwaysShowBadgeCounts";
-      const composer = details().composerSettings[this.setting[0]];
+      const definition = details().scopedSettings[this.setting[0]];
       const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
-      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (composer?.default ?? !badges)))
+      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition?.default ?? !badges)))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
-        .when(!!composer?.locked, el => el.child(label("Widgets are disabled by this deployment.")))
+        .when(!!definition?.locked, el => el.child(label("Widgets are disabled by this deployment.")))
         .child(label(global).role("status").accessibility_label(global))
         .child(label(effective).role("status").accessibility_label(effective))
         .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));
       for (const [scope, title] of scopes) {
-        if (composer && !composer.scopes.includes(scope)) continue;
+        if (definition && !definition.scopes.includes(scope)) continue;
         if (badges && scope !== "personal" && scope !== "account") continue;
         if (scope === "shared" && this.setting[0] === "showReadReceipts") continue;
         page.child(label(title + ": " + JSON.stringify(this.value(scope))))
-          .when(!composer?.locked && scope !== "config" && (scope !== "shared" || this.data.canPublish), el =>
+          .when(!definition?.locked && scope !== "config" && (scope !== "shared" || this.data.canPublish), el =>
             el.child(button("edit-setting-" + scope, "Edit " + title, cx => {
               this.scope = scope;
               this.edit = TextareaState.new({value:JSON.stringify(this.value(scope))});

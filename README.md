@@ -64,6 +64,8 @@ The explorer also edits `scrollToBottomOnMessageSent`. It shows device, account 
 
 `autocompleteDelay` accepts a nonnegative integer in milliseconds, or `null` to inherit. The explorer exposes only its device override and read-only deployment value. Invalid types and values outside the stored 32-bit range leave the preference unchanged.
 
+The read-marker delays use the same editor: `readMarkerInViewThresholdMs` defaults to 3000 ms and `readMarkerOutOfViewThresholdMs` to 30000 ms. Their overrides apply only to this device.
+
 With Developer mode on, a space's menu offers **See room timeline (devtools)**. This opens the space's own Matrix events. Back and Forward switch between it and the previous room, with separate drafts.
 
 To verify another session on your account by fingerprint, copy its device ID and fingerprint from **Settings > Encryption** on that device. Enter `/verify <device-id> <fingerprint>` in the room composer on a device with your signing keys. Compare the details in the confirmation before choosing **Verify session**.

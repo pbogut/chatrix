@@ -1749,21 +1749,21 @@ export default class Account extends View {
           cx => this.run(cx, "appearance", "MessageComposerInput.showPollsButton", String(!p.showPollsButton))))
         .when(p.pollsButtonDeviceOverride, el => el.child(button("reset-device-poll", "Use account polls button",
           cx => this.run(cx, "appearance", "MessageComposerInput.showPollsButton", ""))))
-        .child(toggle("MessageComposerInput.useMarkdown", "Enable Markdown", s.composerSettings["MessageComposerInput.useMarkdown"].accountEffective))
-        .child(toggle("MessageComposerInput.surroundWith", "Surround selected text when typing special characters", s.composerSettings["MessageComposerInput.surroundWith"].accountEffective))
+        .child(toggle("MessageComposerInput.useMarkdown", "Enable Markdown", s.scopedSettings["MessageComposerInput.useMarkdown"].accountEffective))
+        .child(toggle("MessageComposerInput.surroundWith", "Surround selected text when typing special characters", s.scopedSettings["MessageComposerInput.surroundWith"].accountEffective))
         .when(!p.surroundWithInherited, el => el.child(button("reset-surround-with", "Restore default selection wrapping",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.surroundWith", ""))))
-        .child(toggle("MessageComposerInput.autoReplaceEmoji", "Automatically replace plain text Emoji", s.composerSettings["MessageComposerInput.autoReplaceEmoji"].accountEffective))
+        .child(toggle("MessageComposerInput.autoReplaceEmoji", "Automatically replace plain text Emoji", s.scopedSettings["MessageComposerInput.autoReplaceEmoji"].accountEffective))
         .when(!p.autoReplaceEmojiInherited, el => el.child(button("reset-auto-emoji", "Restore default emoticon replacement",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.autoReplaceEmoji", ""))))
-        .child(button("suggest-emoji", `Enable Emoji suggestions while typing: ${s.composerSettings["MessageComposerInput.suggestEmoji"].accountEffective ? "on" : "off"}`,
-          cx => this.run(cx, "accountPreference", "MessageComposerInput.dontSuggestEmoji", String(s.composerSettings["MessageComposerInput.suggestEmoji"].accountEffective))))
+        .child(button("suggest-emoji", `Enable Emoji suggestions while typing: ${s.scopedSettings["MessageComposerInput.suggestEmoji"].accountEffective ? "on" : "off"}`,
+          cx => this.run(cx, "accountPreference", "MessageComposerInput.dontSuggestEmoji", String(s.scopedSettings["MessageComposerInput.suggestEmoji"].accountEffective))))
         .when(!p.suggestEmojiInherited, el => el.child(button("reset-emoji", "Use inherited emoji suggestions",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.dontSuggestEmoji", ""))))
-        .child(toggle("MessageComposerInput.insertTrailingColon", "Insert a colon after mentions at the start of a message", s.composerSettings["MessageComposerInput.insertTrailingColon"].accountEffective))
+        .child(toggle("MessageComposerInput.insertTrailingColon", "Insert a colon after mentions at the start of a message", s.scopedSettings["MessageComposerInput.insertTrailingColon"].accountEffective))
         .when(!p.trailingColonInherited, el => el.child(button("reset-mention-punctuation", "Restore default mention punctuation",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.insertTrailingColon", ""))))
-        .child(toggle("MessageComposerInput.ctrlEnterToSend", "Require Ctrl/Cmd + Enter to send", s.composerSettings["MessageComposerInput.ctrlEnterToSend"].accountEffective))
+        .child(toggle("MessageComposerInput.ctrlEnterToSend", "Require Ctrl/Cmd + Enter to send", s.scopedSettings["MessageComposerInput.ctrlEnterToSend"].accountEffective))
         .when(!p.ctrlEnterInherited, el => el.child(button("reset-send-key", "Restore default send shortcut",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.ctrlEnterToSend", ""))))
         .when(!p.markdownInherited, el => el.child(button("reset-markdown", "Restore default Markdown setting",
@@ -1775,8 +1775,8 @@ export default class Account extends View {
           ["ctrlEnterToSend", "ctrlEnterToSend", "send shortcut"],
           ["surroundWith", "surroundWith", "selection wrapping"],
           ["insertTrailingColon", "insertTrailingColon", "mention punctuation"],
-        ].filter(([key]) => s.composerSettings["MessageComposerInput." + key].device != null).map(([key, stored, title]) =>
-          v_flex().child(label(`This device overrides ${title}: ${s.composerSettings["MessageComposerInput." + key].effective ? "on" : "off"}`))
+        ].filter(([key]) => s.scopedSettings["MessageComposerInput." + key].device != null).map(([key, stored, title]) =>
+          v_flex().child(label(`This device overrides ${title}: ${s.scopedSettings["MessageComposerInput." + key].effective ? "on" : "off"}`))
             .child(button("inherit-device-" + key, "Use account " + title + " setting",
               cx => this.run(cx, "appearance", "MessageComposerInput." + stored, "")))));
     } else if (this.keyboard) {

@@ -348,7 +348,7 @@ pub enum RoomListSort {
 }
 
 impl Appearance {
-    pub(crate) fn composer_settings(
+    pub(crate) fn scoped_settings(
         &self,
         account: &crate::preferences::AccountPreferences,
         defaults: &crate::config::SettingDefaults,
@@ -438,11 +438,32 @@ impl Appearance {
                 }),
             );
         }
-        settings.insert("autocompleteDelay".into(), serde_json::json!({
-            "type":"integer", "minimum":0, "maximum":u32::MAX, "scopes":["device", "config"],
-            "device":self.autocomplete_delay, "config":defaults.autocomplete_delay, "default":200,
-            "effective":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
-        }));
+        for (key, device, config, default) in [
+            (
+                "autocompleteDelay",
+                self.autocomplete_delay,
+                defaults.autocomplete_delay,
+                200,
+            ),
+            (
+                "readMarkerInViewThresholdMs",
+                self.read_marker_in_view_threshold_ms,
+                defaults.read_marker_in_view_threshold_ms,
+                3000,
+            ),
+            (
+                "readMarkerOutOfViewThresholdMs",
+                self.read_marker_out_of_view_threshold_ms,
+                defaults.read_marker_out_of_view_threshold_ms,
+                30000,
+            ),
+        ] {
+            settings.insert(key.into(), serde_json::json!({
+                "type":"integer", "minimum":0, "maximum":u32::MAX, "scopes":["device", "config"],
+                "device":device, "config":config, "default":default,
+                "effective":device.or(config).unwrap_or(default),
+            }));
+        }
         settings.into()
     }
 
