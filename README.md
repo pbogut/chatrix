@@ -38,6 +38,8 @@ An event link opens its highlighted message with nearby text. **Latest messages*
 
 Previews check for updates every five seconds while online. The room event stream also refreshes edits and redactions in previously loaded pages and linked-message context. Reading older history keeps your place and offers **New messages** instead of jumping to the bottom. Rust owns these updates, so replacing or reloading the timeline mod keeps them running.
 
+Preview messages retain text formatting, including bold, italics and code. Spoilers stay concealed when displayed or copied. Images and reply quotations are omitted from formatted previews.
+
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 
 Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises OAuth dynamic client registration. Complete sign-in with the provider and return to Chatrix. Cancel closes the pending sign-in without saving a device. Chatrix renews expiring tokens on the same device, including after restart.

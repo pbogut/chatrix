@@ -181,7 +181,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let bodies: Vec<_> = messages.iter().filter_map(|message| message["body"].as_str()).collect();
     ensure!(bodies.starts_with(&["BeforeMarker", "PreviewMarker", "AfterMarker"]), "context order changed: {bodies:?}");
     ensure!(context["focus"] == marker.response.event_id.as_str(), "context focus missing");
-    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 4)),
+    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 5)),
         "event preview exposed extra fields");
     let stale = backend.request(Command::Room(RoomAction::PreviewLinkedRoomEvent {
         room: linked.room_id().to_string(), event: after.response.event_id.to_string(),
@@ -200,6 +200,8 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let messages = page["messages"].as_array().context("preview messages missing")?;
     ensure!(messages.len() == 30 && messages[0]["body"] == "Preview01", "preview order or page size changed");
     ensure!(messages[29]["body"] == "[Spoiler]" && !page.to_string().contains("SecretBlossom"), "preview revealed a spoiler");
+    ensure!(messages[29]["formattedBody"].as_str().is_some_and(|html| html.contains("[Spoiler]")),
+        "formatted preview did not conceal the spoiler");
     ensure!(messages.iter().any(|message| message["body"] == "Removed message"), "redacted preview missing");
     let earlier = backend.request(Command::Room(RoomAction::PreviewLinkedRoomMessages {
         room: public.room_id().to_string(), before: Some(page["next"].as_str().context("missing preview cursor")?.into()),

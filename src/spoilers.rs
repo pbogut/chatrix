@@ -51,6 +51,30 @@ pub fn render(source: &str, revealed: &[String]) -> Value {
     json!({"html":html.to_string(), "controls":controls})
 }
 
+/// Display-only public preview HTML. Hidden content never reaches a mod.
+pub fn formatted_preview(content: &Value) -> Option<String> {
+    use matrix_sdk::ruma::html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html};
+    if content["format"] != "org.matrix.custom.html" {
+        return None;
+    }
+    let source = sanitize_html(content["formatted_body"].as_str()?,
+        HtmlSanitizerMode::Strict, RemoveReplyFallback::Yes);
+    let (html, _) = masked(&source, &[]);
+    fn remove_images(html: &Html, node: NodeRef) {
+        if node.as_element().is_some_and(|e| e.name.local.as_ref() == "img") {
+            html.remove_from_parent(&node);
+        } else {
+            for child in node.children() {
+                remove_images(html, child);
+            }
+        }
+    }
+    for node in html.children() {
+        remove_images(&html, node);
+    }
+    Some(html.to_string())
+}
+
 pub fn preview(content: &Value, fallback: &str) -> String {
     let plain = content["body"].as_str().unwrap_or(fallback);
     if content["format"] != "org.matrix.custom.html" {
@@ -91,6 +115,22 @@ pub fn preview(content: &Value, fallback: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_formatting_removes_hidden_content_reply_fallbacks_and_images() {
+        let content = json!({
+            "format": "org.matrix.custom.html",
+            "formatted_body": r#"<mx-reply><blockquote>QuotedFallback</blockquote></mx-reply><b>Fern</b><em>Moss</em><code>Stem</code><span data-mx-spoiler><a href="https://secret.test">HiddenLeaf</a><span data-mx-spoiler>NestedLeaf</span></span><img src="mxc://example.org/leaf" alt="ImageLeaf"><a href="javascript:alert(1)" onclick="bad()">Link</a>"#
+        });
+        let html = formatted_preview(&content).unwrap();
+        for expected in ["<b>Fern</b>", "<em>Moss</em>", "<code>Stem</code>", "[Spoiler]"] {
+            assert!(html.contains(expected), "{html}");
+        }
+        for absent in ["QuotedFallback", "HiddenLeaf", "NestedLeaf", "secret.test", "<img", "mxc:", "javascript:", "onclick"] {
+            assert!(!html.contains(absent), "{html}");
+        }
+        assert!(formatted_preview(&json!({"body":"<b>Plain</b>"})).is_none());
+    }
 
     #[test]
     fn nested_and_adjacent_spoilers_reveal_independently() {

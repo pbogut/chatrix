@@ -228,8 +228,41 @@ def run(app, server, until, stop):
     api(f"rooms/{gallery}/send/m.room.message/gallery-reloaded",
         {"msgtype": "m.text", "body": "GalleryReloaded"}, owner, "PUT")
     app.see("GalleryReloaded", left=440)
+    rich = api(f"rooms/{gallery}/send/m.room.message/gallery-formatted", {
+        "msgtype": "m.text", "body": "PlainFallback SecretPetal",
+        "format": "org.matrix.custom.html",
+        "formatted_body": '<mx-reply><blockquote>ReplyFallback</blockquote></mx-reply>'
+                          '<b>PreviewBold</b> <em>GardenSlant</em> <code>PreviewCode</code> '
+                          '<span data-mx-spoiler><a href="https://secret.test">SecretPetal</a></span>',
+    }, owner, "PUT")["event_id"]
+    start = app.see("PreviewBold", left=440)
+    app.see("GardenSlant", left=440)
+    app.see("PreviewCode", left=440)
+    end = app.see("[Spoiler]", left=440)
+    assert not any(word["text"] in ("SecretPetal", "PlainFallback", "ReplyFallback") for word in app.words())
+    app.xdo("mousemove", "--window", app.window, int(start["left"]), int(start["top"]) + int(start["height"]) // 2,
+            "mousedown", 1, "mousemove", "--window", app.window,
+            int(end["left"]) + int(end["width"]) + 3, int(end["top"]) + int(end["height"]) // 2,
+            "mouseup", 1, "key", "ctrl+c")
+    copied = until("copied formatted preview", lambda: (
+        text if "PreviewBold" in text and "[Spoiler]" in text else None
+    ) if (text := app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout) else None)
+    assert "SecretPetal" not in copied and "secret.test" not in copied and "ReplyFallback" not in copied, copied
+    app.run("import", "-window", app.window, str(artifacts / "formatted-preview.png"))
     layout_file.write_text(original_layout)
-    app.see("GalleryReloaded", left=440)
+    app.see("PreviewBold", left=440)
+    api(f"rooms/{gallery}/send/m.room.message/gallery-formatted-edit", {
+        "msgtype": "m.text", "body": "* EditedFallback SecretEdited",
+        "m.new_content": {
+            "msgtype": "m.text", "body": "EditedFallback SecretEdited",
+            "format": "org.matrix.custom.html",
+            "formatted_body": '<strong>PreviewEditedBold</strong> <span data-mx-spoiler>SecretEdited</span>',
+        },
+        "m.relates_to": {"rel_type": "m.replace", "event_id": rich},
+    }, owner, "PUT")
+    app.see("PreviewEditedBold", left=440)
+    assert not any(word["text"] in ("SecretEdited", "EditedFallback") for word in app.words())
+    print("PASS: shipped and personal preview timelines rendered bold, italic and code text, copied concealed spoilers without hidden text, removed reply fallbacks and received a formatted edit.", flush=True)
     print("PASS: public previews received new messages, edits and redactions without Refresh, kept an older page in place until New messages was pressed, and continued updating with a replacement timeline mod.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)

@@ -127,6 +127,7 @@ fn preview_message(event: serde_json::Value) -> Option<serde_json::Value> {
         "eventId":event["event_id"].as_str()?, "sender":event["sender"].as_str()?,
         "timestamp":event["origin_server_ts"].as_u64()?,
         "body":crate::spoilers::preview(content, "Removed message"),
+        "formattedBody":crate::spoilers::formatted_preview(content),
     }))
 }
 

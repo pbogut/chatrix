@@ -201,7 +201,8 @@ declare module "chatrix" {
     members: number; avatar: string | null; worldReadable: boolean | null; joinRule: string | null;
   }>;
   export interface LinkedRoomPreviewPage {
-    messages: {eventId: string; sender: string; timestamp: number; body: string}[];
+    /** formattedBody is sanitized HTML with spoilers concealed, reply fallbacks and images removed. */
+    messages: {eventId: string; sender: string; timestamp: number; body: string; formattedBody: string | null}[];
     next: string | null;
   }
   /** Read text previews without joining. Pass next as before to load an older page. */

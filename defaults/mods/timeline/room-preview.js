@@ -1,6 +1,6 @@
 import { div, list } from "gpui-kit";
-import { v_flex, h_flex, Button, SelectableText } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp } from "chatrix";
+import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink } from "chatrix";
 
 export class RoomPreview {
   constructor(room, event) {
@@ -77,10 +77,21 @@ export class RoomPreview {
               .child(div().flex_1().truncate().font_semibold().child(message.sender))
               .child(div().text_size(12 + fontDelta).text_color(colors.muted)
                 .child(formatTimestamp(message.timestamp)?.clock || "")))
-            .child(SelectableText.new("preview-" + message.eventId, message.body, i).min_w(0));
+            .child(message.formattedBody
+              ? TextView.html("preview-" + message.eventId, message.formattedBody).scrollable(false)
+                .item_link("https://matrix.to/#/").item_link("matrix:")
+                .text_size(16 + fontDelta).text_color(colors.text)
+              : SelectableText.new("preview-" + message.eventId, message.body, i).min_w(0));
         }, {followTail:true, scrollTo:this.scrollTo}).size_full().on_last_visible_item((id, cx) => {
           const atEnd = id === this.messages.at(-1)?.eventId;
           if (atEnd !== this.atEnd) { this.atEnd = atEnd; cx.notify(); }
+        }).on_item_click((id, cx) => {
+          if (id.startsWith("https://matrix.to/#/") || id.startsWith("matrix:")) {
+            cx.spawn(async cx => {
+              try { await openMatrixLink(id); } catch (error) { this.error = String(error); }
+              cx.notify();
+            });
+          }
         })));
   }
 }
