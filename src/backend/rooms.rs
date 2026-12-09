@@ -904,6 +904,7 @@ impl Actor {
                 return super::bridges::cards(&room, &self.handle.media).await;
             }
             RoomAction::JoinLinkedRoom(id) => {
+                ensure!(!account.guest, "sign in to join a linked room");
                 self.join_linked_room(&id).await?;
                 return Ok(Value::Null);
             }

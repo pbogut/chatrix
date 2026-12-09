@@ -75,6 +75,11 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ))).await.expect_err("guest membership request accepted");
     ensure!(error.to_string().contains("sign in to request room membership"), "{error}");
     println!("PASS: guest membership requests were rejected by the backend before publishing a knock.");
+    let error = backend.request(Command::Room(crate::backend::RoomAction::JoinLinkedRoom(
+        room.room_id().to_string(),
+    ))).await.expect_err("guest linked-room join accepted");
+    ensure!(error.to_string().contains("sign in to join a linked room"), "{error}");
+    println!("PASS: linked-room join commands required authentication for guests.");
     let link = backend.request(Command::Message {
         room: room.room_id().to_string(), row, action: MessageAction::Permalink,
     }).await?;

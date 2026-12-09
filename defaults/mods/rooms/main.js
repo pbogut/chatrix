@@ -507,8 +507,8 @@ export default class Rooms extends View {
       const room = page.linkedRoom.room;
       return root.gap(8).child(div().font_semibold().child("Join linked room?"))
         .child(div().child(room)).child(div().child("You are not a member of this room."))
-        .child(chip("Continue and join", false, cx => this.run(cx, () => joinLinkedRoom(room))))
-        .child(chip("Cancel", false, () => showRoomListPage("rooms")))
+        .child(chip("Continue and join", false, cx => isGuest() ? openSettings("register") : this.run(cx, () => joinLinkedRoom(room)), "Continue and join"))
+        .child(chip("Cancel", false, () => showRoomListPage("rooms"), "Cancel"))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Joining…"));
     }
     if (page.spaceContents) {

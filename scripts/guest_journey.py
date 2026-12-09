@@ -73,6 +73,19 @@ def run(app, server, until, stop):
     app.press_button("Create with this name")
     app.button_bounds("Continue to create an account")
     app.press_button("Cancel")
+    app.click("Name", left=70, right=438)
+    app.xdo("type", "https://matrix.to/#/" + room)
+    app.press_button("Open Matrix link")
+    app.press_button("Continue and join")
+    app.button_bounds("Continue to create an account")
+    app.press_button("Cancel")
+    app.button_bounds("Continue and join")
+    assert json.loads(session_file.read_text())["session"] == original["session"]
+    members = api(f"rooms/{room}/members", None, owner, "GET")["chunk"]
+    assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
+    app.press_button("Cancel")
+    app.press_button("Explore Public Rooms")
+    print("PASS: joining a linked room as a guest opened registration. Cancellation preserved the room link and guest session without joining.", flush=True)
     app.press_button("Search public rooms")
     for action in ("Request to join", "GuestKnockGarden"):
         app.press_button(action)
