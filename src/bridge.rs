@@ -722,6 +722,8 @@ pub fn chat(
                     public: args.boolean(1)?,
                     alias: args.string(2)?.into(),
                     topic: args.string(3)?.into(),
+                    parent: optional_text(4)?.map(str::to_owned),
+                    members_can_join: if args.len() > 5 { args.boolean(5)? } else { true },
                 },
                 "searchRooms" => RoomAction::Directory {
                     query: id,
@@ -983,6 +985,8 @@ pub fn chat(
                     crate::backend::RoomListPage::InviteTo(id.into())
                 } else if let Some(id) = args.value(0)?.get("createRoomIn").and_then(HostValue::as_str) {
                     crate::backend::RoomListPage::CreateRoomIn(id.into())
+                } else if let Some(id) = args.value(0)?.get("createSpaceIn").and_then(HostValue::as_str) {
+                    crate::backend::RoomListPage::CreateSpaceIn(id.into())
                 } else {
                     serde_json::from_value(json!(args.string(0)?))
                         .map_err(|_| HostError::new("unknown room list page"))?

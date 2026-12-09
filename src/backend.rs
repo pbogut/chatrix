@@ -111,6 +111,7 @@ pub enum RoomListPage {
     SpaceContents(String),
     InviteTo(String),
     CreateRoomIn(String),
+    CreateSpaceIn(String),
     Invitation(String),
     LinkedRoom(navigation::LinkedRoom),
 }

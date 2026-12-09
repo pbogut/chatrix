@@ -184,6 +184,8 @@ pub enum RoomAction {
         public: bool,
         alias: String,
         topic: String,
+        parent: Option<String>,
+        members_can_join: bool,
     },
     SetSpaceChild {
         parent: String,
@@ -755,6 +757,8 @@ impl Actor {
                 public,
                 alias,
                 topic,
+                parent,
+                members_can_join,
             } => {
                 ensure!(!public || self.deployment.setting_defaults.allow_public_spaces != Some(false),
                     "public space creation disabled by deployment");
@@ -766,6 +770,15 @@ impl Actor {
                     serde::Raw,
                 };
                 ensure!(!name.trim().is_empty(), "enter a space name");
+                let parent = if let Some(id) = parent {
+                    use matrix_sdk::ruma::events::StateEventType;
+                    let space = client.get_room(&RoomId::parse(id)?).context("unknown parent space")?;
+                    ensure!(space.is_space() && space.state() == RoomState::Joined, "join the parent space first");
+                    ensure!(space.power_levels_or_default().await
+                        .user_can_send_state(space.own_user_id(), StateEventType::SpaceChild),
+                        "your role cannot change this space's children");
+                    Some(space)
+                } else { None };
                 let mut request = create_room::v3::Request::new();
                 let mut creation = create_room::v3::CreationContent::new();
                 creation.room_type = Some(RoomType::Space);
@@ -777,6 +790,17 @@ impl Actor {
                 } else {
                     create_room::v3::RoomPreset::PrivateChat
                 });
+                if !public && members_can_join && let Some(parent) = &parent {
+                    use matrix_sdk::ruma::{
+                        events::room::join_rules::{JoinRule, RoomJoinRulesEventContent},
+                        room::{AllowRule, Restricted},
+                    };
+                    request.initial_state.push(InitialStateEvent::with_empty_state_key(
+                        RoomJoinRulesEventContent::new(JoinRule::Restricted(Restricted::new(vec![
+                            AllowRule::room_membership(parent.room_id().to_owned()),
+                        ]))),
+                    ).to_raw_any());
+                }
                 if public {
                     request.room_alias_name =
                         Some(alias.trim().to_owned()).filter(|s| !s.is_empty());

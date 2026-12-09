@@ -153,7 +153,7 @@ declare module "chatrix" {
   /** Move a joined room to a section, or back to "chats". Preserves unrelated tags. */
   export function moveRoomToSection(roomId: string, tag: string): Promise<void>;
   export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string} | {spacePreferences: string}
-    | {spaceContents: string} | {inviteTo: string} | {createRoomIn: string}
+    | {spaceContents: string} | {inviteTo: string} | {createRoomIn: string} | {createSpaceIn: string}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;
   /** Navigation runs in request order, including after selectSpace().
@@ -161,6 +161,7 @@ declare module "chatrix" {
    * spaceContents lists the named joined space's children and its permitted management actions.
    * inviteTo opens an invitation form for a joined room or space without selecting it.
    * createRoomIn opens room creation for a joined space where the user can manage children.
+   * createSpaceIn opens subspace creation for that space.
    */
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
   export function connection(): "" | "syncing" | "online" | "offline";
@@ -174,8 +175,11 @@ declare module "chatrix" {
   /** Rejects public creation when presentation().allowPublicRooms is false. */
   export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
   export function roomCreationPolicy(): Record<"public" | "private" | "direct", {enabled: boolean; locked: boolean}>;
-  /** Rejects public creation when presentation().allowPublicSpaces is false. */
-  export function createSpace(name: string, publicSpace: boolean, aliasLocalpart: string, topic: string): Promise<string>;
+  /** Rejects public creation when presentation().allowPublicSpaces is false.
+   * With parentSpace, checks child-management permission before creating. Private subspaces
+   * allow parent members by default; pass membersCanJoin=false for invitation-only access.
+   * Call setSpaceChild() separately to link the returned space. */
+  export function createSpace(name: string, publicSpace: boolean, aliasLocalpart: string, topic: string, parentSpace?: string, membersCanJoin?: boolean): Promise<string>;
   export function setSpaceChild(spaceId: string, childId: string, suggested: boolean, order: string): Promise<void>;
   /** Include DMs with members of this space and its subspaces. Omit enabled to reset. */
   export function setSpacePeople(spaceId: string, enabled?: boolean): Promise<void>;

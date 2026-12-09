@@ -307,6 +307,8 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
             public: false,
             alias: String::new(),
             topic: String::new(),
+            parent: None,
+            members_can_join: false,
         }))
         .await
         .context("create private Gardens space")?

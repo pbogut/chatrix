@@ -32,6 +32,8 @@ Right-click a space avatar, or focus it and press Shift+F10, to open **Preferenc
 
 The same menu opens a space's contents and offers Settings or Leave according to your permissions. **Invite** opens the invitation form for a private space or a shareable link and QR code for a public space.
 
+If you can manage children, **Add > Room** and **Add > Space** create and link a child. A private subspace allows members of its parent to join by default; choose **Invite only** to require invitations instead. If linking fails after creation, retry adds the existing child without creating another.
+
 Each room remembers its open panel on this device, including which thread you were reading. Close the panel to keep it closed on return. Press Ctrl+. or Cmd+. to reopen the last card.
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.

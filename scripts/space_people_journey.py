@@ -64,8 +64,9 @@ def chatrix(alice, until, open_element):
     alice.button_bounds("Space settings")
     assert "Leave Lab" not in json.loads(alice.accessible_controls())
     for key, name in (("Down", "Invite to Lab"), ("Down", "Manage and explore rooms"), ("Down", "Space preferences"),
-                      ("Down", "Space settings"), ("Down", "Create room in Lab"), ("Down", "Space home"),
-                      ("Up", "Create room in Lab"), ("Home", "Space home"), ("End", "Create room in Lab"), ("Up", "Space settings")):
+                      ("Down", "Space settings"), ("Down", "Create room in Lab"), ("Down", "Create space in Lab"), ("Down", "Space home"),
+                      ("Up", "Create space in Lab"), ("Home", "Space home"), ("End", "Create space in Lab"),
+                      ("Up", "Create room in Lab"), ("Up", "Space settings")):
         alice.xdo("key", key)
         until("space menu focus " + name, lambda: name in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "Return")
@@ -112,6 +113,7 @@ def chatrix(alice, until, open_element):
         assert alice.selected() == original["room"]
         alice.see("SpaceDraft", left=440)
         alice.press_button("Back to rooms")
+        alice.button_bounds("Open space menu")
     print("PASS: Home and Manage and explore selected Lab's contents through the personal rail and list, keeping the open chat and draft.", flush=True)
     lab_id = json.loads(selection.read_text())["space"]
     alice.press_button("Home")
@@ -162,6 +164,7 @@ def chatrix(alice, until, open_element):
     assert "Space settings" not in json.loads(alice.accessible_controls())
     assert "Invite to Bay" not in json.loads(alice.accessible_controls())
     assert "Create room in Bay" not in json.loads(alice.accessible_controls())
+    assert "Create space in Bay" not in json.loads(alice.accessible_controls())
     alice.xdo("key", "End")
     until("Leave Bay focused", lambda: "Leave Bay" in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "space")
@@ -239,9 +242,11 @@ def chatrix(alice, until, open_element):
         alice.see("SpaceDraft", left=440)
         assert json.loads(selection.read_text()) == public_selection
     print("PASS: a public-space member without invite permission opened Invite, copied Cove's room-only link and decoded its QR code. Restart kept the action working and the original selection and draft intact.", flush=True)
-    def api(path):
+    def api(path, body=None, method=None, token=None):
         with urlopen(Request(os.environ["CHATRIX_TEST_SERVER"] + "/_matrix/client/v3/" + path,
-                             headers={"Authorization":"Bearer " + session["access_token"]})) as result:
+                             json.dumps(body).encode() if body is not None else None,
+                             headers={"Authorization":"Bearer " + (token or session["access_token"]),
+                                      "Content-Type":"application/json"}, method=method)) as result:
             return json.load(result)
     def create_form():
         until("focus Lab for creation", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
@@ -294,3 +299,72 @@ def chatrix(alice, until, open_element):
     alice.see("SpaceDraft", left=440)
     assert alice.selected() == original["room"]
     print("PASS: cancelling room creation changed no membership. A personal list created one encrypted private room, retained its ID after a forbidden child link, and retried into Lab with both hierarchy links. The original draft survived.", flush=True)
+    before_spaces = set(api("joined_rooms")["joined_rooms"])
+    def subspace_form():
+        until("focus Lab for subspace", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        until("Lab focus settled", lambda: "Lab" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "shift+F10")
+        try:
+            alice.press_button("Create space in Lab")
+        except AssertionError:
+            print("Subspace menu controls:", alice.accessible_controls(), flush=True)
+            print("Subspace menu focus:", alice.accessible_controls("--focused"), flush=True)
+            alice.run("import", "-window", alice.window, str(alice.config.parent / "subspace-menu-failure.png"))
+            raise
+        alice.button_bounds("Save space")
+    subspace_form()
+    alice.button_bounds("Subspace access: space members")
+    alice.press_button("Cancel space creation")
+    alice.button_bounds("Open space menu")
+    assert set(api("joined_rooms")["joined_rooms"]) == before_spaces
+    bob_token = api("login", {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"bob"},
+                            "password":"chatrix-test-password"})["access_token"]
+    api("join/" + quote(lab_id, safe=""), {}, token=bob_token)
+    for name, members_can_join in (("Meadow", True), ("Grove", False)):
+        subspace_form()
+        if not members_can_join:
+            alice.press_button("Subspace access: space members")
+            alice.button_bounds("Subspace access: invite only")
+        alice.click("name", left=70, right=438)
+        alice.xdo("type", name)
+        alice.press_button("Save space")
+        def created():
+            added = set(api("joined_rooms")["joined_rooms"]) - before_spaces
+            return next(iter(added), None)
+        subspace = until("created subspace " + name, created)
+        path = "rooms/" + quote(subspace, safe="") + "/state/"
+        child = "rooms/" + quote(lab_id, safe="") + "/state/m.space.child/" + quote(subspace, safe="")
+        until("subspace selected", lambda: json.loads(selection.read_text())["space"] == subspace)
+        alice.button_bounds("Open space menu")
+        assert api(path + "m.room.create")["type"] == "m.space"
+        assert api(child)["via"] and api(path + "m.space.parent/" + quote(lab_id, safe=""))["via"]
+        rule = api(path + "m.room.join_rules")
+        if members_can_join:
+            assert rule == {"join_rule":"restricted", "allow":[{"type":"m.room_membership", "room_id":lab_id}]}
+            api("join/" + quote(subspace, safe=""), {}, token=bob_token)
+        else:
+            assert rule["join_rule"] == "invite"
+            try:
+                api("join/" + quote(subspace, safe=""), {}, token=bob_token)
+                raise AssertionError("parent membership bypassed invite-only access")
+            except HTTPError as error:
+                assert error.code == 403
+        before_spaces.add(subspace)
+        alice.see("SpaceDraft", left=440)
+    api("logout", {}, token=bob_token)
+    until("focus Lab for visibility", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+    until("Lab focus before visibility", lambda: "Lab" in json.loads(alice.accessible_controls("--focused")))
+    alice.xdo("key", "shift+F10")
+    alice.press_button("Space settings")
+    alice.press_button("Visibility")
+    alice.press_button("Anyone can join")
+    alice.see("public")
+    assert api("rooms/" + quote(lab_id, safe="") + "/state/m.room.join_rules")["join_rule"] == "public"
+    alice.press_button("Back to chat")
+    alice.button_bounds("Open space menu")
+    subspace_form()
+    alice.button_bounds("Space visibility: public")
+    assert "Subspace access: space members" not in json.loads(alice.accessible_controls())
+    alice.press_button("Cancel space creation")
+    assert set(api("joined_rooms")["joined_rooms"]) == before_spaces
+    print("PASS: subspace cancellation created nothing. Meadow allows Lab members to join without an invitation; Grove rejects them until invited. Both hierarchy links exist, public parents default to public access, and the original draft stays open.", flush=True)

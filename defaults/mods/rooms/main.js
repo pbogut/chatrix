@@ -558,24 +558,40 @@ export default class Rooms extends View {
     this.creatingRoomIn = null;
     const invites = otherRooms().filter(r => r.membership === "invited").length;
     const target = joined.find(r => r.id === this.contextRoom);
-    if (page === "createSpace") {
+    if (page === "createSpace" || page.createSpaceIn) {
       const {allowPublicSpaces} = presentation();
-      if (!this.creating) {
-        this.creating = true; this.spacePublic = false; this.notice = ""; this.spaceName.set_value(""); this.alias.set_value(""); this.topic.set_value("");
+      const parent = spaces.get(page.createSpaceIn), target = page.createSpaceIn || "";
+      if (!this.creating || this.creating.parent !== target) {
+        this.creating = {parent:target, created:null, membersCanJoin:true};
+        this.spacePublic = parent?.access.join === "public"; this.notice = "";
+        this.spaceName.set_value(""); this.alias.set_value(""); this.topic.set_value("");
       }
+      const form = this.creating;
       if (!allowPublicSpaces) this.spacePublic = false;
-      const field = input => Input.new(input).h(36).p(5).bg(colors.field);
-      return root.child(v_flex().gap(8).child(div().font_semibold().child("Create space"))
-        .child(field(this.spaceName)).child(field(this.topic))
-        .child(allowPublicSpaces ? chip(this.spacePublic ? "Public: anyone can join" : "Private: invite only", false, cx => {
+      if (target && !parent?.canManageChildren) return root.child("Your role cannot add spaces to this space.")
+        .child(chip("Back", false, () => showRoomListPage("rooms"), "Back to rooms"));
+      const field = input => Input.new(input).disabled(!!this.busy).h(36).p(5).bg(colors.field);
+      return root.child(v_flex().gap(8).child(div().font_semibold().child(parent ? "Create space in " + parent.name : "Create space"))
+        .when(!form.created, el => el.child(field(this.spaceName)).child(field(this.topic))
+          .child(allowPublicSpaces ? chip(this.spacePublic ? "Public: anyone can join" : "Private", false, cx => {
           if (!this.busy) { this.spacePublic = !this.spacePublic; cx.notify(); }
-        }, "Space visibility: " + (this.spacePublic ? "public" : "private")) : div().child("Private: invite only"))
-        .when(this.spacePublic, el => el.child(field(this.alias)))
+          }, "Space visibility: " + (this.spacePublic ? "public" : "private")) : div().child("Private"))
+          .when(!this.spacePublic, el => el.child(parent
+            ? chip(form.membersCanJoin ? "Members of " + parent.name : "Invite only", false, cx => {
+              if (!this.busy) { form.membersCanJoin = !form.membersCanJoin; cx.notify(); }
+            }, "Subspace access: " + (form.membersCanJoin ? "space members" : "invite only"))
+            : div().child("Invite only")))
+          .when(this.spacePublic, el => el.child(field(this.alias))))
+        .when(!!form.created, el => el.child("Space created: " + form.created)
+          .child("Retry adds this space without creating another space."))
         .child(chip("Save space", false, cx => this.run(cx, async () => {
-          await createSpace(this.spaceName.value(), this.spacePublic, this.alias.value(), this.topic.value());
-          showRoomListPage("rooms");
-        }), "Save space"))
-        .child(chip("Cancel", false, () => { if (!this.busy) showRoomListPage("rooms"); }, "Cancel space creation"))
+          if (!form.created) form.created = await createSpace(this.spaceName.value(), this.spacePublic,
+            this.alias.value(), this.topic.value(), form.parent, form.membersCanJoin);
+          if (form.parent) await setSpaceChild(form.parent, form.created, false, "");
+          if (this.creating === form) showRoomListPage("rooms");
+        }), form.created ? "Add created space" : "Save space"))
+        .child(chip(form.created ? "Keep space without adding" : "Cancel", false,
+          () => { if (!this.busy) showRoomListPage("rooms"); }, "Cancel space creation"))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
     this.creating = false;
