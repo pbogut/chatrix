@@ -86,6 +86,8 @@ The shared `previewLinkedRoomEvent(roomId, eventId)` API returns chronological t
 
 All 20 `--guest` GUI checks pass. An unjoined event link opens its highlighted older message and nearby text in the shipped timeline. Latest messages and Linked message switch between the newest page and that target; restart restores the target without membership.
 
+`--notification-prompt` checks the previous room while a public-history preview is active. Its new mention reaches the native notification history. Closing restores the draft and suppresses banners for visible messages again. Notification opt-in, dismissal, disabled banners and restart checks still pass.
+
 - [x] Use [LoggedInView, LeftPanel, RoomView and RightPanel][element-layout] to match panel order, initial widths, resize handles, collapsed states and narrow-window navigation. `--reference` opens room info from the title and General settings from the room avatar. `--layout` opens settings from the account menu, drags and restores both sidebars, and selects a room at 640 px. Opening and closing room details keeps an older message at the same height and returns typing to the same room draft.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.
 - [ ] Match the spaces rail and room list: account menu, Home, space switcher, search, room creation, filters, favourites, DMs, invites, unread counts, mentions, previews and ordering. Include empty, loading, offline and long-list states.

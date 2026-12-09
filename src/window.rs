@@ -118,6 +118,7 @@ impl ChatWindow {
                 || (window.is_window_active()
                     && self.frame.is_none()
                     && self.share_view.is_none()
+                    && !matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_))
                     && notice.room.as_ref() == Some(&state.selection.room)
                     && (!self.narrow || !state.narrow_navigation))
             {

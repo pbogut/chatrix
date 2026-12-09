@@ -58,6 +58,34 @@ def desktop_prompt(alice, bob, new_device, api, until):
         return laptop.run("dunstctl", "history").stdout
     notify("Snowbell")
     until("Snowbell in the native notification history", lambda: "Snowbell" in history())
+    dm = until("DM row with Snowbell", lambda: next((b for b in buttons(laptop)
+               if b.startswith("Workshop DM")), None))
+    laptop.press_button(dm)
+    laptop.see("Snowbell", left=440)
+    type_draft(laptop, "PreviewBellDraft")
+    preview = api(alice, "createRoom", "POST", {"name": "BellGallery", "preset": "public_chat",
+        "initial_state": [{"type": "m.room.history_visibility", "state_key": "",
+                           "content": {"history_visibility": "world_readable"}}]})["room_id"]
+    api(alice, f"rooms/{quote(preview, safe='')}/send/m.room.message/preview", "PUT",
+        {"msgtype": "m.text", "body": "BellPreview"})
+    laptop.click("Manage", left=70, right=438)
+    laptop.click("Name", left=70, right=438)
+    laptop.xdo("type", "https://matrix.to/#/" + preview)
+    laptop.press_button("Open Matrix link")
+    laptop.see("BellPreview", left=440)
+    laptop.xdo("windowactivate", "--sync", laptop.window)
+    notify("PreviewBell")
+    until("hidden room's mention delivered during preview", lambda: "PreviewBell" in history())
+    laptop.press_button("Close room preview")
+    laptop.see("PreviewBellDraft", left=440)
+    notify("PreviewBellRead")
+    laptop.see("PreviewBellRead", left=440)
+    assert "PreviewBellRead" not in history()
+    assert preview not in api(laptop, "joined_rooms")["joined_rooms"]
+    laptop.press_button(until("encrypted room row", lambda: next((b for b in buttons(laptop)
+        if b.startswith("Encrypted workshop")), None)))
+    laptop.see("Primrose", left=440)
+    print("PASS: an active public-history preview delivered a native mention banner from the hidden previous room. Closing restored its draft and suppressed banners for visible messages again, without joining the preview.", flush=True)
     laptop.open_settings()
     laptop.press_button("Notifications")
     laptop.press_button("Desktop notifications: on")
