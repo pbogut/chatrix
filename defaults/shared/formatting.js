@@ -1,21 +1,24 @@
 import { Button, Popup, v_flex } from "gpui-base";
 import { presentation } from "chatrix";
 
-const formats = [{name:"Bold", key:"b", marker:"**"}, {name:"Italic", key:"i", marker:"*"}];
+const formats = [
+  {name:"Bold", key:"b", marker:"**"}, {name:"Italic", key:"i", marker:"*"},
+  {name:"Strike-through", marker:"<del>", suffix:"</del>"}, {name:"Code", key:"e"},
+];
 
 export class Formatting {
   constructor(input, cx, context, label = "Text formatting") {
     this.input = input;
     this.label = label;
     this.focus = formats.map(() => cx.focus_handle());
-    cx.bind_keys(formats.map(({key, name}) => ({
+    cx.bind_keys(formats.filter(format => format.key).map(({key, name}) => ({
       keystroke:"secondary-" + key, action:"format-" + name,
       context:context + " && Input && !ChatrixThreadEdit",
     })));
   }
   apply(format, cx) {
     if (!presentation().markdown) return;
-    const text = this.input.value(), marker = format.marker;
+    const text = this.input.value();
     let {start, end} = this.input.selected_range();
     if (start === end) {
       while (start > 0 && !/\s/.test(text[start - 1])) start--;
@@ -25,16 +28,39 @@ export class Formatting {
     while (end > start && /\s/.test(text[end - 1])) end--;
     if (end > start) {
       const selected = text.slice(start, end);
+      let marker = format.marker, suffix = format.suffix || marker;
+      if (format.name === "Code") {
+        if (selected.includes("\n")) {
+          marker = "```\n"; suffix = "\n```";
+        } else {
+          const longest = Math.max(0, ...[...selected.matchAll(/`+/g)].map(match => match[0].length));
+          const leading = selected.match(/^`+/)?.[0].length || 0;
+          const trailing = selected.match(/`+$/)?.[0].length || 0;
+          const before = text.slice(0, start).match(/`+$/)?.[0].length || 0;
+          const after = text.slice(end).match(/^`+/)?.[0].length || 0;
+          const length = leading && leading === trailing && leading === longest ? leading
+            : before > longest && before === after ? before : longest + 1;
+          marker = suffix = "`".repeat(length);
+        }
+      }
       const matches = (left, right) => {
+        if (format.name !== "Bold" && format.name !== "Italic") return left.endsWith(marker) && right.startsWith(suffix);
         const before = left.match(/\*+$/)?.[0].length || 0, after = right.match(/^\*+/)?.[0].length || 0;
         return marker === "**" ? before >= 2 && after >= 2 : before % 2 === 1 && after % 2 === 1;
       };
-      if (selected.length > marker.length * 2
-          && matches(selected.match(/^\*+/)?.[0] || "", selected.match(/\*+$/)?.[0] || "")) {
-        start += marker.length; end -= marker.length;
+      const stars = format.name === "Bold" || format.name === "Italic";
+      if (selected.length > marker.length + suffix.length
+          && (stars ? matches(selected.match(/^\*+/)?.[0] || "", selected.match(/\*+$/)?.[0] || "")
+            : selected.startsWith(marker) && selected.endsWith(suffix))) {
+        start += marker.length; end -= suffix.length;
+      }
+      const remove = matches(text.slice(0, start), text.slice(end));
+      if (format.name === "Code" && marker.includes("\n") && !remove) {
+        if (start && text[start - 1] !== "\n") marker = "\n" + marker;
+        if (end < text.length && text[end] !== "\n") suffix += "\n";
       }
       this.input.set_selected_range({start, end});
-      this.input.surround_selection(marker, marker, matches(text.slice(0, start), text.slice(end)));
+      this.input.surround_selection(marker, suffix, remove);
     }
     this.open = false;
     this.input.focus();
@@ -61,7 +87,9 @@ export class Formatting {
           }
           if (!["up", "down", "home", "end"].includes(event.key)) return;
           const current = this.focus.findIndex(handle => handle.is_focused());
-          this.focus[event.key === "home" ? 0 : event.key === "end" ? 1 : (current + 1) % 2].focus();
+          const count = this.focus.length;
+          this.focus[event.key === "home" ? 0 : event.key === "end" ? count - 1
+            : (current + (event.key === "up" ? count - 1 : 1)) % count].focus();
           cx.stop_propagation();
         })
         .children(formats.map((format, i) => Button.new("format-" + format.name).accessibility_label(format.name)

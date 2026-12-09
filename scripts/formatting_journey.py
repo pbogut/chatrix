@@ -102,6 +102,48 @@ def run(app, server, until):
     app.see("RoomDraft", left=440, right=800)
     print("PASS: the thread's keyboard-operated formatting menu and shortcuts combined and toggled styles independently. The reply kept its thread relation; restart restored the room draft and thread.", flush=True)
 
+    type_in("Thorn", True)
+    app.xdo("key", "ctrl+a")
+    x, y, w, h = app.button_bounds("Thread text formatting")
+    assert (w, h) == (26, 26)
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    until("formatting menu keyboard focus", lambda: "Bold" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "End")
+    until("Code focused", lambda: "Code" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Escape")
+    copy_draft("Thorn")
+    app.press_button("Thread text formatting")
+    app.press_button("Strike-through")
+    copy_draft("<del>Thorn</del>")
+    app.xdo("key", "ctrl+z")
+    copy_draft("Thorn")
+    app.xdo("key", "ctrl+y", "Return")
+    event = until("strike-through reply", lambda: message("Thorn"))
+    assert "<del>Thorn</del>" in event["content"]["formatted_body"]
+    assert event["content"]["m.relates_to"]["event_id"] == root
+
+    type_in("a`b", True)
+    app.xdo("key", "ctrl+a", "ctrl+e")
+    copy_draft("``a`b``")
+    app.xdo("key", "ctrl+e")
+    copy_draft("a`b")
+    app.xdo("key", "ctrl+z", "Return")
+    event = until("inline code reply", lambda: message("a`b"))
+    assert "<code>a`b</code>" in event["content"]["formatted_body"]
+    type_in("maple", True)
+    app.xdo("key", "shift+Return")
+    app.xdo("type", "cedar")
+    app.xdo("key", "ctrl+a", "ctrl+e")
+    copy_draft("```\nmaple\ncedar\n```")
+    app.xdo("key", "ctrl+e")
+    copy_draft("maple\ncedar")
+    app.xdo("key", "ctrl+z", "ctrl+Return")
+    event = until("code block reply", lambda: message("cedar"))
+    assert "<pre><code>maple\ncedar" in event["content"]["formatted_body"]
+    assert event["content"]["m.relates_to"]["event_id"] == root
+    app.see("RoomDraft", left=440, right=800)
+    print("PASS: pointer activation, End and Escape kept the draft. Strike-through and code controls preserved Undo/Redo, chose a safe backtick fence and sent multiline code with the original thread relation.", flush=True)
+
     app.xdo("key", "ctrl+comma")
     app.press_button("Preferences")
     app.press_button("Enable Markdown: on")
