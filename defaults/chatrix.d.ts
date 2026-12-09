@@ -201,9 +201,11 @@ declare module "chatrix" {
     members: number; avatar: string | null; worldReadable: boolean | null; joinRule: string | null;
   }>;
   export interface LinkedRoomPreviewPage {
-    /** formattedBody is sanitized HTML with spoilers concealed, reply fallbacks and images removed. */
+    /** formattedBody is sanitized HTML with spoilers concealed, reply fallbacks and inline images removed.
+     * image identifies an image attachment for thumbnail(); it contains no MXC URL or encryption descriptor. */
     messages: {eventId: string; sender: string; timestamp: number; body: string; formattedBody: string | null;
-      version: string; spoilers: {key: string; reason: string; visible: boolean}[]}[];
+      version: string; spoilers: {key: string; reason: string; visible: boolean}[];
+      image: {id: string; dimensions: [number, number] | null} | null}[];
     next: string | null;
   }
   /** Read text previews without joining. Pass next as before to load an older page. */

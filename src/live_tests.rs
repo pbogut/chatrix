@@ -181,7 +181,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let bodies: Vec<_> = messages.iter().filter_map(|message| message["body"].as_str()).collect();
     ensure!(bodies.starts_with(&["BeforeMarker", "PreviewMarker", "AfterMarker"]), "context order changed: {bodies:?}");
     ensure!(context["focus"] == marker.response.event_id.as_str(), "context focus missing");
-    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 7)),
+    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 8)),
         "event preview exposed extra fields");
     let stale = backend.request(Command::Room(RoomAction::PreviewLinkedRoomEvent {
         room: linked.room_id().to_string(), event: after.response.event_id.to_string(),
@@ -237,6 +237,31 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let error = backend.request(reveal(vec![key.into()])).await.expect_err("stale spoiler version revealed");
     ensure!(error.to_string().contains("preview message changed"), "{error}");
     println!("PASS: the shared preview API revealed and concealed a spoiler, then rejected reveal after a hidden-only edit changed its version.");
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(96, 64, image::Rgb([54u8, 162, 107]))
+        .write_to(&mut png, image::ImageFormat::Png)?;
+    let upload = owner.client.media().upload(&mime::IMAGE_PNG, png.into_inner(), None).await?;
+    let picture = public.send_raw("m.room.message", serde_json::json!({
+        "msgtype":"m.image", "body":"PreviewPicture", "url":upload.content_uri,
+        "info":{"w":96,"h":64,"mimetype":"image/png"},
+    })).await?;
+    let page = backend.request(Command::Room(RoomAction::PreviewLinkedRoomMessages {
+        room: public.room_id().to_string(), before: None,
+    })).await?;
+    let image = page["messages"].as_array().unwrap().iter()
+        .find(|message| message["eventId"] == picture.response.event_id.as_str()).context("image preview missing")?;
+    let image_id = image["image"]["id"].as_str().context("image media handle missing")?;
+    ensure!(image["image"]["dimensions"] == serde_json::json!([96,64]), "image dimensions missing");
+    ensure!(!image.to_string().contains("mxc://") && image.get("url").is_none(), "raw image source exposed");
+    wait(&backend, "guest preview thumbnail", |_| backend.media.thumbnail(image_id).is_some()).await?;
+    let members = owner.client.send(
+        matrix_sdk::ruma::api::client::membership::get_member_events::v3::Request::new(public.room_id().to_owned()),
+    ).await?;
+    ensure!(!members.chunk.iter().any(|entry| entry.get_field::<String>("state_key").ok().flatten().as_deref()
+        == Some(user.as_str())), "image preview created membership");
+    ensure!(!backend.state.read().unwrap().rooms.iter().any(|room| room.id == public.room_id().as_str()),
+        "image preview created a joined room");
+    println!("PASS: an unjoined guest fetched an image through an opaque preview media handle without exposing its MXC source or creating membership.");
     wait(&backend, "native preview snapshot", |s| s.preview_update.as_ref().is_some_and(|update|
         update.page.as_ref().is_some_and(|page| page["messages"].as_array().is_some_and(|messages|
             messages.iter().any(|message| message["body"] == "Preview29"))))).await?;

@@ -18,7 +18,7 @@ pub struct PreviewUpdate {
     pub history: Vec<serde_json::Value>,
 }
 
-async fn preview_messages(client: &Client, room: OwnedRoomId, before: Option<String>) -> Result<(serde_json::Value, String)> {
+async fn preview_messages(client: &Client, media: &crate::media::Media, room: OwnedRoomId, before: Option<String>) -> Result<(serde_json::Value, String)> {
     use matrix_sdk::ruma::api::client::message::get_message_events::v3::Request;
     let mut request = Request::backward(room);
     request.from = before;
@@ -26,12 +26,12 @@ async fn preview_messages(client: &Client, room: OwnedRoomId, before: Option<Str
     request.filter.types = Some(vec!["m.room.message".into()]);
     let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
     let messages: Vec<_> = page.chunk.iter().rev().filter_map(|raw| {
-        preview_message(raw.deserialize_as_unchecked().ok()?)
+        preview_message(media, raw.deserialize_as_unchecked().ok()?)
     }).collect();
     Ok((serde_json::json!({"messages":messages, "next":page.end.filter(|end| end != &page.start)}), page.start))
 }
 
-async fn preview_context(client: &Client, room: OwnedRoomId, event: OwnedEventId) -> Result<serde_json::Value> {
+async fn preview_context(client: &Client, media: &crate::media::Media, room: OwnedRoomId, event: OwnedEventId) -> Result<serde_json::Value> {
     use matrix_sdk::ruma::api::client::context::get_context::v3::Request;
     let mut request = Request::new(room, event.clone());
     request.limit = 30u32.into();
@@ -39,7 +39,7 @@ async fn preview_context(client: &Client, room: OwnedRoomId, event: OwnedEventId
     let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
     let messages: Vec<_> = page.events_before.iter().rev().chain(page.event.iter())
         .chain(page.events_after.iter()).filter_map(|raw| {
-            preview_message(raw.deserialize_as_unchecked().ok()?)
+            preview_message(media, raw.deserialize_as_unchecked().ok()?)
         }).collect();
     ensure!(messages.iter().any(|message| message["eventId"] == event.as_str()),
         "linked event has no readable message preview");
@@ -87,14 +87,14 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                         }
                     };
                     for before in &pages {
-                        add(preview_messages(&client, room.clone(), Some(before.clone())).await?.0);
+                        add(preview_messages(&client, &handle.media, room.clone(), Some(before.clone())).await?.0);
                     }
                     if let Some(event) = &event {
-                        add(preview_context(&client, room.clone(), event.clone()).await?);
+                        add(preview_context(&client, &handle.media, room.clone(), event.clone()).await?);
                     }
                     refreshed = messages.into_values().collect();
                 }
-                let page = preview_messages(&client, room, None).await?.0;
+                let page = preview_messages(&client, &handle.media, room, None).await?.0;
                 Ok((page, stream.end.context("missing public stream cursor")?, refreshed))
             }.await;
             let (page, error) = match result {
@@ -117,11 +117,11 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
     }
 }
 
-fn preview_message(event: serde_json::Value) -> Option<serde_json::Value> {
-    preview_message_with_spoilers(event, &[])
+fn preview_message(media: &crate::media::Media, event: serde_json::Value) -> Option<serde_json::Value> {
+    preview_message_with_spoilers(media, event, &[])
 }
 
-fn preview_message_with_spoilers(event: serde_json::Value, revealed: &[String]) -> Option<serde_json::Value> {
+fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json::Value, revealed: &[String]) -> Option<serde_json::Value> {
     use sha2::{Digest, Sha256};
     if event["type"] != "m.room.message" || event["content"]["m.relates_to"]["rel_type"] == "m.replace" {
         return None;
@@ -132,12 +132,23 @@ fn preview_message_with_spoilers(event: serde_json::Value, revealed: &[String]) 
         Some((html, controls)) => (Some(html), controls),
         None => (None, Vec::new()),
     };
+    let image = serde_json::from_value::<matrix_sdk::ruma::events::room::message::MessageType>(content.clone())
+        .ok().and_then(|message| match message {
+            matrix_sdk::ruma::events::room::message::MessageType::Image(image) => {
+                let id = media.register(image.source, 360)?;
+                let dimensions = image.info.as_ref().and_then(|info| info.width.zip(info.height))
+                    .filter(|(width, height)| u64::from(*width) > 0 && u64::from(*height) > 0);
+                Some(serde_json::json!({"id":id, "dimensions":dimensions}))
+            }
+            _ => None,
+        });
     Some(serde_json::json!({
         "eventId":event["event_id"].as_str()?, "sender":event["sender"].as_str()?,
         "timestamp":event["origin_server_ts"].as_u64()?,
         "body":crate::spoilers::preview(content, "Removed message"),
         "formattedBody":html, "spoilers":controls,
         "version":hex::encode(Sha256::digest(serde_json::to_vec(content).ok()?)),
+        "image":image,
     }))
 }
 
@@ -537,7 +548,7 @@ impl Actor {
         ensure!(link.room.as_str() == expected, "room link changed");
         let client = &self.account.as_ref().context("sign in first")?.client;
         let generation = self.handle.state.read().unwrap().preview_generation;
-        let (page, start) = preview_messages(client, link.room, before).await?;
+        let (page, start) = preview_messages(client, &self.handle.media, link.room, before).await?;
         self.handle.edit(|s| {
             if s.preview_generation == generation { s.preview_pages.insert(start); }
         });
@@ -554,7 +565,7 @@ impl Actor {
         ensure!(event.as_str() == expected_event, "event link changed");
         let client = &self.account.as_ref().context("sign in first")?.client;
         let generation = self.handle.state.read().unwrap().preview_generation;
-        let page = preview_context(client, link.room, event.clone()).await?;
+        let page = preview_context(client, &self.handle.media, link.room, event.clone()).await?;
         self.handle.edit(|s| {
             if s.preview_generation == generation { s.preview_event = Some(event); }
         });
@@ -577,7 +588,7 @@ impl Actor {
         request.limit = 0u32.into();
         let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
         let event = page.event.context("preview message unavailable")?.deserialize_as_unchecked()?;
-        let message = preview_message_with_spoilers(event, &revealed).context("message has no readable preview")?;
+        let message = preview_message_with_spoilers(&self.handle.media, event, &revealed).context("message has no readable preview")?;
         ensure!(message["version"] == version, "preview message changed; refresh before revealing");
         ensure!(self.handle.state.read().unwrap().preview_generation == generation, "room link changed");
         Ok(message)

@@ -1,6 +1,6 @@
-import { div, list } from "gpui-kit";
+import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible } from "chatrix";
 
 export class RoomPreview {
   constructor(room, event) {
@@ -97,6 +97,10 @@ export class RoomPreview {
             this.spoilers.set(message.eventId, spoiler);
           }
           const shown = spoiler.result;
+          const visibleImage = message.image && mediaPreviewVisible(this.room, message.sender, message.eventId);
+          const asset = visibleImage && thumbnail(message.image.id);
+          const [width, height] = message.image?.dimensions || [320, 180];
+          const scale = width > 0 && height > 0 ? Math.min(1, 320 / width, 180 / height) : 1;
           return v_flex().w_full().px(16).py(8).gap(4)
             .when(message.eventId === this.focus, el => el.bg(colors.messageHighlight)
               .child(div().text_size(12 + fontDelta).child("Linked message")))
@@ -104,6 +108,11 @@ export class RoomPreview {
               .child(div().flex_1().truncate().font_semibold().child(message.sender))
               .child(div().text_size(12 + fontDelta).text_color(colors.muted)
                 .child(formatTimestamp(message.timestamp)?.clock || "")))
+            .when(!!message.image, el => el.child(asset
+              ? div().max_w_full().accessibility_label("Preview image: " + message.body)
+                .child(image(asset).w(Math.max(1, Math.round(width * scale)))
+                  .h(Math.max(1, Math.round(height * scale))).max_w_full())
+              : div().text_color(colors.muted).child(visibleImage ? "Loading image preview…" : "Media preview hidden")))
             .child(shown.formattedBody
               ? TextView.html("preview-" + message.eventId, shown.formattedBody).scrollable(false)
                 .item_link("https://matrix.to/#/").item_link("matrix:")

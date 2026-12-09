@@ -1,8 +1,10 @@
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 
 def denied(app, server):
@@ -307,6 +309,37 @@ def run(app, server, until, stop):
     print("PASS: preview spoilers revealed and reconcealed, copying followed visibility, mod replacement concealed them, and formatted and hidden-only edits required fresh reveal.", flush=True)
     print("PASS: shipped and personal preview timelines rendered bold, italic and code text, copied concealed spoilers without hidden text, removed reply fallbacks and received a formatted edit.", flush=True)
     print("PASS: public previews received new messages, edits and redactions without Refresh, kept an older page in place until New messages was pressed, and continued updating with a replacement timeline mod.", flush=True)
+    def upload_preview_image(color):
+        png = subprocess.check_output(["convert", "-size", "96x64", "xc:" + color, "png:-"])
+        with urlopen(Request(server + "/_matrix/media/v3/upload", png, {
+            "Authorization": "Bearer " + owner, "Content-Type": "image/png",
+        })) as response:
+            return json.load(response)["content_uri"]
+    green_image = upload_preview_image("#36a26b")
+    purple_image = upload_preview_image("#b34fc2")
+    image_content = {"msgtype": "m.image", "body": "PreviewPicture", "url": green_image,
+                     "info": {"w": 96, "h": 64, "mimetype": "image/png"}}
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    picture = api(f"rooms/{gallery}/send/m.room.message/preview-image", image_content, owner, "PUT")["event_id"]
+    app.see("PreviewPicture", left=440)
+    until("personal preview image rendered", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
+    layout_file.write_text(original_layout)
+    app.see("PreviewPicture", left=440)
+    until("shipped preview image rendered", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
+    changed_image = {**image_content, "body": "PreviewPictureChanged", "url": purple_image}
+    api(f"rooms/{gallery}/send/m.room.message/preview-image-edit", {
+        **changed_image, "m.new_content": changed_image,
+        "m.relates_to": {"rel_type": "m.replace", "event_id": picture},
+    }, owner, "PUT")
+    app.see("PreviewPictureChanged", left=440)
+    until("edited preview image rendered", lambda: app.color_area((179, 79, 194), "680x740+440+0") > 5000)
+    assert app.color_area((54, 162, 107), "680x740+440+0") == 0
+    app.run("import", "-window", app.window, str(artifacts / "image-preview.png"))
+    api(f"rooms/{gallery}/redact/{picture}/preview-image-redaction", {}, owner, "PUT")
+    until("redacted preview image removed", lambda: app.color_area((179, 79, 194), "680x740+440+0") == 0)
+    assert not any(word["text"] == "PreviewPictureChanged" for word in app.words())
+    print("PASS: personal and shipped unjoined previews rendered an incoming image, replaced its pixels after a live edit and removed it after redaction without Refresh.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))
@@ -462,6 +495,26 @@ def run(app, server, until, stop):
     app.xdo("type", "https://matrix.to/#/" + unjoined)
     app.press_button("Open Matrix link")
     app.see("PreviewSorrel", left=440)
+    api(f"rooms/{unjoined}/send/m.room.message/authenticated-image",
+        {**image_content, "body": "AuthenticatedPicture"}, bob, "PUT")
+    app.see("AuthenticatedPicture", left=440)
+    until("authenticated preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
+    policy_path = "user/@alice:chatrix.test/account_data/io.element.msc4278.media_preview_config"
+    try:
+        original_policy = api(policy_path, None, owner, "GET")
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        original_policy = {}
+    for policy in ("off", "private", "on"):
+        api(policy_path, {**original_policy, "media_previews": policy}, owner, "PUT")
+        if policy == "on":
+            until("account enabled public preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
+        else:
+            app.see("hidden", left=440)
+            until("account hid public preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") == 0)
+    api(policy_path, original_policy, owner, "PUT")
+    print("PASS: authenticated public previews respected account Off, Private-only and On media choices while keeping the open preview.", flush=True)
     stop(app.app)
     app.start()
     app.see("PreviewSorrel", left=440)

@@ -416,7 +416,10 @@ impl State {
 
     pub fn preview_visible(&self, room: &str, sender: &str, event: Option<&str>) -> bool {
         event.and_then(|id| self.media_event_overrides.get(id)).copied().unwrap_or_else(||
-            sender == self.user || self.rooms.iter().any(|r| r.id == room && r.show_media_previews))
+            sender == self.user || self.rooms.iter().any(|r| r.id == room && r.show_media_previews)
+                || (matches!(&self.room_list_page, RoomListPage::LinkedRoom(link) if link.room.as_str() == room)
+                    && self.account_media_previews.as_ref().is_none_or(|policy|
+                        matches!(policy, matrix_sdk::ruma::events::media_preview_config::MediaPreviews::On))))
     }
 
     pub fn image_attachment(&self, room: &str, event: &str) -> Option<&Row> {
