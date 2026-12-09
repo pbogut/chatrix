@@ -4,6 +4,7 @@ import { presentation } from "chatrix";
 const formats = [
   {name:"Bold", key:"b", marker:"**"}, {name:"Italic", key:"i", marker:"*"},
   {name:"Strike-through", marker:"<del>", suffix:"</del>"}, {name:"Code", key:"e"},
+  {name:"Quote"},
   {name:"Insert link", key:"shift-l"},
 ];
 
@@ -29,6 +30,11 @@ export class Formatting {
     while (end > start && /\s/.test(text[end - 1])) end--;
     if (end > start && format.name === "Insert link") {
       this.link(text, start, end);
+    } else if (end > start && format.name === "Quote") {
+      this.input.set_selected_range({start, end});
+      const before = start && text[start - 1] !== "\n" ? "\n" : "";
+      const after = end < text.length && text[end] !== "\n" ? "\n\n" : "\n";
+      this.input.prefix_selected_lines("> ", before, after);
     } else if (end > start) {
       const selected = text.slice(start, end);
       let marker = format.marker, suffix = format.suffix || marker;

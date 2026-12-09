@@ -113,6 +113,8 @@ def run(app, server, until):
     app.xdo("key", "End")
     until("Insert link focused", lambda: "Insert link" in json.loads(app.accessible_controls("--focused")))
     app.xdo("key", "Up")
+    until("Quote focused", lambda: "Quote" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Up")
     until("Code focused", lambda: "Code" in json.loads(app.accessible_controls("--focused")))
     app.xdo("key", "Escape")
     copy_draft("Thorn")
@@ -165,6 +167,25 @@ def run(app, server, until):
     assert event["content"]["m.relates_to"]["event_id"] == root
     app.see("RoomDraft", left=440, right=800)
     print("PASS: Insert link placed the caret inside the address. Its menu action removed the link, Undo restored it, and the sent reply kept the label, URL and thread relation.", flush=True)
+
+    type_in("before Elm", True)
+    app.xdo("key", "shift+Return")
+    app.xdo("type", "Ash after")
+    app.xdo("key", "ctrl+Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right",
+            "shift+Right", "shift+Right", "shift+Right", "shift+Right",
+            "shift+Right", "shift+Right", "shift+Right")
+    app.press_button("Thread text formatting")
+    app.press_button("Quote")
+    copy_draft("before \n> Elm\n> Ash\n\n after")
+    app.xdo("key", "ctrl+z")
+    copy_draft("before Elm\nAsh after")
+    app.xdo("key", "ctrl+y", "ctrl+Return")
+    event = until("quoted thread reply", lambda: message("Elm"))
+    assert "<blockquote>" in event["content"]["formatted_body"], event
+    assert "Elm" in event["content"]["formatted_body"] and "Ash" in event["content"]["formatted_body"]
+    assert event["content"]["m.relates_to"]["event_id"] == root
+    app.see("RoomDraft", left=440, right=800)
+    print("PASS: Quote split a partial multiline selection into a block. One Undo restored both original lines; Redo and send preserved the quote, surrounding text and thread relation.", flush=True)
 
     app.xdo("key", "ctrl+comma")
     app.press_button("Preferences")

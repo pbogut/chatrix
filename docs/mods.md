@@ -57,6 +57,8 @@ With a maximised widget, the `"when":"chatTimeline"` column moves to the right. 
 
 `TextareaState.surround_selection(prefix, suffix, toggle?)` inserts delimiters around the selection without replacing its mention tokens. It keeps the inner text selected, or puts an empty caret between the delimiters. With `toggle: true`, matching delimiters just outside the selection are removed instead. Undo restores the original text, selection and tokens in one step. The operation does not change focus.
 
+`TextareaState.prefix_selected_lines(prefix, before?, after?)` inserts a prefix at the selection's start and after each selected newline. Optional `before` and `after` strings surround the block. The resulting block stays selected. It preserves mention tokens and records one undo step, including the original selection. Shipped composers use it for Markdown quotes.
+
 A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.
 
 `presentation().allowPublicSpaces` reports the deployment's public-space creation choice. Use it when offering the public/private selector. `createSpace()` rejects a public request when the setting is off; private creation stays available.

@@ -1,6 +1,6 @@
 //! Shared token data conversion for built-in and registered input state bindings.
 use crate::{ComponentDataValue as Data, StateMethodDescriptor};
-use anyhow::{anyhow, bail, Result};
+use anyhow::{Result, anyhow, bail};
 use gpui::{App, Entity, Window};
 use gpui_base::input::{
     EditorState, InlineToken, InlineTokenClickEvent, InlineTokenContext, InlineTokenError,
@@ -296,6 +296,11 @@ pub(crate) const METHODS: &[(&str, &str, bool)] = &[
         "(prefix: string, suffix: string, toggle?: boolean): void",
         false,
     ),
+    (
+        "prefix_selected_lines",
+        "(prefix: string, before?: string, after?: string): void",
+        false,
+    ),
 ];
 
 macro_rules! state_binding {
@@ -360,6 +365,19 @@ macro_rules! state_binding {
                     })?;
                     Ok(Data::Null)
                 }
+                ("prefix_selected_lines", [prefix, rest @ ..]) => {
+                    let prefix = string(prefix)?;
+                    let (before, after) = match rest {
+                        [] => ("", ""),
+                        [before] => (string(before)?, ""),
+                        [before, after] => (string(before)?, string(after)?),
+                        _ => bail!("expected a prefix and optional before/after strings"),
+                    };
+                    entity.update(cx, |state, cx| {
+                        state.prefix_selected_lines(prefix, before, after, window, cx)
+                    })?;
+                    Ok(Data::Null)
+                }
                 _ => bail!("invalid arguments for input state operation `{name}`"),
             }
         }
@@ -387,6 +405,71 @@ mod tests {
     use super::*;
     use crate::{ScriptView, ShellRuntime};
     use gpui::{AppContext as _, TestAppContext};
+
+    #[gpui::test]
+    fn prefix_selected_lines_preserves_mentions_and_undo(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        cx.update(|cx| runtime.set_global(cx));
+        let view_type = runtime
+            .load_source(
+                "prefix-lines",
+                r#"
+import { View } from "gpui-kit";
+import { TextareaState, Textarea } from "gpui-base";
+export default class Draft extends View {
+  init() {
+    this.input = TextareaState.new({value:"before 🌻\nBob after"});
+    this.input.replace_range_with_token({start:10, end:13}, {id:"bob", text:"Bob"});
+    this.input.set_selected_range({start:7, end:13});
+    this.input.prefix_selected_lines("> ", "\n", "\n\n");
+  }
+  render() { return Textarea.new(this.input).h(120); }
+}
+"#,
+            )
+            .unwrap();
+        let render_runtime = runtime.clone();
+        let (_, context) = cx.add_window_view(move |window, cx| {
+            let object = render_runtime.instantiate(&view_type, window, cx).unwrap();
+            let view = cx.new(|_| ScriptView::new(render_runtime, object));
+            crate::root::ShellRoot::new(view.into(), window, cx)
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        let input = runtime.entities().first_textarea().unwrap();
+        context.update(|window, cx| {
+            let state = input.read(cx);
+            assert_eq!(state.value().as_ref(), "before \n> 🌻\n> Bob\n\n after");
+            assert_eq!(state.selected_range(), 7..22);
+            assert_eq!(state.tokens()[0].range(), 17..20);
+            input.update(cx, |state, cx| state.focus(window, cx));
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        context.simulate_keystrokes("ctrl-z");
+        context.update(|_, cx| {
+            let state = input.read(cx);
+            assert_eq!(state.value().as_ref(), "before 🌻\nBob after");
+            assert_eq!(state.selected_range(), 7..15);
+            assert_eq!(state.tokens()[0].range(), 12..15);
+        });
+        context.simulate_keystrokes("ctrl-y");
+        context.update(|window, cx| {
+            assert_eq!(
+                input.read(cx).value().as_ref(),
+                "before \n> 🌻\n> Bob\n\n after"
+            );
+            assert_eq!(input.read(cx).tokens()[0].range(), 17..20);
+            input.update(cx, |state, cx| {
+                state.set_value("🌻\n", window, cx);
+                state.set_selected_range(0..5, cx);
+                state
+                    .prefix_selected_lines("> ", "", "\n", window, cx)
+                    .unwrap();
+            });
+            assert_eq!(input.read(cx).value().as_ref(), "> 🌻\n> \n");
+            assert_eq!(input.read(cx).selected_range(), 0..10);
+        });
+    }
 
     #[gpui::test]
     fn surround_selection_preserves_mentions_and_undo(cx: &mut TestAppContext) {

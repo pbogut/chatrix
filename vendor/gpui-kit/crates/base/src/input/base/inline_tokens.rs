@@ -4,7 +4,7 @@ use std::ops::Range;
 use gpui::{Context, EntityInputHandler as _, SharedString, Window};
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use super::{undo_manager::EditIntent, InputBaseState, InputModeKind};
+use super::{InputBaseState, InputModeKind, undo_manager::EditIntent};
 
 /// An application-defined reference rendered as one inline editing unit. The
 /// ID names the referenced resource; the same ID may occur more than once.
@@ -448,6 +448,59 @@ macro_rules! token_api {
                 self.set_selection(selected.start, selected.end);
                 let after = self.selections.iter().copied().collect();
                 self.undo_manager.record_selections(before, after);
+                self.undo_manager.commit_transaction();
+                self.scroll_to(self.cursor(), None, cx);
+                cx.notify();
+                Ok(())
+            }
+            /// Prefix each line in the selection, with optional text before and after.
+            /// Keeps the resulting block selected and preserves existing tokens.
+            pub fn prefix_selected_lines(
+                &mut self,
+                prefix: &str,
+                before: &str,
+                after: &str,
+                window: &mut Window,
+                cx: &mut Context<Self>,
+            ) -> Result<(), InlineTokenError> {
+                self.check_token_mode()?;
+                if !self.is_editable() {
+                    return Ok(());
+                }
+                let range = self.normalize_token_range(self.selected_range());
+                let text = self.text.to_string();
+                let mut edits = vec![(range.start..range.start, format!("{before}{prefix}"))];
+                for (offset, _) in text[range.clone()].match_indices('\n') {
+                    let at = range.start + offset + 1;
+                    edits.push((at..at, prefix.to_owned()));
+                }
+                if edits.last().unwrap().0.start == range.end {
+                    edits.last_mut().unwrap().1.push_str(after);
+                } else {
+                    edits.push((range.end..range.end, after.to_owned()));
+                }
+                let added: usize = edits.iter().map(|(_, text)| text.len()).sum();
+                if added == 0 {
+                    return Ok(());
+                }
+                let mut next = text;
+                for (range, text) in edits.iter().rev() {
+                    next.insert_str(range.start, text);
+                }
+                if self.normalize_input(&next) != next {
+                    return Err(InlineTokenError::TextMismatch);
+                }
+                if !self.is_valid_input(&next, cx) {
+                    return Err(InlineTokenError::ValidationRejected);
+                }
+                let original = self.selections.iter().copied().collect();
+                self.undo_manager.break_transaction_coalescing();
+                self.undo_manager.begin_transaction();
+                self.replace_text_in_ranges(&edits, window, cx);
+                self.selections.remove_all_but_active();
+                self.set_selection(range.start, range.end + added);
+                let selected = self.selections.iter().copied().collect();
+                self.undo_manager.record_selections(original, selected);
                 self.undo_manager.commit_transaction();
                 self.scroll_to(self.cursor(), None, cx);
                 cx.notify();

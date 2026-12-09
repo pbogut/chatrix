@@ -3307,6 +3307,9 @@ const BASE: &str = r#"  /** A row. */
      * Keeps the inner text selected, or places an empty caret between them.
      * With toggle=true, removes matching delimiters just outside the selection. */
     surround_selection(prefix: string, suffix: string, toggle?: boolean): void;
+    /** Prefix each selected line, with optional text before and after the block.
+     * Preserves mention tokens, selects the resulting block and records one undo step. */
+    prefix_selected_lines(prefix: string, before?: string, after?: string): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;
