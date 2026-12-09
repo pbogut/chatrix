@@ -261,8 +261,10 @@ export default class Spaces extends View {
             .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
             .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))
       .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
+           .when(!expanded, el => el.mx(-8).px(8))
            .children(rows.map(({space:s, path, key, open, children}) => {
-             const home = s.id === "home-space";
+              const home = s.id === "home-space";
+              const icon = home || s.space, size = path.length > 1 ? 24 : 32;
              const entry = Button.new("space-" + key).accessibility_label(s.name)
              .when(key === this.branchKey || key === activeRow?.key,
                el => el.track_focus(key === this.branchKey ? this.branchFocus : this.activeSpace))
@@ -270,20 +272,20 @@ export default class Spaces extends View {
              .flex_1().min_w(0).justify_start().px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
              .bg(s.id === active ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
               .focus(el => el.border(2).border_color(colors.accent))
-              .when(home && !expanded, el => el.flex_none().w(44).h(48).p(0).items_center().justify_center()
+               .when(icon && !expanded, el => el.flex_none().w(44).h(48).p(0).items_center().justify_center()
                 .bg(colors.rail).tooltip(s.name))
                .on_click(() => {
                  (key === this.branchKey ? this.branchFocus : this.activeSpace).focus();
                  selectSpace(s.id);
-               }).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, path.length > 1 ? 24 : 30, true)))
-                .when(home, el => el.child(div().w(expanded ? 32 : 40).h(expanded ? 32 : 40).flex_none()
+               })
+                .when(icon, el => el.child(div().w(expanded ? size : 40).h(expanded ? size : 40).flex_none()
                  .rounded(12).p(expanded ? 0 : 4)
                  .when(!expanded && s.id === active, box => box.border(3).border_color(colors.text).p(1))
-                 .child(div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
-                    .child(svg("shipped/icons/home.svg").w(18).h(18)))))
-               .when(!home || expanded, el => el.child(div().truncate().child(s.name)));
+                 .child(home ? div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
+                    .child(svg("shipped/icons/home.svg").w(18).h(18)) : avatar(s.avatar, s.name, s.id, size, true))))
+               .when(!icon || expanded, el => el.child(div().truncate().child(s.name)));
               const row = h_flex().id("branch-" + key).relative().items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
-               .when(home && !expanded, el => el.justify_center())
+               .when(icon && !expanded, el => el.mx(-8).justify_center())
               .on_key_down((e, cx) => {
                 if (e.modifiers.alt || e.modifiers.platform || e.modifiers.control || e.modifiers.shift) return;
                 let focus;
@@ -302,18 +304,20 @@ export default class Spaces extends View {
                 }
                 cx.stop_propagation();
               });
+            let toggle;
             if (children.length) {
               const label = (open ? "Collapse " : "Expand ") + path.map(id => roomMap.get(id).name).join(" / ");
-              row.child(Button.new("toggle-" + key).w(14).flex_none().cursor_pointer().accessibility_label(label).tooltip(label)
-                .focus(el => el.bg(colors.selected)).on_click((_, cx) => this.toggleBranch(path, !open, cx)).child(open ? "⌄" : "›"));
+              toggle = Button.new("toggle-" + key).w(14).flex_none().cursor_pointer().accessibility_label(label).tooltip(label)
+                .when(!expanded, el => el.absolute().left(8).top(14).h(20).justify_start())
+                .focus(el => el.bg(colors.selected)).on_click((_, cx) => this.toggleBranch(path, !open, cx)).child(open ? "⌄" : "›");
+              if (expanded) row.child(toggle);
             }
              return row.child(home ? this.homeContext(entry, prefs.allRoomsInHome, colors) : entry)
+               .when(!expanded && !!toggle, el => el.child(toggle))
                .when(notifications.get(s.id).level > 0, el => el.child(this.notificationBadge(s, notifications.get(s.id), colors)
-                 .when(home, badge => badge.absolute().top(expanded ? 3 : 1)
-                   .when(expanded, box => box.left(21)).when(!expanded, box => box.right(0)))
-                 .when(s.space, badge => badge.absolute().top(3)
-                   .left((expanded ? Math.min(path.length - 1, 4) * 8 : 0) + (children.length ? 14 : 0)
-                     + (path.length > 1 ? 24 : 30) - 8))));
+                 .when(icon && !expanded, badge => badge.absolute().top(1).right(8))
+                 .when(icon && expanded, badge => badge.absolute().top(3)
+                   .left(Math.min(path.length - 1, 4) * 8 + (children.length ? 14 : 0) + size - 8))));
           }))
           .when(hasMore, el => el.child(Button.new("more-spaces").child("More spaces").on_click((_, cx) => {
             this.treeLimit += 128; cx.notify();

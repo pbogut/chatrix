@@ -1,5 +1,7 @@
 """Use both paths to a shared subspace, then compare two devices on one account."""
 import json
+import os
+from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -29,8 +31,15 @@ def run(app, second_device, server, until):
     app.xdo("type", "Grafting")
     branch(app, "Expand Orchard", "Expand Nursery")
     assert not {"Sapling", "Alder"}.intersection(controls(app))
-    app.press_button("Expand Orchard")
-    branch(app, "Collapse spaces", "Collapse Orchard / Alder", "Sapling")
+    x, y, w, h = app.button_bounds("Expand Orchard")
+    print("Collapsed branch arrow bounds:", (x, y, w, h), flush=True)
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    try:
+        branch(app, "Collapse spaces", "Collapse Orchard / Alder", "Sapling")
+    except AssertionError:
+        print("Space controls:", sorted(controls(app)), flush=True)
+        app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "branch-click-failure.png"))
+        raise
     app.press_button("Collapse Orchard / Alder")
     branch(app, "Expand Orchard / Alder")
     assert "Sapling" not in controls(app)

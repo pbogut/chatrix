@@ -332,6 +332,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             raise AssertionError(str(error) + "; visible: " + " ".join(r["text"] for r in self.words())) from error
 
     def click(self, word, dy=0, buttons=False, left=0, right=None):
+        if right is not None and right <= 70:
+            # Collapsed rail controls show icons. Resolve their names through
+            # accessibility, then use an actual pointer click.
+            x, y, w, h = self.button_bounds(word)
+            assert left <= x < right, (word, x, right)
+            self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2 + dy, "click", 1)
+            return
         row = self.see(word, buttons, left, right)
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
                   int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
@@ -4947,7 +4954,10 @@ with ExitStack() as cleanup:
             alice.click("Notifications", buttons=True)
         if element_sidebar:
             def sidebar_names():
-                return {r["text"].strip().casefold() for r in alice.words() if 68 <= int(r["left"]) < 440}
+                controls = json.loads(alice.accessible_controls())
+                names = {"Outside space":"outside", "Workshop DM":"dm", "Encrypted workshop":"encrypted", "Studio":"studio"}
+                return {short for name, short in names.items()
+                        if any(label == name or label.startswith(name + ",") for label in controls)}
             alice.open_settings()
             alice.click("Sidebar")
             assert "Video" not in {r["text"] for r in alice.words()}
@@ -4963,7 +4973,12 @@ with ExitStack() as cleanup:
             deployment.write_text(json.dumps({"features": {"feature_video_rooms": True}}))
             alice.start()
             alice.see("Studio")
-            until("Home contains ungrouped rooms and DMs", lambda: {"outside", "dm"} <= sidebar_names() and "encrypted" not in sidebar_names())
+            try:
+                until("Home contains ungrouped rooms and DMs", lambda: {"outside", "dm"} <= sidebar_names() and "encrypted" not in sidebar_names())
+            except AssertionError:
+                print("Sidebar names:", sidebar_names(), "Controls:", alice.accessible_controls(), flush=True)
+                alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "home-list-failure.png"))
+                raise
             alice.type_message("SidebarDraft", left=440)
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -5188,7 +5203,7 @@ with ExitStack() as cleanup:
             sys.exit(0)
         if element_sidebar:
             until("Home shows the space room after an Element save", lambda: "encrypted" in sidebar_names(), timeout=90)
-            alice.click("Video")
+            alice.click("Video", right=68)
             until("only call rooms in Video", lambda: "studio" in sidebar_names() and
                   {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
             alice.xdo("key", "alt+F4")
@@ -5196,30 +5211,39 @@ with ExitStack() as cleanup:
             alice.start()
             until("selected Video group restored", lambda: "studio" in sidebar_names() and
                   {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
-            home = alice.see("chats", right=68)
-            alice.xdo("mousemove", "--window", alice.window, int(home["left"]) + 4, int(home["top"]) + 4, "click", 3)
+            x, y, w, h = alice.button_bounds("All chats")
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
             alice.press_button("Show all rooms in Home: on")
+            until("Home context choice saved", lambda:
+                  "Show all rooms in Home: on" not in json.loads(alice.accessible_controls())
+                  and "Home" in json.loads(alice.accessible_controls()))
             until("right-clicking Home kept the Video group selected", lambda: "studio" in sidebar_names()
                   and {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
             alice.see("SidebarDraft", left=440)
             alice.xdo("key", "ctrl+comma")
             alice.press_button("Preferences")
-            assert "Show all rooms in Home: off" in json.loads(alice.accessible_controls())
+            try:
+                until("Preferences shows the saved Home choice", lambda:
+                      "Show all rooms in Home: off" in json.loads(alice.accessible_controls()))
+            except AssertionError:
+                print("Preferences controls:", alice.accessible_controls(), flush=True)
+                raise
             alice.press_button("Back to settings")
             alice.press_button("Sidebar")
-            assert "Show all rooms in Home: off" in json.loads(alice.accessible_controls())
+            until("Sidebar shows the saved Home choice", lambda:
+                  "Show all rooms in Home: off" in json.loads(alice.accessible_controls()))
             alice.click("outside")
             alice.click("conferences")
             alice.click("chat")
-            alice.click("Other")
+            alice.click("Other", right=68)
             until("outside rooms exclude DMs and space children", lambda: "outside" in sidebar_names()
                   and {"dm", "encrypted"}.isdisjoint(sidebar_names()))
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
-            alice.see("Other")
+            alice.button_bounds("Other")
             until("outside group survived restart", lambda: "outside" in sidebar_names() and "dm" not in sidebar_names())
-            alice.click("Home")
+            alice.press_button("Home")
             until("Home shows DMs and rooms outside spaces", lambda: {"outside", "dm"} <= sidebar_names()
                   and "encrypted" not in sidebar_names())
             assert peer.wait(timeout=45) == 0

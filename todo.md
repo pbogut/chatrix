@@ -62,6 +62,8 @@ The room and thread composers use a paperclip for the file picker. `--video` mea
 
 The collapsed Home control now uses an 18 px house icon inside a 40 px selection outline. `--visual` checks those dimensions in Element and the visible icon in Chatrix across all 12 paired views. The expanded rail keeps its Home label.
 
+Collapsed spaces use 32 px avatars inside the same 40 px selection outline, with their names in tooltips. `--visual` compares the dimensions and selected outline in both themes and widths. `--space-tree` clicks the collapsed branch arrow, then checks independent parent paths, cycles, restart and notification navigation in the expanded rail.
+
 `--room-activity` checks Home's notification badge. Quiet activity shows a grey dot when enabled, except in low-priority rooms. The choice survives restart and reset hides the dot. Enter on the expanded badge opens an unread mention. Reading it clears the counter; Mark unread shows a green dot and muting removes it. Returning to the original room restores its draft.
 
 `--space-tree` sends a mention into a nested room with two parent paths, a direct link and a cycle. Every ancestor counts it once. Enter on Nursery's badge opens that room in Nursery; reading clears both paths. Mark unread survives restart. An invitation linked to Orchard appears in both Orchard and Home. Declining through Orchard's badge removes the invitation count and keeps the existing unread dot and workshop draft.

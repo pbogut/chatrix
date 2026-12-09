@@ -48,6 +48,11 @@ def capture_element(page, shot):
             badge = home.get_by_role("button")
             expect(badge).to_have_text("2" if theme == "dark" and view == "home" else "1")
             expect(page.locator('.mx_SpaceButton[aria-label="Lab"]').get_by_role("button")).to_have_count(0)
+            lab = page.locator('.mx_SpaceButton[aria-label="Lab"]')
+            outline = lab.locator(".mx_SpaceButton_selectionWrapper").bounding_box()
+            avatar = lab.locator(".mx_SpaceButton_avatarWrapper").bounding_box()
+            assert (outline["width"], outline["height"]) == (40, 40)
+            assert (avatar["width"], avatar["height"]) == (32, 32)
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -142,6 +147,11 @@ def capture_chatrix(app, output, until):
             color = (255, 91, 101) if theme == "dark" else (189, 7, 19)
             until("red Home notification badge", lambda: app.color_area(color, f"{bw}x{bh}+{bx}+{by}") > 60)
             assert not any(name.startswith("Lab:") for name in json.loads(app.accessible_controls())), "DM counted outside Home"
+            lx, ly, lw, lh = app.button_bounds("Lab")
+            assert (lw, lh) == (44, 48)
+            if view == "room":
+                color = (236,237,239) if theme == "dark" else (23,25,28)
+                until("selected space outline", lambda: app.color_area(color, f"40x40+{lx+2}+{ly+4}") > 180)
             basename = f"{theme}-{width}-{view}.png"
             path = output / ("chatrix-" + basename)
             app.run("import", "-window", app.window, str(path))
