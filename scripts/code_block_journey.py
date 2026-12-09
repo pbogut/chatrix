@@ -50,8 +50,15 @@ def element(page):
 
 def run(app, server, until, open_element):
     app.click("DM", left=70, right=438)
+    app.see("Welcome", left=440)
+    app.button_bounds("Send message")
     room = app.selected()
     session = app.session()["session"]
+    app.type_message("/devtools", left=440)
+    app.press_button("Send message")
+    app.press_button("Developer mode: off")
+    app.button_bounds("Developer mode: on")
+    app.press_button("Close")
 
     def send(transaction, content):
         url = server + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/send/m.room.message/" + transaction
@@ -112,6 +119,22 @@ def run(app, server, until, open_element):
         app.press_button(name)
         app.press_button("Back to chat")
 
+    def explorer(key, scope, value, expected):
+        app.press_button("Quick settings")
+        app.press_button("Developer tools")
+        app.press_button("Settings explorer")
+        app.press_button(key)
+        assert not any(name in json.loads(app.accessible_controls()) for name in
+                       ("Edit Shared room", "Edit Your account in this room", "Edit Room on this device"))
+        app.press_button("Edit " + scope)
+        app.click("JSON", dy=34)
+        app.xdo("key", "ctrl+a", "type", json.dumps(value))
+        app.press_button("Save setting value")
+        until("code explorer value", lambda: {
+            "Value: " + str(expected).lower(), "Value in this room: " + str(expected).lower()
+        }.issubset(set(json.loads(app.accessible_controls("--status")))))
+        app.press_button("Close")
+
     assert gutter("Marigold", 440, 4) == [True] * 4
     assert gutter("Fennel", 800, 5) == [True] * 4 + [False]
     settings = "im.vector.web.settings"
@@ -122,7 +145,7 @@ def run(app, server, until, open_element):
     account_data(server, session, settings, {**account_data(server, session, settings), "org.example.keep":{"fern":True}})
     until("unnumbered room block", lambda: gutter("Marigold", 440, 4) == [False] * 4)
     assert gutter("Fennel", 800, 5) == [False] * 5
-    change("Code line numbers on this device: off")
+    explorer(KEY, "Device", True, True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     app.start()
@@ -130,7 +153,7 @@ def run(app, server, until, open_element):
     assert account_data(server, session, settings)[KEY] is False
     change("Use account code line numbers")
     assert gutter("Fennel", 800, 5) == [False] * 5
-    change("Restore default code line numbers")
+    explorer(KEY, "Account", None, True)
     assert gutter("Marigold", 440, 4) == [True] * 4
     saved = account_data(server, session, settings)
     assert KEY not in saved and saved["org.example.keep"] == {"fern":True}
@@ -155,12 +178,15 @@ def run(app, server, until, open_element):
     assert app.app.wait(timeout=15) == 0
     app.start()
     assert abs(height() - expanded) <= 2
-    change("Expand code blocks on this device: on")
+    explorer("expandCodeByDefault", "Device", False, False)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
     assert abs(height() - collapsed) <= 2
     assert account_data(server, session, settings)["expandCodeByDefault"] is True
     change("Use account code expansion")
     assert abs(height() - expanded) <= 2
-    change("Restore default code expansion")
+    explorer("expandCodeByDefault", "Account", None, False)
     assert abs(height() - collapsed) <= 2
     assert "expandCodeByDefault" not in account_data(server, session, settings)
     print(f"PASS: expanding the room code increased its height by {expanded-collapsed} px and exposed Foxglove. Restart picked up Element's expanded default. A device override collapsed the block; resetting restored the account and deployment defaults.", flush=True)
@@ -187,13 +213,16 @@ def run(app, server, until, open_element):
     assert app.app.wait(timeout=15) == 0
     app.start()
     assert highlighted_import()
-    change("Detect code languages on this device: on")
+    explorer("enableSyntaxHighlightLanguageDetection", "Device", False, False)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
     assert not highlighted_import()
     assert app.word_ink("return", purple, 440, 800)
     assert account_data(server, session, settings)["enableSyntaxHighlightLanguageDetection"] is True
     change("Use account language detection")
     assert highlighted_import()
-    change("Restore default language detection")
+    explorer("enableSyntaxHighlightLanguageDetection", "Account", None, False)
     assert not highlighted_import()
     assert peer.wait(timeout=30) == 0
     saved = account_data(server, session, settings)

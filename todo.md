@@ -164,6 +164,10 @@ The explorer edits `Pill.shouldShowPillAvatar` using inverse `Pill.shouldHidePil
 
 `--settings-explorer` checks both profile keys alongside the nine composer and media settings. It writes account values in Element, changes them in Chatrix, reads them back in Element and removes the overrides without losing unrelated fields.
 
+The explorer also edits `showCodeLineNumbers`, `expandCodeByDefault` and `enableSyntaxHighlightLanguageDetection`. `--settings-explorer` checks all three account values in both directions with Element and removes their overrides while retaining unrelated fields.
+
+`--code-blocks` sets each device override in the explorer and checks the rendered gutter, block height or keyword colour after restart. Resetting the account in the explorer restores the default in both clients. Copy preserves the original code, and the 4096 UTF-16-unit highlighting limit still passes.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.

@@ -459,6 +459,30 @@ impl Appearance {
                 true,
                 false,
             ),
+            (
+                "showCodeLineNumbers",
+                self.show_code_line_numbers,
+                account.show_code_line_numbers,
+                defaults.show_code_line_numbers,
+                true,
+                false,
+            ),
+            (
+                "expandCodeByDefault",
+                self.expand_code_by_default,
+                account.expand_code_by_default,
+                defaults.expand_code_by_default,
+                false,
+                false,
+            ),
+            (
+                "enableSyntaxHighlightLanguageDetection",
+                self.detect_code_language,
+                account.detect_code_language,
+                defaults.detect_code_language,
+                false,
+                false,
+            ),
         ] {
             settings.insert(
                 key.into(),

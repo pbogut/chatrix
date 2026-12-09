@@ -23,6 +23,9 @@ const settings = [
   ["autoplayVideo", "autoplayVideo"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
+  ["showCodeLineNumbers", "showCodeLineNumbers"],
+  ["expandCodeByDefault", "expandCodeByDefault"],
+  ["enableSyntaxHighlightLanguageDetection", "enableSyntaxHighlightLanguageDetection"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
@@ -124,7 +127,7 @@ export class SettingsExplorer {
       }
       return page;
     }
-    page.child(label("Timeline, notification and composer settings")).child(field("Filter settings", this.query));
+    page.child(label("Filter by setting key")).child(field("Filter settings", this.query));
     for (const setting of settings.filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
       page.child(button(setting[0], setting[0], cx => { this.setting = setting; cx.notify(); }))
         .child(label("Value: " + this.value("global", setting) + " · In this room: " + this.value("effective", setting)));
