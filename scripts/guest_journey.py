@@ -100,6 +100,8 @@ def run(app, server, until, stop):
         {"msgtype": "m.text", "body": "PreviewLarkspur"}, owner, "PUT")
     app.button_bounds("Show new preview messages")
     app.see("PreviewSeed00", left=440)
+    app.press_button("Show new preview messages")
+    app.see("PreviewLarkspur", left=440)
     app.press_button("Refresh preview history")
     app.see("PreviewLarkspur", left=440)
     app.run("import", "-window", app.window, str(artifacts / "unjoined-history.png"))
@@ -176,6 +178,12 @@ def run(app, server, until, stop):
     live = api(f"rooms/{gallery}/send/m.room.message/gallery-live",
         {"msgtype": "m.text", "body": "GalleryLive"}, owner, "PUT")["event_id"]
     app.see("GalleryLive", left=440)
+    api(f"rooms/{gallery}/send/m.room.message/gallery-edit", {
+        "msgtype": "m.text", "body": "* GalleryEdited",
+        "m.new_content": {"msgtype": "m.text", "body": "GalleryEdited"},
+        "m.relates_to": {"rel_type": "m.replace", "event_id": live},
+    }, owner, "PUT")
+    app.see("GalleryEdited", left=440)
     api(f"rooms/{gallery}/redact/{live}/gallery-redaction", {}, owner, "PUT")
     app.see("Removed", left=440)
     personal = app.config / "mods" / "live-preview-timeline"
@@ -192,7 +200,7 @@ def run(app, server, until, stop):
     app.see("GalleryReloaded", left=440)
     layout_file.write_text(original_layout)
     app.see("GalleryReloaded", left=440)
-    print("PASS: public previews received new messages and redactions without Refresh, kept an older page in place, and continued updating with a replacement timeline mod.", flush=True)
+    print("PASS: public previews received new messages, edits and redactions without Refresh, kept an older page in place until New messages was pressed, and continued updating with a replacement timeline mod.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))
