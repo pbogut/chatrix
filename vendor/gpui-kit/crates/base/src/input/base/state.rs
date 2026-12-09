@@ -3850,7 +3850,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         ))
     }
 
-    /// Window-coordinate anchor above the active selection.
+    /// Window-coordinate top-left corner of the active selection's visible bounds.
     /// Offscreen selection starts clamp to the top of the viewport.
     pub fn selection_anchor(&self) -> Option<Point<Pixels>> {
         let range = self.selected_range();
@@ -3858,9 +3858,12 @@ impl<M: InputModeKind> InputBaseState<M> {
             return None;
         }
         let layout = self.last_layout.as_ref()?;
-        let first = *layout.visible_line_byte_offsets.first()?;
-        let bounds = self.range_to_bounds(&(range.start.max(first)..range.start.max(first)))?;
-        let origin = bounds.origin - self.input_bounds.origin;
+        let corners = TextElement::<M>::layout_range_corners(&range, layout)?;
+        let left = corners.iter().map(|c| c.top_left.x).min()?;
+        let top = corners.iter().map(|c| c.top_left.y).min()?;
+        let origin = self.last_bounds?.origin
+            + point(left + layout.line_number_width, top)
+            - self.input_bounds.origin;
         Some(self.input_bounds.origin + point(
             origin.x.max(px(0.)).min(self.input_bounds.size.width),
             origin.y.max(px(0.)).min(self.input_bounds.size.height),

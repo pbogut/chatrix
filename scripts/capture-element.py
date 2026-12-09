@@ -749,6 +749,24 @@ def capture(root, output, mode):
                         expect(page.locator(".mx_EventTile em").filter(has_text=re.compile("^Poppy$"))).to_be_visible()
                         expect(bar).to_have_count(0)
                         print("PASS: Element placed six 28px formatting buttons above the selected word. Right and Space activated Italic; Enter sent the emphasized text and hid the bar.", flush=True)
+                        composer.fill("Meadow Poppy\nClover")
+                        composer.press("Control+Home")
+                        for _ in range(7):
+                            page.keyboard.press("ArrowRight")
+                        page.keyboard.press("Control+Shift+End")
+                        expect(bar).to_be_visible()
+                        geometry = bar.evaluate("""bar => {
+                            const selection = document.getSelection().getRangeAt(0).getBoundingClientRect();
+                            const bounds = bar.getBoundingClientRect();
+                            return {left:bounds.left, bottom:bounds.bottom, textLeft:selection.left, textTop:selection.top};
+                        }""")
+                        assert abs(geometry["left"] - geometry["textLeft"]) <= 1, geometry
+                        assert geometry["bottom"] <= geometry["textTop"], geometry
+                        page.screenshot(path=str(output / "element-selection-multiline.png"))
+                        composer.press("Control+a")
+                        composer.press("Backspace")
+                        expect(bar).to_have_count(0)
+                        print("PASS: Element anchored a partial multiline selection at its bounding rectangle's top-left corner.", flush=True)
                         return
                     if mode == "--emoji":
                         large = page.locator(".mx_EventTile_bigEmoji")

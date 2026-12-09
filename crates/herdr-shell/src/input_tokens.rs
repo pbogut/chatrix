@@ -535,6 +535,30 @@ export default class Draft extends View {
                 Data::Null
             );
         });
+        context.update(|window, cx| {
+            input.update(cx, |state, cx| {
+                state.set_value("Meadow Poppy\nClover", window, cx);
+                state.set_selected_range(0..19, cx);
+            });
+            window.draw(cx).clear(cx);
+        });
+        let full = context.update(|_, cx| input.read(cx).selection_anchor().unwrap());
+        context.update(|window, cx| {
+            input.update(cx, |state, cx| state.set_selected_range(7..19, cx));
+            window.draw(cx).clear(cx);
+        });
+        let partial = context.update(|_, cx| input.read(cx).selection_anchor().unwrap());
+        assert_eq!(
+            partial, full,
+            "later lines determine the left edge of a multiline selection"
+        );
+        context.update(|window, cx| {
+            input.update(cx, |state, cx| state.set_selected_range(7..12, cx));
+            window.draw(cx).clear(cx);
+        });
+        let word = context.update(|_, cx| input.read(cx).selection_anchor().unwrap());
+        assert!(word.x > partial.x);
+        assert_eq!(word.y, partial.y);
     }
 
     #[gpui::test]
