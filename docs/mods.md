@@ -214,4 +214,6 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 
 Thread lists and conversations require a non-guest account. A guest mod can show the authentication routes instead. Rust does not fetch the guest's thread list, and rejects `openThread` and thread-filter changes before sending a request.
 
+Guest message actions can copy permalinks, read event source and cancel pending sends. Writing actions, including reactions, replies, forwards, poll votes, reports and pins, require a non-guest account. Check `isGuest()` and open registration before showing a write form.
+
 The installed `chatrix.d.ts` describes these functions, and `gpui-kit.d.ts` describes the native UI elements. Chat mods can read decrypted messages and send messages as the signed-in user. The host grants no shell, file, or arbitrary network access. It keeps credentials, recovery keys, and device verification actions in a separate JS runtime available only to the app-owned account screen.

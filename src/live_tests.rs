@@ -44,6 +44,37 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ensure!(history.chunk.iter().any(|entry| entry.raw().get_field::<String>("event_id").ok().flatten().as_deref()
         == Some(event.response.event_id.as_str())), "public history missing");
     println!("PASS: a guest joined a public room, restored the same guest session and read its history.");
+    drop(joined);
+    drop(restored);
+    let (backend, _) = Backend::start(
+        guest_data.path().to_owned(), Default::default(), &tokio::runtime::Handle::current(),
+    );
+    wait(&backend, "restored guest room", |s| s.rooms.iter().any(|r| r.id == room.room_id().as_str())).await?;
+    backend.request(Command::SelectRoom(room.room_id().to_string())).await?;
+    wait(&backend, "guest message", |s| s.rows.iter().any(|r| r.body == "GuestMarigold")).await?;
+    let row = backend.state.read().unwrap().rows.iter().find(|r| r.body == "GuestMarigold").unwrap().id.clone();
+    use crate::backend::MessageAction;
+    for action in [
+        MessageAction::Reply("Guest reply".into(), false),
+        MessageAction::Thread("Guest thread".into(), false),
+        MessageAction::React("🌻".into()),
+        MessageAction::Forward(room.room_id().to_string()),
+        MessageAction::Report("Guest report".into()),
+        MessageAction::Vote(vec!["yes".into()]),
+    ] {
+        let error = backend.request(Command::Message {
+            room: room.room_id().to_string(), row: row.clone(), action,
+        }).await.expect_err("guest message write accepted");
+        ensure!(error.to_string().contains("sign in to interact with messages"), "{error}");
+    }
+    let error = backend.request(Command::SetPin(room.room_id().to_string(), event.response.event_id.to_string(), true))
+        .await.expect_err("guest pin accepted");
+    ensure!(error.to_string().contains("sign in to pin messages"), "{error}");
+    let link = backend.request(Command::Message {
+        room: room.room_id().to_string(), row, action: MessageAction::Permalink,
+    }).await?;
+    ensure!(link.as_str().is_some_and(|link| link.contains(event.response.event_id.as_str())));
+    println!("PASS: guest message writes were rejected before enqueueing; reading and copying a permalink remained available.");
     Ok(())
 }
 

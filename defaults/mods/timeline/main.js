@@ -1,4 +1,5 @@
 import { View, div, list, svg } from "gpui-kit";
+import { isGuest, openSettings } from "chatrix";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
@@ -181,6 +182,7 @@ export default class Timeline extends View {
       .bg(colors.field).hover(el => el.bg(colors.selected)).rounded(4)
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
     const choose = (name, cx) => {
+      if (isGuest() && name !== "Copy link") { openSettings("register"); return; }
       this.mode = name; this.eventId = r.eventId; this.error = "";
       this.ignoreSender = null;
       if (name === "Forward") this.forwardPicker = new ForwardPicker(this.room, r.id);
@@ -264,6 +266,9 @@ export default class Timeline extends View {
            });
          })))
          .children(actions.map(name => button(name, cx => {
+           if (isGuest() && ["Quote", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) {
+             openSettings("register"); return;
+           }
            if (name === "Copy" || name === "Quote") {
              if (name === "Copy") cx.write_to_clipboard(this.selection.text);
              else insertComposerText(this.room, quotedSelection(this.selection.text));
@@ -751,7 +756,8 @@ export default class Timeline extends View {
                    toggleAudio(room, item.eventId);
                  } else if (item?.attachment?.video && item.eventId) {
                    this.video.open(cx, room, item.eventId);
-                } else if (item?.poll && item.eventId && !item.poll.ended) {
+                 } else if (item?.poll && item.eventId && !item.poll.ended) {
+                 if (isGuest()) { openSettings("register"); return; }
                 this.target = id; this.mode = "Vote"; this.error = "";
                 this.choices = new Set(item.poll.answers.filter(a => a.selected).map(a => a.id));
                 cx.notify();

@@ -43,6 +43,13 @@ def run(app, server, until, stop):
         {"msgtype": "m.text", "body": "GuestClover", "m.relates_to": {
             "rel_type": "m.thread", "event_id": root, "is_falling_back": True,
             "m.in_reply_to": {"event_id": root}}}, owner, "PUT")
+    api(f"rooms/{room}/send/org.matrix.msc3381.poll.start/guest-poll", {
+        "org.matrix.msc3381.poll.start": {
+            "question": {"org.matrix.msc1767.text": "GuestPrimrose"},
+            "kind": "org.matrix.msc3381.poll.disclosed", "max_selections": 1,
+            "answers": [{"id": "yes", "org.matrix.msc1767.text": "Yes"},
+                        {"id": "no", "org.matrix.msc1767.text": "No"}]},
+        "org.matrix.msc1767.text": "GuestPrimrose"}, owner, "PUT")
     app.click("Homeserver", 30)
     app.xdo("type", server)
     app.press_button("Continue as guest")
@@ -78,6 +85,22 @@ def run(app, server, until, stop):
     print("PASS: the guest composer offered sign-in and registration instead of unavailable sending controls; both cancellations restored the timeline.", flush=True)
     assert "Guest access not allowed" not in " ".join(row["text"] for row in app.words())
     app.run("import", "-window", app.window, str(artifacts / "guest-history.png"))
+    message = app.see("GuestMarigold", left=330)
+    app.xdo("mousemove", "--window", app.window, int(message["left"]) + 20,
+            int(message["top"]) + int(message["height"]) // 2, "click", 3)
+    for action in ("Reply", "Thread", "React", "Forward", "Report"):
+        app.press_button(action)
+        app.button_bounds("Continue to create an account")
+        app.press_button("Cancel")
+        app.button_bounds("Copy link")
+        assert json.loads(session_file.read_text())["session"] == original["session"]
+    app.press_button("Copy link")
+    until("guest message permalink copied", lambda: root in app.run("xclip", "-selection", "clipboard", "-o").stdout)
+    app.click("GuestPrimrose", left=330)
+    app.button_bounds("Continue to create an account")
+    app.press_button("Cancel")
+    app.see("GuestPrimrose")
+    print("PASS: guest message actions opened registration without sending; cancellation kept the message menu and copying its permalink still worked.", flush=True)
     assert "Dismiss sections announcement" not in json.loads(app.accessible_controls())
     app.open_room_people()
     app.click("alice", left=app.member_text_x())

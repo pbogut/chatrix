@@ -328,6 +328,7 @@ pub(super) fn composer_action(
 
 impl Actor {
     pub(super) async fn set_pin(&self, room_id: &str, event_id: &str, pin: bool) -> Result<()> {
+        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to pin messages");
         use matrix_sdk::ruma::{
             EventId,
             events::{StateEventType, room::pinned_events::RoomPinnedEventsEventContent},
@@ -373,6 +374,11 @@ impl Actor {
         row: &str,
         action: MessageAction,
     ) -> Result<Value> {
+        ensure!(
+            !self.account.as_ref().context("sign in first")?.guest
+                || matches!(&action, MessageAction::Permalink | MessageAction::ViewSource | MessageAction::Cancel),
+            "sign in to interact with messages"
+        );
         let timeline = self.timeline(room)?;
         let timeline = if row.starts_with("thread-") {
             &self.thread_timeline.as_ref()

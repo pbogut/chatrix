@@ -276,6 +276,7 @@ declare module "chatrix" {
   export function openThread(roomId: string, rootEventId: string): Promise<void>;
   export function threadConversation(): { root: string; rows: Row[]; atStart: boolean; sendRevision: number; draft: string; draftError: string } | null;
   export function loadEarlierReplies(roomId: string, rootEventId: string): Promise<void>;
+  /** Requires a non-guest account. */
   export function setMessagePinned(roomId: string, eventId: string, pinned: boolean): Promise<void>;
   /** A space ID, "home-space", "orphans-space", or the empty string for all rooms. */
   export function selectedSpace(): string;
@@ -370,6 +371,7 @@ declare module "chatrix" {
   /** Count a deliberate picker selection. Removing a reaction does not count. */
   export function recordEmojiUse(emoji: string): void;
   /** Message actions take the stable timeline row ID, including for local echoes. */
+  /** Message writes require a non-guest account, including replies, reactions, votes and reports. */
   export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function voteInPoll(roomId: string, row: string, answers: string[]): Promise<void>;
   export function endPoll(roomId: string, row: string): Promise<void>;
