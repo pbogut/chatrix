@@ -389,7 +389,7 @@ export default class Spaces extends View {
                .when(!expanded, el => el.w(40).justify_center())
                .when(expanded, el => el.w_full().px(11).gap(15).text_size(16 + fontDelta))
                .hover(el => el.bg(colors.selected)).focus(el => el.border(2).border_color(colors.accent))
-               .on_click(() => showRoomListPage("createSpace"))
+                .on_click(() => guest ? openSettings("register") : showRoomListPage("createSpace"))
                .child(svg("shipped/icons/add.svg").w(18).h(18).flex_none())
                .when(expanded, el => el.child("Create a space")))))
        .when(hasRoomPanel(), el => el.child(h_flex().w_full().when(!expanded, el => el.justify_center())

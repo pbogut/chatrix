@@ -2002,6 +2002,7 @@ impl Actor {
                 mentions,
                 confirmed_invite,
             } => {
+                ensure!(!account.guest, "sign in to send messages");
                 let room_context = root.is_none().then_some(room.as_str());
                 let action = messages::composer_action(&body, markdown, commands, room_context)?;
                 let sending = matches!(action, messages::ComposerAction::Send(_));
@@ -2465,6 +2466,7 @@ impl Actor {
                 caption,
                 mentions,
             } => {
+                ensure!(!account.guest, "sign in to send attachments");
                 use matrix_sdk::ruma::events::room::message::TextMessageEventContent;
                 use matrix_sdk_ui::timeline::{AttachmentConfig, AttachmentSource};
                 let (filename, mime, bytes, upload) = self

@@ -48,11 +48,27 @@ def run(app, server, until, stop):
     assert original["guest"] is True
     app.press_button("Account menu")
     app.press_button("Welcome home")
+    for action in ("Send a Direct Message", "Create a Group Chat", "Create space"):
+        app.press_button(action)
+        app.button_bounds("Continue to create an account")
+        app.press_button("Cancel")
+        assert json.loads(session_file.read_text())["session"] == original["session"]
+    print("PASS: guest chat and space creation opened registration; cancellation retained the same guest.", flush=True)
     app.press_button("Explore Public Rooms")
     app.press_button("Search public rooms")
     app.press_button("GuestGarden")
     app.see("GuestMarigold")
     until("guest selected public room", lambda: app.selected() == room)
+    app.button_bounds("Sign in to send messages")
+    controls = json.loads(app.accessible_controls())
+    assert "Send message" not in controls and "Attach a file" not in controls, controls
+    for action, continuation in (("Sign in to send messages", "Continue to sign in"),
+                                 ("Create account to chat", "Continue to create an account")):
+        app.press_button(action)
+        app.button_bounds(continuation)
+        app.press_button("Cancel")
+        app.see("GuestMarigold")
+    print("PASS: the guest composer offered sign-in and registration instead of unavailable sending controls; both cancellations restored the timeline.", flush=True)
     assert "Guest access not allowed" not in " ".join(row["text"] for row in app.words())
     app.run("import", "-window", app.window, str(artifacts / "guest-history.png"))
     print("PASS: a guest found a public room through the directory and read its history.", flush=True)
@@ -113,4 +129,6 @@ def run(app, server, until, stop):
     app.sign_in("alice")
     assert app.session()["guest"] is False
     assert app.session()["session"]["user_id"] == "@alice:chatrix.test"
+    app.button_bounds("Send message")
+    app.button_bounds("Attach a file")
     print("PASS: ordinary sign-in after the guest flow stored Alice's authenticated session.", flush=True)

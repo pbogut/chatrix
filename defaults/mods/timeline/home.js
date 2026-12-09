@@ -1,10 +1,11 @@
 import { div, svg } from "gpui-kit";
 import { Button, Input, InputState, h_flex, v_flex } from "gpui-base";
-import { myProfile, openProfile, searchPeople, startDM, createRoom, roomCreationPolicy, showRoomListPage } from "chatrix";
+import { myProfile, openProfile, searchPeople, startDM, createRoom, roomCreationPolicy, showRoomListPage, isGuest, openSettings } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export class Home {
   initForm(page, cx) {
+    if (isGuest()) { openSettings("register"); return; }
     this.page = page; this.error = ""; this.results = [];
     this.input = InputState.new({placeholder: page === "people" ? "Name or Matrix ID" : "Room name"});
     this.input.on("change", (_, cx) => { this.results = []; this.error = ""; cx.notify(); });
@@ -64,7 +65,7 @@ export class Home {
         .child(svg("shipped/icons/" + id + ".svg").flex_none().w(this.stacked ? 24 : 40).h(this.stacked ? 24 : 40))
         .child(div().max_w_full().text_center().text_size(15 + delta).font_semibold().child(label)));
     return root.child(div().flex_1()).child(v_flex().w_full().px(25).py(20).items_center().gap(4)
-      .when(!!me, el => el.child(action("my-profile", "My profile", cx => cx.spawn(async () => openProfile(me.id)))
+      .when(!!me && !isGuest(), el => el.child(action("my-profile", "My profile", cx => cx.spawn(async () => openProfile(me.id)))
         .child(avatar(me.avatar, me.name, me.id, 52))))
       .child(div().pt(18).text_center().font_semibold().text_size(32 + delta).child(me ? "Welcome " + (me.name || me.id) : "Welcome"))
       .child(div().text_center().font_semibold().text_size(18 + delta).text_color(colors.muted).child("Now, let's help you get started"))
