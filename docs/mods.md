@@ -55,7 +55,9 @@ With a maximised widget, the `"when":"chatTimeline"` column moves to the right. 
 
 `TextareaState.edit_button(id, action)` builds a native button for `undo`, `redo`, `cut`, `copy`, `paste`, `paste_and_match_style` or `select_all`. Activating it focuses that textarea and queues its editing action, then calls the button's `on_click` handler. Use that handler to close the menu. The action uses the textarea's selection and undo history. Creating the button does not access the clipboard.
 
-`TextareaState.surround_selection(prefix, suffix, toggle?)` inserts delimiters around the selection without replacing its mention tokens. It keeps the inner text selected, or puts an empty caret between the delimiters. With `toggle: true`, matching delimiters just outside the selection are removed instead. Undo restores the original text, selection and tokens in one step. The operation does not change focus.
+`TextareaState.surround_selection(prefix, suffix, toggle?, expanded?)` inserts delimiters around the selection without replacing its mention tokens. It keeps the inner text selected, or puts an empty caret between the delimiters. With `toggle: true`, matching delimiters just outside the selection are removed instead. Undo restores the original text, selection and tokens in one step. The operation does not change focus.
+
+An optional UTF-16 `expanded` range lets a composer format the current word without first changing its selection. With an empty original selection and equal delimiters, the caret keeps its position within that word. Undo restores the original caret instead of selecting the expanded word.
 
 `TextareaState.prefix_selected_lines(prefix, before?, after?)` inserts a prefix at the selection's start and after each selected newline. Optional `before` and `after` strings surround the block. The resulting block stays selected. It preserves mention tokens and records one undo step, including the original selection. Shipped composers use it for Markdown quotes.
 

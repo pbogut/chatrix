@@ -3305,8 +3305,11 @@ const BASE: &str = r#"  /** A row. */
     replace(text: string): void;
     /** Insert delimiters while preserving selected tokens. One undo step.
      * Keeps the inner text selected, or places an empty caret between them.
-     * With toggle=true, removes matching delimiters just outside the selection. */
-    surround_selection(prefix: string, suffix: string, toggle?: boolean): void;
+     * With toggle=true, removes matching delimiters just outside the selection.
+     * An expanded range formats that range while retaining the original selection
+     * for Undo. For an empty original selection and equal delimiters, keeps the
+     * caret at its relative position inside the formatted text. */
+    surround_selection(prefix: string, suffix: string, toggle?: boolean, expanded?: InputRange): void;
     /** Prefix each selected line, with optional text before and after the block.
      * Preserves mention tokens, selects the resulting block and records one undo step. */
     prefix_selected_lines(prefix: string, before?: string, after?: string): void;

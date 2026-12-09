@@ -4,7 +4,7 @@ use std::ops::Range;
 use gpui::{Context, EntityInputHandler as _, SharedString, Window};
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use super::{InputBaseState, InputModeKind, undo_manager::EditIntent};
+use super::{undo_manager::EditIntent, InputBaseState, InputModeKind};
 
 /// An application-defined reference rendered as one inline editing unit. The
 /// ID names the referenced resource; the same ID may occur more than once.
@@ -393,11 +393,14 @@ macro_rules! token_api {
             /// Add delimiters around the selection without replacing its tokens.
             /// With `toggle`, matching surrounding delimiters are removed instead.
             /// Keeps the inner text selected and records one undo transaction.
+            /// An expanded range retains the original selection for undo and,
+            /// with equal delimiters, preserves an empty caret within the word.
             pub fn surround_selection(
                 &mut self,
                 prefix: &str,
                 suffix: &str,
                 toggle: bool,
+                expanded: Option<Range<usize>>,
                 window: &mut Window,
                 cx: &mut Context<Self>,
             ) -> Result<(), InlineTokenError> {
@@ -405,14 +408,19 @@ macro_rules! token_api {
                 if !self.is_editable() || (prefix.is_empty() && suffix.is_empty()) {
                     return Ok(());
                 }
-                let range = self.normalize_token_range(self.selected_range());
+                let original_range = self.selected_range();
+                let restore_caret =
+                    expanded.is_some() && original_range.is_empty() && prefix == suffix;
+                let range = expanded.unwrap_or_else(|| original_range.clone());
+                validate_range(&self.text.to_string(), &range)?;
+                let range = self.normalize_token_range(range);
                 let mut next = self.text.to_string();
                 let remove = toggle
                     && !prefix.is_empty()
                     && !suffix.is_empty()
                     && next[..range.start].ends_with(prefix)
                     && next[range.end..].starts_with(suffix);
-                let selected = if remove {
+                let mut selected = if remove {
                     next.replace_range(range.end..range.end + suffix.len(), "");
                     next.replace_range(range.start - prefix.len()..range.start, "");
                     range.start - prefix.len()..range.end - prefix.len()
@@ -421,6 +429,14 @@ macro_rules! token_api {
                     next.insert_str(range.start, prefix);
                     range.start + prefix.len()..range.end + prefix.len()
                 };
+                if restore_caret {
+                    let caret = selected.start
+                        + original_range
+                            .start
+                            .saturating_sub(range.start)
+                            .min(range.len());
+                    selected = caret..caret;
+                }
                 if self.normalize_input(&next) != next {
                     return Err(InlineTokenError::TextMismatch);
                 }

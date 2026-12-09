@@ -293,7 +293,7 @@ pub(crate) const METHODS: &[(&str, &str, bool)] = &[
     ("replace", "(text: string): void", false),
     (
         "surround_selection",
-        "(prefix: string, suffix: string, toggle?: boolean): void",
+        "(prefix: string, suffix: string, toggle?: boolean, expanded?: InputRange): void",
         false,
     ),
     (
@@ -355,13 +355,16 @@ macro_rules! state_binding {
                 }
                 ("surround_selection", [prefix, suffix, rest @ ..]) => {
                     let (prefix, suffix) = (string(prefix)?, string(suffix)?);
-                    let toggle = match rest {
-                        [] => false,
-                        [Data::Boolean(toggle)] => *toggle,
-                        _ => bail!("expected an optional toggle boolean"),
+                    let (toggle, expanded) = match rest {
+                        [] => (false, None),
+                        [Data::Boolean(toggle)] => (*toggle, None),
+                        [Data::Boolean(toggle), expanded] => {
+                            (*toggle, Some(range(&entity.read(cx).value(), expanded)?))
+                        }
+                        _ => bail!("expected an optional toggle boolean and expanded range"),
                     };
                     entity.update(cx, |state, cx| {
-                        state.surround_selection(prefix, suffix, toggle, window, cx)
+                        state.surround_selection(prefix, suffix, toggle, expanded, window, cx)
                     })?;
                     Ok(Data::Null)
                 }
@@ -405,6 +408,79 @@ mod tests {
     use super::*;
     use crate::{ScriptView, ShellRuntime};
     use gpui::{AppContext as _, TestAppContext};
+
+    #[gpui::test]
+    fn formatting_a_word_restores_the_original_caret_on_undo(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        cx.update(|cx| runtime.set_global(cx));
+        let view_type = runtime
+            .load_source(
+                "format-word",
+                r#"
+import { View } from "gpui-kit";
+import { TextareaState, Textarea } from "gpui-base";
+export default class Draft extends View {
+  init() {
+    this.input = TextareaState.new({value:"🌻 maple Bob"});
+    this.input.replace_range_with_token({start:9, end:12}, {id:"bob", text:"Bob"});
+    this.input.set_selected_range({start:5, end:5});
+    this.input.surround_selection("**", "**", false, {start:3, end:8});
+  }
+  render() { return Textarea.new(this.input).h(120); }
+}
+"#,
+            )
+            .unwrap();
+        let render_runtime = runtime.clone();
+        let (_, context) = cx.add_window_view(move |window, cx| {
+            let object = render_runtime.instantiate(&view_type, window, cx).unwrap();
+            let view = cx.new(|_| ScriptView::new(render_runtime, object));
+            crate::root::ShellRoot::new(view.into(), window, cx)
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        let input = runtime.entities().first_textarea().unwrap();
+        context.update(|window, cx| {
+            let state = input.read(cx);
+            assert_eq!(state.value().as_ref(), "🌻 **maple** Bob");
+            assert_eq!(state.selected_range(), 9..9);
+            assert_eq!(state.tokens()[0].range(), 15..18);
+            input.update(cx, |state, cx| state.focus(window, cx));
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        context.simulate_keystrokes("ctrl-z");
+        context.update(|_, cx| {
+            let state = input.read(cx);
+            assert_eq!(state.value().as_ref(), "🌻 maple Bob");
+            assert_eq!(state.selected_range(), 7..7);
+            assert_eq!(state.tokens()[0].range(), 11..14);
+        });
+        context.simulate_keystrokes("ctrl-y");
+        context.update(|window, cx| {
+            let text = input.read(cx).value();
+            invoke_textarea(
+                &input,
+                "surround_selection",
+                &[
+                    Data::String("**".into()),
+                    Data::String("**".into()),
+                    Data::Boolean(true),
+                    range_data(&text, 7..12),
+                ],
+                window,
+                cx,
+            )
+            .unwrap();
+            assert_eq!(input.read(cx).value().as_ref(), "🌻 maple Bob");
+            assert_eq!(input.read(cx).selected_range(), 7..7);
+        });
+        context.simulate_keystrokes("ctrl-z");
+        context.update(|_, cx| {
+            assert_eq!(input.read(cx).value().as_ref(), "🌻 **maple** Bob");
+            assert_eq!(input.read(cx).selected_range(), 9..9);
+            assert_eq!(input.read(cx).tokens()[0].range(), 15..18);
+        });
+    }
 
     #[gpui::test]
     fn prefix_selected_lines_preserves_mentions_and_undo(cx: &mut TestAppContext) {
