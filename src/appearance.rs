@@ -318,6 +318,39 @@ pub enum RoomListSort {
 }
 
 impl Appearance {
+    pub(crate) fn composer_button_settings(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> serde_json::Value {
+        let mut settings = serde_json::Map::new();
+        for (key, device, account, config, locked) in [
+            (
+                "MessageComposerInput.showPollsButton",
+                self.show_polls_button,
+                account.show_polls_button,
+                defaults.show_polls_button,
+                false,
+            ),
+            (
+                "MessageComposerInput.showStickersButton",
+                self.show_stickers_button,
+                account.show_stickers_button,
+                defaults.show_stickers_button,
+                defaults.widgets == Some(false),
+            ),
+        ] {
+            settings.insert(
+                key.into(),
+                serde_json::json!({
+                    "device":device, "account":account, "config":config, "locked":locked,
+                    "effective":!locked && device.or(account).or(config).unwrap_or(true),
+                }),
+            );
+        }
+        settings.into()
+    }
+
     pub fn spelling_languages(&self) -> Vec<String> {
         self.spellcheck_languages
             .clone()

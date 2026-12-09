@@ -1,12 +1,14 @@
 import { div } from "gpui-kit";
 import { InputState, TextareaState, Textarea } from "gpui-base";
-import { perform } from "account";
+import { details, perform } from "account";
 
 const settings = [
   ["showRedactions", "hideRedactions"], ["showJoinLeaves", "hideJoinLeaves"],
   ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
   ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
+  ["MessageComposerInput.showPollsButton", "MessageComposerInput.showPollsButton"],
+  ["MessageComposerInput.showStickersButton", "MessageComposerInput.showStickersButton"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
@@ -32,6 +34,8 @@ export class SettingsExplorer {
     });
   }
   value(scope, setting = this.setting) {
+    const composer = details().composerButtonSettings[setting[0]];
+    if (composer) return composer[scope === "global" ? "effective" : scope] ?? null;
     const badges = setting[0] === "Notifications.alwaysShowBadgeCounts";
     const stored = (badges ? this.badges : this.data)?.[scope]?.[setting[1]];
     if (stored == null) return scope === "effective" || scope === "global" ? !badges : null;
@@ -48,7 +52,9 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        if (name === "Notifications.alwaysShowBadgeCounts") {
+        if (details().composerButtonSettings[name]) {
+          await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
+        } else if (name === "Notifications.alwaysShowBadgeCounts") {
           this.badges = await perform("badgeCountSettings", this.room, scope, stored);
         } else if (scope === "account" || scope === "device") {
           if (scope === "account") await perform("accountPreference", key, stored);
@@ -78,17 +84,20 @@ export class SettingsExplorer {
     page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
       const badges = this.setting[0] === "Notifications.alwaysShowBadgeCounts";
+      const composer = details().composerButtonSettings[this.setting[0]];
       const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + !badges))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
+        .when(!!composer?.locked, el => el.child(label("Widgets are disabled by this deployment.")))
         .child(label(global).role("status").accessibility_label(global))
         .child(label(effective).role("status").accessibility_label(effective))
         .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));
       for (const [scope, title] of scopes) {
+        if (composer && !["device", "account", "config"].includes(scope)) continue;
         if (badges && scope !== "personal" && scope !== "account") continue;
         if (scope === "shared" && this.setting[0] === "showReadReceipts") continue;
         page.child(label(title + ": " + JSON.stringify(this.value(scope))))
-          .when(scope !== "config" && (scope !== "shared" || this.data.canPublish), el =>
+          .when(!composer?.locked && scope !== "config" && (scope !== "shared" || this.data.canPublish), el =>
             el.child(button("edit-setting-" + scope, "Edit " + title, cx => {
               this.scope = scope;
               this.edit = TextareaState.new({value:JSON.stringify(this.value(scope))});
@@ -97,7 +106,7 @@ export class SettingsExplorer {
       }
       return page;
     }
-    page.child(label("Timeline and notification settings")).child(field("Filter settings", this.query));
+    page.child(label("Timeline, notification and composer settings")).child(field("Filter settings", this.query));
     for (const setting of settings.filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
       page.child(button(setting[0], setting[0], cx => { this.setting = setting; cx.notify(); }))
         .child(label("Value: " + this.value("global", setting) + " · In this room: " + this.value("effective", setting)));

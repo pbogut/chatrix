@@ -327,7 +327,47 @@ def settings_explorer(app, server, session, room, until):
     for scope in ("Account", "Your account in this room"):
         stored = api(scope)
         assert "Notifications.alwaysShowBadgeCounts" not in stored and stored["org.chatrix.keep"] == {"nested":17}, stored
+    composer_keys = ("MessageComposerInput.showPollsButton", "MessageComposerInput.showStickersButton")
+    for key in composer_keys:
+        app.press_button("Back to settings list")
+        app.press_button(key)
+        assert not any(name in json.loads(app.accessible_controls()) for name in
+                       ("Edit Shared room", "Edit Your account in this room", "Edit Room on this device"))
+        edit("Account", "false")
+        effective(False, False)
+        edit("Device", "true")
+        effective(True, True)
+    app.press_button("Close")
+    app.button_bounds("Create poll")
+    app.button_bounds("Stickers")
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("Roomdraft", left=440)
+    app.button_bounds("Create poll")
+    app.button_bounds("Stickers")
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    app.press_button("Settings explorer")
+    for key, control in zip(composer_keys, ("Create poll", "Stickers")):
+        app.press_button(key)
+        effective(True, True)
+        assert api("Account")[key] is False
+        edit("Device", "null")
+        effective(False, False)
+        app.press_button("Close")
+        assert control not in json.loads(app.accessible_controls())
+        app.press_button("Quick settings")
+        app.press_button("Developer tools")
+        app.press_button("Settings explorer")
+        app.press_button(key)
+        edit("Account", "null")
+        effective(True, True)
+        assert key not in api("Account")
+        app.press_button("Back to settings list")
+    assert api("Account")["org.chatrix.keep"] == {"nested":17}
     app.press_button("Back to developer tools")
+    print("PASS: explorer composer controls followed device over account precedence across restart. Resetting the device hid each toolbar button; resetting the account restored it and kept unrelated fields and the draft.", flush=True)
     print("PASS: Settings explorer filtered timeline keys, rejected non-boolean JSON, wrote all five scopes and restored device values after restart. Null removed overrides while preserving nested data. Receipts omitted shared-room editing.", flush=True)
     print("PASS: the compatibility badge-count key exposed only account and personal-room scopes. Reopening kept both values; resetting restored inheritance without removing unrelated nested fields.", flush=True)
 

@@ -44,6 +44,8 @@ Enter `/devtools` to copy the room or thread ID or see how many joined users bel
 
 The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for compatibility with Element. The pinned Element version stores this flag but does not use it to draw badges.
 
+The two `MessageComposerInput.show*Button` keys control Poll and Stickers. Inspect or reset their account and device overrides in the explorer. A device override takes precedence over the account. Disabling widgets in the deployment also locks the sticker control.
+
 With Developer mode on, a space's menu offers **See room timeline (devtools)**. This opens the space's own Matrix events. Back and Forward switch between it and the previous room, with separate drafts.
 
 To verify another session on your account by fingerprint, copy its device ID and fingerprint from **Settings > Encryption** on that device. Enter `/verify <device-id> <fingerprint>` in the room composer on a device with your signing keys. Compare the details in the confirmation before choosing **Verify session**.

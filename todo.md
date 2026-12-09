@@ -116,6 +116,8 @@ Developer tools now has a settings explorer for the six timeline visibility keys
 
 The explorer also supports the account and room-account levels of `Notifications.alwaysShowBadgeCounts`. The same journey checks stored and inherited values after reopening and reset. Like the pinned Element renderer, Chatrix does not use this flag to change badge rendering.
 
+The Poll and Stickers button settings expose their existing account and device overrides in the explorer. `--devtools` checks device precedence after restart, resets each device override to hide its toolbar button, then resets the account to restore the default. The draft and unrelated account fields survive.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.
