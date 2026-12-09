@@ -28,12 +28,15 @@ struct SavedSession {
     store: String,
     passphrase: String,
     session: MatrixSession,
+    #[serde(default)]
+    guest: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     oauth_client_id: Option<ClientId>,
 }
 
 pub struct Account {
     pub client: Client,
+    pub guest: bool,
     pub directory: PathBuf,
     pub trusted_recipients_only: bool,
     pub persistent_search: bool,
@@ -43,6 +46,7 @@ pub struct Account {
 
 pub struct NewSession {
     pub client: Client,
+    guest: bool,
     directory: tempfile::TempDir,
     passphrase: String,
 }
@@ -217,6 +221,7 @@ impl NewSession {
         .await?;
         Ok(Self {
             client,
+            guest: false,
             directory,
             passphrase,
         })
@@ -225,6 +230,17 @@ impl NewSession {
     pub fn save_registration(self, data: &Path) -> Result<Arc<Account>> {
         crate::updates::mark_registration(self.directory.path())?;
         self.save(data)
+    }
+
+    pub async fn guest(data: &Path, server: &str) -> Result<Arc<Account>> {
+        use matrix_sdk::ruma::api::client::account::register::{self, RegistrationKind};
+        let mut session = Self::prepare(data, server, "").await?;
+        let mut request = register::v3::Request::new();
+        request.kind = RegistrationKind::Guest;
+        request.initial_device_display_name = Some("Chatrix guest".into());
+        session.client.matrix_auth().register(request).await?;
+        session.guest = true;
+        session.save(data)
     }
 
     pub fn save(self, data: &Path) -> Result<Arc<Account>> {
@@ -250,6 +266,7 @@ impl NewSession {
                 .to_string_lossy()
                 .into_owned(),
             session,
+            guest: self.guest,
             oauth_client_id,
             passphrase: self.passphrase,
         };
@@ -257,6 +274,7 @@ impl NewSession {
         write_file(&data.join("session.json"), &serde_json::to_vec(&saved)?)?;
         Ok(Arc::new(Account {
             client: self.client,
+            guest: self.guest,
             directory: self.directory.keep(),
             trusted_recipients_only: false,
             persistent_search: false,
@@ -519,6 +537,7 @@ impl Account {
         }
         Ok(Some(Arc::new(Self {
             client,
+            guest: saved.guest,
             directory,
             trusted_recipients_only,
             persistent_search,

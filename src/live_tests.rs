@@ -4,6 +4,49 @@ use std::{path::Path, time::Duration};
 
 const PASSWORD: &str = "chatrix-test-password";
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "run scripts/test-synapse --guest-session"]
+async fn guest_session_reads_public_history() -> Result<()> {
+    use matrix_sdk::{
+        config::SyncSettings,
+        room::MessagesOptions,
+        ruma::{
+            api::client::room::create_room::v3::{Request, RoomPreset},
+            events::room::message::RoomMessageEventContent,
+            serde::Raw,
+        },
+    };
+    let server = std::env::var("CHATRIX_TEST_SERVER")?;
+    let owner_data = tempfile::tempdir()?;
+    let owner = crate::session::Account::login(owner_data.path(), &server, "alice", PASSWORD).await?;
+    let mut request = Request::new();
+    request.preset = Some(RoomPreset::PublicChat);
+    request.initial_state = [
+        ("m.room.guest_access", serde_json::json!({"guest_access":"can_join"})),
+        ("m.room.history_visibility", serde_json::json!({"history_visibility":"world_readable"})),
+    ].into_iter().map(|(kind, content)| Raw::new(&serde_json::json!({
+        "type":kind, "state_key":"", "content":content,
+    })).map(|raw| raw.cast_unchecked())).collect::<Result<_, _>>()?;
+    let room = owner.client.create_room(request).await?;
+    let event = room.send(RoomMessageEventContent::text_plain("GuestMarigold")).await?;
+    let guest_data = tempfile::tempdir()?;
+    let guest = crate::session::NewSession::guest(guest_data.path(), &server).await?;
+    ensure!(guest.guest, "guest marker missing");
+    let user = guest.client.user_id().context("missing guest user")?.to_owned();
+    guest.client.join_room_by_id(room.room_id()).await?;
+    guest.client.sync_once(SyncSettings::default()).await?;
+    drop(guest);
+    let restored = crate::session::Account::restore(guest_data.path()).await?.context("missing guest session")?;
+    ensure!(restored.guest && restored.client.user_id() == Some(user.as_ref()), "guest session changed");
+    restored.client.sync_once(SyncSettings::default()).await?;
+    let joined = restored.client.get_room(room.room_id()).context("guest room was not restored")?;
+    let history = joined.messages(MessagesOptions::backward()).await?;
+    ensure!(history.chunk.iter().any(|entry| entry.raw().get_field::<String>("event_id").ok().flatten().as_deref()
+        == Some(event.response.event_id.as_str())), "public history missing");
+    println!("PASS: a guest joined a public room, restored the same guest session and read its history.");
+    Ok(())
+}
+
 fn plain_text(room: &str, body: &str) -> Command {
     Command::Send {
         room: room.into(),

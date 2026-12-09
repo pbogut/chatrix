@@ -30,6 +30,10 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --guest-session ]]; then
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        'printf "\nallow_guest_access: true\n" >> /data/homeserver.yaml'
+fi
 if [[ ${1:-} == --link-previews ]]; then
     docker run --rm -v "$volume:/data" -v "$PWD/scripts/link_preview_journey.py:/fixture.py:ro" \
         --entrypoint python "$image" /fixture.py configure
@@ -240,6 +244,8 @@ elif [[ ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --s
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
+elif [[ ${1:-} == --guest-session ]]; then
+    cargo test --locked -p chatrix guest_session_reads_public_history -- --ignored --nocapture
 elif [[ ${1:-} == --interop ]]; then
     peer=$(mktemp -d)
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
