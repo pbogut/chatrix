@@ -154,6 +154,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 The same journey rejects a thumbs-up reaction on a thread reply and on a room message. Resending from each message's menu delivers one reaction to the original event and preserves both drafts.
 
+The rail shows a red `!` for these failures, including in a muted room. `--send-queue` installs a personal rail and restarts with a parked message. The indicator still opens the failed room. Cancelling or successfully retrying clears it, including for failed reactions. Rust observes the SDK queue and restores parked failures without relying on an open timeline or mod.
+
 `--send-scroll` checks the viewport after sending from older history, a manually scrolled room and a thread. Disabling jump on send in Element leaves the old message in place in Chatrix. Enabling it reveals the new message. A room send while reading a historical thread reply has no thread relation.
 
 `--link-previews` serves three pages to Synapse and checks which titles appear in the timeline. Encrypted rooms send no preview request before opt-in. The journey expands and collapses the cards, hides one event across restart and resets the device and room choices. It also hides a thread reply's card while its root's card remains visible.

@@ -506,6 +506,7 @@ pub fn chat(
         "mediaPreviewOverride",
         "roomThreads",
         "threadActivity",
+        "failedSendRooms",
         "threadConversation",
         "hasRoomPanel",
         "hasWidgetPanel",
@@ -520,6 +521,8 @@ pub fn chat(
                         .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room)
                 }
                 "connection" => json!(s.connection),
+                "failedSendRooms" => json!(s.send_failures.rooms().filter(|id|
+                    s.rooms.iter().any(|room| &room.id == *id)).collect::<Vec<_>>()),
                 "formatTimestamp" => {
                     let zone = if args.len() > 1 {
                         Some(args.string(1)?.parse().map_err(|_| HostError::new("unknown timezone"))?)

@@ -3,7 +3,7 @@ import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { descendantsOf } from "./spaces.js";
 import { openRoomSettings, selectedRoom, setDeviceTheme } from "chatrix";
-import { rooms, otherRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
+import { rooms, otherRooms, failedSendRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, accountMenuActions, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
@@ -155,9 +155,9 @@ export default class Spaces extends View {
     for (const room of candidates) {
       if (room.space || !includes(room)) continue;
       const invited = room.membership === "invited";
-      if (!invited && room.muted) continue;
-      const total = invited ? 1 : room.notificationCount || room.mentions;
-      const priority = invited || room.mentions > 0 ? 3 : total || room.markedUnread ? 2
+      if (!invited && !room.failed && room.muted) continue;
+      const total = room.failed || invited ? 1 : room.notificationCount || room.mentions;
+      const priority = room.failed ? 4 : invited || room.mentions > 0 ? 3 : total || room.markedUnread ? 2
         : room.unread > 0 && !room.lowPriority && appearance.showRoomActivity ? 1 : 0;
       count += total || 0;
       if (priority > level) { level = priority; target = room; }
@@ -165,11 +165,12 @@ export default class Spaces extends View {
     return {count, level, target};
   }
   notificationBadge(space, {count, level, target}, colors) {
-    const label = space.name + ": " + (count ? `${count} notifications` : level === 2 ? "marked unread" : "unread activity")
-      + (level === 3 ? ", mentions or invitations" : "") + ". Open first unread room";
+    const label = space.name + ": " + (level === 4 ? "failed sends" : count ? `${count} notifications`
+      : level === 2 ? "marked unread" : "unread activity")
+      + (level === 3 ? ", mentions or invitations" : "") + (level === 4 ? ". Open failed room" : ". Open first unread room");
     return Button.new("notifications-" + space.id).accessibility_label(label).tooltip(label)
       .flex_none().items_center().justify_center()
-      .rounded(12).bg(level === 3 ? colors.critical : level === 2 ? colors.brand : colors.muted)
+      .rounded(12).bg(level >= 3 ? colors.critical : level === 2 ? colors.brand : colors.muted)
       .text_color("#ffffff").text_size(12).font_semibold().cursor_pointer()
       .when(!!count, el => el.min_w(18).h(18).px(4))
       .when(!count, el => el.w(10).h(10).border(2).border_color(colors.rail))
@@ -179,7 +180,7 @@ export default class Spaces extends View {
         selectSpace(space.id);
         if (target.membership === "invited") showRoomListPage({invitation:target.id});
         else selectRoom(target.id);
-      }).when(!!count, el => el.child(count > 99 ? "99+" : String(count)));
+      }).when(!!count, el => el.child(level === 4 ? "!" : count > 99 ? "99+" : String(count)));
   }
   render(cx) {
     const prefs = sidebar();
@@ -193,7 +194,9 @@ export default class Spaces extends View {
     const accountActions = accountMenuActions();
     const expanded = spaceRailExpanded(), toggleLabel = expanded ? "Collapse spaces" : "Expand spaces";
     const {rows, hasMore} = this.spaceTree(spaces, roomMap, expanded);
-    const candidates = [...roomMap.values(), ...otherRooms().filter(r => r.membership === "invited")];
+    const failed = new Set(failedSendRooms());
+    const candidates = [...roomMap.values()].map(room => ({...room, failed:failed.has(room.id)}))
+      .concat(otherRooms().filter(r => r.membership === "invited"));
     const notifications = new Map();
     for (const {space} of rows) {
       if (!notifications.has(space.id)) {

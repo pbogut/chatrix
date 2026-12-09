@@ -24,6 +24,8 @@ The Home badge counts notifications and room invitations in that group. Red mean
 
 Space badges include nested rooms, counting a shared child once. DM notifications stay on Home while Home is enabled. Invitations appear on Home even when the room belongs to a space.
 
+A red **!** means a send failed on this device, including in a muted room. Click it to open the room and retry or cancel the failed item.
+
 Each room remembers its open panel on this device, including which thread you were reading. Close the panel to keep it closed on return. Press Ctrl+. or Cmd+. to reopen the last card.
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.

@@ -136,6 +136,8 @@ declare module "chatrix" {
   export function avatarFallback(matrixId: string, name: string): { initial: string; background: string; foreground: string };
   /** Joined rooms and spaces. A space's children are Matrix room IDs. */
   export function rooms(): Room[];
+  /** Joined rooms with failed sends on this device. Rust restores parked sends and observes retries/cancellation. */
+  export function failedSendRooms(): string[];
   export interface RoomListSection { tag: string; name: string; spaceId: string | null }
   /** Ordered account sections, including Favourites, Chats, and Low priority. */
   export function roomListSections(): RoomListSection[];

@@ -1,8 +1,17 @@
 """Use real homeserver rejection to exercise unsent messages in both timelines."""
 from urllib.parse import quote
+import json
+import shutil
 
 
 def run(alice, bob, api, until):
+    failed_label = "Home: failed sends. Open failed room"
+    def failed(expected):
+        until("failed-send rail indicator " + ("visible" if expected else "cleared"),
+              lambda: (failed_label in json.loads(bob.accessible_controls())) == expected)
+        if expected:
+            x, y, w, h = bob.button_bounds(failed_label)
+            until("red failed-send indicator", lambda: bob.color_area((255,91,101), f"{w}x{h}+{x}+{y}") > 50)
     room = api(alice, "createRoom", "POST", {"name":"Arboretum", "preset":"public_chat"})["room_id"]
     path = "rooms/" + quote(room, safe="") + "/"
     bob.send("/j " + room + " chatrix.test")
@@ -39,7 +48,32 @@ def run(alice, bob, api, until):
             bob.type_message(word, left=left, right=right)
             bob.xdo("key", "Return")
             bob.see("Failed", left=left, right=right)
+            failed(True)
             assert not messages(word)
+            if word == "Chestnut":
+                bob.room_notification_menu("Arboretum", "Arboretum")
+                bob.press_button("Mute")
+                until("mute saved", lambda: "Back to room menu" not in bob.accessible_controls())
+                personal = bob.config / "mods/queue-spaces"
+                shutil.copytree(bob.config / "shipped/mods/spaces", personal)
+                main = personal / "main.js"
+                main.write_text(main.read_text().replace('"Account menu"', '"Queue account menu"'))
+                layout = bob.config / "layout.json"
+                layout.write_text(layout.read_text().replace('"mod":"spaces"', '"mod":"queue-spaces"'))
+                bob.button_bounds("Queue account menu")
+                failed(True)
+                bob.xdo("key", "alt+F4")
+                assert bob.app.wait(timeout=15) == 0
+                bob.start()
+                bob.see("Chestnut", left=left, right=right)
+                failed(True)
+                bob.press_button("All")
+                bob.click("Encrypted", left=70, right=438)
+                until("left the failed room", lambda: bob.selected() != room)
+                bob.press_button(failed_label)
+                until("badge returned to the failed room", lambda: bob.selected() == room)
+                bob.see("Chestnut", left=left, right=right)
+                assert not messages(word)
             if word == discard:
                 if in_thread:
                     menu(word, left, right, "Cancel send")
@@ -59,6 +93,7 @@ def run(alice, bob, api, until):
                 else:
                     assert "m.relates_to" not in sent[0]
             assert not messages(discard)
+            failed(False)
         print(f"PASS: the homeserver rejected both sends. Cancel removed {discard}; Retry delivered {retry} once in its original {'thread' if in_thread else 'room'}.", flush=True)
 
     reaction_limit = {**original, "events":{**original.get("events", {}), "m.reaction":100}}
@@ -77,11 +112,14 @@ def run(alice, bob, api, until):
         row = bob.see(word, left=left, right=right)
         bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
         until("reaction parked on " + word, lambda: "Resend 1 reaction(s)" in bob.accessible_controls())
+        failed(True)
         assert not reacted(target)
         api(alice, path + "state/m.room.power_levels", "PUT", original)
         bob.press_button("Resend 1 reaction(s)")
         until("peer received the reaction on " + word, lambda: len(reacted(target)) == 1)
+        failed(False)
     assert len(reacted(reply)) == len(reacted(thread)) == 1
     bob.see("RoomQueueDraft", left=440, right=800)
     bob.see("ThreadQueueDraft", left=800)
     print("PASS: the peer received one thumbs up on Orchard and one on Mulberry after retrying each rejected reaction in its own menu. Both drafts survived.", flush=True)
+    print("PASS: failed room and thread sends lit the rail even in a muted room. A personal rail and restart retained the error. The badge reopened the failed room; cancel and successful retry cleared it, including rejected reactions.", flush=True)

@@ -40,6 +40,7 @@ mod rooms;
 mod space_people;
 mod space_tree;
 mod search;
+mod send_failures;
 pub(crate) mod source_editor;
 mod thread_activity;
 mod threads;
@@ -293,6 +294,7 @@ pub struct State {
         Option<matrix_sdk::ruma::events::media_preview_config::MediaPreviews>,
     pub profile: Option<Profile>,
     pub rooms: Vec<Room>,
+    pub send_failures: send_failures::SendFailures,
     pub other_rooms: Vec<OtherRoom>,
     pub selection: Selection,
     pub members: Vec<Member>,
@@ -1092,6 +1094,7 @@ impl Actor {
     }
     async fn attach(&mut self, account: Arc<Account>) {
         let client = account.client.clone();
+        let mut send_updates = client.send_queue().subscribe();
         self.handle.media.attach(&account);
         let device = client.device_id().unwrap().to_string();
         let tx = self.handle.tx.clone();
@@ -1328,6 +1331,12 @@ impl Actor {
         client.send_queue().set_enabled(true).await;
         let mut session_changes = client.subscribe_to_session_changes();
         self.sync = Some(tokio::spawn(async move {
+            match send_failures::SendFailures::load(&client).await {
+                Ok(failures) => activity_handle.edit(|s| {
+                    if s.device == device { s.send_failures = failures; }
+                }),
+                Err(error) => activity_handle.edit(|s| s.notice = format!("Loading failed sends: {error}")),
+            }
             let mut unread_threads = match thread_activity::UnreadThreads::load(&client).await {
                 Ok(index) => index,
                 Err(e) => {
@@ -1379,6 +1388,23 @@ impl Actor {
             let mut updates = client.room_info_notable_update_receiver();
             loop {
                 let response = tokio::select! {
+                    update = send_updates.recv() => {
+                        match update {
+                            Ok(update) => activity_handle.edit(|s| {
+                                if s.device == device { s.send_failures.update(update); }
+                            }),
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                                match send_failures::SendFailures::load(&client).await {
+                                    Ok(failures) => activity_handle.edit(|s| {
+                                        if s.device == device { s.send_failures = failures; }
+                                    }),
+                                    Err(error) => activity_handle.edit(|s| s.notice = format!("Refreshing failed sends: {error}")),
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                        continue;
+                    }
                     change = session_changes.recv() => {
                         if let Ok(matrix_sdk::SessionChange::UnknownToken(info)) = change
                             && !info.soft_logout
