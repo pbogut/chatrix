@@ -122,6 +122,8 @@ With Markdown enabled, **Text formatting** offers Bold and Italic in both compos
 
 Selecting text also opens a formatting bar above the selection. It follows the input when you resize the window. Escape closes it without changing the draft; the Text formatting menu remains available when no text is selected.
 
+The room composer grows with multiline drafts, up to eight lines or 220 px of text. Longer drafts scroll inside the editor. Sending restores the compact height. The default JSON layout sizes the composer by its content, so personal composer mods can use the same behavior.
+
 The same menu offers **Strike-through** and **Code**. Ctrl+E or Cmd+E toggles code formatting. A selection with line breaks becomes a code block; inline code uses enough backticks to preserve any backticks in the text.
 
 **Insert link**, or Ctrl+Shift+L and Cmd+Shift+L, turns selected text into a link and puts the caret in its address. Select a complete link and use the action again to keep just its label.

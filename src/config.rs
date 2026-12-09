@@ -579,6 +579,9 @@ pub enum VisibleWhen {
 #[derive(Clone, Copy, Deserialize)]
 #[serde(untagged)]
 pub enum Size {
+    Content {
+        content: ContentSize,
+    },
     #[serde(rename_all = "camelCase")]
     SpaceRail {
         px: f32,
@@ -595,6 +598,13 @@ pub enum Size {
     Weight {
         weight: f32,
     },
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentSize {
+    pub min_px: f32,
+    pub max_px: f32,
 }
 
 #[derive(Clone, Deserialize)]
@@ -626,6 +636,13 @@ impl Node {
         shipped: bool,
         found: &mut BTreeMap<String, PathBuf>,
     ) -> Result<()> {
+        if let Some(Size::Content { content }) = self.size {
+            ensure!(
+                content.min_px >= 0. && content.max_px >= content.min_px,
+                "invalid content size for {}",
+                self.id
+            );
+        }
         if let Some(Size::TextScaled { em, min_px }) = self.size {
             ensure!(
                 em > 0. && min_px >= 0.,
@@ -715,6 +732,26 @@ pub struct SavedRoomPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn content_sizing_rejects_negative_or_reversed_bounds() -> Result<()> {
+        for (min, max, valid) in [
+            (0, 320, true),
+            (84, 320, true),
+            (-1, 320, false),
+            (320, 84, false),
+        ] {
+            let node: Node = serde_json::from_value(serde_json::json!({
+                "id": "content",
+                "type": "column",
+                "size": {"content": {"minPx": min, "maxPx": max}},
+                "children": [],
+            }))?;
+            let result = node.panels(Path::new("."), false, &mut BTreeMap::new());
+            assert_eq!(result.is_ok(), valid, "content bounds {min}..{max}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn updating_shipped_files_preserves_personal_mod_and_layout() -> Result<()> {
         let tmp = tempfile::tempdir()?;

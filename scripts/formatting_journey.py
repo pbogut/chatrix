@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -27,6 +28,16 @@ def run(app, server, until):
     def type_in(text, thread=False):
         x, y, _, h = app.button_bounds("Send" if thread else "Send message", 800 if thread else 440)
         app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "type", text)
+    def empty_room_draft():
+        try:
+            until("visible empty room draft", lambda: any(
+                int(word["left"]) >= 440 and word["text"].casefold().replace("vv", "w").startswith("write")
+                for word in app.words()))
+        except AssertionError:
+            app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/empty-draft-failure.png")
+            print("Visible after clearing:", " ".join(word["text"] for word in app.words()), flush=True)
+            print("Send bounds:", app.button_bounds("Send message"), flush=True)
+            raise
     def copy_draft(expected):
         def clipboard():
             app.xdo("key", "ctrl+a", "ctrl+c")
@@ -82,8 +93,73 @@ def run(app, server, until):
     app.see("CelandineLeaf", left=440)
     app.xdo("key", "Return")
     until("collapsed toolbar kept typing and submit in the editor", lambda: message("CelandineLeaf"))
-    app.see("Write", left=440)
+    empty_room_draft()
     print("PASS: collapsing a copied selection kept subsequent typing visible and Enter sent the current draft without another pointer click.", flush=True)
+    empty_send = app.button_bounds("Send message")
+    type_in("Meadow Poppy")
+    app.xdo("key", "shift+Return")
+    app.xdo("type", "Clover")
+    first = app.see("Poppy", left=440)
+    second = app.see("Clover", left=440)
+    assert int(second["top"]) > int(first["top"])
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/room-multiline.png")
+    lines = ["Cowslip", "Dahlia", "Elder", "Foxglove", "Gardenia", "Hyacinth",
+             "Iris", "Jasmine", "Kalmia", "Lilac", "Mimosa", "Nasturtium"]
+    copy_draft("Meadow Poppy\nClover")
+    app.xdo("key", "BackSpace")
+    empty_room_draft()
+    pasted = app.config / "multiline.txt"
+    pasted.write_text("\n".join(lines))
+    subprocess.run(["xclip", "-selection", "clipboard", "-i", str(pasted)], env=app.env, check=True)
+    until("multiline clipboard", lambda: app.run("xclip", "-selection", "clipboard", "-o").stdout == "\n".join(lines))
+    app.xdo("key", "ctrl+v")
+    app.see("Nasturtium", left=440)
+    app.xdo("key", "ctrl+Home")
+    top = app.see("Cowslip", left=440)
+    assert int(top["top"]) >= 400, top
+    app.xdo("key", "ctrl+End")
+    app.see("Nasturtium", left=440)
+    app.open_settings()
+    app.press_button("Appearance")
+    app.press_button("Text size: 16 px")
+    app.press_button("36")
+    app.press_button("Back to chat")
+    type_in("")
+    app.xdo("key", "ctrl+End")
+    app.see("Nasturtium", left=440)
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/room-multiline-large.png")
+    app.open_settings()
+    app.press_button("Appearance")
+    app.press_button("Text size: 36 px")
+    app.press_button("16 (default)")
+    app.press_button("Back to chat")
+    app.xdo("windowsize", app.window, 640, 740)
+    app.button_bounds("Personal text formatting")
+    app.see("Nasturtium", left=70)
+    app.xdo("windowsize", app.window, 1120, 740)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.button_bounds("Personal text formatting")
+    type_in("")
+    copy_draft("\n".join(lines))
+    app.press_button("Send message")
+    event = until("multiline draft after restart", lambda: message("Nasturtium"))
+    assert event["content"]["body"] == "\n".join(lines), event
+    empty_room_draft()
+    until("composer shrank after send", lambda: app.button_bounds("Send message") == empty_send)
+    wrapped = "Anemone " + "Buttercup " * 12 + "Verbena"
+    type_in(wrapped)
+    first = app.see("Anemone", left=440)
+    last = app.see("Verbena", left=440)
+    assert int(last["top"]) > int(first["top"]), (first, last)
+    app.xdo("windowsize", app.window, 640, 740)
+    app.see("Verbena", left=70)
+    copy_draft(wrapped)
+    app.xdo("key", "BackSpace")
+    app.xdo("windowsize", app.window, 1120, 740)
+    empty_room_draft()
+    print("PASS: the room composer grew for multiline and wrapped drafts, scrolled a twelve-line paste, and kept its last line visible at 36 px and in a narrow window. Restart retained the draft; Send delivered every line and restored the original height.", flush=True)
     type_in("Marigold")
     app.see("Marigold", left=440)
     app.xdo("key", "ctrl+a", "ctrl+b")

@@ -513,6 +513,20 @@ export default class Draft extends View {
             assert!(caret.top() >= state.input_bounds().top());
             assert!(caret.bottom() <= state.input_bounds().bottom());
         });
+        context.update(|window, cx| {
+            input.update(cx, |state, cx| state.set_value("", window, cx));
+        });
+        for _ in 0..3 {
+            context.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        context.update(|_, cx| {
+            let state = input.read(cx);
+            assert_eq!(state.scroll_offset().y, gpui::px(0.));
+            let (caret, line_height) = state.cursor_layout().unwrap();
+            assert!(state.input_bounds().size.height <= line_height.max(gpui::px(40.)));
+            assert!(caret.top() >= state.input_bounds().top());
+            assert!(caret.bottom() <= state.input_bounds().bottom());
+        });
     }
 
     #[gpui::test]

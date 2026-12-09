@@ -178,6 +178,8 @@ The selection bar uses native text geometry in both replaceable composers. `--fo
 
 The passive selection bar handles navigation keys only while one of its buttons has focus. Collapsing a copied selection keeps typing and Enter in the native editor. The formatting journey checks the visible text and received message without another pointer click. Editor wrappers keep stable IDs as popup controls change.
 
+The room composer grows with its draft through content-sized layout blocks. `--formatting` uses a personal composer to check explicit newlines, soft wrapping, a twelve-line paste, scrolling to both ends, 36 px text and a 640 px window. Restart restores all twelve lines; sending delivers them and restores the original compact height. Native tests check the caret after pasting into a height-limited editor and clearing it. `--layout` passes sidebar resizing, personal layout reload, independent devices, narrow navigation and scroll-anchor restoration.
+
 `--thread-activity` marks two threads read without opening them, checks both receipts on Synapse and restarts with the room draft intact. **My threads** finds replies and older threads started on another device. Reading someone else's thread does not add it.
 
 `--commands` completes a member mention and checks Bob's avatar in the picker, in the draft and after restart. Bob receives the linked Matrix ID and `m.mentions`. `--threads` checks a completed mention on a thread reply. The live suite decrypts an image with a mention in its caption.

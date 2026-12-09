@@ -864,6 +864,21 @@ impl ChatWindow {
         }
         self.panels.retain(|id, _| wanted.contains_key(id));
         self.panels.append(&mut additions);
+        fn fit_panels(node: &Node, panels: &BTreeMap<String, Panel>, cx: &mut App) {
+            match &node.kind {
+                Kind::Block { .. } => {
+                    if let Some(panel) = panels.get(&node.id) {
+                        panel.root.update(cx, |root, cx| {
+                            root.set_fit_content(matches!(node.size, Some(Size::Content { .. })), cx);
+                        });
+                    }
+                }
+                Kind::Row { children } | Kind::Column { children } => {
+                    for child in children { fit_panels(child, panels, cx); }
+                }
+            }
+        }
+        fit_panels(&layout, &self.panels, cx);
         self.backend.set_panel_availability(
             layout.has_condition(config::VisibleWhen::RoomDetails),
             layout.has_condition(config::VisibleWhen::MaximisedWidget),
@@ -1144,6 +1159,13 @@ impl ChatWindow {
             (node.size, node.resize)
         };
         match size {
+            Some(Size::Content { content }) => {
+                if in_column {
+                    element.h_auto().min_h(px(content.min_px)).max_h(px(content.max_px))
+                } else {
+                    element.w_auto().min_w(px(content.min_px)).max_w(px(content.max_px))
+                }.flex_none()
+            }
             Some(Size::TextScaled { em, min_px }) => {
                 let font_delta = self.backend.state.read().unwrap().appearance.font_delta;
                 let extent = px(min_px.max(em * (16. + f32::from(font_delta))));
