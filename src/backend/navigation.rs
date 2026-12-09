@@ -118,16 +118,26 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
 }
 
 fn preview_message(event: serde_json::Value) -> Option<serde_json::Value> {
+    preview_message_with_spoilers(event, &[])
+}
+
+fn preview_message_with_spoilers(event: serde_json::Value, revealed: &[String]) -> Option<serde_json::Value> {
+    use sha2::{Digest, Sha256};
     if event["type"] != "m.room.message" || event["content"]["m.relates_to"]["rel_type"] == "m.replace" {
         return None;
     }
     let content = event.pointer("/unsigned/m.relations/m.replace/content/m.new_content")
         .unwrap_or(&event["content"]);
+    let (html, controls) = match crate::spoilers::formatted_preview(content, revealed) {
+        Some((html, controls)) => (Some(html), controls),
+        None => (None, Vec::new()),
+    };
     Some(serde_json::json!({
         "eventId":event["event_id"].as_str()?, "sender":event["sender"].as_str()?,
         "timestamp":event["origin_server_ts"].as_u64()?,
         "body":crate::spoilers::preview(content, "Removed message"),
-        "formattedBody":crate::spoilers::formatted_preview(content),
+        "formattedBody":html, "spoilers":controls,
+        "version":hex::encode(Sha256::digest(serde_json::to_vec(content).ok()?)),
     }))
 }
 
@@ -549,6 +559,28 @@ impl Actor {
             if s.preview_generation == generation { s.preview_event = Some(event); }
         });
         Ok(page)
+    }
+
+    pub(super) async fn preview_linked_room_spoilers(
+        &self, expected: &str, event: &str, version: &str, revealed: Vec<String>,
+    ) -> Result<serde_json::Value> {
+        use matrix_sdk::ruma::api::client::context::get_context::v3::Request;
+        let (link, generation) = {
+            let state = self.handle.state.read().unwrap();
+            let RoomListPage::LinkedRoom(link) = &state.room_list_page
+            else { anyhow::bail!("open a room link first"); };
+            (link.clone(), state.preview_generation)
+        };
+        ensure!(link.room.as_str() == expected, "room link changed");
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let mut request = Request::new(link.room, EventId::parse(event)?);
+        request.limit = 0u32.into();
+        let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
+        let event = page.event.context("preview message unavailable")?.deserialize_as_unchecked()?;
+        let message = preview_message_with_spoilers(event, &revealed).context("message has no readable preview")?;
+        ensure!(message["version"] == version, "preview message changed; refresh before revealing");
+        ensure!(self.handle.state.read().unwrap().preview_generation == generation, "room link changed");
+        Ok(message)
     }
 
     async fn visit_linked_room(

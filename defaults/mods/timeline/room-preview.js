@@ -1,10 +1,31 @@
 import { div, list } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink } from "chatrix";
 
 export class RoomPreview {
   constructor(room, event) {
     this.room = room; this.event = event; this.messages = []; this.busy = false; this.loaded = false;
+    this.spoilers = new Map();
+  }
+  toggleSpoiler(message, row, key, cx) {
+    if (row.busy) return;
+    const hide = row.keys.includes(key);
+    const keys = hide ? row.keys.filter(k => k !== key && !k.startsWith(key + ".")) : [...row.keys, key];
+    if (hide) row.result = message;
+    if (!keys.length) { row.keys = []; cx.notify(); return; }
+    row.busy = true; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const result = await previewLinkedRoomSpoilers(this.room, message.eventId, message.version, keys);
+        const link = roomListPage().linkedRoom;
+        if (link?.room === this.room && link.event === this.event
+            && this.spoilers.get(message.eventId) === row
+            && this.messages.find(m => m.eventId === message.eventId)?.version === result.version) {
+          row.result = result; row.keys = keys;
+        }
+      } catch (error) { row.result = message; row.keys = []; this.error = String(error); }
+      finally { row.busy = false; cx.notify(); }
+    });
   }
   load(cx, mode = "latest") {
     if (this.busy) return;
@@ -70,6 +91,12 @@ export class RoomPreview {
       .child(div().flex_1().min_h(0).child(list("preview-history-" + this.room + "-" + (this.event || "latest"), this.messages.length,
         i => this.messages[i].eventId, i => {
           const message = this.messages[i];
+          let spoiler = this.spoilers.get(message.eventId);
+          if (!spoiler || spoiler.version !== message.version) {
+            spoiler = {version:message.version, keys:[], result:message, busy:false};
+            this.spoilers.set(message.eventId, spoiler);
+          }
+          const shown = spoiler.result;
           return v_flex().w_full().px(16).py(8).gap(4)
             .when(message.eventId === this.focus, el => el.bg(colors.messageHighlight)
               .child(div().text_size(12 + fontDelta).child("Linked message")))
@@ -77,15 +104,30 @@ export class RoomPreview {
               .child(div().flex_1().truncate().font_semibold().child(message.sender))
               .child(div().text_size(12 + fontDelta).text_color(colors.muted)
                 .child(formatTimestamp(message.timestamp)?.clock || "")))
-            .child(message.formattedBody
-              ? TextView.html("preview-" + message.eventId, message.formattedBody).scrollable(false)
+            .child(shown.formattedBody
+              ? TextView.html("preview-" + message.eventId, shown.formattedBody).scrollable(false)
                 .item_link("https://matrix.to/#/").item_link("matrix:")
                 .text_size(16 + fontDelta).text_color(colors.text)
-              : SelectableText.new("preview-" + message.eventId, message.body, i).min_w(0));
+              : SelectableText.new("preview-" + message.eventId, message.body, i).min_w(0))
+            .children(shown.spoilers.map(({key, reason, visible}, index) => {
+              const label = (visible ? "Hide preview spoiler" : "Reveal preview spoiler")
+                + (shown.spoilers.length > 1 ? ` ${index + 1}` : "") + (reason ? ": " + reason : "");
+              const action = "preview-spoiler:" + JSON.stringify([message.eventId, key]);
+              return Button.new(action).item_action(action).accessibility_label(label)
+                .px(8).py(5).rounded(6).cursor_pointer().disabled(spoiler.busy)
+                .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected)).child(label);
+            }));
         }, {followTail:true, scrollTo:this.scrollTo}).size_full().on_last_visible_item((id, cx) => {
           const atEnd = id === this.messages.at(-1)?.eventId;
           if (atEnd !== this.atEnd) { this.atEnd = atEnd; cx.notify(); }
         }).on_item_click((id, cx) => {
+          if (id.startsWith("preview-spoiler:")) {
+            const [event, key] = JSON.parse(id.slice("preview-spoiler:".length));
+            const message = this.messages.find(m => m.eventId === event), row = this.spoilers.get(event);
+            if (message && row && row.version === message.version
+                && row.result.spoilers.some(control => control.key === key)) this.toggleSpoiler(message, row, key, cx);
+            return;
+          }
           if (id.startsWith("https://matrix.to/#/") || id.startsWith("matrix:")) {
             cx.spawn(async cx => {
               try { await openMatrixLink(id); } catch (error) { this.error = String(error); }

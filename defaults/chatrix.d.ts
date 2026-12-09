@@ -202,13 +202,17 @@ declare module "chatrix" {
   }>;
   export interface LinkedRoomPreviewPage {
     /** formattedBody is sanitized HTML with spoilers concealed, reply fallbacks and images removed. */
-    messages: {eventId: string; sender: string; timestamp: number; body: string; formattedBody: string | null}[];
+    messages: {eventId: string; sender: string; timestamp: number; body: string; formattedBody: string | null;
+      version: string; spoilers: {key: string; reason: string; visible: boolean}[]}[];
     next: string | null;
   }
   /** Read text previews without joining. Pass next as before to load an older page. */
   export function previewLinkedRoomMessages(roomId: string, before?: string): Promise<LinkedRoomPreviewPage>;
   /** Read the currently linked message and nearby text without joining. Validates both link IDs. */
   export function previewLinkedRoomEvent(roomId: string, eventId: string): Promise<LinkedRoomPreviewPage & {focus: string}>;
+  /** Fetch a message with only the requested spoiler keys revealed. Rejects a changed message version or room link.
+   * Default pages and live snapshots remain concealed. Discard revealed text when version changes. */
+  export function previewLinkedRoomSpoilers(roomId: string, eventId: string, version: string, revealed: string[]): Promise<LinkedRoomPreviewPage["messages"][number]>;
   /** Latest page polled by Rust every five seconds while online and a preview is open.
    * History contains refreshed previously read pages after streamed edits/redactions.
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */

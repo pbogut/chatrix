@@ -248,9 +248,34 @@ def run(app, server, until, stop):
         text if "PreviewBold" in text and "[Spoiler]" in text else None
     ) if (text := app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout) else None)
     assert "SecretPetal" not in copied and "secret.test" not in copied and "ReplyFallback" not in copied, copied
+    app.press_button("Reveal preview spoiler")
+    secret = app.see("SecretPetal", left=440)
+    app.xdo("mousemove", "--window", app.window, int(secret["left"]), int(secret["top"]) + int(secret["height"]) // 2,
+            "mousedown", 1, "mousemove", "--window", app.window,
+            int(secret["left"]) + int(secret["width"]) + 2, int(secret["top"]) + int(secret["height"]) // 2,
+            "mouseup", 1, "key", "ctrl+c")
+    until("copied revealed preview spoiler", lambda: "SecretPetal" in app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
+    app.press_button("Hide preview spoiler")
+    app.see("[Spoiler]", left=440)
+    assert not any(word["text"] == "SecretPetal" for word in app.words())
+    start = app.see("PreviewBold", left=440)
+    end = app.see("[Spoiler]", left=440)
+    app.xdo("mousemove", "--window", app.window, int(start["left"]), int(start["top"]) + int(start["height"]) // 2,
+            "mousedown", 1, "mousemove", "--window", app.window,
+            int(end["left"]) + int(end["width"]) + 3, int(end["top"]) + int(end["height"]) // 2,
+            "mouseup", 1, "key", "ctrl+c")
+    until("copied reconcealed preview spoiler", lambda: (
+        "[Spoiler]" in (text := app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
+        and "SecretPetal" not in text))
+    app.press_button("Reveal preview spoiler")
+    app.see("SecretPetal", left=440)
     app.run("import", "-window", app.window, str(artifacts / "formatted-preview.png"))
     layout_file.write_text(original_layout)
     app.see("PreviewBold", left=440)
+    app.button_bounds("Reveal preview spoiler")
+    assert not any(word["text"] == "SecretPetal" for word in app.words())
+    app.press_button("Reveal preview spoiler")
+    app.see("SecretPetal", left=440)
     api(f"rooms/{gallery}/send/m.room.message/gallery-formatted-edit", {
         "msgtype": "m.text", "body": "* EditedFallback SecretEdited",
         "m.new_content": {
@@ -261,7 +286,25 @@ def run(app, server, until, stop):
         "m.relates_to": {"rel_type": "m.replace", "event_id": rich},
     }, owner, "PUT")
     app.see("PreviewEditedBold", left=440)
+    app.button_bounds("Reveal preview spoiler")
     assert not any(word["text"] in ("SecretEdited", "EditedFallback") for word in app.words())
+    app.press_button("Reveal preview spoiler")
+    app.see("SecretEdited", left=440)
+    api(f"rooms/{gallery}/send/m.room.message/gallery-hidden-edit", {
+        "msgtype": "m.text", "body": "* EditedFallback SecretRevised",
+        "m.new_content": {
+            "msgtype": "m.text", "body": "EditedFallback SecretRevised",
+            "format": "org.matrix.custom.html",
+            "formatted_body": '<strong>PreviewEditedBold</strong> <span data-mx-spoiler>SecretRevised</span>',
+        },
+        "m.relates_to": {"rel_type": "m.replace", "event_id": rich},
+    }, owner, "PUT")
+    app.button_bounds("Reveal preview spoiler")
+    assert not any(word["text"] in ("SecretEdited", "SecretRevised") for word in app.words())
+    app.press_button("Reveal preview spoiler")
+    app.see("SecretRevised", left=440)
+    app.press_button("Hide preview spoiler")
+    print("PASS: preview spoilers revealed and reconcealed, copying followed visibility, mod replacement concealed them, and formatted and hidden-only edits required fresh reveal.", flush=True)
     print("PASS: shipped and personal preview timelines rendered bold, italic and code text, copied concealed spoilers without hidden text, removed reply fallbacks and received a formatted edit.", flush=True)
     print("PASS: public previews received new messages, edits and redactions without Refresh, kept an older page in place until New messages was pressed, and continued updating with a replacement timeline mod.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]

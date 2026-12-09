@@ -181,7 +181,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let bodies: Vec<_> = messages.iter().filter_map(|message| message["body"].as_str()).collect();
     ensure!(bodies.starts_with(&["BeforeMarker", "PreviewMarker", "AfterMarker"]), "context order changed: {bodies:?}");
     ensure!(context["focus"] == marker.response.event_id.as_str(), "context focus missing");
-    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 5)),
+    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 7)),
         "event preview exposed extra fields");
     let stale = backend.request(Command::Room(RoomAction::PreviewLinkedRoomEvent {
         room: linked.room_id().to_string(), event: after.response.event_id.to_string(),
@@ -216,6 +216,27 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ensure!(!backend.state.read().unwrap().rooms.iter().any(|room| room.id == public.room_id().as_str()),
         "preview API added a room to the joined list");
     println!("PASS: the preview API paged through 31 unjoined messages, concealed spoilers and removed text, and created no membership.");
+    let spoiler = &messages[29];
+    let spoiler_id = spoiler["eventId"].as_str().unwrap();
+    let version = spoiler["version"].as_str().unwrap();
+    let key = spoiler["spoilers"][0]["key"].as_str().context("missing preview spoiler control")?;
+    let reveal = |revealed| Command::Room(RoomAction::PreviewLinkedRoomSpoilers {
+        room: public.room_id().to_string(), event: spoiler_id.into(), version: version.into(), revealed,
+    });
+    let shown = backend.request(reveal(vec![key.into()])).await?;
+    ensure!(shown["formattedBody"].as_str().is_some_and(|html| html.contains("SecretBlossom")),
+        "explicit reveal did not return spoiler text");
+    let hidden = backend.request(reveal(vec![])).await?;
+    ensure!(!hidden.to_string().contains("SecretBlossom"), "concealed response retained hidden text");
+    public.send_raw("m.room.message", serde_json::json!({
+        "msgtype":"m.text", "body":"* SecretChanged",
+        "m.new_content":{"msgtype":"m.text", "body":"SecretChanged", "format":"org.matrix.custom.html",
+            "formatted_body":"<span data-mx-spoiler>SecretChanged</span>"},
+        "m.relates_to":{"rel_type":"m.replace", "event_id":spoiler_id},
+    })).await?;
+    let error = backend.request(reveal(vec![key.into()])).await.expect_err("stale spoiler version revealed");
+    ensure!(error.to_string().contains("preview message changed"), "{error}");
+    println!("PASS: the shared preview API revealed and concealed a spoiler, then rejected reveal after a hidden-only edit changed its version.");
     wait(&backend, "native preview snapshot", |s| s.preview_update.as_ref().is_some_and(|update|
         update.page.as_ref().is_some_and(|page| page["messages"].as_array().is_some_and(|messages|
             messages.iter().any(|message| message["body"] == "Preview29"))))).await?;

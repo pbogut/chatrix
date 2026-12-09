@@ -51,15 +51,15 @@ pub fn render(source: &str, revealed: &[String]) -> Value {
     json!({"html":html.to_string(), "controls":controls})
 }
 
-/// Display-only public preview HTML. Hidden content never reaches a mod.
-pub fn formatted_preview(content: &Value) -> Option<String> {
+/// Display-only public preview HTML. Only explicitly revealed spoilers reach a mod.
+pub fn formatted_preview(content: &Value, revealed: &[String]) -> Option<(String, Vec<Value>)> {
     use matrix_sdk::ruma::html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html};
     if content["format"] != "org.matrix.custom.html" {
         return None;
     }
     let source = sanitize_html(content["formatted_body"].as_str()?,
         HtmlSanitizerMode::Strict, RemoveReplyFallback::Yes);
-    let (html, _) = masked(&source, &[]);
+    let (html, controls) = masked(&source, revealed);
     fn remove_images(html: &Html, node: NodeRef) {
         if node.as_element().is_some_and(|e| e.name.local.as_ref() == "img") {
             html.remove_from_parent(&node);
@@ -72,7 +72,7 @@ pub fn formatted_preview(content: &Value) -> Option<String> {
     for node in html.children() {
         remove_images(&html, node);
     }
-    Some(html.to_string())
+    Some((html.to_string(), controls))
 }
 
 pub fn preview(content: &Value, fallback: &str) -> String {
@@ -122,14 +122,17 @@ mod tests {
             "format": "org.matrix.custom.html",
             "formatted_body": r#"<mx-reply><blockquote>QuotedFallback</blockquote></mx-reply><b>Fern</b><em>Moss</em><code>Stem</code><span data-mx-spoiler><a href="https://secret.test">HiddenLeaf</a><span data-mx-spoiler>NestedLeaf</span></span><img src="mxc://example.org/leaf" alt="ImageLeaf"><a href="javascript:alert(1)" onclick="bad()">Link</a>"#
         });
-        let html = formatted_preview(&content).unwrap();
+        let (html, controls) = formatted_preview(&content, &[]).unwrap();
         for expected in ["<b>Fern</b>", "<em>Moss</em>", "<code>Stem</code>", "[Spoiler]"] {
             assert!(html.contains(expected), "{html}");
         }
         for absent in ["QuotedFallback", "HiddenLeaf", "NestedLeaf", "secret.test", "<img", "mxc:", "javascript:", "onclick"] {
             assert!(!html.contains(absent), "{html}");
         }
-        assert!(formatted_preview(&json!({"body":"<b>Plain</b>"})).is_none());
+        let key = controls[0]["key"].as_str().unwrap().to_owned();
+        let (shown, _) = formatted_preview(&content, &[key]).unwrap();
+        assert!(shown.contains("HiddenLeaf") && !shown.contains("NestedLeaf"), "{shown}");
+        assert!(formatted_preview(&json!({"body":"<b>Plain</b>"}), &[]).is_none());
     }
 
     #[test]

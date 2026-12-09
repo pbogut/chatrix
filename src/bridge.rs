@@ -688,6 +688,7 @@ pub fn chat(
         "previewLinkedRoom",
         "previewLinkedRoomMessages",
         "previewLinkedRoomEvent",
+        "previewLinkedRoomSpoilers",
         "knockRoom",
         "leaveRoom",
         "forgetRoom",
@@ -778,6 +779,10 @@ pub fn chat(
                 },
                 "previewLinkedRoomEvent" => RoomAction::PreviewLinkedRoomEvent {
                     room: id, event: args.string(1)?.into(),
+                },
+                "previewLinkedRoomSpoilers" => RoomAction::PreviewLinkedRoomSpoilers {
+                    room: id, event: args.string(1)?.into(), version: args.string(2)?.into(),
+                    revealed: string_array(args.value(3)?)?,
                 },
                 "knockRoom" => RoomAction::Knock(id, args.string(1)?.into(), via(2)?),
                 "leaveRoom" => RoomAction::Leave(id),
