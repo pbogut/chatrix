@@ -19,20 +19,38 @@ def run(alice, laptop, until):
         until("suggestions closed", lambda: app.color_area((42, 191, 206), "550x100+550+550") < 240)
         return elapsed
 
-    def settings():
-        alice.xdo("key", "ctrl+comma")
-        alice.press_button("Preferences")
+    def explorer():
+        alice.type_message("/devtools")
+        alice.press_button("Send message")
+        alice.press_button("Settings explorer")
+        alice.press_button("autocompleteDelay")
+        assert not any(name in json.loads(alice.accessible_controls()) for name in
+                       ("Edit Account", "Edit Shared room", "Edit Your account in this room", "Edit Room on this device"))
+    def value(number):
+        until("autocomplete explorer value", lambda: {
+            "Value: " + str(number), "Value in this room: " + str(number)
+        }.issubset(set(json.loads(alice.accessible_controls("--status")))))
+    def edit(text):
+        alice.click("JSON", dy=34)
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", "--", text)
+        alice.press_button("Save setting value")
 
     baseline = measure(alice)
-    settings()
-    x, y, width, _ = until("delay editor", lambda: json.loads(alice.accessible_controls("--bounds", "Save autocomplete delay").strip() or "null"))
-    alice.xdo("mousemove", "--window", alice.window, x + width // 2, y - 20, "click", 1, "key", "ctrl+a", "type", "2400")
-    alice.see("2400")
-    alice.press_button("Save autocomplete delay")
-    until("saved device delay", lambda: "Use default autocomplete delay" in json.loads(alice.accessible_controls()))
-    stored = json.loads((alice.data / alice.session()["store"] / "appearance.json").read_text())
+    explorer()
+    value(200)
+    path = alice.data / alice.session()["store"] / "appearance.json"
+    previous = json.loads(path.read_text())
+    alice.press_button("Edit Device")
+    for invalid in ("true", "-1", "1.5", "4294967296", '"200"'):
+        edit(invalid)
+        alice.see("integer")
+        assert json.loads(path.read_text()) == previous
+    edit("2400")
+    value(2400)
+    stored = json.loads(path.read_text())
     assert stored["autocompleteDelay"] == 2400, stored
-    alice.press_button("Back to chat")
+    alice.press_button("Close")
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{"autocompleteDelay":900}}))
@@ -41,11 +59,15 @@ def run(alice, laptop, until):
     slow = measure(alice)
     other = measure(laptop)
     assert 2.3 <= slow and max(baseline, other) < 1 and slow - other > 1.6, (baseline, slow, other)
-    settings()
-    alice.press_button("Use default autocomplete delay")
-    until("reset device delay", lambda: "Use default autocomplete delay" not in json.loads(alice.accessible_controls()))
-    alice.press_button("Back to chat")
+    explorer()
+    value(2400)
+    alice.press_button("Edit Device")
+    edit("null")
+    value(900)
+    assert "autocompleteDelay" not in json.loads(path.read_text())
+    alice.press_button("Close")
     inherited = measure(alice)
     assert .8 <= inherited < slow - .5, (baseline, inherited, slow)
     print(f"PASS: first member suggestion in {baseline:.2f}s by default, {slow:.2f}s after saving 2400 ms and restarting, "
           f"{other:.2f}s on the other device, and {inherited:.2f}s after restoring the 900 ms deployment default.", flush=True)
+    print("PASS: the explorer exposed only device editing for autocomplete delay, rejected invalid types and out-of-range values without changing saved preferences, and reset to the deployment value with null.", flush=True)

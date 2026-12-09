@@ -431,12 +431,18 @@ impl Appearance {
             settings.insert(
                 key.into(),
                 serde_json::json!({
+                    "type":"boolean", "scopes":["device", "account", "config"],
                     "device":device, "account":account, "config":config, "default":default, "locked":locked,
                     "accountEffective":!locked && account.or(config).unwrap_or(default),
                     "effective":!locked && device.or(account).or(config).unwrap_or(default),
                 }),
             );
         }
+        settings.insert("autocompleteDelay".into(), serde_json::json!({
+            "type":"integer", "minimum":0, "maximum":u32::MAX, "scopes":["device", "config"],
+            "device":self.autocomplete_delay, "config":defaults.autocomplete_delay, "default":200,
+            "effective":self.autocomplete_delay.or(defaults.autocomplete_delay).unwrap_or(200),
+        }));
         settings.into()
     }
 

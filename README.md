@@ -62,6 +62,8 @@ Selection wrapping and leading-mention punctuation use the same scope order. The
 
 The explorer also edits `scrollToBottomOnMessageSent`. It shows device, account and deployment values separately; `null` removes an override.
 
+`autocompleteDelay` accepts a nonnegative integer in milliseconds, or `null` to inherit. The explorer exposes only its device override and read-only deployment value. Invalid types and values outside the stored 32-bit range leave the preference unchanged.
+
 With Developer mode on, a space's menu offers **See room timeline (devtools)**. This opens the space's own Matrix events. Back and Forward switch between it and the previous room, with separate drafts.
 
 To verify another session on your account by fingerprint, copy its device ID and fingerprint from **Settings > Encryption** on that device. Enter `/verify <device-id> <fingerprint>` in the room composer on a device with your signing keys. Compare the details in the confirmation before choosing **Verify session**.

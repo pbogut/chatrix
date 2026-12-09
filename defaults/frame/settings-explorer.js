@@ -16,6 +16,7 @@ const settings = [
   ["MessageComposerInput.surroundWith", "MessageComposerInput.surroundWith"],
   ["MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon"],
   ["scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent"],
+  ["autocompleteDelay", "autocompleteDelay"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
@@ -52,7 +53,11 @@ export class SettingsExplorer {
     let value;
     try {
       value = JSON.parse(this.edit.value());
-      if (value !== null && typeof value !== "boolean") throw new Error("Enter true, false or null to inherit");
+      const definition = details().composerSettings[this.setting[0]];
+      if (value !== null && definition?.type === "integer") {
+        if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
+          throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && typeof value !== "boolean") throw new Error("Enter true, false or null to inherit");
     } catch (e) { this.error = String(e.message || e); cx.notify(); return; }
     const [name, key] = this.setting, scope = this.scope;
     const stored = value == null ? "" : String(name === key ? value : !value);
@@ -100,7 +105,7 @@ export class SettingsExplorer {
         .child(label(effective).role("status").accessibility_label(effective))
         .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));
       for (const [scope, title] of scopes) {
-        if (composer && !["device", "account", "config"].includes(scope)) continue;
+        if (composer && !composer.scopes.includes(scope)) continue;
         if (badges && scope !== "personal" && scope !== "account") continue;
         if (scope === "shared" && this.setting[0] === "showReadReceipts") continue;
         page.child(label(title + ": " + JSON.stringify(this.value(scope))))
