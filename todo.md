@@ -54,6 +54,8 @@ The guest room composer offers sign-in and registration instead of send and atta
 
 The guest Threads panel offers the same authentication routes without making a thread-list request, which Synapse rejects for guests. `--guest` cancels both routes and keeps the room and guest session. `--threads` still passes its authenticated history, draft, receipt, image, voice, location and navigation checks.
 
+`--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
+
 - [x] Use [LoggedInView, LeftPanel, RoomView and RightPanel][element-layout] to match panel order, initial widths, resize handles, collapsed states and narrow-window navigation. `--reference` opens room info from the title and General settings from the room avatar. `--layout` opens settings from the account menu, drags and restores both sidebars, and selects a room at 640 px. Opening and closing room details keeps an older message at the same height and returns typing to the same room draft.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.
 - [ ] Match the spaces rail and room list: account menu, Home, space switcher, search, room creation, filters, favourites, DMs, invites, unread counts, mentions, previews and ordering. Include empty, loading, offline and long-list states.

@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, Button, InputState, Input } from "gpui-base";
 import { profile, openProfile, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
-  startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson } from "chatrix";
+  startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson, isGuest } from "chatrix";
 import { avatar } from "./avatar.js";
 
 export default class Profile extends View {
@@ -28,6 +28,10 @@ export default class Profile extends View {
       await setContactLabel(id, label);
       this.note = label.trim() ? "Contact saved" : "Contact removed";
     });
+  }
+  accountAction(cx, operation) {
+    if (isGuest()) { openSettings("register"); return; }
+    this.run(cx, operation);
   }
   render(cx) {
     const p = profile();
@@ -67,14 +71,14 @@ export default class Profile extends View {
         this.label.set_value(""); this.save(cx);
       })))
       .when(!p.own, el => el
-        .child(button("dm", "Message", cx => this.run(cx, () => startDM(p.id))))
-        .child(button("verify", "Verify identity", cx => this.run(cx, () => verifyContact(p.id))))
+        .child(button("dm", "Message", cx => this.accountAction(cx, () => startDM(p.id))))
+        .child(button("verify", "Verify identity", cx => this.accountAction(cx, () => verifyContact(p.id))))
         .when(!!selectedRoom() && !p.shared.includes(selectedRoom()), row => row.child(
-          button("invite", "Invite to this room", cx => this.run(cx, () => invitePerson(p.id, selectedRoom())))))
+          button("invite", "Invite to this room", cx => this.accountAction(cx, () => invitePerson(p.id, selectedRoom())))))
         .child(button("ignore", p.ignored ? "Unignore user" : "Ignore user",
-          cx => this.run(cx, () => setIgnored(p.id, !p.ignored)))))
+          cx => this.accountAction(cx, () => setIgnored(p.id, !p.ignored)))))
       .when(p.own, el => el.child(button("account", "Account settings", () => openSettings())))
-      .when(!p.own && !!room, el => el.child(button("moderate", "Room moderation", cx => this.run(cx, async () => {
+      .when(!p.own && !!room, el => el.child(button("moderate", "Room moderation", cx => this.accountAction(cx, async () => {
         this.confirm = null;
         const allowed = await moderationActions(p.id, room);
         if (this.context === context) this.moderation = allowed;

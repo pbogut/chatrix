@@ -59,6 +59,9 @@ def run(app, server, until, stop):
         assert json.loads(session_file.read_text())["session"] == original["session"]
     print("PASS: guest chat and space creation opened registration; cancellation retained the same guest.", flush=True)
     app.press_button("Explore Public Rooms")
+    app.press_button("Create with this name")
+    app.button_bounds("Continue to create an account")
+    app.press_button("Cancel")
     app.press_button("Search public rooms")
     app.press_button("GuestGarden")
     app.see("GuestMarigold")
@@ -75,6 +78,18 @@ def run(app, server, until, stop):
     print("PASS: the guest composer offered sign-in and registration instead of unavailable sending controls; both cancellations restored the timeline.", flush=True)
     assert "Guest access not allowed" not in " ".join(row["text"] for row in app.words())
     app.run("import", "-window", app.window, str(artifacts / "guest-history.png"))
+    assert "Dismiss sections announcement" not in json.loads(app.accessible_controls())
+    app.open_room_people()
+    app.click("alice", left=app.member_text_x())
+    for action in ("Message", "Verify identity", "Ignore user", "Room moderation"):
+        app.press_button(action)
+        app.button_bounds("Continue to create an account")
+        app.press_button("Cancel")
+        app.button_bounds("Close profile")
+        assert json.loads(session_file.read_text())["session"] == original["session"]
+    app.press_button("Close profile")
+    app.press_button("Close")
+    print("PASS: guest directory creation and account-only profile actions opened registration; cancellation kept the profile, room and session.", flush=True)
     threads = until("room threads button", lambda: next((name for name in json.loads(app.accessible_controls())
         if name == "Threads" or name.startswith("Threads: ")), None))
     app.press_button(threads)

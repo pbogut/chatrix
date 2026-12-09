@@ -6,7 +6,7 @@ import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
-import { dismissSectionsAnnouncement, roomCreationPolicy } from "chatrix";
+import { dismissSectionsAnnouncement, roomCreationPolicy, isGuest, openSettings } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -256,7 +256,7 @@ export default class Rooms extends View {
       }) : div().child("Private"))
       .child(policy.locked ? div().child(encrypted ? "Encryption required by server" : "Encryption disabled by server")
         : button("encryption", encrypted ? "Encryption: on" : "Encryption: off", cx => { this.encrypted = !encrypted; cx.notify(); }))
-      .child(button("create", "Create with this name", cx => this.run(cx, async () => {
+      .child(button("create", "Create with this name", cx => isGuest() ? openSettings("register") : this.run(cx, async () => {
         await createRoom(value(), !!this.public, encrypted); showRoomListPage("rooms");
       })))
       .when(other.length > 0, el => el.child(div().font_semibold().child("Invitations and past rooms"))
@@ -793,7 +793,7 @@ export default class Rooms extends View {
             if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.movingRoom = null; this.notice = ""; cx.notify(); }
           }))
         .child(Scrollbar.vertical(id).absolute().inset_0()))
-      .when(!sectionsAnnouncementSeen && connection() === "online" && !target && !this.optionsOpen && !this.spaceMenu, el =>
+      .when(!isGuest() && !sectionsAnnouncementSeen && connection() === "online" && !target && !this.optionsOpen && !this.spaceMenu, el =>
         el.child(v_flex().p(8).gap(4).rounded(6).bg(colors.field)
           .child(div().font_semibold().child("Introducing Sections"))
           .child(div().text_size(13 + fontDelta).child(showSections
