@@ -64,6 +64,8 @@ The collapsed Home control now uses an 18 px house icon inside a 40 px selection
 
 `--room-activity` checks Home's notification badge. Quiet activity shows a grey dot when enabled, except in low-priority rooms. The choice survives restart and reset hides the dot. Enter on the expanded badge opens an unread mention. Reading it clears the counter; Mark unread shows a green dot and muting removes it. Returning to the original room restores its draft.
 
+`--space-tree` sends a mention into a nested room with two parent paths, a direct link and a cycle. Every ancestor counts it once. Enter on Nursery's badge opens that room in Nursery; reading clears both paths. Mark unread survives restart. An invitation linked to Orchard appears in both Orchard and Home. Declining through Orchard's badge removes the invitation count and keeps the existing unread dot and workshop draft.
+
 `--spaces` opens the rail's Create space button by pointer, Space and Enter. Expanding the rail adds its label. The journey creates private and public spaces, checks their server state and alias, and restores the selected space after restart.
 
 `--public-spaces` disables public creation in Element and Chatrix through `UIFeature.allowCreatingPublicSpaces`. Both create private spaces without aliases. Chatrix keeps the restriction after restart, rejects a public request from a personal mod and restores the public selector when the deployment removes the key. Another device and the open draft are unaffected.

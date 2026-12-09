@@ -6,8 +6,9 @@ from urllib.request import Request, urlopen
 
 def run(app, second_device, server, until):
     headers = {"Authorization": "Bearer " + app.session()["session"]["access_token"], "Content-Type": "application/json"}
-    def api(method, path, body):
-        req = Request(server + "/_matrix/client/v3/" + path, json.dumps(body).encode(), headers, method=method)
+    def api(method, path, body, token=None):
+        auth = {**headers, "Authorization":"Bearer " + token} if token else headers
+        req = Request(server + "/_matrix/client/v3/" + path, json.dumps(body).encode(), auth, method=method)
         with urlopen(req) as response:
             return json.load(response)
 
@@ -68,3 +69,57 @@ def run(app, second_device, server, until):
     laptop.press_button("Expand Orchard")
     branch(laptop, "Collapse Orchard / Alder", "Sapling")
     print("PASS: the shared Alder branch stayed collapsed under Orchard and expanded under Nursery after restart. A second device started with both roots collapsed. Selecting Sapling kept the chat and its draft. The link back to Alder did not repeat the branch.", flush=True)
+
+    home_before = {name for name in controls(app) if name.startswith("Home:")}
+    room = api("POST", "createRoom", {"name":"Seedling", "invite":["@bob:chatrix.test"]})["room_id"]
+    token = api("POST", "login", {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"bob"},
+                                "password":"chatrix-test-password"})["access_token"]
+    api("POST", "join/" + quote(room, safe=""), {}, token)
+    for parent in ("Orchard", "Sapling"):
+        api("PUT", "rooms/" + quote(spaces[parent], safe="") + "/state/m.space.child/" + quote(room, safe=""),
+            {"via":["chatrix.test"]})
+    marked = "user/%40alice%3Achatrix.test/rooms/" + quote(room, safe="") + "/account_data/m.marked_unread"
+    api("PUT", "rooms/" + quote(room, safe="") + "/send/m.room.message/seedling",
+        {"msgtype":"m.text", "body":"Sprouting", "m.mentions":{"user_ids":["@alice:chatrix.test"]}}, token)
+    def badge(name, unread=False):
+        return name + (": marked unread" if unread else ": 1 notifications, mentions or invitations") + ". Open first unread room"
+    for device in (app, laptop):
+        branch(device, *(badge(name) for name in ("Orchard", "Nursery", "Alder", "Sapling")))
+    assert {name for name in controls(app) if name.startswith("Home:")} == home_before, "a space child leaked into Home"
+    label = badge("Nursery")
+    until("space badge focused", lambda: app.accessible_controls("--focus-if-present", label).strip() == "focused")
+    app.xdo("key", "Return")
+    until("badge opened nested room in Nursery", lambda: app.selected() == room
+          and json.loads(selection.read_text())["space"] == spaces["Nursery"])
+    until("reading cleared every shared ancestor", lambda: not any(
+        name.startswith(("Orchard:", "Nursery:", "Alder:", "Sapling:")) for name in controls(app)))
+    app.press_button("All")
+    app.click("Encrypted", left=180, right=560)
+    app.see("Grafting")
+    api("PUT", marked, {"unread":True})
+    branch(app, badge("Orchard", True), badge("Nursery", True))
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("Grafting")
+    branch(app, badge("Orchard", True), badge("Nursery", True))
+    print("PASS: both paths and every nested ancestor counted the shared room's mention once, despite the cycle and direct link. Home excluded the space child. Enter opened the target in Nursery and reading cleared both paths. Restart restored the marked-unread indicators and the original draft.", flush=True)
+    def home_count():
+        label = next((name for name in controls(app) if name.startswith("Home:")), None)
+        return int(label.split(": ")[1].split()[0]) if label else 0
+    before = home_count()
+    invitation = api("POST", "createRoom", {"name":"Glasshouse", "invite":["@alice:chatrix.test"]}, token)["room_id"]
+    api("PUT", "rooms/" + quote(spaces["Orchard"], safe="") + "/state/m.space.child/" + quote(invitation, safe=""),
+        {"via":["chatrix.test"]})
+    branch(app, badge("Orchard"))
+    until("Home includes the space invitation", lambda: home_count() == before + 1)
+    app.press_button("Home")
+    app.button_bounds("Invitation to Glasshouse")
+    app.press_button(badge("Orchard"))
+    app.press_button("Decline")
+    app.press_button("Confirm decline")
+    branch(app, badge("Orchard", True))
+    until("declining cleared Home's invitation count", lambda: home_count() == before)
+    assert app.selected() == chat
+    app.see("Grafting")
+    print("PASS: a space's invitation appeared in both its badge and Home. The space badge opened the invitation; declining removed that count and retained the shared room's marked-unread dot and the chat draft.", flush=True)

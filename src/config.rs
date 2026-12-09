@@ -368,7 +368,7 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/spelling.js"),
             )?;
         }
-        if matches!(*name, "rooms" | "timeline") {
+        if matches!(*name, "rooms" | "timeline" | "spaces") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("spaces.js"),
                 include_str!("../defaults/shared/spaces.js"),

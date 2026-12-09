@@ -333,7 +333,7 @@ export default class Rooms extends View {
       }
     }
     const inSpace = r => {
-      if (group === "home-space") return allRoomsInHome || r.direct || !parents.has(r.id);
+      if (group === "home-space") return allRoomsInHome || r.membership === "invited" || r.direct || !parents.has(r.id);
       if (group === "orphans-space") return !r.direct && !parents.has(r.id);
       if (group === "video-rooms-space") return r.callRoom;
       return !space || descendants.has(r.id) || partners.has(r.dmPartner);

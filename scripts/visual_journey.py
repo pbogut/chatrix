@@ -47,6 +47,7 @@ def capture_element(page, shot):
             assert (selection["width"], selection["height"]) == (40, 40)
             badge = home.get_by_role("button")
             expect(badge).to_have_text("2" if theme == "dark" and view == "home" else "1")
+            expect(page.locator('.mx_SpaceButton[aria-label="Lab"]').get_by_role("button")).to_have_count(0)
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -140,6 +141,7 @@ def capture_chatrix(app, output, until):
             bx, by, bw, bh = app.button_bounds(label)
             color = (255, 91, 101) if theme == "dark" else (189, 7, 19)
             until("red Home notification badge", lambda: app.color_area(color, f"{bw}x{bh}+{bx}+{by}") > 60)
+            assert not any(name.startswith("Lab:") for name in json.loads(app.accessible_controls())), "DM counted outside Home"
             basename = f"{theme}-{width}-{view}.png"
             path = output / ("chatrix-" + basename)
             app.run("import", "-window", app.window, str(path))

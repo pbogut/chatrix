@@ -22,6 +22,8 @@ Use **Room info** in the header to open the right panel. In a group room, click 
 
 The Home badge counts notifications and room invitations in that group. Red means a mention or invitation; green means other notifications or a room marked unread. Clicking the badge opens the first room with the highest notification priority. Muted rooms do not contribute. If room activity is enabled, quiet unread rooms show a grey dot unless they are low priority.
 
+Space badges include nested rooms, counting a shared child once. DM notifications stay on Home while Home is enabled. Invitations appear on Home even when the room belongs to a space.
+
 Each room remembers its open panel on this device, including which thread you were reading. Close the panel to keep it closed on return. Press Ctrl+. or Cmd+. to reopen the last card.
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.
