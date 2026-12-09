@@ -1,9 +1,26 @@
 import json
 import os
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 
 def run(app, server, until, stop):
+    def api(path, data, token=None, method="POST"):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        with urlopen(Request(server + "/_matrix/client/v3/" + path,
+                             data=json.dumps(data).encode(), headers=headers, method=method)) as response:
+            return json.load(response)
+    owner = api("login", {"type": "m.login.password", "identifier": {
+        "type": "m.id.user", "user": "alice"}, "password": "chatrix-test-password"})["access_token"]
+    room = api("createRoom", {"name": "GuestGarden", "preset": "public_chat", "visibility": "public",
+        "initial_state": [
+            {"type": "m.room.guest_access", "state_key": "", "content": {"guest_access": "can_join"}},
+            {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
+        ]}, owner)["room_id"]
+    api(f"rooms/{room}/send/m.room.message/guest-history",
+        {"msgtype": "m.text", "body": "GuestMarigold"}, owner, "PUT")
     app.click("Homeserver", 30)
     app.xdo("type", server)
     app.press_button("Continue as guest")
@@ -11,6 +28,14 @@ def run(app, server, until, stop):
     until("saved guest session", session_file.exists)
     original = json.loads(session_file.read_text())
     assert original["guest"] is True
+    app.press_button("Account menu")
+    app.press_button("Welcome home")
+    app.press_button("Explore Public Rooms")
+    app.press_button("Search public rooms")
+    app.press_button("GuestGarden")
+    app.see("GuestMarigold")
+    until("guest selected public room", lambda: app.selected() == room)
+    print("PASS: a guest found a public room through the directory and read its history.", flush=True)
     app.button_bounds("Quick settings")
     app.xdo("key", "ctrl+comma")
     app.see("Guest")
@@ -20,6 +45,8 @@ def run(app, server, until, stop):
     stop(app.app)
     app.start()
     app.button_bounds("Quick settings")
+    app.see("GuestMarigold")
+    assert app.selected() == room
     app.xdo("key", "ctrl+comma")
     app.see("Guest")
     restored = json.loads(session_file.read_text())
