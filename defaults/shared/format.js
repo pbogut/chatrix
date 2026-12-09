@@ -82,31 +82,23 @@ export function formatDraft(input, style, closing) {
       if (closing === undefined || selection.start === selection.end) return;
       edits = emphasis(original, start, style, closing);
   }
-  const replace = (start, end, value) => {
-    input.set_selected_range({start, end});
-    input.replace(value);
-  };
   let formatted = "", pos = start;
   for (const edit of edits) {
     formatted += text.slice(pos, edit.start) + edit.add;
     pos = edit.end;
   }
   formatted += text.slice(pos, end);
-  if (tokens.some(t => t.range.start < end && t.range.end > start)) {
-    // Edit only the delimiters so mentions remain native, clickable tokens.
-    for (const e of edits.slice().reverse()) replace(e.start, e.end, e.add);
-  } else {
-    replace(start, end, formatted);
-  }
+  let selected;
   if (linkCaret !== undefined) {
-    input.set_selected_range({start:linkCaret, end:linkCaret});
+    selected = {start:linkCaret, end:linkCaret};
   } else if (selection.start === selection.end && style !== "quote") {
     const offset = edits[0].add.length - (edits[0].end - edits[0].start);
     const caret = Math.min(start + formatted.length, Math.max(start, selection.start + offset));
-    input.set_selected_range({start:caret, end:caret});
+    selected = {start:caret, end:caret};
   } else {
-    input.set_selected_range({start, end:start + formatted.length});
+    selected = {start, end:start + formatted.length};
   }
+  input.apply_edits(edits.map(edit => ({range:{start:edit.start, end:edit.end}, text:edit.add})), selected);
 }
 
 export function quotedSelection(text) {

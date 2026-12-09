@@ -164,7 +164,7 @@ Insert link places the caret in the address. `--formatting` enters a URL, remove
 
 Quote prefixes each selected line and splits partial lines from surrounding text. The same journey checks a multiline selection, one-step Undo/Redo and the resulting thread message. The native `prefix_selected_lines` test preserves a mention beside an emoji and restores its original position on Undo.
 
-The formatting toolbar and shortcuts use the same action path. `--formatting` checks current-word caret restoration, whitespace-only selections, separate emphasized paragraphs and a sent formatted mention through Undo/Redo. Selection-toolbar positioning and a single undo transaction for multi-paragraph emphasis containing mentions remain open.
+The formatting toolbar and shortcuts use the same action path. `--formatting` checks current-word caret restoration, whitespace-only selections, separate emphasized paragraphs and a sent formatted mention through Undo/Redo. Multi-paragraph emphasis containing mentions now uses one native edit transaction. The journey restores both original paragraphs with one Undo and checks the redone message's emphasis, mention and thread relation. `--element-composer` passes the existing typed-wrapper, emoji, code, link and quote checks. Selection-toolbar positioning remains open.
 
 `--thread-activity` marks two threads read without opening them, checks both receipts on Synapse and restarts with the room draft intact. **My threads** finds replies and older threads started on another device. Reading someone else's thread does not add it.
 

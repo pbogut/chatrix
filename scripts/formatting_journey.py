@@ -229,6 +229,25 @@ def run(app, server, until):
     app.see("RoomDraft", left=440, right=800)
     print("PASS: current-word formatting retained the inner caret, Undo restored its original position, whitespace stayed unformatted, separate paragraphs kept both styles, and toolbar formatting plus Undo/Redo retained a sent Matrix mention.", flush=True)
 
+    type_in("@bo", True)
+    app.press_button("Mention bob @bob:chatrix.test")
+    app.xdo("type", "Alder")
+    app.xdo("key", "shift+Return", "shift+Return")
+    app.xdo("type", "HazelStem")
+    def original_paragraphs():
+        app.xdo("key", "ctrl+a", "ctrl+c")
+        text = app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
+        return text if "HazelStem" in text else None
+    original = until("copied mention paragraphs", original_paragraphs)
+    app.xdo("key", "ctrl+b", "ctrl+z")
+    copy_draft(original)
+    app.xdo("key", "ctrl+y", "ctrl+Return")
+    event = until("formatted mention paragraphs", lambda: message("HazelStem"))
+    assert event["content"]["formatted_body"].count("<strong>") == 2, event
+    assert "@bob:chatrix.test" in event["content"]["m.mentions"]["user_ids"], event
+    assert event["content"]["m.relates_to"]["event_id"] == root
+    print("PASS: a single Undo restored both paragraphs and the original mention. Redo sent both emphasized paragraphs with the mention and thread relation intact.", flush=True)
+
     app.xdo("key", "ctrl+comma")
     app.press_button("Preferences")
     app.press_button("Enable Markdown: on")
