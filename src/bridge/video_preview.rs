@@ -1,4 +1,4 @@
-use crate::backend::Backend;
+use crate::backend::{Backend, RoomListPage};
 use gpui::{prelude::*, *};
 use gpui_base::ElementExt;
 use herdr_shell::{ComponentArgs, HostValue};
@@ -12,14 +12,33 @@ pub(super) fn build(mut args: ComponentArgs<'_>, backend: &Backend) -> AnyElemen
         return poster.into_any_element();
     };
     let state = backend.state.read().unwrap();
-    let Some(row) = state.media_row(room, event) else {
-        return div().into_any_element();
-    };
-    if !state.preview_visible(room, &row.sender, Some(event)) {
-        return div().into_any_element();
-    }
-    let Some(file) = row.attachment.as_ref().filter(|file| file.video) else {
-        return poster.into_any_element();
+    let preview = props.get("preview").and_then(HostValue::as_bool) == Some(true);
+    let (file, dimensions, source) = if preview {
+        if !matches!(&state.room_list_page, RoomListPage::LinkedRoom(link) if link.room.as_str() == room) {
+            return div().into_any_element();
+        }
+        let Some(update) = state.preview_update.as_ref() else { return poster.into_any_element(); };
+        if update.error.is_some() { return div().into_any_element(); }
+        let message = update.page.as_ref().and_then(|page| page["messages"].as_array())
+            .into_iter().flatten().chain(update.history.iter()).find(|message| message["eventId"] == event);
+        let Some(message) = message else { return poster.into_any_element(); };
+        if !state.preview_visible(room, message["sender"].as_str().unwrap_or(""), Some(event)) {
+            return div().into_any_element();
+        }
+        let Some(id) = message["video"]["id"].as_str() else { return div().into_any_element(); };
+        let Some(file) = backend.media.registered_download(id).filter(|file| file.video)
+        else { return div().into_any_element(); };
+        let dimensions = serde_json::from_value::<Option<(u64, u64)>>(message["video"]["dimensions"].clone()).ok().flatten();
+        (file, dimensions, format!("preview:{}:{id}", state.preview_generation))
+    } else {
+        let Some(row) = state.media_row(room, event) else { return div().into_any_element(); };
+        if !state.preview_visible(room, &row.sender, Some(event)) {
+            return div().into_any_element();
+        }
+        let Some(file) = row.attachment.as_ref().filter(|file| file.video) else {
+            return poster.into_any_element();
+        };
+        (file.clone(), row.dimensions, String::new())
     };
     if !state
         .appearance
@@ -28,8 +47,7 @@ pub(super) fn build(mut args: ComponentArgs<'_>, backend: &Backend) -> AnyElemen
         return poster.into_any_element();
     }
     let large = props.get("large").and_then(HostValue::as_bool) == Some(true);
-    let (w, h) = row
-        .dimensions
+    let (w, h) = dimensions
         .filter(|(w, h)| *w > 0 && *h > 0)
         .unwrap_or((320, 240));
     let (max_w, max_h) = if large {
@@ -45,8 +63,8 @@ pub(super) fn build(mut args: ComponentArgs<'_>, backend: &Backend) -> AnyElemen
         (h as f64 * scale).round().max(1.) as u32,
     );
     VideoPreview {
-        id: format!("{}:{room}:{event}:{}x{}", args.id(), size.0, size.1).into(),
-        file: file.clone(),
+        id: format!("{}:{room}:{event}:{source}:{}x{}", args.id(), size.0, size.1).into(),
+        file,
         media: backend.media.clone(),
         size,
         poster,

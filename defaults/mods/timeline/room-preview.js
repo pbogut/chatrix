@@ -1,6 +1,6 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, downloadPreviewVideo, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, downloadPreviewVideo, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo, VideoPreview } from "chatrix";
 
 const previewDownloads = {
   "download-preview-image": downloadPreviewImage,
@@ -118,8 +118,8 @@ export class RoomPreview {
           const [width, height] = message.image?.dimensions || [320, 180];
           const scale = width > 0 && height > 0 ? Math.min(1, 320 / width, 180 / height) : 1;
           const videoThumbnail = message.video?.thumbnail;
-          const visibleVideo = videoThumbnail && mediaPreviewVisible(this.room, message.sender, message.eventId);
-          const videoAsset = visibleVideo && thumbnail(videoThumbnail.id);
+          const visibleVideo = message.video && mediaPreviewVisible(this.room, message.sender, message.eventId);
+          const videoAsset = visibleVideo && videoThumbnail && thumbnail(videoThumbnail.id);
           const [videoWidth, videoHeight] = videoThumbnail?.dimensions || message.video?.dimensions || [320, 180];
           const videoScale = videoWidth > 0 && videoHeight > 0 ? Math.min(1, 320 / videoWidth, 180 / videoHeight) : 1;
           return v_flex().w_full().px(16).py(8).gap(4)
@@ -166,13 +166,15 @@ export class RoomPreview {
                 .disabled(!!this.downloading).px(8).py(5).child("Download audio"))
               .when(!!playback?.error, box => box.child(div().text_color(colors.muted).child(playback.error))))
             .when(!!message.video, el => el
-              .when(!!videoThumbnail, box => box.child(videoAsset
-                ? Button.new("preview-video-thumbnail:" + message.eventId).item_action("preview-video:" + message.eventId)
+              .child(visibleVideo
+                ? VideoPreview.new("preview-video-frames:" + message.eventId, {roomId:this.room, eventId:message.eventId, preview:true})
+                  .when(!!videoAsset, player => player.child(Button.new("preview-video-thumbnail:" + message.eventId).item_action("preview-video:" + message.eventId)
                   .accessibility_label("Play preview video thumbnail: " + message.video.name).cursor_pointer()
                   .disabled(this.videoBusy === message.eventId).max_w_full()
                   .child(image(videoAsset).w(Math.max(1, Math.round(videoWidth * videoScale)))
-                    .h(Math.max(1, Math.round(videoHeight * videoScale))).max_w_full())
-                : div().text_color(colors.muted).child(visibleVideo ? "Loading video thumbnail…" : "Media preview hidden")))
+                    .h(Math.max(1, Math.round(videoHeight * videoScale))).max_w_full())))
+                  .when(!!videoThumbnail && !videoAsset, player => player.child(div().text_color(colors.muted).child("Loading video thumbnail…")))
+                : div().text_color(colors.muted).child("Media preview hidden"))
               .child(div().text_color(colors.muted).child([
                 "Video", message.video.dimensions?.join(" × "),
                 message.video.durationMs == null ? null : audioTime(message.video.durationMs),

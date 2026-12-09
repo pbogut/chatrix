@@ -54,7 +54,9 @@ Voice-message previews remember an interrupted playback position on this device.
 
 Video attachments show their declared dimensions and duration, plus a still thumbnail when the sender supplied one. Thumbnails follow the media-preview setting and update after edits or redaction. Clicking the thumbnail or **Play video** opens the existing native player, where Space pauses and arrow keys seek. Playback survives timeline replacement; closing the preview or receiving a video redaction or replacement stops it.
 
-**Download video** saves the original attachment through the native Save dialog without changing playback. Chatrix rechecks the event after file selection. Preview video inline autoplay remains open.
+**Download video** saves the original attachment through the native Save dialog without changing playback. Chatrix rechecks the event after file selection.
+
+With video autoplay enabled, public previews play muted video inline. It defaults to off and follows the same account, device and deployment choices as joined rooms. Hiding media, minimising the window, closing the preview or receiving a redaction releases the decoder. Replacing a video's source starts a new decoder for that source.
 
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 

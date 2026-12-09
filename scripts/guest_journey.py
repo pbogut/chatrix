@@ -596,8 +596,10 @@ def run(app, server, until, stop):
     print("PASS: preview voice messages saved their paused position on this device, restored Resume after closure and restart, played only the remaining tone, cleared the position after completion, and downloaded original Ogg bytes.", flush=True)
     video_sample = artifacts / "preview-video.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=12:d=6",
-        "-f", "lavfi", "-i", "color=c=yellow:s=320x180:r=12:d=24", "-filter_complex",
-        "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", "-g", "12", "-y", str(video_sample)], check=True)
+        "-f", "lavfi", "-i", "color=c=yellow:s=320x180:r=12:d=24",
+        "-f", "lavfi", "-i", "sine=frequency=725:duration=30", "-filter_complex",
+        "[0:v][1:v]concat=n=2:v=1:a=0[clip]", "-map", "[clip]", "-map", "2:a",
+        "-c:v", "libx264", "-c:a", "aac", "-g", "12", "-y", str(video_sample)], check=True)
     with urlopen(Request(server + "/_matrix/media/v3/upload", video_sample.read_bytes(), {
         "Authorization": "Bearer " + owner, "Content-Type": "video/mp4",
     })) as response:
@@ -841,8 +843,8 @@ def run(app, server, until, stop):
         {**image_content, "body": "AuthenticatedPicture"}, bob, "PUT")
     app.see("AuthenticatedPicture", left=440)
     until("authenticated preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
-    api(f"rooms/{unjoined}/send/m.room.message/authenticated-video",
-        {**edited_video_content, "body": "AuthenticatedClip.mp4"}, bob, "PUT")
+    authenticated_video = api(f"rooms/{unjoined}/send/m.room.message/authenticated-video",
+        {**edited_video_content, "body": "AuthenticatedClip.mp4"}, bob, "PUT")["event_id"]
     app.button_bounds("Play preview video thumbnail: AuthenticatedClip.mp4")
     until("authenticated preview video thumbnail", lambda: app.color_area((179, 79, 194), "680x740+440+0") > 5000)
     policy_path = "user/@alice:chatrix.test/account_data/io.element.msc4278.media_preview_config"
@@ -864,21 +866,90 @@ def run(app, server, until, stop):
             assert "Play preview video thumbnail: AuthenticatedClip.mp4" not in json.loads(app.accessible_controls())
     api(policy_path, original_policy, owner, "PUT")
     print("PASS: authenticated public previews respected account Off, Private-only and On media choices while keeping the open preview.", flush=True)
+    def inline_decoders():
+        return app.run("pgrep", "-x", "-P", str(app.app.pid), "ffmpeg", check=False).stdout.strip().splitlines()
+    def inline_color(color):
+        pixels = subprocess.check_output(["import", "-window", app.window, "-crop", "680x740+440+0",
+            "-resize", "10%", "-depth", "8", "rgb:-"], env=app.env)
+        return sum(g > 230 and b < 20 and (r > 230 if color == "yellow" else r < 20)
+                   for r, g, b in zip(pixels[::3], pixels[1::3], pixels[2::3])) > 150
+    assert not inline_decoders()
+    settings_path = "user/@alice:chatrix.test/account_data/im.vector.web.settings"
+    try:
+        original_settings = api(settings_path, None, owner, "GET")
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        original_settings = {}
+    app.audio_capture.unlink(missing_ok=True)
+    api(settings_path, {**original_settings, "autoplayVideo": True}, owner, "PUT")
+    until("public inline video advanced to yellow", lambda: inline_color("yellow"))
+    assert inline_decoders() and not video_player() and not app.audio_capture.exists()
+    app.run("import", "-window", app.window, str(artifacts / "inline-video-preview.png"))
+    app.xdo("windowminimize", app.window)
+    until("minimising released preview decoder", lambda: not inline_decoders())
+    app.xdo("windowactivate", "--sync", app.window)
+    until("restoring restarted preview decoder", inline_decoders)
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    until("personal preview played inline video", lambda: inline_color("yellow"))
+    assert not video_player() and not app.audio_capture.exists()
+    api(policy_path, {**original_policy, "media_previews": "off"}, owner, "PUT")
+    until("media Off released preview decoder", lambda: not inline_decoders())
+    app.see("hidden", left=440)
+    api(policy_path, {**original_policy, "media_previews": "on"}, owner, "PUT")
+    until("media On restarted preview decoder", inline_decoders)
+    replacement_video = artifacts / "replacement-video.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=lime:s=320x180:r=12:d=30",
+        "-c:v", "libx264", "-g", "12", "-y", str(replacement_video)], check=True)
+    with urlopen(Request(server + "/_matrix/media/v3/upload", replacement_video.read_bytes(), {
+        "Authorization": "Bearer " + bob, "Content-Type": "video/mp4",
+    })) as response:
+        replacement_uri = json.load(response)["content_uri"]
+    replacement_content = {**edited_video_content, "body": "AuthenticatedClip.mp4", "url": replacement_uri}
+    api(f"rooms/{unjoined}/send/m.room.message/inline-video-replacement", {
+        **replacement_content, "m.new_content": replacement_content,
+        "m.relates_to": {"rel_type": "m.replace", "event_id": authenticated_video},
+    }, bob, "PUT")
+    until("replacement video showed green frames", lambda: inline_color("green"))
+    until("replacement released the previous decoder", lambda: len(inline_decoders()) == 1)
+    assert not video_player() and not app.audio_capture.exists()
+    api(f"rooms/{unjoined}/redact/{authenticated_video}/inline-video-redaction", {}, bob, "PUT")
+    until("redaction released preview decoder", lambda: not inline_decoders())
+    until("redaction removed inline video frames", lambda: not inline_color("green"))
+    print("PASS: public inline video stayed off by default, played muted when enabled, survived a personal timeline replacement, and released its decoder on minimise, media Off, source replacement and redaction.", flush=True)
+    api(f"rooms/{unjoined}/send/m.room.message/inline-video-return",
+        {**edited_video_content, "body": "AutoplayReturnClip.mp4"}, bob, "PUT")
+    until("new preview clip started decoding", inline_decoders)
+    app.press_button("Close room preview")
+    until("closing preview released inline decoder", lambda: not inline_decoders())
+    app.click("Manage", left=70, right=438)
+    app.click("Name", left=70, right=438)
+    app.xdo("type", "https://matrix.to/#/" + unjoined)
+    app.press_button("Open Matrix link")
+    until("reopening preview restarted inline decoder", inline_decoders)
+    api(settings_path, original_settings, owner, "PUT")
+    until("disabling autoplay released preview decoder", lambda: not inline_decoders())
+    until("disabling autoplay restored still thumbnail", lambda: app.color_area((179, 79, 194), "680x740+440+0") > 5000)
+    api(policy_path, original_policy, owner, "PUT")
+    layout_file.write_text(original_layout)
+    assert not video_player() and not app.audio_capture.exists()
+    print("PASS: closing the preview stopped inline video; reopening restarted it, and disabling autoplay restored the still thumbnail without opening audio or a player window.", flush=True)
     stop(app.app)
     app.start()
-    app.see("PreviewSorrel", left=440)
+    app.button_bounds("Play preview video: AutoplayReturnClip.mp4")
     assert app.selected() == previous_room
     print("PASS: restarting an authenticated preview retained the previous selected room behind its read-only history.", flush=True)
     controls = json.loads(app.accessible_controls())
     assert not any(name in controls for name in
                    ("Send message", "Attach a file", "Room info", "Open room settings", "Search this room")), controls
     app.xdo("windowsize", "--sync", app.window, 640, 740)
-    app.see("PreviewSorrel", left=84, right=640)
+    app.button_bounds("Play preview video: AutoplayReturnClip.mp4")
     for label in ("Refresh preview history", "Close room preview", "Load earlier preview messages"):
         x, _, width, _ = app.button_bounds(label)
         assert 84 <= x and x + width <= 640, (label, x, width)
     app.press_button("Refresh preview history")
-    app.see("PreviewSorrel", left=84, right=640)
+    app.button_bounds("Play preview video: AutoplayReturnClip.mp4")
     app.run("import", "-window", app.window, str(artifacts / "narrow-preview.png"))
     app.press_button("Close room preview")
     app.xdo("windowsize", "--sync", app.window, 1120, 740)
@@ -900,7 +971,7 @@ def run(app, server, until, stop):
     app.click("Name", left=70, right=438)
     app.xdo("type", "https://matrix.to/#/" + unjoined)
     app.press_button("Open Matrix link")
-    app.see("PreviewSorrel", left=440)
+    app.button_bounds("Play preview video: AutoplayReturnClip.mp4")
     controls = json.loads(app.accessible_controls())
     assert not any(name in controls for name in
                    ("Unmaximise", "Minimise", "Load widget", "Show chat", "Open room settings")), controls
