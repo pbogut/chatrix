@@ -630,6 +630,12 @@ impl Actor {
         Ok(message)
     }
 
+    pub(super) async fn preview_linked_room_audio(&self, expected: &str, event: &str) -> Result<serde_json::Value> {
+        let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
+        ensure!(message["audio"]["id"].is_string(), "message has no audio attachment");
+        Ok(message)
+    }
+
     pub(super) async fn preview_audio_action(&self, expected: &str, event: &str, position: Option<u64>) -> Result<serde_json::Value> {
         let generation = self.handle.state.read().unwrap().preview_generation;
         let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;

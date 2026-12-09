@@ -225,6 +225,9 @@ declare module "chatrix" {
   /** Save a file attachment from the current preview through the native Save dialog.
    * Returns false on cancel. Rechecks access and source after file selection; no path or source URL reaches mods. */
   export function downloadPreviewFile(roomId: string, eventId: string): Promise<boolean>;
+  /** Save the original audio attachment through the native Save dialog without changing playback.
+   * Returns false on cancel. Rechecks access, source, route and session after file selection. */
+  export function downloadPreviewAudio(roomId: string, eventId: string): Promise<boolean>;
   /** Start/pause/resume audio in the current preview. Refetches the event; playback stays in Rust across mod reloads.
    * Closing/changing the preview stops it. Streamed redaction or replacement also stops it. */
   export function togglePreviewAudio(roomId: string, eventId: string): Promise<void>;

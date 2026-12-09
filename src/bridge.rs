@@ -135,6 +135,8 @@ pub fn chat(
     let preview_download_picker = native_files.clone();
     let preview_file_downloads = backend.clone();
     let preview_file_picker = native_files.clone();
+    let preview_audio_downloads = backend.clone();
+    let preview_audio_picker = native_files.clone();
     let audio = backend.clone();
     let seeker = backend.clone();
     let seek_bar = backend.clone();
@@ -466,8 +468,12 @@ pub fn chat(
             })
         })
         .async_function("downloadPreviewFile", move |args| {
-            Ok(save_preview_file(preview_file_downloads.clone(), preview_file_picker.clone(),
-                args.string(0)?.to_owned(), args.string(1)?.to_owned()))
+            Ok(save_preview_attachment(preview_file_downloads.clone(), preview_file_picker.clone(),
+                args.string(0)?.to_owned(), args.string(1)?.to_owned(), false))
+        })
+        .async_function("downloadPreviewAudio", move |args| {
+            Ok(save_preview_attachment(preview_audio_downloads.clone(), preview_audio_picker.clone(),
+                args.string(0)?.to_owned(), args.string(1)?.to_owned(), true))
         })
         .async_function("downloadAttachment", move |args| {
             let state = downloads.state.read().unwrap();
@@ -1442,13 +1448,18 @@ async fn save_attachment(picker: Sender<NativeFilePicker>, media: crate::media::
     Ok(HostValue::Bool(true))
 }
 
-async fn save_preview_file(backend: Backend, picker: Sender<NativeFilePicker>, room: String, event: String) -> Result<HostValue, HostError> {
+async fn save_preview_attachment(backend: Backend, picker: Sender<NativeFilePicker>, room: String, event: String, audio: bool) -> Result<HostValue, HostError> {
+    let kind = if audio { "audio" } else { "file" };
     let generation = backend.state.read().unwrap().preview_generation;
     let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-    let request = || Command::Room(crate::backend::RoomAction::PreviewLinkedRoomFile { room: room.clone(), event: event.clone() });
+    let request = || Command::Room(if audio {
+        crate::backend::RoomAction::PreviewLinkedRoomAudio { room: room.clone(), event: event.clone() }
+    } else {
+        crate::backend::RoomAction::PreviewLinkedRoomFile { room: room.clone(), event: event.clone() }
+    });
     let message = backend.request(request()).await.map_err(|error| HostError::new(error.to_string()))?;
-    let id = message["file"]["id"].as_str().ok_or_else(|| HostError::new("file preview unavailable"))?;
-    let file = backend.media.registered_download(id).ok_or_else(|| HostError::new("file preview unavailable"))?;
+    let id = message[kind]["id"].as_str().ok_or_else(|| HostError::new("attachment preview unavailable"))?;
+    let file = backend.media.registered_download(id).ok_or_else(|| HostError::new("attachment preview unavailable"))?;
     let (reply, rx) = tokio::sync::oneshot::channel();
     picker.try_send(NativeFilePicker { dialog: FileDialog::Save(file.name.clone()), reply })
         .map_err(|_| HostError::new("file chooser busy"))?;
@@ -1456,8 +1467,8 @@ async fn save_preview_file(backend: Backend, picker: Sender<NativeFilePicker>, r
         .map_err(|error| HostError::new(error.to_string()))? else { return Ok(HostValue::Bool(false)); };
     let current = backend.request(request()).await.map_err(|error| HostError::new(error.to_string()))?;
     if backend.state.read().unwrap().preview_generation != generation
-        || backend.media.session_id().as_ref() != Some(&session) || current["file"]["id"] != id {
-        return Err(HostError::new("file preview changed"));
+        || backend.media.session_id().as_ref() != Some(&session) || current[kind]["id"] != id {
+        return Err(HostError::new("attachment preview changed"));
     }
     backend.media.save_download(session, file, path).await.map_err(|error| HostError::new(format!("{error:#}")))?;
     Ok(HostValue::Bool(true))

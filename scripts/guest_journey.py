@@ -460,6 +460,10 @@ def run(app, server, until, stop):
     }, owner, "PUT")["event_id"]
     app.button_bounds("Play preview audio: PreviewChime.wav")
     assert not recorded_tone(app.audio_capture, 725)
+    app.press_button("Download preview audio: PreviewChime.wav")
+    app.pick_file(None, save=True)
+    app.button_bounds("Play preview audio: PreviewChime.wav")
+    assert not recorded_tone(app.audio_capture, 725)
     until("focus idle preview audio", lambda: app.accessible_controls("--focus-if-present", "Play preview audio: PreviewChime.wav").strip() == "focused")
     app.xdo("key", "Right")
     until("preview sought forward before Play", lambda: "0:05 / 1:00" in json.loads(app.accessible_controls("--timers"))
@@ -487,10 +491,23 @@ def run(app, server, until, stop):
         raise
     app.button_bounds("Resume preview audio: PreviewChime.wav")
     paused_clock = json.loads(app.accessible_controls("--timers"))
+    audio_saved = artifacts / "preview-original.wav"
+    app.press_button("Download preview audio: PreviewChime.wav")
+    app.pick_file(audio_saved, save=True)
+    until("preview audio saved original bytes", lambda: audio_saved.exists() and audio_saved.read_bytes() == audio_bytes)
+    app.button_bounds("Resume preview audio: PreviewChime.wav")
+    assert json.loads(app.accessible_controls("--timers")) == paused_clock
     layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
     app.see("Personal", left=440)
     app.button_bounds("Resume preview audio: PreviewChime.wav")
     assert json.loads(app.accessible_controls("--timers")) == paused_clock
+    personal_audio = artifacts / "personal-original.wav"
+    app.press_button("Download preview audio: PreviewChime.wav")
+    app.pick_file(personal_audio, save=True)
+    until("personal preview saved original audio bytes", lambda: personal_audio.exists() and personal_audio.read_bytes() == audio_bytes)
+    app.button_bounds("Resume preview audio: PreviewChime.wav")
+    assert json.loads(app.accessible_controls("--timers")) == paused_clock
+    print("PASS: preview audio downloads cancelled without starting playback, saved original bytes through shipped and personal timelines, and preserved the paused position.", flush=True)
     print("PASS: preview audio arrow keys sought before Play, the slider sought while paused, and the same paused position survived personal-mod replacement.", flush=True)
     app.press_button("Resume preview audio: PreviewChime.wav")
     app.button_bounds("Pause preview audio: PreviewChime.wav")
@@ -510,10 +527,18 @@ def run(app, server, until, stop):
     app.press_button("Play preview audio: PreviewChime.wav")
     app.button_bounds("Pause preview audio: PreviewChime.wav")
     until("second preview playback started", lambda: not capture_complete() and recorded_tone(app.audio_capture, 725))
+    refused_audio = artifacts / "redacted-audio.wav"
+    app.press_button("Download preview audio: PreviewChime.wav")
+    until("preview audio Save dialog open", lambda: app.xdo("getactivewindow").stdout.strip() not in ("", app.window))
     api(f"rooms/{gallery}/redact/{audio_event}/preview-audio-redaction", {}, owner, "PUT")
+    app.pick_file(refused_audio, save=True)
+    app.see("attachment", left=440)
+    assert not refused_audio.exists()
+    until("redaction removed preview audio download", lambda: "Download preview audio: PreviewChime.wav" not in json.loads(app.accessible_controls()))
     until("redaction removed preview audio controls", lambda: "Pause preview audio: PreviewChime.wav" not in json.loads(app.accessible_controls()))
     until("redaction stopped preview audio output", capture_complete)
     print("PASS: an unjoined audio preview stayed silent until Play, played the uploaded tone, paused and resumed across a personal-mod replacement, stopped on preview closure, and stopped again on live redaction.", flush=True)
+    print("PASS: redacting preview audio while Save was open prevented the write and removed its download action.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))
