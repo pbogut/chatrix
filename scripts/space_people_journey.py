@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 from urllib.parse import quote, unquote, urlsplit
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
@@ -63,8 +64,8 @@ def chatrix(alice, until, open_element):
     alice.button_bounds("Space settings")
     assert "Leave Lab" not in json.loads(alice.accessible_controls())
     for key, name in (("Down", "Invite to Lab"), ("Down", "Manage and explore rooms"), ("Down", "Space preferences"),
-                      ("Down", "Space settings"), ("Down", "Space home"),
-                      ("Up", "Space settings"), ("Home", "Space home"), ("End", "Space settings")):
+                      ("Down", "Space settings"), ("Down", "Create room in Lab"), ("Down", "Space home"),
+                      ("Up", "Create room in Lab"), ("Home", "Space home"), ("End", "Create room in Lab"), ("Up", "Space settings")):
         alice.xdo("key", key)
         until("space menu focus " + name, lambda: name in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "Return")
@@ -160,6 +161,7 @@ def chatrix(alice, until, open_element):
     alice.button_bounds("Leave Bay")
     assert "Space settings" not in json.loads(alice.accessible_controls())
     assert "Invite to Bay" not in json.loads(alice.accessible_controls())
+    assert "Create room in Bay" not in json.loads(alice.accessible_controls())
     alice.xdo("key", "End")
     until("Leave Bay focused", lambda: "Leave Bay" in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "space")
@@ -237,3 +239,58 @@ def chatrix(alice, until, open_element):
         alice.see("SpaceDraft", left=440)
         assert json.loads(selection.read_text()) == public_selection
     print("PASS: a public-space member without invite permission opened Invite, copied Cove's room-only link and decoded its QR code. Restart kept the action working and the original selection and draft intact.", flush=True)
+    def api(path):
+        with urlopen(Request(os.environ["CHATRIX_TEST_SERVER"] + "/_matrix/client/v3/" + path,
+                             headers={"Authorization":"Bearer " + session["access_token"]})) as result:
+            return json.load(result)
+    def create_form():
+        until("focus Lab for creation", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        alice.xdo("key", "shift+F10")
+        alice.press_button("Create room in Lab")
+        alice.button_bounds("Cancel room creation")
+    before_rooms = set(api("joined_rooms")["joined_rooms"])
+    create_form()
+    alice.press_button("Cancel room creation")
+    alice.button_bounds("Jump to room")
+    assert set(api("joined_rooms")["joined_rooms"]) == before_rooms
+    assert json.loads(selection.read_text()) == public_selection
+    # A personal list first tries a space where this member cannot add children.
+    # Retrying must link the already-created room to Lab, not create it again.
+    main = alice.config / "mods/personal-rooms/main.js"
+    source = main.read_text()
+    link = 'await setSpaceChild(parent.id, this.createdSpaceRoom, false, "");'
+    assert link in source
+    source = source.replace(link, 'if (!this.deniedSpaceLink) { this.deniedSpaceLink = true; '
+        + 'await setSpaceChild(' + json.dumps(bay_selection["space"]) + ', this.createdSpaceRoom, false, ""); }\n'
+        + link).replace('"Create room"', '"Create test room"')
+    main.write_text(source)
+    create_form()
+    alice.button_bounds("Create test room")
+    alice.click("name", left=70, right=438)
+    alice.xdo("type", "Primrose")
+    alice.button_bounds("Encryption: on")
+    alice.press_button("Create test room")
+    alice.button_bounds("Add created room to space")
+    new_room = alice.selected()
+    assert new_room != original["room"]
+    alice.see("Retry", left=70, right=438)
+    child_path = "rooms/" + quote(lab_id, safe="") + "/state/m.space.child/" + quote(new_room, safe="")
+    try:
+        api(child_path)
+        raise AssertionError("failed link unexpectedly added the room")
+    except HTTPError as error:
+        assert error.code == 404
+    alice.press_button("Add created room to space")
+    until("created room linked to Lab", lambda: json.loads(selection.read_text())["space"] == lab_id)
+    alice.button_bounds("Open space menu")
+    assert api(child_path)["via"]
+    room_path = "rooms/" + quote(new_room, safe="") + "/state/"
+    assert api(room_path + "m.space.parent/" + quote(lab_id, safe=""))["via"]
+    assert api(room_path + "m.room.encryption")["algorithm"] == "m.megolm.v1.aes-sha2"
+    assert api(room_path + "m.room.join_rules")["join_rule"] == "invite"
+    assert set(api("joined_rooms")["joined_rooms"]) == before_rooms | {new_room}
+    alice.press_button("Encrypted workshop")
+    until("original room after child creation", lambda: alice.selected() == original["room"])
+    alice.see("SpaceDraft", left=440)
+    assert alice.selected() == original["room"]
+    print("PASS: cancelling room creation changed no membership. A personal list created one encrypted private room, retained its ID after a forbidden child link, and retried into Lab with both hierarchy links. The original draft survived.", flush=True)

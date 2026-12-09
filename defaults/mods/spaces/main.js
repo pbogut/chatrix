@@ -11,7 +11,7 @@ export default class Spaces extends View {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
     this.homeItem = cx.focus_handle();
-    this.spaceItems = Array.from({length:5}, () => cx.focus_handle());
+    this.spaceItems = Array.from({length:6}, () => cx.focus_handle());
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
@@ -110,7 +110,8 @@ export default class Spaces extends View {
         .on_key_down((event, cx) => {
           if (!["up", "down", "home", "end"].includes(event.key)) return;
           if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
-          const items = this.spaceItems.filter((_, index) => index !== 1 || canInvite);
+          const items = this.spaceItems.filter((_, index) =>
+            (index !== 1 || canInvite) && (index !== 5 || space.canManageChildren));
           const current = items.findIndex(handle => handle.is_focused());
           const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
             : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
@@ -125,6 +126,8 @@ export default class Spaces extends View {
           () => openRoomSettings(space.id, space.canOpenSpaceSettings ? "general" : "leave"),
           space.canOpenSpaceSettings ? "Space settings" : "Leave " + space.name)
           .when(!space.canOpenSpaceSettings, el => el.text_color(colors.critical)))
+        .when(space.canManageChildren, el => el.child(div().text_size(12).text_color(colors.muted).child("Add"))
+          .child(item("space-create-room", "Room", 5, () => showRoomListPage({createRoomIn:space.id}), "Create room in " + space.name)))
         .when(this.spaceMenuError?.key === key, el => el.child(this.spaceMenuError.message)));
   }
   threadMenu({colors, fontDelta, threadNotificationsOnly}, roomMap, expanded) {

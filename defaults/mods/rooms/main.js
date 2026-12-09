@@ -47,6 +47,7 @@ export default class Rooms extends View {
     this.invitee = InputState.new({placeholder: "Matrix ID to invite"});
     this.routeInvite = new InviteForm("");
     this.spaceName = InputState.new({placeholder: "Space name"});
+    this.childRoomName = InputState.new({placeholder: "Room name"});
     this.alias = InputState.new({placeholder: "Address localpart"});
     this.topic = InputState.new({placeholder: "Description (optional)"});
   }
@@ -519,6 +520,42 @@ export default class Rooms extends View {
       return root.child("Space unavailable").child(chip("Back", false, () => showRoomListPage("rooms"), "Back to rooms"));
     }
     this.contentsTarget = null;
+    if (page.createRoomIn) {
+      const parent = spaces.get(page.createRoomIn), {allowPublicRooms} = presentation();
+      if (this.creatingRoomIn !== page.createRoomIn) {
+        this.creatingRoomIn = page.createRoomIn; this.createdSpaceRoom = null; this.notice = "";
+        this.childRoomName.set_value(""); this.childRoomPublic = parent?.access.join === "public"; this.childRoomEncrypted = null;
+      }
+      if (!allowPublicRooms) this.childRoomPublic = false;
+      const policy = roomCreationPolicy()[this.childRoomPublic ? "public" : "private"];
+      const encrypted = policy.locked ? policy.enabled : this.childRoomEncrypted ?? policy.enabled;
+      const button = (id, label, action) => Button.new(id).accessibility_label(label).justify_start().p(6)
+        .rounded(6).cursor_pointer().disabled(!!this.busy).bg(colors.field).focus(el => el.bg(colors.selected))
+        .on_click((_, cx) => action(cx)).child(label);
+      return root.child(v_flex().gap(8)
+        .child(div().font_semibold().child(parent ? "Create room in " + parent.name : "Space unavailable"))
+        .when(!parent?.canManageChildren, el => el.child("Your role cannot add rooms to this space."))
+        .when(!!parent?.canManageChildren && !this.createdSpaceRoom, el => el
+          .child(Input.new(this.childRoomName).h(36).p(5).bg(colors.field).disabled(!!this.busy))
+          .child(allowPublicRooms ? button("child-visibility", this.childRoomPublic ? "Public and listed" : "Private", cx => {
+            this.childRoomPublic = !this.childRoomPublic; this.childRoomEncrypted = null; cx.notify();
+          }) : div().child("Private"))
+          .child(policy.locked ? div().child(encrypted ? "Encryption required by server" : "Encryption disabled by server")
+            : button("child-encryption", encrypted ? "Encryption: on" : "Encryption: off",
+              cx => { this.childRoomEncrypted = !encrypted; cx.notify(); })))
+        .when(!!this.createdSpaceRoom, el => el.child("Room created: " + this.createdSpaceRoom)
+          .child("Retry adds this room to the space without creating another room."))
+        .when(!!parent?.canManageChildren, el => el.child(button("create-space-room",
+          this.createdSpaceRoom ? "Add created room to space" : "Create room", cx => this.run(cx, async () => {
+            if (!this.createdSpaceRoom) this.createdSpaceRoom = await createRoom(this.childRoomName.value(), this.childRoomPublic, encrypted);
+            await setSpaceChild(parent.id, this.createdSpaceRoom, false, "");
+            selectSpace(parent.id); showRoomListPage("rooms");
+          })).disabled(!!this.busy || (!this.createdSpaceRoom && !this.childRoomName.value().trim()))))
+        .child(button("cancel-space-room", this.createdSpaceRoom ? "Keep room without adding" : "Cancel room creation",
+          () => showRoomListPage("rooms")))
+        .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
+    }
+    this.creatingRoomIn = null;
     const invites = otherRooms().filter(r => r.membership === "invited").length;
     const target = joined.find(r => r.id === this.contextRoom);
     if (page === "createSpace") {
