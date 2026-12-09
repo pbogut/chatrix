@@ -372,7 +372,7 @@ export default class Account extends View {
           this.encryptionStatus = await perform("encryptionStatus");
         }
         if (action === "recover") { this.info = "Recovery complete."; this.recoveryFailed = false; }
-        if (action === "login") closeSettings();
+        if (action === "login" || action === "guestLogin") closeSettings();
         if (action === "register" || action === "continueRegistration") {
           this.registrationChallenge = result;
           if (!result) closeSettings();
@@ -870,7 +870,8 @@ export default class Account extends View {
     } else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
       .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)))
        .child(button("browser-login", "Sign in with browser", cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))
-       .child(button("qr-login", "Scan a login QR image", cx => this.run(cx, "scanQrImage")))
+        .child(button("qr-login", "Scan a login QR image", cx => this.run(cx, "scanQrImage")))
+        .when(s.guestsEnabled, el => el.child(button("guest-login", "Continue as guest", cx => this.run(cx, "guestLogin", this.server.value()))))
       .child(button("create-account", "Create account", cx => {
         if (this.busy) return;
         this.registrationPage = true; this.password.set_value(""); this.repeatPassword.set_value(""); this.error = ""; this.info = ""; cx.notify();
@@ -880,6 +881,13 @@ export default class Account extends View {
         if (!this.server.value() && this.user.value().startsWith("@")) this.server.set_value(this.user.value().split(":").slice(1).join(":"));
         this.resetPage = true; this.emailInput.set_value(""); this.password.set_value(""); this.error = ""; this.info = ""; cx.notify();
       }));
+    else if (s.guest) {
+      content.child(div().font_semibold().child("Guest session"))
+        .child(label("You are browsing as " + s.user))
+        .child(label("End this guest session to sign in or create an account."))
+        .child(button("back-chat", "Back to chat", () => closeSettings()))
+        .child(button("end-guest", "End guest session", cx => this.run(cx, "logout")));
+    }
     else if (this.logoutReview) {
       content.child(div().font_semibold().child("Sign out of this device?"))
         .child(label("This removes the local session and its room keys."))

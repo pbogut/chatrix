@@ -228,6 +228,7 @@ type Rows = imbl::Vector<Arc<Row>>;
 
 #[derive(Default)]
 pub struct State {
+    pub guest: bool,
     pub analytics_host: Option<String>,
     pub analytics_owner: String,
     pub privacy_policy_url: Option<String>,
@@ -510,6 +511,7 @@ pub enum Command {
     CancelLoginQr,
     PasswordReset(PasswordReset),
     Register(Register),
+    GuestLogin(String),
     ReviewLogout,
     Logout,
     SelectRoom(String),
@@ -645,6 +647,7 @@ pub enum Command {
 
 #[derive(Clone)]
 pub struct Backend {
+    pub guests_enabled: bool,
     pub media: crate::media::Media,
     pub help_url: Arc<str>,
     pub collector: Option<crate::diagnostics::Collector>,
@@ -664,6 +667,7 @@ impl Backend {
         let (tx, rx) = mpsc::unbounded_channel();
         let (wake, changed) = async_channel::bounded(1);
         let handle = Self {
+            guests_enabled: !deployment.disable_guests,
             media: crate::media::Media::new(rt.clone(), wake.clone()),
             help_url: deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme").into(),
             collector: crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt),
@@ -1100,6 +1104,7 @@ impl Actor {
         }
     }
     async fn attach(&mut self, account: Arc<Account>) {
+        let guest = account.guest;
         let client = account.client.clone();
         let mut send_updates = client.send_queue().subscribe();
         self.handle.media.attach(&account);
@@ -1245,6 +1250,7 @@ impl Actor {
             s.device = device.clone();
             s.connection = "syncing";
             s.user = client.user_id().unwrap().to_string();
+            s.guest = guest;
             match contacts {
                 Ok(labels) => {
                     s.contacts = labels;
@@ -1309,15 +1315,17 @@ impl Actor {
                 }
             }));
         }
-        let watcher = client.clone();
-        let handle = self.handle.clone();
-        let directory = account.directory.clone();
-        self.session_watch = Some(tokio::spawn(async move {
-            if let Err(e) = session_reminders::watch(watcher, handle.clone(), &directory).await {
-                handle.edit(|s| s.notice = format!("Checking unverified sessions: {e}"));
-            }
-        }));
-        let show_initial_notification_prompt = crate::updates::initial_delay(&account.directory).is_zero();
+        if !guest {
+            let watcher = client.clone();
+            let handle = self.handle.clone();
+            let directory = account.directory.clone();
+            self.session_watch = Some(tokio::spawn(async move {
+                if let Err(e) = session_reminders::watch(watcher, handle.clone(), &directory).await {
+                    handle.edit(|s| s.notice = format!("Checking unverified sessions: {e}"));
+                }
+            }));
+        }
+        let show_initial_notification_prompt = !guest && crate::updates::initial_delay(&account.directory).is_zero();
         self.account = Some(account);
         if let Err(error) = self.load_identity_server().await {
             self.handle.edit(|s| s.notice = format!("Reading identity server: {error:#}"));
@@ -1546,7 +1554,7 @@ impl Actor {
                                 .ok()
                                 .flatten()
                                 .map(|v| !v["is_silenced"].as_bool().unwrap_or(false))
-                        } else if register {
+                        } else if register && !guest {
                             crate::desktop::set_device_enabled(&client, &device, None)
                                 .await
                                 .ok()
@@ -1676,7 +1684,7 @@ impl Actor {
                         let info_changed = r.account_data.iter().any(|e| {
                             e.get_field::<String>("type").ok().flatten().as_ref() == Some(&client_info_event)
                         });
-                        if first || preferences_changed || info_changed || retry_client_info.is_some_and(|at| std::time::Instant::now() >= at) {
+                        if !guest && (first || preferences_changed || info_changed || retry_client_info.is_some_and(|at| std::time::Instant::now() >= at)) {
                             retry_client_info = match crate::session::client_information::update(&client).await {
                                 Ok(()) => None,
                                 Err(e) => {
@@ -1794,6 +1802,12 @@ impl Actor {
             let account = Account::login(&self.data, &server, &user, &pass).await?;
             self.password_reset = None;
             self.registration = None;
+            self.attach(account).await;
+            return Ok(Value::Null);
+        }
+        if let Command::GuestLogin(server) = c {
+            ensure!(!self.deployment.disable_guests, "guest access is disabled");
+            let account = crate::session::NewSession::guest(&self.data, &server).await?;
             self.attach(account).await;
             return Ok(Value::Null);
         }
@@ -3006,7 +3020,7 @@ impl Actor {
                     self.start_offline_device(client, key.trim()).await;
                 }
             }
-            Command::Login(..)
+            Command::GuestLogin(..) | Command::Login(..)
             | Command::BrowserLogin { .. }
             | Command::CancelBrowserLogin
             | Command::ReviewLoginQr(_) | Command::StartLoginQr | Command::CancelLoginQr

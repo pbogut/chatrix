@@ -13,6 +13,7 @@ pub const API: &str = include_str!("../defaults/chatrix.d.ts");
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Deployment {
+    pub disable_guests: bool,
     pub room_directory: RoomDirectory,
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,

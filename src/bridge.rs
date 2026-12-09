@@ -1384,6 +1384,7 @@ pub fn account(
     let qr_backend = backend.clone();
     let qr_state = state.clone();
     let login_image = state.clone();
+    let guests_enabled = backend.guests_enabled;
     let log_picker = account_picker.clone();
     let log_backend = backend.clone();
     let submission = backend.clone();
@@ -1661,9 +1662,9 @@ pub fn account(
             #[cfg(not(target_os = "linux"))]
             let startup = Value::Null;
             Ok(host(
-                json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"device":s.device, "devices":s.devices,
+                json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"guest":s.guest,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
-                "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login,
+                "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login, "guestsEnabled":guests_enabled,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"), "startup":startup,
                 "hasTrayPreference": cfg!(target_os = "linux"),
@@ -1746,6 +1747,7 @@ pub fn account(
             let arg = |i| args.string(i).map(str::to_owned);
             let cmd = match args.string(0)? {
                 "login" => Command::Login(arg(1)?, arg(2)?, arg(3)?),
+                "guestLogin" => Command::GuestLogin(arg(1)?),
                 action @ ("browserLogin" | "prepareRegistration") => Command::BrowserLogin {
                     server: arg(1)?, user: arg(2)?, register: action == "prepareRegistration",
                 },

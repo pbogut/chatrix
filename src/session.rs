@@ -566,6 +566,10 @@ impl Account {
                 error.client_api_error_kind(),
                 Some(matrix_sdk::ruma::api::error::ErrorKind::UnknownToken { .. })
             )
+            && !(self.guest && matches!(
+                error.client_api_error_kind(),
+                Some(matrix_sdk::ruma::api::error::ErrorKind::GuestAccessForbidden)
+            ))
         {
             return Err(error.into());
         }

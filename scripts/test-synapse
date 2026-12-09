@@ -30,7 +30,7 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
-if [[ ${1:-} == --guest-session ]]; then
+if [[ ${1:-} == --guest-session || ${1:-} == --guest ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nallow_guest_access: true\n" >> /data/homeserver.yaml'
 fi
@@ -246,6 +246,9 @@ elif [[ ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --s
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --guest-session ]]; then
     cargo test --locked -p chatrix guest_session_reads_public_history -- --ignored --nocapture
+elif [[ ${1:-} == --guest ]]; then
+    cargo build --locked -p chatrix
+    CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --interop ]]; then
     peer=$(mktemp -d)
     npm install --prefix "$peer" --ignore-scripts --no-audit --no-fund matrix-js-sdk@45.2.0
