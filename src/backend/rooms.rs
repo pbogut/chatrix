@@ -942,6 +942,7 @@ impl Actor {
                 }
             }
             RoomAction::Knock(id, reason, via) => {
+                ensure!(!account.guest, "sign in to request room membership");
                 client
                     .knock(
                         RoomOrAliasId::parse(id.trim())?,

@@ -240,12 +240,13 @@ export default class Rooms extends View {
       .child(button("matrix-link", "Open Matrix link", cx => this.openLink(cx)))
       .when(!!this.notice || this.busy, el => el.child(div().text_size(12).child(this.notice || "Working…")))
       .child(button("join", "Join by ID or alias", cx => this.join(cx, value())))
-      .child(button("knock", "Request to join", cx => this.run(cx, async () => {
+      .child(button("knock", "Request to join", cx => isGuest() ? openSettings("register") : this.run(cx, async () => {
         await knockRoom(value(), ""); this.notice = "Join requested";
       })))
       .when(!!this.page, el => el.child(div().font_semibold().child(results.length ? "Public rooms" : "No matching rooms"))
         .children(results.map(r => button("found-" + r.id, r.name || r.alias || r.id, cx => {
           if (r.joinRule === "knock" || r.joinRule === "knock_restricted") {
+            if (isGuest()) { openSettings("register"); return; }
             this.run(cx, async () => { await knockRoom(r.id, "", servers.selected); this.notice = "Join requested"; });
           } else this.join(cx, r.id, servers.selected);
         })))

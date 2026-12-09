@@ -28,7 +28,7 @@ def run(app, server, until, stop):
         if token:
             headers["Authorization"] = "Bearer " + token
         with urlopen(Request(server + "/_matrix/client/v3/" + path,
-                             data=json.dumps(data).encode(), headers=headers, method=method)) as response:
+                             data=None if data is None else json.dumps(data).encode(), headers=headers, method=method)) as response:
             return json.load(response)
     owner = api("login", {"type": "m.login.password", "identifier": {
         "type": "m.id.user", "user": "alice"}, "password": "chatrix-test-password"})["access_token"]
@@ -50,6 +50,10 @@ def run(app, server, until, stop):
             "answers": [{"id": "yes", "org.matrix.msc1767.text": "Yes"},
                         {"id": "no", "org.matrix.msc1767.text": "No"}]},
         "org.matrix.msc1767.text": "GuestPrimrose"}, owner, "PUT")
+    knock_room = api("createRoom", {"name": "GuestKnockGarden", "preset": "private_chat",
+        "visibility": "public", "initial_state": [
+            {"type": "m.room.join_rules", "state_key": "", "content": {"join_rule": "knock"}},
+        ]}, owner)["room_id"]
     app.click("Homeserver", 30)
     app.xdo("type", server)
     app.press_button("Continue as guest")
@@ -70,6 +74,15 @@ def run(app, server, until, stop):
     app.button_bounds("Continue to create an account")
     app.press_button("Cancel")
     app.press_button("Search public rooms")
+    for action in ("Request to join", "GuestKnockGarden"):
+        app.press_button(action)
+        app.button_bounds("Continue to create an account")
+        app.press_button("Cancel")
+        app.button_bounds("Search public rooms")
+        assert json.loads(session_file.read_text())["session"] == original["session"]
+    members = api(f"rooms/{knock_room}/members", None, owner, "GET")["chunk"]
+    assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
+    print("PASS: both guest request-to-join controls opened registration. Cancellation preserved the directory and guest session without publishing membership.", flush=True)
     app.press_button("GuestGarden")
     app.see("GuestMarigold")
     until("guest selected public room", lambda: app.selected() == room)
@@ -95,7 +108,7 @@ def run(app, server, until, stop):
         app.button_bounds("Copy link")
         assert json.loads(session_file.read_text())["session"] == original["session"]
     app.press_button("Copy link")
-    until("guest message permalink copied", lambda: root in app.run("xclip", "-selection", "clipboard", "-o").stdout)
+    until("guest message permalink copied", lambda: root in app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
     app.click("GuestPrimrose", left=330)
     app.button_bounds("Continue to create an account")
     app.press_button("Cancel")

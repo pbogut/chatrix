@@ -70,6 +70,11 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let error = backend.request(Command::SetPin(room.room_id().to_string(), event.response.event_id.to_string(), true))
         .await.expect_err("guest pin accepted");
     ensure!(error.to_string().contains("sign in to pin messages"), "{error}");
+    let error = backend.request(Command::Room(crate::backend::RoomAction::Knock(
+        room.room_id().to_string(), "Guest request".into(), None,
+    ))).await.expect_err("guest membership request accepted");
+    ensure!(error.to_string().contains("sign in to request room membership"), "{error}");
+    println!("PASS: guest membership requests were rejected by the backend before publishing a knock.");
     let link = backend.request(Command::Message {
         room: room.room_id().to_string(), row, action: MessageAction::Permalink,
     }).await?;
