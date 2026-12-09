@@ -74,6 +74,8 @@ The collapsed Home control now uses an 18 px house icon inside a 40 px selection
 
 `--account-menu` opens the account menu with Enter, Space, the shortcut, pointer and its accessibility action. Up/Down wrap through the items; Home/End reach the first and last. My profile, Home and All settings work, and Escape restores focus. Expanded and personal rails retain the draft across hot reload and offline restart. Quick settings also activates its focused button with Space. `--visual` still captures all 12 paired views; the remaining rail appearance and conditional account-menu actions stay open.
 
+Enter and Space on the rail's Home control select its room group and retain focus. Shift+F10, Menu and right-click open its context menu with Show all rooms focused. `--account-menu` toggles that choice with Enter and Space, cancels with Escape and keeps the original chat and draft.
+
 The same journey opens Security & Privacy directly and follows Link new device on a homeserver without QR login. `--login-qr` starts QR linking from the account menu on MAS. It expires an unused code, rejects a wrong check code and completes sign-in using both confirmation codes from the accessibility tree. The new device decrypts history, restarts verified and sends an encrypted reply.
 
 `--diagnostics` checks the account menu's conditional Feedback entry. With reporting off it is absent. Local reporting offers downloads without a Send action. The remote form sends nothing on cancellation and submits only after Send logs. Both cancellation and completion preserve the room draft; rejected submissions retain their context for retry.

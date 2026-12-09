@@ -10,6 +10,7 @@ export default class Spaces extends View {
   init(_, cx) {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
+    this.homeItem = cx.focus_handle();
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
@@ -62,10 +63,12 @@ export default class Spaces extends View {
   homeContext(trigger, showAll, colors) {
     const label = "Show all rooms in Home: " + (showAll ? "on" : "off");
     return Popover.new("home-options").mouse_button("right").open(!!this.homeOptions)
+      .track_focus(this.homeItem)
       .on_open_change((open, cx) => { this.homeOptions = open; this.homeError = ""; cx.notify(); })
       .trigger(trigger)
       .content(v_flex().w(230).p(8).rounded(8).bg(colors.field).text_color(colors.text)
-        .child(Button.new("home-show-all").accessibility_label(label).p(6).cursor_pointer().disabled(!!this.savingHome)
+        .child(Button.new("home-show-all").accessibility_label(label).track_focus(this.homeItem)
+          .p(6).cursor_pointer().disabled(!!this.savingHome)
           .focus(el => el.bg(colors.selected)).on_click((_, cx) => {
             if (this.savingHome) return;
             this.savingHome = true; cx.notify();
@@ -269,7 +272,10 @@ export default class Spaces extends View {
               .focus(el => el.border(2).border_color(colors.accent))
               .when(home && !expanded, el => el.flex_none().w(44).h(48).p(0).items_center().justify_center()
                 .bg(colors.rail).tooltip(s.name))
-               .on_click(() => selectSpace(s.id)).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, path.length > 1 ? 24 : 30, true)))
+               .on_click(() => {
+                 (key === this.branchKey ? this.branchFocus : this.activeSpace).focus();
+                 selectSpace(s.id);
+               }).when(s.space, el => el.child(avatar(s.avatar, s.name, s.id, path.length > 1 ? 24 : 30, true)))
                 .when(home, el => el.child(div().w(expanded ? 32 : 40).h(expanded ? 32 : 40).flex_none()
                  .rounded(12).p(expanded ? 0 : 4)
                  .when(!expanded && s.id === active, box => box.border(3).border_color(colors.text).p(1))

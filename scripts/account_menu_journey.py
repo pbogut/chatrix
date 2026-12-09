@@ -26,6 +26,31 @@ def run(app, until):
     def closed():
         until("account menu closed", lambda: "Welcome home" not in json.loads(app.accessible_controls()))
 
+    selection = app.data / app.session()["store"] / "selection.json"
+    for key in ("Return", "space"):
+        app.press_button("All")
+        focus("Home")
+        app.xdo("key", key)
+        until("Home selected with " + key, lambda: json.loads(selection.read_text())["space"] == "home-space")
+        assert not any(name.startswith("Show all rooms in Home:") for name in json.loads(app.accessible_controls()))
+    app.xdo("key", "shift+F10")
+    focused("Show all rooms in Home: off")
+    app.xdo("key", "Escape")
+    focused("Home")
+    x, y, w, h = app.button_bounds("Home")
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 3)
+    focused("Show all rooms in Home: off")
+    app.xdo("key", "Return")
+    app.button_bounds("All chats")
+    focus("All chats")
+    app.xdo("key", "Menu")
+    focused("Show all rooms in Home: on")
+    app.xdo("key", "space")
+    app.button_bounds("Home")
+    app.see("Marigold", left=440)
+    assert app.selected() == room
+    print("PASS: Enter and Space selected Home. Shift+F10 and Menu opened its context menu with the choice focused; Escape restored Home. Enter and Space changed the choice without changing the chat or draft.", flush=True)
+
     focus("Account menu")
     app.xdo("key", "Return")
     focused("My profile")

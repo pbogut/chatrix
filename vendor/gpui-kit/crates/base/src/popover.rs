@@ -27,6 +27,16 @@ pub(crate) fn init(cx: &mut App) {
             Confirm { secondary: false },
             Some("PopoverTrigger && !Popover && !Input"),
         ),
+        KeyBinding::new(
+            "shift-f10",
+            Confirm { secondary: false },
+            Some("ContextMenuTrigger && !Popover && !Input"),
+        ),
+        KeyBinding::new(
+            "menu",
+            Confirm { secondary: false },
+            Some("ContextMenuTrigger && !Popover && !Input"),
+        ),
     ]);
 }
 
@@ -332,9 +342,13 @@ impl RenderOnce for Popover {
             .when_some(self.on_position, |this, callback| {
                 this.on_position(callback)
             })
-            // Enter/Space toggle the trigger. Inside the open surface they
-            // belong to its focused control, such as a menu button.
-            .key_context("PopoverTrigger")
+            // Context menus keep Enter/Space available for the trigger's
+            // primary action. Open content owns its focused control's keys.
+            .key_context(if self.mouse_button == MouseButton::Right {
+                "ContextMenuTrigger"
+            } else {
+                "PopoverTrigger"
+            })
             .on_action({
                 let state = state.clone();
                 move |_: &Confirm, window, cx| {

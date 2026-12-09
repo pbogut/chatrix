@@ -1919,7 +1919,11 @@ const ELEMENT_METHODS: &str = r#"    /**
     anchor<Self extends Element>(this: Self, value: Anchor): Self;
     /** Frame budget, in milliseconds, used by an fps_monitor's FRAME grading. */
     frame_budget<Self extends Element>(this: Self, milliseconds: number): Self;
-    /** Which pointer button opens a `Popover`. Default `left`. */
+    /**
+     * Which pointer button opens a `Popover`. Default `left`.
+     * Right-button popovers open with Shift+F10 or the Menu key, leaving
+     * Enter and Space for the trigger's primary action.
+     */
     mouse_button<Self extends Element>(this: Self, value: MouseButton): Self;
     /**
      * How long, in milliseconds, the pointer must rest on a `HoverCard`'s
