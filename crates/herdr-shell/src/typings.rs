@@ -3303,6 +3303,9 @@ const BASE: &str = r#"  /** A row. */
     /** The selection (UTF-16 offsets); start equals end at a plain cursor. */
     selected_range(): InputRange;
     replace(text: string): void;
+    /** Insert delimiters while preserving selected tokens. One undo step.
+     * Keeps the inner text selected, or places an empty caret between them. */
+    surround_selection(prefix: string, suffix: string): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;

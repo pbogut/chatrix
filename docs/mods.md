@@ -55,6 +55,8 @@ With a maximised widget, the `"when":"chatTimeline"` column moves to the right. 
 
 `TextareaState.edit_button(id, action)` builds a native button for `undo`, `redo`, `cut`, `copy`, `paste`, `paste_and_match_style` or `select_all`. Activating it focuses that textarea and queues its editing action, then calls the button's `on_click` handler. Use that handler to close the menu. The action uses the textarea's selection and undo history. Creating the button does not access the clipboard.
 
+`TextareaState.surround_selection(prefix, suffix)` inserts delimiters around the selection without replacing its mention tokens. It keeps the inner text selected, or puts an empty caret between the delimiters. Undo removes both delimiters in one step and restores the original selection and tokens. It does not change focus.
+
 A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.
 
 `presentation().allowPublicSpaces` reports the deployment's public-space creation choice. Use it when offering the public/private selector. `createSpace()` rejects a public request when the setting is off; private creation stays available.

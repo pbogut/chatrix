@@ -4,7 +4,7 @@ use std::ops::Range;
 use gpui::{Context, EntityInputHandler as _, SharedString, Window};
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use super::{InputBaseState, InputModeKind, undo_manager::EditIntent};
+use super::{undo_manager::EditIntent, InputBaseState, InputModeKind};
 
 /// An application-defined reference rendered as one inline editing unit. The
 /// ID names the referenced resource; the same ID may occur more than once.
@@ -390,6 +390,50 @@ impl<M: InputModeKind> InputBaseState<M> {
 macro_rules! token_api {
     ($mode:ty) => {
         impl InputBaseState<$mode> {
+            /// Add delimiters around the selection without replacing its tokens.
+            /// Keeps the inner text selected and records one undo transaction.
+            pub fn surround_selection(
+                &mut self,
+                prefix: &str,
+                suffix: &str,
+                window: &mut Window,
+                cx: &mut Context<Self>,
+            ) -> Result<(), InlineTokenError> {
+                self.check_token_mode()?;
+                if !self.is_editable() || (prefix.is_empty() && suffix.is_empty()) {
+                    return Ok(());
+                }
+                let range = self.normalize_token_range(self.selected_range());
+                let mut next = self.text.to_string();
+                next.insert_str(range.end, suffix);
+                next.insert_str(range.start, prefix);
+                if self.normalize_input(&next) != next {
+                    return Err(InlineTokenError::TextMismatch);
+                }
+                if !self.is_valid_input(&next, cx) {
+                    return Err(InlineTokenError::ValidationRejected);
+                }
+                let edits = if range.is_empty() {
+                    vec![(range.clone(), format!("{prefix}{suffix}"))]
+                } else {
+                    vec![
+                        (range.end..range.end, suffix.into()),
+                        (range.start..range.start, prefix.into()),
+                    ]
+                };
+                let before = self.selections.iter().copied().collect();
+                self.undo_manager.break_transaction_coalescing();
+                self.undo_manager.begin_transaction();
+                self.replace_text_in_ranges(&edits, window, cx);
+                self.selections.remove_all_but_active();
+                self.set_selection(range.start + prefix.len(), range.end + prefix.len());
+                let after = self.selections.iter().copied().collect();
+                self.undo_manager.record_selections(before, after);
+                self.undo_manager.commit_transaction();
+                self.scroll_to(self.cursor(), None, cx);
+                cx.notify();
+                Ok(())
+            }
             /// Replace the selection with an atomic token; no delimiter is added.
             pub fn replace_with_token(
                 &mut self,
