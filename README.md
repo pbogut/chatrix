@@ -36,7 +36,7 @@ An open preview survives restart on this device. Chatrix saves the room link and
 
 An event link opens its highlighted message with nearby text. **Latest messages** loads the newest history; **Linked message** returns to the target. Restart restores the linked message.
 
-The latest preview page updates every five seconds while online, including edits and redactions. Reading older history keeps your place and offers **New messages** instead of jumping to the bottom. Rust owns these updates, so replacing or reloading the timeline mod keeps them running.
+Previews check for updates every five seconds while online. The room event stream also refreshes edits and redactions in previously loaded pages and linked-message context. Reading older history keeps your place and offers **New messages** instead of jumping to the bottom. Rust owns these updates, so replacing or reloading the timeline mod keeps them running.
 
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 

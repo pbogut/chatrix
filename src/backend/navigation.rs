@@ -15,9 +15,10 @@ pub struct PreviewUpdate {
     pub revision: u64,
     pub page: Option<serde_json::Value>,
     pub error: Option<String>,
+    pub history: Vec<serde_json::Value>,
 }
 
-async fn preview_messages(client: &Client, room: OwnedRoomId, before: Option<String>) -> Result<serde_json::Value> {
+async fn preview_messages(client: &Client, room: OwnedRoomId, before: Option<String>) -> Result<(serde_json::Value, String)> {
     use matrix_sdk::ruma::api::client::message::get_message_events::v3::Request;
     let mut request = Request::backward(room);
     request.from = before;
@@ -27,31 +28,89 @@ async fn preview_messages(client: &Client, room: OwnedRoomId, before: Option<Str
     let messages: Vec<_> = page.chunk.iter().rev().filter_map(|raw| {
         preview_message(raw.deserialize_as_unchecked().ok()?)
     }).collect();
-    Ok(serde_json::json!({"messages":messages, "next":page.end.filter(|end| end != &page.start)}))
+    Ok((serde_json::json!({"messages":messages, "next":page.end.filter(|end| end != &page.start)}), page.start))
+}
+
+async fn preview_context(client: &Client, room: OwnedRoomId, event: OwnedEventId) -> Result<serde_json::Value> {
+    use matrix_sdk::ruma::api::client::context::get_context::v3::Request;
+    let mut request = Request::new(room, event.clone());
+    request.limit = 30u32.into();
+    request.filter.types = Some(vec!["m.room.message".into()]);
+    let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
+    let messages: Vec<_> = page.events_before.iter().rev().chain(page.event.iter())
+        .chain(page.events_after.iter()).filter_map(|raw| {
+            preview_message(raw.deserialize_as_unchecked().ok()?)
+        }).collect();
+    ensure!(messages.iter().any(|message| message["eventId"] == event.as_str()),
+        "linked event has no readable message preview");
+    Ok(serde_json::json!({"messages":messages, "next":page.start, "focus":event}))
 }
 
 pub(super) async fn watch_preview(client: Client, handle: Backend, device: String) {
+    use matrix_sdk::ruma::api::client::peeking::listen_to_new_events::v3::Request;
+    let mut active_generation = None;
+    let mut cursor = None;
+    let mut reads = Default::default();
+    let mut context_event = None;
+    let mut history = Vec::new();
     loop {
         let target = {
             let state = handle.state.read().unwrap();
             match &state.room_list_page {
                 RoomListPage::LinkedRoom(link) if state.device == device && state.connection == "online" =>
-                    Some((link.room.clone(), state.preview_generation)),
+                    Some((link.room.clone(), state.preview_generation, state.preview_pages.clone(), state.preview_event.clone())),
                 _ => None,
             }
         };
-        if let Some((room, generation)) = target {
-            let (page, error) = match preview_messages(&client, room, None).await {
-                Ok(page) => (Some(page), None),
+        if let Some((room, generation, pages, event)) = target {
+            if active_generation != Some(generation) {
+                active_generation = Some(generation);
+                cursor = None; reads = Default::default(); context_event = None; history.clear();
+            }
+            let result: Result<_> = async {
+                let mut request = Request::new(room.clone());
+                request.from = cursor.clone();
+                request.timeout = Some(std::time::Duration::from_millis(1));
+                let stream = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
+                let changed = stream.chunk.iter().any(|raw| {
+                    let Ok(event) = raw.deserialize_as_unchecked::<serde_json::Value>() else { return false; };
+                    event["type"] == "m.room.redaction" || event["content"]["m.relates_to"]["rel_type"] == "m.replace"
+                });
+                let mut refreshed = history.clone();
+                if changed || pages != reads || event != context_event {
+                    let mut messages = std::collections::BTreeMap::new();
+                    let mut add = |page: serde_json::Value| {
+                        for message in page["messages"].as_array().into_iter().flatten() {
+                            if let Some(id) = message["eventId"].as_str() {
+                                messages.insert(id.to_owned(), message.clone());
+                            }
+                        }
+                    };
+                    for before in &pages {
+                        add(preview_messages(&client, room.clone(), Some(before.clone())).await?.0);
+                    }
+                    if let Some(event) = &event {
+                        add(preview_context(&client, room.clone(), event.clone()).await?);
+                    }
+                    refreshed = messages.into_values().collect();
+                }
+                let page = preview_messages(&client, room, None).await?.0;
+                Ok((page, stream.end.context("missing public stream cursor")?, refreshed))
+            }.await;
+            let (page, error) = match result {
+                Ok((page, next, refreshed)) => {
+                    cursor = Some(next); reads = pages; context_event = event; history = refreshed;
+                    (Some(page), None)
+                }
                 Err(error) => (None, Some(error.to_string())),
             };
             handle.edit(|state| {
                 if state.device != device || state.preview_generation != generation { return; }
-                if state.preview_update.as_ref().is_some_and(|update| update.page == page && update.error == error) {
+                if state.preview_update.as_ref().is_some_and(|update| update.page == page && update.error == error && update.history == history) {
                     return;
                 }
                 state.preview_revision = state.preview_revision.wrapping_add(1);
-                state.preview_update = Some(PreviewUpdate { revision: state.preview_revision, page, error });
+                state.preview_update = Some(PreviewUpdate { revision: state.preview_revision, page, error, history: history.clone() });
             });
         }
         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
@@ -466,30 +525,29 @@ impl Actor {
         else { anyhow::bail!("open a room link first"); };
         ensure!(link.room.as_str() == expected, "room link changed");
         let client = &self.account.as_ref().context("sign in first")?.client;
-        preview_messages(client, link.room, before).await
+        let generation = self.handle.state.read().unwrap().preview_generation;
+        let (page, start) = preview_messages(client, link.room, before).await?;
+        self.handle.edit(|s| {
+            if s.preview_generation == generation { s.preview_pages.insert(start); }
+        });
+        Ok(page)
     }
 
     pub(super) async fn preview_linked_room_event(
         &self, expected: &str, expected_event: &str,
     ) -> Result<serde_json::Value> {
-        use matrix_sdk::ruma::api::client::context::get_context::v3::Request;
         let RoomListPage::LinkedRoom(link) = self.handle.state.read().unwrap().room_list_page.clone()
         else { anyhow::bail!("open a room link first"); };
         ensure!(link.room.as_str() == expected, "room link changed");
         let event = link.event.context("open an event link first")?;
         ensure!(event.as_str() == expected_event, "event link changed");
         let client = &self.account.as_ref().context("sign in first")?.client;
-        let mut request = Request::new(link.room, event);
-        request.limit = 30u32.into();
-        request.filter.types = Some(vec!["m.room.message".into()]);
-        let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
-        let messages: Vec<_> = page.events_before.iter().rev().chain(page.event.iter())
-            .chain(page.events_after.iter()).filter_map(|raw| {
-                preview_message(raw.deserialize_as_unchecked().ok()?)
-            }).collect();
-        ensure!(messages.iter().any(|message| message["eventId"] == expected_event),
-            "linked event has no readable message preview");
-        Ok(serde_json::json!({"messages":messages, "next":page.start, "focus":expected_event}))
+        let generation = self.handle.state.read().unwrap().preview_generation;
+        let page = preview_context(client, link.room, event.clone()).await?;
+        self.handle.edit(|s| {
+            if s.preview_generation == generation { s.preview_event = Some(event); }
+        });
+        Ok(page)
     }
 
     async fn visit_linked_room(

@@ -43,6 +43,10 @@ def run(app, server, until, stop):
             {"msgtype": "m.text", "body": f"PreviewSeed{index:02}"}, owner, "PUT")["event_id"]
         if index == 0:
             oldest = seed
+        elif index == 1:
+            older_edit_target = seed
+        elif index == 2:
+            older_redact_target = seed
     root = api(f"rooms/{room}/send/m.room.message/guest-history",
         {"msgtype": "m.text", "body": "GuestMarigold"}, owner, "PUT")["event_id"]
     api(f"rooms/{room}/send/m.room.message/guest-reply",
@@ -95,7 +99,21 @@ def run(app, server, until, stop):
     assert not any(name in json.loads(app.accessible_controls()) for name in
                    ("Send message", "Attach a file", "Room info", "Search this room"))
     app.press_button("Load earlier preview messages")
-    app.see("PreviewSeed00", left=440)
+    older_anchor = int(app.see("PreviewSeed00", left=440)["top"])
+    edited = api(f"rooms/{room}/send/m.room.message/older-preview-edit", {
+        "msgtype": "m.text", "body": "* PreviewSeedEdited",
+        "m.new_content": {"msgtype": "m.text", "body": "PreviewSeedEdited"},
+        "m.relates_to": {"rel_type": "m.replace", "event_id": older_edit_target},
+    }, owner, "PUT")["event_id"]
+    app.see("PreviewSeedEdited", left=440)
+    assert abs(int(app.see("PreviewSeed00", left=440)["top"]) - older_anchor) <= 2
+    api(f"rooms/{room}/redact/{edited}/older-edit-redaction", {}, owner, "PUT")
+    app.see("PreviewSeed01", left=440)
+    api(f"rooms/{room}/redact/{older_redact_target}/older-message-redaction", {}, owner, "PUT")
+    app.see("Removed", left=440)
+    assert abs(int(app.see("PreviewSeed00", left=440)["top"]) - older_anchor) <= 2
+    app.run("import", "-window", app.window, str(artifacts / "older-preview-updates.png"))
+    print("PASS: an older preview page received an edit, restoration after redacting that edit, and a message redaction outside the newest page, without Refresh or leaving the older messages.", flush=True)
     api(f"rooms/{room}/send/m.room.message/preview-refresh",
         {"msgtype": "m.text", "body": "PreviewLarkspur"}, owner, "PUT")
     app.button_bounds("Show new preview messages")
@@ -142,6 +160,18 @@ def run(app, server, until, stop):
     app.start()
     app.see("PreviewSeed00", left=440)
     app.button_bounds("Show linked message")
+    api(f"rooms/{room}/send/m.room.message/linked-preview-edit", {
+        "msgtype": "m.text", "body": "* LinkedSeedEdited",
+        "m.new_content": {"msgtype": "m.text", "body": "LinkedSeedEdited"},
+        "m.relates_to": {"rel_type": "m.replace", "event_id": oldest},
+    }, owner, "PUT")
+    linked_target_y = int(app.see("LinkedSeedEdited", left=440)["top"])
+    api(f"rooms/{room}/redact/{oldest}/linked-message-redaction", {}, owner, "PUT")
+    until("linked target replaced with removed text", lambda: any(
+        word["text"] == "Removed" and int(word["left"]) >= 440
+        and abs(int(word["top"]) - linked_target_y) <= 2 for word in app.words()))
+    app.see("PreviewSeed01", left=440)
+    print("PASS: the restored linked-message preview received an edit and redaction to its older target without changing its surrounding history.", flush=True)
     app.run("import", "-window", app.window, str(artifacts / "linked-event-preview.png"))
     members = api(f"rooms/{room}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
@@ -343,8 +373,8 @@ def run(app, server, until, stop):
         "visibility": "public", "initial_state": [
             {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
         ]}, bob)["room_id"]
-    api(f"rooms/{unjoined}/send/m.room.message/preview-authenticated",
-        {"msgtype": "m.text", "body": "PreviewSorrel"}, bob, "PUT")
+    authenticated_target = api(f"rooms/{unjoined}/send/m.room.message/preview-authenticated",
+        {"msgtype": "m.text", "body": "PreviewSorrel"}, bob, "PUT")["event_id"]
     previous_room = app.selected()
     x, y, _, height = app.button_bounds("Send message")
     app.xdo("mousemove", "--window", app.window, x - 45, y + height // 2, "click", 1,
@@ -405,3 +435,24 @@ def run(app, server, until, stop):
     assert api(f"rooms/{previous_room}/state/io.element.widgets.layout/", None, owner, "GET") == layout
     assert app.selected() == previous_room
     print("PASS: public history replaced the previous room's maximised widget. Closing the preview restored the widget and details; Show chat restored the draft without changing the saved widget layout.", flush=True)
+    for index in range(40):
+        api(f"rooms/{unjoined}/send/m.room.message/authenticated-later-{index}",
+            {"msgtype": "m.text", "body": f"AuthenticatedLater{index:02}"}, bob, "PUT")
+    app.click("Manage", left=70, right=438)
+    app.click("Name", left=70, right=438)
+    app.xdo("type", "https://matrix.to/#/" + unjoined + "/" + authenticated_target)
+    app.press_button("Open Matrix link")
+    app.see("PreviewSorrel", left=440)
+    api(f"rooms/{unjoined}/send/m.room.message/authenticated-older-edit", {
+        "msgtype": "m.text", "body": "* AuthenticatedEdited",
+        "m.new_content": {"msgtype": "m.text", "body": "AuthenticatedEdited"},
+        "m.relates_to": {"rel_type": "m.replace", "event_id": authenticated_target},
+    }, bob, "PUT")
+    app.see("AuthenticatedEdited", left=440)
+    api(f"rooms/{unjoined}/redact/{authenticated_target}/authenticated-older-redaction", {}, bob, "PUT")
+    app.see("Removed", left=440)
+    members = api(f"rooms/{unjoined}/members", None, bob, "GET")["chunk"]
+    assert not any(event["state_key"] == "@alice:chatrix.test" for event in members)
+    app.press_button("Close room preview")
+    app.see("PreviewReturnDraft", left=440)
+    print("PASS: an authenticated unjoined preview received older-message edits and redactions through the event stream and restored the previous draft without membership.", flush=True)

@@ -209,8 +209,9 @@ declare module "chatrix" {
   /** Read the currently linked message and nearby text without joining. Validates both link IDs. */
   export function previewLinkedRoomEvent(roomId: string, eventId: string): Promise<LinkedRoomPreviewPage & {focus: string}>;
   /** Latest page polled by Rust every five seconds while online and a preview is open.
+   * History contains refreshed previously read pages after streamed edits/redactions.
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */
-  export function linkedRoomPreviewUpdate(): {revision: number; page: LinkedRoomPreviewPage | null; error: string | null} | null;
+  export function linkedRoomPreviewUpdate(): {revision: number; page: LinkedRoomPreviewPage | null; error: string | null; history: LinkedRoomPreviewPage["messages"]} | null;
   export function knockRoom(idOrAlias: string, reason: string, viaServer?: string): Promise<void>;
   export function leaveRoom(id: string): Promise<void>;
   export function forgetRoom(id: string): Promise<void>;

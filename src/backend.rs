@@ -285,6 +285,8 @@ pub struct State {
     pub preview_update: Option<navigation::PreviewUpdate>,
     preview_generation: u64,
     preview_revision: u64,
+    preview_pages: std::collections::BTreeSet<String>,
+    preview_event: Option<matrix_sdk::ruma::OwnedEventId>,
     pub room_switcher_open: bool,
     pub account_menu_open: bool,
     pub space_rail_expanded: bool,
@@ -817,6 +819,8 @@ impl Backend {
         if page != state.room_list_page {
             state.preview_generation = state.preview_generation.wrapping_add(1);
             state.preview_update = None;
+            state.preview_pages.clear();
+            state.preview_event = None;
         }
         drop(state);
         let _ = self.wake.try_send(());

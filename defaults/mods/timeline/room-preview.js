@@ -42,7 +42,7 @@ export class RoomPreview {
       this.scrollTo = this.messages.length; this.newMessages = false;
     } else {
       const current = new Set(this.messages.map(message => message.eventId));
-      const latest = new Map(page.messages.map(message => [message.eventId, message]));
+      const latest = new Map([...(update.history || []), ...page.messages].map(message => [message.eventId, message]));
       this.messages = this.messages.map(message => latest.get(message.eventId) || message);
       this.newMessages = page.messages.some(message => !current.has(message.eventId));
     }
@@ -58,12 +58,13 @@ export class RoomPreview {
         .child(div().font_semibold().child("Text history preview"))
         .child(h_flex().flex_wrap().gap(8)
           .child(button("refresh-preview-history", "Refresh preview history", this.event ? "Latest messages" : "Refresh", cx => this.load(cx)))
+          .child(button("new-preview-messages", this.newMessages ? "Show new preview messages" : "No new preview messages",
+            "New messages", cx => this.load(cx)).disabled(this.busy || !this.newMessages))
           .when(!!this.event, el => el.child(button("linked-preview-message", "Show linked message", "Linked message", cx => this.load(cx, "linked"))))
           .child(button("close-preview-history", "Close room preview", "Close preview", () => showRoomListPage("rooms"), false))))
       .when(!!this.error, el => el.child(div().px(12).child("History unavailable: " + this.error)))
       .when(!!this.liveError, el => el.child(div().px(12).child("Live preview unavailable: " + this.liveError)))
       .when(this.busy, el => el.child(div().px(12).child("Loading history…")))
-      .when(!!this.newMessages, el => el.child(button("new-preview-messages", "Show new preview messages", "New messages", cx => this.load(cx))))
       .when(this.loaded && !this.messages.length, el => el.child(div().p(12).child("No messages in this page.")))
       .when(!!this.next, el => el.child(button("older-preview-history", "Load earlier preview messages", "Load earlier messages", cx => this.load(cx, "older"))))
       .child(div().flex_1().min_h(0).child(list("preview-history-" + this.room + "-" + (this.event || "latest"), this.messages.length,
