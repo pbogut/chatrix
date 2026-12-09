@@ -2913,7 +2913,9 @@ impl<M: InputModeKind> InputBaseState<M> {
         } else {
             self.replace_text_in_range_silent(None, &new_text, window, cx);
         }
-        self.scroll_to(self.cursor(), None, cx);
+        // Follow the changed caret during layout. The previous scroll extent
+        // can still describe the empty input, especially when this paste grows it.
+        self.deferred_scroll_offset = None;
     }
 
     /// The intent of a batch the caller did not label: inserting text at

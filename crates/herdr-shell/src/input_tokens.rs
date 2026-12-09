@@ -457,6 +457,64 @@ mod tests {
     use gpui::{AppContext as _, TestAppContext};
 
     #[gpui::test]
+    fn growing_textarea_keeps_pasted_caret_visible(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        cx.update(|cx| runtime.set_global(cx));
+        let view_type = runtime
+            .load_source(
+                "growing-draft",
+                r#"
+import { View, div } from "gpui-kit";
+import { TextareaState, Textarea } from "gpui-base";
+export default class Draft extends View {
+  init() {
+    this.input = TextareaState.new();
+    this.input.set_auto_grow(1, 8);
+  }
+  render() {
+    return div().w(300).child(Textarea.new(this.input).min_h(40).max_h(220));
+  }
+}
+"#,
+            )
+            .unwrap();
+        let render_runtime = runtime.clone();
+        let (_, context) = cx.add_window_view(move |window, cx| {
+            let object = render_runtime.instantiate(&view_type, window, cx).unwrap();
+            let view = cx.new(|_| ScriptView::new(render_runtime, object));
+            crate::root::ShellRoot::new(view.into(), window, cx)
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        let input = runtime.entities().first_textarea().unwrap();
+        let text = (0..12)
+            .map(|i| format!("Line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        context.update(|window, cx| {
+            input.update(cx, |state, cx| state.focus(window, cx));
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+        });
+        context.simulate_keystrokes("ctrl-v");
+        for _ in 0..3 {
+            context.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        context.update(|_, cx| {
+            let state = input.read(cx);
+            assert_eq!(state.cursor(), text.len());
+            assert!(
+                state.scroll_offset().y < gpui::px(0.),
+                "{:?}",
+                state.scroll_offset()
+            );
+            let (mut caret, _) = state.cursor_layout().unwrap();
+            caret.origin.y += state.scroll_offset().y;
+            assert!(caret.top() >= state.input_bounds().top());
+            assert!(caret.bottom() <= state.input_bounds().bottom());
+        });
+    }
+
+    #[gpui::test]
     fn selection_geometry_is_published_after_layout(cx: &mut TestAppContext) {
         cx.update(crate::init);
         let runtime = ShellRuntime::new_isolated().unwrap();
