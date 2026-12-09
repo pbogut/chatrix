@@ -630,7 +630,7 @@ impl Actor {
         Ok(message)
     }
 
-    pub(super) async fn toggle_preview_audio(&self, expected: &str, event: &str) -> Result<serde_json::Value> {
+    pub(super) async fn preview_audio_action(&self, expected: &str, event: &str, position: Option<u64>) -> Result<serde_json::Value> {
         let generation = self.handle.state.read().unwrap().preview_generation;
         let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
         let id = message["audio"]["id"].as_str().context("message has no audio attachment")?;
@@ -638,7 +638,11 @@ impl Actor {
         let mut result = Err(anyhow::anyhow!("room link changed"));
         self.handle.edit(|state| {
             if state.preview_generation == generation {
-                result = self.handle.media.toggle_audio(expected, event, &file);
+                result = if let Some(position) = position {
+                    self.handle.media.seek_audio(expected, event, &file, std::time::Duration::from_millis(position))
+                } else {
+                    self.handle.media.toggle_audio(expected, event, &file)
+                };
                 if result.is_ok() { state.preview_audio = Some(message); }
             }
         });

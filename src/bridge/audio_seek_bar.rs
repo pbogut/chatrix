@@ -1,4 +1,4 @@
-use crate::backend::Backend;
+use crate::backend::{Backend, Command, RoomAction};
 use gpui::{prelude::*, *};
 use gpui_base::{
     slider::{SliderEvent, SliderState},
@@ -18,11 +18,15 @@ pub(super) fn build(args: ComponentArgs<'_>, backend: &Backend) -> AnyElement {
             .unwrap_or(fallback)
     };
     let percent = args.props().get("percent").and_then(HostValue::as_number);
+    let preview = args.props().get("preview").and_then(HostValue::as_bool).unwrap_or(false);
     AudioSeekBar {
-        id: format!("{}:{room}:{event}", args.id()).into(),
+        id: format!("{}:{room}:{event}:{preview}", args.id()).into(),
         room: room.to_owned(),
         event: event.to_owned(),
         backend: backend.clone(),
+        preview,
+        duration_ms: args.props().get("durationMs").and_then(HostValue::as_number)
+            .filter(|value| value.is_finite() && *value >= 0.).map(|value| value as u64),
         percent: percent
             .filter(|n| n.is_finite())
             .map(|n| n.clamp(0., 100.) as f32),
@@ -39,6 +43,8 @@ struct AudioSeekBar {
     room: String,
     event: String,
     backend: Backend,
+    preview: bool,
+    duration_ms: Option<u64>,
     percent: Option<f32>,
     label: String,
     accent: Rgba,
@@ -52,6 +58,8 @@ impl RenderOnce for AudioSeekBar {
             room,
             event,
             backend,
+            preview,
+            duration_ms,
             percent,
             label,
             accent,
@@ -62,6 +70,17 @@ impl RenderOnce for AudioSeekBar {
         let slider = window.use_keyed_state(id.clone(), cx, |_, cx: &mut Context<SliderState>| {
             cx.subscribe(&cx.entity(), move |_, _, change, _| {
                 if let SliderEvent::Release(value) = change {
+                    if preview {
+                        let playback = backend.media.audio_playback(Some((&room, &event)));
+                        if playback["status"] != "loading"
+                            && let Some(duration) = playback["durationMs"].as_u64().or(duration_ms) {
+                            backend.dispatch(Command::Room(RoomAction::SeekPreviewAudio {
+                                room:room.clone(), event:event.clone(),
+                                position:(f64::from(value.end()) * duration as f64 / 100.).round() as u64,
+                            }));
+                        }
+                        return;
+                    }
                     let state = backend.state.read().unwrap();
                     let Some(file) = state.download(&room, &event) else {
                         return;

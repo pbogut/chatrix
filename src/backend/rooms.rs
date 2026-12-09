@@ -218,6 +218,7 @@ pub enum RoomAction {
     PreparePreviewImage { room: String, event: String },
     PreviewLinkedRoomFile { room: String, event: String },
     TogglePreviewAudio { room: String, event: String },
+    SeekPreviewAudio { room: String, event: String, position: u64 },
     RoomInvitations {
         accept: bool,
         rooms: Vec<String>,
@@ -927,7 +928,8 @@ impl Actor {
             }
             RoomAction::PreparePreviewImage { room, event } => return self.prepare_preview_image(&room, &event).await,
             RoomAction::PreviewLinkedRoomFile { room, event } => return self.preview_linked_room_file(&room, &event).await,
-            RoomAction::TogglePreviewAudio { room, event } => return self.toggle_preview_audio(&room, &event).await,
+            RoomAction::TogglePreviewAudio { room, event } => return self.preview_audio_action(&room, &event, None).await,
+            RoomAction::SeekPreviewAudio { room, event, position } => return self.preview_audio_action(&room, &event, Some(position)).await,
             RoomAction::Join(id, via) => {
                 let room = client
                     .join_room_by_id_or_alias(&RoomOrAliasId::parse(id.trim())?, via.as_slice())

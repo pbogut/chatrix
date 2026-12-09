@@ -124,7 +124,7 @@ declare module "chatrix" {
   /** Seek an ordinary audio attachment. Keeps paused audio paused and prepares idle audio without playing it. */
   export function seekAudio(roomId: string, eventId: string, positionMs: number): void;
   /** Percentage slider for an ordinary attachment in the open room or thread. */
-  export const AudioSeekBar: { new: (id: string, props: {roomId: string; eventId: string; label?: string; percent: number | null; accent?: string; track?: string}) => import("gpui-kit").NativeElement };
+  export const AudioSeekBar: { new: (id: string, props: {roomId: string; eventId: string; label?: string; percent: number | null; accent?: string; track?: string; preview?: boolean; durationMs?: number | null}) => import("gpui-kit").NativeElement };
   /** Play, pause or resume this audio message. Toggling while loading cancels. */
   export function toggleAudio(roomId: string, eventId: string): void;
   export function playVideo(roomId: string, eventId: string): Promise<void>;
@@ -229,6 +229,9 @@ declare module "chatrix" {
    * Closing/changing the preview stops it. Streamed redaction or replacement also stops it. */
   export function togglePreviewAudio(roomId: string, eventId: string): Promise<void>;
   export function previewAudioPlayback(roomId: string, eventId: string): AudioPlayback | null;
+  /** Seek an ordinary preview audio attachment in milliseconds, preserving paused/playing state.
+   * Seeking before Play loads the attachment paused at that position. Voice messages are rejected. */
+  export function seekPreviewAudio(roomId: string, eventId: string, positionMs: number): Promise<void>;
   /** Latest page polled by Rust every five seconds while online and a preview is open.
    * History contains refreshed previously read pages after streamed edits/redactions.
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */

@@ -1,6 +1,6 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, togglePreviewAudio, previewAudioPlayback } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar } from "chatrix";
 
 function audioTime(ms) {
   const seconds = Math.floor((ms || 0) / 1000);
@@ -136,10 +136,19 @@ export class RoomPreview {
                 .disabled(!!this.downloading).px(8).py(5).child("Download file")))
             .when(!!message.audio, el => el
               .child(Button.new("preview-audio:" + message.eventId).item_action("preview-audio:" + message.eventId)
+                .when(!message.audio.voice, button => button
+                  .item_key_action("left", "preview-audio-back:" + message.eventId)
+                  .item_key_action("right", "preview-audio-forward:" + message.eventId))
                 .accessibility_label(audioAction + " preview audio: " + message.audio.name)
                 .cursor_pointer().disabled(!!playback?.decoding || this.audioBusy === message.eventId)
                 .px(8).py(5).child(audioAction + (message.audio.voice ? " voice message" : " audio")))
               .child(div().role("timer").accessibility_label(audioClock).text_color(colors.muted).child(audioClock))
+              .when(!message.audio.voice, box => box.child(AudioSeekBar.new("preview-seek-" + message.eventId, {
+                roomId:this.room, eventId:message.eventId, preview:true, durationMs:audioDuration,
+                label:"Seek preview audio: " + message.audio.name,
+                percent:audioDuration > 0 && playback?.status !== "loading" ? Math.round((playback?.positionMs || 0) * 100 / audioDuration) : null,
+                accent:colors.accent, track:colors.muted,
+              })))
               .when(!!playback?.error, box => box.child(div().text_color(colors.muted).child(playback.error))))
             .when(!message.file || message.body !== message.file.name || !!shown.formattedBody, el => el.child(shown.formattedBody
               ? TextView.html("preview-" + message.eventId, shown.formattedBody).scrollable(false)
@@ -158,11 +167,17 @@ export class RoomPreview {
           const atEnd = id === this.messages.at(-1)?.eventId;
           if (atEnd !== this.atEnd) { this.atEnd = atEnd; cx.notify(); }
         }).on_item_click((id, cx) => {
-          if (id.startsWith("preview-audio:")) {
+          if (id.startsWith("preview-audio:") || id.startsWith("preview-audio-back:") || id.startsWith("preview-audio-forward:")) {
             if (this.audioBusy) return;
-            this.audioBusy = id.slice("preview-audio:".length); this.error = ""; cx.notify();
+            this.audioBusy = id.slice(id.indexOf(":") + 1); this.error = ""; cx.notify();
+            const seek = !id.startsWith("preview-audio:");
+            const position = (previewAudioPlayback(this.room, this.audioBusy)?.positionMs || 0)
+              + (id.startsWith("preview-audio-forward:") ? 5000 : -5000);
             cx.spawn(async cx => {
-              try { await togglePreviewAudio(this.room, this.audioBusy); }
+              try {
+                if (seek) await seekPreviewAudio(this.room, this.audioBusy, Math.max(0, position));
+                else await togglePreviewAudio(this.room, this.audioBusy);
+              }
               catch (error) { this.error = String(error); }
               finally { this.audioBusy = null; cx.notify(); }
             });

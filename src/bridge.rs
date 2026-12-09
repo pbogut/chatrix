@@ -736,6 +736,7 @@ pub fn chat(
         "previewLinkedRoomMessages",
         "previewLinkedRoomEvent",
         "togglePreviewAudio",
+        "seekPreviewAudio",
         "previewLinkedRoomSpoilers",
         "knockRoom",
         "leaveRoom",
@@ -829,6 +830,9 @@ pub fn chat(
                     room: id, event: args.string(1)?.into(),
                 },
                 "togglePreviewAudio" => RoomAction::TogglePreviewAudio { room: id, event: args.string(1)?.into() },
+                "seekPreviewAudio" => RoomAction::SeekPreviewAudio {
+                    room: id, event: args.string(1)?.into(), position: args.integer(2)?.max(0) as u64,
+                },
                 "previewLinkedRoomSpoilers" => RoomAction::PreviewLinkedRoomSpoilers {
                     room: id, event: args.string(1)?.into(), version: args.string(2)?.into(),
                     revealed: string_array(args.value(3)?)?,

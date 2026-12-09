@@ -460,17 +460,38 @@ def run(app, server, until, stop):
     }, owner, "PUT")["event_id"]
     app.button_bounds("Play preview audio: PreviewChime.wav")
     assert not recorded_tone(app.audio_capture, 725)
-    app.press_button("Play preview audio: PreviewChime.wav")
+    until("focus idle preview audio", lambda: app.accessible_controls("--focus-if-present", "Play preview audio: PreviewChime.wav").strip() == "focused")
+    app.xdo("key", "Right")
+    until("preview sought forward before Play", lambda: "0:05 / 1:00" in json.loads(app.accessible_controls("--timers"))
+          and "Resume preview audio: PreviewChime.wav" in json.loads(app.accessible_controls()))
+    app.xdo("key", "Left")
+    until("preview sought back to zero", lambda: "0:00 / 1:00" in json.loads(app.accessible_controls("--timers")))
+    assert not recorded_tone(app.audio_capture, 725)
+    app.press_button("Resume preview audio: PreviewChime.wav")
     app.button_bounds("Pause preview audio: PreviewChime.wav")
     until("decoded preview duration", lambda: any(clock.endswith(" / 1:00") for clock in json.loads(app.accessible_controls("--timers"))))
     until("preview played uploaded tone", lambda: recorded_tone(app.audio_capture, 725))
     app.press_button("Pause preview audio: PreviewChime.wav")
+    app.button_bounds("Resume preview audio: PreviewChime.wav")
+    x, y, width, height = json.loads(app.accessible_controls("--slider-bounds", "Seek preview audio: PreviewChime.wav"))
+    app.xdo("mousemove", "--window", app.window, x + 1, y + height // 2, "mousedown", 1,
+            "mousemove", "--window", app.window, x + width // 3, y + height // 2,
+            "mousemove", "--window", app.window, x + width // 2, y + height // 2, "mouseup", 1)
+    try:
+        until("preview slider sought while paused", lambda: any(
+            clock in ("0:29 / 1:00", "0:30 / 1:00", "0:31 / 1:00") for clock in json.loads(app.accessible_controls("--timers"))))
+    except AssertionError:
+        print("Preview slider:", (x, y, width, height), "clocks:", app.accessible_controls("--timers"),
+              "controls:", app.accessible_controls(), flush=True)
+        app.run("import", "-window", app.window, str(artifacts / "audio-seek-failure.png"))
+        raise
     app.button_bounds("Resume preview audio: PreviewChime.wav")
     paused_clock = json.loads(app.accessible_controls("--timers"))
     layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
     app.see("Personal", left=440)
     app.button_bounds("Resume preview audio: PreviewChime.wav")
     assert json.loads(app.accessible_controls("--timers")) == paused_clock
+    print("PASS: preview audio arrow keys sought before Play, the slider sought while paused, and the same paused position survived personal-mod replacement.", flush=True)
     app.press_button("Resume preview audio: PreviewChime.wav")
     app.button_bounds("Pause preview audio: PreviewChime.wav")
     app.run("import", "-window", app.window, str(artifacts / "audio-preview.png"))
