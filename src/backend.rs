@@ -116,6 +116,14 @@ pub enum RoomListPage {
     LinkedRoom(navigation::LinkedRoom),
 }
 
+#[derive(Serialize, serde::Deserialize)]
+struct SavedSelection {
+    #[serde(flatten)]
+    selection: Selection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preview: Option<navigation::LinkedRoom>,
+}
+
 #[derive(Clone, PartialEq, Serialize)]
 pub struct Room {
     #[serde(flatten)]
@@ -1200,9 +1208,9 @@ impl Actor {
         let saved = std::fs::read(account.directory.join("selection.json"))
             .ok()
             .and_then(|v| serde_json::from_slice(&v).ok())
-            .unwrap_or_else(|| Selection {
-                space: "home-space".into(),
-                ..Default::default()
+            .unwrap_or_else(|| SavedSelection {
+                selection: Selection { space: "home-space".into(), ..Default::default() },
+                preview: None,
             });
         let contacts = people::labels(&account.directory);
         let recently_viewed = breadcrumbs::cached(&client).await;
@@ -1226,7 +1234,8 @@ impl Actor {
         let mut ignored = client.subscribe_to_ignore_user_list_changes();
         self.handle.edit(|s| {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
-            s.selection = saved;
+            s.room_list_page = saved.preview.map(RoomListPage::LinkedRoom).unwrap_or_default();
+            s.selection = saved.selection;
             s.trusted_recipients_only = account.trusted_recipients_only;
             s.analytics_host = self.deployment.posthog.as_ref().and_then(|p| p.collector())
                 .map(|url| url.origin().ascii_serialization());
@@ -2307,7 +2316,7 @@ impl Actor {
                 if entering { self.record_room_view(&id); }
                 self.handle.edit(|s| {
                     s.narrow_navigation = false;
-                    if s.room_switcher_open {
+                    if s.room_switcher_open || matches!(s.room_list_page, RoomListPage::LinkedRoom(_)) {
                         s.room_switcher_open = false;
                         s.room_list_page = RoomListPage::Rooms;
                         s.profile = None;
@@ -2316,6 +2325,7 @@ impl Actor {
                 if record_search {
                     self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, Some(&id)).await?);
                 }
+                self.save_selection()?;
             }
             Command::ClearRoomSearches => self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, None).await?),
             Command::RecordEmoji(emoji) => {
@@ -2387,7 +2397,10 @@ impl Actor {
                 let settings = crate::appearance::Appearance::hide_link_previews(&account.directory, event, hidden)?;
                 self.handle.edit(|s| s.appearance = settings);
             }
-            Command::ShowRoomListPage(page) => self.handle.show_room_list_page(page),
+            Command::ShowRoomListPage(page) => {
+                self.handle.show_room_list_page(page);
+                self.save_selection()?;
+            }
             Command::SelectSpace(id) => {
                 {
                     let s = self.handle.state.read().unwrap();
@@ -3165,10 +3178,15 @@ impl Actor {
             .unwrap()
             .directory
             .join("selection.json");
-        write_file(
-            &path,
-            &serde_json::to_vec(&self.handle.state.read().unwrap().selection)?,
-        )
+        let state = self.handle.state.read().unwrap();
+        let saved = SavedSelection {
+            selection: state.selection.clone(),
+            preview: match &state.room_list_page {
+                RoomListPage::LinkedRoom(link) => Some(link.clone()),
+                _ => None,
+            },
+        };
+        write_file(&path, &serde_json::to_vec(&saved)?)
     }
     async fn select(&mut self, id: &str) -> Result<()> {
         if self.timeline(id).is_err() {

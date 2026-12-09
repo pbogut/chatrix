@@ -32,7 +32,12 @@ def links(alice, bob, api, until):
         "msgtype":"m.text", "body":"Bluebell", "format":"org.matrix.custom.html",
         "formatted_body":'<a href="https://matrix.to/#/@bob:chatrix.test">Bluebell</a>',
     })["event_id"]
-    alice.click("Bluebell", left=440)
+    mention = until("Bluebell mention", lambda: next((row for row in alice.words()
+        if int(row["left"]) >= 440 and row["text"].endswith("Bluebell")), None))
+    # OCR can combine the mention avatar with its label. Click the text end.
+    alice.xdo("mousemove", "--window", alice.window,
+              int(mention["left"]) + int(mention["width"]) - 10,
+              int(mention["top"]) + int(mention["height"]) // 2, "click", 1)
     alice.see("Private")
     alice.click("Close", buttons=True)
     api(bob, dm_path + "thread-link", "PUT", {

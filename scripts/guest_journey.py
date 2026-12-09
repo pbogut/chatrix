@@ -83,7 +83,7 @@ def run(app, server, until, stop):
     app.button_bounds("Continue to create an account")
     app.press_button("Cancel")
     app.click("Name", left=70, right=438)
-    app.xdo("type", "https://matrix.to/#/" + room)
+    app.xdo("type", "https://matrix.to/#/" + room + "?via=chatrix.test")
     app.press_button("Open Matrix link")
     app.see("GuestGarden", left=70, right=438)
     app.see("GardenTopic", left=70, right=438)
@@ -98,6 +98,16 @@ def run(app, server, until, stop):
     app.press_button("Refresh preview history")
     app.see("PreviewLarkspur", left=440)
     app.run("import", "-window", app.window, str(artifacts / "unjoined-history.png"))
+    selection_file = app.data / app.session()["store"] / "selection.json"
+    saved_preview = json.loads(selection_file.read_text())["preview"]
+    assert saved_preview["room"] == room and saved_preview["via"] == ["chatrix.test"]
+    stop(app.app)
+    app.start()
+    app.see("PreviewLarkspur", left=440)
+    app.button_bounds("Refresh preview history")
+    assert json.loads(selection_file.read_text())["preview"] == saved_preview
+    assert app.session()["session"] == original["session"]
+    print("PASS: restarting restored the guest's unjoined history preview and routing server on the same device.", flush=True)
     app.press_button("Continue and join")
     app.button_bounds("Continue to create an account")
     app.press_button("Cancel")
@@ -106,7 +116,11 @@ def run(app, server, until, stop):
     members = api(f"rooms/{room}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.press_button("Cancel")
+    until("closed preview removed from device storage", lambda: "preview" not in json.loads(selection_file.read_text()))
+    stop(app.app)
+    app.start()
     app.press_button("Explore Public Rooms")
+    assert "Close room preview" not in json.loads(app.accessible_controls())
     print("PASS: the unjoined room preview showed public messages, loaded an older page and refreshed a new message without joining. Previous room actions and sending controls were absent; cancelling registration kept the preview.", flush=True)
     app.click("Name", left=70, right=438)
     app.xdo("type", "https://matrix.to/#/!missing:chatrix.test")
@@ -290,6 +304,11 @@ def run(app, server, until, stop):
     app.xdo("type", "https://matrix.to/#/" + unjoined)
     app.press_button("Open Matrix link")
     app.see("PreviewSorrel", left=440)
+    stop(app.app)
+    app.start()
+    app.see("PreviewSorrel", left=440)
+    assert app.selected() == previous_room
+    print("PASS: restarting an authenticated preview retained the previous selected room behind its read-only history.", flush=True)
     controls = json.loads(app.accessible_controls())
     assert not any(name in controls for name in
                    ("Send message", "Attach a file", "Room info", "Open room settings", "Search this room")), controls

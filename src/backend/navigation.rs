@@ -340,7 +340,7 @@ impl Actor {
                 s.room_list_page = RoomListPage::Rooms;
                 s.narrow_navigation = false;
             });
-            return Ok(());
+            return self.save_selection();
         }
         let client = &self.account.as_ref().context("sign in first")?.client;
         let link = LinkedRoom::resolve(client, target, via).await?;
@@ -367,7 +367,7 @@ impl Actor {
         } else {
             self.handle
                 .show_room_list_page(RoomListPage::LinkedRoom(link));
-            Ok(())
+            self.save_selection()
         }
     }
 

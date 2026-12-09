@@ -241,7 +241,7 @@ impl ChatWindow {
             drop(state);
             if invited {
                 for_notification
-                    .show_room_list_page(crate::backend::RoomListPage::Invitation(room));
+                    .dispatch(Command::ShowRoomListPage(crate::backend::RoomListPage::Invitation(room)));
             } else {
                 for_notification.dispatch(crate::backend::Command::SelectRoom(room));
             }
