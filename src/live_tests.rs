@@ -77,6 +77,32 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ensure!(!members.chunk.iter().any(|entry| entry.get_field::<String>("state_key").ok().flatten().as_deref()
         == Some(user.as_str())), "context published guest membership");
     println!("PASS: an unjoined guest read an older linked event with surrounding messages without creating an SDK room or membership.");
+    use matrix_sdk::ruma::api::client::peeking::listen_to_new_events::v3::Request as PeekRequest;
+    let mut request = PeekRequest::new(linked.room_id().to_owned());
+    request.timeout = Some(Duration::from_millis(1));
+    let initial = guest.client.send(request).await?;
+    let streamed = linked.send(RoomMessageEventContent::text_plain("StreamLive")).await?;
+    let edit = linked.send_raw("m.room.message", serde_json::json!({
+        "msgtype":"m.text", "body":"* StreamEdited",
+        "m.new_content":{"msgtype":"m.text", "body":"StreamEdited"},
+        "m.relates_to":{"rel_type":"m.replace", "event_id":streamed.response.event_id},
+    })).await?;
+    let redaction = linked.redact(&streamed.response.event_id, None, None).await?;
+    let mut request = PeekRequest::new(linked.room_id().to_owned());
+    request.from = Some(initial.end.context("missing public stream cursor")?);
+    request.timeout = Some(Duration::from_millis(1));
+    let streamed_page = guest.client.send(request).await?;
+    for event_id in [&streamed.response.event_id, &edit.response.event_id, &redaction.event_id] {
+        ensure!(streamed_page.chunk.iter().any(|entry| entry.get_field::<String>("event_id").ok().flatten().as_deref()
+            == Some(event_id.as_str())), "public stream missed {event_id}");
+    }
+    ensure!(guest.client.get_room(linked.room_id()).is_none(), "stream created an SDK room");
+    let members = owner.client.send(
+        matrix_sdk::ruma::api::client::membership::get_member_events::v3::Request::new(linked.room_id().to_owned()),
+    ).await?;
+    ensure!(!members.chunk.iter().any(|entry| entry.get_field::<String>("state_key").ok().flatten().as_deref()
+        == Some(user.as_str())), "stream published guest membership");
+    println!("PASS: an unjoined guest streamed new messages, edits and redactions through /events without creating an SDK room or membership.");
     guest.client.join_room_by_id(room.room_id()).await?;
     guest.client.sync_once(SyncSettings::default()).await?;
     drop(guest);
