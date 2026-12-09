@@ -1,6 +1,13 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, downloadPreviewVideo, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo } from "chatrix";
+
+const previewDownloads = {
+  "download-preview-image": downloadPreviewImage,
+  "download-preview-file": downloadPreviewFile,
+  "download-preview-audio": downloadPreviewAudio,
+  "download-preview-video": downloadPreviewVideo,
+};
 
 function audioTime(ms) {
   const seconds = Math.floor((ms || 0) / 1000);
@@ -160,7 +167,10 @@ export class RoomPreview {
               ].filter(Boolean).join(" · ")))
               .child(Button.new("preview-video:" + message.eventId).item_action("preview-video:" + message.eventId)
                 .accessibility_label("Play preview video: " + message.video.name).cursor_pointer()
-                .disabled(this.videoBusy === message.eventId).px(8).py(5).child("Play video")))
+                .disabled(this.videoBusy === message.eventId).px(8).py(5).child("Play video"))
+              .child(Button.new("download-preview-video:" + message.eventId).item_action("download-preview-video:" + message.eventId)
+                .accessibility_label("Download preview video: " + message.video.name).cursor_pointer()
+                .disabled(!!this.downloading).px(8).py(5).child("Download video")))
             .when(!message.file || message.body !== message.file.name || !!shown.formattedBody, el => el.child(shown.formattedBody
               ? TextView.html("preview-" + message.eventId, shown.formattedBody).scrollable(false)
                 .item_link("https://matrix.to/#/").item_link("matrix:")
@@ -204,10 +214,9 @@ export class RoomPreview {
             });
             return;
           }
-          if (id.startsWith("download-preview-image:") || id.startsWith("download-preview-file:") || id.startsWith("download-preview-audio:")) {
+          const download = previewDownloads[id.slice(0, id.indexOf(":"))];
+          if (download) {
             if (this.downloading) return;
-            const download = id.startsWith("download-preview-image:") ? downloadPreviewImage
-              : id.startsWith("download-preview-audio:") ? downloadPreviewAudio : downloadPreviewFile;
             this.downloading = id.slice(id.indexOf(":") + 1); this.error = ""; cx.notify();
             cx.spawn(async cx => {
               try { await download(this.room, this.downloading); }

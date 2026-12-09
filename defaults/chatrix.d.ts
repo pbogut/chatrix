@@ -229,6 +229,9 @@ declare module "chatrix" {
   /** Save the original audio attachment through the native Save dialog without changing playback.
    * Returns false on cancel. Rechecks access, source, route and session after file selection. */
   export function downloadPreviewAudio(roomId: string, eventId: string): Promise<boolean>;
+  /** Save the original preview video through the native Save dialog without changing playback.
+   * Returns false on cancel. Rechecks access, source, route and session after file selection. */
+  export function downloadPreviewVideo(roomId: string, eventId: string): Promise<boolean>;
   /** Refetch and play video from the current public preview in the native player.
    * Rust owns playback across mod reloads; preview closure, replacement and redaction stop it.
    * Resolves when the player closes. */

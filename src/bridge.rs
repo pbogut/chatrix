@@ -137,6 +137,8 @@ pub fn chat(
     let preview_file_picker = native_files.clone();
     let preview_audio_downloads = backend.clone();
     let preview_audio_picker = native_files.clone();
+    let preview_video_downloads = backend.clone();
+    let preview_video_picker = native_files.clone();
     let audio = backend.clone();
     let seeker = backend.clone();
     let seek_bar = backend.clone();
@@ -472,11 +474,15 @@ pub fn chat(
         })
         .async_function("downloadPreviewFile", move |args| {
             Ok(save_preview_attachment(preview_file_downloads.clone(), preview_file_picker.clone(),
-                args.string(0)?.to_owned(), args.string(1)?.to_owned(), false))
+                args.string(0)?.to_owned(), args.string(1)?.to_owned(), PreviewDownload::File))
         })
         .async_function("downloadPreviewAudio", move |args| {
             Ok(save_preview_attachment(preview_audio_downloads.clone(), preview_audio_picker.clone(),
-                args.string(0)?.to_owned(), args.string(1)?.to_owned(), true))
+                args.string(0)?.to_owned(), args.string(1)?.to_owned(), PreviewDownload::Audio))
+        })
+        .async_function("downloadPreviewVideo", move |args| {
+            Ok(save_preview_attachment(preview_video_downloads.clone(), preview_video_picker.clone(),
+                args.string(0)?.to_owned(), args.string(1)?.to_owned(), PreviewDownload::Video))
         })
         .async_function("downloadAttachment", move |args| {
             let state = downloads.state.read().unwrap();
@@ -1473,14 +1479,18 @@ async fn play_preview_video(backend: Backend, room: String, event: String) -> Re
     Ok(HostValue::Null)
 }
 
-async fn save_preview_attachment(backend: Backend, picker: Sender<NativeFilePicker>, room: String, event: String, audio: bool) -> Result<HostValue, HostError> {
-    let kind = if audio { "audio" } else { "file" };
+#[derive(Clone, Copy)]
+enum PreviewDownload { File, Audio, Video }
+
+async fn save_preview_attachment(backend: Backend, picker: Sender<NativeFilePicker>, room: String, event: String, target: PreviewDownload) -> Result<HostValue, HostError> {
+    use crate::backend::RoomAction;
+    let kind = match target { PreviewDownload::File => "file", PreviewDownload::Audio => "audio", PreviewDownload::Video => "video" };
     let generation = backend.state.read().unwrap().preview_generation;
     let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-    let request = || Command::Room(if audio {
-        crate::backend::RoomAction::PreviewLinkedRoomAudio { room: room.clone(), event: event.clone() }
-    } else {
-        crate::backend::RoomAction::PreviewLinkedRoomFile { room: room.clone(), event: event.clone() }
+    let request = || Command::Room(match target {
+        PreviewDownload::File => RoomAction::PreviewLinkedRoomFile { room: room.clone(), event: event.clone() },
+        PreviewDownload::Audio => RoomAction::PreviewLinkedRoomAudio { room: room.clone(), event: event.clone() },
+        PreviewDownload::Video => RoomAction::PreviewLinkedRoomVideo { room: room.clone(), event: event.clone() },
     });
     let message = backend.request(request()).await.map_err(|error| HostError::new(error.to_string()))?;
     let id = message[kind]["id"].as_str().ok_or_else(|| HostError::new("attachment preview unavailable"))?;
