@@ -18,7 +18,7 @@ export class ImageViewer {
   }
 
   save(cx) {
-    if (this.saving) return;
+    if (this.saving || !this.canDownload) return;
     this.saving = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try { await saveViewerImage(); } catch (e) { this.error = String(e); }
@@ -29,6 +29,7 @@ export class ImageViewer {
   render(prefs, button, label) {
     const metadata = imageViewer(prefs.autoplayGifs, this.turns);
     if (!metadata) return div();
+    this.canDownload = metadata.canDownload !== false;
     const {title, picture, name, sender, avatar, timestamp} = metadata;
     const photo = avatar && thumbnail(avatar);
     const {width, height} = this.viewport;
@@ -90,7 +91,8 @@ export class ImageViewer {
         .child(photo ? image(photo).w(24).h(24).rounded(12) :
           div().w(24).h(24).rounded(12).bg(prefs.colors.selected).flex().items_center().justify_center().child((name || sender)[0]))
         .child(div().child(name || sender))
-        .when(!!timestamp, el => el.child(button("image-timestamp", timestamp.date + " " + timestamp.clock, cx => {
+        .when(!!timestamp && metadata.canViewInRoom === false, el => el.child(div().child(timestamp.date + " " + timestamp.clock)))
+        .when(!!timestamp && metadata.canViewInRoom !== false, el => el.child(button("image-timestamp", timestamp.date + " " + timestamp.clock, cx => {
           cx.spawn(async cx => {
             try { await viewImageInRoom(); closeSettings(); }
             catch (e) { this.error = String(e); cx.notify(); }
@@ -101,7 +103,7 @@ export class ImageViewer {
         .child(button("zoom-in", "Zoom in", cx => magnify(zoom + 0.1, cx)).disabled(!ready || zoom >= max))
         .child(button("rotate-left", "Rotate left", cx => turn(-1, cx)).disabled(!ready))
         .child(button("rotate-right", "Rotate right", cx => turn(1, cx)).disabled(!ready))
-        .child(button("download-image", "Download image", cx => this.save(cx)).disabled(!!this.saving))
+        .when(this.canDownload, el => el.child(button("download-image", "Download image", cx => this.save(cx)).disabled(!!this.saving)))
         .when(metadata.canShowActions, el => el.child(button("image-actions", "Image options", cx => {
           try { imageMessageActions(); closeSettings(); }
           catch (e) { this.error = String(e); cx.notify(); }

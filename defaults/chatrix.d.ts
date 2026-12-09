@@ -215,6 +215,8 @@ declare module "chatrix" {
   /** Fetch a message with only the requested spoiler keys revealed. Rejects a changed message version or room link.
    * Default pages and live snapshots remain concealed. Discard revealed text when version changes. */
   export function previewLinkedRoomSpoilers(roomId: string, eventId: string, version: string, revealed: string[]): Promise<LinkedRoomPreviewPage["messages"][number]>;
+  /** Open the app-owned image viewer for a readable image in the current room preview, without joining. */
+  export function openPreviewImage(roomId: string, eventId: string): Promise<void>;
   /** Latest page polled by Rust every five seconds while online and a preview is open.
    * History contains refreshed previously read pages after streamed edits/redactions.
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */

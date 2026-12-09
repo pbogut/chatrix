@@ -129,6 +129,8 @@ pub fn chat(
     let downloads = backend.clone();
     let images = backend.clone();
     let image_frame = frame.clone();
+    let preview_images = backend.clone();
+    let preview_image_frame = frame.clone();
     let audio = backend.clone();
     let seeker = backend.clone();
     let seek_bar = backend.clone();
@@ -421,6 +423,20 @@ pub fn chat(
             image_frame.try_send(FramePage::Image(ImageTarget::new(&images, room, event, args.string(2).ok())?))
                 .map_err(|_| HostError::new("image viewer unavailable"))?;
             Ok(HostValue::Null)
+        })
+        .async_function("openPreviewImage", move |args| {
+            let room = args.string(0)?.to_owned();
+            let event = args.string(1)?.to_owned();
+            let backend = preview_images.clone();
+            let frame = preview_image_frame.clone();
+            Ok(async move {
+                backend.request(Command::Room(crate::backend::RoomAction::PreparePreviewImage {
+                    room: room.clone(), event: event.clone(),
+                })).await.map_err(|error| HostError::new(error.to_string()))?;
+                frame.try_send(FramePage::Image(ImageTarget::preview(&backend, &room, &event)?))
+                    .map_err(|_| HostError::new("image viewer unavailable"))?;
+                Ok(HostValue::Null)
+            })
         })
         .async_function("downloadAttachment", move |args| {
             let state = downloads.state.read().unwrap();

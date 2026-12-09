@@ -40,7 +40,7 @@ Previews check for updates every five seconds while online. The room event strea
 
 Preview messages retain text formatting, including bold, italics and code. **Reveal preview spoiler** shows a spoiler; **Hide preview spoiler** conceals it again. Copying follows its current visibility. Edits and replacing the timeline mod conceal spoilers again. Inline HTML images and reply quotations are omitted.
 
-Image attachments appear as still previews and update after edits or redaction. Public previews follow the account's media-preview setting. Full-size viewing, downloads and other attachment types remain open.
+Image attachments appear as still previews and update after edits or redaction. Public previews follow the account's media-preview setting. Click an image to open the full-size app viewer, with zoom and rotation. Close or Escape returns to the preview. Redacting or replacing the image closes its viewer. Downloads and other preview attachment types remain open.
 
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 

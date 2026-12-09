@@ -254,6 +254,16 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ensure!(image["image"]["dimensions"] == serde_json::json!([96,64]), "image dimensions missing");
     ensure!(!image.to_string().contains("mxc://") && image.get("url").is_none(), "raw image source exposed");
     wait(&backend, "guest preview thumbnail", |_| backend.media.thumbnail(image_id).is_some()).await?;
+    backend.request(Command::Room(RoomAction::PreparePreviewImage {
+        room: public.room_id().to_string(), event: picture.response.event_id.to_string(),
+    })).await?;
+    wait(&backend, "full-size guest image", |_| serde_json::json!(backend.media.viewer_image(image_id, None, 0))["asset"].is_string()).await?;
+    public.redact(&picture.response.event_id, None, None).await?;
+    wait(&backend, "redacted preview viewer target", |state| state.preview_images.get(picture.response.event_id.as_str())
+        .is_some_and(|message| message["image"].is_null())).await?;
+    backend.request(Command::Room(RoomAction::PreparePreviewImage {
+        room: public.room_id().to_string(), event: picture.response.event_id.to_string(),
+    })).await.expect_err("redacted preview image opened");
     let members = owner.client.send(
         matrix_sdk::ruma::api::client::membership::get_member_events::v3::Request::new(public.room_id().to_owned()),
     ).await?;
@@ -261,7 +271,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
         == Some(user.as_str())), "image preview created membership");
     ensure!(!backend.state.read().unwrap().rooms.iter().any(|room| room.id == public.room_id().as_str()),
         "image preview created a joined room");
-    println!("PASS: an unjoined guest fetched an image through an opaque preview media handle without exposing its MXC source or creating membership.");
+    println!("PASS: an unjoined guest fetched thumbnail and full-size images through an opaque media handle; live redaction invalidated the viewer target without exposing its MXC source or creating membership.");
     wait(&backend, "native preview snapshot", |s| s.preview_update.as_ref().is_some_and(|update|
         update.page.as_ref().is_some_and(|page| page["messages"].as_array().is_some_and(|messages|
             messages.iter().any(|message| message["body"] == "Preview29"))))).await?;
@@ -280,6 +290,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     public.send(RoomMessageEventContent::text_plain("AfterPreviewClosed")).await?;
     tokio::time::sleep(Duration::from_secs(6)).await;
     ensure!(backend.state.read().unwrap().preview_update.is_none(), "closed preview received an update");
+    ensure!(backend.state.read().unwrap().preview_images.is_empty(), "closed preview retained viewer targets");
     println!("PASS: one native preview watcher received new and redacted public text; closing the link cleared its snapshot and stopped publication.");
     let private = owner.client.create_room(Request::new()).await?;
     let secret = private.send(RoomMessageEventContent::text_plain("PrivateMarker")).await?;

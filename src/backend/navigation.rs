@@ -52,20 +52,22 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
     let mut cursor = None;
     let mut reads = Default::default();
     let mut context_event = None;
+    let mut image_events = Vec::new();
     let mut history = Vec::new();
     loop {
         let target = {
             let state = handle.state.read().unwrap();
             match &state.room_list_page {
                 RoomListPage::LinkedRoom(link) if state.device == device && state.connection == "online" =>
-                    Some((link.room.clone(), state.preview_generation, state.preview_pages.clone(), state.preview_event.clone())),
+                    Some((link.room.clone(), state.preview_generation, state.preview_pages.clone(), state.preview_event.clone(),
+                        state.preview_images.keys().cloned().collect::<Vec<_>>())),
                 _ => None,
             }
         };
-        if let Some((room, generation, pages, event)) = target {
+        if let Some((room, generation, pages, event, images)) = target {
             if active_generation != Some(generation) {
                 active_generation = Some(generation);
-                cursor = None; reads = Default::default(); context_event = None; history.clear();
+                cursor = None; reads = Default::default(); context_event = None; history.clear(); image_events.clear();
             }
             let result: Result<_> = async {
                 let mut request = Request::new(room.clone());
@@ -77,7 +79,7 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                     event["type"] == "m.room.redaction" || event["content"]["m.relates_to"]["rel_type"] == "m.replace"
                 });
                 let mut refreshed = history.clone();
-                if changed || pages != reads || event != context_event {
+                if changed || pages != reads || event != context_event || images != image_events {
                     let mut messages = std::collections::BTreeMap::new();
                     let mut add = |page: serde_json::Value| {
                         for message in page["messages"].as_array().into_iter().flatten() {
@@ -92,6 +94,9 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                     if let Some(event) = &event {
                         add(preview_context(&client, &handle.media, room.clone(), event.clone()).await?);
                     }
+                    for image in &images {
+                        add(preview_context(&client, &handle.media, room.clone(), EventId::parse(image)?).await?);
+                    }
                     refreshed = messages.into_values().collect();
                 }
                 let page = preview_messages(&client, &handle.media, room, None).await?.0;
@@ -99,13 +104,22 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
             }.await;
             let (page, error) = match result {
                 Ok((page, next, refreshed)) => {
-                    cursor = Some(next); reads = pages; context_event = event; history = refreshed;
+                    cursor = Some(next); reads = pages; context_event = event; history = refreshed; image_events = images;
                     (Some(page), None)
                 }
                 Err(error) => (None, Some(error.to_string())),
             };
             handle.edit(|state| {
                 if state.device != device || state.preview_generation != generation { return; }
+                if error.is_some() {
+                    state.preview_images.clear();
+                } else {
+                    for message in history.iter().chain(page.as_ref().and_then(|p| p["messages"].as_array()).into_iter().flatten()) {
+                        if let Some(cached) = message["eventId"].as_str().and_then(|id| state.preview_images.get_mut(id)) {
+                            *cached = message.clone();
+                        }
+                    }
+                }
                 if state.preview_update.as_ref().is_some_and(|update| update.page == page && update.error == error && update.history == history) {
                     return;
                 }
@@ -592,6 +606,33 @@ impl Actor {
         ensure!(message["version"] == version, "preview message changed; refresh before revealing");
         ensure!(self.handle.state.read().unwrap().preview_generation == generation, "room link changed");
         Ok(message)
+    }
+
+    pub(super) async fn prepare_preview_image(&self, expected: &str, event: &str) -> Result<serde_json::Value> {
+        let (link, generation) = {
+            let state = self.handle.state.read().unwrap();
+            let RoomListPage::LinkedRoom(link) = &state.room_list_page
+            else { anyhow::bail!("open a room link first"); };
+            (link.clone(), state.preview_generation)
+        };
+        ensure!(link.room.as_str() == expected, "room link changed");
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let page = preview_context(client, &self.handle.media, link.room, EventId::parse(event)?).await?;
+        let message = page["messages"].as_array().and_then(|messages|
+            messages.iter().find(|message| message["eventId"] == event))
+            .context("image preview unavailable")?;
+        ensure!(message["image"]["id"].is_string(), "message has no image preview");
+        self.handle.edit(|state| {
+            if state.preview_generation == generation
+                && state.preview_visible(expected, message["sender"].as_str().unwrap_or(""), Some(event)) {
+                state.preview_images.insert(event.to_owned(), message.clone());
+            }
+        });
+        let state = self.handle.state.read().unwrap();
+        ensure!(state.preview_generation == generation && state.preview_images.get(event) == Some(message)
+            && state.preview_visible(expected, message["sender"].as_str().unwrap_or(""), Some(event)),
+            "image preview is no longer visible");
+        Ok(serde_json::Value::Null)
     }
 
     async fn visit_linked_room(

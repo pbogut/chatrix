@@ -8,6 +8,7 @@ pub struct ImageTarget {
     session: String,
     image: String,
     thread: Option<String>,
+    preview_generation: Option<u64>,
 }
 
 impl ImageTarget {
@@ -16,16 +17,40 @@ impl ImageTarget {
         let image = state.image_attachment(room, event).and_then(|row| row.large_image.clone())
             .ok_or_else(|| HostError::new("image is no longer visible"))?;
         let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-        Ok(Self { room: room.into(), event: event.into(), session, image, thread: thread.map(str::to_owned) })
+        Ok(Self { room: room.into(), event: event.into(), session, image, thread: thread.map(str::to_owned), preview_generation: None })
+    }
+
+    pub(super) fn preview(backend: &Backend, room: &str, event: &str) -> Result<Self, HostError> {
+        let state = backend.state.read().unwrap();
+        let image = state.preview_images.get(event).and_then(|message| message["image"]["id"].as_str())
+            .ok_or_else(|| HostError::new("image preview is no longer available"))?.to_owned();
+        let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+        let target = Self { room: room.into(), event: event.into(), session, image, thread: None,
+            preview_generation: Some(state.preview_generation) };
+        target.preview_message(&state, backend).ok_or_else(|| HostError::new("image preview is no longer visible"))?;
+        Ok(target)
+    }
+
+    fn preview_message<'a>(&self, state: &'a State, backend: &Backend) -> Option<&'a serde_json::Value> {
+        if self.preview_generation != Some(state.preview_generation)
+            || backend.media.session_id().as_ref() != Some(&self.session)
+            || !matches!(&state.room_list_page, crate::backend::RoomListPage::LinkedRoom(link) if link.room.as_str() == self.room) {
+            return None;
+        }
+        state.preview_images.get(&self.event).filter(|message|
+            message["image"]["id"].as_str() == Some(&self.image)
+                && state.preview_visible(&self.room, message["sender"].as_str().unwrap_or(""), Some(&self.event)))
     }
 
     fn row<'a>(&self, state: &'a State, backend: &Backend) -> Option<&'a Row> {
+        if self.preview_generation.is_some() { return None; }
         state.image_attachment(&self.room, &self.event).filter(|row|
             row.large_image.as_ref() == Some(&self.image) && backend.media.session_id().as_ref() == Some(&self.session))
     }
 
     pub fn is_visible(&self, backend: &Backend) -> bool {
-        self.row(&backend.state.read().unwrap(), backend).is_some()
+        let state = backend.state.read().unwrap();
+        self.row(&state, backend).is_some() || self.preview_message(&state, backend).is_some()
     }
 }
 
@@ -41,6 +66,14 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
         .function("imageViewer", move |args| {
             let Some(target) = &display else { return Ok(HostValue::Null) };
             let state = display_backend.state.read().unwrap();
+            if let Some(message) = target.preview_message(&state, &display_backend) {
+                let turns = args.integer(1)?.rem_euclid(4) as u8;
+                let timestamp = message["timestamp"].as_i64().and_then(|ts| crate::timezone::format(ts,
+                    state.appearance.timezone(), state.preferences.twelve_hour.unwrap_or(state.setting_defaults.twelve_hour)));
+                return Ok(host(json!({"title":message["body"], "name":message["sender"], "sender":message["sender"],
+                    "avatar":null, "timestamp":timestamp, "canShowActions":false, "canDownload":false, "canViewInRoom":false,
+                    "picture":display_backend.media.viewer_image(&target.image, None, turns)})));
+            }
             let Some(row) = target.row(&state, &display_backend) else { return Ok(HostValue::Null) };
             let animation = row.animated_image.as_deref().filter(|_| args.boolean(0).unwrap_or(false));
             let turns = args.integer(1)?.rem_euclid(4) as u8;
@@ -59,7 +92,7 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
             Ok(HostValue::Null)
         })
         .async_function("viewImageInRoom", move |_| {
-            let target = jump.as_ref().filter(|t| t.is_visible(&navigation))
+            let target = jump.as_ref().filter(|t| t.preview_generation.is_none() && t.is_visible(&navigation))
                 .ok_or_else(|| HostError::new("image is no longer visible"))?;
             let command = Command::OpenEvent(target.room.clone(), target.event.clone());
             let backend = navigation.clone();

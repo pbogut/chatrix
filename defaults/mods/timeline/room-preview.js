@@ -1,6 +1,6 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage } from "chatrix";
 
 export class RoomPreview {
   constructor(room, event) {
@@ -109,7 +109,8 @@ export class RoomPreview {
               .child(div().text_size(12 + fontDelta).text_color(colors.muted)
                 .child(formatTimestamp(message.timestamp)?.clock || "")))
             .when(!!message.image, el => el.child(asset
-              ? div().max_w_full().accessibility_label("Preview image: " + message.body)
+              ? Button.new("open-preview-image:" + message.eventId).item_action("open-preview-image:" + message.eventId)
+                .max_w_full().cursor_pointer().accessibility_label("Open preview image: " + message.body)
                 .child(image(asset).w(Math.max(1, Math.round(width * scale)))
                   .h(Math.max(1, Math.round(height * scale))).max_w_full())
               : div().text_color(colors.muted).child(visibleImage ? "Loading image preview…" : "Media preview hidden")))
@@ -130,6 +131,14 @@ export class RoomPreview {
           const atEnd = id === this.messages.at(-1)?.eventId;
           if (atEnd !== this.atEnd) { this.atEnd = atEnd; cx.notify(); }
         }).on_item_click((id, cx) => {
+          if (id.startsWith("open-preview-image:")) {
+            cx.spawn(async cx => {
+              try { await openPreviewImage(this.room, id.slice("open-preview-image:".length)); }
+              catch (error) { this.error = String(error); }
+              cx.notify();
+            });
+            return;
+          }
           if (id.startsWith("preview-spoiler:")) {
             const [event, key] = JSON.parse(id.slice("preview-spoiler:".length));
             const message = this.messages.find(m => m.eventId === event), row = this.spoilers.get(event);

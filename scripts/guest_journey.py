@@ -309,8 +309,8 @@ def run(app, server, until, stop):
     print("PASS: preview spoilers revealed and reconcealed, copying followed visibility, mod replacement concealed them, and formatted and hidden-only edits required fresh reveal.", flush=True)
     print("PASS: shipped and personal preview timelines rendered bold, italic and code text, copied concealed spoilers without hidden text, removed reply fallbacks and received a formatted edit.", flush=True)
     print("PASS: public previews received new messages, edits and redactions without Refresh, kept an older page in place until New messages was pressed, and continued updating with a replacement timeline mod.", flush=True)
-    def upload_preview_image(color):
-        png = subprocess.check_output(["convert", "-size", "96x64", "xc:" + color, "png:-"])
+    def upload_preview_image(color, size="96x64"):
+        png = subprocess.check_output(["convert", "-size", size, "xc:" + color, "png:-"])
         with urlopen(Request(server + "/_matrix/media/v3/upload", png, {
             "Authorization": "Bearer " + owner, "Content-Type": "image/png",
         })) as response:
@@ -340,6 +340,44 @@ def run(app, server, until, stop):
     until("redacted preview image removed", lambda: app.color_area((179, 79, 194), "680x740+440+0") == 0)
     assert not any(word["text"] == "PreviewPictureChanged" for word in app.words())
     print("PASS: personal and shipped unjoined previews rendered an incoming image, replaced its pixels after a live edit and removed it after redaction without Refresh.", flush=True)
+    full_image = upload_preview_image("#367ec4", "720x400")
+    viewer_picture = api(f"rooms/{gallery}/send/m.room.message/preview-viewer", {
+        "msgtype": "m.image", "body": "PreviewFullsize", "url": full_image,
+        "info": {"w": 720, "h": 400, "mimetype": "image/png"},
+    }, owner, "PUT")["event_id"]
+    app.press_button("Open preview image: PreviewFullsize")
+    app.button_bounds("Close image")
+    until("original-size unjoined image", lambda: app.color_area((54, 126, 196)) > 280000)
+    controls = json.loads(app.accessible_controls())
+    assert not any(name in controls for name in ("Download image", "Image options", "View image in room")), controls
+    app.press_button("Zoom in")
+    until("preview viewer zoom", lambda: app.color_area((54, 126, 196)) > 320000)
+    app.press_button("Rotate right")
+    def rotated_preview():
+        frame = subprocess.check_output(["import", "-window", app.window, "png:-"], env=app.env)
+        geometry = subprocess.check_output(["convert", "png:-", "-alpha", "off", "-fill", "black",
+                                            "+opaque", "#367ec4", "-format", "%@", "info:"], input=frame)
+        width, height = map(int, geometry.decode().split("+")[0].split("x"))
+        return height > width > 300
+    until("rotated preview image rendered", rotated_preview)
+    app.run("import", "-window", app.window, str(artifacts / "fullsize-preview.png"))
+    app.press_button("Close image")
+    app.button_bounds("Close room preview")
+    app.press_button("Open preview image: PreviewFullsize")
+    app.button_bounds("Close image")
+    app.xdo("key", "Escape")
+    app.button_bounds("Close room preview")
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    app.press_button("Open preview image: PreviewFullsize")
+    until("personal preview opened full-size image", lambda: app.color_area((54, 126, 196)) > 280000)
+    api(f"rooms/{gallery}/redact/{viewer_picture}/preview-viewer-redaction", {}, owner, "PUT")
+    app.button_bounds("Close room preview")
+    assert "Close image" not in json.loads(app.accessible_controls())
+    assert app.color_area((54, 126, 196)) == 0
+    layout_file.write_text(original_layout)
+    app.button_bounds("Close room preview")
+    print("PASS: shipped and personal previews opened the full-size app viewer, zoomed and rotated, closed by button and Escape, and returned to the unjoined preview after live image redaction.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))

@@ -215,6 +215,7 @@ pub enum RoomAction {
     PreviewLinkedRoomMessages { room: String, before: Option<String> },
     PreviewLinkedRoomEvent { room: String, event: String },
     PreviewLinkedRoomSpoilers { room: String, event: String, version: String, revealed: Vec<String> },
+    PreparePreviewImage { room: String, event: String },
     RoomInvitations {
         accept: bool,
         rooms: Vec<String>,
@@ -922,6 +923,7 @@ impl Actor {
             RoomAction::PreviewLinkedRoomSpoilers { room, event, version, revealed } => {
                 return self.preview_linked_room_spoilers(&room, &event, &version, revealed).await;
             }
+            RoomAction::PreparePreviewImage { room, event } => return self.prepare_preview_image(&room, &event).await,
             RoomAction::Join(id, via) => {
                 let room = client
                     .join_room_by_id_or_alias(&RoomOrAliasId::parse(id.trim())?, via.as_slice())
