@@ -74,7 +74,9 @@ The shipped timeline uses that API for a read-only text preview when an unjoined
 
 Guest directory results open that preview rather than joining. `--guest` reads a world-readable room that forbids guest membership. Cancellation retains the directory results and guest identity. Explicit Join by ID or alias still joins guest-enabled rooms.
 
-All 16 `--guest` checks pass with a maximised widget in the previous room. Public history replaces the widget; closing the preview restores the widget and details. Show chat restores the draft, and the saved widget layout remains unchanged.
+`--guest` also covers a maximised widget in the previous room. Public history replaces the widget; closing the preview restores the widget and details. Show chat restores the draft, and the saved widget layout remains unchanged.
+
+All 17 GUI checks pass at 1120 px and with a 640 px preview. The previous details panel is hidden during the preview. Refresh, earlier messages and Close preview fit beside the collapsed room list; closing from the timeline restores the previous room and draft.
 
 - [x] Use [LoggedInView, LeftPanel, RoomView and RightPanel][element-layout] to match panel order, initial widths, resize handles, collapsed states and narrow-window navigation. `--reference` opens room info from the title and General settings from the room avatar. `--layout` opens settings from the account menu, drags and restores both sidebars, and selects a room at 640 px. Opening and closing room details keeps an older message at the same height and returns typing to the same room draft.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.

@@ -28,7 +28,7 @@ The linked-room **Continue and join** action also opens registration for guests.
 
 Opening an unjoined room link loads its name, topic, member count and public-history availability before you decide whether to join. A failed metadata lookup offers **Retry preview**.
 
-The main timeline shows a read-only text preview when the room's history is public. **Load earlier preview messages** pages backwards; **Refresh preview history** reloads the newest messages. Closing the preview restores the previous room and draft.
+The main timeline shows a read-only text preview when the room's history is public. **Load earlier messages** pages backwards; **Refresh** reloads the newest messages. **Close preview** restores the previous room and draft, even with the room list collapsed.
 
 Guests can open public-directory results to preview history without joining, including rooms that forbid guest membership. **Join by ID or alias** explicitly joins a guest-enabled room.
 

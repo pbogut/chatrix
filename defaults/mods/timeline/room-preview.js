@@ -1,6 +1,6 @@
 import { div, list } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText } from "gpui-base";
-import { previewLinkedRoomMessages, roomListPage, formatTimestamp } from "chatrix";
+import { previewLinkedRoomMessages, roomListPage, showRoomListPage, formatTimestamp } from "chatrix";
 
 export class RoomPreview {
   constructor(room) {
@@ -23,18 +23,20 @@ export class RoomPreview {
     });
   }
   render(colors, fontDelta) {
-    const button = (id, label, action) => Button.new(id).accessibility_label(label)
-      .px(8).py(5).rounded(6).cursor_pointer().disabled(this.busy)
+    const button = (id, label, text, action, loading = true) => Button.new(id).accessibility_label(label)
+      .px(8).py(5).rounded(6).cursor_pointer().disabled(loading && this.busy)
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-      .on_click((_, cx) => action(cx)).child(label);
-    return v_flex().size_full().bg(colors.background).text_color(colors.text).text_size(16 + fontDelta)
-      .child(h_flex().p(12).gap(8).items_center()
-        .child(div().flex_1().font_semibold().child("Text history preview"))
-        .child(button("refresh-preview-history", "Refresh preview history", cx => this.load(cx))))
+      .on_click((_, cx) => action(cx)).child(text);
+    return v_flex().size_full().min_w(0).bg(colors.background).text_color(colors.text).text_size(16 + fontDelta)
+      .child(v_flex().p(12).gap(8)
+        .child(div().font_semibold().child("Text history preview"))
+        .child(h_flex().flex_wrap().gap(8)
+          .child(button("refresh-preview-history", "Refresh preview history", "Refresh", cx => this.load(cx)))
+          .child(button("close-preview-history", "Close room preview", "Close preview", () => showRoomListPage("rooms"), false))))
       .when(!!this.error, el => el.child(div().px(12).child("History unavailable: " + this.error)))
       .when(this.busy, el => el.child(div().px(12).child("Loading history…")))
       .when(this.loaded && !this.messages.length, el => el.child(div().p(12).child("No messages in this page.")))
-      .when(!!this.next, el => el.child(button("older-preview-history", "Load earlier preview messages", cx => this.load(cx, true))))
+      .when(!!this.next, el => el.child(button("older-preview-history", "Load earlier preview messages", "Load earlier messages", cx => this.load(cx, true))))
       .child(div().flex_1().min_h(0).child(list("preview-history-" + this.room, this.messages.length,
         i => this.messages[i].eventId, i => {
           const message = this.messages[i];

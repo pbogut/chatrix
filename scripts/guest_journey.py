@@ -293,7 +293,17 @@ def run(app, server, until, stop):
     controls = json.loads(app.accessible_controls())
     assert not any(name in controls for name in
                    ("Send message", "Attach a file", "Room info", "Open room settings", "Search this room")), controls
-    app.press_button("Cancel")
+    app.xdo("windowsize", "--sync", app.window, 640, 740)
+    app.see("PreviewSorrel", left=84, right=640)
+    for label in ("Refresh preview history", "Close room preview", "Load earlier preview messages"):
+        x, _, width, _ = app.button_bounds(label)
+        assert 84 <= x and x + width <= 640, (label, x, width)
+    app.press_button("Refresh preview history")
+    app.see("PreviewSorrel", left=84, right=640)
+    app.run("import", "-window", app.window, str(artifacts / "narrow-preview.png"))
+    app.press_button("Close room preview")
+    app.xdo("windowsize", "--sync", app.window, 1120, 740)
+    print("PASS: the 640 px preview kept history, refresh and close controls visible with the room list collapsed. Closing from the timeline returned to the previous room.", flush=True)
     app.see("PreviewReturnDraft", left=440)
     app.button_bounds("Send message")
     app.button_bounds("Open room settings")
