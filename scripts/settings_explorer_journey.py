@@ -1,0 +1,133 @@
+"""Compare scoped settings edits with the pinned Element Desktop explorer."""
+import json
+import os
+from pathlib import Path
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+
+def element(page):
+    from playwright.sync_api import expect
+    page.keyboard.press("Control+k")
+    page.keyboard.type("Workshop DM")
+    page.locator(".mx_SpotlightDialog_option").filter(has_text="Workshop DM").first.wait_for()
+    page.keyboard.press("Enter")
+    expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
+
+    def fields():
+        composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
+        composer.fill("/devtools")
+        composer.press("Enter")
+        page.get_by_text("Settings explorer", exact=True).click()
+        page.locator(".mx_DevTools_SettingsExplorer input").fill("showJoinLeaves")
+        page.locator(".mx_DevTools_SettingsExplorer_edit").click()
+        return page.locator(".mx_DevTools_content textarea")
+
+    inputs = fields()
+    inputs.nth(0).fill(json.dumps({"account":True, "room-account":None}))
+    inputs.nth(1).fill(json.dumps({"account":False, "room-account":True}))
+    page.get_by_role("button", name="Save setting values").click()
+    expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
+    page.keyboard.press("Escape")
+    Path(os.environ["CHATRIX_EXPLORER_READY"]).touch()
+    expect(page.locator(".mx_EventTile").get_by_text("ExplorerUpdated", exact=True)).to_be_visible(timeout=120000)
+    inputs = fields()
+    assert json.loads(inputs.nth(0).input_value())["account"] is True
+    explicit = json.loads(inputs.nth(1).input_value())
+    assert explicit["account"] is True and explicit["room-account"] is False, explicit
+    print("PASS: Element's explorer wrote account and personal-room visibility, then read the opposite values set through Chatrix's explorer.", flush=True)
+
+
+def chatrix(app, server, until, open_element, root):
+    if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
+        app.press_button("Dismiss sections announcement")
+    app.click("DM", left=70, right=438)
+    app.button_bounds("Room info: Workshop DM")
+    room, session = app.selected(), app.session()["session"]
+    user, room_id = quote(session["user_id"], safe=""), quote(room, safe="")
+    paths = [f"user/{user}/account_data/im.vector.web.settings",
+             f"user/{user}/rooms/{room_id}/account_data/im.vector.web.settings"]
+    def api(path, body=None):
+        with urlopen(Request(server + "/_matrix/client/v3/" + path,
+                             None if body is None else json.dumps(body).encode(),
+                             {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"},
+                             method="GET" if body is None else "PUT")) as response:
+            return json.load(response)
+    app.type_message("/devtools", left=440)
+    app.press_button("Send message")
+    app.press_button("Developer mode: off")
+    until("developer mode saved", lambda: api(paths[0]).get("developerMode") is True)
+    app.press_button("Close")
+    app.type_message("ExplorerDraft", left=440)
+    api(paths[0], {**api(paths[0]), "org.chatrix.keep":{"nested":17}})
+    api(paths[1], {"org.chatrix.keep":{"nested":17}})
+    ready = root / "explorer-ready"
+    peer = open_element("--settings-explorer", CHATRIX_EXPLORER_READY=str(ready))
+    until("Element wrote scoped settings", lambda: ready.exists() or peer.poll() is not None, timeout=90)
+    assert ready.exists()
+    app.press_button("Quick settings")
+    app.button_bounds("Developer tools")
+    app.press_button("Developer tools")
+    app.press_button("Settings explorer")
+    app.press_button("showJoinLeaves")
+    def effective(global_value, room_value, refresh=False):
+        def shown():
+            matches = {
+                "Value: " + str(global_value).lower(), "Value in this room: " + str(room_value).lower()
+            }.issubset(set(json.loads(app.accessible_controls("--status"))))
+            if not matches and refresh:
+                app.press_button("Refresh settings")
+                app.button_bounds("Edit Account")
+            return matches
+        try:
+            until("displayed global and room values", shown)
+        except AssertionError:
+            print("Explorer displayed values:", app.accessible_controls("--status"), flush=True)
+            app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/explorer-failure.png")
+            raise
+    def edit(scope, value):
+        app.press_button("Edit " + scope)
+        app.click("JSON", dy=34)
+        app.xdo("key", "ctrl+a", "type", value)
+        app.press_button("Save setting value")
+        app.button_bounds("Edit " + scope)
+    effective(False, True, refresh=True)
+    edit("Account", "true")
+    edit("Your account in this room", "false")
+    effective(True, False)
+    api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
+    assert peer.wait(timeout=60) == 0
+    for scope in ("Your account in this room", "Account"):
+        edit(scope, "null")
+    effective(True, True)
+    for path in paths:
+        value = api(path)
+        assert "hideJoinLeaves" not in value and value["org.chatrix.keep"] == {"nested":17}, value
+    app.press_button("Close")
+    app.see("ExplorerDraft", left=440)
+    print("PASS: Chatrix displayed Element's account and room overrides, changed both through its explorer and reset them without losing unrelated fields or the chat draft.", flush=True)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    config = app.config / "config.json"
+    deployment = json.loads(config.read_text()) if config.exists() else {}
+    deployment.setdefault("setting_defaults", {})["UIFeature.widgets"] = False
+    config.write_text(json.dumps(deployment))
+    app.start()
+    app.see("ExplorerDraft", left=440)
+    assert "Stickers" not in json.loads(app.accessible_controls())
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    app.press_button("Settings explorer")
+    app.press_button("MessageComposerInput.showStickersButton")
+    effective(False, False)
+    assert not any(name.startswith("Edit ") for name in json.loads(app.accessible_controls()))
+    app.see("disabled")
+    app.press_button("Back to settings list")
+    app.press_button("MessageComposerInput.showPollsButton")
+    effective(True, True)
+    app.button_bounds("Edit Device")
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/explorer-composer.png")
+    app.press_button("Close")
+    app.button_bounds("Create poll")
+    app.see("ExplorerDraft", left=440)
+    print("PASS: disabling widgets locked the explorer's sticker setting and hid Stickers after restart. Poll remained editable and the draft survived.", flush=True)

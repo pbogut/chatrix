@@ -292,6 +292,8 @@ The first command runs local tests. The other commands provision disposable Syna
 
 Use `scripts/test-synapse --visual` for side-by-side screenshots of Home, the DM and the encrypted workshop in light and dark themes, at 1120 × 740 and 640 × 740. Each `pair-*.png` shows Element on the left and Chatrix on the right.
 
+`scripts/test-synapse --settings-explorer` changes account and personal-room visibility through both clients' explorers. It checks inheritance, preserved account data and the deployment lock on stickers. It uses the same Element and Playwright dependencies as the reference captures.
+
 `scripts/test-synapse --attachments` drives the native file picker, sends an image with a caption, and checks its color on the recipient's screen. The test starts a private D-Bus session with a GTK file chooser portal, or `xdg-desktop-portal-termfilechooser` and YAD on distributions where the GTK portal lacks a file chooser.
 
 `scripts/test-synapse --element-media` exchanges two images between Chatrix and Element Desktop in the encrypted workshop. It uses the file chooser and Playwright dependencies above. The test checks the received pixel colors and saves `chatrix-received-indigo.png` and `element-received-ochre.png` in `CHATRIX_TEST_ARTIFACTS`.
