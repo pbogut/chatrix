@@ -63,7 +63,9 @@ def run(server, root, sender, bob, second_device, until):
     with urlopen(Request(server + path + "-reply", json.dumps(reply).encode(),
                          {**auth, "Content-Type":"application/json"}, method="PUT")):
         pass
-    bob.press_button("Threads")
+    threads = until("room threads control", lambda: next(
+        (name for name in json.loads(bob.accessible_controls()) if name == "Threads" or name.startswith("Threads: ")), None))
+    bob.press_button(threads)
     bob.click("tones.ogg", left=800)
     button = "Play audio: ReplySong.ogg"
     until("focus the reply attachment", lambda: bob.accessible_controls("--focus-if-present", button).strip() == "focused")
