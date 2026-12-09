@@ -1,13 +1,13 @@
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { Button, Popup, h_flex, v_flex } from "gpui-base";
 import { presentation } from "chatrix";
 import { formatDraft } from "./format.js";
 
 const formats = [
-  {name:"Bold", key:"b", marker:"**"}, {name:"Italic", key:"i", marker:"*"},
-  {name:"Strike-through", marker:"<del>", suffix:"</del>"}, {name:"Code", key:"e"},
-  {name:"Quote", key:">", aliases:["shift->"]},
-  {name:"Insert link", key:"shift-l"},
+  {name:"Bold", key:"b", marker:"**", icon:"bold"}, {name:"Italic", key:"i", marker:"*", icon:"italic"},
+  {name:"Strike-through", marker:"<del>", suffix:"</del>", icon:"strike"}, {name:"Code", key:"e", icon:"code"},
+  {name:"Quote", key:">", aliases:["shift->"], icon:"quote"},
+  {name:"Insert link", key:"shift-l", icon:"link"},
 ];
 
 export class Formatting {
@@ -113,7 +113,8 @@ export class Formatting {
   updateSelection(cx) {
     const {start, end} = this.input.selected_range(), text = this.input.value();
     if (start === end) this.dismissed = null;
-    this.selectionOpen = !!(this.focused && !this.open && presentation().markdown
+    const focused = this.focused || this.selectionFocus.some(handle => handle.is_focused());
+    this.selectionOpen = !!(focused && !this.open && presentation().markdown
       && text.slice(start, end).trim() && this.selectionKey() !== this.dismissed);
     cx.notify();
   }
@@ -149,7 +150,7 @@ export class Formatting {
       .child(Popup.new("selection-formatting", editor).w_full().anchor("bottom_left")
       .when(!!shown, popup => popup.anchor_position(anchor.x, anchor.y - 2)
         .content(h_flex().h(34).border_1().border_color(colors.border).rounded(8)
-          .bg(colors.field).text_color(colors.text).role("toolbar").accessibility_label("Selection formatting")
+          .bg(colors.background).text_color(colors.muted).role("toolbar").accessibility_label("Selection formatting")
           .on_mouse_down_out((_, cx) => { this.dismissSelection(); cx.notify(); })
           .on_key_down((event, cx) => {
             if (event.key === "escape") { this.close(cx); cx.stop_propagation(); return; }
@@ -162,9 +163,10 @@ export class Formatting {
           .children(formats.map((format, i) => Button.new("selection-" + format.name)
             .accessibility_label("Selection " + format.name).tooltip(format.name).track_focus(this.selectionFocus[i])
             .w(28).h(28).m(2).p(4).rounded(6).justify_center().cursor_pointer()
-            .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+            .hover(el => el.bg(colors.selected).text_color(colors.text))
+            .focus(el => el.bg(colors.selected).text_color(colors.text))
             .on_click((_, cx) => this.apply(format, cx))
-            .child(div().font_semibold().child(["B", "I", "S", "<>", "❞", "↗"][i])))))));
+            .child(svg("shipped/icons/format-" + format.icon + ".svg").w(20).h(20)))))));
   }
   render(colors) {
     const trigger = Button.new("formatting-trigger").accessibility_label(this.label).tooltip(this.label)

@@ -135,6 +135,8 @@ def run(app, server, until):
 
     type_in("BirchLeaf", True)
     app.xdo("key", "ctrl+a")
+    until("focus selection bar", lambda: app.accessible_controls("--focus-if-present", "Selection Bold").strip() == "focused")
+    until("selection Bold owns focus", lambda: "Selection Bold" in json.loads(app.accessible_controls("--focused")))
     for width in (1000, 1120):
         app.xdo("windowsize", app.window, width, 740)
         def anchored():
@@ -143,14 +145,18 @@ def run(app, server, until):
             return x >= width - 330 and y + h <= int(word["top"]) and x + 192 <= width
         until("thread toolbar follows resized input", anchored)
     app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/selection-thread.png")
-    app.press_button("Selection Italic")
+    app.xdo("key", "End")
+    until("selection link focused", lambda: "Selection Insert link" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Home", "Right")
+    until("selection Italic focused", lambda: "Selection Italic" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
     copy_draft("*BirchLeaf*")
     app.xdo("key", "Return")
     event = until("selection-formatted thread reply", lambda: message("BirchLeaf"))
     assert "<em>BirchLeaf</em>" in event["content"]["formatted_body"], event
     assert event["content"]["m.relates_to"]["event_id"] == root
     app.see("RoomDraft", left=440, right=800)
-    print("PASS: the thread selection toolbar followed a window resize, stayed inside the window and sent an italic reply to its original thread while preserving the room draft.", flush=True)
+    print("PASS: the focused thread selection toolbar followed a window resize and stayed inside the window. End, Home, Right and Enter sent an italic reply to its original thread while preserving the room draft.", flush=True)
 
     type_in("Thorn", True)
     app.xdo("key", "ctrl+a")
@@ -295,6 +301,24 @@ def run(app, server, until):
     assert "@bob:chatrix.test" in event["content"]["m.mentions"]["user_ids"], event
     assert event["content"]["m.relates_to"]["event_id"] == root
     print("PASS: a single Undo restored both paragraphs and the original mention. Redo sent both emphasized paragraphs with the mention and thread relation intact.", flush=True)
+
+    app.xdo("key", "ctrl+comma")
+    app.press_button("Appearance")
+    if "Match system theme: on" in json.loads(app.accessible_controls()):
+        app.press_button("Match system theme: on")
+    app.press_button("Dark")
+    app.press_button("Back to chat")
+    type_in("FernRind", True)
+    app.xdo("key", "ctrl+a")
+    app.button_bounds("Selection Bold")
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/selection-dark.png")
+    until("focus dark selection bar", lambda: app.accessible_controls("--focus-if-present", "Selection Bold").strip() == "focused")
+    until("dark selection Bold focused", lambda: "Selection Bold" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Escape")
+    until("Escape from bar returns to draft", lambda: "Selection Bold" not in json.loads(app.accessible_controls()))
+    copy_draft("FernRind")
+    app.xdo("key", "BackSpace")
+    print("PASS: the selection icons rendered in dark mode, and Escape from a focused toolbar restored the unchanged thread draft.", flush=True)
 
     app.xdo("key", "ctrl+comma")
     app.press_button("Preferences")
