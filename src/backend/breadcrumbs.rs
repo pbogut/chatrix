@@ -117,6 +117,7 @@ impl Actor {
     pub(super) fn publish_visits(&mut self) {
         let state = self.handle.state.read().unwrap();
         if self.publishing_visits.is_some()
+            || state.guest
             || state.connection != "online"
             || state.selection.pending_visits.is_empty()
         {

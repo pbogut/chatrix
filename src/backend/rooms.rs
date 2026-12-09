@@ -646,6 +646,7 @@ impl Actor {
                 }
             }
             RoomAction::ReadThrough(room, event, position) => {
+                if account.guest { return Ok(Value::Null); }
                 let event = matrix_sdk::ruma::EventId::parse(event)?;
                 {
                     let state = self.handle.state.read().unwrap();
@@ -668,6 +669,7 @@ impl Actor {
                 return Ok(Value::Null);
             }
             RoomAction::ReadThread(room, root, event) => {
+                if account.guest { return Ok(Value::Null); }
                 self.read_thread(&room, &root, &event).await?;
                 return Ok(Value::Null);
             }

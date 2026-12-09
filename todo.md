@@ -44,7 +44,11 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 
 ### 2. Make the default main window look and behave like Element
 
-Guest-session storage is covered by `scripts/test-synapse --guest-session`: a disposable guest joins a public room, restarts with the same identity and reads its world-readable history. `--guest` enters through Continue as guest, finds the room through the public directory and reads its history in the timeline. Restart restores the same session and room. Ending the session removes local credentials even when Synapse rejects guest logout. Deployment `disable_guests` hides guest entry. Guest account-menu actions remain open.
+Guest-session storage is covered by `scripts/test-synapse --guest-session`: a disposable guest joins a public room, restarts with the same identity and reads its world-readable history. `--guest` enters through Continue as guest, finds the room through the public directory and reads its history in the timeline. Restart restores the same session and room. Guest visits stay device-local, and viewing the timeline does not send unsupported receipts. Ending the session removes local credentials even when Synapse rejects guest logout. Deployment `disable_guests` hides guest entry.
+
+The guest account menu offers Sign in and Create account instead of profile, device-linking and security actions. The app-owned confirmation preserves the guest and open room on Cancel. Continue opens the requested authentication form. `--guest` checks both routes and then signs in as Alice. Guest previews without membership and remaining guest controls stay open.
+
+`--guest-denied` uses a homeserver with guest access disabled. The error remains on the sign-in form without saving a session or device store. Signing in as Alice still works.
 
 - [x] Use [LoggedInView, LeftPanel, RoomView and RightPanel][element-layout] to match panel order, initial widths, resize handles, collapsed states and narrow-window navigation. `--reference` opens room info from the title and General settings from the room avatar. `--layout` opens settings from the account menu, drags and restores both sidebars, and selects a room at 640 px. Opening and closing room details keeps an older message at the same height and returns typing to the same room draft.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.
@@ -81,6 +85,8 @@ Other and Video use 18 px room and camera icons. `--element-sidebar` measures El
 `--account-menu` opens the account menu with Enter, Space, the shortcut, pointer and its accessibility action. Up/Down wrap through the items; Home/End reach the first and last. My profile, Home and All settings work, and Escape restores focus. Expanded and personal rails retain the draft across hot reload and offline restart. Quick settings also activates its focused button with Space. `--visual` still captures all 12 paired views; the remaining rail appearance and conditional account-menu actions stay open.
 
 Enter and Space on the rail's Home control select its room group and retain focus. Shift+F10, Menu and right-click open its context menu with Show all rooms focused. `--account-menu` toggles that choice with Enter and Space, cancels with Escape and keeps the original chat and draft.
+
+Each visible space path has its own persistent focus handle. Switching between All and Home no longer leaves Home tied to All's handle. `--account-menu` verifies the change alongside `--space-tree`'s nested branches, cycles, restart and notification navigation.
 
 The same journey opens Security & Privacy directly and follows Link new device on a homeserver without QR login. `--login-qr` starts QR linking from the account menu on MAS. It expires an unused code, rejects a wrong check code and completes sign-in using both confirmation codes from the accessibility tree. The new device decrypts history, restarts verified and sends an encrypted reply.
 

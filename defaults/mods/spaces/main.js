@@ -2,14 +2,13 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { descendantsOf } from "./spaces.js";
-import { openRoomSettings, openRoomShare, selectedRoom, setDeviceTheme } from "chatrix";
+import { openRoomSettings, openRoomShare, selectedRoom, setDeviceTheme, isGuest } from "chatrix";
 import { rooms, otherRooms, failedSendRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, accountMenuActions, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
 export default class Spaces extends View {
   init(_, cx) {
-    this.activeSpace = cx.focus_handle();
-    this.branchFocus = cx.focus_handle();
+    this.spaceFocus = new Map();
     this.homeItem = cx.focus_handle();
     this.spaceItems = Array.from({length:8}, () => cx.focus_handle());
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
@@ -249,8 +248,16 @@ export default class Spaces extends View {
     const { colors, fontDelta } = appearance;
     const me = myProfile();
     const accountActions = accountMenuActions();
+    const guest = isGuest();
     const expanded = spaceRailExpanded(), toggleLabel = expanded ? "Collapse spaces" : "Expand spaces";
     const {rows, hasMore} = this.spaceTree(spaces, roomMap, expanded);
+    const missingFocus = rows.filter(({key}) => !this.spaceFocus.has(key));
+    if (missingFocus.length && !this.focusTask) {
+      this.focusTask = cx.timer.after(0, cx => {
+        for (const {key} of missingFocus) this.spaceFocus.set(key, cx.focus_handle());
+        this.focusTask = null; cx.notify();
+      });
+    }
     const failed = new Set(failedSendRooms());
     const candidates = [...roomMap.values()].map(room => ({...room, failed:failed.has(room.id)}))
       .concat(otherRooms().filter(r => r.membership === "invited"));
@@ -279,11 +286,11 @@ export default class Spaces extends View {
       .on_click((_, cx) => { showAccountMenu(false); action(cx); }).child(title);
     return v_flex().size_full().bg(colors.rail).border_r(1).border_color(colors.border)
       .when(!!activeRow, el => el.on_action("focus-active-space", () => {
-        (this.branchKey === activeRow.key ? this.branchFocus : this.activeSpace).focus();
+        this.spaceFocus.get(activeRow.key)?.focus();
       }))
        .p(8).gap(8).text_color(colors.text).text_size(16 + fontDelta)
          .child(h_flex().items_center().justify_between().child(Popover.new("user-menu").open(accountMenuOpen())
-           .track_focus(this.accountItems[me ? 0 : 1])
+            .track_focus(this.accountItems[me && !guest ? 0 : 1])
            .on_open_change(open => showAccountMenu(open))
            .trigger(Button.new("account").items_center().justify_start().gap(8).rounded(8).cursor_pointer().tooltip("Account menu").accessibility_label("Account menu")
              .hover(el => el.bg(colors.selected)).focus(el => el.border(2).border_color(colors.accent))
@@ -295,7 +302,7 @@ export default class Spaces extends View {
               if (!["up", "down", "home", "end"].includes(event.key)) return;
               if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
               const items = this.accountItems.filter((_, index) =>
-                (index !== 0 || !!me) && (index !== 4 || accountActions.manageAccount)
+                 (index !== 0 || !!me && !guest) && (index !== 4 || accountActions.manageAccount && !guest)
                 && (index !== 5 || accountActions.feedback));
               const current = items.findIndex(handle => handle.is_focused());
               const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
@@ -303,12 +310,12 @@ export default class Spaces extends View {
               items[next].focus(); cx.stop_propagation();
             })
            .child(div().font_semibold().child(me?.name || "Account"))
-           .when(!!me, el => el.child(div().text_size(12).child(me.id))
+            .when(!!me && !guest, el => el.child(div().text_size(12).child(me.id))
               .child(item("profile", "My profile", 0, cx => cx.spawn(async () => { await openProfile(me.id); }))))
              .child(item("home-page", "Welcome home", 1, () => openHome()))
-             .child(item("link-device", "Link new device", 2, () => openSettings("linkDevice")))
-             .child(item("security", "Security & Privacy", 3, () => openSettings("security")))
-             .when(accountActions.manageAccount, el => el.child(item("manage-account", "Manage account", 4, () => openSettings("manageAccount"))))
+              .child(item("link-device", guest ? "Create account" : "Link new device", 2, () => openSettings(guest ? "register" : "linkDevice")))
+              .child(item("security", guest ? "Sign in" : "Security & Privacy", 3, () => openSettings(guest ? "signIn" : "security")))
+              .when(accountActions.manageAccount && !guest, el => el.child(item("manage-account", "Manage account", 4, () => openSettings("manageAccount"))))
              .when(accountActions.feedback, el => el.child(item("feedback", "Feedback", 5, () => openSettings("feedback"))))
               .child(item("all-settings", "All settings", 6, () => openSettings()))))
           .child(Button.new("expand-spaces").accessibility_label(toggleLabel).tooltip(toggleLabel)
@@ -321,8 +328,7 @@ export default class Spaces extends View {
               const groupIcon = {"home-space":"home", "orphans-space":"room", "video-rooms-space":"video"}[s.id];
               const icon = groupIcon || s.space, size = path.length > 1 ? 24 : 32;
              const entry = Button.new("space-" + key).accessibility_label(s.name)
-             .when(key === this.branchKey || key === activeRow?.key,
-               el => el.track_focus(key === this.branchKey ? this.branchFocus : this.activeSpace))
+              .when(this.spaceFocus.has(key), el => el.track_focus(this.spaceFocus.get(key)))
              .when(expanded, el => el.gap(8)).when(!expanded, el => el.flex_col().items_start())
              .flex_1().min_w(0).justify_start().px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
              .bg(s.id === active ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
@@ -330,7 +336,7 @@ export default class Spaces extends View {
                .when(icon && !expanded, el => el.flex_none().w(44).h(48).p(0).items_center().justify_center()
                 .bg(colors.rail).tooltip(s.name))
                .on_click(() => {
-                 (key === this.branchKey ? this.branchFocus : this.activeSpace).focus();
+                  this.spaceFocus.get(key)?.focus();
                  selectSpace(s.id);
                })
                 .when(icon, el => el.child(div().w(expanded ? size : 40).h(expanded ? size : 40).flex_none()
@@ -353,9 +359,7 @@ export default class Spaces extends View {
                 } else return;
                 if (focus) {
                   const key = JSON.stringify(focus);
-                  if (key === this.branchKey) this.branchFocus.focus();
-                  else if (key === activeRow?.key) this.activeSpace.focus();
-                  else { this.branchKey = key; cx.notify(); cx.timer.after(0, () => this.branchFocus.focus()); }
+                   this.spaceFocus.get(key)?.focus();
                 }
                 cx.stop_propagation();
               });

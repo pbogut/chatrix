@@ -71,6 +71,8 @@ export default class Account extends View {
       if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
     });
     const initial = details(), room = initial.settingsRoom;
+    this.guestAuthentication = initial.guest ? initial.authentication : null;
+    if (!initial.user && initial.authentication === "register") this.registrationPage = true;
     this.widgetPermission = widgetPermission();
     if (this.widgetPermission) {
       this.widgetChoices = new Set(this.widgetPermission.requested);
@@ -122,12 +124,12 @@ export default class Account extends View {
     this.keyboard = initial.keyboardSettings;
     this.managerPage = initial.managerPage;
     this.stickersPage = initial.stickersPage;
-    if (initial.sessionSettings) {
+    if (initial.sessionSettings && !initial.guest) {
       this.sessionPage = true;
       this.linkDevice = initial.linkDeviceSettings;
       this.run(cx, "listSessions");
     }
-    if (initial.securitySettings) {
+    if (initial.securitySettings && !initial.guest) {
       this.security = true;
       this.run(cx, "offlineDevice");
     }
@@ -882,11 +884,12 @@ export default class Account extends View {
         this.resetPage = true; this.emailInput.set_value(""); this.password.set_value(""); this.error = ""; this.info = ""; cx.notify();
       }));
     else if (s.guest) {
+      const next = this.guestAuthentication === "register" ? "create an account" : "sign in";
       content.child(div().font_semibold().child("Guest session"))
         .child(label("You are browsing as " + s.user))
-        .child(label("End this guest session to sign in or create an account."))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(button("end-guest", "End guest session", cx => this.run(cx, "logout")));
+        .child(label(this.guestAuthentication ? "End this guest session to " + next + "." : "End this guest session to sign in or create an account."))
+        .child(button("back-chat", this.guestAuthentication ? "Cancel" : "Back to chat", () => closeSettings()))
+        .child(button("end-guest", this.guestAuthentication ? "Continue to " + next : "End guest session", cx => this.run(cx, "logout")));
     }
     else if (this.logoutReview) {
       content.child(div().font_semibold().child("Sign out of this device?"))

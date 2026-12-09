@@ -1806,8 +1806,11 @@ impl Actor {
             return Ok(Value::Null);
         }
         if let Command::GuestLogin(server) = c {
+            ensure!(self.account.is_none(), "already signed in");
             ensure!(!self.deployment.disable_guests, "guest access is disabled");
             let account = crate::session::NewSession::guest(&self.data, &server).await?;
+            self.password_reset = None;
+            self.registration = None;
             self.attach(account).await;
             return Ok(Value::Null);
         }

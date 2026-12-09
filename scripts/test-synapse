@@ -246,7 +246,7 @@ elif [[ ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --s
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --guest-session ]]; then
     cargo test --locked -p chatrix guest_session_reads_public_history -- --ignored --nocapture
-elif [[ ${1:-} == --guest ]]; then
+elif [[ ${1:-} == --guest || ${1:-} == --guest-denied ]]; then
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --interop ]]; then

@@ -96,6 +96,7 @@ pub enum FramePage {
     LinkDevice,
     Feedback,
     ManageAccount,
+    Authenticate { register: bool },
     WidgetPermission(String),
     Integrations { room: String, session: String, manager: Option<crate::backend::IntegrationManager>, screen:crate::backend::ManagerScreen },
     Stickers { target: AttachmentTarget, session: String, picker: Option<crate::backend::stickers::Picker>, manager: Option<crate::backend::IntegrationManager> },
@@ -479,6 +480,7 @@ pub fn chat(
         "contactLabel",
         "presentation",
         "connection",
+        "isGuest",
         "reportNotice",
         "sidebar",
         "accountMenuOpen",
@@ -521,6 +523,7 @@ pub fn chat(
                         .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room)
                 }
                 "connection" => json!(s.connection),
+                "isGuest" => json!(s.guest),
                 "failedSendRooms" => json!(s.send_failures.rooms().filter(|id|
                     s.rooms.iter().any(|room| &room.id == *id)).collect::<Vec<_>>()),
                 "formatTimestamp" => {
@@ -1259,6 +1262,8 @@ pub fn chat(
                     "linkDevice" => FramePage::LinkDevice,
                     "feedback" => FramePage::Feedback,
                     "manageAccount" => FramePage::ManageAccount,
+                    "signIn" => FramePage::Authenticate { register: false },
+                    "register" => FramePage::Authenticate { register: true },
                     _ => return Err(HostError::new("unknown account settings page")),
                 },
             };
@@ -1404,6 +1409,10 @@ pub fn account(
     let link_device = matches!(initial_page, FramePage::LinkDevice);
     let feedback = matches!(initial_page, FramePage::Feedback);
     let manage_account = matches!(initial_page, FramePage::ManageAccount);
+    let authentication = match initial_page {
+        FramePage::Authenticate { register } => Some(if register { "register" } else { "signIn" }),
+        _ => None,
+    };
     let stickers_page = matches!(initial_page, FramePage::Stickers { .. });
     let manager_page = matches!(initial_page, FramePage::Integrations { .. }) || stickers_page;
     let picker_launch = match &initial_page {
@@ -1665,6 +1674,7 @@ pub fn account(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"guest":s.guest,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
                 "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login, "guestsEnabled":guests_enabled,
+                "authentication":authentication,
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"), "startup":startup,
                 "hasTrayPreference": cfg!(target_os = "linux"),

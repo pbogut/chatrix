@@ -16,6 +16,8 @@ Enter your Matrix ID and password. Chatrix looks up the homeserver for the domai
 
 **Continue as guest** asks the selected homeserver for a guest session. The session survives restart. In Account settings, **End guest session** returns to sign-in. Deployments can hide guest entry with `"disable_guests": true` in `config.json`.
 
+The guest account menu offers **Sign in** and **Create account**. Cancel keeps the guest and its open room. Continue ends the guest session and opens the chosen form.
+
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 
 Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises OAuth dynamic client registration. Complete sign-in with the provider and return to Chatrix. Cancel closes the pending sign-in without saving a device. Chatrix renews expiring tokens on the same device, including after restart.

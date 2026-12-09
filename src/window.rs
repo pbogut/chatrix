@@ -624,7 +624,9 @@ impl ChatWindow {
             self.focus_before_switcher = None;
             self.frame = None;
             self.share_view = None;
-            self.frame_page = bridge::FramePage::Chat;
+            if !device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Authenticate { .. }) {
+                self.frame_page = bridge::FramePage::Chat;
+            }
             self.device = device;
             self.runtime = ShellRuntime::replace_default(cx)?;
             if !self.device.is_empty() {

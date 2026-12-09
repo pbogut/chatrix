@@ -493,6 +493,10 @@ with ExitStack() as cleanup:
         from guest_journey import run
         run(alice, SERVER, until, stop)
         sys.exit(0)
+    if sys.argv[1:] == ["--guest-denied"]:
+        from guest_journey import denied
+        denied(alice, SERVER)
+        sys.exit(0)
     if sys.argv[1:] == ["--tray"]:
         from tray_journey import run
         run(alice, until, stop)

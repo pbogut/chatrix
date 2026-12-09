@@ -4,7 +4,25 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 
+def denied(app, server):
+    app.click("Homeserver", 30)
+    app.xdo("type", server)
+    app.press_button("Continue as guest")
+    app.see("disabled")
+    assert not (app.data / "session.json").exists()
+    assert not list(app.data.glob("device-*"))
+    app.click("Matrix", 30)
+    app.xdo("type", "alice")
+    app.click("Password", 30)
+    app.xdo("type", "chatrix-test-password")
+    app.press_button("Sign in")
+    app.see("Encrypted")
+    assert app.session()["guest"] is False
+    print("PASS: a homeserver denying guests left no session or device store; ordinary sign-in still worked.", flush=True)
+
+
 def run(app, server, until, stop):
+    artifacts = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
     def api(path, data, token=None, method="POST"):
         headers = {"Content-Type": "application/json"}
         if token:
@@ -35,29 +53,64 @@ def run(app, server, until, stop):
     app.press_button("GuestGarden")
     app.see("GuestMarigold")
     until("guest selected public room", lambda: app.selected() == room)
+    assert "Guest access not allowed" not in " ".join(row["text"] for row in app.words())
+    app.run("import", "-window", app.window, str(artifacts / "guest-history.png"))
     print("PASS: a guest found a public room through the directory and read its history.", flush=True)
     app.button_bounds("Quick settings")
     app.xdo("key", "ctrl+comma")
     app.see("Guest")
     app.button_bounds("End guest session")
-    artifacts = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
     app.run("import", "-window", app.window, str(artifacts / "guest-session.png"))
     stop(app.app)
     app.start()
     app.button_bounds("Quick settings")
     app.see("GuestMarigold")
     assert app.selected() == room
+    assert "Guest access not allowed" not in " ".join(row["text"] for row in app.words())
     app.xdo("key", "ctrl+comma")
     app.see("Guest")
     restored = json.loads(session_file.read_text())
     assert restored["session"] == original["session"]
-    app.press_button("End guest session")
+    app.press_button("Back to chat")
+    app.press_button("Account menu")
+    controls = json.loads(app.accessible_controls())
+    assert "Sign in" in controls and "Create account" in controls, controls
+    assert not any(name in controls for name in ("Link new device", "Security & Privacy", "My profile")), controls
+    app.run("import", "-window", app.window, str(artifacts / "guest-menu.png"))
+    app.press_button("Sign in")
+    app.button_bounds("Continue to sign in")
+    app.press_button("Cancel")
+    app.see("GuestMarigold")
+    assert json.loads(session_file.read_text())["session"] == original["session"]
+    app.press_button("Account menu")
+    app.press_button("Sign in")
+    app.press_button("Continue to sign in")
     app.button_bounds("Sign in")
     assert not session_file.exists()
-    print("PASS: guest entry saved a session, restored it after restart and ended it through the account screen.", flush=True)
+    print("PASS: the guest account menu offered authentication instead of device and security actions. Cancel retained the guest and room; Continue ended the guest session.", flush=True)
+    app.click("Homeserver", 30)
+    app.xdo("type", server)
+    app.press_button("Continue as guest")
+    app.press_button("Account menu")
+    app.press_button("Create account")
+    app.button_bounds("Continue to create an account")
+    app.press_button("Cancel")
+    assert json.loads(session_file.read_text())["guest"] is True
+    app.press_button("Account menu")
+    app.press_button("Create account")
+    app.press_button("Continue to create an account")
+    app.button_bounds("Back to sign in")
+    assert not session_file.exists()
+    app.press_button("Back to sign in")
+    app.button_bounds("Sign in")
+    print("PASS: Create account retained the guest on cancellation and opened registration after confirmation.", flush=True)
     stop(app.app)
     (app.config / "config.json").write_text(json.dumps({"disable_guests": True}))
     app.start()
     app.button_bounds("Sign in")
     assert "Continue as guest" not in json.loads(app.accessible_controls())
     print("PASS: deployment disable_guests removes guest entry after restart.", flush=True)
+    app.sign_in("alice")
+    assert app.session()["guest"] is False
+    assert app.session()["session"]["user_id"] == "@alice:chatrix.test"
+    print("PASS: ordinary sign-in after the guest flow stored Alice's authenticated session.", flush=True)
