@@ -33,6 +33,20 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let guest = crate::session::NewSession::guest(guest_data.path(), &server).await?;
     ensure!(guest.guest, "guest marker missing");
     let user = guest.client.user_id().context("missing guest user")?.to_owned();
+    let preview = guest.client.send(
+        matrix_sdk::ruma::api::client::message::get_message_events::v3::Request::backward(
+            room.room_id().to_owned(),
+        ),
+    ).await?;
+    ensure!(preview.chunk.iter().any(|entry| entry.get_field::<String>("event_id").ok().flatten().as_deref()
+        == Some(event.response.event_id.as_str())), "unjoined public history missing");
+    ensure!(guest.client.get_room(room.room_id()).is_none(), "preview created local membership");
+    let members = owner.client.send(
+        matrix_sdk::ruma::api::client::membership::get_member_events::v3::Request::new(room.room_id().to_owned()),
+    ).await?;
+    ensure!(!members.chunk.iter().any(|entry| entry.get_field::<String>("state_key").ok().flatten().as_deref()
+        == Some(user.as_str())), "preview published guest membership");
+    println!("PASS: a guest read world-readable history without creating local or server membership.");
     guest.client.join_room_by_id(room.room_id()).await?;
     guest.client.sync_once(SyncSettings::default()).await?;
     drop(guest);
