@@ -112,7 +112,7 @@ Choose **Add to dictionary** in the correction menu to accept a word on this dev
 
 Right-click a room or thread draft, or press Shift+F10, for Undo, Redo, Cut, Copy, Paste, Paste and Match Style, and Select all. These actions use that composer's selection and edit history. Escape closes the menu and returns to typing.
 
-With Markdown enabled, **Text formatting** offers Bold and Italic in both composers. Ctrl+B and Ctrl+I, or Cmd+B and Cmd+I on macOS, toggle the same styles on selected text or the word at the caret. Undo restores the previous text and mention tokens in one step.
+With Markdown enabled, **Text formatting** offers Bold and Italic in both composers. Ctrl+B and Ctrl+I, or Cmd+B and Cmd+I on macOS, toggle the same styles on selected text or the word at the caret. Formatting the current word keeps the caret in place. Undo restores a single formatted span and its mention tokens in one step.
 
 The same menu offers **Strike-through** and **Code**. Ctrl+E or Cmd+E toggles code formatting. A selection with line breaks becomes a code block; inline code uses enough backticks to preserve any backticks in the text.
 

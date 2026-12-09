@@ -1,33 +1,42 @@
 import { Button, Popup, v_flex } from "gpui-base";
 import { presentation } from "chatrix";
+import { formatDraft } from "./format.js";
 
 const formats = [
   {name:"Bold", key:"b", marker:"**"}, {name:"Italic", key:"i", marker:"*"},
   {name:"Strike-through", marker:"<del>", suffix:"</del>"}, {name:"Code", key:"e"},
-  {name:"Quote"},
+  {name:"Quote", key:">", aliases:["shift->"]},
   {name:"Insert link", key:"shift-l"},
 ];
 
 export class Formatting {
-  constructor(input, cx, context, label = "Text formatting") {
+  constructor(input, cx, label = "Text formatting") {
     this.input = input;
     this.label = label;
     this.focus = formats.map(() => cx.focus_handle());
-    cx.bind_keys(formats.filter(format => format.key).map(({key, name}) => ({
+    cx.bind_keys(formats.filter(format => format.key).flatMap(({key, aliases = [], name}) => [key, ...aliases].map(key => ({
       keystroke:"secondary-" + key, action:"format-" + name,
-      context:context + " && Input && !ChatrixThreadEdit",
-    })));
+      context:"ChatrixComposer > Input",
+    }))));
   }
   apply(format, cx) {
     if (!presentation().markdown) return;
     const text = this.input.value();
     let {start, end} = this.input.selected_range();
     if (start === end) {
-      while (start > 0 && !/\s/.test(text[start - 1])) start--;
-      while (end < text.length && !/\s/.test(text[end])) end++;
+      const tokens = this.input.tokens();
+      const before = tokens.filter(token => token.range.end <= start).at(-1)?.range.end ?? 0;
+      const after = tokens.find(token => token.range.start >= end)?.range.start ?? text.length;
+      while (start > before && !/\s/.test(text[start - 1])) start--;
+      while (end < after && !/\s/.test(text[end])) end++;
     }
     while (start < end && /\s/.test(text[start])) start++;
     while (end > start && /\s/.test(text[end - 1])) end--;
+    if (format.marker && /\n[^\S\n]*\n/.test(text.slice(start, end))) {
+      formatDraft(this.input, format.marker, format.suffix || format.marker);
+      this.close(cx);
+      return;
+    }
     if (end > start && format.name === "Insert link") {
       this.link(text, start, end);
     } else if (end > start && format.name === "Quote") {
@@ -68,8 +77,7 @@ export class Formatting {
         if (start && text[start - 1] !== "\n") marker = "\n" + marker;
         if (end < text.length && text[end] !== "\n") suffix += "\n";
       }
-      this.input.set_selected_range({start, end});
-      this.input.surround_selection(marker, suffix, remove);
+      this.input.surround_selection(marker, suffix, remove, {start, end});
     }
     this.close(cx);
   }

@@ -40,7 +40,7 @@ export default class Members extends View {
     cx.bind_keys([{keystroke:"escape", action:"cancel-thread-edit", context:"ChatrixThreadEdit > Input"}]);
     bindEditKeys(cx, "ChatrixThreadEdit", true);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
-    this.formatting = new Formatting(this.reply, cx, "ChatrixThread", "Thread text formatting");
+    this.formatting = new Formatting(this.reply, cx, "Thread text formatting");
     this.editReply = TextareaState.new({rows:2, placeholder:"Edit reply…"});
     this.editReply.on("change", (_, cx) => {
       const menu = this.threadMenu;

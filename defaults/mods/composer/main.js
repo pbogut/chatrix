@@ -18,7 +18,7 @@ export default class Composer extends View {
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);
     cx.bind_keys([{keystroke:"secondary-;", action:"open-stickers", context:"ChatrixRoomComposer"}]);
     this.input = TextareaState.new({placeholder: "Write a message…"});
-    this.formatting = new Formatting(this.input, cx, "ChatrixRoomComposer");
+    this.formatting = new Formatting(this.input, cx);
     this.emoji = new EmojiPicker(this.input, cx);
     this.mentions = new MentionCompletion(this.input, cx);
     this.input.set_submit_on_enter(true);

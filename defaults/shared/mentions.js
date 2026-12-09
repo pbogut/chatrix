@@ -7,9 +7,6 @@ import { replaceEmoticon } from "./emoticons.js";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { Spellcheck } from "./spelling.js";
 
-const markdownKeys = {
-  b:"bold", i:"italics", e:"code", "shift-l":"link", ">":"quote", "shift->":"quote",
-};
 const delimiters = {'"':'"', "_":"_", "`":"`", "'":"'", "*":"*", "~":"~", "$":"$", "(":")", "[":"]", "{":"}", "<":">"};
 
 export class MentionCompletion {
@@ -22,9 +19,6 @@ export class MentionCompletion {
       {keystroke:"ctrl-alt-up", action:"history-older", context:"ChatrixComposer > Input"},
       {keystroke:"ctrl-alt-down", action:"history-newer", context:"ChatrixComposer > Input"},
     ]);
-    cx.bind_keys(Object.entries(markdownKeys).map(([key, style]) => ({
-      keystroke:"secondary-" + key, action:"format-" + style, context:"ChatrixMarkdown",
-    })));
     cx.bind_keys(["escape", "up", "down", "tab"].map(key => ({
       keystroke:key, action:"mention-" + key, context:"ChatrixMention > Input",
     })));
@@ -153,11 +147,6 @@ export class MentionCompletion {
           : recallComposerDraft(selectedRoom(), direction);
         if (text !== null) this.restore(text, cx);
       });
-    }
-    if (markdown) {
-      for (const style of new Set(Object.values(markdownKeys))) {
-        editorKeys.on_action("format-" + style, () => formatDraft(this.input, style));
-      }
     }
     return editorKeys.child(wrapper);
   }
