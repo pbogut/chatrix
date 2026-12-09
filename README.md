@@ -48,9 +48,11 @@ File attachments show their filename, type, byte size and caption. **Download fi
 
 Audio attachments offer Play, Pause and Resume with elapsed time. For ordinary audio, drag the seek bar or focus the playback button and use Left or Right to move five seconds. Seeking before Play leaves it paused. Playback stays in Rust when the timeline mod is replaced. Closing or changing the preview stops it, as does a streamed redaction or attachment replacement.
 
-**Download audio** saves the original attachment through the native Save dialog without changing playback or the paused position. Chatrix rechecks the event after file selection. Video previews remain open.
+**Download audio** saves the original attachment through the native Save dialog without changing playback or the paused position. Chatrix rechecks the event after file selection.
 
 Voice-message previews remember an interrupted playback position on this device. Closing and reopening the preview, or restarting Chatrix, restores **Resume voice message**. Finishing the recording clears that saved position.
+
+Video attachments show their declared dimensions and duration. **Play video** opens the existing native player, where Space pauses and arrow keys seek. Playback survives timeline replacement; closing the preview or receiving a video redaction or replacement stops it. Preview video thumbnails, inline autoplay and downloads remain open.
 
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 

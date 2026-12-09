@@ -594,6 +594,50 @@ def run(app, server, until, stop):
     until("voice preview saved original Ogg bytes", lambda: voice_saved.exists() and voice_saved.read_bytes() == voice_bytes)
     app.button_bounds("Play preview voice message: PreviewVoice.ogg")
     print("PASS: preview voice messages saved their paused position on this device, restored Resume after closure and restart, played only the remaining tone, cleared the position after completion, and downloaded original Ogg bytes.", flush=True)
+    video_sample = artifacts / "preview-video.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=12:d=6",
+        "-f", "lavfi", "-i", "color=c=yellow:s=320x180:r=12:d=24", "-filter_complex",
+        "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", "-g", "12", "-y", str(video_sample)], check=True)
+    with urlopen(Request(server + "/_matrix/media/v3/upload", video_sample.read_bytes(), {
+        "Authorization": "Bearer " + owner, "Content-Type": "video/mp4",
+    })) as response:
+        video_uri = json.load(response)["content_uri"]
+    video_event = api(f"rooms/{gallery}/send/m.room.message/preview-video", {
+        "msgtype": "m.video", "body": "PreviewClip.mp4", "url": video_uri,
+        "info": {"mimetype": "video/mp4", "duration": 30000, "w": 320, "h": 180},
+    }, owner, "PUT")["event_id"]
+    def video_player():
+        return app.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix video$", check=False).stdout.strip()
+    app.button_bounds("Play preview video: PreviewClip.mp4")
+    assert not video_player()
+    app.see("320", left=440)
+    app.press_button("Play preview video: PreviewClip.mp4")
+    player = until("public preview opened the native video player", video_player)
+    def video_frame():
+        return tuple(subprocess.check_output(["import", "-window", player, "-resize", "1x1!", "-depth", "8", "rgb:-"], env=app.env)[:3])
+    until("preview video showed the blue opening frame", lambda: video_frame()[2] > 200)
+    app.xdo("windowactivate", "--sync", player, "key", "space", "Right", "Right")
+    until("preview video sought to yellow while paused", lambda: min(video_frame()[:2]) > 200)
+    app.run("import", "-window", player, str(artifacts / "video-preview-frame.png"))
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    assert video_player() == player
+    app.xdo("windowactivate", "--sync", app.window)
+    app.press_button("Close room preview")
+    until("closing preview stopped its native video player", lambda: not video_player())
+    print("PASS: preview video waited for Play, showed the original blue frame, sought to yellow while paused, survived personal-mod replacement, and closed with the preview.", flush=True)
+    app.press_button("Explore Public Rooms")
+    app.press_button("Search public rooms")
+    app.press_button("GuestGallery")
+    app.press_button("Play preview video: PreviewClip.mp4")
+    player = until("personal preview opened native video", video_player)
+    until("personal preview video showed its first frame", lambda: video_frame()[2] > 200)
+    api(f"rooms/{gallery}/redact/{video_event}/preview-video-redaction", {}, owner, "PUT")
+    until("redaction closed the preview video player", lambda: not video_player())
+    until("redaction removed preview video control", lambda: "Play preview video: PreviewClip.mp4" not in json.loads(app.accessible_controls()))
+    layout_file.write_text(original_layout)
+    app.button_bounds("Close room preview")
+    print("PASS: a personal timeline played video through the shared preview API; live redaction closed its player and removed the action.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))

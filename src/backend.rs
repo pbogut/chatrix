@@ -286,6 +286,7 @@ pub struct State {
     pub(crate) preview_generation: u64,
     pub(crate) preview_images: std::collections::BTreeMap<String, Value>,
     pub(crate) preview_audio: Option<Value>,
+    pub(crate) preview_video: Option<Value>,
     preview_revision: u64,
     preview_pages: std::collections::BTreeSet<String>,
     preview_event: Option<matrix_sdk::ruma::OwnedEventId>,
@@ -831,6 +832,7 @@ impl Backend {
             state.preview_event = None;
             state.preview_images.clear();
             state.preview_audio = None;
+            state.preview_video = None;
         }
         drop(state);
         let _ = self.wake.try_send(());

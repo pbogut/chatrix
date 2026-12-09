@@ -207,7 +207,8 @@ declare module "chatrix" {
       version: string; spoilers: {key: string; reason: string; visible: boolean}[];
       image: {id: string; dimensions: [number, number] | null} | null;
       file: {id: string; name: string; mimeType: string | null; size: number | null} | null;
-      audio: {id: string; name: string; voice: boolean; durationMs: number | null} | null}[];
+      audio: {id: string; name: string; voice: boolean; durationMs: number | null} | null;
+      video: {id: string; name: string; durationMs: number | null; dimensions: [number, number] | null} | null}[];
     next: string | null;
   }
   /** Read text previews without joining. Pass next as before to load an older page. */
@@ -228,6 +229,10 @@ declare module "chatrix" {
   /** Save the original audio attachment through the native Save dialog without changing playback.
    * Returns false on cancel. Rechecks access, source, route and session after file selection. */
   export function downloadPreviewAudio(roomId: string, eventId: string): Promise<boolean>;
+  /** Refetch and play video from the current public preview in the native player.
+   * Rust owns playback across mod reloads; preview closure, replacement and redaction stop it.
+   * Resolves when the player closes. */
+  export function playPreviewVideo(roomId: string, eventId: string): Promise<void>;
   /** Start/pause/resume audio in the current preview. Refetches the event; playback stays in Rust across mod reloads.
    * Closing/changing the preview stops it. Streamed redaction or replacement also stops it. */
   export function togglePreviewAudio(roomId: string, eventId: string): Promise<void>;

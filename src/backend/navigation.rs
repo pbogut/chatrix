@@ -62,6 +62,7 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                     Some((link.room.clone(), state.preview_generation, state.preview_pages.clone(), state.preview_event.clone(),
                          state.preview_images.keys().cloned()
                             .chain(state.preview_audio.as_ref().and_then(|message| message["eventId"].as_str()).map(str::to_owned))
+                            .chain(state.preview_video.as_ref().and_then(|message| message["eventId"].as_str()).map(str::to_owned))
                             .collect::<Vec<_>>())),
                 _ => None,
             }
@@ -115,7 +116,9 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                 if state.device != device || state.preview_generation != generation { return; }
                 if error.is_some() {
                     state.preview_images.clear();
-                    if state.preview_audio.take().is_some() { handle.media.stop_playback(); }
+                    let audio = state.preview_audio.take();
+                    let video = state.preview_video.take();
+                    if audio.is_some() || video.is_some() { handle.media.stop_playback(); }
                 } else {
                     for message in history.iter().chain(page.as_ref().and_then(|p| p["messages"].as_array()).into_iter().flatten()) {
                         if let Some(cached) = message["eventId"].as_str().and_then(|id| state.preview_images.get_mut(id)) {
@@ -124,6 +127,11 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                         if state.preview_audio.as_ref().is_some_and(|audio|
                             audio["eventId"] == message["eventId"] && audio["audio"]["id"] != message["audio"]["id"]) {
                             state.preview_audio = None;
+                            handle.media.stop_playback();
+                        }
+                        if state.preview_video.as_ref().is_some_and(|video|
+                            video["eventId"] == message["eventId"] && video["video"]["id"] != message["video"]["id"]) {
+                            state.preview_video = None;
                             handle.media.stop_playback();
                         }
                     }
@@ -184,6 +192,15 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
         let id = media.register_download(file)?;
         Some(serde_json::json!({"id":id, "name":name, "voice":voice, "durationMs":duration}))
     });
+    let video = message.as_ref().and_then(|message| {
+        let matrix_sdk::ruma::events::room::message::MessageType::Video(content) = message else { return None; };
+        let file = crate::media::Download::from_message(message)?;
+        let name = file.name.clone();
+        let id = media.register_download(file)?;
+        Some(serde_json::json!({"id":id, "name":name,
+            "durationMs":content.info.as_ref().and_then(|info| info.duration).map(|duration| duration.as_millis() as u64),
+            "dimensions":content.info.as_ref().and_then(|info| info.width.zip(info.height))}))
+    });
     Some(serde_json::json!({
         "eventId":event["event_id"].as_str()?, "sender":event["sender"].as_str()?,
         "timestamp":event["origin_server_ts"].as_u64()?,
@@ -193,6 +210,7 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
         "image":image,
         "file":file,
         "audio":audio,
+        "video":video,
     }))
 }
 
@@ -636,6 +654,12 @@ impl Actor {
         Ok(message)
     }
 
+    pub(super) async fn preview_linked_room_video(&self, expected: &str, event: &str) -> Result<serde_json::Value> {
+        let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
+        ensure!(message["video"]["id"].is_string(), "message has no video attachment");
+        Ok(message)
+    }
+
     pub(super) async fn preview_audio_action(&self, expected: &str, event: &str, position: Option<u64>) -> Result<serde_json::Value> {
         let generation = self.handle.state.read().unwrap().preview_generation;
         let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
@@ -649,7 +673,10 @@ impl Actor {
                 } else {
                     self.handle.media.toggle_audio(expected, event, &file)
                 };
-                if result.is_ok() { state.preview_audio = Some(message); }
+                if result.is_ok() {
+                    state.preview_audio = Some(message);
+                    state.preview_video = None;
+                }
             }
         });
         result?;

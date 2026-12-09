@@ -142,6 +142,7 @@ pub fn chat(
     let seek_bar = backend.clone();
     let video_preview = backend.clone();
     let video = backend.clone();
+    let preview_video = backend.clone();
     let playback = backend.clone();
     let preview_playback = backend.clone();
     let recorder = frame.clone();
@@ -432,6 +433,9 @@ pub fn chat(
                     .map_err(|e| HostError::new(format!("{e:#}")))?;
                 Ok(HostValue::Null)
             })
+        })
+        .async_function("playPreviewVideo", move |args| {
+            Ok(play_preview_video(preview_video.clone(), args.string(0)?.to_owned(), args.string(1)?.to_owned()))
         })
         .function("openImage", move |args| {
             let room = args.string(0)?;
@@ -1445,6 +1449,28 @@ async fn save_attachment(picker: Sender<NativeFilePicker>, media: crate::media::
         .map_err(|e| HostError::new(e.to_string()))? else { return Ok(HostValue::Bool(false)) };
     media.save_download(session, file, path).await.map_err(|e| HostError::new(format!("{e:#}")))?;
     Ok(HostValue::Bool(true))
+}
+
+async fn play_preview_video(backend: Backend, room: String, event: String) -> Result<HostValue, HostError> {
+    let generation = backend.state.read().unwrap().preview_generation;
+    let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+    let message = backend.request(Command::Room(crate::backend::RoomAction::PreviewLinkedRoomVideo { room, event }))
+        .await.map_err(|error| HostError::new(error.to_string()))?;
+    let player = {
+        let mut state = backend.state.write().unwrap();
+        if state.preview_generation != generation || backend.media.session_id().as_ref() != Some(&session) {
+            return Err(HostError::new("video preview changed"));
+        }
+        let file = message["video"]["id"].as_str().and_then(|id| backend.media.registered_download(id))
+            .ok_or_else(|| HostError::new("video preview unavailable"))?;
+        let player = backend.media.play_video(&file).map_err(|error| HostError::new(error.to_string()))?;
+        state.preview_video = Some(message);
+        state.preview_audio = None;
+        player
+    };
+    player.await.map_err(|error| HostError::new(error.to_string()))?
+        .map_err(|error| HostError::new(format!("{error:#}")))?;
+    Ok(HostValue::Null)
 }
 
 async fn save_preview_attachment(backend: Backend, picker: Sender<NativeFilePicker>, room: String, event: String, audio: bool) -> Result<HostValue, HostError> {
