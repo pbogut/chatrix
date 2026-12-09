@@ -57,6 +57,12 @@ def run(app, server, until, stop):
         "visibility": "public", "initial_state": [
             {"type": "m.room.join_rules", "state_key": "", "content": {"join_rule": "knock"}},
         ]}, owner)["room_id"]
+    gallery = api("createRoom", {"name": "GuestGallery", "preset": "public_chat",
+        "visibility": "public", "initial_state": [
+            {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
+        ]}, owner)["room_id"]
+    api(f"rooms/{gallery}/send/m.room.message/gallery-history",
+        {"msgtype": "m.text", "body": "GalleryLavender"}, owner, "PUT")
     app.click("Homeserver", 30)
     app.xdo("type", server)
     app.press_button("Continue as guest")
@@ -121,6 +127,25 @@ def run(app, server, until, stop):
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     print("PASS: both guest request-to-join controls opened registration. Cancellation preserved the directory and guest session without publishing membership.", flush=True)
     app.press_button("GuestGarden")
+    app.see("PreviewLarkspur", left=440)
+    app.button_bounds("Refresh preview history")
+    members = api(f"rooms/{room}/members", None, owner, "GET")["chunk"]
+    assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
+    app.press_button("Cancel")
+    app.press_button("Explore Public Rooms")
+    app.press_button("GuestGallery")
+    app.see("GalleryLavender", left=440)
+    members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
+    assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
+    app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))
+    app.press_button("Cancel")
+    app.press_button("Explore Public Rooms")
+    app.button_bounds("GuestGarden")
+    assert json.loads(session_file.read_text())["session"] == original["session"]
+    print("PASS: guest directory entries previewed public history without joining, including a room forbidding guest membership. Cancellation retained the directory results and guest identity.", flush=True)
+    app.click("Name", left=70, right=438)
+    app.xdo("type", room)
+    app.press_button("Join by ID or alias")
     app.see("GuestMarigold")
     until("guest selected public room", lambda: app.selected() == room)
     app.button_bounds("Sign in to send messages")

@@ -30,6 +30,8 @@ Opening an unjoined room link loads its name, topic, member count and public-his
 
 The main timeline shows a read-only text preview when the room's history is public. **Load earlier preview messages** pages backwards; **Refresh preview history** reloads the newest messages. Closing the preview restores the previous room and draft.
 
+Guests can open public-directory results to preview history without joining, including rooms that forbid guest membership. **Join by ID or alias** explicitly joins a guest-enabled room.
+
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 
 Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises OAuth dynamic client registration. Complete sign-in with the provider and return to Chatrix. Cancel closes the pending sign-in without saving a device. Chatrix renews expiring tokens on the same device, including after restart.

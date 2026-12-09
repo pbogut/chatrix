@@ -260,6 +260,9 @@ export default class Rooms extends View {
           if (r.joinRule === "knock" || r.joinRule === "knock_restricted") {
             if (isGuest()) { openSettings("register"); return; }
             this.run(cx, async () => { await knockRoom(r.id, "", servers.selected); this.notice = "Join requested"; });
+          } else if (isGuest()) {
+            this.run(cx, () => openMatrixLink("https://matrix.to/#/" + encodeURIComponent(r.id)
+              + "?via=" + encodeURIComponent(servers.selected)));
           } else this.join(cx, r.id, servers.selected);
         })))
         .when(!!this.page.next, d => d.child(button("more", "More results", cx => this.search(cx, true)))))
