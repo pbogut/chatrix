@@ -32,7 +32,7 @@ def run(app, server, until, stop):
             return json.load(response)
     owner = api("login", {"type": "m.login.password", "identifier": {
         "type": "m.id.user", "user": "alice"}, "password": "chatrix-test-password"})["access_token"]
-    room = api("createRoom", {"name": "GuestGarden", "preset": "public_chat", "visibility": "public",
+    room = api("createRoom", {"name": "GuestGarden", "topic": "GardenTopic", "preset": "public_chat", "visibility": "public",
         "initial_state": [
             {"type": "m.room.guest_access", "state_key": "", "content": {"guest_access": "can_join"}},
             {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
@@ -76,6 +76,9 @@ def run(app, server, until, stop):
     app.click("Name", left=70, right=438)
     app.xdo("type", "https://matrix.to/#/" + room)
     app.press_button("Open Matrix link")
+    app.see("GuestGarden", left=70, right=438)
+    app.see("GardenTopic", left=70, right=438)
+    app.see("without", left=70, right=438)
     app.press_button("Continue and join")
     app.button_bounds("Continue to create an account")
     app.press_button("Cancel")
@@ -85,7 +88,15 @@ def run(app, server, until, stop):
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.press_button("Cancel")
     app.press_button("Explore Public Rooms")
-    print("PASS: joining a linked room as a guest opened registration. Cancellation preserved the room link and guest session without joining.", flush=True)
+    print("PASS: the unjoined room preview showed its name, topic and public-history notice. Joining opened registration; cancellation preserved the link and guest session without joining.", flush=True)
+    app.click("Name", left=70, right=438)
+    app.xdo("type", "https://matrix.to/#/!missing:chatrix.test")
+    app.press_button("Open Matrix link")
+    app.press_button("Retry room preview")
+    app.press_button("Cancel")
+    app.press_button("Explore Public Rooms")
+    assert json.loads(session_file.read_text())["session"] == original["session"]
+    print("PASS: an unavailable room preview offered retry. Cancelling during retry returned to the directory with the guest session intact.", flush=True)
     app.press_button("Search public rooms")
     for action in ("Request to join", "GuestKnockGarden"):
         app.press_button(action)

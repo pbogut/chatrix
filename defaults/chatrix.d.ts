@@ -195,6 +195,11 @@ declare module "chatrix" {
   /** Open a matrix: or matrix.to link. Rooms outside your membership prompt before joining. */
   export function openMatrixLink(link: string): Promise<void>;
   export function joinLinkedRoom(roomId: string): Promise<void>;
+  /** Read metadata for the current linked-room confirmation without joining. */
+  export function previewLinkedRoom(roomId: string): Promise<{
+    id: string; name: string | null; topic: string | null; alias: string | null;
+    members: number; avatar: string | null; worldReadable: boolean | null; joinRule: string | null;
+  }>;
   export function knockRoom(idOrAlias: string, reason: string, viaServer?: string): Promise<void>;
   export function leaveRoom(id: string): Promise<void>;
   export function forgetRoom(id: string): Promise<void>;

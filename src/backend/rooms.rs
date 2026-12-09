@@ -211,6 +211,7 @@ pub enum RoomAction {
     OpenLink(String),
     Bridges(String),
     JoinLinkedRoom(String),
+    PreviewLinkedRoom(String),
     RoomInvitations {
         accept: bool,
         rooms: Vec<String>,
@@ -908,6 +909,7 @@ impl Actor {
                 self.join_linked_room(&id).await?;
                 return Ok(Value::Null);
             }
+            RoomAction::PreviewLinkedRoom(id) => return self.preview_linked_room(&id).await,
             RoomAction::Join(id, via) => {
                 let room = client
                     .join_room_by_id_or_alias(&RoomOrAliasId::parse(id.trim())?, via.as_slice())

@@ -3,7 +3,7 @@ import { v_flex, h_flex, Button, Input, InputState, Popover, Scrollbar } from "g
 import { avatar } from "./avatar.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
-import { openMatrixLink, joinLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
+import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
 import { dismissSectionsAnnouncement, roomCreationPolicy, isGuest, openSettings } from "chatrix";
@@ -166,6 +166,18 @@ export default class Rooms extends View {
   join(cx, id, via = "") {
     this.run(cx, async () => { await joinRoom(id, via); showRoomListPage("rooms"); });
   }
+  loadLinkedPreview(cx, room) {
+    this.previewBusy = true; this.previewError = ""; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const preview = await previewLinkedRoom(room);
+        if (this.previewTarget === room) this.linkedPreview = preview;
+      } catch (e) {
+        if (this.previewTarget === room) this.previewError = String(e.message || e);
+      }
+      if (this.previewTarget === room) { this.previewBusy = false; cx.notify(); }
+    });
+  }
   directoryPicker(servers, button, colors) {
     const active = servers.selected === servers.home ? this.network?.name || "Matrix" : servers.selected;
     const select = (server, network = null) => cx => this.chooseDirectory(cx, server, network);
@@ -318,7 +330,7 @@ export default class Rooms extends View {
         }))))
       .when(!!this.notice || this.busy, el => el.child(this.notice || "Saving…")));
   }
-  render() {
+  render(cx) {
     const joined = rooms();
     const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, developerMode } = presentation();
     if (showSections !== this.showSections) {
@@ -410,6 +422,7 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
+    if (!page.linkedRoom) this.previewTarget = null;
     if (page.inviteTo) {
       const target = joined.find(room => room.id === page.inviteTo);
       if (!target) return root.child("Room or space unavailable")
@@ -505,7 +518,22 @@ export default class Rooms extends View {
     if (page.invitation) return this.directory(navigation(root), colors, page.invitation);
     if (page.linkedRoom) {
       const room = page.linkedRoom.room;
-      return root.gap(8).child(div().font_semibold().child("Join linked room?"))
+      if (this.previewTarget !== room) {
+        this.previewTarget = room; this.linkedPreview = null; this.previewError = ""; this.previewBusy = true;
+        cx.timer.after(0, cx => { if (this.previewTarget === room) this.loadLinkedPreview(cx, room); });
+      }
+      const preview = this.linkedPreview;
+      return root.overflow_y_scrollbar().gap(8).child(div().font_semibold().child("Join linked room?"))
+        .when(!!preview, el => el.child(h_flex().items_center().gap(6)
+          .child(avatar(preview.avatar, preview.name || room, room, 32))
+          .child(div().font_semibold().child(preview.name || preview.alias || room)))
+          .when(!!preview.topic, box => box.child(div().child(preview.topic)))
+          .child(div().child(`${preview.members} members`))
+          .child(div().child(preview.worldReadable === true ? "History is visible without joining."
+            : preview.worldReadable === false ? "History is not public." : "History visibility is unknown.")))
+        .when(!!this.previewBusy, el => el.child(div().child("Loading room preview…")))
+        .when(!!this.previewError, el => el.child(div().child(this.previewError))
+          .child(chip("Retry preview", false, cx => this.loadLinkedPreview(cx, room), "Retry room preview")))
         .child(div().child(room)).child(div().child("You are not a member of this room."))
         .child(chip("Continue and join", false, cx => isGuest() ? openSettings("register") : this.run(cx, () => joinLinkedRoom(room)), "Continue and join"))
         .child(chip("Cancel", false, () => showRoomListPage("rooms"), "Cancel"))

@@ -383,6 +383,21 @@ impl Actor {
         self.show_linked_room(link, room).await
     }
 
+    pub(super) async fn preview_linked_room(&self, expected: &str) -> Result<serde_json::Value> {
+        let RoomListPage::LinkedRoom(link) = self.handle.state.read().unwrap().room_list_page.clone()
+        else { anyhow::bail!("open a room link first"); };
+        ensure!(link.room.as_str() == expected, "room link changed");
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let preview = client.get_room_preview((&*link.room).into(), link.via).await?;
+        Ok(serde_json::json!({
+            "id":preview.room_id, "name":preview.name, "topic":preview.topic,
+            "alias":preview.canonical_alias, "members":preview.num_joined_members,
+            "avatar":self.handle.media.avatar(preview.avatar_url),
+            "worldReadable":preview.is_world_readable,
+            "joinRule":preview.join_rule.map(|rule| rule.as_str().to_owned()),
+        }))
+    }
+
     async fn visit_linked_room(
         &mut self,
         room: &matrix_sdk::Room,
