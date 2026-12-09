@@ -87,6 +87,8 @@ declare module "chatrix" {
     canonicalAlias: string | null;
     formattedTopic: string | null;
     activeMemberCount: number;
+    /** Joined space where this user can change its avatar, name, topic or join rule. */
+    canOpenSpaceSettings: boolean;
     canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; muted: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }

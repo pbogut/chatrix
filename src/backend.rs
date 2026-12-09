@@ -129,6 +129,8 @@ pub struct Room {
     pub child_links: std::collections::BTreeMap<String, rooms::SpaceLink>,
     #[serde(rename = "canManageChildren")]
     pub can_manage_children: bool,
+    #[serde(rename = "canOpenSpaceSettings")]
+    pub can_open_space_settings: bool,
     #[serde(rename = "canInvite")]
     pub can_invite: bool,
     pub avatar: Option<String>,
@@ -3484,6 +3486,13 @@ impl Actor {
                     },
                     child_links,
                     can_invite: power.user_can_invite(room.own_user_id()),
+                    can_open_space_settings: room.is_space()
+                        && [
+                            matrix_sdk::ruma::events::StateEventType::RoomAvatar,
+                            matrix_sdk::ruma::events::StateEventType::RoomName,
+                            matrix_sdk::ruma::events::StateEventType::RoomTopic,
+                            matrix_sdk::ruma::events::StateEventType::RoomJoinRules,
+                        ].into_iter().any(|kind| power.user_can_send_state(room.own_user_id(), kind)),
                     can_manage_children: room.is_space()
                         && power.user_can_send_state(
                             room.own_user_id(),

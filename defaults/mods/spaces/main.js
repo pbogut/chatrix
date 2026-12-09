@@ -11,7 +11,7 @@ export default class Spaces extends View {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
     this.homeItem = cx.focus_handle();
-    this.spaceItem = cx.focus_handle();
+    this.spaceItems = Array.from({length:2}, () => cx.focus_handle());
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
@@ -83,16 +83,31 @@ export default class Spaces extends View {
   }
   spaceContext(trigger, space, key, colors) {
     return Popover.new("space-options-" + key).mouse_button("right").open(this.spaceOptions === key)
-      .track_focus(this.spaceItem)
+      .track_focus(this.spaceItems[0])
       .on_open_change((open, cx) => { this.spaceOptions = open ? key : null; cx.notify(); })
       .trigger(trigger)
       .content(v_flex().w(230).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
+        .on_key_down((event, cx) => {
+          if (!["up", "down", "home", "end"].includes(event.key)) return;
+          if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
+          const current = this.spaceItems.findIndex(handle => handle.is_focused());
+          const next = event.key === "home" ? 0 : event.key === "end" ? 1 : (current + 1) % 2;
+          this.spaceItems[next].focus(); cx.stop_propagation();
+        })
         .child(div().font_semibold().truncate().child(space.name))
-        .child(Button.new("space-preferences").accessibility_label("Space preferences").track_focus(this.spaceItem)
+        .child(Button.new("space-preferences").accessibility_label("Space preferences").track_focus(this.spaceItems[0])
           .p(6).justify_start().cursor_pointer().hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
           .on_click((_, cx) => {
             this.spaceOptions = null; cx.notify(); showRoomListPage({spacePreferences:space.id});
-          }).child("Preferences")));
+          }).child("Preferences"))
+        .child(Button.new("space-settings").accessibility_label(space.canOpenSpaceSettings ? "Space settings" : "Leave " + space.name)
+          .track_focus(this.spaceItems[1])
+          .p(6).justify_start().cursor_pointer().hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+          .when(!space.canOpenSpaceSettings, el => el.text_color(colors.critical))
+          .on_click((_, cx) => {
+            this.spaceOptions = null; cx.notify();
+            openRoomSettings(space.id, space.canOpenSpaceSettings ? "general" : "leave");
+          }).child(space.canOpenSpaceSettings ? "Settings" : "Leave space")));
   }
   threadMenu({colors, fontDelta, threadNotificationsOnly}, roomMap, expanded) {
     const unread = threadActivity().filter(a => (!threadNotificationsOnly || a.level !== "activity") && roomMap.has(a.room));
