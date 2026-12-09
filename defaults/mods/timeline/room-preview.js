@@ -1,6 +1,6 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage } from "chatrix";
 
 export class RoomPreview {
   constructor(room, event) {
@@ -114,6 +114,9 @@ export class RoomPreview {
                 .child(image(asset).w(Math.max(1, Math.round(width * scale)))
                   .h(Math.max(1, Math.round(height * scale))).max_w_full())
               : div().text_color(colors.muted).child(visibleImage ? "Loading image preview…" : "Media preview hidden")))
+            .when(!!visibleImage, el => el.child(Button.new("download-preview-image:" + message.eventId)
+              .item_action("download-preview-image:" + message.eventId).accessibility_label("Download preview image: " + message.body)
+              .cursor_pointer().disabled(!!this.downloading).px(8).py(5).child("Download image")))
             .child(shown.formattedBody
               ? TextView.html("preview-" + message.eventId, shown.formattedBody).scrollable(false)
                 .item_link("https://matrix.to/#/").item_link("matrix:")
@@ -131,6 +134,16 @@ export class RoomPreview {
           const atEnd = id === this.messages.at(-1)?.eventId;
           if (atEnd !== this.atEnd) { this.atEnd = atEnd; cx.notify(); }
         }).on_item_click((id, cx) => {
+          if (id.startsWith("download-preview-image:")) {
+            if (this.downloading) return;
+            this.downloading = id.slice("download-preview-image:".length); this.error = ""; cx.notify();
+            cx.spawn(async cx => {
+              try { await downloadPreviewImage(this.room, this.downloading); }
+              catch (error) { this.error = String(error); }
+              finally { this.downloading = null; cx.notify(); }
+            });
+            return;
+          }
           if (id.startsWith("open-preview-image:")) {
             cx.spawn(async cx => {
               try { await openPreviewImage(this.room, id.slice("open-preview-image:".length)); }

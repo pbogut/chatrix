@@ -52,6 +52,28 @@ impl ImageTarget {
         let state = backend.state.read().unwrap();
         self.row(&state, backend).is_some() || self.preview_message(&state, backend).is_some()
     }
+
+    pub(super) async fn save_preview(&self, backend: &Backend, picker: Sender<NativeFilePicker>) -> Result<HostValue, HostError> {
+        let file = {
+            let state = backend.state.read().unwrap();
+            let message = self.preview_message(&state, backend)
+                .ok_or_else(|| HostError::new("image preview is no longer visible"))?;
+            backend.media.image_download(&self.image, message["body"].as_str().unwrap_or("image"))
+                .ok_or_else(|| HostError::new("image preview is no longer available"))?
+        };
+        let (reply, rx) = tokio::sync::oneshot::channel();
+        picker.try_send(NativeFilePicker { dialog: super::FileDialog::Save(file.name.clone()), reply })
+            .map_err(|_| HostError::new("file chooser busy"))?;
+        let Some(path) = rx.await.map_err(|_| HostError::new("window closed"))?
+            .map_err(|error| HostError::new(error.to_string()))? else { return Ok(HostValue::Bool(false)); };
+        backend.request(Command::Room(crate::backend::RoomAction::PreparePreviewImage {
+            room: self.room.clone(), event: self.event.clone(),
+        })).await.map_err(|error| HostError::new(error.to_string()))?;
+        if !self.is_visible(backend) { return Err(HostError::new("image preview changed")); }
+        backend.media.save_download(self.session.clone(), file, path).await
+            .map_err(|error| HostError::new(format!("{error:#}")))?;
+        Ok(HostValue::Bool(true))
+    }
 }
 
 pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: Sender<NativeFilePicker>) -> HostModule {
@@ -71,7 +93,7 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
                 let timestamp = message["timestamp"].as_i64().and_then(|ts| crate::timezone::format(ts,
                     state.appearance.timezone(), state.preferences.twelve_hour.unwrap_or(state.setting_defaults.twelve_hour)));
                 return Ok(host(json!({"title":message["body"], "name":message["sender"], "sender":message["sender"],
-                    "avatar":null, "timestamp":timestamp, "canShowActions":false, "canDownload":false, "canViewInRoom":false,
+                    "avatar":null, "timestamp":timestamp, "canShowActions":false, "canDownload":true, "canViewInRoom":false,
                     "picture":display_backend.media.viewer_image(&target.image, None, turns)})));
             }
             let Some(row) = target.row(&state, &display_backend) else { return Ok(HostValue::Null) };
@@ -102,10 +124,14 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
             })
         })
         .async_function("saveViewerImage", move |_| {
-            let target = target.as_ref().ok_or_else(|| HostError::new("open an image first"))?;
-            let state = files.state.read().unwrap();
-            let file = target.row(&state, &files).and_then(|row| row.attachment.clone())
-                .ok_or_else(|| HostError::new("image is no longer available"))?;
-            Ok(save_attachment(picker.clone(), files.media.clone(), target.session.clone(), file))
+            let target = target.clone().ok_or_else(|| HostError::new("open an image first"))?;
+            let backend = files.clone();
+            let picker = picker.clone();
+            Ok(async move {
+                if target.preview_generation.is_some() { return target.save_preview(&backend, picker).await; }
+                let file = target.row(&backend.state.read().unwrap(), &backend).and_then(|row| row.attachment.clone())
+                    .ok_or_else(|| HostError::new("image is no longer available"))?;
+                save_attachment(picker, backend.media.clone(), target.session.clone(), file).await
+            })
         })
 }

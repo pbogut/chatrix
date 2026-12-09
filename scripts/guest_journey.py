@@ -309,12 +309,15 @@ def run(app, server, until, stop):
     print("PASS: preview spoilers revealed and reconcealed, copying followed visibility, mod replacement concealed them, and formatted and hidden-only edits required fresh reveal.", flush=True)
     print("PASS: shipped and personal preview timelines rendered bold, italic and code text, copied concealed spoilers without hidden text, removed reply fallbacks and received a formatted edit.", flush=True)
     print("PASS: public previews received new messages, edits and redactions without Refresh, kept an older page in place until New messages was pressed, and continued updating with a replacement timeline mod.", flush=True)
+    uploaded_images = {}
     def upload_preview_image(color, size="96x64"):
         png = subprocess.check_output(["convert", "-size", size, "xc:" + color, "png:-"])
         with urlopen(Request(server + "/_matrix/media/v3/upload", png, {
             "Authorization": "Bearer " + owner, "Content-Type": "image/png",
         })) as response:
-            return json.load(response)["content_uri"]
+            uri = json.load(response)["content_uri"]
+            uploaded_images[uri] = png
+            return uri
     green_image = upload_preview_image("#36a26b")
     purple_image = upload_preview_image("#b34fc2")
     image_content = {"msgtype": "m.image", "body": "PreviewPicture", "url": green_image,
@@ -349,7 +352,8 @@ def run(app, server, until, stop):
     app.button_bounds("Close image")
     until("original-size unjoined image", lambda: app.color_area((54, 126, 196)) > 280000)
     controls = json.loads(app.accessible_controls())
-    assert not any(name in controls for name in ("Download image", "Image options", "View image in room")), controls
+    assert "Download image" in controls
+    assert not any(name in controls for name in ("Image options", "View image in room")), controls
     app.press_button("Zoom in")
     until("preview viewer zoom", lambda: app.color_area((54, 126, 196)) > 320000)
     app.press_button("Rotate right")
@@ -361,14 +365,38 @@ def run(app, server, until, stop):
         return height > width > 300
     until("rotated preview image rendered", rotated_preview)
     app.run("import", "-window", app.window, str(artifacts / "fullsize-preview.png"))
+    viewer_saved = artifacts / "viewer-original.png"
+    app.press_button("Download image")
+    app.pick_file(None, save=True)
+    app.button_bounds("Close image")
+    assert not viewer_saved.exists()
+    app.xdo("key", "ctrl+s")
+    app.pick_file(viewer_saved, save=True)
+    until("preview viewer saved original bytes", lambda: viewer_saved.exists()
+          and viewer_saved.read_bytes() == uploaded_images[full_image])
     app.press_button("Close image")
     app.button_bounds("Close room preview")
+    timeline_saved = artifacts / "timeline-original.png"
+    app.press_button("Download preview image: PreviewFullsize")
+    app.pick_file(None, save=True)
+    app.button_bounds("Close room preview")
+    assert not timeline_saved.exists()
+    app.press_button("Download preview image: PreviewFullsize")
+    app.pick_file(timeline_saved, save=True)
+    until("preview timeline saved original bytes", lambda: timeline_saved.exists()
+          and timeline_saved.read_bytes() == uploaded_images[full_image])
     app.press_button("Open preview image: PreviewFullsize")
     app.button_bounds("Close image")
     app.xdo("key", "Escape")
     app.button_bounds("Close room preview")
     layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
     app.see("Personal", left=440)
+    personal_saved = artifacts / "personal-original.png"
+    app.press_button("Download preview image: PreviewFullsize")
+    app.pick_file(personal_saved, save=True)
+    until("personal preview saved original bytes", lambda: personal_saved.exists()
+          and personal_saved.read_bytes() == uploaded_images[full_image])
+    print("PASS: preview timeline and viewer downloads cancelled without saving, then saved original bytes despite viewer rotation. A personal timeline downloaded through the same API.", flush=True)
     app.press_button("Open preview image: PreviewFullsize")
     until("personal preview opened full-size image", lambda: app.color_area((54, 126, 196)) > 280000)
     api(f"rooms/{gallery}/redact/{viewer_picture}/preview-viewer-redaction", {}, owner, "PUT")

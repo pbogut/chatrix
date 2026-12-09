@@ -217,6 +217,9 @@ declare module "chatrix" {
   export function previewLinkedRoomSpoilers(roomId: string, eventId: string, version: string, revealed: string[]): Promise<LinkedRoomPreviewPage["messages"][number]>;
   /** Open the app-owned image viewer for a readable image in the current room preview, without joining. */
   export function openPreviewImage(roomId: string, eventId: string): Promise<void>;
+  /** Save the original preview image through the native Save dialog. Returns false on cancel.
+   * Paths and media sources stay app-owned; the room, session and source must still match after choosing a file. */
+  export function downloadPreviewImage(roomId: string, eventId: string): Promise<boolean>;
   /** Latest page polled by Rust every five seconds while online and a preview is open.
    * History contains refreshed previously read pages after streamed edits/redactions.
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */

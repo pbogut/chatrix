@@ -119,7 +119,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if (sys.argv[1:] in (["--attachments"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
+        if (sys.argv[1:] in (["--attachments"], ["--guest"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
                 or (sys.argv[1:] == ["--avatar-commands"] and name == "alice")
                 or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"]))
                 or (name == "fresh" and sys.argv[1:] == ["--login-qr"])):

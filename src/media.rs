@@ -63,6 +63,21 @@ impl Download {
             File(c) => (c.filename(), &c.source),
             _ => return None,
         };
+        let name = Self::safe_name(name);
+        Some(Self {
+            name,
+            audio: matches!(message, Audio(_)),
+            video: matches!(message, Video(_)),
+            voice: matches!(message, Audio(c) if c.voice.is_some()),
+            duration_ms: match message {
+                Audio(c) => c.info.as_ref().and_then(|i| i.duration).and_then(|d| d.as_millis().try_into().ok()),
+                _ => None,
+            },
+            source: source.clone(),
+        })
+    }
+
+    fn safe_name(name: &str) -> String {
         let name = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
         let name = if name.is_empty()
             || name.starts_with('.')
@@ -73,17 +88,7 @@ impl Download {
         } else {
             name
         };
-        Some(Self {
-            name: name.to_owned(),
-            audio: matches!(message, Audio(_)),
-            video: matches!(message, Video(_)),
-            voice: matches!(message, Audio(c) if c.voice.is_some()),
-            duration_ms: match message {
-                Audio(c) => c.info.as_ref().and_then(|i| i.duration).and_then(|d| d.as_millis().try_into().ok()),
-                _ => None,
-            },
-            source: source.clone(),
-        })
+        name.to_owned()
     }
 }
 
@@ -466,6 +471,15 @@ impl Media {
             .unwrap()
             .as_mut()?
             .register(source, Preview::Still(edge))
+    }
+
+    pub fn image_download(&self, id: &str, label: &str) -> Option<Download> {
+        let guard = self.session.lock().unwrap();
+        let entry = guard.as_ref()?.images.get(id)?;
+        Some(Download {
+            name: Download::safe_name(label), audio: false, video: false, voice: false, duration_ms: None,
+            source: entry.request.source.clone(),
+        })
     }
 
     pub fn register_gif(&self, source: MediaSource) -> Option<String> {

@@ -240,7 +240,8 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let mut png = std::io::Cursor::new(Vec::new());
     image::RgbImage::from_pixel(96, 64, image::Rgb([54u8, 162, 107]))
         .write_to(&mut png, image::ImageFormat::Png)?;
-    let upload = owner.client.media().upload(&mime::IMAGE_PNG, png.into_inner(), None).await?;
+    let original_image = png.into_inner();
+    let upload = owner.client.media().upload(&mime::IMAGE_PNG, original_image.clone(), None).await?;
     let picture = public.send_raw("m.room.message", serde_json::json!({
         "msgtype":"m.image", "body":"PreviewPicture", "url":upload.content_uri,
         "info":{"w":96,"h":64,"mimetype":"image/png"},
@@ -258,6 +259,12 @@ async fn guest_session_reads_public_history() -> Result<()> {
         room: public.room_id().to_string(), event: picture.response.event_id.to_string(),
     })).await?;
     wait(&backend, "full-size guest image", |_| serde_json::json!(backend.media.viewer_image(image_id, None, 0))["asset"].is_string()).await?;
+    let file = backend.media.image_download(image_id, "../Preview.png").context("preview download missing")?;
+    ensure!(file.name == "Preview.png", "preview filename retained a path");
+    let saved = guest_data.path().join("preview-original.png");
+    backend.media.save_download(backend.media.session_id().context("missing media session")?, file, saved.clone()).await?;
+    ensure!(std::fs::read(saved)? == original_image, "preview download changed original bytes");
+    println!("PASS: an unjoined guest saved original image bytes with a sanitized suggested filename.");
     public.redact(&picture.response.event_id, None, None).await?;
     wait(&backend, "redacted preview viewer target", |state| state.preview_images.get(picture.response.event_id.as_str())
         .is_some_and(|message| message["image"].is_null())).await?;
