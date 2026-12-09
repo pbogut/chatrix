@@ -1,6 +1,11 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, togglePreviewAudio, previewAudioPlayback } from "chatrix";
+
+function audioTime(ms) {
+  const seconds = Math.floor((ms || 0) / 1000);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
 
 export class RoomPreview {
   constructor(room, event) {
@@ -97,6 +102,10 @@ export class RoomPreview {
             this.spoilers.set(message.eventId, spoiler);
           }
           const shown = spoiler.result;
+          const playback = message.audio && previewAudioPlayback(this.room, message.eventId);
+          const audioAction = playback?.decoding ? "Decoding" : {loading:"Cancel loading", playing:"Pause", paused:"Resume", failed:"Retry"}[playback?.status] || "Play";
+          const audioDuration = playback?.durationMs ?? message.audio?.durationMs;
+          const audioClock = audioTime(playback?.positionMs) + (audioDuration == null ? "" : " / " + audioTime(audioDuration));
           const visibleImage = message.image && mediaPreviewVisible(this.room, message.sender, message.eventId);
           const asset = visibleImage && thumbnail(message.image.id);
           const [width, height] = message.image?.dimensions || [320, 180];
@@ -125,6 +134,13 @@ export class RoomPreview {
               .child(Button.new("download-preview-file:" + message.eventId).item_action("download-preview-file:" + message.eventId)
                 .accessibility_label("Download preview file: " + message.file.name).cursor_pointer()
                 .disabled(!!this.downloading).px(8).py(5).child("Download file")))
+            .when(!!message.audio, el => el
+              .child(Button.new("preview-audio:" + message.eventId).item_action("preview-audio:" + message.eventId)
+                .accessibility_label(audioAction + " preview audio: " + message.audio.name)
+                .cursor_pointer().disabled(!!playback?.decoding || this.audioBusy === message.eventId)
+                .px(8).py(5).child(audioAction + (message.audio.voice ? " voice message" : " audio")))
+              .child(div().role("timer").accessibility_label(audioClock).text_color(colors.muted).child(audioClock))
+              .when(!!playback?.error, box => box.child(div().text_color(colors.muted).child(playback.error))))
             .when(!message.file || message.body !== message.file.name || !!shown.formattedBody, el => el.child(shown.formattedBody
               ? TextView.html("preview-" + message.eventId, shown.formattedBody).scrollable(false)
                 .item_link("https://matrix.to/#/").item_link("matrix:")
@@ -142,6 +158,16 @@ export class RoomPreview {
           const atEnd = id === this.messages.at(-1)?.eventId;
           if (atEnd !== this.atEnd) { this.atEnd = atEnd; cx.notify(); }
         }).on_item_click((id, cx) => {
+          if (id.startsWith("preview-audio:")) {
+            if (this.audioBusy) return;
+            this.audioBusy = id.slice("preview-audio:".length); this.error = ""; cx.notify();
+            cx.spawn(async cx => {
+              try { await togglePreviewAudio(this.room, this.audioBusy); }
+              catch (error) { this.error = String(error); }
+              finally { this.audioBusy = null; cx.notify(); }
+            });
+            return;
+          }
           if (id.startsWith("download-preview-image:") || id.startsWith("download-preview-file:")) {
             if (this.downloading) return;
             const download = id.startsWith("download-preview-image:") ? downloadPreviewImage : downloadPreviewFile;

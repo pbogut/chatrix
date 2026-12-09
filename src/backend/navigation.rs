@@ -60,7 +60,9 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
             match &state.room_list_page {
                 RoomListPage::LinkedRoom(link) if state.device == device && state.connection == "online" =>
                     Some((link.room.clone(), state.preview_generation, state.preview_pages.clone(), state.preview_event.clone(),
-                        state.preview_images.keys().cloned().collect::<Vec<_>>())),
+                         state.preview_images.keys().cloned()
+                            .chain(state.preview_audio.as_ref().and_then(|message| message["eventId"].as_str()).map(str::to_owned))
+                            .collect::<Vec<_>>())),
                 _ => None,
             }
         };
@@ -113,10 +115,16 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                 if state.device != device || state.preview_generation != generation { return; }
                 if error.is_some() {
                     state.preview_images.clear();
+                    if state.preview_audio.take().is_some() { handle.media.stop_playback(); }
                 } else {
                     for message in history.iter().chain(page.as_ref().and_then(|p| p["messages"].as_array()).into_iter().flatten()) {
                         if let Some(cached) = message["eventId"].as_str().and_then(|id| state.preview_images.get_mut(id)) {
                             *cached = message.clone();
+                        }
+                        if state.preview_audio.as_ref().is_some_and(|audio|
+                            audio["eventId"] == message["eventId"] && audio["audio"]["id"] != message["audio"]["id"]) {
+                            state.preview_audio = None;
+                            handle.media.stop_playback();
                         }
                     }
                 }
@@ -159,8 +167,8 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
     let body = crate::spoilers::preview(content, "Removed message");
     let mut display_content = content.clone();
     if let Some(fields) = display_content.as_object_mut() { fields.insert("body".into(), body.clone().into()); }
-    let file = serde_json::from_value::<matrix_sdk::ruma::events::room::message::MessageType>(display_content)
-        .ok().and_then(|message| {
+    let message = serde_json::from_value::<matrix_sdk::ruma::events::room::message::MessageType>(display_content).ok();
+    let file = message.as_ref().and_then(|message| {
             let matrix_sdk::ruma::events::room::message::MessageType::File(content) = &message else { return None; };
             let file = crate::media::Download::from_message(&message)?;
             let name = file.name.clone();
@@ -169,6 +177,13 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
                 "mimeType":content.info.as_ref().and_then(|info| info.mimetype.as_deref()),
                 "size":content.info.as_ref().and_then(|info| info.size)}))
         });
+    let audio = message.as_ref().and_then(|message| {
+        let matrix_sdk::ruma::events::room::message::MessageType::Audio(_) = message else { return None; };
+        let file = crate::media::Download::from_message(message)?;
+        let (name, voice, duration) = (file.name.clone(), file.voice, file.duration_ms);
+        let id = media.register_download(file)?;
+        Some(serde_json::json!({"id":id, "name":name, "voice":voice, "durationMs":duration}))
+    });
     Some(serde_json::json!({
         "eventId":event["event_id"].as_str()?, "sender":event["sender"].as_str()?,
         "timestamp":event["origin_server_ts"].as_u64()?,
@@ -177,6 +192,7 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
         "version":hex::encode(Sha256::digest(serde_json::to_vec(content).ok()?)),
         "image":image,
         "file":file,
+        "audio":audio,
     }))
 }
 
@@ -612,6 +628,22 @@ impl Actor {
         let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
         ensure!(message["file"]["id"].is_string(), "message has no file attachment");
         Ok(message)
+    }
+
+    pub(super) async fn toggle_preview_audio(&self, expected: &str, event: &str) -> Result<serde_json::Value> {
+        let generation = self.handle.state.read().unwrap().preview_generation;
+        let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
+        let id = message["audio"]["id"].as_str().context("message has no audio attachment")?;
+        let file = self.handle.media.registered_download(id).context("audio preview unavailable")?;
+        let mut result = Err(anyhow::anyhow!("room link changed"));
+        self.handle.edit(|state| {
+            if state.preview_generation == generation {
+                result = self.handle.media.toggle_audio(expected, event, &file);
+                if result.is_ok() { state.preview_audio = Some(message); }
+            }
+        });
+        result?;
+        Ok(serde_json::Value::Null)
     }
 
     async fn preview_linked_room_message(

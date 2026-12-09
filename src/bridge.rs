@@ -141,6 +141,7 @@ pub fn chat(
     let video_preview = backend.clone();
     let video = backend.clone();
     let playback = backend.clone();
+    let preview_playback = backend.clone();
     let recorder = frame.clone();
     let stickers = frame.clone();
     let sticker_backend = backend.clone();
@@ -337,6 +338,16 @@ pub fn chat(
                 return Ok(HostValue::Null);
             }
             Ok(host(playback.media.audio_playback(Some((room, event)))))
+        })
+        .function("previewAudioPlayback", move |args| {
+            let room = args.string(0)?;
+            let event = args.string(1)?;
+            let state = preview_playback.state.read().unwrap();
+            if !matches!(&state.room_list_page, crate::backend::RoomListPage::LinkedRoom(link) if link.room.as_str() == room)
+                || !state.preview_audio.as_ref().is_some_and(|message| message["eventId"] == event) {
+                return Ok(HostValue::Null);
+            }
+            Ok(host(preview_playback.media.audio_playback(Some((room, event)))))
         })
         .function("openVoiceRecorder", move |args| {
             recorder.try_send(FramePage::Voice(attachment_target(args, 1)?))
@@ -724,6 +735,7 @@ pub fn chat(
         "previewLinkedRoom",
         "previewLinkedRoomMessages",
         "previewLinkedRoomEvent",
+        "togglePreviewAudio",
         "previewLinkedRoomSpoilers",
         "knockRoom",
         "leaveRoom",
@@ -816,6 +828,7 @@ pub fn chat(
                 "previewLinkedRoomEvent" => RoomAction::PreviewLinkedRoomEvent {
                     room: id, event: args.string(1)?.into(),
                 },
+                "togglePreviewAudio" => RoomAction::TogglePreviewAudio { room: id, event: args.string(1)?.into() },
                 "previewLinkedRoomSpoilers" => RoomAction::PreviewLinkedRoomSpoilers {
                     room: id, event: args.string(1)?.into(), version: args.string(2)?.into(),
                     revealed: string_array(args.value(3)?)?,

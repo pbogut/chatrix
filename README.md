@@ -44,7 +44,9 @@ Image attachments appear as still previews and update after edits or redaction. 
 
 **Download image** in the preview or viewer opens the native Save dialog. Ctrl+S also works in the viewer. Cancel keeps your place; saving writes the original image, regardless of rotation or zoom.
 
-File attachments show their filename, type, byte size and caption. **Download file** opens the same native Save dialog. Rust rechecks the file after selection and saves its original bytes. Audio and video previews remain open.
+File attachments show their filename, type, byte size and caption. **Download file** opens the same native Save dialog. Rust rechecks the file after selection and saves its original bytes.
+
+Audio attachments offer Play, Pause and Resume with elapsed time. Playback stays in Rust when the timeline mod is replaced. Closing or changing the preview stops it, as does a streamed redaction or attachment replacement. Video previews and further audio controls remain open.
 
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 

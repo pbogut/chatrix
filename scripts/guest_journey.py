@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import wave
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
@@ -444,6 +445,54 @@ def run(app, server, until, stop):
     layout_file.write_text(original_layout)
     app.button_bounds("Close room preview")
     print("PASS: redacting a preview file while Save was open prevented the write and removed its download action.", flush=True)
+    from notification_journeys import recorded_tone
+    audio_sample = artifacts / "preview-chime.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+        "sine=frequency=725:duration=60", "-ac", "1", "-ar", "48000", "-y", str(audio_sample)], check=True)
+    audio_bytes = audio_sample.read_bytes()
+    with urlopen(Request(server + "/_matrix/media/v3/upload", audio_bytes, {
+        "Authorization": "Bearer " + owner, "Content-Type": "audio/wav",
+    })) as response:
+        audio_uri = json.load(response)["content_uri"]
+    audio_event = api(f"rooms/{gallery}/send/m.room.message/preview-audio", {
+        "msgtype": "m.audio", "body": "PreviewChime.wav", "url": audio_uri,
+        "info": {"mimetype": "audio/wav", "size": len(audio_bytes), "duration": 60000},
+    }, owner, "PUT")["event_id"]
+    app.button_bounds("Play preview audio: PreviewChime.wav")
+    assert not recorded_tone(app.audio_capture, 725)
+    app.press_button("Play preview audio: PreviewChime.wav")
+    app.button_bounds("Pause preview audio: PreviewChime.wav")
+    until("decoded preview duration", lambda: any(clock.endswith(" / 1:00") for clock in json.loads(app.accessible_controls("--timers"))))
+    until("preview played uploaded tone", lambda: recorded_tone(app.audio_capture, 725))
+    app.press_button("Pause preview audio: PreviewChime.wav")
+    app.button_bounds("Resume preview audio: PreviewChime.wav")
+    paused_clock = json.loads(app.accessible_controls("--timers"))
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    app.button_bounds("Resume preview audio: PreviewChime.wav")
+    assert json.loads(app.accessible_controls("--timers")) == paused_clock
+    app.press_button("Resume preview audio: PreviewChime.wav")
+    app.button_bounds("Pause preview audio: PreviewChime.wav")
+    app.run("import", "-window", app.window, str(artifacts / "audio-preview.png"))
+    def capture_complete():
+        try:
+            with wave.open(str(app.audio_capture)) as recording:
+                return 0 < recording.getnframes() < 55 * recording.getframerate()
+        except (FileNotFoundError, EOFError, wave.Error):
+            return False
+    app.press_button("Close room preview")
+    until("closing preview stopped audio output", capture_complete)
+    app.press_button("Explore Public Rooms")
+    app.press_button("GuestGallery")
+    app.button_bounds("Play preview audio: PreviewChime.wav")
+    layout_file.write_text(original_layout)
+    app.press_button("Play preview audio: PreviewChime.wav")
+    app.button_bounds("Pause preview audio: PreviewChime.wav")
+    until("second preview playback started", lambda: not capture_complete() and recorded_tone(app.audio_capture, 725))
+    api(f"rooms/{gallery}/redact/{audio_event}/preview-audio-redaction", {}, owner, "PUT")
+    until("redaction removed preview audio controls", lambda: "Pause preview audio: PreviewChime.wav" not in json.loads(app.accessible_controls()))
+    until("redaction stopped preview audio output", capture_complete)
+    print("PASS: an unjoined audio preview stayed silent until Play, played the uploaded tone, paused and resumed across a personal-mod replacement, stopped on preview closure, and stopped again on live redaction.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))

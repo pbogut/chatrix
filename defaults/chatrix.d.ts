@@ -206,7 +206,8 @@ declare module "chatrix" {
     messages: {eventId: string; sender: string; timestamp: number; body: string; formattedBody: string | null;
       version: string; spoilers: {key: string; reason: string; visible: boolean}[];
       image: {id: string; dimensions: [number, number] | null} | null;
-      file: {id: string; name: string; mimeType: string | null; size: number | null} | null}[];
+      file: {id: string; name: string; mimeType: string | null; size: number | null} | null;
+      audio: {id: string; name: string; voice: boolean; durationMs: number | null} | null}[];
     next: string | null;
   }
   /** Read text previews without joining. Pass next as before to load an older page. */
@@ -224,6 +225,10 @@ declare module "chatrix" {
   /** Save a file attachment from the current preview through the native Save dialog.
    * Returns false on cancel. Rechecks access and source after file selection; no path or source URL reaches mods. */
   export function downloadPreviewFile(roomId: string, eventId: string): Promise<boolean>;
+  /** Start/pause/resume audio in the current preview. Refetches the event; playback stays in Rust across mod reloads.
+   * Closing/changing the preview stops it. Streamed redaction or replacement also stops it. */
+  export function togglePreviewAudio(roomId: string, eventId: string): Promise<void>;
+  export function previewAudioPlayback(roomId: string, eventId: string): AudioPlayback | null;
   /** Latest page polled by Rust every five seconds while online and a preview is open.
    * History contains refreshed previously read pages after streamed edits/redactions.
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */

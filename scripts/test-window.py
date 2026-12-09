@@ -89,7 +89,7 @@ class Desktop:
         # for the receiving desktop in the notification journey.
         audio = root / f"{name}-alsa.conf"
         self.audio_capture = root / f"{name}-notification.wav"
-        if name in ("bob", "laptop") and sys.argv[1:] in (["--audio"], ["--video"]):
+        if (name in ("bob", "laptop") and sys.argv[1:] in (["--audio"], ["--video"])) or (name == "alice" and sys.argv[1:] == ["--guest"]):
             # Pace the null sink so a pause can be observed before playback ends.
             record = f"|ffmpeg -loglevel error -re -f s16le -ar 48000 -ac 1 -i pipe:0 -y {self.audio_capture}"
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{record}" format "raw" }}
@@ -150,6 +150,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                             GDK_BACKEND="x11", GTK_USE_PORTAL="0", NO_AT_BRIDGE="1")
             bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1"],
                                    env=self.env, stdout=subprocess.PIPE, text=True)
+            # The document portal may leave a disconnected FUSE mount after its bus exits.
+            cleanup.callback(subprocess.run, ["fusermount3", "-uz", str(runtime / "doc")],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             cleanup.callback(stop, bus)
             self.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         else:

@@ -181,7 +181,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let bodies: Vec<_> = messages.iter().filter_map(|message| message["body"].as_str()).collect();
     ensure!(bodies.starts_with(&["BeforeMarker", "PreviewMarker", "AfterMarker"]), "context order changed: {bodies:?}");
     ensure!(context["focus"] == marker.response.event_id.as_str(), "context focus missing");
-    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 9)),
+    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 10)),
         "event preview exposed extra fields");
     let stale = backend.request(Command::Room(RoomAction::PreviewLinkedRoomEvent {
         room: linked.room_id().to_string(), event: after.response.event_id.to_string(),

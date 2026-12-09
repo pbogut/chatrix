@@ -285,6 +285,7 @@ pub struct State {
     pub preview_update: Option<navigation::PreviewUpdate>,
     pub(crate) preview_generation: u64,
     pub(crate) preview_images: std::collections::BTreeMap<String, Value>,
+    pub(crate) preview_audio: Option<Value>,
     preview_revision: u64,
     preview_pages: std::collections::BTreeSet<String>,
     preview_event: Option<matrix_sdk::ruma::OwnedEventId>,
@@ -821,11 +822,15 @@ impl Backend {
         let page = state.room_list_page.clone();
         change(&mut state);
         if page != state.room_list_page {
+            if matches!(page, RoomListPage::LinkedRoom(_)) || matches!(state.room_list_page, RoomListPage::LinkedRoom(_)) {
+                self.media.stop_playback();
+            }
             state.preview_generation = state.preview_generation.wrapping_add(1);
             state.preview_update = None;
             state.preview_pages.clear();
             state.preview_event = None;
             state.preview_images.clear();
+            state.preview_audio = None;
         }
         drop(state);
         let _ = self.wake.try_send(());

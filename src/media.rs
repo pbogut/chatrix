@@ -487,7 +487,7 @@ impl Media {
     pub fn register_download(&self, file: Download) -> Option<String> {
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut()?;
-        let key = format!("download:{}:{}", file.name, serde_json::to_string(&file.source).ok()?);
+        let key = format!("download:{}:{}", serde_json::to_string(&file).ok()?, serde_json::to_string(&file.source).ok()?);
         if let Some(id) = session.by_source.get(&key) { return Some(id.clone()); }
         let id = TransactionId::new().to_string();
         session.downloads.insert(id.clone(), file);
