@@ -702,6 +702,10 @@ with ExitStack() as cleanup:
         from devtools_journey import run
         run(alice, SERVER, until, lambda name: Desktop(name, root, cleanup))
         sys.exit(0)
+    if sys.argv[1:] == ["--formatting"]:
+        from formatting_journey import run
+        run(alice, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--preview-policy"]:
         from link_preview_journey import server_disabled
         server_disabled(alice, SERVER, until)

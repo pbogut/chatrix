@@ -293,7 +293,7 @@ pub(crate) const METHODS: &[(&str, &str, bool)] = &[
     ("replace", "(text: string): void", false),
     (
         "surround_selection",
-        "(prefix: string, suffix: string): void",
+        "(prefix: string, suffix: string, toggle?: boolean): void",
         false,
     ),
 ];
@@ -348,10 +348,15 @@ macro_rules! state_binding {
                     entity.update(cx, |state, cx| state.replace(text, window, cx));
                     Ok(Data::Null)
                 }
-                ("surround_selection", [prefix, suffix]) => {
+                ("surround_selection", [prefix, suffix, rest @ ..]) => {
                     let (prefix, suffix) = (string(prefix)?, string(suffix)?);
+                    let toggle = match rest {
+                        [] => false,
+                        [Data::Boolean(toggle)] => *toggle,
+                        _ => bail!("expected an optional toggle boolean"),
+                    };
                     entity.update(cx, |state, cx| {
-                        state.surround_selection(prefix, suffix, window, cx)
+                        state.surround_selection(prefix, suffix, toggle, window, cx)
                     })?;
                     Ok(Data::Null)
                 }
@@ -450,6 +455,29 @@ export default class Draft extends View {
         context.simulate_keystrokes("ctrl-z");
         context.update(|_, cx| {
             assert_eq!(input.read(cx).value().as_ref(), "**🌻 Bob**");
+            assert_eq!(input.read(cx).tokens()[0].range(), 7..10);
+        });
+        context.update(|window, cx| {
+            input.update(cx, |state, cx| state.set_selected_range(2..10, cx));
+            invoke_textarea(
+                &input,
+                "surround_selection",
+                &[
+                    Data::String("**".into()),
+                    Data::String("**".into()),
+                    Data::Boolean(true),
+                ],
+                window,
+                cx,
+            )
+            .unwrap();
+            assert_eq!(input.read(cx).value().as_ref(), "🌻 Bob");
+            assert_eq!(input.read(cx).tokens()[0].range(), 5..8);
+        });
+        context.simulate_keystrokes("ctrl-z");
+        context.update(|_, cx| {
+            assert_eq!(input.read(cx).value().as_ref(), "**🌻 Bob**");
+            assert_eq!(input.read(cx).selected_range(), 2..10);
             assert_eq!(input.read(cx).tokens()[0].range(), 7..10);
         });
     }

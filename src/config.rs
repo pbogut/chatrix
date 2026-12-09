@@ -360,6 +360,10 @@ pub fn install(home: &Path) -> Result<()> {
         )?;
         if matches!(*name, "composer" | "members") {
             install_shipped(
+                &home.join("shipped/mods").join(name).join("formatting.js"),
+                include_str!("../defaults/shared/formatting.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("mentions.js"),
                 include_str!("../defaults/shared/mentions.js"),
             )?;

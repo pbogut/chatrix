@@ -3304,8 +3304,9 @@ const BASE: &str = r#"  /** A row. */
     selected_range(): InputRange;
     replace(text: string): void;
     /** Insert delimiters while preserving selected tokens. One undo step.
-     * Keeps the inner text selected, or places an empty caret between them. */
-    surround_selection(prefix: string, suffix: string): void;
+     * Keeps the inner text selected, or places an empty caret between them.
+     * With toggle=true, removes matching delimiters just outside the selection. */
+    surround_selection(prefix: string, suffix: string, toggle?: boolean): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;

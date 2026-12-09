@@ -6,6 +6,7 @@ import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton } from "./share.js";
 import { PollEditor } from "./poll.js";
 import { ComposerLinkPreview } from "./link-previews.js";
+import { Formatting } from "./formatting.js";
 import { Button, h_flex, v_flex, TextareaState, Textarea } from "gpui-base";
 import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, rememberComposerSelection, takeComposerCaret, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel } from "chatrix";
 
@@ -17,6 +18,7 @@ export default class Composer extends View {
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);
     cx.bind_keys([{keystroke:"secondary-;", action:"open-stickers", context:"ChatrixRoomComposer"}]);
     this.input = TextareaState.new({placeholder: "Write a message…"});
+    this.formatting = new Formatting(this.input, cx, "ChatrixRoomComposer");
     this.emoji = new EmojiPicker(this.input, cx);
     this.mentions = new MentionCompletion(this.input, cx);
     this.input.set_submit_on_enter(true);
@@ -90,6 +92,7 @@ export default class Composer extends View {
       .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
       .when(!!room && draft !== null && showStickersButton, el => el.on_action("open-stickers", () => openStickerPicker(room)))
       .when(!!room && draft !== null, el => el.on_action("focus-chat", () => this.input.focus()))
+      .when(!!room && draft !== null && presentation().markdown, el => this.formatting.bind(el))
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
         .when(!!preview, row => row.child(image(preview).w(26).h(26)))
         .child(div().text_size(12).child(file.name))
@@ -99,6 +102,7 @@ export default class Composer extends View {
         .child(h_flex().flex_wrap().items_center().gap(4).text_size(13 + fontDelta)
           .child(h_flex().items_center().gap(4).max_w_full().flex_wrap()
             .child(attachButton("attach", "Attach a file", colors, !!this.busy || draft === null, cx => this.choose(cx)))
+            .when(!!room && draft !== null && presentation().markdown, el => el.child(this.formatting.render(colors)))
          .when(!!room && draft !== null && !file, el => el.child(this.shareMenu.render(room, null, colors)))
          .when(!!room && draft !== null && showPollsButton, el => el.child(this.pollEditor.render(room, null, colors)))
            .when(!!room && draft !== null, el => el.child(this.emoji.render(room, null, colors)))

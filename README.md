@@ -112,6 +112,8 @@ Choose **Add to dictionary** in the correction menu to accept a word on this dev
 
 Right-click a room or thread draft, or press Shift+F10, for Undo, Redo, Cut, Copy, Paste, Paste and Match Style, and Select all. These actions use that composer's selection and edit history. Escape closes the menu and returns to typing.
 
+With Markdown enabled, **Text formatting** offers Bold and Italic in both composers. Ctrl+B and Ctrl+I, or Cmd+B and Cmd+I on macOS, toggle the same styles on selected text or the word at the caret. Undo restores the previous text and mention tokens in one step.
+
 Click **Settings** at the bottom of the spaces rail to change the theme without leaving your draft. Choose **All settings** there to open the full settings window.
 
 On Linux, press Alt or F10 to open the application menu. Use the arrow keys to choose a command or Escape to return to the draft. **Preferences > Window** can keep the menu bar visible and change whether quitting asks for confirmation.

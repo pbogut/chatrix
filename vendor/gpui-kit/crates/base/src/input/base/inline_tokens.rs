@@ -391,11 +391,13 @@ macro_rules! token_api {
     ($mode:ty) => {
         impl InputBaseState<$mode> {
             /// Add delimiters around the selection without replacing its tokens.
+            /// With `toggle`, matching surrounding delimiters are removed instead.
             /// Keeps the inner text selected and records one undo transaction.
             pub fn surround_selection(
                 &mut self,
                 prefix: &str,
                 suffix: &str,
+                toggle: bool,
                 window: &mut Window,
                 cx: &mut Context<Self>,
             ) -> Result<(), InlineTokenError> {
@@ -405,15 +407,32 @@ macro_rules! token_api {
                 }
                 let range = self.normalize_token_range(self.selected_range());
                 let mut next = self.text.to_string();
-                next.insert_str(range.end, suffix);
-                next.insert_str(range.start, prefix);
+                let remove = toggle
+                    && !prefix.is_empty()
+                    && !suffix.is_empty()
+                    && next[..range.start].ends_with(prefix)
+                    && next[range.end..].starts_with(suffix);
+                let selected = if remove {
+                    next.replace_range(range.end..range.end + suffix.len(), "");
+                    next.replace_range(range.start - prefix.len()..range.start, "");
+                    range.start - prefix.len()..range.end - prefix.len()
+                } else {
+                    next.insert_str(range.end, suffix);
+                    next.insert_str(range.start, prefix);
+                    range.start + prefix.len()..range.end + prefix.len()
+                };
                 if self.normalize_input(&next) != next {
                     return Err(InlineTokenError::TextMismatch);
                 }
                 if !self.is_valid_input(&next, cx) {
                     return Err(InlineTokenError::ValidationRejected);
                 }
-                let edits = if range.is_empty() {
+                let edits = if remove {
+                    vec![
+                        (range.end..range.end + suffix.len(), String::new()),
+                        (range.start - prefix.len()..range.start, String::new()),
+                    ]
+                } else if range.is_empty() {
                     vec![(range.clone(), format!("{prefix}{suffix}"))]
                 } else {
                     vec![
@@ -426,7 +445,7 @@ macro_rules! token_api {
                 self.undo_manager.begin_transaction();
                 self.replace_text_in_ranges(&edits, window, cx);
                 self.selections.remove_all_but_active();
-                self.set_selection(range.start + prefix.len(), range.end + prefix.len());
+                self.set_selection(selected.start, selected.end);
                 let after = self.selections.iter().copied().collect();
                 self.undo_manager.record_selections(before, after);
                 self.undo_manager.commit_transaction();

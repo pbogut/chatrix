@@ -1,5 +1,6 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
+import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
@@ -39,6 +40,7 @@ export default class Members extends View {
     cx.bind_keys([{keystroke:"escape", action:"cancel-thread-edit", context:"ChatrixThreadEdit > Input"}]);
     bindEditKeys(cx, "ChatrixThreadEdit", true);
     this.reply = TextareaState.new({placeholder: "Reply in thread…"});
+    this.formatting = new Formatting(this.reply, cx, "ChatrixThread", "Thread text formatting");
     this.editReply = TextareaState.new({rows:2, placeholder:"Edit reply…"});
     this.editReply.on("change", (_, cx) => {
       const menu = this.threadMenu;
@@ -328,6 +330,7 @@ export default class Members extends View {
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
         return root.gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
+          .when(presentation().markdown, el => this.formatting.bind(el))
           .on_action("first-message", (_, cx) => { this.threadEdge = "first"; cx.notify(); })
           .on_action("page-up", (_, cx) => { this.threadPage = (this.threadPage ?? 0) - 1; cx.notify(); })
           .on_action("page-down", (_, cx) => { this.threadPage = (this.threadPage ?? 0) + 1; cx.notify(); })
@@ -511,7 +514,8 @@ export default class Members extends View {
               if (!this.busy) discardAttachment(room.id, file.id, thread.root);
             }))))
           .child(h_flex().items_center().gap(4)
-              .child(attachButton("attach-thread-file", "Attach a file to thread", colors, !!this.busy, choose))
+               .child(attachButton("attach-thread-file", "Attach a file to thread", colors, !!this.busy, choose))
+              .when(presentation().markdown, el => el.child(this.formatting.render(colors)))
             .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
              .when(showPollsButton, el => el.child(this.pollEditor.render(room.id, thread.root, colors)))
              .when(showStickersButton, el => el.child(Button.new("thread-stickers").p(4).cursor_pointer()

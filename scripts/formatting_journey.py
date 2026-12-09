@@ -1,0 +1,116 @@
+"""Use both composers' formatting controls and read the resulting Matrix events."""
+import json
+import shutil
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+
+def run(app, server, until):
+    app.sign_in()
+    if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
+        app.press_button("Dismiss sections announcement")
+    app.click("DM", left=70, right=438)
+    app.button_bounds("Room info: Workshop DM")
+    room = app.selected()
+    session = app.session()["session"]
+    def api(path, body=None):
+        with urlopen(Request(server + "/_matrix/client/v3/" + path,
+                             json.dumps(body).encode() if body is not None else None,
+                             {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"},
+                             method="PUT" if body is not None else "GET")) as response:
+            return json.load(response)
+    path = "rooms/" + quote(room, safe="")
+    def message(word):
+        return next((event for event in api(path + "/messages?dir=b&limit=30")["chunk"]
+                     if word in event.get("content", {}).get("body", "")), None)
+    def type_in(text, thread=False):
+        x, y, _, h = app.button_bounds("Send" if thread else "Send message", 800 if thread else 440)
+        app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "type", text)
+    def copy_draft(expected):
+        app.xdo("key", "ctrl+a", "ctrl+c")
+        def clipboard():
+            copied = app.run("xclip", "-selection", "clipboard", "-o", check=False)
+            return copied.returncode == 0 and copied.stdout == expected
+        try:
+            until("copied composer selection " + repr(expected), clipboard)
+        except AssertionError:
+            app.run("import", "-window", app.window, str(app.config.parent / "formatting-failure.png"))
+            print("Formatting focus:", app.accessible_controls("--focused"), flush=True)
+            print("Actual clipboard:", repr(app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout), flush=True)
+            raise
+    layout = app.config / "layout.json"
+    for mod in ("composer", "members"):
+        shutil.copytree(app.config / ("shipped/mods/" + mod), app.config / ("mods/personal-" + mod))
+        if mod == "composer":
+            helper = app.config / "mods/personal-composer/formatting.js"
+            helper.write_text(helper.read_text().replace('"Text formatting"', '"Personal text formatting"'))
+        layout.write_text(layout.read_text().replace('"mod":"' + mod + '"', '"mod":"personal-' + mod + '"'))
+    app.button_bounds("Personal text formatting")
+    type_in("Marigold")
+    app.see("Marigold", left=440)
+    app.xdo("key", "ctrl+a", "ctrl+b")
+    copy_draft("**Marigold**")
+    app.xdo("key", "ctrl+b")
+    copy_draft("Marigold")
+    app.xdo("key", "ctrl+z")
+    copy_draft("**Marigold**")
+    app.xdo("key", "ctrl+y")
+    copy_draft("Marigold")
+    app.press_button("Personal text formatting")
+    app.press_button("Bold")
+    app.xdo("key", "ctrl+i")
+    copy_draft("***Marigold***")
+    app.xdo("key", "Return")
+    event = until("formatted room message", lambda: message("Marigold"))
+    html = event["content"]["formatted_body"]
+    assert "<strong>" in html and "<em>" in html, html
+    assert "m.relates_to" not in event["content"]
+    type_in("RoomDraft")
+    print("PASS: a personal room composer applied and removed bold, undid and redid it, then combined toolbar bold with keyboard italic. Synapse received both HTML styles.", flush=True)
+
+    root = api(path + "/send/m.room.message/format-root", {"msgtype":"m.text", "body":"Beech"})["event_id"]
+    api(path + "/send/m.room.message/format-reply", {"msgtype":"m.text", "body":"Branch",
+        "m.relates_to":{"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
+    app.press_button("Room info: Workshop DM")
+    app.press_button("Threads")
+    app.click("Beech", left=800)
+    app.button_bounds("Thread text formatting")
+    type_in("ThreadThyme", True)
+    app.xdo("key", "ctrl+a")
+    app.press_button("Thread text formatting")
+    until("Bold focused", lambda: "Bold" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Down")
+    until("Italic focused", lambda: "Italic" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
+    copy_draft("*ThreadThyme*")
+    app.xdo("key", "ctrl+b")
+    copy_draft("***ThreadThyme***")
+    app.xdo("key", "ctrl+i")
+    copy_draft("**ThreadThyme**")
+    app.xdo("key", "ctrl+z")
+    copy_draft("***ThreadThyme***")
+    app.xdo("key", "Return")
+    event = until("formatted thread reply", lambda: message("ThreadThyme"))
+    assert event["content"]["m.relates_to"]["event_id"] == root
+    html = event["content"]["formatted_body"]
+    assert "<strong>" in html and "<em>" in html, html
+    app.see("RoomDraft", left=440, right=800)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.button_bounds("Thread text formatting")
+    app.see("RoomDraft", left=440, right=800)
+    print("PASS: the thread's keyboard-operated formatting menu and shortcuts combined and toggled styles independently. The reply kept its thread relation; restart restored the room draft and thread.", flush=True)
+
+    app.xdo("key", "ctrl+comma")
+    app.press_button("Preferences")
+    app.press_button("Enable Markdown: on")
+    app.button_bounds("Enable Markdown: off")
+    app.press_button("Back to chat")
+    app.button_bounds("Choose thread emoji")
+    controls = json.loads(app.accessible_controls())
+    assert "Personal text formatting" not in controls and "Thread text formatting" not in controls
+    type_in("", False)
+    app.xdo("key", "ctrl+a", "ctrl+b")
+    copy_draft("RoomDraft")
+    print("PASS: disabling Markdown removed both formatting menus and left Ctrl+B unable to change the draft.", flush=True)
