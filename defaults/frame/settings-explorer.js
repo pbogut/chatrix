@@ -1,0 +1,95 @@
+import { div } from "gpui-kit";
+import { InputState, TextareaState, Textarea } from "gpui-base";
+import { perform } from "account";
+
+const settings = [
+  ["showRedactions", "hideRedactions"], ["showJoinLeaves", "hideJoinLeaves"],
+  ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
+  ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
+];
+const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
+  ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
+  ["config", "Deployment"]];
+
+export class SettingsExplorer {
+  constructor(room) {
+    this.room = room;
+    this.query = InputState.new({placeholder:"Filter settings"});
+    this.query.on("change", (_, cx) => cx.notify());
+  }
+  load(cx) {
+    this.busy = true; this.error = ""; cx.notify();
+    cx.spawn(async cx => {
+      try { this.data = await perform("roomTimelineSettings", this.room, "read", "", ""); }
+      catch (e) { this.error = String(e.message || e); }
+      this.busy = false; cx.notify();
+    });
+  }
+  value(scope, setting = this.setting) {
+    const stored = this.data?.[scope]?.[setting[1]];
+    if (stored == null) return scope === "effective" || scope === "global" ? true : null;
+    return setting[0] === setting[1] ? stored : !stored;
+  }
+  save(cx) {
+    let value;
+    try {
+      value = JSON.parse(this.edit.value());
+      if (value !== null && typeof value !== "boolean") throw new Error("Enter true, false or null to inherit");
+    } catch (e) { this.error = String(e.message || e); cx.notify(); return; }
+    const [name, key] = this.setting, scope = this.scope;
+    const stored = value == null ? "" : String(name === key ? value : !value);
+    this.busy = true; this.error = ""; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        if (scope === "account" || scope === "device") {
+          if (scope === "account") await perform("accountPreference", key, stored);
+          else await perform("roomTimelineSettings", "", scope, key, stored);
+          this.data = await perform("roomTimelineSettings", this.room, "read", "", "");
+        } else {
+          this.data = await perform("roomTimelineSettings", this.room, scope, key, stored);
+        }
+        this.edit = null;
+      } catch (e) { this.error = String(e.message || e); }
+      this.busy = false; cx.notify();
+    });
+  }
+  render(page, button, label, field, close) {
+    page.child(div().font_semibold().child("Settings explorer"))
+      .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
+    if (this.error) page.child(label(this.error));
+    if (this.busy) return page.child(label("Loading settings…"));
+    if (!this.data) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
+    if (this.edit) {
+      return page.child(label("Setting: " + this.setting[0])).child(label("Scope: " + this.scope))
+        .child(label("Value as JSON. Use null to inherit."))
+        .child(Textarea.new(this.edit).w_full().h(80).p(7))
+        .child(button("save-setting", "Save setting value", cx => this.save(cx)))
+        .child(button("cancel-setting", "Cancel setting edit", cx => { this.edit = null; this.error = ""; cx.notify(); }));
+    }
+    page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
+    if (this.setting) {
+      const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
+      page.child(label("Setting: " + this.setting[0])).child(label("Default: true"))
+        .child(label(global).role("status").accessibility_label(global))
+        .child(label(effective).role("status").accessibility_label(effective))
+        .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));
+      for (const [scope, title] of scopes) {
+        if (scope === "shared" && this.setting[0] === "showReadReceipts") continue;
+        page.child(label(title + ": " + JSON.stringify(this.value(scope))))
+          .when(scope !== "config" && (scope !== "shared" || this.data.canPublish), el =>
+            el.child(button("edit-setting-" + scope, "Edit " + title, cx => {
+              this.scope = scope;
+              this.edit = TextareaState.new({value:JSON.stringify(this.value(scope))});
+              this.edit.focus(); cx.notify();
+            })));
+      }
+      return page;
+    }
+    page.child(label("Timeline settings")).child(field("Filter settings", this.query));
+    for (const setting of settings.filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
+      page.child(button(setting[0], setting[0], cx => { this.setting = setting; cx.notify(); }))
+        .child(label("Value: " + this.value("global", setting) + " · In this room: " + this.value("effective", setting)));
+    }
+    return page;
+  }
+}

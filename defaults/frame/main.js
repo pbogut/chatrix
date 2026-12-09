@@ -5,6 +5,7 @@ import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbna
 import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInvite } from "account";
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
+import { SettingsExplorer } from "./settings-explorer.js";
 import { timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
@@ -486,6 +487,8 @@ export default class Account extends View {
         .child(button("close-tools", "Close", () => closeSettings()));
       if (this.stateExplorer) {
         return this.stateExplorer.render(page, button, label, field, cx => { this.stateExplorer = null; cx.notify(); });
+      } else if (this.settingsExplorer) {
+        return this.settingsExplorer.render(page, button, label, field, cx => { this.settingsExplorer = null; cx.notify(); });
       } else if (this.serversInRoom) {
         page.child(div().font_semibold().child("Servers in room"));
         for (const [server, count] of Object.entries(this.serversInRoom)) {
@@ -494,6 +497,10 @@ export default class Account extends View {
         page.child(button("back-tools", "Back to developer tools", cx => { this.serversInRoom = null; cx.notify(); }));
       } else {
         page.child(button("servers", "View servers in room", cx => this.run(cx, "serversInRoom", room)).disabled(!!this.busy))
+          .child(button("settings-explorer", "Settings explorer", cx => {
+            this.settingsExplorer = new SettingsExplorer(room);
+            this.settingsExplorer.load(cx);
+          }).disabled(!!this.busy))
           .child(button("room-state", "Explore room state", cx => {
             this.stateExplorer = new RoomState(room);
             this.stateExplorer.load(cx, "exploreRoomState");

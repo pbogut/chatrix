@@ -228,7 +228,7 @@ impl Actor {
         }
         let room = client
             .get_room(&RoomId::parse(id)?)
-            .filter(|r| r.state() == RoomState::Joined && !r.is_space())
+            .filter(|r| r.state() == RoomState::Joined)
             .context("join the room first")?;
         let can_publish = room
             .power_levels_or_default()
@@ -280,6 +280,9 @@ impl Actor {
         let state = self.handle.state.read().unwrap();
         Ok(
             json!({"personal":visibility.personal,"shared":visibility.shared,"canPublish":can_publish,
+            "device":state.appearance.timeline, "account":state.preferences.timeline,
+            "config":state.setting_defaults.timeline,
+            "global":RoomVisibility::default().effective(&state, ""),
             "roomDevice":state.appearance.room_timelines.get(id).copied().unwrap_or_default(),
             "effective":visibility.effective(&state, id)}),
         )

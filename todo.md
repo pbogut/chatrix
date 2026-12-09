@@ -112,6 +112,8 @@ Add > Space uses `showRoomListPage({createSpaceIn: id})`. Private parents defaul
 
 Developer mode adds See room timeline to the space menu. `selectRoom(spaceId)` opens that timeline without changing the room-list group. `--devtools` uses a personal rail to open Lab by keyboard, receives a live message and checks separate drafts through back/forward navigation and restart.
 
+Developer tools now has a settings explorer for the six timeline visibility keys. `--devtools` filters keys, rejects a non-boolean JSON value, writes five scopes, restarts and resets each override without losing unrelated nested fields. Receipt visibility excludes shared-room edits, and shared defaults require state permission. Other registry keys and cross-client explorer acceptance remain open.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.

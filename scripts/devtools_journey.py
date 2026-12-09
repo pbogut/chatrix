@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -65,6 +66,7 @@ def run(app, server, until, other_user):
     assert "2" in words and any("chatrix.test" in word for word in words), words
     app.press_button("Back to developer tools")
     state_explorer(app, server, session, dm, copy)
+    settings_explorer(app, server, session, dm, until)
     app.press_button("Use default developer mode")
     until("removed account override", lambda: "developerMode" not in account_data(server, session, "im.vector.web.settings"))
     app.press_button("Close")
@@ -107,6 +109,11 @@ def run(app, server, until, other_user):
     bob.press_button("Copy state event")
     assert json.loads(bob.run("xclip", "-selection", "clipboard", "-o").stdout)["content"] == {"plant":"fennel"}
     assert "Edit state event" not in json.loads(bob.accessible_controls())
+    bob.press_button("Back to developer tools")
+    bob.press_button("Settings explorer")
+    bob.press_button("showJoinLeaves")
+    assert "Edit Shared room" not in json.loads(bob.accessible_controls())
+    bob.press_button("Back to developer tools")
     print("PASS: the ordinary member read the owner's update but had no edit button.", flush=True)
 
     # The thread composer is empty; opening its tools must leave the room draft alone.
@@ -225,6 +232,81 @@ def space_timeline(app, server, session, workshop, until, compose):
     until("workshop restored after space timeline", lambda: app.selected() == workshop)
     app.see("Roomdraft", left=440)
     print("PASS: developer mode exposed Lab's timeline in a personal rail. A live message stayed in that space through sync, back/forward navigation and restart. Space and workshop drafts stayed separate.", flush=True)
+
+
+def settings_explorer(app, server, session, room, until):
+    headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
+    user = quote(session["user_id"], safe="")
+    paths = {
+        "Account": f"user/{user}/account_data/im.vector.web.settings",
+        "Your account in this room": f"user/{user}/rooms/{quote(room, safe='')}/account_data/im.vector.web.settings",
+        "Shared room": f"rooms/{quote(room, safe='')}/state/im.vector.web.settings/",
+    }
+    def api(scope, value=None):
+        with urlopen(Request(server + "/_matrix/client/v3/" + paths[scope],
+                             None if value is None else json.dumps(value).encode(), headers,
+                             method="GET" if value is None else "PUT")) as response:
+            return json.load(response)
+    original = api("Account")
+    api("Account", {**original, "org.chatrix.keep":{"nested":17}})
+    for scope in ("Your account in this room", "Shared room"):
+        api(scope, {"org.chatrix.keep":{"nested":17}})
+    app.press_button("Settings explorer")
+    app.click("Filter", dy=30)
+    app.xdo("type", "showJoinLeaves")
+    app.button_bounds("showJoinLeaves")
+    assert "showReadReceipts" not in json.loads(app.accessible_controls())
+    app.press_button("showJoinLeaves")
+    def effective(value, global_value):
+        until("effective settings values", lambda: {
+            "Value in this room: " + str(value).lower(), "Value: " + str(global_value).lower()
+        }.issubset(set(json.loads(app.accessible_controls("--status")))))
+    effective(True, True)
+    def edit(scope, value):
+        app.press_button("Edit " + scope)
+        app.click("JSON", dy=34)
+        app.xdo("key", "ctrl+a", "type", value)
+        app.press_button("Save setting value")
+    edit("Account", "42")
+    app.see("inherit")
+    assert "hideJoinLeaves" not in api("Account")
+    app.press_button("Cancel setting edit")
+    for scope, value in (("Shared room", False), ("Account", True), ("Your account in this room", False)):
+        edit(scope, str(value).lower())
+        until("stored " + scope, lambda: api(scope).get("hideJoinLeaves") is (not value))
+        app.button_bounds("Edit " + scope)
+        effective(value, True)
+    edit("Room on this device", "true")
+    app.button_bounds("Edit Room on this device")
+    effective(True, True)
+    edit("Device", "false")
+    app.button_bounds("Edit Device")
+    effective(False, False)
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/settings-explorer.png")
+    app.press_button("Back to developer tools")
+    app.press_button("Close")
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("Roomdraft", left=440)
+    bounds = app.see("DM", left=70, right=438)
+    app.xdo("mousemove", "--window", app.window, int(bounds["left"]) + 4, int(bounds["top"]) + 4, "click", 3)
+    app.press_button("Developer tools for Workshop DM")
+    app.press_button("Settings explorer")
+    app.press_button("showJoinLeaves")
+    effective(False, False)
+    for scope, expected in (("Device", True), ("Room on this device", False), ("Your account in this room", True), ("Account", False), ("Shared room", True)):
+        edit(scope, "null")
+        app.button_bounds("Edit " + scope)
+        effective(expected, True)
+    for scope in paths:
+        stored = api(scope)
+        assert "hideJoinLeaves" not in stored and stored["org.chatrix.keep"] == {"nested":17}, stored
+    app.press_button("Back to settings list")
+    app.press_button("showReadReceipts")
+    assert "Edit Shared room" not in json.loads(app.accessible_controls())
+    app.press_button("Back to developer tools")
+    print("PASS: Settings explorer filtered timeline keys, rejected non-boolean JSON, wrote all five scopes and restored device values after restart. Null removed overrides while preserving nested data. Receipts omitted shared-room editing.", flush=True)
 
 
 def state_explorer(app, server, session, room, copy):

@@ -40,6 +40,8 @@ Enter `/help` in the room or thread composer to see its supported commands. `/wh
 
 Enter `/devtools` to copy the room or thread ID or see how many joined users belong to each homeserver. Turning on **Developer mode** also adds **Developer tools** to the room menu.
 
+**Developer tools > Settings explorer** lists the six timeline visibility settings. Filter by key, then inspect the global value, the value for that room and each stored override. Edit a supported scope with JSON `true` or `false`, or use `null` to inherit. Shared room defaults require permission to change room state.
+
 With Developer mode on, a space's menu offers **See room timeline (devtools)**. This opens the space's own Matrix events. Back and Forward switch between it and the previous room, with separate drafts.
 
 To verify another session on your account by fingerprint, copy its device ID and fingerprint from **Settings > Encryption** on that device. Enter `/verify <device-id> <fingerprint>` in the room composer on a device with your signing keys. Compare the details in the confirmation before choosing **Verify session**.
