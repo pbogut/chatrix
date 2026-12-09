@@ -685,6 +685,7 @@ pub fn chat(
         "joinLinkedRoom",
         "previewLinkedRoom",
         "previewLinkedRoomMessages",
+        "previewLinkedRoomEvent",
         "knockRoom",
         "leaveRoom",
         "forgetRoom",
@@ -772,6 +773,9 @@ pub fn chat(
                 "previewLinkedRoom" => RoomAction::PreviewLinkedRoom(id),
                 "previewLinkedRoomMessages" => RoomAction::PreviewLinkedRoomMessages {
                     room: id, before: optional_text(1)?.map(str::to_owned),
+                },
+                "previewLinkedRoomEvent" => RoomAction::PreviewLinkedRoomEvent {
+                    room: id, event: args.string(1)?.into(),
                 },
                 "knockRoom" => RoomAction::Knock(id, args.string(1)?.into(), via(2)?),
                 "leaveRoom" => RoomAction::Leave(id),

@@ -80,7 +80,9 @@ The previous details panel is hidden during the preview. `--guest` checks a 640 
 
 All 19 GUI checks pass with device-local preview restoration. Restart reloads the guest's unjoined history and routing server without membership. Closing removes the saved preview, and another restart keeps it closed. An authenticated restart retains the preview and previous selected room; closing restores that room's saved draft and details. All 12 `--links` regression checks pass, including routed aliases, event links, back/forward navigation and launch links.
 
-`--guest-session` also confirms that `/context` returns an older linked message and its surrounding events to an unjoined guest, after 40 later messages. It creates neither an SDK room nor server membership. Connecting event context to the preview API and UI remains open.
+`--guest-session` also confirms that `/context` returns an older linked message and its surrounding events to an unjoined guest, after 40 later messages. It creates neither an SDK room nor server membership.
+
+The shared `previewLinkedRoomEvent(roomId, eventId)` API returns chronological text, an older-page cursor and the linked target ID. The live test checks surrounding messages, display-only fields, absent membership, stale event IDs and private-history denial. Connecting event context to the shipped UI remains open.
 
 - [x] Use [LoggedInView, LeftPanel, RoomView and RightPanel][element-layout] to match panel order, initial widths, resize handles, collapsed states and narrow-window navigation. `--reference` opens room info from the title and General settings from the room avatar. `--layout` opens settings from the account menu, drags and restores both sidebars, and selects a room at 640 px. Opening and closing room details keeps an older message at the same height and returns typing to the same room draft.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.

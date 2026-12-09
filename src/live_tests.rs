@@ -145,6 +145,28 @@ async fn guest_session_reads_public_history() -> Result<()> {
         if index == 15 { public.redact(&sent.response.event_id, None, None).await?; }
     }
     use crate::backend::RoomAction;
+    backend.request(Command::Room(RoomAction::OpenLink(format!(
+        "https://matrix.to/#/{}/{}", linked.room_id(), marker.response.event_id,
+    )))).await?;
+    let context = backend.request(Command::Room(RoomAction::PreviewLinkedRoomEvent {
+        room: linked.room_id().to_string(), event: marker.response.event_id.to_string(),
+    })).await?;
+    let messages = context["messages"].as_array().context("event preview missing")?;
+    let bodies: Vec<_> = messages.iter().filter_map(|message| message["body"].as_str()).collect();
+    ensure!(bodies.starts_with(&["BeforeMarker", "PreviewMarker", "AfterMarker"]), "context order changed: {bodies:?}");
+    ensure!(context["focus"] == marker.response.event_id.as_str(), "context focus missing");
+    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 4)),
+        "event preview exposed extra fields");
+    let stale = backend.request(Command::Room(RoomAction::PreviewLinkedRoomEvent {
+        room: linked.room_id().to_string(), event: after.response.event_id.to_string(),
+    })).await.expect_err("stale event link accepted");
+    ensure!(stale.to_string().contains("event link changed"), "{stale}");
+    let members = owner.client.send(
+        matrix_sdk::ruma::api::client::membership::get_member_events::v3::Request::new(linked.room_id().to_owned()),
+    ).await?;
+    ensure!(!members.chunk.iter().any(|entry| entry.get_field::<String>("state_key").ok().flatten().as_deref()
+        == Some(user.as_str())), "event preview API joined the room");
+    println!("PASS: the event-preview API returned chronological display text and the linked target without membership, and rejected a different event ID.");
     backend.request(Command::Room(RoomAction::OpenLink(format!("https://matrix.to/#/{}", public.room_id())))).await?;
     let page = backend.request(Command::Room(RoomAction::PreviewLinkedRoomMessages {
         room: public.room_id().to_string(), before: None,
@@ -167,7 +189,13 @@ async fn guest_session_reads_public_history() -> Result<()> {
         "preview API added a room to the joined list");
     println!("PASS: the preview API paged through 31 unjoined messages, concealed spoilers and removed text, and created no membership.");
     let private = owner.client.create_room(Request::new()).await?;
-    backend.request(Command::Room(RoomAction::OpenLink(format!("https://matrix.to/#/{}", private.room_id())))).await?;
+    let secret = private.send(RoomMessageEventContent::text_plain("PrivateMarker")).await?;
+    backend.request(Command::Room(RoomAction::OpenLink(format!(
+        "https://matrix.to/#/{}/{}", private.room_id(), secret.response.event_id,
+    )))).await?;
+    backend.request(Command::Room(RoomAction::PreviewLinkedRoomEvent {
+        room: private.room_id().to_string(), event: secret.response.event_id.to_string(),
+    })).await.expect_err("private event context exposed to a guest");
     let stale = backend.request(Command::Room(RoomAction::PreviewLinkedRoomMessages {
         room: public.room_id().to_string(), before: None,
     })).await.expect_err("stale preview accepted");
