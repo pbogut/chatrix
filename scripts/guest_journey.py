@@ -37,6 +37,9 @@ def run(app, server, until, stop):
             {"type": "m.room.guest_access", "state_key": "", "content": {"guest_access": "can_join"}},
             {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
         ]}, owner)["room_id"]
+    for index in range(31):
+        api(f"rooms/{room}/send/m.room.message/preview-seed-{index}",
+            {"msgtype": "m.text", "body": f"PreviewSeed{index:02}"}, owner, "PUT")
     root = api(f"rooms/{room}/send/m.room.message/guest-history",
         {"msgtype": "m.text", "body": "GuestMarigold"}, owner, "PUT")["event_id"]
     api(f"rooms/{room}/send/m.room.message/guest-reply",
@@ -79,6 +82,16 @@ def run(app, server, until, stop):
     app.see("GuestGarden", left=70, right=438)
     app.see("GardenTopic", left=70, right=438)
     app.see("without", left=70, right=438)
+    app.see("GuestMarigold", left=440)
+    assert not any(name in json.loads(app.accessible_controls()) for name in
+                   ("Send message", "Attach a file", "Room info", "Search this room"))
+    app.press_button("Load earlier preview messages")
+    app.see("PreviewSeed00", left=440)
+    api(f"rooms/{room}/send/m.room.message/preview-refresh",
+        {"msgtype": "m.text", "body": "PreviewLarkspur"}, owner, "PUT")
+    app.press_button("Refresh preview history")
+    app.see("PreviewLarkspur", left=440)
+    app.run("import", "-window", app.window, str(artifacts / "unjoined-history.png"))
     app.press_button("Continue and join")
     app.button_bounds("Continue to create an account")
     app.press_button("Cancel")
@@ -88,7 +101,7 @@ def run(app, server, until, stop):
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.press_button("Cancel")
     app.press_button("Explore Public Rooms")
-    print("PASS: the unjoined room preview showed its name, topic and public-history notice. Joining opened registration; cancellation preserved the link and guest session without joining.", flush=True)
+    print("PASS: the unjoined room preview showed public messages, loaded an older page and refreshed a new message without joining. Previous room actions and sending controls were absent; cancelling registration kept the preview.", flush=True)
     app.click("Name", left=70, right=438)
     app.xdo("type", "https://matrix.to/#/!missing:chatrix.test")
     app.press_button("Open Matrix link")
@@ -133,8 +146,14 @@ def run(app, server, until, stop):
         assert json.loads(session_file.read_text())["session"] == original["session"]
     app.press_button("Copy link")
     until("guest message permalink copied", lambda: root in app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
+    until("guest message menu closed", lambda: "Copy link" not in json.loads(app.accessible_controls()))
     app.click("GuestPrimrose", left=330)
-    app.button_bounds("Continue to create an account")
+    try:
+        app.button_bounds("Continue to create an account")
+    except AssertionError:
+        app.run("import", "-window", app.window, str(artifacts / "guest-poll-failure.png"))
+        print("Guest poll controls:", app.accessible_controls(), flush=True)
+        raise
     app.press_button("Cancel")
     app.see("GuestPrimrose")
     print("PASS: guest message actions opened registration without sending; cancellation kept the message menu and copying its permalink still worked.", flush=True)
@@ -227,3 +246,33 @@ def run(app, server, until, stop):
     app.button_bounds("Send message")
     app.button_bounds("Attach a file")
     print("PASS: ordinary sign-in after the guest flow stored Alice's authenticated session.", flush=True)
+    bob = api("login", {"type": "m.login.password", "identifier": {
+        "type": "m.id.user", "user": "bob"}, "password": "chatrix-test-password"})["access_token"]
+    unjoined = api("createRoom", {"name": "UnjoinedGallery", "preset": "public_chat",
+        "visibility": "public", "initial_state": [
+            {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
+        ]}, bob)["room_id"]
+    api(f"rooms/{unjoined}/send/m.room.message/preview-authenticated",
+        {"msgtype": "m.text", "body": "PreviewSorrel"}, bob, "PUT")
+    previous_room = app.selected()
+    x, y, _, height = app.button_bounds("Send message")
+    app.xdo("mousemove", "--window", app.window, x - 45, y + height // 2, "click", 1,
+            "type", "PreviewReturnDraft")
+    app.press_button("Room info")
+    app.button_bounds("Open room settings")
+    app.click("Manage", left=70, right=438)
+    app.click("Name", left=70, right=438)
+    app.xdo("type", "https://matrix.to/#/" + unjoined)
+    app.press_button("Open Matrix link")
+    app.see("PreviewSorrel", left=440)
+    controls = json.loads(app.accessible_controls())
+    assert not any(name in controls for name in
+                   ("Send message", "Attach a file", "Room info", "Open room settings", "Search this room")), controls
+    app.press_button("Cancel")
+    app.see("PreviewReturnDraft", left=440)
+    app.button_bounds("Send message")
+    app.button_bounds("Open room settings")
+    assert app.selected() == previous_room
+    members = api(f"rooms/{unjoined}/members", None, bob, "GET")["chunk"]
+    assert not any(event["state_key"] == "@alice:chatrix.test" for event in members)
+    print("PASS: authenticated preview hid the previous room's composer, header actions and details. Cancelling restored the same room, draft and details without joining the previewed room.", flush=True)

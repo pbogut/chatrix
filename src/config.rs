@@ -379,6 +379,10 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if *name == "timeline" {
             install_shipped(
+                &home.join("shipped/mods/timeline/room-preview.js"),
+                include_str!("../defaults/mods/timeline/room-preview.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods/timeline/widgets.js"),
                 include_str!("../defaults/mods/timeline/widgets.js"),
             )?;

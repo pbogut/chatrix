@@ -1,5 +1,6 @@
 import { View, div, list, svg } from "gpui-kit";
-import { isGuest, openSettings } from "chatrix";
+import { isGuest, openSettings, roomListPage } from "chatrix";
+import { RoomPreview } from "./room-preview.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
@@ -427,11 +428,20 @@ export default class Timeline extends View {
         else save(cx, drag, false);
       });
   }
-  render() {
+  render(cx) {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const navigation = timelineNavigation();
     const prefs = presentation();
     const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = prefs;
+    const linked = roomListPage().linkedRoom;
+    if (linked) {
+      if (this.preview?.room !== linked.room) {
+        const preview = this.preview = new RoomPreview(linked.room);
+        cx.timer.after(0, cx => { if (this.preview === preview) preview.load(cx); });
+      }
+      return this.preview.render(colors, fontDelta);
+    }
+    this.preview = null;
     if (room !== this.room || layout !== "irc") { this.senderDrag = null; this.widthError = ""; }
     const clockWidth = Math.ceil((12 + fontDelta) * (twelveHour ? 5 : 3.8));
     const nameLeft = rowPadding + clockWidth + ircAvatar + 2 * ircGap;

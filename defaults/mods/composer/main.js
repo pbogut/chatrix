@@ -1,5 +1,5 @@
 import { View, div, image, svg } from "gpui-kit";
-import { openStickerPicker, isGuest, openSettings } from "chatrix";
+import { openStickerPicker, isGuest, openSettings, roomListPage } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -77,6 +77,8 @@ export default class Composer extends View {
   render(cx) {
     const room = selectedRoom();
     const {colors, fontDelta, showPollsButton, showStickersButton} = presentation();
+    if (roomListPage().linkedRoom) return div().w_full().p(12).bg(colors.background)
+      .text_color(colors.text).text_size(14 + fontDelta).child("Join this room from the preview to send messages.");
     if (room && isGuest()) {
       const action = (id, label, page) => Button.new(id).accessibility_label(label).cursor_pointer()
         .px(8).py(6).rounded(6).bg(colors.button).text_color(colors.buttonText)

@@ -28,6 +28,8 @@ The linked-room **Continue and join** action also opens registration for guests.
 
 Opening an unjoined room link loads its name, topic, member count and public-history availability before you decide whether to join. A failed metadata lookup offers **Retry preview**.
 
+The main timeline shows a read-only text preview when the room's history is public. **Load earlier preview messages** pages backwards; **Refresh preview history** reloads the newest messages. Closing the preview restores the previous room and draft.
+
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 
 Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises OAuth dynamic client registration. Complete sign-in with the provider and return to Chatrix. Cancel closes the pending sign-in without saving a device. Chatrix renews expiring tokens on the same device, including after restart.

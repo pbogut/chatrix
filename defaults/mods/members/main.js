@@ -1,5 +1,5 @@
 import { View, div, list, image, svg } from "gpui-kit";
-import { isGuest, openSettings } from "chatrix";
+import { isGuest, openSettings, roomListPage } from "chatrix";
 import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
@@ -148,6 +148,7 @@ export default class Members extends View {
       .on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
+    if (roomListPage().linkedRoom) return root.child("Join the previewed room to view its details.");
     const room = rooms().find(r => r.id === selectedRoom());
     if (roomPanel() !== "extensions" || room?.id !== this.removeWidget?.room) this.removeWidget = null;
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;

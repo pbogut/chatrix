@@ -1,12 +1,17 @@
 import { View, div, svg } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { roomListPage } from "chatrix";
 import { rooms, members, selectedRoom, presentation, roomPanel, hasRoomPanel, showRoomPanel, closeRoomPanel, openRoomSettings, roomSearchOpen, showRoomSearch, threadActivity } from "chatrix";
 
 export default class Header extends View {
   render() {
     const room = rooms().find(r => r.id === selectedRoom());
     const { colors, fontDelta } = presentation();
+    const linked = roomListPage().linkedRoom;
+    if (linked) return v_flex().size_full().justify_center().px(16).bg(colors.background).text_color(colors.text)
+      .border_b(1).border_color(colors.border).child(div().font_semibold().child("Room preview"))
+      .child(div().truncate().text_size(12 + fontDelta).child(linked.room));
     const showMembers = room && !room.direct && hasRoomPanel();
     const faces = showMembers ? members(3) : [];
     const toggle = page => roomPanel() === page ? closeRoomPanel() : showRoomPanel(page);
