@@ -1,6 +1,6 @@
 //! Shared token data conversion for built-in and registered input state bindings.
 use crate::{ComponentDataValue as Data, StateMethodDescriptor};
-use anyhow::{Result, anyhow, bail};
+use anyhow::{anyhow, bail, Result};
 use gpui::{App, Entity, Window};
 use gpui_base::input::{
     EditorState, InlineToken, InlineTokenClickEvent, InlineTokenContext, InlineTokenError,
@@ -290,6 +290,11 @@ pub(crate) const METHODS: &[(&str, &str, bool)] = &[
     ),
     ("set_selected_range", "(range: InputRange): void", false),
     ("selected_range", "(): InputRange", true),
+    (
+        "selection_anchor",
+        "(): {x: number; y: number} | null",
+        true,
+    ),
     ("replace", "(text: string): void", false),
     (
         "apply_edits",
@@ -318,6 +323,17 @@ macro_rules! state_binding {
             cx: &mut App,
         ) -> Result<Data> {
             match (name, args) {
+                ("selection_anchor", []) => {
+                    Ok(entity
+                        .read(cx)
+                        .selection_anchor()
+                        .map_or(Data::Null, |point| {
+                            object([
+                                ("x", Data::Number(f32::from(point.x) as f64)),
+                                ("y", Data::Number(f32::from(point.y) as f64)),
+                            ])
+                        }))
+                }
                 ("value", []) => Ok(Data::String(entity.read(cx).value().to_string())),
                 ("content", []) => Ok(content_data(&entity.read(cx).content())),
                 ("tokens", []) => {
@@ -439,6 +455,87 @@ mod tests {
     use super::*;
     use crate::{ScriptView, ShellRuntime};
     use gpui::{AppContext as _, TestAppContext};
+
+    #[gpui::test]
+    fn selection_geometry_is_published_after_layout(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        cx.update(|cx| runtime.set_global(cx));
+        let view_type = runtime
+            .load_source(
+                "selection-anchor",
+                r#"
+import { View, div } from "gpui-kit";
+import { InputState, TextareaState, Textarea, Popup } from "gpui-base";
+export default class Draft extends View {
+  init() {
+    this.status = InputState.new();
+    this.input = TextareaState.new({value:"Poppy"});
+    this.input.on("selection", (_, cx) => {
+      this.status.set_value(JSON.stringify({anchor:this.input.selection_anchor()}));
+      cx.notify();
+    });
+  }
+  render() {
+    return Popup.new("selection", Textarea.new(this.input).h(80)).anchor("bottom_left")
+      .anchor_position(10, 60).content(div().w(20).h(20).child("B"));
+  }
+}
+"#,
+            )
+            .unwrap();
+        let render_runtime = runtime.clone();
+        let (_, context) = cx.add_window_view(move |window, cx| {
+            let object = render_runtime.instantiate(&view_type, window, cx).unwrap();
+            let view = cx.new(|_| ScriptView::new(render_runtime, object));
+            crate::root::ShellRoot::new(view.into(), window, cx)
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        let input = runtime.entities().first_textarea().unwrap();
+        let events = Rc::new(std::cell::Cell::new(0));
+        let count = events.clone();
+        let _subscription = context.update(|window, cx| {
+            input.update(cx, |state, cx| state.focus(window, cx));
+            window.subscribe(
+                &input,
+                cx,
+                move |state, event: &gpui_base::input::InputEvent, _, cx| {
+                    if matches!(event, gpui_base::input::InputEvent::SelectionChange) {
+                        if !state.read(cx).selected_range().is_empty() {
+                            assert!(state.read(cx).selection_anchor().is_some());
+                        }
+                        count.set(count.get() + 1);
+                    }
+                },
+            )
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        context.simulate_keystrokes("ctrl-a");
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(events.get() > 0, "selection should notify after layout");
+        let settled = events.get();
+        for _ in 0..3 {
+            context.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        assert_eq!(events.get(), settled, "unchanged geometry must not loop");
+        context.update(|window, cx| {
+            assert_ne!(
+                invoke_textarea(&input, "selection_anchor", &[], window, cx).unwrap(),
+                Data::Null
+            );
+            let status = runtime.entities().first_input().unwrap();
+            let value: serde_json::Value = serde_json::from_str(&status.read(cx).value()).unwrap();
+            assert!(value["anchor"].is_object(), "{value}");
+        });
+        context.simulate_keystrokes("right");
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        context.update(|window, cx| {
+            assert_eq!(
+                invoke_textarea(&input, "selection_anchor", &[], window, cx).unwrap(),
+                Data::Null
+            );
+        });
+    }
 
     #[gpui::test]
     fn batch_edits_preserve_mentions_and_reject_partial_changes(cx: &mut TestAppContext) {

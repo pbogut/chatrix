@@ -63,6 +63,10 @@ An optional UTF-16 `expanded` range lets a composer format the current word with
 
 `TextareaState.apply_edits(edits, selection)` applies several edits in one undo step. Each edit has `{range: {start, end}, text}` using UTF-16 offsets in the original text. The final `selection` uses UTF-16 offsets in the resulting text. Edits may replace a whole mention token; tokens outside the replaced ranges survive. Overlapping edits, duplicate insertion points and edits that split tokens or graphemes are rejected before anything changes. Multi-paragraph emphasis uses this operation to insert or remove all its delimiters together.
 
+`input.on("selection", handler)` runs after a changed selection has been drawn. It also runs when layout moves a nonempty selection. `input.selection_anchor()` returns its start in window-coordinate pixels, clamped to the visible input, or `null` at a caret or before layout. Both `InputState` and `TextareaState` expose it.
+
+Use `Popup.new(id, editor).anchor("bottom_left").anchor_position(point.x, point.y)` to place popup content above that point. The popup still snaps inside the window. Keep its visibility and dismissal in the mod; selecting text should not move focus into a formatting toolbar.
+
 A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.
 
 `presentation().allowPublicSpaces` reports the deployment's public-space creation choice. Use it when offering the public/private selector. `createSpace()` rejects a public request when the setting is off; private creation stays available.

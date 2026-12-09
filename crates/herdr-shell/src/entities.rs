@@ -1339,6 +1339,7 @@ fn allocate_store_id(next: u32) -> Option<(u32, u32)> {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum InputEventName {
     Change,
+    Selection,
     Submit,
     Focus,
     Blur,
@@ -1350,6 +1351,7 @@ impl InputEventName {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "change" => Some(Self::Change),
+            "selection" => Some(Self::Selection),
             "submit" => Some(Self::Submit),
             "focus" => Some(Self::Focus),
             "blur" => Some(Self::Blur),
@@ -1358,13 +1360,20 @@ impl InputEventName {
         }
     }
 
-    pub const NAMES: &'static [&'static str] =
-        &["change", "submit", "focus", "blur", "paste_other"];
+    pub const NAMES: &'static [&'static str] = &[
+        "change",
+        "selection",
+        "submit",
+        "focus",
+        "blur",
+        "paste_other",
+    ];
 
     fn matches(self, event: &InputEvent) -> bool {
         matches!(
             (self, event),
             (Self::Change, InputEvent::Change)
+                | (Self::Selection, InputEvent::SelectionChange)
                 | (Self::Submit, InputEvent::PressEnter { .. })
                 | (Self::Focus, InputEvent::Focus)
                 | (Self::Blur, InputEvent::Blur)

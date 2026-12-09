@@ -1917,6 +1917,8 @@ const ELEMENT_METHODS: &str = r#"    /**
      * edge is a preference rather than a promise.
      */
     anchor<Self extends Element>(this: Self, value: Anchor): Self;
+    /** Popup only: anchor at window-coordinate pixels instead of its trigger. */
+    anchor_position<Self extends Element>(this: Self, x: number, y: number): Self;
     /** Frame budget, in milliseconds, used by an fps_monitor's FRAME grading. */
     frame_budget<Self extends Element>(this: Self, milliseconds: number): Self;
     /**
@@ -3225,12 +3227,14 @@ const BASE: &str = r#"  /** A row. */
     set_selected_range(range: InputRange): void;
     /** The selection (UTF-16 offsets); start equals end at a plain cursor. */
     selected_range(): InputRange;
+    /** Selection start in window pixels, null at a caret or before layout. */
+    selection_anchor(): import("gpui-kit").Point | null;
     replace(text: string): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;
-    /** `change`, `submit`, `focus`, `blur`, or `paste_other`: a paste found no text (an image, say). */
-    on(event: "change" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
+    /** `selection` follows rendered range/position changes; `paste_other` means a non-text paste. */
+    on(event: "change" | "selection" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
     /**
      * How much one step moves the value in a `NumberInput`. Default is 1;
      * `null` gives up stepping entirely.
@@ -3302,6 +3306,9 @@ const BASE: &str = r#"  /** A row. */
     set_selected_range(range: InputRange): void;
     /** The selection (UTF-16 offsets); start equals end at a plain cursor. */
     selected_range(): InputRange;
+    /** Selection start in window pixels, clamped to its visible area.
+     * Null at a caret or before layout. Read after the `selection` event. */
+    selection_anchor(): import("gpui-kit").Point | null;
     replace(text: string): void;
     /** Insert delimiters while preserving selected tokens. One undo step.
      * Keeps the inner text selected, or places an empty caret between them.
@@ -3320,8 +3327,8 @@ const BASE: &str = r#"  /** A row. */
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;
-    /** `change`, `submit`, `focus`, `blur`, or `paste_other`: a paste found no text (an image, say). */
-    on(event: "change" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
+    /** `selection` follows rendered range/position changes; `paste_other` means a non-text paste. */
+    on(event: "change" | "selection" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
     /** Shows this many rows. */
     set_rows(rows: number): void;
     /** Treat Enter as submit without inserting a newline. Shift+Enter still inserts one. */
@@ -3365,7 +3372,7 @@ const BASE: &str = r#"  /** A row. */
     set_selected_range(range: InputRange): void;
     /** Replaces the selection with `text`, as typing would (one undo step). */
     replace(text: string): void;
-    on(event: "change" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
+    on(event: "change" | "selection" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
     /** Changes the indent once the file's style is known. `hard_tabs` defaults to false. */
     set_tab_size(tab_size: number, hard_tabs?: boolean): void;
     /** Moves the keyboard onto the editor. */
@@ -4307,6 +4314,7 @@ mod tests {
         "default_open",
         "overlay_closable",
         "anchor",
+        "anchor_position",
         "frame_budget",
         "mouse_button",
         "open_delay",

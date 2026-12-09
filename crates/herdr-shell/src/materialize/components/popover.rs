@@ -54,17 +54,17 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, Refineable as _,
-    SharedString, StyleRefinement, Styled as _, div, prelude::FluentBuilder as _,
+    div, prelude::FluentBuilder as _, AnyElement, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Refineable as _, SharedString, StyleRefinement, Styled as _,
 };
 use gpui_base::{HoverCard, Popover, Popup};
 
 use crate::{
     engine::ShellRuntime,
     materialize::{
-        Behavior, Children, Slots, StateStyles, dispatch_change, take_slot, tracked_focus,
-        warn_ignored_key, warn_unhonoured_a11y, warn_unread_slots, warn_unsupported,
-        warn_without_surface, with_active_and_focus, with_aria, with_gpui_focus, with_hover,
+        dispatch_change, take_slot, tracked_focus, warn_ignored_key, warn_unhonoured_a11y,
+        warn_unread_slots, warn_unsupported, warn_without_surface, with_active_and_focus,
+        with_aria, with_gpui_focus, with_hover, Behavior, Children, Slots, StateStyles,
     },
 };
 
@@ -123,6 +123,9 @@ pub(in crate::materialize) fn popup(
         trigger.unwrap_or_else(|| div().into_any_element()),
     )
     .when_some(behavior.anchor, |popup, anchor| popup.anchor(anchor))
+    .when_some(behavior.anchor_position, |popup, point| {
+        popup.anchor_position(point)
+    })
     .when_some(content, |popup, content| popup.content(content));
     popup.style().refine(&refinement);
 

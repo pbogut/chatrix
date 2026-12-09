@@ -1,9 +1,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Div, ElementId, InteractiveElement, Interactivity,
-    IntoElement, ParentElement, Pixels, Point, RenderOnce, StatefulInteractiveElement,
-    StyleRefinement, Styled, Window, canvas, deferred, div, point, px,
+    canvas, deferred, div, point, px, Anchor, AnyElement, App, Bounds, Div, ElementId,
+    InteractiveElement, Interactivity, IntoElement, ParentElement, Pixels, Point, RenderOnce,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window,
 };
 
 use crate::{Positioner, ResolvedPosition, StyledExt as _};
@@ -32,6 +32,7 @@ pub struct Popup {
     style: StyleRefinement,
     anchor: Anchor,
     offset: Pixels,
+    anchor_position: Option<Point<Pixels>>,
     on_position: Option<Box<dyn Fn(ResolvedPosition, Bounds<Pixels>)>>,
     trigger: AnyElement,
     content: Option<AnyElement>,
@@ -46,6 +47,7 @@ impl Popup {
             style: StyleRefinement::default(),
             anchor: Anchor::TopLeft,
             offset: px(0.),
+            anchor_position: None,
             on_position: None,
             trigger: trigger.into_any_element(),
             content: None,
@@ -54,6 +56,12 @@ impl Popup {
 
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
         self.anchor = anchor.into();
+        self
+    }
+
+    /// Use a window-coordinate anchor instead of the trigger's bounds.
+    pub fn anchor_position(mut self, position: Point<Pixels>) -> Self {
+        self.anchor_position = Some(position);
         self
     }
 
@@ -134,11 +142,11 @@ impl RenderOnce for Popup {
         let anchor = self.anchor;
         let trigger_bounds = Rc::new(Cell::new(state.read(cx).bounds));
         let offset = self.offset;
-        let position = Rc::new(Cell::new(anchor_position(
-            anchor,
-            state.read(cx).bounds,
-            offset,
-        )));
+        let explicit_position = self.anchor_position;
+        let position =
+            Rc::new(Cell::new(explicit_position.unwrap_or_else(|| {
+                anchor_position(anchor, state.read(cx).bounds, offset)
+            })));
 
         let root = self
             .base
@@ -151,7 +159,10 @@ impl RenderOnce for Popup {
                         let trigger_bounds = trigger_bounds.clone();
                         move |bounds, window, cx| {
                             trigger_bounds.set(bounds);
-                            position.set(anchor_position(anchor, bounds, offset));
+                            position.set(
+                                explicit_position
+                                    .unwrap_or_else(|| anchor_position(anchor, bounds, offset)),
+                            );
                             let first = state.update(cx, |state, _| {
                                 let first = !state.captured;
                                 state.bounds = bounds;
@@ -203,7 +214,7 @@ impl RenderOnce for Popup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, Render, px};
+    use gpui::{px, Context, Render};
 
     #[test]
     fn resolved_corner_preserves_existing_anchor_math() {

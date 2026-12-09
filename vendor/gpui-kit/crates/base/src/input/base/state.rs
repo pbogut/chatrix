@@ -126,6 +126,8 @@ actions!(
 
 #[derive(Clone)]
 pub enum InputEvent {
+    /// The rendered selection or its position changed.
+    SelectionChange,
     Change,
     PressEnter { secondary: bool, shift: bool },
     Focus,
@@ -3845,6 +3847,23 @@ impl<M: InputModeKind> InputBaseState<M> {
         Some(Bounds::from_corners(
             last_bounds.origin + start_pos,
             last_bounds.origin + end_pos + point(px(0.), last_layout.line_height),
+        ))
+    }
+
+    /// Window-coordinate anchor above the active selection.
+    /// Offscreen selection starts clamp to the top of the viewport.
+    pub fn selection_anchor(&self) -> Option<Point<Pixels>> {
+        let range = self.selected_range();
+        if range.is_empty() {
+            return None;
+        }
+        let layout = self.last_layout.as_ref()?;
+        let first = *layout.visible_line_byte_offsets.first()?;
+        let bounds = self.range_to_bounds(&(range.start.max(first)..range.start.max(first)))?;
+        let origin = bounds.origin - self.input_bounds.origin;
+        Some(self.input_bounds.origin + point(
+            origin.x.max(px(0.)).min(self.input_bounds.size.width),
+            origin.y.max(px(0.)).min(self.input_bounds.size.height),
         ))
     }
 

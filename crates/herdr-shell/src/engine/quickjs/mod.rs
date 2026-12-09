@@ -4086,7 +4086,7 @@ impl ShellRuntime {
                     payload.set("secondary", *secondary)?;
                     payload.set("shift", *shift)?;
                 }
-                InputEvent::Change | InputEvent::Focus | InputEvent::Blur | InputEvent::PasteWithoutText => {}
+                InputEvent::Change | InputEvent::SelectionChange | InputEvent::Focus | InputEvent::Blur | InputEvent::PasteWithoutText => {}
             }
             handler.call::<_, ()>((
                 payload,
@@ -6275,6 +6275,14 @@ globalThis.__gpui = (() => {
     return this;
   };
 
+  methods.anchor_position = function (x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new TypeError("anchor_position needs finite window coordinates");
+    }
+    __apply(this.__id, "anchor_position", [x, y]);
+    return this;
+  };
+
   // A popover opened by the wrong button is silence, not a visual mistake, so
   // an unknown button name is refused rather than falling back to the left one.
   methods.mouse_button = function (value) {
@@ -6448,7 +6456,7 @@ globalThis.__gpui = (() => {
   // to read it back off `this`.
   const tokenStateMethods = (handle, invoke) => Object.fromEntries([
     "content", "tokens", "replace_with_token", "replace_range_with_token",
-    "set_selected_range", "selected_range", "replace", "surround_selection", "prefix_selected_lines", "apply_edits"
+    "set_selected_range", "selected_range", "selection_anchor", "replace", "surround_selection", "prefix_selected_lines", "apply_edits"
   ].map(name => [name, (...args) => invoke(handle, name, args)]));
   // A value is plain text or a content snapshot with tokens.
   const setValue = (handle, setText, invoke) => (next) =>
@@ -8690,6 +8698,7 @@ impl ShellRuntime {
             | "default_open"
             | "overlay_closable"
             | "anchor"
+            | "anchor_position"
             | "frame_budget"
             | "mouse_button"
             | "open_delay"
@@ -8755,6 +8764,7 @@ impl ShellRuntime {
                     "default_open" => "default_open",
                     "overlay_closable" => "overlay_closable",
                     "anchor" => "anchor",
+                    "anchor_position" => "anchor_position",
                     "frame_budget" => "frame_budget",
                     "mouse_button" => "mouse_button",
                     "open_delay" => "open_delay",

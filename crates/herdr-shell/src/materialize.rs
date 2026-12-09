@@ -552,6 +552,7 @@ struct Behavior {
     /// component's own default, and the two differ: a popover anchors top-left,
     /// a hover card top-center.
     anchor: Option<gpui::Anchor>,
+    anchor_position: Option<gpui::Point<Pixels>>,
     frame_budget: Option<Duration>,
     /// The pointer button that opens a `Popover`.
     mouse_button: Option<MouseButton>,
@@ -4245,6 +4246,12 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
                 .first()
                 .and_then(|value| value.as_str().ok())
                 .and_then(|value| anchor_from_name(value));
+        }
+        "anchor_position" => {
+            if let (Some(x), Some(y)) = (args.first().and_then(|v| v.as_f32().ok()),
+                args.get(1).and_then(|v| v.as_f32().ok())) {
+                behavior.anchor_position = Some(gpui::point(gpui::px(x), gpui::px(y)));
+            }
         }
         "frame_budget" => behavior.frame_budget = milliseconds(args),
         "mouse_button" => {

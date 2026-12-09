@@ -3300,6 +3300,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
         );
 
         self.state.update(cx, |state, cx| {
+            let selection_changed = state.last_selected_range.as_ref() != Some(&selected_range);
             let geometry_changed = state.last_bounds != Some(bounds)
                 || state.input_bounds != input_bounds
                 || state.scroll_size != prepaint.scroll_size
@@ -3316,6 +3317,9 @@ impl<M: InputModeKind> Element for TextElement<M> {
             state.update_scroll_offset(Some(prepaint.cursor_scroll_offset), cx);
             state.deferred_scroll_offset = None;
 
+            if selection_changed || geometry_changed && !state.selected_range().is_empty() {
+                cx.emit(super::InputEvent::SelectionChange);
+            }
             // Layout consumers need changed geometry, not another notification
             // for every paint of an unchanged input.
             if geometry_changed {
