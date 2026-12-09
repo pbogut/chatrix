@@ -5202,7 +5202,15 @@ with ExitStack() as cleanup:
             assert peer.wait(timeout=60) == 0
             sys.exit(0)
         if element_sidebar:
+            def group_icon(name):
+                x, y, w, h = alice.button_bounds(name)
+                assert (w, h) == (44, 48), (name, w, h)
+                until(name + " visible icon", lambda:
+                      alice.color_area((163, 170, 178), f"18x18+{x+13}+{y+15}") > 15)
+                return x, y
+
             until("Home shows the space room after an Element save", lambda: "encrypted" in sidebar_names(), timeout=90)
+            group_icon("Video")
             alice.click("Video", right=68)
             until("only call rooms in Video", lambda: "studio" in sidebar_names() and
                   {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
@@ -5235,6 +5243,7 @@ with ExitStack() as cleanup:
             alice.click("outside")
             alice.click("conferences")
             alice.click("chat")
+            group_icon("Other")
             alice.click("Other", right=68)
             until("outside rooms exclude DMs and space children", lambda: "outside" in sidebar_names()
                   and {"dm", "encrypted"}.isdisjoint(sidebar_names()))
@@ -5243,6 +5252,13 @@ with ExitStack() as cleanup:
             alice.start()
             alice.button_bounds("Other")
             until("outside group survived restart", lambda: "outside" in sidebar_names() and "dm" not in sidebar_names())
+            x, y = group_icon("Other")
+            until("selected Other outline", lambda:
+                  alice.color_area((236, 237, 239), f"40x40+{x+2}+{y+4}") > 180)
+            alice.press_button("Expand spaces")
+            assert alice.button_bounds("Other")[2] > 44
+            alice.press_button("Collapse spaces")
+            group_icon("Other")
             alice.press_button("Home")
             until("Home shows DMs and rooms outside spaces", lambda: {"outside", "dm"} <= sidebar_names()
                   and "encrypted" not in sidebar_names())

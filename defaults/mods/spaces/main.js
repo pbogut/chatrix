@@ -264,7 +264,8 @@ export default class Spaces extends View {
            .when(!expanded, el => el.mx(-8).px(8))
            .children(rows.map(({space:s, path, key, open, children}) => {
               const home = s.id === "home-space";
-              const icon = home || s.space, size = path.length > 1 ? 24 : 32;
+              const groupIcon = {"home-space":"home", "orphans-space":"room", "video-rooms-space":"video"}[s.id];
+              const icon = groupIcon || s.space, size = path.length > 1 ? 24 : 32;
              const entry = Button.new("space-" + key).accessibility_label(s.name)
              .when(key === this.branchKey || key === activeRow?.key,
                el => el.track_focus(key === this.branchKey ? this.branchFocus : this.activeSpace))
@@ -281,8 +282,8 @@ export default class Spaces extends View {
                 .when(icon, el => el.child(div().w(expanded ? size : 40).h(expanded ? size : 40).flex_none()
                  .rounded(12).p(expanded ? 0 : 4)
                  .when(!expanded && s.id === active, box => box.border(3).border_color(colors.text).p(1))
-                 .child(home ? div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
-                    .child(svg("shipped/icons/home.svg").w(18).h(18)) : avatar(s.avatar, s.name, s.id, size, true))))
+                 .child(groupIcon ? div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
+                    .child(svg("shipped/icons/" + groupIcon + ".svg").w(18).h(18)) : avatar(s.avatar, s.name, s.id, size, true))))
                .when(!icon || expanded, el => el.child(div().truncate().child(s.name)));
               const row = h_flex().id("branch-" + key).relative().items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
                .when(icon && !expanded, el => el.mx(-8).justify_center())
