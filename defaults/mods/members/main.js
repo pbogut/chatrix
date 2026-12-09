@@ -524,7 +524,7 @@ export default class Members extends View {
             .child(this.emoji.render(room.id, thread.root, colors)))
            .when(!file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
            .child(h_flex().items_center().gap(4)
-              .child(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root, cx))
+               .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root, cx), colors))
             .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }

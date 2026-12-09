@@ -1,5 +1,6 @@
 """Use both composers' formatting controls and read the resulting Matrix events."""
 import json
+import os
 import shutil
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -46,6 +47,34 @@ def run(app, server, until):
             helper.write_text(helper.read_text().replace('"Text formatting"', '"Personal text formatting"'))
         layout.write_text(layout.read_text().replace('"mod":"' + mod + '"', '"mod":"personal-' + mod + '"'))
     app.button_bounds("Personal text formatting")
+    type_in("Poppy")
+    word = app.see("Poppy", left=440)
+    app.xdo("key", "ctrl+a")
+    try:
+        x, y, w, h = app.button_bounds("Selection Bold")
+    except AssertionError:
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/selection-failure.png")
+        print(app.accessible_controls(), flush=True)
+        raise
+    assert (w, h) == (28, 28), (x, y, w, h)
+    assert abs(x - int(word["left"])) < 8 and y + h <= int(word["top"]), (word, (x, y, w, h))
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/selection-room.png")
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    copy_draft("**Poppy**")
+    app.xdo("key", "ctrl+z")
+    copy_draft("Poppy")
+    app.xdo("key", "Right")
+    until("collapsed selection hides toolbar", lambda: "Selection Bold" not in json.loads(app.accessible_controls()))
+    word = app.see("Poppy", left=440)
+    wx, wy = int(word["left"]), int(word["top"]) + int(word["height"]) // 2
+    app.xdo("mousemove", "--window", app.window, wx, wy, "mousedown", 1,
+            "mousemove", "--window", app.window, wx + int(word["width"]) + 4, wy, "mouseup", 1)
+    app.button_bounds("Selection Italic")
+    app.xdo("key", "Escape")
+    until("Escape hides selection toolbar", lambda: "Selection Bold" not in json.loads(app.accessible_controls()))
+    copy_draft("Poppy")
+    app.xdo("key", "BackSpace")
+    print("PASS: selecting text by keyboard or drag opened a 28px-button toolbar above the selected word. Pointer Bold used one Undo; collapsing the selection and Escape hid the toolbar without changing the draft.", flush=True)
     type_in("Marigold")
     app.see("Marigold", left=440)
     app.xdo("key", "ctrl+a", "ctrl+b")
@@ -103,6 +132,25 @@ def run(app, server, until):
     app.button_bounds("Thread text formatting")
     app.see("RoomDraft", left=440, right=800)
     print("PASS: the thread's keyboard-operated formatting menu and shortcuts combined and toggled styles independently. The reply kept its thread relation; restart restored the room draft and thread.", flush=True)
+
+    type_in("BirchLeaf", True)
+    app.xdo("key", "ctrl+a")
+    for width in (1000, 1120):
+        app.xdo("windowsize", app.window, width, 740)
+        def anchored():
+            word = app.see("BirchLeaf", left=width - 330)
+            x, y, w, h = app.button_bounds("Selection Bold")
+            return x >= width - 330 and y + h <= int(word["top"]) and x + 192 <= width
+        until("thread toolbar follows resized input", anchored)
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/selection-thread.png")
+    app.press_button("Selection Italic")
+    copy_draft("*BirchLeaf*")
+    app.xdo("key", "Return")
+    event = until("selection-formatted thread reply", lambda: message("BirchLeaf"))
+    assert "<em>BirchLeaf</em>" in event["content"]["formatted_body"], event
+    assert event["content"]["m.relates_to"]["event_id"] == root
+    app.see("RoomDraft", left=440, right=800)
+    print("PASS: the thread selection toolbar followed a window resize, stayed inside the window and sent an italic reply to its original thread while preserving the room draft.", flush=True)
 
     type_in("Thorn", True)
     app.xdo("key", "ctrl+a")
@@ -216,13 +264,13 @@ def run(app, server, until):
     type_in("@bo", True)
     app.press_button("Mention bob @bob:chatrix.test")
     app.xdo("type", "Hemlock")
-    app.xdo("key", "ctrl+a")
+    copy_draft("[@bob:chatrix.test](<https://matrix.to/#/@bob:chatrix.test>): Hemlock")
     app.press_button("Thread text formatting")
     app.press_button("Bold")
     until("mention formatting menu closed", lambda: "Bold" not in json.loads(app.accessible_controls()))
     app.xdo("key", "ctrl+z", "ctrl+y", "Return")
     event = until("formatted mention reply", lambda: message("Hemlock"))
-    assert "@bob:chatrix.test" in event["content"]["m.mentions"]["user_ids"], event
+    assert "@bob:chatrix.test" in event["content"].get("m.mentions", {}).get("user_ids", []), event
     html = event["content"]["formatted_body"]
     assert "<strong>" in html and "https://matrix.to/#/@bob:chatrix.test" in html, html
     assert event["content"]["m.relates_to"]["event_id"] == root

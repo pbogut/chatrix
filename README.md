@@ -114,6 +114,8 @@ Right-click a room or thread draft, or press Shift+F10, for Undo, Redo, Cut, Cop
 
 With Markdown enabled, **Text formatting** offers Bold and Italic in both composers. Ctrl+B and Ctrl+I, or Cmd+B and Cmd+I on macOS, toggle the same styles on selected text or the word at the caret. Formatting the current word keeps the caret in place. Undo restores the selected paragraphs and their mention tokens in one step.
 
+Selecting text also opens a formatting bar above the selection. It follows the input when you resize the window. Escape closes it without changing the draft; the Text formatting menu remains available when no text is selected.
+
 The same menu offers **Strike-through** and **Code**. Ctrl+E or Cmd+E toggles code formatting. A selection with line breaks becomes a code block; inline code uses enough backticks to preserve any backticks in the text.
 
 **Insert link**, or Ctrl+Shift+L and Cmd+Shift+L, turns selected text into a link and puts the caret in its address. Select a complete link and use the action again to keep just its label.

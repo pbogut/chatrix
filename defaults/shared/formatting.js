@@ -1,4 +1,5 @@
-import { Button, Popup, v_flex } from "gpui-base";
+import { div } from "gpui-kit";
+import { Button, Popup, h_flex, v_flex } from "gpui-base";
 import { presentation } from "chatrix";
 import { formatDraft } from "./format.js";
 
@@ -14,6 +15,20 @@ export class Formatting {
     this.input = input;
     this.label = label;
     this.focus = formats.map(() => cx.focus_handle());
+    this.selectionFocus = formats.map(() => cx.focus_handle());
+    input.on("focus", (_, cx) => { this.focused = true; this.updateSelection(cx); });
+    input.on("blur", (_, cx) => {
+      this.focused = false;
+      this.blurTask?.cancel();
+      this.blurTask = cx.timer.after(0, cx => {
+        if (!this.focused && !this.selectionFocus.some(handle => handle.is_focused())) {
+          this.selectionOpen = false; cx.notify();
+        }
+      });
+    });
+    input.on("selection", (_, cx) => this.updateSelection(cx));
+    input.on("change", (_, cx) => { this.selectionOpen = false; cx.notify(); });
+    cx.bind_keys([{keystroke:"escape", action:"dismiss-selection-formatting", context:"ChatrixSelectionFormatting > Input"}]);
     cx.bind_keys(formats.filter(format => format.key).flatMap(({key, aliases = [], name}) => [key, ...aliases].map(key => ({
       keystroke:"secondary-" + key, action:"format-" + name,
       context:"ChatrixComposer > Input",
@@ -83,8 +98,24 @@ export class Formatting {
   }
   close(cx) {
     this.focusTask?.cancel();
+    this.dismissSelection();
     this.open = false; cx.notify();
     this.input.focus();
+  }
+  selectionKey() {
+    const {start, end} = this.input.selected_range();
+    return JSON.stringify([this.input.value(), start, end]);
+  }
+  dismissSelection() {
+    this.selectionOpen = false;
+    this.dismissed = this.selectionKey();
+  }
+  updateSelection(cx) {
+    const {start, end} = this.input.selected_range(), text = this.input.value();
+    if (start === end) this.dismissed = null;
+    this.selectionOpen = !!(this.focused && !this.open && presentation().markdown
+      && text.slice(start, end).trim() && this.selectionKey() !== this.dismissed);
+    cx.notify();
   }
   link(text, start, end) {
     // Mentions already carry their Matrix link as an atomic token.
@@ -109,11 +140,38 @@ export class Formatting {
     for (const format of formats) element = element.on_action("format-" + format.name, (_, cx) => this.apply(format, cx));
     return element;
   }
+  editor(editor, colors) {
+    const anchor = this.input.selection_anchor();
+    const shown = this.selectionOpen && presentation().markdown && !this.open && anchor;
+    return div().w_full()
+      .when(!!shown, popup => popup.key_context("ChatrixSelectionFormatting")
+        .on_action("dismiss-selection-formatting", (_, cx) => this.close(cx)))
+      .child(Popup.new("selection-formatting", editor).w_full().anchor("bottom_left")
+      .when(!!shown, popup => popup.anchor_position(anchor.x, anchor.y - 2)
+        .content(h_flex().h(34).border_1().border_color(colors.border).rounded(8)
+          .bg(colors.field).text_color(colors.text).role("toolbar").accessibility_label("Selection formatting")
+          .on_mouse_down_out((_, cx) => { this.dismissSelection(); cx.notify(); })
+          .on_key_down((event, cx) => {
+            if (event.key === "escape") { this.close(cx); cx.stop_propagation(); return; }
+            if (!["left", "right", "home", "end"].includes(event.key)) return;
+            const current = this.selectionFocus.findIndex(handle => handle.is_focused());
+            this.selectionFocus[event.key === "home" ? 0 : event.key === "end" ? formats.length - 1
+              : (current + (event.key === "left" ? formats.length - 1 : 1)) % formats.length].focus();
+            cx.stop_propagation();
+          })
+          .children(formats.map((format, i) => Button.new("selection-" + format.name)
+            .accessibility_label("Selection " + format.name).tooltip(format.name).track_focus(this.selectionFocus[i])
+            .w(28).h(28).m(2).p(4).rounded(6).justify_center().cursor_pointer()
+            .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+            .on_click((_, cx) => this.apply(format, cx))
+            .child(div().font_semibold().child(["B", "I", "S", "<>", "❞", "↗"][i])))))));
+  }
   render(colors) {
     const trigger = Button.new("formatting-trigger").accessibility_label(this.label).tooltip(this.label)
       .w(26).h(26).p(4).cursor_pointer().font_semibold()
       .on_click((_, cx) => {
         if (this.open) { this.close(cx); return; }
+        this.dismissSelection();
         this.open = true; cx.notify();
         this.focusTask = cx.timer.after(0, () => {
           if (this.open) this.focus[0].focus();
