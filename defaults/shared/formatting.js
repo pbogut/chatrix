@@ -4,6 +4,7 @@ import { presentation } from "chatrix";
 const formats = [
   {name:"Bold", key:"b", marker:"**"}, {name:"Italic", key:"i", marker:"*"},
   {name:"Strike-through", marker:"<del>", suffix:"</del>"}, {name:"Code", key:"e"},
+  {name:"Insert link", key:"shift-l"},
 ];
 
 export class Formatting {
@@ -26,7 +27,9 @@ export class Formatting {
     }
     while (start < end && /\s/.test(text[start])) start++;
     while (end > start && /\s/.test(text[end - 1])) end--;
-    if (end > start) {
+    if (end > start && format.name === "Insert link") {
+      this.link(text, start, end);
+    } else if (end > start) {
       const selected = text.slice(start, end);
       let marker = format.marker, suffix = format.suffix || marker;
       if (format.name === "Code") {
@@ -62,9 +65,31 @@ export class Formatting {
       this.input.set_selected_range({start, end});
       this.input.surround_selection(marker, suffix, remove);
     }
-    this.open = false;
+    this.close(cx);
+  }
+  close(cx) {
+    this.focusTask?.cancel();
+    this.open = false; cx.notify();
     this.input.focus();
-    cx.notify();
+  }
+  link(text, start, end) {
+    // Mentions already carry their Matrix link as an atomic token.
+    if (this.input.tokens().some(span => span.range.start < end && span.range.end > start)) return;
+    const selected = text.slice(start, end), link = selected.match(/^\[([\s\S]*)\]\(([^)]*)\)$/);
+    let suffix = "]()";
+    if (link) {
+      start++; end = start + link[1].length;
+      suffix = "](" + link[2] + ")";
+    } else if (text[start - 1] === "[") {
+      suffix = text.slice(end).match(/^\]\([^)]*\)/)?.[0] || suffix;
+    }
+    const remove = text[start - 1] === "[" && text.slice(end).startsWith(suffix);
+    this.input.set_selected_range({start, end});
+    this.input.surround_selection("[", suffix, remove);
+    if (!remove) {
+      const caret = this.input.selected_range().end + 2;
+      this.input.set_selected_range({start:caret, end:caret});
+    }
   }
   bind(element) {
     for (const format of formats) element = element.on_action("format-" + format.name, (_, cx) => this.apply(format, cx));
@@ -74,16 +99,18 @@ export class Formatting {
     const trigger = Button.new("formatting-trigger").accessibility_label(this.label).tooltip(this.label)
       .w(26).h(26).p(4).cursor_pointer().font_semibold()
       .on_click((_, cx) => {
-        this.open = !this.open; cx.notify();
-        if (this.open) cx.timer.after(0, () => this.focus[0].focus());
-        else this.input.focus();
+        if (this.open) { this.close(cx); return; }
+        this.open = true; cx.notify();
+        this.focusTask = cx.timer.after(0, () => {
+          if (this.open) this.focus[0].focus();
+        });
       }).child("Aa");
     return Popup.new("formatting", trigger).anchor("bottom_left")
       .when(!!this.open, popup => popup.content(v_flex().p(6).gap(4).rounded(6).bg(colors.field).text_color(colors.text)
-        .on_mouse_down_out((_, cx) => { this.open = false; cx.notify(); })
+        .on_mouse_down_out((_, cx) => { this.focusTask?.cancel(); this.open = false; cx.notify(); })
         .on_key_down((event, cx) => {
           if (event.key === "escape") {
-            this.open = false; this.input.focus(); cx.notify(); cx.stop_propagation(); return;
+            this.close(cx); cx.stop_propagation(); return;
           }
           if (!["up", "down", "home", "end"].includes(event.key)) return;
           const current = this.focus.findIndex(handle => handle.is_focused());

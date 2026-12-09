@@ -158,6 +158,8 @@ Chatrix reveals Element's two spoilers independently, with their reasons. Elemen
 
 The same journey checks Strike-through and Code, pointer activation, End and Escape. Inline code preserves embedded backticks, multiline text becomes a fenced block, and both forms toggle back to plain text. The sent replies keep their thread relation and the room draft.
 
+Insert link places the caret in the address. `--formatting` enters a URL, removes the selected link through the menu and restores it with Undo. The sent HTML retains its label, address and thread relation. Closing the menu cancels pending menu focus so it cannot steal focus back from the draft.
+
 `--thread-activity` marks two threads read without opening them, checks both receipts on Synapse and restarts with the room draft intact. **My threads** finds replies and older threads started on another device. Reading someone else's thread does not add it.
 
 `--commands` completes a member mention and checks Bob's avatar in the picker, in the draft and after restart. Bob receives the linked Matrix ID and `m.mentions`. `--threads` checks a completed mention on a thread reply. The live suite decrypts an image with a mention in its caption.

@@ -27,8 +27,8 @@ def run(app, server, until):
         x, y, _, h = app.button_bounds("Send" if thread else "Send message", 800 if thread else 440)
         app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "type", text)
     def copy_draft(expected):
-        app.xdo("key", "ctrl+a", "ctrl+c")
         def clipboard():
+            app.xdo("key", "ctrl+a", "ctrl+c")
             copied = app.run("xclip", "-selection", "clipboard", "-o", check=False)
             return copied.returncode == 0 and copied.stdout == expected
         try:
@@ -58,6 +58,7 @@ def run(app, server, until):
     copy_draft("Marigold")
     app.press_button("Personal text formatting")
     app.press_button("Bold")
+    until("room formatting menu closed", lambda: "Bold" not in json.loads(app.accessible_controls()))
     app.xdo("key", "ctrl+i")
     copy_draft("***Marigold***")
     app.xdo("key", "Return")
@@ -82,6 +83,7 @@ def run(app, server, until):
     app.xdo("key", "Down")
     until("Italic focused", lambda: "Italic" in json.loads(app.accessible_controls("--focused")))
     app.xdo("key", "Return")
+    until("thread formatting menu closed", lambda: "Italic" not in json.loads(app.accessible_controls()))
     copy_draft("*ThreadThyme*")
     app.xdo("key", "ctrl+b")
     copy_draft("***ThreadThyme***")
@@ -109,6 +111,8 @@ def run(app, server, until):
     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
     until("formatting menu keyboard focus", lambda: "Bold" in json.loads(app.accessible_controls("--focused")))
     app.xdo("key", "End")
+    until("Insert link focused", lambda: "Insert link" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Up")
     until("Code focused", lambda: "Code" in json.loads(app.accessible_controls("--focused")))
     app.xdo("key", "Escape")
     copy_draft("Thorn")
@@ -143,6 +147,24 @@ def run(app, server, until):
     assert event["content"]["m.relates_to"]["event_id"] == root
     app.see("RoomDraft", left=440, right=800)
     print("PASS: pointer activation, End and Escape kept the draft. Strike-through and code controls preserved Undo/Redo, chose a safe backtick fence and sent multiline code with the original thread relation.", flush=True)
+
+    type_in("Sage leaf", True)
+    app.xdo("key", "ctrl+a", "ctrl+shift+l")
+    address = server + "/sage"
+    app.xdo("type", address)
+    copy_draft("[Sage leaf](" + address + ")")
+    app.press_button("Thread text formatting")
+    app.press_button("Insert link")
+    until("link menu closed", lambda: "Insert link" not in json.loads(app.accessible_controls()))
+    copy_draft("Sage leaf")
+    app.xdo("key", "ctrl+z")
+    copy_draft("[Sage leaf](" + address + ")")
+    app.xdo("key", "Return")
+    event = until("linked thread reply", lambda: message("Sage leaf"))
+    assert 'href="' + address + '"' in event["content"]["formatted_body"]
+    assert event["content"]["m.relates_to"]["event_id"] == root
+    app.see("RoomDraft", left=440, right=800)
+    print("PASS: Insert link placed the caret inside the address. Its menu action removed the link, Undo restored it, and the sent reply kept the label, URL and thread relation.", flush=True)
 
     app.xdo("key", "ctrl+comma")
     app.press_button("Preferences")

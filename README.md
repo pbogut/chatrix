@@ -116,6 +116,8 @@ With Markdown enabled, **Text formatting** offers Bold and Italic in both compos
 
 The same menu offers **Strike-through** and **Code**. Ctrl+E or Cmd+E toggles code formatting. A selection with line breaks becomes a code block; inline code uses enough backticks to preserve any backticks in the text.
 
+**Insert link**, or Ctrl+Shift+L and Cmd+Shift+L, turns selected text into a link and puts the caret in its address. Select a complete link and use the action again to keep just its label.
+
 Click **Settings** at the bottom of the spaces rail to change the theme without leaving your draft. Choose **All settings** there to open the full settings window.
 
 On Linux, press Alt or F10 to open the application menu. Use the arrow keys to choose a command or Escape to return to the draft. **Preferences > Window** can keep the menu bar visible and change whether quitting asks for confirmation.
