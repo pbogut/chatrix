@@ -93,6 +93,9 @@ if sys.argv[5:] == ["--space-people"]:
 api("PUT", "rooms/" + quote(space, safe="") + "/state/m.space.child/" + quote(room, safe=""),
     {"via": [a["user_id"].split(":", 1)[1]]}, tokens[0])
 outside = api("POST", "createRoom", {"name": "Outside space"}, tokens[0])["room_id"]
+if sys.argv[5:] == ["--space-people"]:
+    api("PUT", "rooms/" + quote(bay, safe="") + "/state/m.space.child/" + quote(outside, safe=""),
+        {"via":["chatrix.test"]}, tokens[1])
 if sys.argv[5:] == ["--element-directory"]:
     for name, topic in [("Garden Fern", "Botany"), ("Garden NSfW", "Test room"), ("Garden Moss", "Test: nsFW")]:
         api("POST", "createRoom", {"name":name, "topic":topic, "visibility":"public", "preset":"public_chat"}, tokens[1])

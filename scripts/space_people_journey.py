@@ -55,8 +55,9 @@ def chatrix(alice, until, open_element):
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
     alice.button_bounds("Space settings")
     assert "Leave Lab" not in json.loads(alice.accessible_controls())
-    for key, name in (("Down", "Space settings"), ("Down", "Space preferences"),
-                      ("Up", "Space settings"), ("Home", "Space preferences"), ("End", "Space settings")):
+    for key, name in (("Down", "Manage and explore rooms"), ("Down", "Space preferences"),
+                      ("Down", "Space settings"), ("Down", "Space home"),
+                      ("Up", "Space settings"), ("Home", "Space home"), ("End", "Space settings")):
         alice.xdo("key", key)
         until("space menu focus " + name, lambda: name in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "Return")
@@ -86,12 +87,24 @@ def chatrix(alice, until, open_element):
     for key in ("shift+F10", "Menu"):
         until("focus Lab", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
         alice.xdo("key", key)
+        until("space Home focused", lambda: "Space home" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "Down", "Down")
         until("space choice focused", lambda: "Personal space preferences" in json.loads(alice.accessible_controls("--focused")))
         alice.xdo("key", "Escape")
         until("Escape restores Lab", lambda: "Lab" in json.loads(alice.accessible_controls("--focused")))
     assert json.loads(selection.read_text()) == original
     alice.see("SpaceDraft", left=440)
     print("PASS: Lab's context preferences opened without selecting Lab and survived a personal room-list reload. The personal rail's Shift+F10 and Menu focused the choice; Escape restored the avatar and kept the chat and draft.", flush=True)
+    for action in ("Space home", "Manage and explore rooms"):
+        until("focus Lab for contents", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        alice.xdo("key", "shift+F10")
+        alice.press_button(action)
+        alice.button_bounds("Back to rooms")
+        alice.button_bounds("Encrypted workshop")
+        assert alice.selected() == original["room"]
+        alice.see("SpaceDraft", left=440)
+        alice.press_button("Back to rooms")
+    print("PASS: Home and Manage and explore selected Lab's contents through the personal rail and list, keeping the open chat and draft.", flush=True)
     alice.click("Lab", right=68)
     until("subspace member's DM in Lab", visible_dm)
     peer = open_element("--space-people")
@@ -119,6 +132,16 @@ def chatrix(alice, until, open_element):
     assert json.loads(selection.read_text()) == bay_selection, (bay_selection, json.loads(selection.read_text()))
     alice.see("SpaceDraft", left=440)
     print("PASS: Lab's owner opened Settings from its avatar. Bay's ordinary member saw Leave instead; cancelling preserved membership, selection and the draft.", flush=True)
+    until("focus Bay for exploration", lambda: alice.accessible_controls("--focus-if-present", "Bay").strip() == "focused")
+    alice.xdo("key", "shift+F10")
+    alice.press_button("Explore rooms")
+    alice.button_bounds("Back to rooms")
+    alice.press_button("Outside space")
+    until("explored Bay's joined child", lambda: alice.selected() != original["room"])
+    alice.xdo("key", "alt+Left")
+    until("returned to the original chat", lambda: alice.selected() == original["room"])
+    alice.see("SpaceDraft", left=440)
+    print("PASS: an ordinary member explored Bay's child room and returned through navigation history to the saved chat and draft.", flush=True)
     preferences()
     alice.press_button("Show space members' DMs: on")
     until("ordinary member changed Bay preferences", lambda: "Show space members' DMs: off" in json.loads(alice.accessible_controls()))
@@ -131,6 +154,8 @@ def chatrix(alice, until, open_element):
     alice.see("SpaceDraft", left=440)
     until("focus restored Lab", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
     alice.xdo("key", "shift+F10")
+    until("space Home focused after restart", lambda: "Space home" in json.loads(alice.accessible_controls("--focused")))
+    alice.xdo("key", "Down", "Down")
     until("space preference focused after restart", lambda: "Personal space preferences" in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "Return")
     alice.button_bounds("Show space members' DMs: off")

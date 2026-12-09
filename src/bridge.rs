@@ -977,6 +977,8 @@ pub fn chat(
                     crate::backend::RoomListPage::Invitation(id.into())
                 } else if let Some(id) = args.value(0)?.get("spacePreferences").and_then(HostValue::as_str) {
                     crate::backend::RoomListPage::SpacePreferences(id.into())
+                } else if let Some(id) = args.value(0)?.get("spaceContents").and_then(HostValue::as_str) {
+                    crate::backend::RoomListPage::SpaceContents(id.into())
                 } else {
                     serde_json::from_value(json!(args.string(0)?))
                         .map_err(|_| HostError::new("unknown room list page"))?

@@ -96,9 +96,11 @@ On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without 
 
 `--space-people` checks a DM with someone in a nested space. Changing People in Lab's preferences hides the DM in Lab while leaving it on Home. A subspace member can change their own preference without admin rights. Resetting Lab in Chatrix restores the DM in Element.
 
-The same journey opens preferences by right-clicking Lab while another group is selected. The shared `showRoomListPage({spacePreferences: id})` route preserves that group and the chat. Reloading personal rail and room-list mods keeps the preferences open. Shift+F10 and Menu focus the choice, Escape restores the avatar, and Enter opens it after restart.
+The same journey opens preferences by right-clicking Lab while another group is selected. The shared `showRoomListPage({spacePreferences: id})` route preserves that group and the chat. Reloading personal rail and room-list mods keeps the preferences open. Shift+F10 and Menu open the menu, arrows focus Preferences, Escape restores the avatar, and Enter opens the choice after restart.
 
 The avatar menu offers Settings when the member can edit the space's avatar, name, topic or visibility. Other members get Leave space. `--space-people` checks the owner entry against Element, follows Up/Down and Home/End through the menu, opens Settings with Enter and opens Leave with Space as an ordinary member. Cancelling keeps membership, selection and the draft.
+
+The menu's Home and Manage/Explore entries select the space and open its contents through `showRoomListPage({spaceContents: id})`. `--space-people` uses a personal rail and list for both owner entries. An ordinary member opens a child room from Explore, then uses navigation history to restore the previous chat and draft.
 
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 

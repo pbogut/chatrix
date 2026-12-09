@@ -264,7 +264,8 @@ export default class Rooms extends View {
          .child(confirm(selectedRoom(), "Leave room", leaveRoom))));
   }
   spaceContents(root, space, joined, colors) {
-    const button = (id, title, act) => div().id(id).px(6).py(4).rounded(5).bg(colors.field).cursor_pointer()
+    const button = (id, title, act) => Button.new(id).accessibility_label(title).justify_start()
+      .px(6).py(4).rounded(5).bg(colors.field).cursor_pointer().focus(el => el.border(2).border_color(colors.accent))
       .on_click((_, cx) => { if (!this.busy) act(cx); }).child(title);
     const names = new Map(joined.map(r => [r.id, r.name]));
     const edit = (id, cx) => {
@@ -286,7 +287,7 @@ export default class Rooms extends View {
       });
     };
     return root.child(v_flex().id("space-contents").size_full().overflow_y_scrollbar().gap(6)
-      .child(button("back", "Back to rooms", cx => { this.contents = null; cx.notify(); }))
+      .child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
       .child(div().font_semibold().child(space.name + " contents"))
       .when(!this.child, el => el.child(button("space-settings", "Space settings", () => openRoomSettings(space.id))))
       .when(!!this.child && space.canManageChildren, el => el.child(div().child(title(this.child)))
@@ -301,7 +302,8 @@ export default class Rooms extends View {
         .when(!space.children.length, d => d.child("No rooms in this space"))
         .children(space.children.map(id => {
           const text = title(id) + (space.childLinks[id].suggested ? " · Suggested" : "");
-          return space.canManageChildren ? button(id, text, cx => edit(id, cx)) : div().child(text);
+          return button(id, text, cx => space.canManageChildren ? edit(id, cx)
+            : this.run(cx, () => openMatrixLink("https://matrix.to/#/" + id)));
         }))
         .when(space.canManageChildren, d => d.child(div().child("Add a room or subspace"))
           .child(Input.new(this.childSearch).h(34).px(6).bg(colors.field))
@@ -496,8 +498,16 @@ export default class Rooms extends View {
         .child(chip("Cancel", false, () => showRoomListPage("rooms")))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Joining…"));
     }
-    if (page === "rooms" && this.contents && space?.id === this.contents) return this.spaceContents(root, space, joined, colors);
-    this.contents = null;
+    if (page.spaceContents) {
+      if (this.contentsTarget !== page.spaceContents) {
+        this.child = null; this.notice = ""; this.childSearch.set_value(""); this.invitee.set_value("");
+      }
+      this.contentsTarget = page.spaceContents;
+      const target = spaces.get(page.spaceContents);
+      if (target) return this.spaceContents(root, target, joined, colors);
+      return root.child("Space unavailable").child(chip("Back", false, () => showRoomListPage("rooms"), "Back to rooms"));
+    }
+    this.contentsTarget = null;
     const invites = otherRooms().filter(r => r.membership === "invited").length;
     const target = joined.find(r => r.id === this.contextRoom);
     if (page === "createSpace") {
@@ -644,7 +654,7 @@ export default class Rooms extends View {
          .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
        .child(invites ? `Manage (${invites})` : "Manage")))
       .when(!!space, el => el.child(chip("Space contents", false, cx => {
-        this.contents = space.id; this.child = null; this.notice = ""; this.childSearch.set_value(""); this.invitee.set_value(""); cx.notify();
+        showRoomListPage({spaceContents:space.id});
        })).children(space.children.filter(id => spaces.has(id) && id !== space.id).map(id =>
         div().id("subspace-" + id).cursor_pointer().py(4).on_click(() => selectSpace(id))
           .child("Subspace: " + spaces.get(id).name))))

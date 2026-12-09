@@ -335,7 +335,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         if right is not None and right <= 70:
             # Collapsed rail controls show icons. Resolve their names through
             # accessibility, then use an actual pointer click.
-            x, y, w, h = self.button_bounds(word)
+            x, y, w, h = self.button_bounds(word, left, right)
             assert left <= x < right, (word, x, right)
             self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2 + dy, "click", 1)
             return
@@ -343,8 +343,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("mousemove", "--window", self.window, int(row["left"]) + int(row["width"]) // 2,
                   int(row["top"]) + int(row["height"]) // 2 + dy, "click", 1)
 
-    def button_bounds(self, label):
-        bounds = until(label, lambda: self.accessible_controls("--bounds", label).strip())
+    def button_bounds(self, label, left=0, right=None):
+        region = () if right is None else (str(left), str(right))
+        bounds = until(label, lambda: self.accessible_controls("--bounds", label, *region).strip())
         return json.loads(bounds)
 
     def open_settings(self):
@@ -1839,7 +1840,7 @@ with ExitStack() as cleanup:
                 alice.xdo("type", "garden-iris")
             alice.click("Save")
             space = until("new space selected", lambda: (value := selected_space()) != before and value.startswith("!") and value)
-            alice.see(name)
+            alice.button_bounds(name)
             assert state(space, "m.room.create")["type"] == "m.space"
             assert state(space, "m.room.join_rules")["join_rule"] == ("public" if public else "invite")
             assert state(space, "m.room.history_visibility")["history_visibility"] == ("world_readable" if public else "invited")
@@ -1853,7 +1854,7 @@ with ExitStack() as cleanup:
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        alice.see("Iris")
+        alice.button_bounds("Iris")
         assert selected_space() == before and alice.selected() == ROOM
         print("PASS: the 40 px Create space icon opened by pointer, Space and Enter; the expanded rail showed its label. Created private and public spaces, checked state, public alias and restored selection.", flush=True)
         alice.click("contents", left=70)

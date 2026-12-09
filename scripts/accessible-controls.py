@@ -35,7 +35,14 @@ def visit(node):
     if sys.argv[2:3] == ["--focused"] and node.get_state_set().contains(Atspi.StateType.FOCUSED):
         focused.append(node.get_name())
     if node.get_role() == role:
-        buttons[node.get_name()] = node
+        # Optional horizontal bounds disambiguate a rail avatar from a child
+        # with the same name in the contents panel.
+        if sys.argv[2:3] != ["--bounds"] or len(sys.argv) < 6:
+            buttons[node.get_name()] = node
+        else:
+            rect = node.get_extents(Atspi.CoordType.WINDOW)
+            if int(sys.argv[4]) <= rect.x < int(sys.argv[5]):
+                buttons[node.get_name()] = node
     for i in range(node.get_child_count()):
         child = node.get_child_at_index(i)
         if child:

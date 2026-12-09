@@ -108,6 +108,7 @@ pub enum RoomListPage {
     Directory,
     CreateSpace,
     SpacePreferences(String),
+    SpaceContents(String),
     Invitation(String),
     LinkedRoom(navigation::LinkedRoom),
 }
