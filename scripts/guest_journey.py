@@ -37,8 +37,12 @@ def run(app, server, until, stop):
             {"type": "m.room.guest_access", "state_key": "", "content": {"guest_access": "can_join"}},
             {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
         ]}, owner)["room_id"]
-    api(f"rooms/{room}/send/m.room.message/guest-history",
-        {"msgtype": "m.text", "body": "GuestMarigold"}, owner, "PUT")
+    root = api(f"rooms/{room}/send/m.room.message/guest-history",
+        {"msgtype": "m.text", "body": "GuestMarigold"}, owner, "PUT")["event_id"]
+    api(f"rooms/{room}/send/m.room.message/guest-reply",
+        {"msgtype": "m.text", "body": "GuestClover", "m.relates_to": {
+            "rel_type": "m.thread", "event_id": root, "is_falling_back": True,
+            "m.in_reply_to": {"event_id": root}}}, owner, "PUT")
     app.click("Homeserver", 30)
     app.xdo("type", server)
     app.press_button("Continue as guest")
@@ -71,6 +75,22 @@ def run(app, server, until, stop):
     print("PASS: the guest composer offered sign-in and registration instead of unavailable sending controls; both cancellations restored the timeline.", flush=True)
     assert "Guest access not allowed" not in " ".join(row["text"] for row in app.words())
     app.run("import", "-window", app.window, str(artifacts / "guest-history.png"))
+    threads = until("room threads button", lambda: next((name for name in json.loads(app.accessible_controls())
+        if name == "Threads" or name.startswith("Threads: ")), None))
+    app.press_button(threads)
+    app.button_bounds("Sign in to view threads")
+    assert "Attach a file to thread" not in json.loads(app.accessible_controls())
+    for action, continuation in (("Sign in to view threads", "Continue to sign in"),
+                                 ("Create account to view threads", "Continue to create an account")):
+        app.press_button(action)
+        app.button_bounds(continuation)
+        app.press_button("Cancel")
+        app.button_bounds("Sign in to view threads")
+        assert json.loads(session_file.read_text())["session"] == original["session"]
+    app.run("import", "-window", app.window, str(artifacts / "guest-thread.png"))
+    app.press_button("Close")
+    assert "Guest access not allowed" not in " ".join(row["text"] for row in app.words())
+    print("PASS: the guest Threads panel offered authentication without a forbidden thread-list request. Both cancellations retained the room and guest session.", flush=True)
     print("PASS: a guest found a public room through the directory and read its history.", flush=True)
     app.button_bounds("Quick settings")
     app.xdo("key", "ctrl+comma")

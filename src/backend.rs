@@ -1974,6 +1974,7 @@ impl Actor {
                     .next_page();
             }
             Command::FilterThreads { room, mine } => {
+                ensure!(!account.guest, "sign in to view threads");
                 let room = self.timeline(&room)?.room().clone();
                 {
                     let state = self.handle.state.read().unwrap();
@@ -3294,7 +3295,7 @@ impl Actor {
     async fn refresh_room_panel(&mut self) -> Result<()> {
         self.thread_timeline = None;
         self.handle.edit(|s| s.conversation = None);
-        if matches!(
+        if !self.account.as_ref().is_some_and(|account| account.guest) && matches!(
             self.handle.state.read().unwrap().room_panel,
             Some(RoomPanel::Threads)
         ) {

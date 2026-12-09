@@ -41,6 +41,7 @@ impl Conversation {
 
 impl Actor {
     pub(super) async fn open_thread(&mut self, room: &str, root: &EventId) -> Result<()> {
+        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to view threads");
         ensure!(
             self.handle.state.read().unwrap().has_room_panel,
             "this layout has no room panel"

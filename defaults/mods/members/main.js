@@ -1,4 +1,5 @@
 import { View, div, list, image, svg } from "gpui-kit";
+import { isGuest, openSettings } from "chatrix";
 import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
@@ -140,6 +141,7 @@ export default class Members extends View {
   render(cx) {
     const people = members();
     const prefs = presentation();
+    const guest = isGuest();
     const {colors, compact, fontDelta, bigEmoji, showPollsButton, showStickersButton, timestamps, layout, imageSize} = prefs;
     const button = (id, text, action) => Button.new(id).accessibility_label(text).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
@@ -254,6 +256,12 @@ export default class Members extends View {
         .when(this.busy || !!this.error, el => el.child(this.error || "Working…"));
     }
     if (roomPanel() === "threads") {
+      if (guest) return root.gap(8)
+        .child(div().font_semibold().child("Threads"))
+        .child(div().child("Sign in or create an account to view threads."))
+        .child(button("guest-thread-login", "Sign in to view threads", () => openSettings("signIn")))
+        .child(button("guest-thread-register", "Create account to view threads", () => openSettings("register")))
+        .child(button("close", "Close", () => closeRoomPanel()));
       const thread = threadConversation();
       if (thread) {
         if (previousRoot !== thread.root || this.replyRoom !== room.id) {

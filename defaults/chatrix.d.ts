@@ -272,6 +272,7 @@ declare module "chatrix" {
   /** Rooms with unread threads, sorted by notification level then by most recent reply. */
   export function threadActivity(): {room: string; level: "activity" | "notification" | "highlight"; timestamp: number}[];
   export function loadMoreThreads(roomId: string): void;
+  /** Requires a non-guest account. Guest panels can openSettings("signIn") instead. */
   export function openThread(roomId: string, rootEventId: string): Promise<void>;
   export function threadConversation(): { root: string; rows: Row[]; atStart: boolean; sendRevision: number; draft: string; draftError: string } | null;
   export function loadEarlierReplies(roomId: string, rootEventId: string): Promise<void>;
