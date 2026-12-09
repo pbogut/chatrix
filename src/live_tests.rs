@@ -47,6 +47,36 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ensure!(!members.chunk.iter().any(|entry| entry.get_field::<String>("state_key").ok().flatten().as_deref()
         == Some(user.as_str())), "preview published guest membership");
     println!("PASS: a guest read world-readable history without creating local or server membership.");
+    let mut request = Request::new();
+    request.preset = Some(RoomPreset::PublicChat);
+    request.initial_state = vec![Raw::new(&serde_json::json!({
+        "type":"m.room.history_visibility", "state_key":"", "content":{"history_visibility":"world_readable"},
+    }))?.cast_unchecked()];
+    let linked = owner.client.create_room(request).await?;
+    let before = linked.send(RoomMessageEventContent::text_plain("BeforeMarker")).await?;
+    let marker = linked.send(RoomMessageEventContent::text_plain("PreviewMarker")).await?;
+    let after = linked.send(RoomMessageEventContent::text_plain("AfterMarker")).await?;
+    for index in 0..40 {
+        linked.send(RoomMessageEventContent::text_plain(format!("Later{index:02}"))).await?;
+    }
+    let mut request = matrix_sdk::ruma::api::client::context::get_context::v3::Request::new(
+        linked.room_id().to_owned(), marker.response.event_id.clone(),
+    );
+    request.limit = 4u32.into();
+    let context = guest.client.send(request).await?;
+    ensure!(context.event.as_ref().and_then(|event| event.get_field::<String>("event_id").ok().flatten())
+        .as_deref() == Some(marker.response.event_id.as_str()), "linked event missing from public context");
+    ensure!(context.events_before.iter().any(|event| event.get_field::<String>("event_id").ok().flatten()
+        .as_deref() == Some(before.response.event_id.as_str())), "earlier context missing");
+    ensure!(context.events_after.iter().any(|event| event.get_field::<String>("event_id").ok().flatten()
+        .as_deref() == Some(after.response.event_id.as_str())), "later context missing");
+    ensure!(guest.client.get_room(linked.room_id()).is_none(), "context created an SDK room");
+    let members = owner.client.send(
+        matrix_sdk::ruma::api::client::membership::get_member_events::v3::Request::new(linked.room_id().to_owned()),
+    ).await?;
+    ensure!(!members.chunk.iter().any(|entry| entry.get_field::<String>("state_key").ok().flatten().as_deref()
+        == Some(user.as_str())), "context published guest membership");
+    println!("PASS: an unjoined guest read an older linked event with surrounding messages without creating an SDK room or membership.");
     guest.client.join_room_by_id(room.room_id()).await?;
     guest.client.sync_once(SyncSettings::default()).await?;
     drop(guest);
