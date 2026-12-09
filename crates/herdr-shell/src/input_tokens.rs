@@ -292,6 +292,11 @@ pub(crate) const METHODS: &[(&str, &str, bool)] = &[
     ("selected_range", "(): InputRange", true),
     ("replace", "(text: string): void", false),
     (
+        "apply_edits",
+        "(edits: {range: InputRange; text: string}[], selection: InputRange): void",
+        false,
+    ),
+    (
         "surround_selection",
         "(prefix: string, suffix: string, toggle?: boolean, expanded?: InputRange): void",
         false,
@@ -368,6 +373,32 @@ macro_rules! state_binding {
                     })?;
                     Ok(Data::Null)
                 }
+                ("apply_edits", [Data::Array(values), selected]) => {
+                    let mut text = entity.read(cx).value().to_string();
+                    let mut edits = values
+                        .iter()
+                        .map(|value| {
+                            Ok((
+                                range(&text, field(value, "range")?)?,
+                                string(field(value, "text")?)?.to_owned(),
+                            ))
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    edits.sort_by_key(|(range, _)| range.start);
+                    if edits.windows(2).any(|pair| {
+                        pair[0].0.end > pair[1].0.start || pair[0].0.start == pair[1].0.start
+                    }) {
+                        bail!("input edits must be disjoint");
+                    }
+                    for (range, replacement) in edits.iter().rev() {
+                        text.replace_range(range.clone(), replacement);
+                    }
+                    let selected = range(&text, selected)?;
+                    entity.update(cx, |state, cx| {
+                        state.apply_edits(&edits, selected, window, cx)
+                    })?;
+                    Ok(Data::Null)
+                }
                 ("prefix_selected_lines", [prefix, rest @ ..]) => {
                     let prefix = string(prefix)?;
                     let (before, after) = match rest {
@@ -408,6 +439,65 @@ mod tests {
     use super::*;
     use crate::{ScriptView, ShellRuntime};
     use gpui::{AppContext as _, TestAppContext};
+
+    #[gpui::test]
+    fn batch_edits_preserve_mentions_and_reject_partial_changes(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        cx.update(|cx| runtime.set_global(cx));
+        let view_type = runtime.load_source("batch-edits", r#"
+import { View } from "gpui-kit";
+import { TextareaState, Textarea } from "gpui-base";
+export default class Draft extends View {
+  init() {
+    this.input = TextareaState.new({value:"🌻 Bob\n\nFern"});
+    this.input.replace_range_with_token({start:3, end:6}, {id:"bob", text:"Bob"});
+    let rejected = 0;
+    for (const edits of [
+      [{range:{start:4, end:5}, text:"X"}],
+      [{range:{start:0, end:3}, text:"X"}, {range:{start:2, end:4}, text:"Y"}],
+      [{range:{start:0, end:0}, text:"X"}, {range:{start:0, end:0}, text:"Y"}],
+    ]) {
+      try { this.input.apply_edits(edits, {start:0, end:0}); }
+      catch (_) { rejected++; }
+    }
+    if (rejected !== 3 || this.input.value() !== "🌻 Bob\n\nFern" || this.input.tokens().length !== 1)
+      throw new Error("invalid batch modified the input");
+    this.input.set_selected_range({start:0, end:12});
+    this.input.apply_edits([0, 6, 8, 12].map(at => ({range:{start:at, end:at}, text:"**"})),
+      {start:0, end:20});
+  }
+  render() { return Textarea.new(this.input).h(120); }
+}
+"#).unwrap();
+        let render_runtime = runtime.clone();
+        let (_, context) = cx.add_window_view(move |window, cx| {
+            let object = render_runtime.instantiate(&view_type, window, cx).unwrap();
+            let view = cx.new(|_| ScriptView::new(render_runtime, object));
+            crate::root::ShellRoot::new(view.into(), window, cx)
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        let input = runtime.entities().first_textarea().unwrap();
+        context.update(|window, cx| {
+            assert_eq!(input.read(cx).value().as_ref(), "**🌻 Bob**\n\n**Fern**");
+            assert_eq!(input.read(cx).selected_range(), 0..22);
+            assert_eq!(input.read(cx).tokens()[0].range(), 7..10);
+            input.update(cx, |state, cx| state.focus(window, cx));
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        context.simulate_keystrokes("ctrl-z");
+        context.update(|_, cx| {
+            assert_eq!(input.read(cx).value().as_ref(), "🌻 Bob\n\nFern");
+            assert_eq!(input.read(cx).selected_range(), 0..14);
+            assert_eq!(input.read(cx).tokens()[0].range(), 5..8);
+        });
+        context.simulate_keystrokes("ctrl-y");
+        context.update(|_, cx| {
+            assert_eq!(input.read(cx).value().as_ref(), "**🌻 Bob**\n\n**Fern**");
+            assert_eq!(input.read(cx).selected_range(), 0..22);
+            assert_eq!(input.read(cx).tokens()[0].range(), 7..10);
+        });
+    }
 
     #[gpui::test]
     fn formatting_a_word_restores_the_original_caret_on_undo(cx: &mut TestAppContext) {

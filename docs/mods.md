@@ -61,6 +61,8 @@ An optional UTF-16 `expanded` range lets a composer format the current word with
 
 `TextareaState.prefix_selected_lines(prefix, before?, after?)` inserts a prefix at the selection's start and after each selected newline. Optional `before` and `after` strings surround the block. The resulting block stays selected. It preserves mention tokens and records one undo step, including the original selection. Shipped composers use it for Markdown quotes.
 
+`TextareaState.apply_edits(edits, selection)` applies several edits in one undo step. Each edit has `{range: {start, end}, text}` using UTF-16 offsets in the original text. The final `selection` uses UTF-16 offsets in the resulting text. Edits may replace a whole mention token; tokens outside the replaced ranges survive. Overlapping edits, duplicate insertion points and edits that split tokens or graphemes are rejected before anything changes. Multi-paragraph emphasis uses this operation to insert or remove all its delimiters together.
+
 A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui-base`, and imports Matrix data and actions from `chatrix`. A render reads the current window state. Rust refreshes mounted panels as sync, timeline updates, or selection changes arrive.
 
 `presentation().allowPublicSpaces` reports the deployment's public-space creation choice. Use it when offering the public/private selector. `createSpace()` rejects a public request when the setting is off; private creation stays available.

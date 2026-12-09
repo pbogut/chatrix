@@ -4,7 +4,7 @@ use std::ops::Range;
 use gpui::{Context, EntityInputHandler as _, SharedString, Window};
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use super::{undo_manager::EditIntent, InputBaseState, InputModeKind};
+use super::{InputBaseState, InputModeKind, undo_manager::EditIntent};
 
 /// An application-defined reference rendered as one inline editing unit. The
 /// ID names the referenced resource; the same ID may occur more than once.
@@ -167,6 +167,7 @@ pub enum InlineTokenError {
     InvalidBoundary,
     InvalidToken,
     OverlappingTokens,
+    OverlappingEdits,
     TextMismatch,
     UnsupportedMode,
     ValidationRejected,
@@ -183,6 +184,7 @@ impl std::fmt::Display for InlineTokenError {
                 "token requires a nonempty ID, text and label without control characters"
             }
             Self::OverlappingTokens => "token ranges overlap",
+            Self::OverlappingEdits => "input edits must be disjoint",
             Self::TextMismatch => "token text does not match its range or input normalization",
             Self::UnsupportedMode => "tokens are not supported by this input mode",
             Self::ValidationRejected => "input validation rejected the content",
@@ -390,6 +392,58 @@ impl<M: InputModeKind> InputBaseState<M> {
 macro_rules! token_api {
     ($mode:ty) => {
         impl InputBaseState<$mode> {
+            /// Apply disjoint source edits as one undo step. Coordinates refer
+            /// to the original text; the final selection refers to the result.
+            /// Edits may replace whole tokens but must not split them.
+            pub fn apply_edits(
+                &mut self,
+                edits: &[(Range<usize>, String)],
+                selection: Range<usize>,
+                window: &mut Window,
+                cx: &mut Context<Self>,
+            ) -> Result<(), InlineTokenError> {
+                self.check_token_mode()?;
+                if !self.is_editable() || edits.is_empty() {
+                    return Ok(());
+                }
+                let mut edits = edits.to_vec();
+                edits.sort_by_key(|(range, _)| range.start);
+                let mut next = self.text.to_string();
+                for (range, _) in &edits {
+                    validate_range(&next, range)?;
+                    if self.normalize_token_range(range.clone()) != *range {
+                        return Err(InlineTokenError::InvalidBoundary);
+                    }
+                }
+                if edits.windows(2).any(|pair| {
+                    pair[0].0.end > pair[1].0.start || pair[0].0.start == pair[1].0.start
+                }) {
+                    return Err(InlineTokenError::OverlappingEdits);
+                }
+                for (range, text) in edits.iter().rev() {
+                    next.replace_range(range.clone(), text);
+                }
+                validate_range(&next, &selection)?;
+                if self.normalize_input(&next) != next {
+                    return Err(InlineTokenError::TextMismatch);
+                }
+                if !self.is_valid_input(&next, cx) {
+                    return Err(InlineTokenError::ValidationRejected);
+                }
+                let before = self.selections.iter().copied().collect();
+                self.undo_manager.break_transaction_coalescing();
+                self.undo_manager.begin_transaction();
+                self.replace_text_in_ranges(&edits, window, cx);
+                self.selections.remove_all_but_active();
+                let selection = self.normalize_token_range(selection);
+                self.set_selection(selection.start, selection.end);
+                let after = self.selections.iter().copied().collect();
+                self.undo_manager.record_selections(before, after);
+                self.undo_manager.commit_transaction();
+                self.scroll_to(self.cursor(), None, cx);
+                cx.notify();
+                Ok(())
+            }
             /// Add delimiters around the selection without replacing its tokens.
             /// With `toggle`, matching surrounding delimiters are removed instead.
             /// Keeps the inner text selected and records one undo transaction.

@@ -3313,6 +3313,10 @@ const BASE: &str = r#"  /** A row. */
     /** Prefix each selected line, with optional text before and after the block.
      * Preserves mention tokens, selects the resulting block and records one undo step. */
     prefix_selected_lines(prefix: string, before?: string, after?: string): void;
+    /** Apply disjoint edits in one undo step, preserving tokens outside replaced text.
+     * Edit ranges use original UTF-16 offsets; selection uses resulting offsets.
+     * Rejects overlapping edits and edits that split a token or grapheme. */
+    apply_edits(edits: {range: InputRange; text: string}[], selection: InputRange): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;
