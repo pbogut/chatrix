@@ -6,6 +6,7 @@ const settings = [
   ["showRedactions", "hideRedactions"], ["showJoinLeaves", "hideJoinLeaves"],
   ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
   ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
+  ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
@@ -20,14 +21,20 @@ export class SettingsExplorer {
   load(cx) {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
-      try { this.data = await perform("roomTimelineSettings", this.room, "read", "", ""); }
+      try {
+        [this.data, this.badges] = await Promise.all([
+          perform("roomTimelineSettings", this.room, "read", "", ""),
+          perform("badgeCountSettings", this.room, "read", ""),
+        ]);
+      }
       catch (e) { this.error = String(e.message || e); }
       this.busy = false; cx.notify();
     });
   }
   value(scope, setting = this.setting) {
-    const stored = this.data?.[scope]?.[setting[1]];
-    if (stored == null) return scope === "effective" || scope === "global" ? true : null;
+    const badges = setting[0] === "Notifications.alwaysShowBadgeCounts";
+    const stored = (badges ? this.badges : this.data)?.[scope]?.[setting[1]];
+    if (stored == null) return scope === "effective" || scope === "global" ? !badges : null;
     return setting[0] === setting[1] ? stored : !stored;
   }
   save(cx) {
@@ -41,7 +48,9 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        if (scope === "account" || scope === "device") {
+        if (name === "Notifications.alwaysShowBadgeCounts") {
+          this.badges = await perform("badgeCountSettings", this.room, scope, stored);
+        } else if (scope === "account" || scope === "device") {
           if (scope === "account") await perform("accountPreference", key, stored);
           else await perform("roomTimelineSettings", "", scope, key, stored);
           this.data = await perform("roomTimelineSettings", this.room, "read", "", "");
@@ -68,12 +77,15 @@ export class SettingsExplorer {
     }
     page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
+      const badges = this.setting[0] === "Notifications.alwaysShowBadgeCounts";
       const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
-      page.child(label("Setting: " + this.setting[0])).child(label("Default: true"))
+      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + !badges))
+        .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
         .child(label(global).role("status").accessibility_label(global))
         .child(label(effective).role("status").accessibility_label(effective))
         .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));
       for (const [scope, title] of scopes) {
+        if (badges && scope !== "personal" && scope !== "account") continue;
         if (scope === "shared" && this.setting[0] === "showReadReceipts") continue;
         page.child(label(title + ": " + JSON.stringify(this.value(scope))))
           .when(scope !== "config" && (scope !== "shared" || this.data.canPublish), el =>
@@ -85,7 +97,7 @@ export class SettingsExplorer {
       }
       return page;
     }
-    page.child(label("Timeline settings")).child(field("Filter settings", this.query));
+    page.child(label("Timeline and notification settings")).child(field("Filter settings", this.query));
     for (const setting of settings.filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
       page.child(button(setting[0], setting[0], cx => { this.setting = setting; cx.notify(); }))
         .child(label("Value: " + this.value("global", setting) + " · In this room: " + this.value("effective", setting)));

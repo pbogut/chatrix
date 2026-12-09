@@ -305,8 +305,31 @@ def settings_explorer(app, server, session, room, until):
     app.press_button("Back to settings list")
     app.press_button("showReadReceipts")
     assert "Edit Shared room" not in json.loads(app.accessible_controls())
+    app.press_button("Back to settings list")
+    app.press_button("Notifications.alwaysShowBadgeCounts")
+    effective(False, False)
+    assert not any(name in json.loads(app.accessible_controls()) for name in
+                   ("Edit Shared room", "Edit Device", "Edit Room on this device"))
+    edit("Account", "true")
+    effective(True, True)
+    edit("Your account in this room", "false")
+    effective(False, True)
+    app.press_button("Back to developer tools")
+    app.press_button("Settings explorer")
+    app.press_button("Notifications.alwaysShowBadgeCounts")
+    effective(False, True)
+    assert api("Account")["Notifications.alwaysShowBadgeCounts"] is True
+    assert api("Your account in this room")["Notifications.alwaysShowBadgeCounts"] is False
+    edit("Your account in this room", "null")
+    effective(True, True)
+    edit("Account", "null")
+    effective(False, False)
+    for scope in ("Account", "Your account in this room"):
+        stored = api(scope)
+        assert "Notifications.alwaysShowBadgeCounts" not in stored and stored["org.chatrix.keep"] == {"nested":17}, stored
     app.press_button("Back to developer tools")
     print("PASS: Settings explorer filtered timeline keys, rejected non-boolean JSON, wrote all five scopes and restored device values after restart. Null removed overrides while preserving nested data. Receipts omitted shared-room editing.", flush=True)
+    print("PASS: the compatibility badge-count key exposed only account and personal-room scopes. Reopening kept both values; resetting restored inheritance without removing unrelated nested fields.", flush=True)
 
 
 def state_explorer(app, server, session, room, copy):

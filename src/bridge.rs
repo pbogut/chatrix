@@ -1895,6 +1895,12 @@ pub fn account(
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
                 "roomUrlPreviews" => Command::RoomUrlPreviews(arg(1)?, args.boolean(2).ok()),
                 "serversInRoom" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::Servers),
+                "badgeCountSettings" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::BadgeCounts {
+                    scope:arg(2)?, value: match arg(3)?.as_str() {
+                        "" => None, "true" => Some(true), "false" => Some(false),
+                        _ => return Err(HostError::new("badge-count value must be true, false or empty")),
+                    },
+                }),
                 "exploreRoomState" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::State),
                 "readStateSource" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::StateEvent(
                     matrix_sdk::ruma::EventId::parse(args.string(2)?).map_err(|e| HostError::new(e.to_string()))?)),
