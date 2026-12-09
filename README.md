@@ -28,6 +28,8 @@ A red **!** means a send failed on this device, including in a muted room. Click
 
 With Home focused, Enter or Space selects its room group. Shift+F10 or the Menu key opens **Show all rooms in Home**. Escape closes that menu and returns focus to Home.
 
+Right-click a space avatar, or focus it and press Shift+F10, to open **Preferences** for that space without switching your room group. The People choice controls whether its members' DMs appear in that space's room list.
+
 Each room remembers its open panel on this device, including which thread you were reading. Close the panel to keep it closed on return. Press Ctrl+. or Cmd+. to reopen the last card.
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.

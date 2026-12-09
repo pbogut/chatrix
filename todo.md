@@ -96,6 +96,8 @@ On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without 
 
 `--space-people` checks a DM with someone in a nested space. Changing People in Lab's preferences hides the DM in Lab while leaving it on Home. A subspace member can change their own preference without admin rights. Resetting Lab in Chatrix restores the DM in Element.
 
+The same journey opens preferences by right-clicking Lab while another group is selected. The shared `showRoomListPage({spacePreferences: id})` route preserves that group and the chat. Reloading personal rail and room-list mods keeps the preferences open. Shift+F10 and Menu focus the choice, Escape restores the avatar, and Enter opens it after restart.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.

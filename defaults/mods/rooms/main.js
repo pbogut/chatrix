@@ -405,18 +405,20 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
-    if (this.spacePreferences && this.spacePreferences === space?.id && page === "rooms") {
-      const {enabled, inherited} = space.spacePeople;
-      return root.gap(8).child(div().font_semibold().child(space.name + " preferences"))
+    if (page.spacePreferences) {
+      const target = spaces.get(page.spacePreferences);
+      const back = chip("Back", false, () => showRoomListPage("rooms"), "Back to space rooms");
+      if (!target) return root.gap(8).child("Space unavailable").child(back);
+      const {enabled, inherited} = target.spacePeople;
+      return root.gap(8).child(div().font_semibold().child(target.name + " preferences"))
         .child(div().child("Appearance"))
         .child(chip("People: " + (enabled ? "on" : "off"), enabled,
-          cx => this.run(cx, () => setSpacePeople(space.id, !enabled)), "Show space members' DMs: " + (enabled ? "on" : "off")))
+          cx => this.run(cx, () => setSpacePeople(target.id, !enabled)), "Show space members' DMs: " + (enabled ? "on" : "off")))
         .child(div().child("Include direct messages with people in this space and its subspaces."))
-        .when(!inherited, el => el.child(chip("Use default", false, cx => this.run(cx, () => setSpacePeople(space.id)), "Use default space People setting")))
-        .child(chip("Back", false, cx => { this.spacePreferences = null; cx.notify(); }, "Back to space rooms"))
+        .when(!inherited, el => el.child(chip("Use default", false, cx => this.run(cx, () => setSpacePeople(target.id)), "Use default space People setting")))
+        .child(back)
         .when(!!this.notice, el => el.child(this.notice));
     }
-    this.spacePreferences = null;
     if (this.reordering) {
       const movable = sections.filter(section => section.custom || section.tag === "chats");
       if (showSections && this.reordering.space === group && page === "rooms" && movable.length > 1) {
@@ -631,7 +633,7 @@ export default class Rooms extends View {
           }).child(space.name + " ▾"))
         .content(v_flex().w(180).p(6).gap(4).rounded(6).bg(colors.field).text_color(colors.listText)
           .child(chip("Preferences", false, cx => {
-            this.spaceMenu = null; this.spacePreferences = space.id; this.notice = ""; cx.notify();
+            this.spaceMenu = null; this.notice = ""; cx.notify(); showRoomListPage({spacePreferences:space.id});
           }, "Space preferences"))
           .child(chip("Space settings", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id); }, "Space settings"))
           .child(chip("Leave space", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id, "leave"); }, "Leave " + space.name))))

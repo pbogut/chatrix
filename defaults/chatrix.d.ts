@@ -150,10 +150,12 @@ declare module "chatrix" {
   export function reorderRoomListSection(sourceTag: string, targetTag: string): Promise<void>;
   /** Move a joined room to a section, or back to "chats". Preserves unrelated tags. */
   export function moveRoomToSection(roomId: string, tag: string): Promise<void>;
-  export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string}
+  export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string} | {spacePreferences: string}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;
-  /** Navigation runs in request order, including after selectSpace(). */
+  /** Navigation runs in request order, including after selectSpace().
+   * spacePreferences opens the named joined space without changing the selected group or chat.
+   */
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
   export function connection(): "" | "syncing" | "online" | "offline";
   export function sidebar(): { home: boolean; allRoomsInHome: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };

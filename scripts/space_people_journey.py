@@ -1,6 +1,7 @@
 """Compare direct messages from members of a nested space in both room lists."""
 import json
 import os
+import shutil
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -37,11 +38,42 @@ def element(page):
 
 def chatrix(alice, until, open_element):
     def visible_dm():
-        return any(word["text"] == "DM" for word in alice.words(region=(74, 438)))
+        return any(name == "Workshop DM" or name.startswith("Workshop DM,")
+                   for name in json.loads(alice.accessible_controls()))
     def preferences():
         alice.press_button("Open space menu")
         alice.press_button("Space preferences")
     alice.type_message("SpaceDraft", left=440)
+    selection = alice.data / alice.session()["store"] / "selection.json"
+    original = json.loads(selection.read_text())
+    x, y, w, h = alice.button_bounds("Lab")
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
+    alice.press_button("Space preferences")
+    alice.button_bounds("Show space members' DMs: on")
+    assert json.loads(selection.read_text()) == original
+    layout = alice.config / "layout.json"
+    for mod, old, new in (("rooms", "Back to space rooms", "Personal back to space rooms"),
+                          ("spaces", "Space preferences", "Personal space preferences")):
+        personal = alice.config / ("mods/personal-" + mod)
+        shutil.copytree(alice.config / ("shipped/mods/" + mod), personal)
+        main = personal / "main.js"
+        main.write_text(main.read_text().replace('"' + old + '"', '"' + new + '"'))
+        before = layout.read_text()
+        after = before.replace('"mod":"' + mod + '"', '"mod":"personal-' + mod + '"')
+        assert before != after
+        layout.write_text(after)
+    alice.button_bounds("Personal back to space rooms")
+    alice.button_bounds("Show space members' DMs: on")
+    alice.press_button("Personal back to space rooms")
+    for key in ("shift+F10", "Menu"):
+        until("focus Lab", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        alice.xdo("key", key)
+        until("space choice focused", lambda: "Personal space preferences" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "Escape")
+        until("Escape restores Lab", lambda: "Lab" in json.loads(alice.accessible_controls("--focused")))
+    assert json.loads(selection.read_text()) == original
+    alice.see("SpaceDraft", left=440)
+    print("PASS: Lab's context preferences opened without selecting Lab and survived a personal room-list reload. The personal rail's Shift+F10 and Menu focused the choice; Escape restored the avatar and kept the chat and draft.", flush=True)
     alice.click("Lab", right=68)
     until("subspace member's DM in Lab", visible_dm)
     peer = open_element("--space-people")
@@ -57,17 +89,21 @@ def chatrix(alice, until, open_element):
     preferences()
     alice.press_button("Show space members' DMs: on")
     until("ordinary member changed Bay preferences", lambda: "Show space members' DMs: off" in json.loads(alice.accessible_controls()))
-    alice.press_button("Back to space rooms")
+    alice.press_button("Personal back to space rooms")
     until("DM hidden in Bay", lambda: not visible_dm())
     alice.click("Lab", right=68)
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     alice.start()
     alice.see("SpaceDraft", left=440)
-    preferences()
+    until("focus restored Lab", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+    alice.xdo("key", "shift+F10")
+    until("space preference focused after restart", lambda: "Personal space preferences" in json.loads(alice.accessible_controls("--focused")))
+    alice.xdo("key", "Return")
+    alice.button_bounds("Show space members' DMs: off")
     assert "Show space members' DMs: off" in json.loads(alice.accessible_controls())
     alice.press_button("Use default space People setting")
-    alice.press_button("Back to space rooms")
+    alice.press_button("Personal back to space rooms")
     until("reset includes Bay's member despite Bay's separate override", visible_dm)
     assert peer.wait(timeout=90) == 0
     session = alice.session()["session"]

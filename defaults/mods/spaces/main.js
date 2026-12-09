@@ -11,6 +11,7 @@ export default class Spaces extends View {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
     this.homeItem = cx.focus_handle();
+    this.spaceItem = cx.focus_handle();
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
@@ -79,6 +80,19 @@ export default class Spaces extends View {
             });
           }).child(label))
         .when(!!this.homeError, el => el.child(this.homeError)));
+  }
+  spaceContext(trigger, space, key, colors) {
+    return Popover.new("space-options-" + key).mouse_button("right").open(this.spaceOptions === key)
+      .track_focus(this.spaceItem)
+      .on_open_change((open, cx) => { this.spaceOptions = open ? key : null; cx.notify(); })
+      .trigger(trigger)
+      .content(v_flex().w(230).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
+        .child(div().font_semibold().truncate().child(space.name))
+        .child(Button.new("space-preferences").accessibility_label("Space preferences").track_focus(this.spaceItem)
+          .p(6).justify_start().cursor_pointer().hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+          .on_click((_, cx) => {
+            this.spaceOptions = null; cx.notify(); showRoomListPage({spacePreferences:space.id});
+          }).child("Preferences")));
   }
   threadMenu({colors, fontDelta, threadNotificationsOnly}, roomMap, expanded) {
     const unread = threadActivity().filter(a => (!threadNotificationsOnly || a.level !== "activity") && roomMap.has(a.room));
@@ -313,7 +327,8 @@ export default class Spaces extends View {
                 .focus(el => el.bg(colors.selected)).on_click((_, cx) => this.toggleBranch(path, !open, cx)).child(open ? "⌄" : "›");
               if (expanded) row.child(toggle);
             }
-             return row.child(home ? this.homeContext(entry, prefs.allRoomsInHome, colors) : entry)
+             return row.child(home ? this.homeContext(entry, prefs.allRoomsInHome, colors)
+               : s.space ? this.spaceContext(entry, s, key, colors) : entry)
                .when(!expanded && !!toggle, el => el.child(toggle))
                .when(notifications.get(s.id).level > 0, el => el.child(this.notificationBadge(s, notifications.get(s.id), colors)
                  .when(icon && !expanded, badge => badge.absolute().top(1).right(8))
