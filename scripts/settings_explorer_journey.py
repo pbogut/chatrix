@@ -5,6 +5,11 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+COMPOSER_SETTINGS = [
+    ("MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown", True),
+    ("MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji", True),
+    ("MessageComposerInput.autoReplaceEmoji", "MessageComposerInput.autoReplaceEmoji", False),
+]
 
 def element(page):
     from playwright.sync_api import expect
@@ -14,21 +19,33 @@ def element(page):
     page.keyboard.press("Enter")
     expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
 
-    def fields():
+    def fields(key="showJoinLeaves"):
         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
         composer.fill("/devtools")
         composer.press("Enter")
         page.get_by_text("Settings explorer", exact=True).click()
-        page.locator(".mx_DevTools_SettingsExplorer input").fill("showJoinLeaves")
+        page.locator(".mx_DevTools_SettingsExplorer input").fill(key)
         page.locator(".mx_DevTools_SettingsExplorer_edit").click()
         return page.locator(".mx_DevTools_content textarea")
+
+    def close():
+        button = page.get_by_role("button", name="Close dialog", exact=True)
+        button.click()
+        expect(button).not_to_be_visible()
 
     inputs = fields()
     inputs.nth(0).fill(json.dumps({"account":True, "room-account":None}))
     inputs.nth(1).fill(json.dumps({"account":False, "room-account":True}))
     page.get_by_role("button", name="Save setting values").click()
     expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
-    page.keyboard.press("Escape")
+    close()
+    for key, _, _ in COMPOSER_SETTINGS:
+        inputs = fields(key)
+        inputs.nth(0).fill(json.dumps({"account":True}))
+        inputs.nth(1).fill(json.dumps({"account":False}))
+        page.get_by_role("button", name="Save setting values").click()
+        expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
+        close()
     Path(os.environ["CHATRIX_EXPLORER_READY"]).touch()
     expect(page.locator(".mx_EventTile").get_by_text("ExplorerUpdated", exact=True)).to_be_visible(timeout=120000)
     inputs = fields()
@@ -36,6 +53,13 @@ def element(page):
     explicit = json.loads(inputs.nth(1).input_value())
     assert explicit["account"] is True and explicit["room-account"] is False, explicit
     print("PASS: Element's explorer wrote account and personal-room visibility, then read the opposite values set through Chatrix's explorer.", flush=True)
+    close()
+    for key, _, _ in COMPOSER_SETTINGS:
+        inputs = fields(key)
+        assert json.loads(inputs.nth(0).input_value())["account"] is True, key
+        assert json.loads(inputs.nth(1).input_value())["account"] is True, key
+        close()
+    print("PASS: Element's explorer disabled Markdown, emoji autocomplete and emoticon replacement, then read all three enabled by Chatrix.", flush=True)
 
 
 def chatrix(app, server, until, open_element, root):
@@ -95,8 +119,23 @@ def chatrix(app, server, until, open_element, root):
     edit("Account", "true")
     edit("Your account in this room", "false")
     effective(True, False)
+    for key, stored, _ in COMPOSER_SETTINGS:
+        app.press_button("Back to settings list")
+        app.press_button(key)
+        effective(False, False, refresh=True)
+        edit("Account", "true")
+        effective(True, True)
+        assert api(paths[0])[stored] is (key == stored)
     api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
     assert peer.wait(timeout=60) == 0
+    for key, stored, default in COMPOSER_SETTINGS:
+        app.press_button("Back to settings list")
+        app.press_button(key)
+        edit("Account", "null")
+        effective(default, default)
+        assert stored not in api(paths[0])
+    app.press_button("Back to settings list")
+    app.press_button("showJoinLeaves")
     for scope in ("Your account in this room", "Account"):
         edit(scope, "null")
     effective(True, True)

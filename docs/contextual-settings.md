@@ -35,6 +35,6 @@ The settings explorer currently covers twelve keys: six timeline visibility keys
 
 The three editing settings use device, account and deployment values. The same journey checks their visible editor effects before and after restart and reset. Another device retains the account choices. Preferences displays account values separately and offers resets for local overrides.
 
-`--settings-explorer` checks account and personal-room join/leave visibility in both directions with Element. It also checks that disabling widgets in the deployment locks Stickers while leaving Poll editable. The other registry keys and their cross-client explorer checks remain open.
+`--settings-explorer` checks account and personal-room join/leave visibility in both directions with Element. It also disables the three editing settings in Element, enables them in Chatrix and reads them back in Element. Reset preserves unrelated nested data. Disabling widgets in the deployment locks Stickers while leaving Poll editable. The other registry keys and their cross-client explorer checks remain open.
 
 The inventory is not an acceptance claim. Entries marked open still need implementation or visible cross-client checks.

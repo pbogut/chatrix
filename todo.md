@@ -122,6 +122,8 @@ The Poll and Stickers button settings expose their existing account and device o
 
 The explorer also edits Markdown, emoji autocomplete and emoticon replacement. `--devtools` checks their formatting menu, suggestion popup and replaced draft text with device overrides enabled, after restart and after reset. A second device keeps the disabled account choices. Preferences displays the account values separately from device overrides. Reset removes only the chosen values and preserves the draft and unrelated nested account data.
 
+`--settings-explorer` disables those three settings through Element's explorer, enables them through Chatrix's explorer and reads the values back in Element. Chatrix's reset restores each default and removes the underlying override, including the inverse emoji-suggestion key.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.
