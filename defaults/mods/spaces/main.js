@@ -11,7 +11,7 @@ export default class Spaces extends View {
     this.activeSpace = cx.focus_handle();
     this.branchFocus = cx.focus_handle();
     this.homeItem = cx.focus_handle();
-    this.spaceItems = Array.from({length:7}, () => cx.focus_handle());
+    this.spaceItems = Array.from({length:8}, () => cx.focus_handle());
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
@@ -81,7 +81,7 @@ export default class Spaces extends View {
           }).child(label))
         .when(!!this.homeError, el => el.child(this.homeError)));
   }
-  spaceContext(trigger, space, key, colors) {
+  spaceContext(trigger, space, key, colors, developerMode) {
     const publicSpace = space.access.join === "public", canInvite = publicSpace || space.canInvite;
     const item = (id, title, index, action, label = title) => Button.new(id).accessibility_label(label)
       .track_focus(this.spaceItems[index]).p(6).justify_start().cursor_pointer()
@@ -110,8 +110,9 @@ export default class Spaces extends View {
         .on_key_down((event, cx) => {
           if (!["up", "down", "home", "end"].includes(event.key)) return;
           if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
-          const items = this.spaceItems.filter((_, index) =>
-            (index !== 1 || canInvite) && (index < 5 || space.canManageChildren));
+          const items = [0, 1, 2, 3, 7, 4, 5, 6].filter(index =>
+            (index !== 1 || canInvite) && (index !== 7 || developerMode)
+            && (![5, 6].includes(index) || space.canManageChildren)).map(index => this.spaceItems[index]);
           const current = items.findIndex(handle => handle.is_focused());
           const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
             : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
@@ -122,6 +123,8 @@ export default class Spaces extends View {
         .when(canInvite, el => el.child(item("space-invite", "Invite", 1, invite, "Invite to " + space.name)))
         .child(item("space-contents", space.canManageChildren ? "Manage and explore rooms" : "Explore rooms", 2, contents))
         .child(item("space-preferences", "Preferences", 3, () => showRoomListPage({spacePreferences:space.id}), "Space preferences"))
+        .when(developerMode, el => el.child(item("space-timeline", "See room timeline (devtools)", 7,
+          () => selectRoom(space.id), "View timeline for " + space.name)))
         .child(item("space-settings", space.canOpenSpaceSettings ? "Settings" : "Leave space", 4,
           () => openRoomSettings(space.id, space.canOpenSpaceSettings ? "general" : "leave"),
           space.canOpenSpaceSettings ? "Space settings" : "Leave " + space.name)
@@ -365,7 +368,7 @@ export default class Spaces extends View {
               if (expanded) row.child(toggle);
             }
              return row.child(home ? this.homeContext(entry, prefs.allRoomsInHome, colors)
-               : s.space ? this.spaceContext(entry, s, key, colors) : entry)
+                : s.space ? this.spaceContext(entry, s, key, colors, appearance.developerMode) : entry)
                .when(!expanded && !!toggle, el => el.child(toggle))
                .when(notifications.get(s.id).level > 0, el => el.child(this.notificationBadge(s, notifications.get(s.id), colors)
                  .when(icon && !expanded, badge => badge.absolute().top(1).right(8))

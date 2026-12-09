@@ -3167,8 +3167,8 @@ impl Actor {
             .get_room(&RoomId::parse(id)?)
             .context("room not found")?;
         ensure!(
-            !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
-            "not a joined chat room"
+            room.state() == matrix_sdk::RoomState::Joined,
+            "not a joined room"
         );
         use matrix_sdk_ui::timeline::{TimelineEventFocusThreadMode, TimelineFocus};
         let focus = match target {
@@ -3515,7 +3515,7 @@ impl Actor {
             let (had_room, target) = {
                 let state = self.handle.state.read().unwrap();
                 let selection = &state.selection;
-                let target = rooms.iter().filter(|r| !r.space && !selection.home)
+                let target = rooms.iter().filter(|r| !selection.home && (!r.space || r.id == selection.room))
                     .min_by_key(|r| r.id != selection.room)
                     .map(|r| r.id.clone());
                 (!selection.room.is_empty(), target)

@@ -294,6 +294,8 @@ declare module "chatrix" {
   export function showAccountMenu(open: boolean): void;
   export function spaceRailExpanded(): boolean;
   export function expandSpaceRail(expanded: boolean): void;
+  /** Open a joined room's timeline, including a space's diagnostic timeline.
+   * selectSpace() only changes the room-list group. */
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
   export function members(limit?: number): Member[];

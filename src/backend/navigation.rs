@@ -35,7 +35,7 @@ impl ChatLocation {
     }
 
     fn available(&self, state: &State) -> bool {
-        (self.room.is_empty() || state.rooms.iter().any(|r| r.id == self.room && !r.space))
+        (self.room.is_empty() || state.rooms.iter().any(|r| r.id == self.room))
             && (self.space.is_empty() || state.preferences.sidebar.includes_space(&self.space)
                 || state.rooms.iter().any(|r| r.id == self.space && r.space))
     }

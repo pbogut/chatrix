@@ -1,4 +1,5 @@
 import json
+import shutil
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -29,6 +30,12 @@ def run(app, server, until, other_user):
     room_menu("DM")
     assert "Developer tools for Workshop DM" not in json.loads(app.accessible_controls())
     app.press_button("Close menu for Workshop DM")
+    until("focus Lab with developer mode off", lambda: app.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+    until("Lab focus", lambda: "Lab" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "shift+F10")
+    app.button_bounds("Space home")
+    assert "View timeline for Lab" not in json.loads(app.accessible_controls())
+    app.xdo("key", "Escape")
     compose("/devtools")
     app.press_button("Send message")
     assert copy("Copy room ID") == workshop
@@ -47,6 +54,7 @@ def run(app, server, until, other_user):
     app.xdo("key", "alt+Left")
     app.see("Roomdraft", left=440)
     print("PASS: Quick settings opened developer tools for the workshop. Home and a room with developer mode off omitted the command. Back restored the workshop draft.", flush=True)
+    space_timeline(app, server, session, workshop, until, compose)
     room_menu("DM")
     app.press_button("Developer tools for Workshop DM")
     dm = copy("Copy room ID")
@@ -169,6 +177,54 @@ def run(app, server, until, other_user):
     app.see("Peppermint", left=440)
     assert not state_visible(app)
     print("PASS: the thread toolbox revealed Heliotrope beside Geranium in the room and kept it visible after restart. A second device of the same account saw only Geranium. Switching off from another room hid the state event and kept the DM draft.", flush=True)
+
+
+def space_timeline(app, server, session, workshop, until, compose):
+    personal = app.config / "mods/personal-devspaces"
+    shutil.copytree(app.config / "shipped/mods/spaces", personal)
+    layout = app.config / "layout.json"
+    layout.write_text(layout.read_text().replace('"mod":"spaces"', '"mod":"personal-devspaces"'))
+    selection = app.data / app.session()["store"] / "selection.json"
+    original = json.loads(selection.read_text())
+    until("focus personal Lab", lambda: app.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+    until("personal Lab focused", lambda: "Lab" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "shift+F10")
+    app.button_bounds("View timeline for Lab")
+    app.xdo("key", "Down", "Down", "Down", "Down")
+    until("space timeline entry focused", lambda: "View timeline for Lab" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
+    space = until("space timeline selected", lambda: app.selected() if app.selected() != workshop else None)
+    app.button_bounds("Room info: Lab")
+    assert json.loads(selection.read_text())["space"] == original["space"]
+    endpoint = server + "/_matrix/client/v3/rooms/" + quote(space, safe="") + "/send/m.room.message/space-timeline"
+    with urlopen(Request(endpoint, b'{"msgtype":"m.text","body":"SpaceMarigold"}',
+                         {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"},
+                         method="PUT")) as response:
+        assert json.load(response)["event_id"]
+    app.see("SpaceMarigold", left=440)
+    compose("SpaceDraft")
+    app.xdo("key", "alt+Left")
+    app.see("Roomdraft", left=440)
+    assert app.selected() == workshop
+    app.xdo("key", "alt+Right")
+    app.see("SpaceMarigold", left=440)
+    app.see("SpaceDraft", left=440)
+    main = personal / "main.js"
+    main.write_text(main.read_text() + "\n// Reload while viewing a space timeline.\n")
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.button_bounds("Room info: Lab")
+    app.see("SpaceMarigold", left=440)
+    app.see("SpaceDraft", left=440)
+    assert app.selected() == space
+    app.xdo("key", "ctrl+k")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", "Encrypted workshop")
+    app.xdo("key", "Return")
+    until("workshop restored after space timeline", lambda: app.selected() == workshop)
+    app.see("Roomdraft", left=440)
+    print("PASS: developer mode exposed Lab's timeline in a personal rail. A live message stayed in that space through sync, back/forward navigation and restart. Space and workshop drafts stayed separate.", flush=True)
 
 
 def state_explorer(app, server, session, room, copy):

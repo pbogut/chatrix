@@ -110,6 +110,8 @@ The space menu's Add > Room form uses `showRoomListPage({createRoomIn: id})`. `-
 
 Add > Space uses `showRoomListPage({createSpaceIn: id})`. Private parents default to member-only access; public parents default to public access. Invitation-only access remains a separate choice. `--space-people` checks cancellation, both hierarchy links and Bob's allowed or rejected join. Public-creation restrictions and existing space administration remain covered by `--public-spaces` and `--spaces`.
 
+Developer mode adds See room timeline to the space menu. `selectRoom(spaceId)` opens that timeline without changing the room-list group. `--devtools` uses a personal rail to open Lab by keyboard, receives a live message and checks separate drafts through back/forward navigation and restart.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.
