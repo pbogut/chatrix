@@ -40,7 +40,7 @@ export class Spellcheck {
         cx.notify();
       });
     }
-    const wrapper = div().key_context("ChatrixSpelling")
+    const wrapper = div().id("spelling-editor").key_context("ChatrixSpelling")
       .on_action("spelling-menu", (_, cx) => this.open(cx))
       .on_mouse_up("right", (_, cx) => this.open(cx))
       .on_key_down((e, cx) => {

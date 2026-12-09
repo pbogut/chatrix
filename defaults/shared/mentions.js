@@ -126,7 +126,7 @@ export class MentionCompletion {
          })))));
     if (!enabled) return wrapper;
     const markdown = presentation().markdown;
-    const editorKeys = div().flex_1().min_w(0).key_context(markdown ? "ChatrixComposer ChatrixMarkdown" : "ChatrixComposer")
+    const editorKeys = div().id("composer-editor-keys").flex_1().min_w(0).key_context(markdown ? "ChatrixComposer ChatrixMarkdown" : "ChatrixComposer")
       .on_action("edit-previous", (_, cx) => {
         if (choices.length) { cx.propagate(); return; }
         editKey(this.input, selectedRoom(), thread, null, "previous", cx);

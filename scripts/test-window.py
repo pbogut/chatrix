@@ -5052,9 +5052,16 @@ with ExitStack() as cleanup:
             until("autoconversion enabled after restart", lambda: "Automatically replace plain text Emoji: on" in json.loads(alice.accessible_controls()))
             alice.press_button("Back to chat")
             def check_composer(expected):
-                alice.xdo("key", "ctrl+a", "ctrl+c")
-                until("copied draft: " + expected, lambda: alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == expected)
+                def copied():
+                    alice.xdo("key", "ctrl+a", "ctrl+c")
+                    return alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == expected
+                until("copied draft: " + expected, copied)
                 alice.xdo("key", "End")
+            def composer_ready():
+                until("send finished and draft cleared", lambda:
+                      alice.accessible_controls("--can-press", "Attach a file").strip() == "true" and
+                      alice.accessible_controls("--can-press", "Send message").strip() == "false")
+                alice.see("Write", left=440)
             alice.type_message("  Ivy  ", left=440)
             alice.see("Ivy", left=440)
             check_composer("  Ivy  ")
@@ -5086,6 +5093,7 @@ with ExitStack() as cleanup:
             alice.type_message("Literal :-) end :D", left=440)
             check_composer("Literal :-) end :D")
             alice.xdo("key", "Return")
+            composer_ready()
             alice.send("Garden :sunflower")
             alice.see("Garden", left=440)
             until("literal shortcode in the timeline", lambda: any("sunflower" in w["text"] for w in alice.words()
@@ -5099,15 +5107,16 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Tab")
             alice.xdo("type", "blooms")
             alice.xdo("key", "Return")
-            alice.see("Write", left=440)
+            composer_ready()
             alice.type_message("Fern *spores*")
             alice.xdo("key", "ctrl+a", "ctrl+e", "Return")
-            alice.see("Write", left=440)
+            composer_ready()
             alice.type_message("Field guide")
             alice.xdo("key", "ctrl+a", "ctrl+shift+l")
             alice.xdo("type", "https://example.org/ferns")
+            check_composer("[Field guide](https://example.org/ferns)")
             alice.xdo("key", "Return")
-            alice.see("Write", left=440)
+            composer_ready()
             alice.type_message("Under the canopy")
             alice.xdo("key", "shift+Return")
             alice.xdo("type", "New shoots")

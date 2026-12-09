@@ -712,10 +712,39 @@ def capture(root, output, mode):
                         page.keyboard.press("Escape")
                         expect(room.locator("code").filter(has_text="Fern *spores*")).to_be_visible(timeout=60000)
                         guide = room.get_by_role("link", name="Field guide", exact=True)
-                        expect(guide).to_have_attribute("href", "https://example.org/ferns")
+                        expect(guide).to_have_attribute("href", "https://example.org/ferns", timeout=60000)
                         quote = room.locator("blockquote").filter(has_text="Under the canopy")
                         expect(quote).to_contain_text("New shoots", timeout=60000)
                         print("PASS: Element displayed literal asterisks in code, a named link with the typed URL, and both lines of the quote.", flush=True)
+                        composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
+                        composer.fill("Poppy")
+                        composer.press("Control+a")
+                        bar = page.locator(".mx_MessageComposerFormatBar_shown")
+                        expect(bar).to_be_visible()
+                        geometry = bar.evaluate("""bar => {
+                            const selection = document.getSelection().getRangeAt(0).getBoundingClientRect();
+                            const bounds = bar.getBoundingClientRect();
+                            return {left:bounds.left, bottom:bounds.bottom, textLeft:selection.left, textTop:selection.top,
+                                buttons:[...bar.querySelectorAll('button')].map(button => {
+                                    const r = button.getBoundingClientRect();
+                                    return {width:r.width, height:r.height};
+                                })};
+                        }""")
+                        assert len(geometry["buttons"]) == 6, geometry
+                        assert all(b == {"width":28, "height":28} for b in geometry["buttons"]), geometry
+                        assert abs(geometry["left"] - geometry["textLeft"]) <= 1, geometry
+                        assert geometry["bottom"] <= geometry["textTop"], geometry
+                        page.screenshot(path=str(output / "element-selection-formatting.png"))
+                        buttons = bar.locator("button")
+                        buttons.first.focus()
+                        page.keyboard.press("ArrowRight")
+                        expect(buttons.nth(1)).to_be_focused()
+                        page.keyboard.press("Space")
+                        expect(composer).to_contain_text("Poppy")
+                        composer.press("Enter")
+                        expect(page.locator(".mx_EventTile em").filter(has_text=re.compile("^Poppy$"))).to_be_visible()
+                        expect(bar).to_have_count(0)
+                        print("PASS: Element placed six 28px formatting buttons above the selected word. Right and Space activated Italic; Enter sent the emphasized text and hid the bar.", flush=True)
                         return
                     if mode == "--emoji":
                         large = page.locator(".mx_EventTile_bigEmoji")

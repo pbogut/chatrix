@@ -144,7 +144,8 @@ export class Formatting {
   editor(editor, colors) {
     const anchor = this.input.selection_anchor();
     const shown = this.selectionOpen && presentation().markdown && !this.open && anchor;
-    return div().w_full()
+    // The conditional key handler must not change the native editor's ID path.
+    return div().id("selection-formatting-editor").w_full()
       .when(!!shown, popup => popup.key_context("ChatrixSelectionFormatting")
         .on_action("dismiss-selection-formatting", (_, cx) => this.close(cx)))
       .child(Popup.new("selection-formatting", editor).w_full().anchor("bottom_left")
@@ -153,9 +154,10 @@ export class Formatting {
           .bg(colors.background).text_color(colors.muted).role("toolbar").accessibility_label("Selection formatting")
           .on_mouse_down_out((_, cx) => { this.dismissSelection(); cx.notify(); })
           .on_key_down((event, cx) => {
+            const current = this.selectionFocus.findIndex(handle => handle.is_focused());
+            if (current < 0) return;
             if (event.key === "escape") { this.close(cx); cx.stop_propagation(); return; }
             if (!["left", "right", "home", "end"].includes(event.key)) return;
-            const current = this.selectionFocus.findIndex(handle => handle.is_focused());
             this.selectionFocus[event.key === "home" ? 0 : event.key === "end" ? formats.length - 1
               : (current + (event.key === "left" ? formats.length - 1 : 1)) % formats.length].focus();
             cx.stop_propagation();
