@@ -3982,6 +3982,8 @@ with ExitStack() as cleanup:
         alice.xdo("type", "nonexistentchat")
         alice.see("matching", left=300)
         alice.xdo("key", "Escape")
+        until("switcher closed",
+              lambda: "Close room switcher" not in json.loads(alice.accessible_controls()))
         alice.xdo("type", "en")
         alice.see("Ashen", left=440)
         alice.xdo("key", "BackSpace", "BackSpace", "ctrl+k")
@@ -4005,7 +4007,7 @@ with ExitStack() as cleanup:
         alice.xdo("key", "ctrl+slash")
         alice.see("shortcuts")
         alice.see("Shift+Enter")
-        alice.click("chat")
+        alice.press_button("Back to chat")
         alice.see("AshTree", left=440)
         assert alice.selected() == ROOM
         print("PASS: Ctrl+. reopened People and returned focus to the same draft. Ctrl+/ from the composer opened keyboard settings.", flush=True)
@@ -4073,8 +4075,8 @@ with ExitStack() as cleanup:
         until("single click restored saved width", lambda: sidebar_end() == 335)
         alice.xdo("windowsize", alice.window, 640, 740)
         until("narrow window automatically collapsed sidebar", lambda: sidebar_end() == 84)
-        alice.click("Lab")
-        alice.click("All")
+        alice.click("Lab", right=70)
+        alice.click("All", right=70)
         alice.click("Outside")
         until("room selected and narrow list collapsed", lambda: alice.selected() != ROOM and sidebar_end() == 84)
         alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-narrow.png"))
