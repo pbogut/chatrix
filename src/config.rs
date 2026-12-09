@@ -236,7 +236,7 @@ pub struct SettingDefaults {
     #[serde(rename = "MessageComposerInput.insertTrailingColon")]
     pub insert_trailing_colon: Option<bool>,
     #[serde(rename = "MessageComposerInput.ctrlEnterToSend")]
-    pub ctrl_enter_to_send: bool,
+    pub ctrl_enter_to_send: Option<bool>,
     #[serde(rename = "scrollToBottomOnMessageSent")]
     pub scroll_to_bottom_on_send: Option<bool>,
     #[serde(rename = "showCodeLineNumbers")]

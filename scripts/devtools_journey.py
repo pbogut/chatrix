@@ -370,6 +370,7 @@ def settings_explorer(app, server, session, room, until, other_user):
         ("MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown", True),
         ("MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji", True),
         ("MessageComposerInput.autoReplaceEmoji", "MessageComposerInput.autoReplaceEmoji", False),
+        ("MessageComposerInput.ctrlEnterToSend", "MessageComposerInput.ctrlEnterToSend", False),
     ]
     for key, stored, default in editing_keys:
         app.press_button(key)
@@ -381,6 +382,32 @@ def settings_explorer(app, server, session, room, until, other_user):
         assert api("Account")[stored] is (key != stored)
         app.press_button("Back to settings list")
     app.press_button("Close")
+
+    shortcut_count = 0
+    def send_shortcut(device, enabled):
+        nonlocal shortcut_count
+        shortcut_count += 1
+        previous = device.selected()
+        device.click("DM", left=70, right=438)
+        until("DM selected for send shortcut", lambda: device.selected() == room)
+        first, second = "ShortcutBirch" + str(shortcut_count), "Fir"
+        def received(body):
+            with urlopen(Request(server + "/_matrix/client/v3/rooms/" + quote(room, safe="") +
+                                 "/messages?dir=b&limit=20", headers=headers)) as response:
+                return any(event.get("content", {}).get("body") == body for event in json.load(response)["chunk"])
+        x, y, _, h = device.button_bounds("Send message")
+        device.xdo("mousemove", "--window", device.window, x - 40, y + h // 2, "click", 1, "type", first)
+        device.xdo("key", "Return")
+        if enabled:
+            device.xdo("type", second)
+            device.xdo("key", "ctrl+a", "ctrl+c")
+            until("Enter inserted a newline", lambda:
+                  device.run("xclip", "-selection", "clipboard", "-o").stdout == first + "\n" + second)
+            assert not received(first)
+            device.xdo("key", "ctrl+Return")
+        until("send shortcut delivered one event", lambda: received(first + "\n" + second if enabled else first))
+        device.xdo("key", "alt+Left")
+        until("original room restored after send shortcut", lambda: device.selected() == previous)
 
     def editing_effects(device, draft, enabled):
         controls = json.loads(device.accessible_controls())
@@ -403,6 +430,7 @@ def settings_explorer(app, server, session, room, until, other_user):
         device.xdo("key", "BackSpace", "type", draft)
         if draft:
             device.see(draft, left=440)
+        send_shortcut(device, enabled)
 
     editing_effects(app, "Roomdraft", True)
     peer = other_user("explorer-peer")
@@ -421,8 +449,9 @@ def settings_explorer(app, server, session, room, until, other_user):
     app.press_button("Preferences")
     for label in ("Enable Markdown: off", "Automatically replace plain text Emoji: off",
                   "Enable Emoji suggestions while typing: off",
-                  "Use account Markdown setting", "Use account emoji suggestions setting",
-                  "Use account emoticon replacement setting"):
+                   "Use account Markdown setting", "Use account emoji suggestions setting",
+                   "Use account emoticon replacement setting", "Use account send shortcut setting",
+                   "Require Ctrl/Cmd + Enter to send: off"):
         app.button_bounds(label)
     app.press_button("Back to chat")
     app.press_button("Quick settings")
@@ -448,6 +477,7 @@ def settings_explorer(app, server, session, room, until, other_user):
     assert api("Account")["org.chatrix.keep"] == {"nested":17}
     app.press_button("Back to developer tools")
     print("PASS: explorer Markdown, emoji autocomplete and emoticon replacement followed device overrides across restart. A second device kept the disabled account values. Resetting device overrides changed the native editor; account resets restored each default without losing the draft or unrelated fields.", flush=True)
+    print("PASS: the device send shortcut survived restart. Enter inserted a newline and Ctrl+Enter sent it; a second device and the reset device sent with Enter. Preferences kept the account choice separate and the original draft survived.", flush=True)
     print("PASS: explorer composer controls followed device over account precedence across restart. Resetting the device hid each toolbar button; resetting the account restored it and kept unrelated fields and the draft.", flush=True)
     print("PASS: Settings explorer filtered timeline keys, rejected non-boolean JSON, wrote all five scopes and restored device values after restart. Null removed overrides while preserving nested data. Receipts omitted shared-room editing.", flush=True)
     print("PASS: the compatibility badge-count key exposed only account and personal-room scopes. Reopening kept both values; resetting restored inheritance without removing unrelated nested fields.", flush=True)

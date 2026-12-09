@@ -9,6 +9,7 @@ COMPOSER_SETTINGS = [
     ("MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown", True),
     ("MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji", True),
     ("MessageComposerInput.autoReplaceEmoji", "MessageComposerInput.autoReplaceEmoji", False),
+    ("MessageComposerInput.ctrlEnterToSend", "MessageComposerInput.ctrlEnterToSend", False),
 ]
 
 def element(page):
@@ -19,10 +20,10 @@ def element(page):
     page.keyboard.press("Enter")
     expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
 
-    def fields(key="showJoinLeaves"):
+    def fields(key="showJoinLeaves", ctrl_enter=False):
         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
         composer.fill("/devtools")
-        composer.press("Enter")
+        composer.press("Control+Enter" if ctrl_enter else "Enter")
         page.get_by_text("Settings explorer", exact=True).click()
         page.locator(".mx_DevTools_SettingsExplorer input").fill(key)
         page.locator(".mx_DevTools_SettingsExplorer_edit").click()
@@ -48,18 +49,18 @@ def element(page):
         close()
     Path(os.environ["CHATRIX_EXPLORER_READY"]).touch()
     expect(page.locator(".mx_EventTile").get_by_text("ExplorerUpdated", exact=True)).to_be_visible(timeout=120000)
-    inputs = fields()
+    inputs = fields(ctrl_enter=True)
     assert json.loads(inputs.nth(0).input_value())["account"] is True
     explicit = json.loads(inputs.nth(1).input_value())
     assert explicit["account"] is True and explicit["room-account"] is False, explicit
     print("PASS: Element's explorer wrote account and personal-room visibility, then read the opposite values set through Chatrix's explorer.", flush=True)
     close()
     for key, _, _ in COMPOSER_SETTINGS:
-        inputs = fields(key)
+        inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(0).input_value())["account"] is True, key
         assert json.loads(inputs.nth(1).input_value())["account"] is True, key
         close()
-    print("PASS: Element's explorer disabled Markdown, emoji autocomplete and emoticon replacement, then read all three enabled by Chatrix.", flush=True)
+    print("PASS: Element's explorer disabled Markdown, emoji autocomplete, emoticon replacement and Ctrl+Enter to send, then read all four enabled by Chatrix.", flush=True)
 
 
 def chatrix(app, server, until, open_element, root):

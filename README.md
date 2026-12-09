@@ -56,6 +56,8 @@ The two `MessageComposerInput.show*Button` keys control Poll and Stickers. Inspe
 
 The explorer also edits Markdown, emoji autocomplete and emoticon replacement. Their device overrides affect both composers and survive restart. Preferences shows the account choices separately and offers a reset when this device overrides one.
 
+`MessageComposerInput.ctrlEnterToSend` uses device, account and deployment values in that order. The explorer can edit or remove the device override. Preferences keeps the account choice separate and offers **Use account send shortcut setting** when this device has an override.
+
 With Developer mode on, a space's menu offers **See room timeline (devtools)**. This opens the space's own Matrix events. Back and Forward switch between it and the previous room, with separate drafts.
 
 To verify another session on your account by fingerprint, copy its device ID and fingerprint from **Settings > Encryption** on that device. Enter `/verify <device-id> <fingerprint>` in the room composer on a device with your signing keys. Compare the details in the confirmation before choosing **Verify session**.

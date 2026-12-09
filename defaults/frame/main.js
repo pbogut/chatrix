@@ -1763,7 +1763,7 @@ export default class Account extends View {
         .child(toggle("MessageComposerInput.insertTrailingColon", "Insert a colon after mentions at the start of a message", p.insertTrailingColon))
         .when(!p.trailingColonInherited, el => el.child(button("reset-mention-punctuation", "Restore default mention punctuation",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.insertTrailingColon", ""))))
-        .child(toggle("MessageComposerInput.ctrlEnterToSend", "Require Ctrl/Cmd + Enter to send", p.ctrlEnterToSend))
+        .child(toggle("MessageComposerInput.ctrlEnterToSend", "Require Ctrl/Cmd + Enter to send", s.composerSettings["MessageComposerInput.ctrlEnterToSend"].accountEffective))
         .when(!p.ctrlEnterInherited, el => el.child(button("reset-send-key", "Restore default send shortcut",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.ctrlEnterToSend", ""))))
         .when(!p.markdownInherited, el => el.child(button("reset-markdown", "Restore default Markdown setting",
@@ -1772,6 +1772,7 @@ export default class Account extends View {
           ["useMarkdown", "useMarkdown", "Markdown"],
           ["suggestEmoji", "dontSuggestEmoji", "emoji suggestions"],
           ["autoReplaceEmoji", "autoReplaceEmoji", "emoticon replacement"],
+          ["ctrlEnterToSend", "ctrlEnterToSend", "send shortcut"],
         ].filter(([key]) => s.composerSettings["MessageComposerInput." + key].device != null).map(([key, stored, title]) =>
           v_flex().child(label(`This device overrides ${title}: ${s.composerSettings["MessageComposerInput." + key].effective ? "on" : "off"}`))
             .child(button("inherit-device-" + key, "Use account " + title + " setting",

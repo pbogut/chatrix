@@ -268,6 +268,11 @@ pub struct Appearance {
     )]
     pub auto_replace_emoji: Option<bool>,
     #[serde(
+        rename = "MessageComposerInput.ctrlEnterToSend",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub ctrl_enter_to_send: Option<bool>,
+    #[serde(
         rename = "scrollToBottomOnMessageSent",
         skip_serializing_if = "Option::is_none"
     )]
@@ -377,6 +382,14 @@ impl Appearance {
                 self.auto_replace_emoji,
                 account.auto_replace_emoji,
                 defaults.auto_replace_emoji,
+                false,
+                false,
+            ),
+            (
+                "MessageComposerInput.ctrlEnterToSend",
+                self.ctrl_enter_to_send,
+                account.ctrl_enter_to_send,
+                defaults.ctrl_enter_to_send,
                 false,
                 false,
             ),
@@ -601,7 +614,7 @@ impl Appearance {
             "useOnlyCurrentProfiles":self.current_profiles(account, defaults),
             "currentProfilesDeviceOverride":self.current_profiles.is_some(),"currentProfilesInherited":account.current_profiles.is_none(),
             "insertTrailingColon":account.insert_trailing_colon.or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
-            "ctrlEnterToSend":account.ctrl_enter_to_send.unwrap_or(defaults.ctrl_enter_to_send),
+            "ctrlEnterToSend":self.ctrl_enter_to_send.or(account.ctrl_enter_to_send).or(defaults.ctrl_enter_to_send).unwrap_or(false),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
             "scrollToBottomOnSend":self.scroll_to_bottom_on_send(account, defaults),
             "showCodeLineNumbers":self.show_code_line_numbers.or(account.show_code_line_numbers).or(defaults.show_code_line_numbers).unwrap_or(true),
@@ -745,6 +758,7 @@ impl Appearance {
             | "MessageComposerInput.useMarkdown"
             | "MessageComposerInput.dontSuggestEmoji"
             | "MessageComposerInput.autoReplaceEmoji"
+            | "MessageComposerInput.ctrlEnterToSend"
             | "autoplayGifs"
             | "autoplayVideo"
             | "Pill.shouldHidePillAvatar"
@@ -756,6 +770,7 @@ impl Appearance {
                     "MessageComposerInput.useMarkdown" => &mut next.markdown,
                     "MessageComposerInput.dontSuggestEmoji" => &mut next.dont_suggest_emoji,
                     "MessageComposerInput.autoReplaceEmoji" => &mut next.auto_replace_emoji,
+                    "MessageComposerInput.ctrlEnterToSend" => &mut next.ctrl_enter_to_send,
                     "autoplayGifs" => &mut next.autoplay_gifs,
                     "autoplayVideo" => &mut next.autoplay_video,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
