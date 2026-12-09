@@ -7,7 +7,8 @@
 //!
 //! Two things differ. The text is laid out from the top, because a paragraph
 //! that grows downward from a vertically centred first line jumps as it is
-//! typed. And the height is the script's: the layout default is one row even
+//! typed. The state stretches to the frame's height so its viewport respects
+//! a script's maximum height. The layout default is one row even
 //! for a textarea — being multi-line is carried by the mode, not by the layout
 //! — so `rows(...)` on the state or `.h(...)` on the frame is what makes it
 //! look like a textarea.
@@ -15,8 +16,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, InteractiveElement as _, IntoElement as _, MouseButton, ParentElement as _,
-    Refineable as _, StyleRefinement, Styled as _, div,
+    div, AnyElement, InteractiveElement as _, IntoElement as _, MouseButton, ParentElement as _,
+    Refineable as _, StyleRefinement, Styled as _,
 };
 use gpui_base::input::{InputBase, Textarea};
 
@@ -24,7 +25,7 @@ use crate::{
     engine::ShellRuntime,
     entities::EntityHandle,
     materialize::{
-        Behavior, Children, StateStyles, warn_unhonoured_a11y, with_active_and_focus, with_hover,
+        warn_unhonoured_a11y, with_active_and_focus, with_hover, Behavior, Children, StateStyles,
     },
 };
 
@@ -48,7 +49,7 @@ pub(in crate::materialize) fn textarea(
     let focus_target = state.clone();
     let mut frame = InputBase::new(("gpui-shell-textarea", handle))
         .flex()
-        .items_start()
+        .items_stretch()
         .w_full()
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             focus_target.update(cx, |state, cx| state.focus(window, cx));

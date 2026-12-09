@@ -4792,7 +4792,11 @@ impl<M: InputModeKind> Render for InputBaseState<M> {
             // than a line, like Component's Input, would cut off descenders.
             .map(|this| {
                 if self.is_multi_line() {
-                    this.h_full()
+                    if self.mode.is_auto_grow() {
+                        this.h_auto().min_h_0().flex().flex_col()
+                    } else {
+                        this.h_full()
+                    }
                 } else {
                     this.min_h_full().flex().items_center()
                 }

@@ -473,7 +473,7 @@ export default class Draft extends View {
     this.input.set_auto_grow(1, 8);
   }
   render() {
-    return div().w(300).child(Textarea.new(this.input).min_h(40).max_h(220));
+    return div().w(300).child(Textarea.new(this.input).min_h(40).max_h(220).text_size(36));
   }
 }
 "#,
@@ -502,6 +502,7 @@ export default class Draft extends View {
         context.update(|_, cx| {
             let state = input.read(cx);
             assert_eq!(state.cursor(), text.len());
+            assert!(state.input_bounds().size.height <= gpui::px(220.));
             assert!(
                 state.scroll_offset().y < gpui::px(0.),
                 "{:?}",
