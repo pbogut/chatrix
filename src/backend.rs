@@ -100,7 +100,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-#[derive(Clone, Default, Serialize, serde::Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RoomListPage {
     #[default]
@@ -282,6 +282,9 @@ pub struct State {
     pub room_state_revision: u64,
     pub narrow_navigation: bool,
     pub room_list_page: RoomListPage,
+    pub preview_update: Option<navigation::PreviewUpdate>,
+    preview_generation: u64,
+    preview_revision: u64,
     pub room_switcher_open: bool,
     pub account_menu_open: bool,
     pub space_rail_expanded: bool,
@@ -696,6 +699,7 @@ impl Backend {
             search_backfill: None,
             update_checks: None,
             session_watch: None,
+            preview_watch: None,
             crawler_delay: tokio::sync::watch::Sender::new(search::DEFAULT_DELAY_MS),
             publishing_visits: None,
             space_members: None,
@@ -807,7 +811,14 @@ impl Backend {
         }
     }
     fn edit(&self, change: impl FnOnce(&mut State)) {
-        change(&mut self.state.write().unwrap());
+        let mut state = self.state.write().unwrap();
+        let page = state.room_list_page.clone();
+        change(&mut state);
+        if page != state.room_list_page {
+            state.preview_generation = state.preview_generation.wrapping_add(1);
+            state.preview_update = None;
+        }
+        drop(state);
         let _ = self.wake.try_send(());
     }
 }
@@ -858,6 +869,7 @@ struct Actor {
     search_backfill: Option<JoinHandle<()>>,
     update_checks: Option<JoinHandle<()>>,
     session_watch: Option<JoinHandle<()>>,
+    preview_watch: Option<JoinHandle<()>>,
     crawler_delay: tokio::sync::watch::Sender<u32>,
     publishing_visits: Option<JoinHandle<()>>,
     space_members: Option<JoinHandle<()>>,
@@ -1013,7 +1025,7 @@ impl Actor {
         let account = self.account.as_ref().context("sign in first")?;
         account.forget_session()?;
         let directory = account.directory.clone();
-        for task in [self.publishing_visits.take(), self.search_backfill.take(), self.space_members.take(), self.sync.take(), self.update_checks.take(), self.session_watch.take()].into_iter().flatten() {
+        for task in [self.publishing_visits.take(), self.search_backfill.take(), self.space_members.take(), self.sync.take(), self.update_checks.take(), self.session_watch.take(), self.preview_watch.take()].into_iter().flatten() {
             task.abort();
             let _ = task.await;
         }
@@ -1336,6 +1348,9 @@ impl Actor {
         }
         let show_initial_notification_prompt = !guest && crate::updates::initial_delay(&account.directory).is_zero();
         self.account = Some(account);
+        self.preview_watch = Some(tokio::spawn(navigation::watch_preview(
+            client.clone(), self.handle.clone(), device.clone(),
+        )));
         if let Err(error) = self.load_identity_server().await {
             self.handle.edit(|s| s.notice = format!("Reading identity server: {error:#}"));
         }

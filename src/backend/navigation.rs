@@ -8,7 +8,55 @@ use matrix_sdk::{
 };
 use serde::Serialize;
 
-use super::{Actor, People, RoomListPage, State};
+use super::{Actor, Backend, People, RoomListPage, State};
+
+#[derive(Serialize)]
+pub struct PreviewUpdate {
+    pub revision: u64,
+    pub page: Option<serde_json::Value>,
+    pub error: Option<String>,
+}
+
+async fn preview_messages(client: &Client, room: OwnedRoomId, before: Option<String>) -> Result<serde_json::Value> {
+    use matrix_sdk::ruma::api::client::message::get_message_events::v3::Request;
+    let mut request = Request::backward(room);
+    request.from = before;
+    request.limit = 30u32.into();
+    request.filter.types = Some(vec!["m.room.message".into()]);
+    let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
+    let messages: Vec<_> = page.chunk.iter().rev().filter_map(|raw| {
+        preview_message(raw.deserialize_as_unchecked().ok()?)
+    }).collect();
+    Ok(serde_json::json!({"messages":messages, "next":page.end.filter(|end| end != &page.start)}))
+}
+
+pub(super) async fn watch_preview(client: Client, handle: Backend, device: String) {
+    loop {
+        let target = {
+            let state = handle.state.read().unwrap();
+            match &state.room_list_page {
+                RoomListPage::LinkedRoom(link) if state.device == device && state.connection == "online" =>
+                    Some((link.room.clone(), state.preview_generation)),
+                _ => None,
+            }
+        };
+        if let Some((room, generation)) = target {
+            let (page, error) = match preview_messages(&client, room, None).await {
+                Ok(page) => (Some(page), None),
+                Err(error) => (None, Some(error.to_string())),
+            };
+            handle.edit(|state| {
+                if state.device != device || state.preview_generation != generation { return; }
+                if state.preview_update.as_ref().is_some_and(|update| update.page == page && update.error == error) {
+                    return;
+                }
+                state.preview_revision = state.preview_revision.wrapping_add(1);
+                state.preview_update = Some(PreviewUpdate { revision: state.preview_revision, page, error });
+            });
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    }
+}
 
 fn preview_message(event: serde_json::Value) -> Option<serde_json::Value> {
     if event["type"] != "m.room.message" || event["content"]["m.relates_to"]["rel_type"] == "m.replace" {
@@ -72,7 +120,7 @@ impl ChatHistory {
     }
 }
 
-#[derive(Clone, Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct LinkedRoom {
     pub room: OwnedRoomId,
     event: Option<OwnedEventId>,
@@ -414,21 +462,11 @@ impl Actor {
     pub(super) async fn preview_linked_room_messages(
         &self, expected: &str, before: Option<String>,
     ) -> Result<serde_json::Value> {
-        use matrix_sdk::ruma::api::client::message::get_message_events::v3::Request;
-        use serde_json::json;
         let RoomListPage::LinkedRoom(link) = self.handle.state.read().unwrap().room_list_page.clone()
         else { anyhow::bail!("open a room link first"); };
         ensure!(link.room.as_str() == expected, "room link changed");
         let client = &self.account.as_ref().context("sign in first")?.client;
-        let mut request = Request::backward(link.room);
-        request.from = before;
-        request.limit = 30u32.into();
-        request.filter.types = Some(vec!["m.room.message".into()]);
-        let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
-        let messages: Vec<_> = page.chunk.iter().rev().filter_map(|raw| {
-            preview_message(raw.deserialize_as_unchecked().ok()?)
-        }).collect();
-        Ok(json!({"messages":messages, "next":page.end.filter(|end| end != &page.start)}))
+        preview_messages(client, link.room, before).await
     }
 
     pub(super) async fn preview_linked_room_event(

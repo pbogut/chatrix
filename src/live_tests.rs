@@ -188,6 +188,25 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ensure!(!backend.state.read().unwrap().rooms.iter().any(|room| room.id == public.room_id().as_str()),
         "preview API added a room to the joined list");
     println!("PASS: the preview API paged through 31 unjoined messages, concealed spoilers and removed text, and created no membership.");
+    wait(&backend, "native preview snapshot", |s| s.preview_update.as_ref().is_some_and(|update|
+        update.page.as_ref().is_some_and(|page| page["messages"].as_array().is_some_and(|messages|
+            messages.iter().any(|message| message["body"] == "Preview29"))))).await?;
+    let revision = backend.state.read().unwrap().preview_update.as_ref().unwrap().revision;
+    let live = public.send(RoomMessageEventContent::text_plain("PreviewLive")).await?;
+    wait(&backend, "live public preview", |s| s.preview_update.as_ref().is_some_and(|update|
+        update.revision > revision && update.page.as_ref().is_some_and(|page|
+            page["messages"].as_array().is_some_and(|messages|
+                messages.iter().any(|message| message["body"] == "PreviewLive"))))).await?;
+    public.redact(&live.response.event_id, None, None).await?;
+    wait(&backend, "redacted live public preview", |s| s.preview_update.as_ref().is_some_and(|update|
+        update.page.as_ref().is_some_and(|page| page["messages"].as_array().is_some_and(|messages|
+            messages.iter().any(|message| message["eventId"] == live.response.event_id.as_str()
+                && message["body"] == "Removed message"))))).await?;
+    backend.request(Command::ShowRoomListPage(crate::backend::RoomListPage::Rooms)).await?;
+    public.send(RoomMessageEventContent::text_plain("AfterPreviewClosed")).await?;
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    ensure!(backend.state.read().unwrap().preview_update.is_none(), "closed preview received an update");
+    println!("PASS: one native preview watcher received new and redacted public text; closing the link cleared its snapshot and stopped publication.");
     let private = owner.client.create_room(Request::new()).await?;
     let secret = private.send(RoomMessageEventContent::text_plain("PrivateMarker")).await?;
     backend.request(Command::Room(RoomAction::OpenLink(format!(
