@@ -602,20 +602,23 @@ def run(app, server, until, stop):
         "Authorization": "Bearer " + owner, "Content-Type": "video/mp4",
     })) as response:
         video_uri = json.load(response)["content_uri"]
-    video_event = api(f"rooms/{gallery}/send/m.room.message/preview-video", {
+    video_content = {
         "msgtype": "m.video", "body": "PreviewClip.mp4", "url": video_uri,
-        "info": {"mimetype": "video/mp4", "duration": 30000, "w": 320, "h": 180},
-    }, owner, "PUT")["event_id"]
+        "info": {"mimetype": "video/mp4", "duration": 30000, "w": 320, "h": 180,
+                 "thumbnail_url": green_image, "thumbnail_info": {"mimetype": "image/png", "w": 96, "h": 64}},
+    }
+    video_event = api(f"rooms/{gallery}/send/m.room.message/preview-video", video_content, owner, "PUT")["event_id"]
     def video_player():
         return app.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix video$", check=False).stdout.strip()
     app.button_bounds("Play preview video: PreviewClip.mp4")
+    until("preview video rendered its still thumbnail", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
     assert not video_player()
     app.press_button("Download preview video: PreviewClip.mp4")
     app.pick_file(None, save=True)
     app.button_bounds("Play preview video: PreviewClip.mp4")
     assert not video_player()
     app.see("320", left=440)
-    app.press_button("Play preview video: PreviewClip.mp4")
+    app.press_button("Play preview video thumbnail: PreviewClip.mp4")
     player = until("public preview opened the native video player", video_player)
     def video_frame():
         return tuple(subprocess.check_output(["import", "-window", player, "-resize", "1x1!", "-depth", "8", "rgb:-"], env=app.env)[:3])
@@ -632,8 +635,16 @@ def run(app, server, until, stop):
     app.xdo("windowactivate", "--sync", player)
     until("saved video kept its yellow frame", lambda: min(video_frame()[:2]) > 200)
     app.xdo("windowactivate", "--sync", app.window)
+    edited_video_content = {**video_content, "info": {**video_content["info"], "thumbnail_url": purple_image}}
+    api(f"rooms/{gallery}/send/m.room.message/preview-video-thumbnail-edit", {
+        **edited_video_content, "m.new_content": edited_video_content,
+        "m.relates_to": {"rel_type": "m.replace", "event_id": video_event},
+    }, owner, "PUT")
+    until("edited video thumbnail replaced its pixels", lambda: app.color_area((179, 79, 194), "680x740+440+0") > 5000
+          and app.color_area((54, 162, 107), "680x740+440+0") == 0)
     layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
     app.see("Personal", left=440)
+    until("personal timeline rendered the edited video thumbnail", lambda: app.color_area((179, 79, 194), "680x740+440+0") > 5000)
     assert video_player() == player
     personal_video = artifacts / "personal-original.mp4"
     app.press_button("Download preview video: PreviewClip.mp4")
@@ -664,10 +675,12 @@ def run(app, server, until, stop):
     until("redaction closed the preview video player", lambda: not video_player())
     until("redaction removed preview video control", lambda: "Play preview video: PreviewClip.mp4" not in json.loads(app.accessible_controls()))
     assert "Download preview video: PreviewClip.mp4" not in json.loads(app.accessible_controls())
+    until("redaction removed video thumbnail pixels", lambda: app.color_area((179, 79, 194), "680x740+440+0") == 0)
     layout_file.write_text(original_layout)
     app.button_bounds("Close room preview")
     print("PASS: a personal timeline played video through the shared preview API; live redaction closed its player and removed the action.", flush=True)
     print("PASS: redacting preview video while Save was open prevented the write and removed its download action.", flush=True)
+    print("PASS: video thumbnails rendered through opaque media IDs, opened the player, updated after an edit across shipped and personal timelines, and disappeared after redaction.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))
@@ -828,6 +841,10 @@ def run(app, server, until, stop):
         {**image_content, "body": "AuthenticatedPicture"}, bob, "PUT")
     app.see("AuthenticatedPicture", left=440)
     until("authenticated preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
+    api(f"rooms/{unjoined}/send/m.room.message/authenticated-video",
+        {**edited_video_content, "body": "AuthenticatedClip.mp4"}, bob, "PUT")
+    app.button_bounds("Play preview video thumbnail: AuthenticatedClip.mp4")
+    until("authenticated preview video thumbnail", lambda: app.color_area((179, 79, 194), "680x740+440+0") > 5000)
     policy_path = "user/@alice:chatrix.test/account_data/io.element.msc4278.media_preview_config"
     try:
         original_policy = api(policy_path, None, owner, "GET")
@@ -839,9 +856,12 @@ def run(app, server, until, stop):
         api(policy_path, {**original_policy, "media_previews": policy}, owner, "PUT")
         if policy == "on":
             until("account enabled public preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
+            until("account enabled public video thumbnail", lambda: app.color_area((179, 79, 194), "680x740+440+0") > 5000)
         else:
             app.see("hidden", left=440)
             until("account hid public preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") == 0)
+            until("account hid public video thumbnail", lambda: app.color_area((179, 79, 194), "680x740+440+0") == 0)
+            assert "Play preview video thumbnail: AuthenticatedClip.mp4" not in json.loads(app.accessible_controls())
     api(policy_path, original_policy, owner, "PUT")
     print("PASS: authenticated public previews respected account Off, Private-only and On media choices while keeping the open preview.", flush=True)
     stop(app.app)

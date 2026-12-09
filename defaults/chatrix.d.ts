@@ -208,7 +208,8 @@ declare module "chatrix" {
       image: {id: string; dimensions: [number, number] | null} | null;
       file: {id: string; name: string; mimeType: string | null; size: number | null} | null;
       audio: {id: string; name: string; voice: boolean; durationMs: number | null} | null;
-      video: {id: string; name: string; durationMs: number | null; dimensions: [number, number] | null} | null}[];
+      video: {id: string; name: string; durationMs: number | null; dimensions: [number, number] | null;
+        thumbnail: {id: string; dimensions: [number, number] | null} | null} | null}[];
     next: string | null;
   }
   /** Read text previews without joining. Pass next as before to load an older page. */

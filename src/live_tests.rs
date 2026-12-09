@@ -242,6 +242,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
         .write_to(&mut png, image::ImageFormat::Png)?;
     let original_image = png.into_inner();
     let upload = owner.client.media().upload(&mime::IMAGE_PNG, original_image.clone(), None).await?;
+    let thumbnail_uri = upload.content_uri.clone();
     let picture = public.send_raw("m.room.message", serde_json::json!({
         "msgtype":"m.image", "body":"PreviewPicture", "url":upload.content_uri,
         "info":{"w":96,"h":64,"mimetype":"image/png"},
@@ -286,6 +287,21 @@ async fn guest_session_reads_public_history() -> Result<()> {
     public.redact(&document.response.event_id, None, None).await?;
     backend.request(fetch_file()).await.expect_err("redacted file preview remained downloadable");
     println!("PASS: an unjoined guest read file metadata and saved original bytes through an opaque handle; redaction rejected another download request.");
+    let clip = public.send_raw("m.room.message", serde_json::json!({
+        "msgtype":"m.video", "body":"PreviewClip.mp4", "url":"mxc://chatrix.test/unfetched-video",
+        "info":{"mimetype":"video/mp4", "duration":30000, "w":320, "h":180,
+            "thumbnail_url":thumbnail_uri, "thumbnail_info":{"mimetype":"image/png", "w":96, "h":64}},
+    })).await?;
+    let video = backend.request(Command::Room(RoomAction::PreviewLinkedRoomVideo {
+        room:public.room_id().to_string(), event:clip.response.event_id.to_string(),
+    })).await?;
+    ensure!(video["video"]["dimensions"] == serde_json::json!([320,180])
+        && video["video"]["durationMs"] == 30000
+        && video["video"]["thumbnail"]["dimensions"] == serde_json::json!([96,64]), "video preview metadata missing");
+    ensure!(!video.to_string().contains("mxc://"), "video preview exposed a source");
+    let thumbnail = video["video"]["thumbnail"]["id"].as_str().context("missing video thumbnail handle")?;
+    wait(&backend, "unjoined video thumbnail", |_| backend.media.thumbnail(thumbnail).is_some()).await?;
+    println!("PASS: an unjoined guest fetched a video thumbnail through an opaque handle without fetching its video source.");
     public.redact(&picture.response.event_id, None, None).await?;
     wait(&backend, "redacted preview viewer target", |state| state.preview_images.get(picture.response.event_id.as_str())
         .is_some_and(|message| message["image"].is_null())).await?;

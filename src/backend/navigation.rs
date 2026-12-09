@@ -197,9 +197,15 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
         let file = crate::media::Download::from_message(message)?;
         let name = file.name.clone();
         let id = media.register_download(file)?;
+        let thumbnail = content.info.as_ref().and_then(|info| {
+            let id = media.register(info.thumbnail_source.clone()?, 360)?;
+            let dimensions = info.thumbnail_info.as_ref().and_then(|thumbnail| thumbnail.width.zip(thumbnail.height));
+            Some(serde_json::json!({"id":id, "dimensions":dimensions}))
+        });
         Some(serde_json::json!({"id":id, "name":name,
             "durationMs":content.info.as_ref().and_then(|info| info.duration).map(|duration| duration.as_millis() as u64),
-            "dimensions":content.info.as_ref().and_then(|info| info.width.zip(info.height))}))
+            "dimensions":content.info.as_ref().and_then(|info| info.width.zip(info.height)),
+            "thumbnail":thumbnail}))
     });
     Some(serde_json::json!({
         "eventId":event["event_id"].as_str()?, "sender":event["sender"].as_str()?,
