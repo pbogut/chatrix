@@ -2,6 +2,8 @@
 
 Baseline: Element Desktop 1.12.25. The [registry](element-settings.md) gives the storage levels for each key. The scope below is where the dialog writes. A test describes what to observe; a script name identifies an automated check.
 
+The [contextual settings audit](contextual-settings.md) maps all 17 room-scoped registry keys to controls, inheritance, reset and evidence. It also records controller exceptions and unsupported overrides.
+
 ## Room and space settings > General
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
