@@ -371,6 +371,8 @@ def settings_explorer(app, server, session, room, until, other_user):
         ("MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji", True),
         ("MessageComposerInput.autoReplaceEmoji", "MessageComposerInput.autoReplaceEmoji", False),
         ("MessageComposerInput.ctrlEnterToSend", "MessageComposerInput.ctrlEnterToSend", False),
+        ("MessageComposerInput.surroundWith", "MessageComposerInput.surroundWith", False),
+        ("MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon", True),
     ]
     for key, stored, default in editing_keys:
         app.press_button(key)
@@ -427,6 +429,15 @@ def settings_explorer(app, server, session, room, until, other_user):
             result = device.run("xclip", "-selection", "clipboard", "-o", check=False)
             return result.returncode == 0 and result.stdout == expected
         until("emoticon replacement in the focused draft", copied)
+        device.xdo("key", "BackSpace", "type", "Bud")
+        device.xdo("key", "ctrl+a", "bracketleft")
+        expected = "[Bud]" if enabled else "["
+        until("selection wrapping follows the device setting", copied)
+        device.xdo("key", "BackSpace", "type", "@bo")
+        device.press_button("Mention bob @bob:chatrix.test")
+        until("mention inserted", lambda: "Mention bob @bob:chatrix.test" not in json.loads(device.accessible_controls()))
+        expected = "[@bob:chatrix.test](<https://matrix.to/#/@bob:chatrix.test>)" + (": " if enabled else " ")
+        until("leading mention punctuation follows the device setting", copied)
         device.xdo("key", "BackSpace", "type", draft)
         if draft:
             device.see(draft, left=440)
@@ -451,7 +462,10 @@ def settings_explorer(app, server, session, room, until, other_user):
                   "Enable Emoji suggestions while typing: off",
                    "Use account Markdown setting", "Use account emoji suggestions setting",
                    "Use account emoticon replacement setting", "Use account send shortcut setting",
-                   "Require Ctrl/Cmd + Enter to send: off"):
+                   "Require Ctrl/Cmd + Enter to send: off",
+                   "Surround selected text when typing special characters: off",
+                   "Insert a colon after mentions at the start of a message: off",
+                   "Use account selection wrapping setting", "Use account mention punctuation setting"):
         app.button_bounds(label)
     app.press_button("Back to chat")
     app.press_button("Quick settings")
@@ -478,6 +492,7 @@ def settings_explorer(app, server, session, room, until, other_user):
     app.press_button("Back to developer tools")
     print("PASS: explorer Markdown, emoji autocomplete and emoticon replacement followed device overrides across restart. A second device kept the disabled account values. Resetting device overrides changed the native editor; account resets restored each default without losing the draft or unrelated fields.", flush=True)
     print("PASS: the device send shortcut survived restart. Enter inserted a newline and Ctrl+Enter sent it; a second device and the reset device sent with Enter. Preferences kept the account choice separate and the original draft survived.", flush=True)
+    print("PASS: device overrides wrapped selected text and added leading-mention punctuation before and after restart. A second device and device reset kept both account choices off; Preferences separated the choices and account reset restored each default.", flush=True)
     print("PASS: explorer composer controls followed device over account precedence across restart. Resetting the device hid each toolbar button; resetting the account restored it and kept unrelated fields and the draft.", flush=True)
     print("PASS: Settings explorer filtered timeline keys, rejected non-boolean JSON, wrote all five scopes and restored device values after restart. Null removed overrides while preserving nested data. Receipts omitted shared-room editing.", flush=True)
     print("PASS: the compatibility badge-count key exposed only account and personal-room scopes. Reopening kept both values; resetting restored inheritance without removing unrelated nested fields.", flush=True)

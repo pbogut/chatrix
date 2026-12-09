@@ -273,6 +273,16 @@ pub struct Appearance {
     )]
     pub ctrl_enter_to_send: Option<bool>,
     #[serde(
+        rename = "MessageComposerInput.surroundWith",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub surround_with: Option<bool>,
+    #[serde(
+        rename = "MessageComposerInput.insertTrailingColon",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub insert_trailing_colon: Option<bool>,
+    #[serde(
         rename = "scrollToBottomOnMessageSent",
         skip_serializing_if = "Option::is_none"
     )]
@@ -391,6 +401,22 @@ impl Appearance {
                 account.ctrl_enter_to_send,
                 defaults.ctrl_enter_to_send,
                 false,
+                false,
+            ),
+            (
+                "MessageComposerInput.surroundWith",
+                self.surround_with,
+                account.surround_with,
+                defaults.surround_with,
+                false,
+                false,
+            ),
+            (
+                "MessageComposerInput.insertTrailingColon",
+                self.insert_trailing_colon,
+                account.insert_trailing_colon,
+                defaults.insert_trailing_colon,
+                true,
                 false,
             ),
         ] {
@@ -607,13 +633,13 @@ impl Appearance {
             "readMarkerOutOfViewThresholdMsInherited":self.read_marker_out_of_view_threshold_ms.is_none(),
             "userTimezone":self.timezone().map(|tz| tz.name()),
             "autoReplaceEmoji":self.auto_replace_emoji.or(account.auto_replace_emoji).or(defaults.auto_replace_emoji).unwrap_or(false),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
-            "surroundWith":account.surround_with.unwrap_or(defaults.surround_with),"surroundWithInherited":account.surround_with.is_none(),
+            "surroundWith":self.surround_with.or(account.surround_with).or(defaults.surround_with).unwrap_or(false),"surroundWithInherited":account.surround_with.is_none(),
             "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
             "showMentionAvatars":!self.hide_mention_avatars.or(account.hide_mention_avatars).unwrap_or(defaults.hide_mention_avatars),
             "mentionAvatarsDeviceOverride":self.hide_mention_avatars.is_some(),"mentionAvatarsInherited":account.hide_mention_avatars.is_none(),
             "useOnlyCurrentProfiles":self.current_profiles(account, defaults),
             "currentProfilesDeviceOverride":self.current_profiles.is_some(),"currentProfilesInherited":account.current_profiles.is_none(),
-            "insertTrailingColon":account.insert_trailing_colon.or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
+            "insertTrailingColon":self.insert_trailing_colon.or(account.insert_trailing_colon).or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
             "ctrlEnterToSend":self.ctrl_enter_to_send.or(account.ctrl_enter_to_send).or(defaults.ctrl_enter_to_send).unwrap_or(false),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
             "scrollToBottomOnSend":self.scroll_to_bottom_on_send(account, defaults),
@@ -759,6 +785,8 @@ impl Appearance {
             | "MessageComposerInput.dontSuggestEmoji"
             | "MessageComposerInput.autoReplaceEmoji"
             | "MessageComposerInput.ctrlEnterToSend"
+            | "MessageComposerInput.surroundWith"
+            | "MessageComposerInput.insertTrailingColon"
             | "autoplayGifs"
             | "autoplayVideo"
             | "Pill.shouldHidePillAvatar"
@@ -771,6 +799,8 @@ impl Appearance {
                     "MessageComposerInput.dontSuggestEmoji" => &mut next.dont_suggest_emoji,
                     "MessageComposerInput.autoReplaceEmoji" => &mut next.auto_replace_emoji,
                     "MessageComposerInput.ctrlEnterToSend" => &mut next.ctrl_enter_to_send,
+                    "MessageComposerInput.surroundWith" => &mut next.surround_with,
+                    "MessageComposerInput.insertTrailingColon" => &mut next.insert_trailing_colon,
                     "autoplayGifs" => &mut next.autoplay_gifs,
                     "autoplayVideo" => &mut next.autoplay_video,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,

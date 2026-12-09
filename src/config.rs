@@ -228,7 +228,7 @@ pub struct SettingDefaults {
     #[serde(rename = "MessageComposerInput.showStickersButton")]
     pub show_stickers_button: Option<bool>,
     #[serde(rename = "MessageComposerInput.surroundWith")]
-    pub surround_with: bool,
+    pub surround_with: Option<bool>,
     #[serde(rename = "MessageComposerInput.useMarkdown")]
     pub markdown: Option<bool>,
     #[serde(rename = "MessageComposerInput.dontSuggestEmoji")]

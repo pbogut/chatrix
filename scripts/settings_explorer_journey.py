@@ -2,7 +2,7 @@
 import json
 import os
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 COMPOSER_SETTINGS = [
@@ -10,10 +10,19 @@ COMPOSER_SETTINGS = [
     ("MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji", True),
     ("MessageComposerInput.autoReplaceEmoji", "MessageComposerInput.autoReplaceEmoji", False),
     ("MessageComposerInput.ctrlEnterToSend", "MessageComposerInput.ctrlEnterToSend", False),
+    ("MessageComposerInput.surroundWith", "MessageComposerInput.surroundWith", False),
+    ("MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon", True),
 ]
+MENTION_PUNCTUATION = "MessageComposerInput.insertTrailingColon"
 
 def element(page):
     from playwright.sync_api import expect
+    page.on("requestfailed", lambda request: print(
+        "Element request failed:", request.method, urlsplit(request.url).path, request.failure, flush=True))
+    page.on("response", lambda response: print(
+        "Element HTTP error:", response.status, urlsplit(response.url).path, flush=True)
+        if response.status >= 400 and "/_matrix/client/" in response.url else None)
+    page.on("pageerror", lambda error: print("Element page error:", str(error), flush=True))
     page.keyboard.press("Control+k")
     page.keyboard.type("Workshop DM")
     page.locator(".mx_SpotlightDialog_option").filter(has_text="Workshop DM").first.wait_for()
@@ -41,9 +50,14 @@ def element(page):
     expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
     close()
     for key, _, _ in COMPOSER_SETTINGS:
+        print("Element setting:", key, flush=True)
         inputs = fields(key)
-        inputs.nth(0).fill(json.dumps({"account":True}))
-        inputs.nth(1).fill(json.dumps({"account":False}))
+        # Element rewrites missing mention punctuation to true while handling sync.
+        # Change it to false, then true. Null and unchanged writes can wait forever
+        # for the setter's sync echo. Other keys start without an account override.
+        initial = key == MENTION_PUNCTUATION
+        inputs.nth(0).fill(json.dumps({"account":not initial}))
+        inputs.nth(1).fill(json.dumps({"account":initial}))
         page.get_by_role("button", name="Save setting values").click()
         expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
         close()
@@ -57,10 +71,10 @@ def element(page):
     close()
     for key, _, _ in COMPOSER_SETTINGS:
         inputs = fields(key, ctrl_enter=True)
-        assert json.loads(inputs.nth(0).input_value())["account"] is True, key
-        assert json.loads(inputs.nth(1).input_value())["account"] is True, key
+        assert json.loads(inputs.nth(0).input_value())["account"] is (key != MENTION_PUNCTUATION), key
+        assert json.loads(inputs.nth(1).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         close()
-    print("PASS: Element's explorer disabled Markdown, emoji autocomplete, emoticon replacement and Ctrl+Enter to send, then read all four enabled by Chatrix.", flush=True)
+    print("PASS: Element's explorer wrote all six composer settings, then read the opposite account values set through Chatrix.", flush=True)
 
 
 def chatrix(app, server, until, open_element, root):
@@ -123,10 +137,11 @@ def chatrix(app, server, until, open_element, root):
     for key, stored, _ in COMPOSER_SETTINGS:
         app.press_button("Back to settings list")
         app.press_button(key)
-        effective(False, False, refresh=True)
-        edit("Account", "true")
-        effective(True, True)
-        assert api(paths[0])[stored] is (key == stored)
+        initial = key == MENTION_PUNCTUATION
+        effective(initial, initial, refresh=True)
+        edit("Account", json.dumps(not initial))
+        effective(not initial, not initial)
+        assert api(paths[0])[stored] is (not initial if key == stored else initial)
     api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
     assert peer.wait(timeout=60) == 0
     for key, stored, default in COMPOSER_SETTINGS:

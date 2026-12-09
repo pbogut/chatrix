@@ -1750,7 +1750,7 @@ export default class Account extends View {
         .when(p.pollsButtonDeviceOverride, el => el.child(button("reset-device-poll", "Use account polls button",
           cx => this.run(cx, "appearance", "MessageComposerInput.showPollsButton", ""))))
         .child(toggle("MessageComposerInput.useMarkdown", "Enable Markdown", s.composerSettings["MessageComposerInput.useMarkdown"].accountEffective))
-        .child(toggle("MessageComposerInput.surroundWith", "Surround selected text when typing special characters", p.surroundWith))
+        .child(toggle("MessageComposerInput.surroundWith", "Surround selected text when typing special characters", s.composerSettings["MessageComposerInput.surroundWith"].accountEffective))
         .when(!p.surroundWithInherited, el => el.child(button("reset-surround-with", "Restore default selection wrapping",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.surroundWith", ""))))
         .child(toggle("MessageComposerInput.autoReplaceEmoji", "Automatically replace plain text Emoji", s.composerSettings["MessageComposerInput.autoReplaceEmoji"].accountEffective))
@@ -1760,7 +1760,7 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "MessageComposerInput.dontSuggestEmoji", String(s.composerSettings["MessageComposerInput.suggestEmoji"].accountEffective))))
         .when(!p.suggestEmojiInherited, el => el.child(button("reset-emoji", "Use inherited emoji suggestions",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.dontSuggestEmoji", ""))))
-        .child(toggle("MessageComposerInput.insertTrailingColon", "Insert a colon after mentions at the start of a message", p.insertTrailingColon))
+        .child(toggle("MessageComposerInput.insertTrailingColon", "Insert a colon after mentions at the start of a message", s.composerSettings["MessageComposerInput.insertTrailingColon"].accountEffective))
         .when(!p.trailingColonInherited, el => el.child(button("reset-mention-punctuation", "Restore default mention punctuation",
           cx => this.run(cx, "accountPreference", "MessageComposerInput.insertTrailingColon", ""))))
         .child(toggle("MessageComposerInput.ctrlEnterToSend", "Require Ctrl/Cmd + Enter to send", s.composerSettings["MessageComposerInput.ctrlEnterToSend"].accountEffective))
@@ -1773,6 +1773,8 @@ export default class Account extends View {
           ["suggestEmoji", "dontSuggestEmoji", "emoji suggestions"],
           ["autoReplaceEmoji", "autoReplaceEmoji", "emoticon replacement"],
           ["ctrlEnterToSend", "ctrlEnterToSend", "send shortcut"],
+          ["surroundWith", "surroundWith", "selection wrapping"],
+          ["insertTrailingColon", "insertTrailingColon", "mention punctuation"],
         ].filter(([key]) => s.composerSettings["MessageComposerInput." + key].device != null).map(([key, stored, title]) =>
           v_flex().child(label(`This device overrides ${title}: ${s.composerSettings["MessageComposerInput." + key].effective ? "on" : "off"}`))
             .child(button("inherit-device-" + key, "Use account " + title + " setting",
