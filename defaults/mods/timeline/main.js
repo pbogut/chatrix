@@ -435,9 +435,9 @@ export default class Timeline extends View {
     const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = prefs;
     const linked = roomListPage().linkedRoom;
     if (linked) {
-      if (this.preview?.room !== linked.room) {
-        const preview = this.preview = new RoomPreview(linked.room);
-        cx.timer.after(0, cx => { if (this.preview === preview) preview.load(cx); });
+      if (this.preview?.room !== linked.room || this.preview.event !== linked.event) {
+        const preview = this.preview = new RoomPreview(linked.room, linked.event);
+        cx.timer.after(0, cx => { if (this.preview === preview) preview.load(cx, preview.event ? "linked" : "latest"); });
       }
       return this.preview.render(colors, fontDelta);
     }

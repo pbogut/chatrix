@@ -38,8 +38,10 @@ def run(app, server, until, stop):
             {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
         ]}, owner)["room_id"]
     for index in range(31):
-        api(f"rooms/{room}/send/m.room.message/preview-seed-{index}",
-            {"msgtype": "m.text", "body": f"PreviewSeed{index:02}"}, owner, "PUT")
+        seed = api(f"rooms/{room}/send/m.room.message/preview-seed-{index}",
+            {"msgtype": "m.text", "body": f"PreviewSeed{index:02}"}, owner, "PUT")["event_id"]
+        if index == 0:
+            oldest = seed
     root = api(f"rooms/{room}/send/m.room.message/guest-history",
         {"msgtype": "m.text", "body": "GuestMarigold"}, owner, "PUT")["event_id"]
     api(f"rooms/{room}/send/m.room.message/guest-reply",
@@ -122,6 +124,25 @@ def run(app, server, until, stop):
     app.press_button("Explore Public Rooms")
     assert "Close room preview" not in json.loads(app.accessible_controls())
     print("PASS: the unjoined room preview showed public messages, loaded an older page and refreshed a new message without joining. Previous room actions and sending controls were absent; cancelling registration kept the preview.", flush=True)
+    app.click("Name", left=70, right=438)
+    app.xdo("type", "https://matrix.to/#/" + room + "/" + oldest)
+    app.press_button("Open Matrix link")
+    app.see("PreviewSeed00", left=440)
+    app.see("PreviewSeed01", left=440)
+    app.press_button("Refresh preview history")
+    app.see("PreviewLarkspur", left=440)
+    app.press_button("Show linked message")
+    app.see("PreviewSeed00", left=440)
+    stop(app.app)
+    app.start()
+    app.see("PreviewSeed00", left=440)
+    app.button_bounds("Show linked message")
+    app.run("import", "-window", app.window, str(artifacts / "linked-event-preview.png"))
+    members = api(f"rooms/{room}/members", None, owner, "GET")["chunk"]
+    assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
+    app.press_button("Close room preview")
+    app.press_button("Explore Public Rooms")
+    print("PASS: an unjoined event link opened its older message and nearby history. Latest messages and Linked message switched views; restart restored the target without membership.", flush=True)
     app.click("Name", left=70, right=438)
     app.xdo("type", "https://matrix.to/#/!missing:chatrix.test")
     app.press_button("Open Matrix link")

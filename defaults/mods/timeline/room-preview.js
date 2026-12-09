@@ -1,23 +1,29 @@
 import { div, list } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText } from "gpui-base";
-import { previewLinkedRoomMessages, roomListPage, showRoomListPage, formatTimestamp } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, roomListPage, showRoomListPage, formatTimestamp } from "chatrix";
 
 export class RoomPreview {
-  constructor(room) {
-    this.room = room; this.messages = []; this.busy = false; this.loaded = false;
+  constructor(room, event) {
+    this.room = room; this.event = event; this.messages = []; this.busy = false; this.loaded = false;
   }
-  load(cx, older = false) {
+  load(cx, mode = "latest") {
     if (this.busy) return;
-    this.busy = true; this.error = ""; cx.notify();
+    const older = mode === "older";
+    this.busy = true; this.error = ""; this.scrollTo = undefined; cx.notify();
     cx.spawn(async cx => {
       try {
-        const page = await previewLinkedRoomMessages(this.room, older ? this.next : "");
-        if (roomListPage().linkedRoom?.room !== this.room) return;
+        const page = mode === "linked"
+          ? await previewLinkedRoomEvent(this.room, this.event)
+          : await previewLinkedRoomMessages(this.room, older ? this.next : "");
+        const link = roomListPage().linkedRoom;
+        if (link?.room !== this.room || link.event !== this.event) return;
         const existing = new Set(older ? this.messages.map(message => message.eventId) : []);
         const added = page.messages.filter(message => !existing.has(message.eventId));
         this.messages = older ? [...added, ...this.messages] : added;
         this.next = page.next; this.loaded = true;
-        this.scrollTo = older ? 0 : this.messages.length;
+        this.focus = page.focus || (older ? this.focus : null);
+        this.scrollTo = page.focus ? this.messages.findIndex(message => message.eventId === page.focus)
+          : older ? 0 : this.messages.length;
       } catch (e) { this.error = String(e.message || e); }
       finally { this.busy = false; cx.notify(); }
     });
@@ -31,16 +37,19 @@ export class RoomPreview {
       .child(v_flex().p(12).gap(8)
         .child(div().font_semibold().child("Text history preview"))
         .child(h_flex().flex_wrap().gap(8)
-          .child(button("refresh-preview-history", "Refresh preview history", "Refresh", cx => this.load(cx)))
+          .child(button("refresh-preview-history", "Refresh preview history", this.event ? "Latest messages" : "Refresh", cx => this.load(cx)))
+          .when(!!this.event, el => el.child(button("linked-preview-message", "Show linked message", "Linked message", cx => this.load(cx, "linked"))))
           .child(button("close-preview-history", "Close room preview", "Close preview", () => showRoomListPage("rooms"), false))))
       .when(!!this.error, el => el.child(div().px(12).child("History unavailable: " + this.error)))
       .when(this.busy, el => el.child(div().px(12).child("Loading history…")))
       .when(this.loaded && !this.messages.length, el => el.child(div().p(12).child("No messages in this page.")))
-      .when(!!this.next, el => el.child(button("older-preview-history", "Load earlier preview messages", "Load earlier messages", cx => this.load(cx, true))))
-      .child(div().flex_1().min_h(0).child(list("preview-history-" + this.room, this.messages.length,
+      .when(!!this.next, el => el.child(button("older-preview-history", "Load earlier preview messages", "Load earlier messages", cx => this.load(cx, "older"))))
+      .child(div().flex_1().min_h(0).child(list("preview-history-" + this.room + "-" + (this.event || "latest"), this.messages.length,
         i => this.messages[i].eventId, i => {
           const message = this.messages[i];
           return v_flex().w_full().px(16).py(8).gap(4)
+            .when(message.eventId === this.focus, el => el.bg(colors.messageHighlight)
+              .child(div().text_size(12 + fontDelta).child("Linked message")))
             .child(h_flex().gap(8)
               .child(div().flex_1().truncate().font_semibold().child(message.sender))
               .child(div().text_size(12 + fontDelta).text_color(colors.muted)

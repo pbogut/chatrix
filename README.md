@@ -34,6 +34,8 @@ Guests can open public-directory results to preview history without joining, inc
 
 An open preview survives restart on this device. Chatrix saves the room link and routing servers, then reloads the history from the homeserver. Closing the preview removes that saved route.
 
+An event link opens its highlighted message with nearby text. **Latest messages** loads the newest history; **Linked message** returns to the target. Restart restores the linked message.
+
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 
 Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises OAuth dynamic client registration. Complete sign-in with the provider and return to Chatrix. Cancel closes the pending sign-in without saving a device. Chatrix renews expiring tokens on the same device, including after restart.
