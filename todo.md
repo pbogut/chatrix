@@ -156,6 +156,10 @@ The explorer's numeric `autocompleteDelay` control exposes only device editing. 
 
 `--read-markers` edits both read-marker delays through the explorer. At 3200/7200 ms, the visible and offscreen markers advanced after 3.61/7.71 seconds, independently of receipts. Restart retains both overrides; a second device keeps its defaults. Explorer reset with `null` restores the deployment's 1600/4800 ms values in Preferences and preserves the draft.
 
+The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer` checks both account values in both directions with Element and removes their overrides. `--video` enables account autoplay and disables it on the device through the explorer. The device choice survives restart; reset restores playback. Room and thread videos remain muted, and hiding them or closing the thread releases the decoder.
+
+`--gif-autoplay` turns off GIF playback on the device through the explorer, restarts with the room draft intact, then resets the account value through the explorer. Element's open Preferences follows the reset. Hover/focus playback, the rotated viewer and room/thread message actions still pass.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.

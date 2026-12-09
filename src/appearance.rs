@@ -427,6 +427,22 @@ impl Appearance {
                 true,
                 false,
             ),
+            (
+                "autoplayGifs",
+                self.autoplay_gifs,
+                account.autoplay_gifs,
+                defaults.autoplay_gifs,
+                false,
+                false,
+            ),
+            (
+                "autoplayVideo",
+                self.autoplay_video,
+                account.autoplay_video,
+                defaults.autoplay_video,
+                false,
+                false,
+            ),
         ] {
             settings.insert(
                 key.into(),

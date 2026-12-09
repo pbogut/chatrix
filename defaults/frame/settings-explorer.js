@@ -19,6 +19,8 @@ const settings = [
   ["autocompleteDelay", "autocompleteDelay"],
   ["readMarkerInViewThresholdMs", "readMarkerInViewThresholdMs"],
   ["readMarkerOutOfViewThresholdMs", "readMarkerOutOfViewThresholdMs"],
+  ["autoplayGifs", "autoplayGifs"],
+  ["autoplayVideo", "autoplayVideo"],
 ];
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],

@@ -47,6 +47,11 @@ def run(app, server, until, open_element):
     thread_colors = ["#dc9f21", "#3ed179"]
     root = image("Iris", room_colors)
     reply = image("Clover", thread_colors, root)
+    app.type_message("/devtools", left=440)
+    app.press_button("Send message")
+    app.press_button("Developer mode: off")
+    app.button_bounds("Developer mode: on")
+    app.press_button("Close")
     app.type_message("IrisDraft", left=440)
     app.press_button("Room info")
     app.press_button("Threads")
@@ -82,6 +87,18 @@ def run(app, server, until, open_element):
         app.press_button("Preferences")
         app.press_button(label)
         app.press_button("Back to chat")
+    def explorer(scope, value, expected):
+        assert account_data(server, session, "im.vector.web.settings").get("developerMode") is True
+        app.press_button("Quick settings")
+        app.press_button("Developer tools")
+        app.press_button("Settings explorer")
+        app.press_button("autoplayGifs")
+        app.press_button("Edit " + scope)
+        app.click("JSON", dy=34)
+        app.xdo("key", "ctrl+a", "type", value)
+        app.press_button("Save setting value")
+        until("GIF explorer value", lambda: "Value: " + str(expected).lower() in json.loads(app.accessible_controls("--status")))
+        app.press_button("Close")
     def restart():
         app.xdo("key", "alt+F4")
         assert app.app.wait(timeout=15) == 0
@@ -120,18 +137,18 @@ def run(app, server, until, open_element):
     app.xdo("key", "Escape")
     app.see("IrisDraft", left=440)
     print("PASS: the rotated GIF from the thread kept playing in the viewer. Escape restored the room draft.", flush=True)
-    choose("Autoplay GIFs on this device: on")
+    explorer("Device", "false", False)
     restart()
     playback(False)
     assert account_data(server, session, event)["autoplayGifs"] is True
     choose("Use account GIF autoplay")
     playback(True)
-    choose("Restore default GIF autoplay")
+    explorer("Account", "null", False)
     playback(False)
     assert peer.wait(timeout=30) == 0
     prefs = account_data(server, session, event)
     assert "autoplayGifs" not in prefs and prefs["org.example.keep"] == {"iris":True}
-    print("PASS: both timelines showed still previews by default and played both colors after Element opted in. A device opt-out survived restart with IrisDraft. Reset restored both clients' defaults.", flush=True)
+    print("PASS: both timelines showed still previews by default and played both colors after Element opted in. The explorer's device opt-out survived restart with IrisDraft. Resetting the account in the explorer restored both clients' defaults.", flush=True)
     app.type_message("CloverDraft", left=800)
     for caption, event_id in [("Iris", root), ("Clover", reply)]:
         # The root can appear in both panels. Open it by pointer in the room.

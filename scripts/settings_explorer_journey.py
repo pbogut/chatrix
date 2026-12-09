@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
-COMPOSER_SETTINGS = [
+BOOLEAN_SETTINGS = [
     ("MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown", True),
     ("MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji", True),
     ("MessageComposerInput.autoReplaceEmoji", "MessageComposerInput.autoReplaceEmoji", False),
@@ -13,6 +13,8 @@ COMPOSER_SETTINGS = [
     ("MessageComposerInput.surroundWith", "MessageComposerInput.surroundWith", False),
     ("MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon", True),
     ("scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent", True),
+    ("autoplayGifs", "autoplayGifs", False),
+    ("autoplayVideo", "autoplayVideo", False),
 ]
 MENTION_PUNCTUATION = "MessageComposerInput.insertTrailingColon"
 
@@ -50,7 +52,7 @@ def element(page):
     page.get_by_role("button", name="Save setting values").click()
     expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
     close()
-    for key, _, _ in COMPOSER_SETTINGS:
+    for key, _, _ in BOOLEAN_SETTINGS:
         print("Element setting:", key, flush=True)
         inputs = fields(key)
         # Element rewrites missing mention punctuation to true while handling sync.
@@ -70,12 +72,12 @@ def element(page):
     assert explicit["account"] is True and explicit["room-account"] is False, explicit
     print("PASS: Element's explorer wrote account and personal-room visibility, then read the opposite values set through Chatrix's explorer.", flush=True)
     close()
-    for key, _, _ in COMPOSER_SETTINGS:
+    for key, _, _ in BOOLEAN_SETTINGS:
         inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(0).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         assert json.loads(inputs.nth(1).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         close()
-    print("PASS: Element's explorer wrote all seven composer settings, then read the opposite account values set through Chatrix.", flush=True)
+    print("PASS: Element's explorer wrote all nine composer and media settings, then read the opposite account values set through Chatrix.", flush=True)
 
 
 def chatrix(app, server, until, open_element, root):
@@ -135,7 +137,7 @@ def chatrix(app, server, until, open_element, root):
     edit("Account", "true")
     edit("Your account in this room", "false")
     effective(True, False)
-    for key, stored, _ in COMPOSER_SETTINGS:
+    for key, stored, _ in BOOLEAN_SETTINGS:
         app.press_button("Back to settings list")
         app.press_button(key)
         initial = key == MENTION_PUNCTUATION
@@ -145,7 +147,7 @@ def chatrix(app, server, until, open_element, root):
         assert api(paths[0])[stored] is (not initial if key == stored else initial)
     api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
     assert peer.wait(timeout=60) == 0
-    for key, stored, default in COMPOSER_SETTINGS:
+    for key, stored, default in BOOLEAN_SETTINGS:
         app.press_button("Back to settings list")
         app.press_button(key)
         edit("Account", "null")

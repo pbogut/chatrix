@@ -1,3 +1,4 @@
+import json
 import subprocess
 
 from session_record_journey import account_data
@@ -11,6 +12,10 @@ def run(app, server, player, sample, until):
     app.click("Encrypted", left=70, right=438)
     app.see("HarbourLights", left=440)
     app.audio_capture.unlink(missing_ok=True)
+    app.type_message("/devtools", left=440)
+    app.press_button("Send message")
+    app.press_button("Developer mode: off")
+    app.press_button("Close")
 
     def choose(label):
         app.open_settings()
@@ -18,13 +23,25 @@ def run(app, server, player, sample, until):
         app.press_button(label)
         app.press_button("Back to chat")
         app.see("HarbourLights", left=440)
+    def explorer(scope, value, expected):
+        app.press_button("Quick settings")
+        app.press_button("Developer tools")
+        app.press_button("Settings explorer")
+        app.press_button("autoplayVideo")
+        app.press_button("Edit " + scope)
+        app.click("JSON", dy=34)
+        app.xdo("key", "ctrl+a", "type", value)
+        app.press_button("Save setting value")
+        until("video explorer value", lambda: "Value: " + str(expected).lower() in json.loads(app.accessible_controls("--status")))
+        app.press_button("Close")
+        app.see("HarbourLights", left=440)
 
     def yellow(region="650x590+440+65"):
         raw = subprocess.check_output(["import", "-window", app.window, "-crop", region,
                                        "-resize", "10%", "-depth", "8", "rgb:-"], env=app.env)
         return sum(r > 230 and g > 230 and b < 20 for r, g, b in zip(raw[::3], raw[1::3], raw[2::3])) > 150
 
-    choose("Autoplay videos: off")
+    explorer("Account", "true", True)
     until("encrypted clip advanced to yellow in the timeline", yellow)
     assert not player() and not app.audio_capture.exists()
     def decoding():
@@ -35,7 +52,7 @@ def run(app, server, player, sample, until):
     until("minimising released the inline video decoder", lambda: not decoding())
     app.xdo("windowactivate", "--sync", app.window)
     until("restoring the window started a fresh video decoder", decoding)
-    choose("Autoplay videos on this device: on")
+    explorer("Device", "false", False)
     until("the poster replaced the playing video", lambda: app.color_area((0, 0, 254)) > 20000)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
@@ -68,7 +85,7 @@ def run(app, server, player, sample, until):
     assert decoding() and not player() and not app.audio_capture.exists()
     app.click("Close", left=800)
     until("closing the thread released its decoder", lambda: not decoding())
-    choose("Restore default video autoplay")
+    explorer("Account", "null", False)
     data = account_data(server, session, key)
     assert "autoplayVideo" not in data and data["org.example.video"] == "keep"
     print("PASS: the encrypted clip advanced from blue to yellow inside the room without opening mpv or the audio device. The device opt-out survived restart. Inheriting the account choice restored playback; hiding the event removed it.", flush=True)
