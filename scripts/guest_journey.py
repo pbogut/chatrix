@@ -539,11 +539,67 @@ def run(app, server, until, stop):
     until("redaction stopped preview audio output", capture_complete)
     print("PASS: an unjoined audio preview stayed silent until Play, played the uploaded tone, paused and resumed across a personal-mod replacement, stopped on preview closure, and stopped again on live redaction.", flush=True)
     print("PASS: redacting preview audio while Save was open prevented the write and removed its download action.", flush=True)
+    voice_sample = artifacts / "preview-voice.ogg"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=455:duration=1",
+        "-f", "lavfi", "-i", "sine=frequency=870:duration=8", "-filter_complex",
+        "[0:a][1:a]concat=n=2:v=0:a=1", "-c:a", "libopus", "-y", str(voice_sample)], check=True)
+    voice_bytes = voice_sample.read_bytes()
+    with urlopen(Request(server + "/_matrix/media/v3/upload", voice_bytes, {
+        "Authorization": "Bearer " + owner, "Content-Type": "audio/ogg",
+    })) as response:
+        voice_uri = json.load(response)["content_uri"]
+    voice_event = api(f"rooms/{gallery}/send/m.room.message/preview-voice", {
+        "msgtype": "m.audio", "body": "PreviewVoice.ogg", "url": voice_uri,
+        "info": {"mimetype": "audio/ogg", "duration": 9000},
+        "org.matrix.msc1767.audio": {"duration": 9000, "waveform": [400, 900]},
+        "org.matrix.msc3245.voice": {},
+    }, owner, "PUT")["event_id"]
+    app.button_bounds("Play preview voice message: PreviewVoice.ogg")
+    assert not app.accessible_controls("--slider-bounds", "Seek preview audio: PreviewVoice.ogg").strip()
+    app.audio_capture.unlink(missing_ok=True)
+    app.press_button("Play preview voice message: PreviewVoice.ogg")
+    app.button_bounds("Pause preview voice message: PreviewVoice.ogg")
+    until("preview voice reached its second tone", lambda: recorded_tone(app.audio_capture, 870))
+    app.press_button("Pause preview voice message: PreviewVoice.ogg")
+    app.button_bounds("Resume preview voice message: PreviewVoice.ogg")
+    voice_positions = app.data / app.session()["store"] / "voice-positions.json"
+    until("preview voice position saved on this device", voice_positions.exists)
+    saved_position = json.loads(voice_positions.read_text())[gallery][voice_event]
+    assert 1000 < saved_position < 9000, saved_position
+    app.press_button("Close room preview")
+    until("closed voice output finished", capture_complete)
+    closed_position = json.loads(voice_positions.read_text())[gallery][voice_event]
+    # Rodio applies Pause on its next 5 ms audio update; closure saves that final position.
+    assert saved_position <= closed_position <= saved_position + 10, (saved_position, closed_position)
+    app.press_button("Explore Public Rooms")
+    app.press_button("GuestGallery")
+    app.button_bounds("Resume preview voice message: PreviewVoice.ogg")
+    paused_voice_clock = json.loads(app.accessible_controls("--timers"))
+    stop(app.app)
+    app.start()
+    app.button_bounds("Resume preview voice message: PreviewVoice.ogg")
+    assert json.loads(app.accessible_controls("--timers")) == paused_voice_clock
+    assert json.loads(voice_positions.read_text())[gallery][voice_event] == closed_position
+    app.run("import", "-window", app.window, str(artifacts / "voice-preview-resume.png"))
+    app.audio_capture.unlink(missing_ok=True)
+    app.press_button("Resume preview voice message: PreviewVoice.ogg")
+    app.button_bounds("Pause preview voice message: PreviewVoice.ogg")
+    app.button_bounds("Play preview voice message: PreviewVoice.ogg")
+    until("resumed voice emitted the second tone", lambda: recorded_tone(app.audio_capture, 870))
+    assert not recorded_tone(app.audio_capture, 455)
+    assert voice_event not in json.loads(voice_positions.read_text()).get(gallery, {})
+    voice_saved = artifacts / "voice-original.ogg"
+    app.press_button("Download preview audio: PreviewVoice.ogg")
+    app.pick_file(voice_saved, save=True)
+    until("voice preview saved original Ogg bytes", lambda: voice_saved.exists() and voice_saved.read_bytes() == voice_bytes)
+    app.button_bounds("Play preview voice message: PreviewVoice.ogg")
+    print("PASS: preview voice messages saved their paused position on this device, restored Resume after closure and restart, played only the remaining tone, cleared the position after completion, and downloaded original Ogg bytes.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))
     app.press_button("Cancel")
     app.press_button("Explore Public Rooms")
+    app.press_button("Search public rooms")
     app.button_bounds("GuestGarden")
     assert json.loads(session_file.read_text())["session"] == original["session"]
     print("PASS: guest directory entries previewed public history without joining, including a room forbidding guest membership. Cancellation retained the directory results and guest identity.", flush=True)

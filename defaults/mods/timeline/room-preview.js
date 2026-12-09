@@ -139,7 +139,7 @@ export class RoomPreview {
                 .when(!message.audio.voice, button => button
                   .item_key_action("left", "preview-audio-back:" + message.eventId)
                   .item_key_action("right", "preview-audio-forward:" + message.eventId))
-                .accessibility_label(audioAction + " preview audio: " + message.audio.name)
+                .accessibility_label(audioAction + (message.audio.voice ? " preview voice message: " : " preview audio: ") + message.audio.name)
                 .cursor_pointer().disabled(!!playback?.decoding || this.audioBusy === message.eventId)
                 .px(8).py(5).child(audioAction + (message.audio.voice ? " voice message" : " audio")))
               .child(div().role("timer").accessibility_label(audioClock).text_color(colors.muted).child(audioClock))

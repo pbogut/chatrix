@@ -50,6 +50,8 @@ Audio attachments offer Play, Pause and Resume with elapsed time. For ordinary a
 
 **Download audio** saves the original attachment through the native Save dialog without changing playback or the paused position. Chatrix rechecks the event after file selection. Video previews remain open.
 
+Voice-message previews remember an interrupted playback position on this device. Closing and reopening the preview, or restarting Chatrix, restores **Resume voice message**. Finishing the recording clears that saved position.
+
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 
 Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises OAuth dynamic client registration. Complete sign-in with the provider and return to Chatrix. Cancel closes the pending sign-in without saving a device. Chatrix renews expiring tokens on the same device, including after restart.

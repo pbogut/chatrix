@@ -345,8 +345,7 @@ pub fn chat(
             let room = args.string(0)?;
             let event = args.string(1)?;
             let state = preview_playback.state.read().unwrap();
-            if !matches!(&state.room_list_page, crate::backend::RoomListPage::LinkedRoom(link) if link.room.as_str() == room)
-                || !state.preview_audio.as_ref().is_some_and(|message| message["eventId"] == event) {
+            if !matches!(&state.room_list_page, crate::backend::RoomListPage::LinkedRoom(link) if link.room.as_str() == room) {
                 return Ok(HostValue::Null);
             }
             Ok(host(preview_playback.media.audio_playback(Some((room, event)))))
