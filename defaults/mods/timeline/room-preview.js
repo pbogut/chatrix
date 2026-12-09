@@ -1,6 +1,6 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile } from "chatrix";
 
 export class RoomPreview {
   constructor(room, event) {
@@ -117,11 +117,19 @@ export class RoomPreview {
             .when(!!visibleImage, el => el.child(Button.new("download-preview-image:" + message.eventId)
               .item_action("download-preview-image:" + message.eventId).accessibility_label("Download preview image: " + message.body)
               .cursor_pointer().disabled(!!this.downloading).px(8).py(5).child("Download image")))
-            .child(shown.formattedBody
+            .when(!!message.file, el => el
+              .child(div().font_semibold().child(message.file.name))
+              .child(div().text_size(12 + fontDelta).text_color(colors.muted).child([
+                message.file.mimeType, message.file.size == null ? null : `${message.file.size} bytes`,
+              ].filter(Boolean).join(" · ")))
+              .child(Button.new("download-preview-file:" + message.eventId).item_action("download-preview-file:" + message.eventId)
+                .accessibility_label("Download preview file: " + message.file.name).cursor_pointer()
+                .disabled(!!this.downloading).px(8).py(5).child("Download file")))
+            .when(!message.file || message.body !== message.file.name || !!shown.formattedBody, el => el.child(shown.formattedBody
               ? TextView.html("preview-" + message.eventId, shown.formattedBody).scrollable(false)
                 .item_link("https://matrix.to/#/").item_link("matrix:")
                 .text_size(16 + fontDelta).text_color(colors.text)
-              : SelectableText.new("preview-" + message.eventId, message.body, i).min_w(0))
+              : SelectableText.new("preview-" + message.eventId, message.body, i).min_w(0)))
             .children(shown.spoilers.map(({key, reason, visible}, index) => {
               const label = (visible ? "Hide preview spoiler" : "Reveal preview spoiler")
                 + (shown.spoilers.length > 1 ? ` ${index + 1}` : "") + (reason ? ": " + reason : "");
@@ -134,11 +142,12 @@ export class RoomPreview {
           const atEnd = id === this.messages.at(-1)?.eventId;
           if (atEnd !== this.atEnd) { this.atEnd = atEnd; cx.notify(); }
         }).on_item_click((id, cx) => {
-          if (id.startsWith("download-preview-image:")) {
+          if (id.startsWith("download-preview-image:") || id.startsWith("download-preview-file:")) {
             if (this.downloading) return;
-            this.downloading = id.slice("download-preview-image:".length); this.error = ""; cx.notify();
+            const download = id.startsWith("download-preview-image:") ? downloadPreviewImage : downloadPreviewFile;
+            this.downloading = id.slice(id.indexOf(":") + 1); this.error = ""; cx.notify();
             cx.spawn(async cx => {
-              try { await downloadPreviewImage(this.room, this.downloading); }
+              try { await download(this.room, this.downloading); }
               catch (error) { this.error = String(error); }
               finally { this.downloading = null; cx.notify(); }
             });

@@ -109,6 +109,7 @@ struct Session {
     client: Client,
     by_source: HashMap<String, String>,
     images: HashMap<String, Entry>,
+    downloads: HashMap<String, Download>,
     link_previews: link_preview::Cache,
     ready_bytes: usize,
     draft: Option<(String, Vec<u8>)>,
@@ -256,6 +257,7 @@ impl Media {
             client: account.client.clone(),
             by_source: Default::default(),
             images: Default::default(),
+            downloads: Default::default(),
             link_previews: Default::default(),
             ready_bytes: 0,
             draft: None,
@@ -480,6 +482,21 @@ impl Media {
             name: Download::safe_name(label), audio: false, video: false, voice: false, duration_ms: None,
             source: entry.request.source.clone(),
         })
+    }
+
+    pub fn register_download(&self, file: Download) -> Option<String> {
+        let mut guard = self.session.lock().unwrap();
+        let session = guard.as_mut()?;
+        let key = format!("download:{}:{}", file.name, serde_json::to_string(&file.source).ok()?);
+        if let Some(id) = session.by_source.get(&key) { return Some(id.clone()); }
+        let id = TransactionId::new().to_string();
+        session.downloads.insert(id.clone(), file);
+        session.by_source.insert(key, id.clone());
+        Some(id)
+    }
+
+    pub fn registered_download(&self, id: &str) -> Option<Download> {
+        self.session.lock().unwrap().as_ref()?.downloads.get(id).cloned()
     }
 
     pub fn register_gif(&self, source: MediaSource) -> Option<String> {

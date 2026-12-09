@@ -181,7 +181,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let bodies: Vec<_> = messages.iter().filter_map(|message| message["body"].as_str()).collect();
     ensure!(bodies.starts_with(&["BeforeMarker", "PreviewMarker", "AfterMarker"]), "context order changed: {bodies:?}");
     ensure!(context["focus"] == marker.response.event_id.as_str(), "context focus missing");
-    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 8)),
+    ensure!(messages.iter().all(|message| message.as_object().is_some_and(|fields| fields.len() == 9)),
         "event preview exposed extra fields");
     let stale = backend.request(Command::Room(RoomAction::PreviewLinkedRoomEvent {
         room: linked.room_id().to_string(), event: after.response.event_id.to_string(),
@@ -265,6 +265,27 @@ async fn guest_session_reads_public_history() -> Result<()> {
     backend.media.save_download(backend.media.session_id().context("missing media session")?, file, saved.clone()).await?;
     ensure!(std::fs::read(saved)? == original_image, "preview download changed original bytes");
     println!("PASS: an unjoined guest saved original image bytes with a sanitized suggested filename.");
+    let original_file = b"Preview file bytes.\nKeep this trailing newline.\n".to_vec();
+    let upload = owner.client.media().upload(&mime::TEXT_PLAIN, original_file.clone(), None).await?;
+    let document = public.send_raw("m.room.message", serde_json::json!({
+        "msgtype":"m.file", "body":"Preview file caption", "filename":"../PreviewNotes.txt", "url":upload.content_uri,
+        "info":{"mimetype":"text/plain", "size":original_file.len()},
+    })).await?;
+    let fetch_file = || Command::Room(RoomAction::PreviewLinkedRoomFile {
+        room:public.room_id().to_string(), event:document.response.event_id.to_string(),
+    });
+    let message = backend.request(fetch_file()).await?;
+    ensure!(message["file"]["name"] == "PreviewNotes.txt" && message["file"]["size"] == original_file.len()
+        && message["file"]["mimeType"] == "text/plain", "file preview metadata missing");
+    ensure!(!message.to_string().contains("mxc://"), "file preview exposed its source");
+    let file = backend.media.registered_download(message["file"]["id"].as_str().context("missing file handle")?)
+        .context("missing registered file")?;
+    let saved = guest_data.path().join("preview-notes.txt");
+    backend.media.save_download(backend.media.session_id().context("missing media session")?, file, saved.clone()).await?;
+    ensure!(std::fs::read(saved)? == original_file, "file preview download changed original bytes");
+    public.redact(&document.response.event_id, None, None).await?;
+    backend.request(fetch_file()).await.expect_err("redacted file preview remained downloadable");
+    println!("PASS: an unjoined guest read file metadata and saved original bytes through an opaque handle; redaction rejected another download request.");
     public.redact(&picture.response.event_id, None, None).await?;
     wait(&backend, "redacted preview viewer target", |state| state.preview_images.get(picture.response.event_id.as_str())
         .is_some_and(|message| message["image"].is_null())).await?;

@@ -156,13 +156,27 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
             }
             _ => None,
         });
+    let body = crate::spoilers::preview(content, "Removed message");
+    let mut display_content = content.clone();
+    if let Some(fields) = display_content.as_object_mut() { fields.insert("body".into(), body.clone().into()); }
+    let file = serde_json::from_value::<matrix_sdk::ruma::events::room::message::MessageType>(display_content)
+        .ok().and_then(|message| {
+            let matrix_sdk::ruma::events::room::message::MessageType::File(content) = &message else { return None; };
+            let file = crate::media::Download::from_message(&message)?;
+            let name = file.name.clone();
+            let id = media.register_download(file)?;
+            Some(serde_json::json!({"id":id, "name":name,
+                "mimeType":content.info.as_ref().and_then(|info| info.mimetype.as_deref()),
+                "size":content.info.as_ref().and_then(|info| info.size)}))
+        });
     Some(serde_json::json!({
         "eventId":event["event_id"].as_str()?, "sender":event["sender"].as_str()?,
         "timestamp":event["origin_server_ts"].as_u64()?,
-        "body":crate::spoilers::preview(content, "Removed message"),
+        "body":body,
         "formattedBody":html, "spoilers":controls,
         "version":hex::encode(Sha256::digest(serde_json::to_vec(content).ok()?)),
         "image":image,
+        "file":file,
     }))
 }
 
@@ -589,6 +603,20 @@ impl Actor {
     pub(super) async fn preview_linked_room_spoilers(
         &self, expected: &str, event: &str, version: &str, revealed: Vec<String>,
     ) -> Result<serde_json::Value> {
+        let message = self.preview_linked_room_message(expected, event, revealed).await?;
+        ensure!(message["version"] == version, "preview message changed; refresh before revealing");
+        Ok(message)
+    }
+
+    pub(super) async fn preview_linked_room_file(&self, expected: &str, event: &str) -> Result<serde_json::Value> {
+        let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
+        ensure!(message["file"]["id"].is_string(), "message has no file attachment");
+        Ok(message)
+    }
+
+    async fn preview_linked_room_message(
+        &self, expected: &str, event: &str, revealed: Vec<String>,
+    ) -> Result<serde_json::Value> {
         use matrix_sdk::ruma::api::client::context::get_context::v3::Request;
         let (link, generation) = {
             let state = self.handle.state.read().unwrap();
@@ -603,7 +631,6 @@ impl Actor {
         let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
         let event = page.event.context("preview message unavailable")?.deserialize_as_unchecked()?;
         let message = preview_message_with_spoilers(&self.handle.media, event, &revealed).context("message has no readable preview")?;
-        ensure!(message["version"] == version, "preview message changed; refresh before revealing");
         ensure!(self.handle.state.read().unwrap().preview_generation == generation, "room link changed");
         Ok(message)
     }

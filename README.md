@@ -42,7 +42,9 @@ Preview messages retain text formatting, including bold, italics and code. **Rev
 
 Image attachments appear as still previews and update after edits or redaction. Public previews follow the account's media-preview setting. Click an image to open the full-size app viewer, with zoom and rotation. Close or Escape returns to the preview. Redacting or replacing the image closes its viewer.
 
-**Download image** in the preview or viewer opens the native Save dialog. Ctrl+S also works in the viewer. Cancel keeps your place; saving writes the original image, regardless of rotation or zoom. Other preview attachment types remain open.
+**Download image** in the preview or viewer opens the native Save dialog. Ctrl+S also works in the viewer. Cancel keeps your place; saving writes the original image, regardless of rotation or zoom.
+
+File attachments show their filename, type, byte size and caption. **Download file** opens the same native Save dialog. Rust rechecks the file after selection and saves its original bytes. Audio and video previews remain open.
 
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 

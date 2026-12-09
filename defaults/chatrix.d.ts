@@ -205,7 +205,8 @@ declare module "chatrix" {
      * image identifies an image attachment for thumbnail(); it contains no MXC URL or encryption descriptor. */
     messages: {eventId: string; sender: string; timestamp: number; body: string; formattedBody: string | null;
       version: string; spoilers: {key: string; reason: string; visible: boolean}[];
-      image: {id: string; dimensions: [number, number] | null} | null}[];
+      image: {id: string; dimensions: [number, number] | null} | null;
+      file: {id: string; name: string; mimeType: string | null; size: number | null} | null}[];
     next: string | null;
   }
   /** Read text previews without joining. Pass next as before to load an older page. */
@@ -220,6 +221,9 @@ declare module "chatrix" {
   /** Save the original preview image through the native Save dialog. Returns false on cancel.
    * Paths and media sources stay app-owned; the room, session and source must still match after choosing a file. */
   export function downloadPreviewImage(roomId: string, eventId: string): Promise<boolean>;
+  /** Save a file attachment from the current preview through the native Save dialog.
+   * Returns false on cancel. Rechecks access and source after file selection; no path or source URL reaches mods. */
+  export function downloadPreviewFile(roomId: string, eventId: string): Promise<boolean>;
   /** Latest page polled by Rust every five seconds while online and a preview is open.
    * History contains refreshed previously read pages after streamed edits/redactions.
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */

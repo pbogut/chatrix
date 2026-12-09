@@ -406,6 +406,44 @@ def run(app, server, until, stop):
     layout_file.write_text(original_layout)
     app.button_bounds("Close room preview")
     print("PASS: shipped and personal previews opened the full-size app viewer, zoomed and rotated, closed by button and Escape, and returned to the unjoined preview after live image redaction.", flush=True)
+    original_file = b"Preview file bytes.\nKeep this trailing newline.\n"
+    with urlopen(Request(server + "/_matrix/media/v3/upload", original_file, {
+        "Authorization": "Bearer " + owner, "Content-Type": "text/plain",
+    })) as response:
+        file_uri = json.load(response)["content_uri"]
+    file_event = api(f"rooms/{gallery}/send/m.room.message/preview-file", {
+        "msgtype": "m.file", "body": "PreviewFileCaption", "filename": "PreviewNotes.txt", "url": file_uri,
+        "info": {"mimetype": "text/plain", "size": len(original_file)},
+    }, owner, "PUT")["event_id"]
+    app.see("PreviewFileCaption", left=440)
+    app.see(str(len(original_file)), left=440)
+    file_saved = artifacts / "preview-notes.txt"
+    app.press_button("Download preview file: PreviewNotes.txt")
+    app.pick_file(None, save=True)
+    app.button_bounds("Close room preview")
+    assert not file_saved.exists()
+    app.press_button("Download preview file: PreviewNotes.txt")
+    app.pick_file(file_saved, save=True)
+    until("preview file saved original bytes", lambda: file_saved.exists() and file_saved.read_bytes() == original_file)
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    personal_file = artifacts / "personal-notes.txt"
+    app.press_button("Download preview file: PreviewNotes.txt")
+    app.pick_file(personal_file, save=True)
+    until("personal preview saved file bytes", lambda: personal_file.exists() and personal_file.read_bytes() == original_file)
+    app.run("import", "-window", app.window, str(artifacts / "file-preview.png"))
+    print("PASS: file previews displayed a filename, byte size and caption, cancelled without saving, and saved original bytes through shipped and personal timelines.", flush=True)
+    refused_file = artifacts / "redacted-notes.txt"
+    app.press_button("Download preview file: PreviewNotes.txt")
+    until("preview file Save dialog open", lambda: app.xdo("getactivewindow").stdout.strip() not in ("", app.window))
+    api(f"rooms/{gallery}/redact/{file_event}/preview-file-redaction", {}, owner, "PUT")
+    app.pick_file(refused_file, save=True)
+    app.see("attachment", left=440)
+    assert not refused_file.exists()
+    until("redacted preview file control removed", lambda: "Download preview file: PreviewNotes.txt" not in json.loads(app.accessible_controls()))
+    layout_file.write_text(original_layout)
+    app.button_bounds("Close room preview")
+    print("PASS: redacting a preview file while Save was open prevented the write and removed its download action.", flush=True)
     members = api(f"rooms/{gallery}/members", None, owner, "GET")["chunk"]
     assert not any(event["state_key"] == original["session"]["user_id"] for event in members)
     app.run("import", "-window", app.window, str(artifacts / "directory-history.png"))
