@@ -113,6 +113,8 @@ export class RoomPreview {
           const audioAction = playback?.decoding ? "Decoding" : {loading:"Cancel loading", playing:"Pause", paused:"Resume", failed:"Retry"}[playback?.status] || "Play";
           const audioDuration = playback?.durationMs ?? message.audio?.durationMs;
           const audioClock = audioTime(playback?.positionMs) + (audioDuration == null ? "" : " / " + audioTime(audioDuration));
+          const voiceWaveform = message.audio?.waveform?.length ? message.audio.waveform : Array(39).fill(0);
+          const voiceProgress = audioDuration > 0 ? (playback?.positionMs || 0) / audioDuration : 0;
           const visibleImage = message.image && mediaPreviewVisible(this.room, message.sender, message.eventId);
           const asset = visibleImage && thumbnail(message.image.id);
           const [width, height] = message.image?.dimensions || [320, 180];
@@ -154,6 +156,11 @@ export class RoomPreview {
                 .accessibility_label(audioAction + (message.audio.voice ? " preview voice message: " : " preview audio: ") + message.audio.name)
                 .cursor_pointer().disabled(!!playback?.decoding || this.audioBusy === message.eventId)
                 .px(8).py(5).child(audioAction + (message.audio.voice ? " voice message" : " audio")))
+              .when(message.audio.voice, box => box.child(h_flex().role("image")
+                .accessibility_label("Voice waveform: " + message.audio.name).w(154).max_w_full().h(30).gap(2).items_center()
+                .children(voiceWaveform.map((amplitude, index) => div().flex_none().w(2)
+                  .h(Math.max(2, Math.round(amplitude * 30))).rounded(1)
+                  .bg(voiceProgress > index / voiceWaveform.length ? colors.accent : colors.muted)))))
               .child(div().role("timer").accessibility_label(audioClock).text_color(colors.muted).child(audioClock))
               .when(!message.audio.voice, box => box.child(AudioSeekBar.new("preview-seek-" + message.eventId, {
                 roomId:this.room, eventId:message.eventId, preview:true, durationMs:audioDuration,

@@ -302,6 +302,32 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let thumbnail = video["video"]["thumbnail"]["id"].as_str().context("missing video thumbnail handle")?;
     wait(&backend, "unjoined video thumbnail", |_| backend.media.thumbnail(thumbnail).is_some()).await?;
     println!("PASS: an unjoined guest fetched a video thumbnail through an opaque handle without fetching its video source.");
+    let waveform: Vec<u32> = [0, 512, 2048].into_iter().flat_map(|amplitude| [amplitude; 39]).collect();
+    let voice_content = serde_json::json!({
+        "msgtype":"m.audio", "body":"PreviewVoice.ogg", "url":"mxc://chatrix.test/unfetched-voice",
+        "org.matrix.msc1767.audio":{"duration":9000,"waveform":waveform}, "org.matrix.msc3245.voice":{},
+    });
+    let voice = public.send_raw("m.room.message", voice_content.clone()).await?;
+    let fetch_voice = || Command::Room(RoomAction::PreviewLinkedRoomAudio {
+        room:public.room_id().to_string(), event:voice.response.event_id.to_string(),
+    });
+    let message = backend.request(fetch_voice()).await?;
+    let samples = message["audio"]["waveform"].as_array().context("missing voice waveform")?;
+    ensure!(samples.len() == 39 && samples[0] == 0.0 && samples[13] == 0.5 && samples[38] == 1.0,
+        "voice waveform was not bounded, resampled and normalized");
+    ensure!(message["audio"]["durationMs"] == 9000 && message["audio"]["voice"] == true,
+        "voice fallback duration missing");
+    ensure!(!message.to_string().contains("mxc://"), "voice waveform exposed its source");
+    let mut without_waveform = voice_content;
+    without_waveform["org.matrix.msc1767.audio"] = serde_json::json!({"duration":9000});
+    public.send_raw("m.room.message", serde_json::json!({
+        "msgtype":"m.audio", "body":"* PreviewVoice.ogg",
+        "m.new_content":without_waveform,
+        "m.relates_to":{"rel_type":"m.replace", "event_id":voice.response.event_id},
+    })).await?;
+    ensure!(backend.request(fetch_voice()).await?["audio"]["waveform"] == serde_json::json!([]),
+        "edited voice retained its old waveform");
+    println!("PASS: preview voice metadata normalized 117 amplitudes into 39 bounded bars, used the voice duration fallback, concealed the source and removed an edited waveform.");
     public.redact(&picture.response.event_id, None, None).await?;
     wait(&backend, "redacted preview viewer target", |state| state.preview_images.get(picture.response.event_id.as_str())
         .is_some_and(|message| message["image"].is_null())).await?;

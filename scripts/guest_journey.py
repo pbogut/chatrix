@@ -548,24 +548,48 @@ def run(app, server, until, stop):
         "Authorization": "Bearer " + owner, "Content-Type": "audio/ogg",
     })) as response:
         voice_uri = json.load(response)["content_uri"]
-    voice_event = api(f"rooms/{gallery}/send/m.room.message/preview-voice", {
+    voice_content = {
         "msgtype": "m.audio", "body": "PreviewVoice.ogg", "url": voice_uri,
         "info": {"mimetype": "audio/ogg", "duration": 9000},
-        "org.matrix.msc1767.audio": {"duration": 9000, "waveform": [400, 900]},
+        "org.matrix.msc1767.audio": {"duration": 9000, "waveform": [128, 512, 1024] * 13},
         "org.matrix.msc3245.voice": {},
-    }, owner, "PUT")["event_id"]
+    }
+    voice_event = api(f"rooms/{gallery}/send/m.room.message/preview-voice", voice_content, owner, "PUT")["event_id"]
     app.button_bounds("Play preview voice message: PreviewVoice.ogg")
     assert not app.accessible_controls("--slider-bounds", "Seek preview audio: PreviewVoice.ogg").strip()
+    def waveform_pixels():
+        bounds = until("voice waveform bounds", lambda: app.accessible_controls("--image-bounds", "Voice waveform: PreviewVoice.ogg").strip())
+        x, y, width, height = json.loads(bounds)
+        assert (width, height) == (154, 30), (width, height)
+        return subprocess.check_output(["import", "-window", app.window, "-crop", f"{width}x{height}+{x}+{y}",
+            "-depth", "8", "rgb:-"], env=app.env)
+    def waveform_heights(pixels):
+        return [sum(min(pixels[(y * 154 + index * 4 + 1) * 3:(y * 154 + index * 4 + 1) * 3 + 3]) < 180
+                    for y in range(30)) for index in range(39)]
+    idle_waveform = waveform_pixels()
+    heights = waveform_heights(idle_waveform)
+    assert all(abs(height - (4, 15, 30)[index % 3]) <= 2 for index, height in enumerate(heights)), heights
     app.audio_capture.unlink(missing_ok=True)
     app.press_button("Play preview voice message: PreviewVoice.ogg")
     app.button_bounds("Pause preview voice message: PreviewVoice.ogg")
     until("preview voice reached its second tone", lambda: recorded_tone(app.audio_capture, 870))
+    until("voice preview clock advanced during playback", lambda: any(
+        clock in (f"0:0{seconds} / 0:09" for seconds in range(1, 8)) for clock in json.loads(app.accessible_controls("--timers"))))
     app.press_button("Pause preview voice message: PreviewVoice.ogg")
     app.button_bounds("Resume preview voice message: PreviewVoice.ogg")
     voice_positions = app.data / app.session()["store"] / "voice-positions.json"
     until("preview voice position saved on this device", voice_positions.exists)
     saved_position = json.loads(voice_positions.read_text())[gallery][voice_event]
     assert 1000 < saved_position < 9000, saved_position
+    paused_waveform = waveform_pixels()
+    changed_bars = sum(paused_waveform[(15 * 154 + index * 4 + 1) * 3:(15 * 154 + index * 4 + 1) * 3 + 3]
+        != idle_waveform[(15 * 154 + index * 4 + 1) * 3:(15 * 154 + index * 4 + 1) * 3 + 3] for index in range(39))
+    assert 0 < changed_bars < 39, changed_bars
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    app.button_bounds("Resume preview voice message: PreviewVoice.ogg")
+    assert waveform_pixels() == paused_waveform
+    app.run("import", "-window", app.window, str(artifacts / "voice-waveform-paused.png"))
     app.press_button("Close room preview")
     until("closed voice output finished", capture_complete)
     closed_position = json.loads(voice_positions.read_text())[gallery][voice_event]
@@ -593,7 +617,18 @@ def run(app, server, until, stop):
     app.pick_file(voice_saved, save=True)
     until("voice preview saved original Ogg bytes", lambda: voice_saved.exists() and voice_saved.read_bytes() == voice_bytes)
     app.button_bounds("Play preview voice message: PreviewVoice.ogg")
+    assert waveform_pixels() == idle_waveform
     print("PASS: preview voice messages saved their paused position on this device, restored Resume after closure and restart, played only the remaining tone, cleared the position after completion, and downloaded original Ogg bytes.", flush=True)
+    without_waveform = {**voice_content, "org.matrix.msc1767.audio": {"duration": 9000}}
+    api(f"rooms/{gallery}/send/m.room.message/preview-voice-waveform-edit", {
+        **without_waveform, "m.new_content": without_waveform,
+        "m.relates_to": {"rel_type": "m.replace", "event_id": voice_event},
+    }, owner, "PUT")
+    until("missing waveform rendered a neutral baseline", lambda: max(waveform_heights(waveform_pixels())) <= 2)
+    api(f"rooms/{gallery}/redact/{voice_event}/preview-voice-waveform-redaction", {}, owner, "PUT")
+    until("redaction removed voice waveform", lambda: not app.accessible_controls("--image-bounds", "Voice waveform: PreviewVoice.ogg").strip())
+    layout_file.write_text(original_layout)
+    print("PASS: voice previews rendered 39 amplitude bars, advanced the clock and waveform during playback, retained progress across a personal mod and restart, reset on completion, and updated after waveform removal and redaction.", flush=True)
     video_sample = artifacts / "preview-video.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=12:d=6",
         "-f", "lavfi", "-i", "color=c=yellow:s=320x180:r=12:d=24",

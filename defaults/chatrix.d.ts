@@ -210,7 +210,9 @@ declare module "chatrix" {
       version: string; spoilers: {key: string; reason: string; visible: boolean}[];
       image: {id: string; dimensions: [number, number] | null} | null;
       file: {id: string; name: string; mimeType: string | null; size: number | null} | null;
-      audio: {id: string; name: string; voice: boolean; durationMs: number | null} | null;
+      audio: {id: string; name: string; voice: boolean; durationMs: number | null;
+        /** 39 normalized voice amplitude samples in [0, 1], or empty when absent. */
+        waveform: number[]} | null;
       video: {id: string; name: string; durationMs: number | null; dimensions: [number, number] | null;
         thumbnail: {id: string; dimensions: [number, number] | null} | null} | null}[];
     next: string | null;

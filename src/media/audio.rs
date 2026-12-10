@@ -442,20 +442,18 @@ impl Media {
                 };
                 current.sink = Some(sink.clone());
                 current.offset = offset;
-                if current.voice {
-                    sink.append(decoder);
-                } else {
+                if !current.voice {
                     current.bytes = Some(bytes);
-                    current.duration_ms = duration
-                        .and_then(|d| d.as_millis().try_into().ok())
-                        .or(current.duration_ms);
-                    let changed = media.changed.clone();
-                    sink.append(
-                        decoder.periodic_access(Duration::from_millis(500), move |_| {
-                            let _ = changed.try_send(());
-                        }),
-                    );
                 }
+                current.duration_ms = duration
+                    .and_then(|d| d.as_millis().try_into().ok())
+                    .or(current.duration_ms);
+                let changed = media.changed.clone();
+                sink.append(
+                    decoder.periodic_access(Duration::from_millis(500), move |_| {
+                        let _ = changed.try_send(());
+                    }),
+                );
             }
             let _ = media.changed.try_send(());
             sink.sleep_until_end();
