@@ -33,6 +33,7 @@ BOOLEAN_SETTINGS = [
     ("ctrlFForSearch", "ctrlFForSearch", False),
     ("SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms", False),
     ("RoomList.showSections", "RoomList.showSections", True),
+    ("Spaces.allRoomsInHome", "Spaces.allRoomsInHome", False),
     ("promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers", True),
     ("urlPreviewsEnabled", "disable", True),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),

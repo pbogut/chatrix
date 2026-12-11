@@ -358,6 +358,11 @@ pub struct Appearance {
     )]
     pub show_sections: Option<bool>,
     #[serde(
+        rename = "Spaces.allRoomsInHome",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub all_rooms_in_home: Option<bool>,
+    #[serde(
         rename = "feature_bridge_state",
         skip_serializing_if = "Option::is_none"
     )]
@@ -491,6 +496,15 @@ impl Appearance {
                 self.autoplay_video,
                 account.autoplay_video,
                 defaults.autoplay_video,
+                false,
+                false,
+            ),
+            (
+                "Spaces.allRoomsInHome",
+                self.all_rooms_in_home,
+                (!account.sidebar.all_rooms_in_home_inherited)
+                    .then_some(account.sidebar.all_rooms_in_home),
+                defaults.all_rooms_in_home,
                 false,
                 false,
             ),
@@ -1043,6 +1057,7 @@ impl Appearance {
             | "sendReadReceipts"
             | "ctrlFForSearch"
             | "SpotlightSearch.showNsfwPublicRooms"
+            | "Spaces.allRoomsInHome"
             | "Pill.shouldHidePillAvatar"
             | "useOnlyCurrentProfiles"
             | "showCodeLineNumbers"
@@ -1065,6 +1080,7 @@ impl Appearance {
                     "sendReadReceipts" => &mut next.send_receipts,
                     "ctrlFForSearch" => &mut next.ctrl_f_for_search,
                     "SpotlightSearch.showNsfwPublicRooms" => &mut next.show_nsfw_public_rooms,
+                    "Spaces.allRoomsInHome" => &mut next.all_rooms_in_home,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
                     "useOnlyCurrentProfiles" => &mut next.current_profiles,
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,

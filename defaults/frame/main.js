@@ -739,10 +739,21 @@ export default class Account extends View {
         .when(!!override, el => el.child(button("reset-media", room ? "Use account setting" : "Use default media setting",
           cx => this.run(cx, "mediaPreviews", room, ""))));
     };
-    const homeRoomControls = el => el.child(button("all-rooms-in-home", "Show all rooms in Home: " + (s.sidebar.allRoomsInHome ? "on" : "off"),
-      cx => this.run(cx, "accountPreference", "Spaces.allRoomsInHome", String(!s.sidebar.allRoomsInHome))))
-      .when(!s.sidebar.allRoomsInHomeInherited, d => d.child(button("inherit-home-rooms", "Restore default rooms in Home",
-        cx => this.run(cx, "accountPreference", "Spaces.allRoomsInHome", ""))));
+    const accountAndDevice = (el, key, title, name, invertedKey) => {
+      const setting = s.scopedSettings[key];
+      const storedKey = invertedKey || key;
+      const next = value => String(invertedKey ? value : !value);
+      el.child(button(key, title + (setting.accountEffective ? ": on" : ": off"),
+        cx => this.run(cx, "accountPreference", storedKey, next(setting.accountEffective))));
+      if (setting.account != null) el.child(button("reset-" + key, "Restore default " + name,
+        cx => this.run(cx, "accountPreference", storedKey, "")));
+      el.child(button("device-" + key, title + " on this device: " + (setting.effective ? "on" : "off"),
+        cx => this.run(cx, "appearance", storedKey, next(setting.effective))));
+      if (setting.device != null) el.child(button("inherit-" + key, "Use account " + name,
+        cx => this.run(cx, "appearance", storedKey, "")));
+      return el;
+    };
+    const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
     if (!s.ready) content.child(label("Restoring session…"));
@@ -1555,20 +1566,6 @@ export default class Account extends View {
     } else if (this.preferences && !this.timelinePage) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
-      const accountAndDevice = (el, key, title, name, invertedKey) => {
-        const setting = s.scopedSettings[key];
-        const storedKey = invertedKey || key;
-        const next = value => String(invertedKey ? value : !value);
-        el.child(button(key, title + (setting.accountEffective ? ": on" : ": off"),
-          cx => this.run(cx, "accountPreference", storedKey, next(setting.accountEffective))));
-        if (setting.account != null) el.child(button("reset-" + key, "Restore default " + name,
-          cx => this.run(cx, "accountPreference", storedKey, "")));
-        el.child(button("device-" + key, title + " on this device: " + (setting.effective ? "on" : "off"),
-          cx => this.run(cx, "appearance", storedKey, next(setting.effective))));
-        if (setting.device != null) el.child(button("inherit-" + key, "Use account " + name,
-          cx => this.run(cx, "appearance", storedKey, "")));
-        return el;
-      };
       const scopedToggle = (el, key, title, name, deviceLabel, override, inherited, invertedKey) => {
         const storedKey = invertedKey || key;
         const next = String(invertedKey ? p[key] : !p[key]);

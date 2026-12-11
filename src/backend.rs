@@ -397,13 +397,25 @@ impl State {
                 .is_some_and(|rules| room_notification_mode(rules, &room.id) == "mute");
         }
     }
+    fn all_rooms_in_home(&self) -> bool {
+        self.appearance.all_rooms_in_home.unwrap_or(self.preferences.sidebar.all_rooms_in_home)
+    }
+
+    pub fn sidebar(&self) -> Value {
+        let mut sidebar = json!(self.preferences.sidebar);
+        sidebar["accountAllRoomsInHome"] = json!(self.preferences.sidebar.all_rooms_in_home);
+        sidebar["allRoomsInHome"] = json!(self.all_rooms_in_home());
+        sidebar["allRoomsInHomeDeviceOverride"] = json!(self.appearance.all_rooms_in_home.is_some());
+        sidebar
+    }
+
     pub fn space_order(&self) -> Vec<&str> {
         let sidebar = &self.preferences.sidebar;
         let mut order: Vec<_> = ["home-space", "orphans-space", "video-rooms-space"]
             .into_iter()
             .filter(|id| sidebar.includes_space(id))
             .collect();
-        if !sidebar.home || !sidebar.all_rooms_in_home || self.selection.space.is_empty() {
+        if !sidebar.home || !self.all_rooms_in_home() || self.selection.space.is_empty() {
             order.push("");
         }
         order.extend(space_tree::roots(&self.rooms));
@@ -1120,7 +1132,7 @@ impl Actor {
     }
     fn set_preferences(&self, mut prefs: crate::preferences::AccountPreferences) {
         if prefs.sidebar.all_rooms_in_home_inherited {
-            prefs.sidebar.all_rooms_in_home = self.deployment.setting_defaults.all_rooms_in_home;
+            prefs.sidebar.all_rooms_in_home = self.deployment.setting_defaults.all_rooms_in_home.unwrap_or(false);
         }
         prefs.sidebar.video_rooms_available =
             self.deployment.feature_enabled("feature_video_rooms");

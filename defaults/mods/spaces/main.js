@@ -60,13 +60,14 @@ export default class Spaces extends View {
           }).child((id === selected ? "✓ " : "") + name)))))
         .when(!!this.themeError, el => el.child(this.themeError)));
   }
-  homeContext(trigger, showAll, colors) {
-    const label = "Show all rooms in Home: " + (showAll ? "on" : "off");
+  homeContext(trigger, prefs, colors) {
+    const showAll = prefs.accountAllRoomsInHome;
+    const label = "Show all rooms in Home" + (prefs.allRoomsInHomeDeviceOverride ? " for this account" : "") + (showAll ? ": on" : ": off");
     return Popover.new("home-options").mouse_button("right").open(!!this.homeOptions)
       .track_focus(this.homeItem)
       .on_open_change((open, cx) => { this.homeOptions = open; this.homeError = ""; cx.notify(); })
       .trigger(trigger)
-      .content(v_flex().w(230).p(8).rounded(8).bg(colors.field).text_color(colors.text)
+      .content(v_flex().w(prefs.allRoomsInHomeDeviceOverride ? 340 : 230).p(8).rounded(8).bg(colors.field).text_color(colors.text)
         .child(Button.new("home-show-all").accessibility_label(label).track_focus(this.homeItem)
           .p(6).cursor_pointer().disabled(!!this.savingHome)
           .focus(el => el.bg(colors.selected)).on_click((_, cx) => {
@@ -78,6 +79,8 @@ export default class Spaces extends View {
               this.savingHome = false; cx.notify();
             });
           }).child(label))
+        .when(prefs.allRoomsInHomeDeviceOverride, el => el.child(div().p(6).text_color(colors.muted)
+          .child("This device: " + (prefs.allRoomsInHome ? "on" : "off") + ". Change it in Sidebar settings.")))
         .when(!!this.homeError, el => el.child(this.homeError)));
   }
   spaceContext(trigger, space, key, colors, developerMode) {
@@ -371,7 +374,7 @@ export default class Spaces extends View {
                 .focus(el => el.bg(colors.selected)).on_click((_, cx) => this.toggleBranch(path, !open, cx)).child(open ? "⌄" : "›");
               if (expanded) row.child(toggle);
             }
-             return row.child(home ? this.homeContext(entry, prefs.allRoomsInHome, colors)
+             return row.child(home ? this.homeContext(entry, prefs, colors)
                 : s.space ? this.spaceContext(entry, s, key, colors, appearance.developerMode) : entry)
                .when(!expanded && !!toggle, el => el.child(toggle))
                .when(notifications.get(s.id).level > 0, el => el.child(this.notificationBadge(s, notifications.get(s.id), colors)

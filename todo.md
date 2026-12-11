@@ -150,6 +150,8 @@ Collapsed spaces use 32 px avatars inside the same 40 px selection outline, with
 
 Other and Video use 18 px room and camera icons. `--element-sidebar` measures Element's icons, checks Chatrix's visible icons and restored selection outline, and expands and collapses the rail. The journey still checks filtering, synced visibility choices, reset and the original draft.
 
+In `--element-sidebar`, a device override kept the workshop in All chats across restart. A second device followed the account and excluded it from Home. The rail menu showed the account value. Reset in Preferences restored Home and kept the draft. `--settings-explorer` verified account edits for Home and room sections in both directions with Element.
+
 `--room-activity` checks Home's notification badge. Quiet activity shows a grey dot when enabled, except in low-priority rooms. The choice survives restart and reset hides the dot. Enter on the expanded badge opens an unread mention. Reading it clears the counter; Mark unread shows a green dot and muting removes it. Returning to the original room restores its draft.
 
 `--space-tree` sends a mention into a nested room with two parent paths, a direct link and a cycle. Every ancestor counts it once. Enter on Nursery's badge opens that room in Nursery; reading clears both paths. Mark unread survives restart. An invitation linked to Orchard appears in both Orchard and Home. Declining through Orchard's badge removes the invitation count and keeps the existing unread dot and workshop draft.

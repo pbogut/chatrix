@@ -5125,8 +5125,8 @@ with ExitStack() as cleanup:
             alice.click("settings", left=800)
             alice.click("Notifications", buttons=True)
         if element_sidebar:
-            def sidebar_names():
-                controls = json.loads(alice.accessible_controls())
+            def sidebar_names(device=alice):
+                controls = json.loads(device.accessible_controls())
                 names = {"Outside space":"outside", "Workshop DM":"dm", "Encrypted workshop":"encrypted", "Studio":"studio"}
                 return {short for name, short in names.items()
                         if any(label == name or label.startswith(name + ",") for label in controls)}
@@ -5463,7 +5463,14 @@ with ExitStack() as cleanup:
                       alice.color_area((163, 170, 178), f"18x18+{x+13}+{y+15}") > 15)
                 return x, y
 
-            until("Home shows the space room after an Element save", lambda: "encrypted" in sidebar_names(), timeout=90)
+            try:
+                until("Home shows the space room after an Element save", lambda:
+                      "encrypted" in sidebar_names() or peer.poll() is not None, timeout=90)
+                assert "encrypted" in sidebar_names()
+            except AssertionError:
+                print("After Element save:", alice.accessible_controls(), flush=True)
+                alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "home-sync-failure.png"))
+                raise
             group_icon("Video")
             alice.click("Video", right=68)
             until("only call rooms in Video", lambda: "studio" in sidebar_names() and
@@ -5529,6 +5536,36 @@ with ExitStack() as cleanup:
             deployment.write_text(json.dumps({"features":{"feature_video_rooms":True}, "setting_defaults":{"Spaces.allRoomsInHome":True}}))
             alice.start()
             until("account choice still hides the space child", lambda: {"outside", "dm"} <= sidebar_names() and "encrypted" not in sidebar_names())
+            alice.open_settings()
+            alice.press_button("Sidebar")
+            alice.press_button("Show all rooms in Home on this device: off")
+            alice.button_bounds("Use account rooms in Home")
+            alice.press_button("Back to chat")
+            until("device includes the space child", lambda: "encrypted" in sidebar_names())
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.button_bounds("All chats")
+            until("space child still visible", lambda: "encrypted" in sidebar_names())
+            alice.see("SidebarDraft", left=440)
+            laptop = Desktop("laptop", root, cleanup)
+            laptop.sign_in("alice")
+            laptop.press_button("Home")
+            until("other device follows the account", lambda: {"outside", "dm"} <= sidebar_names(laptop)
+                  and "encrypted" not in sidebar_names(laptop))
+            x, y, w, h = alice.button_bounds("All chats")
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
+            alice.button_bounds("Show all rooms in Home for this account: off")
+            alice.xdo("key", "Escape")
+            alice.open_settings()
+            alice.press_button("Preferences")
+            alice.button_bounds("Show all rooms in Home: off")
+            alice.button_bounds("Show all rooms in Home on this device: on")
+            alice.press_button("Use account rooms in Home")
+            alice.press_button("Back to chat")
+            alice.button_bounds("Home")
+            until("device reset removed the space child", lambda: "encrypted" not in sidebar_names())
+            print("PASS: a Sidebar override kept the space child in All chats across restart. The other device and the Home menu showed the account choice. Preferences reset restored Home and kept the draft.", flush=True)
             alice.xdo("key", "ctrl+comma")
             alice.press_button("Preferences")
             alice.press_button("Restore default rooms in Home")

@@ -213,7 +213,8 @@ def compare_preferences(page, root, output):
     print("PASS: Element read the restored timeline image size from Chatrix", flush=True)
 
 
-def compare_sidebar(page, output):
+def compare_sidebar(page, output, server, session):
+    from session_record_journey import account_data
     page.get_by_role("button", name="User menu").first.click()
     page.get_by_role("menuitem", name="All settings", exact=True).click()
     dialog = page.locator(".mx_UserSettingsDialog")
@@ -223,7 +224,18 @@ def compare_sidebar(page, output):
     video = dialog.get_by_role("checkbox", name=re.compile("Video rooms and conferences", re.I))
     assert not all_rooms.is_checked() and not outside.is_checked()
     assert not video.is_checked()
+    # Element can write initial defaults before seeing existing account data.
+    # Seed the preservation check after both clients have opened the room.
+    event = "im.vector.web.settings"
+    account_data(server, session, event, {**account_data(server, session, event), "unrelated":"keep",
+        "Spaces.enabledMetaSpaces":{"home-space":True, "custom-space":True, "orphans-space":True}})
+    expect(outside).to_be_checked()
+    outside.uncheck()
+    expect(page.locator('.mx_SpaceButton[aria-label="Other rooms"]')).to_have_count(0)
+    # Both switches write the same account-data event. Wait for the first
+    # change to reach Element's room list before changing the next field.
     all_rooms.check()
+    expect(page.locator('.mx_SpaceButton[aria-label="All Chats"]')).to_be_visible(timeout=30000)
     video.check()
     page.get_by_role("button", name="Close dialog", exact=True).click()
     conferences = page.locator('.mx_SpaceButton[aria-label="Conferences"]')
@@ -806,7 +818,7 @@ def capture(root, output, mode):
                         print("PASS: Element received the private-room media preview choice from Chatrix.", flush=True)
                         return
                     if mode == "--sidebar":
-                        compare_sidebar(page, output)
+                        compare_sidebar(page, output, server, session)
                         return
                     if mode == "--notifications":
                         compare_notifications(page, output)

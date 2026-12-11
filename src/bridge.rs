@@ -598,7 +598,7 @@ pub fn chat(
                 }
                 "reportNotice" => json!(s.report_notice),
                 "directoryServers" => s.directory_servers(),
-                "sidebar" => json!(s.preferences.sidebar),
+                "sidebar" => s.sidebar(),
                 "accountMenuOpen" => json!(s.account_menu_open),
                 "accountMenuActions" => json!({"feedback":feedback_enabled, "manageAccount":s.account_management.is_some()}),
                 "spaceRailExpanded" => json!(s.space_rail_expanded),
@@ -1876,7 +1876,7 @@ pub fn account(
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomCreation":s.room_creation,
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
-                "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
+                "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.sidebar(),
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults,
                     s.preferences.account_timeline().or(s.setting_defaults.timeline), &s.selection.room)}),
             ))

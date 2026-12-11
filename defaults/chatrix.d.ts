@@ -171,7 +171,7 @@ declare module "chatrix" {
    */
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
   export function connection(): "" | "syncing" | "online" | "offline";
-  export function sidebar(): { home: boolean; allRoomsInHome: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };
+  export function sidebar(): { home: boolean; allRoomsInHome: boolean; accountAllRoomsInHome: boolean; allRoomsInHomeDeviceOverride: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };
   /** Acknowledge the room-list introduction for this account, without changing its sections. */
   export function dismissSectionsAnnouncement(): Promise<void>;
   export function setAllRoomsInHome(enabled?: boolean): Promise<void>;
