@@ -1700,23 +1700,23 @@ export default class Account extends View {
           }
           return el;
         })
-        .child(button("big-emoji", `Enable big emoji in chat: ${p.bigEmoji ? "on" : "off"}`,
-          cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", String(p.bigEmoji))))
-        .when(!p.bigEmojiInherited, el => el.child(button("inherit-big-emoji", "Restore default emoji size",
-          cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", ""))))
         .map(el => {
-          for (const [key, title, name] of [
+          for (const [key, title, name, invertedKey] of [
+            ["TextualBody.enableBigEmoji", "Enable big emoji in chat", "emoji size", "TextualBody.disableBigEmoji"],
             ["alwaysShowTimestamps", "Always show timestamps", "timestamp visibility"],
             ["showTwelveHourTimestamps", "Use 12 hour timestamps", "clock format"],
           ]) {
             const setting = s.scopedSettings[key];
-            el.child(toggle(key, title, setting.accountEffective));
+            const storedKey = invertedKey || key;
+            const next = value => String(invertedKey ? value : !value);
+            el.child(button(key, title + (setting.accountEffective ? ": on" : ": off"),
+              cx => this.run(cx, "accountPreference", storedKey, next(setting.accountEffective))));
             if (setting.account != null) el.child(button("reset-" + key, "Restore default " + name,
-              cx => this.run(cx, "accountPreference", key, "")));
+              cx => this.run(cx, "accountPreference", storedKey, "")));
             el.child(button("device-" + key, title + " on this device: " + (setting.effective ? "on" : "off"),
-              cx => this.run(cx, "appearance", key, String(!setting.effective))));
+              cx => this.run(cx, "appearance", storedKey, next(setting.effective))));
             if (setting.device != null) el.child(button("inherit-" + key, "Use account " + name,
-              cx => this.run(cx, "appearance", key, "")));
+              cx => this.run(cx, "appearance", storedKey, "")));
           }
           return el;
         })

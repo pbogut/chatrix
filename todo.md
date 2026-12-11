@@ -230,6 +230,8 @@ The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer
 
 `--timestamps` checks separate account and device controls for `alwaysShowTimestamps` and `showTwelveHourTimestamps`. The first device hid timestamps and kept its 12-hour override across restart while the second displayed 24-hour times. Resetting visibility kept the local clock. Resetting the clock through the explorer restored the account format, then clearing the account setting restored the deployment format. The draft survived.
 
+`--element-emoji` measures sunflower pixels in a room and its open thread. After Element switched off big emoji, a Chatrix device override enlarged both without changing a second device. The override survived restart. Resetting it restored small emoji, and removing the account override restored the large glyphs in both clients. With `TextualBody.disableBigEmoji` set by deployment, explorer `true` enlarged the emoji and `null` restored the small size. `--settings-explorer` checks the inverse account value in both clients.
+
 The explorer edits `Pill.shouldShowPillAvatar` using inverse `Pill.shouldHidePillAvatar` storage, and `useOnlyCurrentProfiles`. `--mention-images` and `--historical-profiles` set device overrides through the explorer, restart and verify the resulting pictures and names in room and thread messages. Removing account overrides in the explorer restores the defaults in both clients. Event links, spoilers, historical membership pictures and the original draft still pass.
 
 `--settings-explorer` checks both profile keys alongside the nine composer and media settings. It writes account values in Element, changes them in Chatrix, reads them back in Element and removes the overrides without losing unrelated fields.

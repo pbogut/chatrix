@@ -216,7 +216,7 @@ pub struct SettingDefaults {
     #[serde(rename = "SpotlightSearch.showNsfwPublicRooms")]
     pub show_nsfw_public_rooms: bool,
     #[serde(rename = "TextualBody.disableBigEmoji")]
-    pub disable_big_emoji: bool,
+    pub disable_big_emoji: Option<bool>,
     #[serde(rename = "Pill.shouldHidePillAvatar")]
     pub hide_mention_avatars: Option<bool>,
     #[serde(rename = "useOnlyCurrentProfiles")]

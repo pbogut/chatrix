@@ -23,6 +23,7 @@ const settings = [
   ["readMarkerOutOfViewThresholdMs", "readMarkerOutOfViewThresholdMs"],
   ["autoplayGifs", "autoplayGifs"],
   ["autoplayVideo", "autoplayVideo"],
+  ["TextualBody.enableBigEmoji", "TextualBody.disableBigEmoji"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
   ["showCodeLineNumbers", "showCodeLineNumbers"],

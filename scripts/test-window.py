@@ -232,6 +232,17 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def press_button(self, name):
         until(f"{self.name}: accessible button {name}", lambda: self.accessible_controls("--press-if-present", name).strip() == "pressed")
 
+    def open_room_threads(self):
+        # A reply arriving during lookup can change the header's unread label.
+        def find_header():
+            for name in json.loads(self.accessible_controls()):
+                if name == "Threads" or name.startswith("Threads: "):
+                    bounds = self.accessible_controls("--bounds", name, "440", "1120").strip()
+                    if bounds and json.loads(bounds)[1] < 64:
+                        return json.loads(bounds)
+        x, y, w, h = until("room threads button", find_header)
+        self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
+
     def click_attachment(self, thread=False):
         name = "Attach a file to thread" if thread else "Attach a file"
         bounds = until(name, lambda: self.accessible_controls("--bounds", name).strip())
@@ -4988,14 +4999,13 @@ with ExitStack() as cleanup:
             alice.click("Close", left=800)
             alice.click("DM", left=70, right=438)
             alice.see("Garden", left=440)
-            def petals(crop="300x565+485+94"):
-                pixels = subprocess.check_output(["import", "-window", alice.window, "-crop", crop,
-                                                  "-depth", "8", "rgb:-"], env=alice.env)
+            def petals(crop="300x565+485+94", device=alice):
+                pixels = subprocess.check_output(["import", "-window", device.window, "-crop", crop,
+                                                  "-depth", "8", "rgb:-"], env=device.env)
                 return sum(r >= 249 and 166 <= g <= 178 and 45 <= b <= 57 for r,g,b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
             large_petals = until("large sunflower in Chatrix", lambda: n if (n := petals()) > 100 else None)
             def open_emoji_thread():
-                alice.press_button("Room info")
-                alice.click("Threads", left=800)
+                alice.open_room_threads()
                 alice.click("Garden", left=800)
                 alice.see("All", left=800)
                 alice.see("Send", left=800)
@@ -5068,17 +5078,39 @@ with ExitStack() as cleanup:
         if element_emoji:
             until("Element disabled big emoji in Chatrix", lambda: 5 < petals() < large_petals // 2, timeout=90)
             until("Element's setting resized the open thread reply", lambda: 5 < petals(thread_crop) < thread_petals // 2)
+            alice.open_settings()
+            alice.press_button("Preferences")
+            alice.press_button("Enable big emoji in chat on this device: off")
+            alice.press_button("Back to chat")
+            until("device enlarged the room and thread emoji", lambda:
+                  petals() >= large_petals * .9 and petals(thread_crop) >= thread_petals * .9)
+            alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "emoji-device.png"))
             alice.click("Close", left=800)
+            alice.type_message("PetalDraft", left=440)
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
-            alice.see("Garden", left=440)
-            assert 5 < petals() < large_petals // 2
+            alice.see("PetalDraft", left=440)
+            until("device emoji size after restart", lambda: petals() >= large_petals * .9)
+            laptop = Desktop("laptop", root, cleanup)
+            laptop.sign_in("alice")
+            laptop.click("DM", left=70, right=438)
+            laptop.see("Garden", left=440)
+            until("second device kept the account size", lambda: 5 < petals(device=laptop) < large_petals // 2)
+            alice.open_settings()
+            alice.press_button("Preferences")
+            alice.button_bounds("Enable big emoji in chat: off")
+            alice.button_bounds("Enable big emoji in chat on this device: on")
+            alice.press_button("Use account emoji size")
+            alice.press_button("Back to chat")
+            until("local reset restored small emoji", lambda: 5 < petals() < large_petals // 2)
+            print("PASS: the device override enlarged room and thread emoji and survived restart. Another device kept small emoji. Reset restored the account size and kept the draft.", flush=True)
             alice.xdo("key", "ctrl+comma")
             alice.press_button("Preferences")
             alice.press_button("Restore default emoji size")
             alice.press_button("Back to chat")
             until("restored sunflower size", lambda: petals() >= large_petals * .9)
+            until("restored second device size", lambda: petals(device=laptop) >= large_petals * .9)
             open_emoji_thread()
             try:
                 until("restored thread emoji size", lambda: petals(thread_crop) >= thread_petals * .9)
@@ -5087,6 +5119,37 @@ with ExitStack() as cleanup:
                 raise AssertionError(f"thread sunflower pixels before: {thread_petals}, after reset: {petals(thread_crop)}")
             assert peer.wait(timeout=45) == 0
             print("PASS: emoji size followed the account across clients and survived restart. Reset restored the original glyph size.", flush=True)
+            alice.click("Close", left=800)
+            alice.open_settings()
+            alice.press_button("Preferences")
+            alice.press_button("Developer mode: off")
+            alice.press_button("Back to chat")
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            config = alice.config / "config.json"
+            deployment = json.loads(config.read_text()) if config.exists() else {}
+            deployment.setdefault("setting_defaults", {})["TextualBody.disableBigEmoji"] = True
+            config.write_text(json.dumps(deployment))
+            alice.start()
+            alice.see("PetalDraft", left=440)
+            until("deployment disabled large emoji", lambda: 5 < petals() < large_petals // 2)
+            for value, expected in [("true", "true"), ("null", "false")]:
+                alice.press_button("Quick settings")
+                alice.press_button("Developer tools")
+                alice.press_button("Settings explorer")
+                alice.press_button("TextualBody.enableBigEmoji")
+                alice.press_button("Edit Device")
+                alice.click("JSON", dy=34)
+                alice.xdo("key", "ctrl+a", "type", value)
+                alice.press_button("Save setting value")
+                until("explorer emoji size " + expected, lambda:
+                      "Value: " + expected in json.loads(alice.accessible_controls("--status")))
+                alice.press_button("Close")
+                alice.see("PetalDraft", left=440)
+                until("rendered explorer emoji size", lambda: petals() >= large_petals * .9
+                      if expected == "true" else 5 < petals() < large_petals // 2)
+                assert petals(device=laptop) >= large_petals * .9
+            print("PASS: explorer true enlarged emoji above an inverse deployment default. Null restored small emoji on just that device.", flush=True)
             sys.exit(0)
         if element_composer:
             session = alice.session()["session"]

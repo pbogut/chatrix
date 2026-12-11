@@ -26,6 +26,7 @@ BOOLEAN_SETTINGS = [
     ("showTwelveHourTimestamps", "showTwelveHourTimestamps", False),
     ("autoplayGifs", "autoplayGifs", False),
     ("autoplayVideo", "autoplayVideo", False),
+    ("TextualBody.enableBigEmoji", "TextualBody.disableBigEmoji", True),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
     ("useOnlyCurrentProfiles", "useOnlyCurrentProfiles", True),
     ("showCodeLineNumbers", "showCodeLineNumbers", True),

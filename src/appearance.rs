@@ -307,6 +307,11 @@ pub struct Appearance {
     #[serde(rename = "autoplayVideo", skip_serializing_if = "Option::is_none")]
     pub autoplay_video: Option<bool>,
     #[serde(
+        rename = "TextualBody.disableBigEmoji",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub disable_big_emoji: Option<bool>,
+    #[serde(
         rename = "Pill.shouldHidePillAvatar",
         skip_serializing_if = "Option::is_none"
     )]
@@ -467,6 +472,14 @@ impl Appearance {
                 account.autoplay_video,
                 defaults.autoplay_video,
                 false,
+                false,
+            ),
+            (
+                "TextualBody.enableBigEmoji",
+                self.disable_big_emoji.map(|v| !v),
+                account.disable_big_emoji.map(|v| !v),
+                defaults.disable_big_emoji.map(|v| !v),
+                true,
                 false,
             ),
             (
@@ -763,7 +776,8 @@ impl Appearance {
             "userTimezone":self.timezone().map(|tz| tz.name()),
             "autoReplaceEmoji":self.auto_replace_emoji.or(account.auto_replace_emoji).or(defaults.auto_replace_emoji).unwrap_or(false),"autoReplaceEmojiInherited":account.auto_replace_emoji.is_none(),
             "surroundWith":self.surround_with.or(account.surround_with).or(defaults.surround_with).unwrap_or(false),"surroundWithInherited":account.surround_with.is_none(),
-            "bigEmoji":!account.disable_big_emoji.unwrap_or(defaults.disable_big_emoji),"bigEmojiInherited":account.disable_big_emoji.is_none(),
+            "bigEmoji":!self.disable_big_emoji.or(account.disable_big_emoji).or(defaults.disable_big_emoji).unwrap_or(false),
+            "bigEmojiInherited":account.disable_big_emoji.is_none(),
             "showMentionAvatars":!self.hide_mention_avatars.or(account.hide_mention_avatars).or(defaults.hide_mention_avatars).unwrap_or(false),
             "mentionAvatarsDeviceOverride":self.hide_mention_avatars.is_some(),"mentionAvatarsInherited":account.hide_mention_avatars.is_none(),
             "useOnlyCurrentProfiles":self.current_profiles(account, defaults),
@@ -920,6 +934,7 @@ impl Appearance {
             | "MessageComposerInput.insertTrailingColon"
             | "autoplayGifs"
             | "autoplayVideo"
+            | "TextualBody.disableBigEmoji"
             | "Pill.shouldHidePillAvatar"
             | "useOnlyCurrentProfiles"
             | "showCodeLineNumbers"
@@ -936,6 +951,7 @@ impl Appearance {
                     "MessageComposerInput.insertTrailingColon" => &mut next.insert_trailing_colon,
                     "autoplayGifs" => &mut next.autoplay_gifs,
                     "autoplayVideo" => &mut next.autoplay_video,
+                    "TextualBody.disableBigEmoji" => &mut next.disable_big_emoji,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
                     "useOnlyCurrentProfiles" => &mut next.current_profiles,
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,
