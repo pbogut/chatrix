@@ -116,7 +116,7 @@ def run(app, other_device, until):
     app.see("Primrose", left=440)
     print("PASS: hiding one message's cards survived restart. Another event with the same link kept its card; another device could see both cards on the hidden event. Unhide preview restored the group.", flush=True)
     preferences(app)
-    app.press_button("Enable previews: on")
+    app.press_button("Enable previews on this device: on")
     app.press_button("Back to chat")
     closed(app, "Primrose")
     send("Fourth variety " + ORIGIN + "/3")
@@ -130,17 +130,32 @@ def run(app, other_device, until):
     from session_record_journey import account_data
     server, session = os.environ["CHATRIX_TEST_SERVER"], app.session()["session"]
     event = "org.matrix.preview_urls"
-    account_data(server, session, event, {"disable":True, "garden":"Orchard"})
+    extra = {"garden":{"name":"Orchard"}}
+    account_data(server, session, event, extra)
+    preferences(peer)
+    peer.press_button("Enable previews for this account: on")
+    peer.button_bounds("Restore default preview setting")
+    peer.press_button("Back to chat")
+    assert account_data(server, session, event) == {**extra, "disable":True}
     closed(app, "Hyacinth")
     preferences(app)
-    app.press_button("Enable previews: off")
+    app.press_button("Enable previews on this device: off")
     app.press_button("Back to chat")
     app.see("Hyacinth", left=440)
     preferences(app)
+    app.button_bounds("Enable previews for this account: off")
+    app.button_bounds("Enable previews on this device: on")
+    app.press_button("Restore default preview setting")
+    app.button_bounds("Enable previews for this account: on")
+    assert account_data(server, session, event) == extra
+    app.press_button("Enable previews for this account: on")
+    app.button_bounds("Enable previews for this account: off")
+    app.button_bounds("Enable previews on this device: on")
+    print("PASS: an account opt-out on the second device hid the first device's card. Account reset preserved nested data and the first device's local override.", flush=True)
     app.press_button("Use default encrypted previews")
     app.press_button("Back to chat")
     closed(app, "Hyacinth")
-    assert account_data(server, session, event) == {"disable":True, "garden":"Orchard"}
+    assert account_data(server, session, event) == {**extra, "disable":True}
     print("PASS: the Matrix account opt-out hid the open card. A device override restored it. Resetting encrypted previews hid it again and preserved the account event.", flush=True)
     room_and_thread(app, peer, server, session, until)
 

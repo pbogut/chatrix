@@ -2292,6 +2292,15 @@ impl Actor {
                     return integrations::manager_action(self.timeline(&room)?.room(), &request, approved).await;
                 }
             }
+            Command::AccountPreference(key, value) if key == "urlPreviewsEnabled" => {
+                ensure!(!account.guest, "sign in to change account link previews");
+                ensure!(self.deployment.setting_defaults.url_previews_feature != Some(false)
+                    && self.handle.state.read().unwrap().url_preview_server == Some(true),
+                    "link previews unavailable");
+                let enabled = (!value.is_empty()).then(|| value.parse()).transpose()?;
+                url_previews::save_account_setting(client, enabled).await?;
+                self.handle.edit(|s| s.account_url_previews = enabled);
+            }
             Command::AccountPreference(key, value) => {
                 ensure!(
                     key != "video-rooms-space"

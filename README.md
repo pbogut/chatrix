@@ -130,7 +130,9 @@ Use `/confetti`, `/fireworks`, `/rainfall`, `/snowfall`, `/spaceinvaders` or `/h
 
 Use `/spoiler <message>` in a room or thread to send concealed text. Choose **Reveal spoiler** to read it. When a message has several spoilers, each has its own control. A reason appears on the control if the sender supplied one.
 
-**Preferences > Link previews** controls whether the homeserver looks up links in drafts and messages. Previews in encrypted rooms require a separate opt-in on each device. While you type, the room or thread composer shows the first available card. A sent message shows up to two cards until you choose to show more.
+**Preferences > Link previews** controls whether the homeserver looks up links in drafts and messages. Set the account default or override it on this device. **Room settings** lets you make a local exception for one room. Encrypted rooms also require a separate opt-in on each device.
+
+While you type, the room or thread composer shows the first available card. A sent message shows up to two cards until you choose to show more.
 
 If diagnostic reports are configured, choose **Feedback** in the account menu, or use `/bugreport [description]` or `/rageshake [description]`. You can review the form, download the logs or return to chat. Sending logs requires a configured collector and a separate confirmation.
 

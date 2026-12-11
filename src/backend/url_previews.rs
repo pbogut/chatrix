@@ -8,6 +8,31 @@ use serde_json::{Value, json};
 
 pub(super) const ACCOUNT_EVENT: &str = "org.matrix.preview_urls";
 
+pub(super) async fn save_account_setting(
+    client: &Client,
+    enabled: Option<bool>,
+) -> anyhow::Result<()> {
+    let account = client.account();
+    let mut content: serde_json::Map<String, Value> = account
+        .fetch_account_data(ACCOUNT_EVENT.into())
+        .await?
+        .map(|raw| raw.deserialize_as_unchecked())
+        .transpose()?
+        .unwrap_or_default();
+    if let Some(enabled) = enabled {
+        content.insert("disable".into(), json!(!enabled));
+    } else {
+        content.remove("disable");
+    }
+    account
+        .set_account_data_raw(
+            ACCOUNT_EVENT.into(),
+            matrix_sdk::ruma::serde::Raw::new(&content)?.cast_unchecked(),
+        )
+        .await?;
+    Ok(())
+}
+
 pub(super) async fn account_setting(client: &Client) -> anyhow::Result<Option<bool>> {
     let data = client
         .account()
@@ -119,18 +144,23 @@ impl State {
             "supported":self.url_preview_server,
             "enabled":self.url_previews_enabled(),
             "roomOverride":room.and_then(|id| self.appearance.room_url_previews.get(id)),
-            "overridden":self.appearance.url_previews.is_some(),
+            "account":self.account_url_previews,
+            "accountEffective":self.account_previews_enabled(),
+            "device":self.appearance.url_previews,
             "encrypted":self.appearance.encrypted_url_previews.unwrap_or(false),
             "encryptedOverride":self.appearance.encrypted_url_previews.is_some()
         })
     }
 
+    fn account_previews_enabled(&self) -> bool {
+        self.account_url_previews
+            .or(self.setting_defaults.url_previews)
+            .unwrap_or(true)
+    }
     fn url_previews_enabled(&self) -> bool {
         self.appearance
             .url_previews
-            .or(self.account_url_previews)
-            .or(self.setting_defaults.url_previews)
-            .unwrap_or(true)
+            .unwrap_or_else(|| self.account_previews_enabled())
     }
     fn previews_allowed(&self, room: &str, encrypted_event: bool) -> bool {
         let enabled = self.url_previews_enabled();

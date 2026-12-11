@@ -1627,10 +1627,14 @@ export default class Account extends View {
         .map(el => accountAndDevice(el, "promptBeforeInviteUnknownUsers", "Prompt before inviting unknown users", "invitation warning"))
         .when(s.urlPreviews.available, el => el.child(div().font_semibold().child("Link previews"))
           .when(s.urlPreviews.supported === false, box => box.child(label("Disabled by the homeserver")))
-          .when(s.urlPreviews.supported !== false, box => box
-            .child(button("url-previews", "Enable previews: " + (s.urlPreviews.enabled ? "on" : "off"),
+          .when(s.urlPreviews.supported == null, box => box.child(label("Checking link preview support…")))
+          .when(s.urlPreviews.supported === true, box => box
+            .when(!s.guest, d => d.child(toggle("urlPreviewsEnabled", "Enable previews for this account", s.urlPreviews.accountEffective))
+              .when(s.urlPreviews.account != null, el => el.child(button("reset-account-previews", "Restore default preview setting",
+                cx => this.run(cx, "accountPreference", "urlPreviewsEnabled", "")))))
+            .child(button("url-previews", "Enable previews on this device: " + (s.urlPreviews.enabled ? "on" : "off"),
               cx => this.run(cx, "appearance", "urlPreviewsEnabled", String(!s.urlPreviews.enabled))))
-            .when(s.urlPreviews.overridden, d => d.child(button("reset-url-previews", "Use account preview setting",
+            .when(s.urlPreviews.device != null, d => d.child(button("reset-url-previews", "Use account preview setting",
               cx => this.run(cx, "appearance", "urlPreviewsEnabled", ""))))
             .child(button("encrypted-url-previews", "Enable previews in encrypted rooms: " + (s.urlPreviews.encrypted ? "on" : "off"),
               cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", String(!s.urlPreviews.encrypted))).disabled(!s.urlPreviews.enabled))
