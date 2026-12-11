@@ -1662,12 +1662,7 @@ export default class Account extends View {
         .child(button("warn-before-quit", "Warn before quitting: " + (s.windowSettings.warnBeforeExit ? "on" : "off"),
           cx => this.run(cx, "windowPreference", "warnBeforeExit", !s.windowSettings.warnBeforeExit)))
         .child(div().font_semibold().child("Room list"))
-        .when(!p.deviceSectionsOverride, el => el.child(toggle("RoomList.showSections", "Show sections", p.showSections))
-          .when(!p.sectionsInherited, d => d.child(button("reset-sections", "Use default room sections",
-            cx => this.run(cx, "accountPreference", "RoomList.showSections", "")))))
-        .when(p.deviceSectionsOverride, el => el.child(label("Show sections on this device: " + (p.showSections ? "on" : "off")))
-          .child(button("inherit-account-sections", "Use account room sections",
-            cx => this.run(cx, "appearance", "RoomList.showSections", ""))))
+        .map(el => accountAndDevice(el, "RoomList.showSections", "Show sections", "room sections"))
         .child(button("message-previews", `Show message previews: ${p.messagePreviews ? "on" : "off"}`,
           cx => this.run(cx, "appearance", "RoomList.showMessagePreview", String(!p.messagePreviews))))
         .when(!p.messagePreviewsInherited, el => el.child(button("reset-previews", "Use default preview setting",

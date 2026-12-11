@@ -1032,7 +1032,7 @@ with ExitStack() as cleanup:
             chatrix(alice, SERVER, until, open_element, root)
         elif sys.argv[1:] == ["--sections"]:
             from room_order_journey import chatrix_sections
-            chatrix_sections(alice, until, open_element)
+            chatrix_sections(alice, until, open_element, lambda: Desktop("laptop", root, cleanup))
         elif sys.argv[1:] == ["--space-people"]:
             from space_people_journey import chatrix
             chatrix(alice, until, open_element)

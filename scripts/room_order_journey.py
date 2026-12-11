@@ -145,7 +145,7 @@ def element_sections(page, server, session):
     print("PASS: Element placed Larch under Grove. Its unrelated u.botany tag kept its order.", flush=True)
 
 
-def chatrix_sections(alice, until, open_element):
+def chatrix_sections(alice, until, open_element, new_desktop):
     from session_record_journey import account_data
     def controls():
         return json.loads(alice.accessible_controls())
@@ -226,7 +226,7 @@ def chatrix_sections(alice, until, open_element):
     assert "Dismiss sections announcement" not in controls()
     print("PASS: Element's Ok hid the announcement in Chatrix across restart. Acknowledging it in Chatrix preserved the other announcement flag and section settings.", flush=True)
     prefs()
-    alice.press_button("Use default room sections")
+    alice.press_button("Restore default room sections")
     alice.press_button("Back to chat")
     until("account reset regrouped rooms", lambda: trees() == ["Willow", "Maple", "Larch"])
     alice.press_button("Collapse Orchard")
@@ -382,7 +382,35 @@ def chatrix_sections(alice, until, open_element):
     alice.press_button("Filter by People")
     print("PASS: renaming kept Maple in its section across restart. Cancelling removal kept the heading, confirming removed it, and the draft survived.", flush=True)
     prefs()
-    alice.press_button("Use default room sections")
+    alice.press_button("Show sections on this device: on")
+    alice.button_bounds("Use account room sections")
+    alice.press_button("Back to chat")
+    until("only the device switched to filters", lambda: "Filter by Favourites" in controls())
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("SectionDraft", left=440)
+    alice.button_bounds("Filter by Favourites")
+    assert "Collapse Grove" not in controls()
+    laptop = new_desktop()
+    laptop.sign_in("alice")
+    laptop.click("All", right=68)
+    laptop.button_bounds("Collapse Grove")
+    assert "Filter by Favourites" not in json.loads(laptop.accessible_controls())
+    assert account_data(server, session, event)["RoomList.showSections"] is True
+    prefs()
+    alice.button_bounds("Show sections: on")
+    alice.button_bounds("Show sections on this device: off")
+    alice.press_button("Use account room sections")
+    alice.press_button("Back to chat")
+    alice.button_bounds("Collapse Grove")
+    alice.button_bounds("Collapse Hazel")
+    alice.see("SectionDraft", left=440)
+    print("PASS: a device opt-out showed filters across restart while another device kept Grove. Reset restored both custom headings and the workshop draft.", flush=True)
+    prefs()
+    alice.press_button("Restore default room sections")
     alice.press_button("Back to chat")
     until("reset inherited deployment choice", lambda: "Filter by Favourites" in controls())
+    assert "RoomList.showSections" not in account_data(server, session, event)
+    laptop.button_bounds("Collapse Grove")
     print("PASS: section headers, filters and bulk collapse matched the account preference across restart and kept the draft.", flush=True)

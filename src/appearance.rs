@@ -495,6 +495,14 @@ impl Appearance {
                 false,
             ),
             (
+                "RoomList.showSections",
+                self.show_sections,
+                account.show_sections,
+                defaults.show_sections,
+                true,
+                false,
+            ),
+            (
                 "promptBeforeInviteUnknownUsers",
                 self.prompt_before_invite,
                 account.prompt_before_invite,

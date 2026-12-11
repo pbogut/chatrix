@@ -29,6 +29,7 @@ const settings = [
   ["showTypingNotifications", "showTypingNotifications"],
   ["ctrlFForSearch", "ctrlFForSearch"],
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
+  ["RoomList.showSections", "RoomList.showSections"],
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
   ["urlPreviewsEnabled", "urlPreviewsEnabled"],
   ["urlPreviewsEnabled_e2ee", "urlPreviewsEnabled_e2ee"],
