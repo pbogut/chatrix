@@ -1707,6 +1707,7 @@ export default class Account extends View {
             ["showTwelveHourTimestamps", "Use 12 hour timestamps", "clock format"],
             ["sendTypingNotifications", "Send typing notifications", "outgoing typing notifications", "dontSendTypingNotifications"],
             ["showTypingNotifications", "Show typing notifications", "incoming typing notifications"],
+            ["ctrlFForSearch", "Use " + s.shortcutModifier + "+F to search the timeline", "search shortcut"],
           ]) {
             const setting = s.scopedSettings[key];
             const storedKey = invertedKey || key;
@@ -1738,9 +1739,6 @@ export default class Account extends View {
           .when(!s.sendReceiptsInherited, d => d.child(button("inherit-send-receipts", "Use default receipt sharing",
             cx => this.run(cx, "accountPreference", "sendReadReceipts", "")))))
         .when(s.privateReceiptsSupported === false, el => el.child(label("This homeserver only supports public read receipts.")))
-        .child(toggle("ctrlFForSearch", "Use " + s.shortcutModifier + "+F to search the timeline", p.ctrlFForSearch))
-        .when(!p.searchShortcutInherited, el => el.child(button("inherit-search-shortcut", "Restore default search shortcut",
-          cx => this.run(cx, "accountPreference", "ctrlFForSearch", ""))))
         .child(div().font_semibold().child("Composer"))
         .child(toggle("MessageComposerInput.showPollsButton", "Show polls button for this account", p.accountPollsButton))
         .when(s.widgetsAvailable, el => el

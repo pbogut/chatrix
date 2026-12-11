@@ -26,6 +26,7 @@ const settings = [
   ["TextualBody.enableBigEmoji", "TextualBody.disableBigEmoji"],
   ["sendTypingNotifications", "dontSendTypingNotifications"],
   ["showTypingNotifications", "showTypingNotifications"],
+  ["ctrlFForSearch", "ctrlFForSearch"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
   ["showCodeLineNumbers", "showCodeLineNumbers"],

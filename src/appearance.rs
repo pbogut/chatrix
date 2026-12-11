@@ -321,6 +321,8 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub show_typing: Option<bool>,
+    #[serde(rename = "ctrlFForSearch", skip_serializing_if = "Option::is_none")]
+    pub ctrl_f_for_search: Option<bool>,
     #[serde(
         rename = "Pill.shouldHidePillAvatar",
         skip_serializing_if = "Option::is_none"
@@ -485,6 +487,14 @@ impl Appearance {
                 false,
             ),
             (
+                "ctrlFForSearch",
+                self.ctrl_f_for_search,
+                account.ctrl_f_for_search,
+                defaults.ctrl_f_for_search,
+                false,
+                false,
+            ),
+            (
                 "sendTypingNotifications",
                 self.dont_send_typing.map(|v| !v),
                 account.dont_send_typing.map(|v| !v),
@@ -615,6 +625,17 @@ impl Appearance {
     }
     pub fn timezone(&self) -> Option<chrono_tz::Tz> {
         self.user_timezone.as_deref()?.parse().ok()
+    }
+
+    pub fn ctrl_f_for_search(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> bool {
+        self.ctrl_f_for_search
+            .or(account.ctrl_f_for_search)
+            .or(defaults.ctrl_f_for_search)
+            .unwrap_or(false)
     }
 
     pub fn twelve_hour(
@@ -823,7 +844,7 @@ impl Appearance {
             "enableSyntaxHighlightLanguageDetection":self.detect_code_language.or(account.detect_code_language).or(defaults.detect_code_language).unwrap_or(false),
             "detectCodeLanguageDeviceOverride":self.detect_code_language.is_some(),"detectCodeLanguageInherited":account.detect_code_language.is_none(),
             "scrollToBottomInherited":account.scroll_to_bottom_on_send.is_none(),"scrollToBottomDeviceOverride":self.scroll_to_bottom_on_send.is_some(),
-            "ctrlFForSearch":account.ctrl_f_for_search.unwrap_or(defaults.ctrl_f_for_search),
+            "ctrlFForSearch":self.ctrl_f_for_search(account, defaults),
             "developerMode":self.developer_mode.or(account.developer_mode).unwrap_or(defaults.developer_mode),
             "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
             "showHiddenEventsInTimeline":self.show_hidden_events_in_timeline,
@@ -963,6 +984,7 @@ impl Appearance {
             | "TextualBody.disableBigEmoji"
             | "dontSendTypingNotifications"
             | "showTypingNotifications"
+            | "ctrlFForSearch"
             | "Pill.shouldHidePillAvatar"
             | "useOnlyCurrentProfiles"
             | "showCodeLineNumbers"
@@ -982,6 +1004,7 @@ impl Appearance {
                     "TextualBody.disableBigEmoji" => &mut next.disable_big_emoji,
                     "dontSendTypingNotifications" => &mut next.dont_send_typing,
                     "showTypingNotifications" => &mut next.show_typing,
+                    "ctrlFForSearch" => &mut next.ctrl_f_for_search,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
                     "useOnlyCurrentProfiles" => &mut next.current_profiles,
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,

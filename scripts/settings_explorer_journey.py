@@ -29,6 +29,7 @@ BOOLEAN_SETTINGS = [
     ("TextualBody.enableBigEmoji", "TextualBody.disableBigEmoji", True),
     ("sendTypingNotifications", "dontSendTypingNotifications", True),
     ("showTypingNotifications", "showTypingNotifications", True),
+    ("ctrlFForSearch", "ctrlFForSearch", False),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
     ("useOnlyCurrentProfiles", "useOnlyCurrentProfiles", True),
     ("showCodeLineNumbers", "showCodeLineNumbers", True),

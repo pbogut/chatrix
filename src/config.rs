@@ -254,7 +254,7 @@ pub struct SettingDefaults {
     #[serde(rename = "enableSyntaxHighlightLanguageDetection")]
     pub detect_code_language: Option<bool>,
     #[serde(rename = "ctrlFForSearch")]
-    pub ctrl_f_for_search: bool,
+    pub ctrl_f_for_search: Option<bool>,
     pub layout: crate::preferences::MessageLayout,
     #[serde(rename = "Images.size")]
     pub image_size: crate::preferences::ImageSize,

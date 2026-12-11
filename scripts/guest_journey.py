@@ -1010,13 +1010,14 @@ def run(app, server, until, stop):
     api(f"rooms/{unjoined}/redact/{gif_event}/gif-redaction", {}, bob, "PUT")
     until("redaction removed animated GIF", lambda: not colors_in(app, colors, crop))
     assert control not in json.loads(app.accessible_controls())
-    api(settings_path, original_settings, owner, "PUT")
+    api(settings_path, {**original_settings, "ctrlFForSearch": True}, owner, "PUT")
     layout_file.write_text(original_layout)
     print("PASS: GIF autoplay followed the account in shipped and personal public previews and the rotated viewer. Private-only hid the animation and redaction removed it.", flush=True)
     stop(app.app)
     app.start()
     app.button_bounds("Play preview video: AutoplayReturnClip.mp4")
     assert app.selected() == previous_room
+    app.xdo("key", "ctrl+f")
     print("PASS: restarting an authenticated preview retained the previous selected room behind its read-only history.", flush=True)
     controls = json.loads(app.accessible_controls())
     assert not any(name in controls for name in
@@ -1035,6 +1036,13 @@ def run(app, server, until, stop):
     app.see("PreviewReturnDraft", left=440)
     app.button_bounds("Send message")
     app.button_bounds("Open room settings")
+    assert "Search all rooms" not in json.loads(app.accessible_controls())
+    app.xdo("key", "ctrl+f")
+    app.button_bounds("Search all rooms")
+    app.xdo("key", "Escape")
+    app.see("PreviewReturnDraft", left=440)
+    api(settings_path, original_settings, owner, "PUT")
+    print("PASS: Ctrl+F left the room behind public history alone and opened search once the preview closed.", flush=True)
     assert app.selected() == previous_room
     members = api(f"rooms/{unjoined}/members", None, bob, "GET")["chunk"]
     assert not any(event["state_key"] == "@alice:chatrix.test" for event in members)

@@ -1395,9 +1395,8 @@ impl Render for ChatWindow {
                 let s = this.backend.state.read().unwrap();
                 if this.frame.is_none()
                     && !s.selection.room.is_empty()
-                    && s.preferences
-                        .ctrl_f_for_search
-                        .unwrap_or(s.setting_defaults.ctrl_f_for_search)
+                    && !matches!(s.room_list_page, crate::backend::RoomListPage::LinkedRoom(_))
+                    && s.appearance.ctrl_f_for_search(&s.preferences, &s.setting_defaults)
                 {
                     drop(s);
                     cx.stop_propagation();
