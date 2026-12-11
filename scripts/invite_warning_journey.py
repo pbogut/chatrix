@@ -1,5 +1,7 @@
 """Invite known and undisclosed profiles from another room's context menu."""
 import json
+import os
+from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -15,13 +17,20 @@ def element(page):
     dialog.get_by_text("Preferences", exact=True).first.click()
     label = "Prompt before sending invites to potentially invalid matrix IDs"
     toggle = dialog.get_by_role("switch", name=label)
-    expect(toggle).not_to_be_checked()
+    expect(toggle).to_be_checked()
+    Path(os.environ["CHATRIX_INVITE_READY"]).touch()
+    expect(toggle).not_to_be_checked(timeout=90000)
+    for _ in range(450):
+        if Path(os.environ["CHATRIX_INVITE_RESET"]).exists():
+            break
+        page.wait_for_timeout(200)
+    assert Path(os.environ["CHATRIX_INVITE_RESET"]).exists()
     dialog.get_by_text(label, exact=True).click()
     expect(toggle).to_be_checked()
     print("PASS: Element saw the saved opt-out and turned invitation warnings back on.", flush=True)
 
 
-def run(app, server, until, open_element):
+def run(app, server, until, open_element, new_desktop):
     session = app.session()["session"]
     event, key = "im.vector.web.settings", "promptBeforeInviteUnknownUsers"
     def api(path, body=None):
@@ -31,6 +40,11 @@ def run(app, server, until, open_element):
         with urlopen(req, timeout=10) as response:
             return json.load(response)
 
+    # Let Element finish writing its initial defaults before making account edits.
+    ready, reset = app.config / "invite-ready", app.config / "invite-reset"
+    peer = open_element("--invite-warning", CHATRIX_INVITE_READY=str(ready), CHATRIX_INVITE_RESET=str(reset))
+    until("Element opened invitation preferences", lambda: ready.exists() or peer.poll() is not None, timeout=90)
+    assert ready.exists()
     saved = {**account_data(server, session, event), "other": {"keep": True}}
     account_data(server, session, event, saved)
     room = api("createRoom", {"name": "Yarrow", "preset": "private_chat"})["room_id"]
@@ -74,10 +88,10 @@ def run(app, server, until, open_element):
     app.open_settings()
     app.press_button("Preferences")
     until("warning remains off", lambda: "Prompt before inviting unknown users: off" in json.loads(app.accessible_controls()))
-    peer = open_element("--invite-warning")
+    reset.touch()
     until("warning re-enabled from Element", lambda: "Prompt before inviting unknown users: on" in json.loads(app.accessible_controls()), timeout=90)
     assert peer.wait(timeout=30) == 0
-    app.press_button("Use default invitation warning")
+    app.press_button("Restore default invitation warning")
     until("only the override was removed", lambda: key not in account_data(server, session, event))
     assert account_data(server, session, event)["other"] == {"keep": True}
     app.press_button("Back to chat")
@@ -107,3 +121,39 @@ def run(app, server, until, open_element):
     app.click("Encrypted", left=70, right=438)
     app.see("InviteDraft", left=440)
     print("PASS: cancelling /invite kept the command in its composer. Confirming invited Fern with the supplied reason and preserved the workshop draft.", flush=True)
+
+    app.open_settings()
+    app.press_button("Preferences")
+    app.press_button("Prompt before inviting unknown users on this device: on")
+    app.button_bounds("Use account invitation warning")
+    app.press_button("Back to chat")
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("InviteDraft", left=440)
+    laptop = new_desktop()
+    laptop.sign_in("alice")
+    for device in (laptop, app):
+        device.press_button("Marjoram")
+        until("Marjoram open", lambda: device.selected() == garden)
+        device.type_room_draft("/invite @mint:chatrix.test")
+        device.press_button("Send message")
+        if device is laptop:
+            device.button_bounds("Invite anyway")
+            device.press_button("Close")
+            assert not any(e["state_key"] == "@mint:chatrix.test" for e in api(members)["chunk"])
+    until("only the opted-out device sent directly", lambda: any(
+        e["state_key"] == "@mint:chatrix.test" for e in api(members)["chunk"]))
+    assert key not in account_data(server, session, event)
+    app.open_settings()
+    app.press_button("Preferences")
+    app.button_bounds("Prompt before inviting unknown users: on")
+    app.button_bounds("Prompt before inviting unknown users on this device: off")
+    app.press_button("Use account invitation warning")
+    app.press_button("Back to chat")
+    app.type_room_draft("/invite @sage:chatrix.test")
+    app.press_button("Send message")
+    app.button_bounds("Invite anyway")
+    app.press_button("Close")
+    assert not any(e["state_key"] == "@sage:chatrix.test" for e in api(members)["chunk"])
+    print("PASS: after restart only the opted-out device invited Mint without prompting. Reset restored the warning for Sage and cancellation sent nothing.", flush=True)

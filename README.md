@@ -154,6 +154,8 @@ Moderators can type `/kick @user:server reason` or `/remove @user:server reason`
 
 Use `/invite @user:server [reason]` in the room composer to invite someone by Matrix ID. If their profile is private or unavailable, the usual invitation warning applies. Cancelling leaves the command in the draft.
 
+**Preferences > Prompt before inviting unknown users** controls this warning for your account or just this device. **Invite anyway** sends one invitation. **Invite anyway and never warn me again** turns off the account warning. A device override takes priority until you choose **Use account invitation warning**.
+
 To invite someone by email, enter `/invite guest@example.org`. Review the address, identity server and its terms before sending. If you have disconnected your identity server, Chatrix asks before connecting to the default one. Email invitations do not support reasons.
 
 If your role can manage room widgets, `/addwidget https://example.org/widget` adds a custom widget. You can also paste an iframe embed after the command. Chatrix stores its `src` URL in room state. Element users can find it under **Room info > Extensions**.

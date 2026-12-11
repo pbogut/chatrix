@@ -1827,9 +1827,6 @@ pub fn account(
                 "managerApiHost":s.integration_manager.as_ref().map(|m| m.api_host()),
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
-                "warnUnknownInvite":s.prompt_before_invite(),
-                "inviteWarningInherited":s.preferences.prompt_before_invite.is_none(),
-                "inviteWarningDeviceOverride":s.appearance.prompt_before_invite.is_some(),
                 "privateReceiptsSupported":s.private_receipts_supported,
                 "desktopNotifications":{
                     "notificationsEnabled":s.desktop_banners_enabled(),

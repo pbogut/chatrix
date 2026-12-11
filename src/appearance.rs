@@ -495,6 +495,14 @@ impl Appearance {
                 false,
             ),
             (
+                "promptBeforeInviteUnknownUsers",
+                self.prompt_before_invite,
+                account.prompt_before_invite,
+                defaults.prompt_before_invite,
+                true,
+                false,
+            ),
+            (
                 "SpotlightSearch.showNsfwPublicRooms",
                 self.show_nsfw_public_rooms,
                 account.show_nsfw_public_rooms,

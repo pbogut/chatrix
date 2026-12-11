@@ -32,6 +32,7 @@ BOOLEAN_SETTINGS = [
     ("sendReadReceipts", "sendReadReceipts", True),
     ("ctrlFForSearch", "ctrlFForSearch", False),
     ("SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms", False),
+    ("promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers", True),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
     ("useOnlyCurrentProfiles", "useOnlyCurrentProfiles", True),
     ("showCodeLineNumbers", "showCodeLineNumbers", True),

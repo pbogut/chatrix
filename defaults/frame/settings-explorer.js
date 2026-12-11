@@ -29,6 +29,7 @@ const settings = [
   ["showTypingNotifications", "showTypingNotifications"],
   ["ctrlFForSearch", "ctrlFForSearch"],
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
+  ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
   ["showCodeLineNumbers", "showCodeLineNumbers"],

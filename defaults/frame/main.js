@@ -1624,12 +1624,7 @@ export default class Account extends View {
             this.run(cx, "appearance", key, input.value().trim())).disabled(this.busy || !input.value().trim()))
           .when(!p[key + "Inherited"], el => el.child(button("reset-" + key, "Use default " + title.toLowerCase(),
             cx => this.run(cx, "appearance", key, ""))))))
-        .when(!s.inviteWarningDeviceOverride, el => el.child(toggle("promptBeforeInviteUnknownUsers", "Prompt before inviting unknown users", s.warnUnknownInvite))
-          .when(!s.inviteWarningInherited, d => d.child(button("reset-invite-warning", "Use default invitation warning",
-            cx => this.run(cx, "accountPreference", "promptBeforeInviteUnknownUsers", "")))))
-        .when(s.inviteWarningDeviceOverride, el => el.child(label("Prompt before inviting unknown users on this device: " + (s.warnUnknownInvite ? "on" : "off")))
-          .child(button("inherit-invite-warning", "Use account invitation warning",
-            cx => this.run(cx, "appearance", "promptBeforeInviteUnknownUsers", ""))))
+        .map(el => accountAndDevice(el, "promptBeforeInviteUnknownUsers", "Prompt before inviting unknown users", "invitation warning"))
         .when(s.urlPreviews.available, el => el.child(div().font_semibold().child("Link previews"))
           .when(s.urlPreviews.supported === false, box => box.child(label("Disabled by the homeserver")))
           .when(s.urlPreviews.supported !== false, box => box

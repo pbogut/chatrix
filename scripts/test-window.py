@@ -1047,7 +1047,7 @@ with ExitStack() as cleanup:
             run(alice, SERVER, until, open_element)
         elif sys.argv[1:] == ["--invite-warning"]:
             from invite_warning_journey import run
-            run(alice, SERVER, until, open_element)
+            run(alice, SERVER, until, open_element, lambda: Desktop("laptop", root, cleanup))
         elif sys.argv[1:] == ["--widgets"]:
             from widget_journey import run
             run(alice, SERVER, until, open_element, lambda name="bob": Desktop(name, root, cleanup))
