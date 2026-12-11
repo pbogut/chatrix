@@ -5,6 +5,15 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
+SCOPED_SETTINGS = [
+    ("showJoinLeaves", "hideJoinLeaves", True),
+    ("showRedactions", "hideRedactions", True),
+    ("showDisplaynameChanges", "hideDisplaynameChanges", True),
+    ("showAvatarChanges", "hideAvatarChanges", True),
+    ("showReadReceipts", "hideReadReceipts", True),
+    ("showChatEffects", "showChatEffects", True),
+    ("Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts", False),
+]
 BOOLEAN_SETTINGS = [
     ("MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown", True),
     ("MessageComposerInput.suggestEmoji", "MessageComposerInput.dontSuggestEmoji", True),
@@ -37,7 +46,7 @@ def element(page):
     page.keyboard.press("Enter")
     expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
 
-    def fields(key="showJoinLeaves", ctrl_enter=False):
+    def fields(key, ctrl_enter=False):
         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
         composer.fill("/devtools")
         composer.press("Control+Enter" if ctrl_enter else "Enter")
@@ -51,12 +60,13 @@ def element(page):
         button.click()
         expect(button).not_to_be_visible()
 
-    inputs = fields()
-    inputs.nth(0).fill(json.dumps({"account":True, "room-account":None}))
-    inputs.nth(1).fill(json.dumps({"account":False, "room-account":True}))
-    page.get_by_role("button", name="Save setting values").click()
-    expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
-    close()
+    for key, _, _ in SCOPED_SETTINGS:
+        inputs = fields(key)
+        inputs.nth(0).fill(json.dumps({"account":True, "room-account":None}))
+        inputs.nth(1).fill(json.dumps({"account":False, "room-account":True}))
+        page.get_by_role("button", name="Save setting values").click()
+        expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
+        close()
     for key, _, _ in BOOLEAN_SETTINGS:
         print("Element setting:", key, flush=True)
         inputs = fields(key)
@@ -70,19 +80,20 @@ def element(page):
         expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
         close()
     Path(os.environ["CHATRIX_EXPLORER_READY"]).touch()
-    expect(page.locator(".mx_EventTile").get_by_text("ExplorerUpdated", exact=True)).to_be_visible(timeout=120000)
-    inputs = fields(ctrl_enter=True)
-    assert json.loads(inputs.nth(0).input_value())["account"] is True
-    explicit = json.loads(inputs.nth(1).input_value())
-    assert explicit["account"] is True and explicit["room-account"] is False, explicit
-    print("PASS: Element's explorer wrote account and personal-room visibility, then read the opposite values set through Chatrix's explorer.", flush=True)
-    close()
+    expect(page.locator(".mx_EventTile").get_by_text("ExplorerUpdated", exact=True)).to_be_visible(timeout=240000)
+    for key, _, _ in SCOPED_SETTINGS:
+        inputs = fields(key, ctrl_enter=True)
+        assert json.loads(inputs.nth(0).input_value())["account"] is True, key
+        explicit = json.loads(inputs.nth(1).input_value())
+        assert explicit["account"] is True and explicit["room-account"] is False, (key, explicit)
+        print(f"PASS: Element's explorer wrote account and personal-room {key}, then read the opposite values set through Chatrix's explorer.", flush=True)
+        close()
     for key, _, _ in BOOLEAN_SETTINGS:
         inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(0).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         assert json.loads(inputs.nth(1).input_value())["account"] is (key != MENTION_PUNCTUATION), key
         close()
-    print(f"PASS: Element's explorer wrote all {len(BOOLEAN_SETTINGS)} composer, media, profile and code settings, then read the opposite account values set through Chatrix.", flush=True)
+    print(f"PASS: Element's explorer wrote {len(BOOLEAN_SETTINGS)} account settings, then read the opposite values set through Chatrix.", flush=True)
 
 
 def chatrix(app, server, until, open_element, root):
@@ -108,15 +119,15 @@ def chatrix(app, server, until, open_element, root):
     app.type_message("ExplorerDraft", left=440)
     api(paths[0], {**api(paths[0]), "org.chatrix.keep":{"nested":17}})
     api(paths[1], {"org.chatrix.keep":{"nested":17}})
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    app.button_bounds("Settings explorer")
     ready = root / "explorer-ready"
     peer = open_element("--settings-explorer", CHATRIX_EXPLORER_READY=str(ready))
     until("Element wrote scoped settings", lambda: ready.exists() or peer.poll() is not None, timeout=90)
     assert ready.exists()
-    app.press_button("Quick settings")
-    app.button_bounds("Developer tools")
-    app.press_button("Developer tools")
+    assert api(paths[0]).get("developerMode") is True
     app.press_button("Settings explorer")
-    app.press_button("showJoinLeaves")
     def effective(global_value, room_value, refresh=False):
         def shown():
             matches = {
@@ -138,34 +149,42 @@ def chatrix(app, server, until, open_element, root):
         app.xdo("key", "ctrl+a", "type", value)
         app.press_button("Save setting value")
         app.button_bounds("Edit " + scope)
-    effective(False, True, refresh=True)
-    edit("Account", "true")
-    edit("Your account in this room", "false")
-    effective(True, False)
-    for key, stored, _ in BOOLEAN_SETTINGS:
+    for key, stored, _ in SCOPED_SETTINGS:
+        app.press_button(key)
+        effective(False, True, refresh=True)
+        assert api(paths[0])[stored] is (key != stored)
+        assert api(paths[1])[stored] is (key == stored)
+        edit("Account", "true")
+        edit("Your account in this room", "false")
+        effective(True, False)
         app.press_button("Back to settings list")
+    for key, stored, _ in BOOLEAN_SETTINGS:
         app.press_button(key)
         initial = key == MENTION_PUNCTUATION
         effective(initial, initial, refresh=True)
         edit("Account", json.dumps(not initial))
         effective(not initial, not initial)
         assert api(paths[0])[stored] is (not initial if key == stored else initial)
+        app.press_button("Back to settings list")
     api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
     assert peer.wait(timeout=60) == 0
     for key, stored, default in BOOLEAN_SETTINGS:
-        app.press_button("Back to settings list")
         app.press_button(key)
         edit("Account", "null")
         effective(default, default)
         assert stored not in api(paths[0])
-    app.press_button("Back to settings list")
-    app.press_button("showJoinLeaves")
-    for scope in ("Your account in this room", "Account"):
-        edit(scope, "null")
-    effective(True, True)
-    for path in paths:
-        value = api(path)
-        assert "hideJoinLeaves" not in value and value["org.chatrix.keep"] == {"nested":17}, value
+        app.press_button("Back to settings list")
+    for key, stored, default in SCOPED_SETTINGS:
+        app.press_button(key)
+        edit("Your account in this room", "null")
+        effective(True, True)
+        assert stored not in api(paths[1]) and api(paths[0])[stored] is (key == stored)
+        edit("Account", "null")
+        effective(default, default)
+        for path in paths:
+            value = api(path)
+            assert stored not in value and value["org.chatrix.keep"] == {"nested":17}, value
+        app.press_button("Back to settings list")
     app.press_button("Close")
     app.see("ExplorerDraft", left=440)
     print("PASS: Chatrix displayed Element's account and room overrides, changed both through its explorer and reset them without losing unrelated fields or the chat draft.", flush=True)
