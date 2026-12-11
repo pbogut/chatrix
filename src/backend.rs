@@ -369,6 +369,26 @@ pub enum RoomPanel {
 }
 
 impl State {
+    fn sends_typing(&self) -> bool {
+        !self.appearance.dont_send_typing
+            .or(self.preferences.dont_send_typing)
+            .or(self.setting_defaults.dont_send_typing)
+            .unwrap_or(false)
+    }
+
+    pub fn shows_typing(&self) -> bool {
+        self.appearance.show_typing
+            .or(self.preferences.show_typing)
+            .or(self.setting_defaults.show_typing)
+            .unwrap_or(true)
+    }
+
+    fn clear_disabled_typing(&self) {
+        if !self.sends_typing() && let Some(sender) = &self.typing_sender {
+            sender.send_replace(None);
+        }
+    }
+
     fn update_room_mutes(&mut self) {
         for room in &mut self.rooms {
             room.muted = self
@@ -758,7 +778,7 @@ impl Backend {
     pub fn typing_notice(&self, room: &str, typing: bool) -> Result<()> {
         let state = self.state.read().unwrap();
         ensure!(state.selection.room == room, "room is no longer open");
-        if !state.preferences.dont_send_typing
+        if state.sends_typing()
             && state.connection == "online"
             && let Some(sender) = &state.typing_sender
         {
@@ -1125,15 +1145,11 @@ impl Actor {
                     String::new()
                 };
             }
-            if prefs.dont_send_typing
-                && let Some(sender) = &s.typing_sender
-            {
-                sender.send_replace(None);
-            }
             if s.preferences.account_timeline() != prefs.account_timeline() || s.preferences.current_profiles != prefs.current_profiles {
                 s.filtered_rows.take();
             }
             s.preferences = prefs;
+            s.clear_disabled_typing();
         });
         if removed_directory && let Err(error) = self.save_selection() {
             self.handle.edit(|s| s.notice = format!("Saving directory selection: {error}"));
@@ -2201,6 +2217,7 @@ impl Actor {
                         s.filtered_rows.take();
                     }
                     s.appearance = settings;
+                    s.clear_disabled_typing();
                 });
                 if matches!(key.as_str(), "userTimezone" | "userTimezonePublish") {
                     self.publish_timezone().await?;

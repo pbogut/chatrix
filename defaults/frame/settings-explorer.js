@@ -24,6 +24,8 @@ const settings = [
   ["autoplayGifs", "autoplayGifs"],
   ["autoplayVideo", "autoplayVideo"],
   ["TextualBody.enableBigEmoji", "TextualBody.disableBigEmoji"],
+  ["sendTypingNotifications", "dontSendTypingNotifications"],
+  ["showTypingNotifications", "showTypingNotifications"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
   ["showCodeLineNumbers", "showCodeLineNumbers"],

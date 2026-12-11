@@ -96,6 +96,8 @@ The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for comp
 
 **Enable big emoji in chat** enlarges emoji-only messages in rooms and threads. Change it for your account or just this device. **Use account emoji size** clears the local choice. In the explorer, the setting is `TextualBody.enableBigEmoji`.
 
+**Send typing notifications** controls whether other people see you typing. **Show typing notifications** controls whether you see them typing. Set either for your account or just this device. Turning off sending clears an active typing notice.
+
 The two `MessageComposerInput.show*Button` keys control Poll and Stickers. Inspect or reset their account and device overrides in the explorer. A device override takes precedence over the account. Disabling widgets in the deployment also locks the sticker control.
 
 The explorer also edits Markdown, emoji autocomplete and emoticon replacement. Their device overrides affect both composers and survive restart. Preferences shows the account choices separately and offers a reset when this device overrides one.

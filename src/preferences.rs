@@ -134,11 +134,11 @@ pub struct AccountPreferences {
     pub detect_code_language: Option<bool>,
     pub ctrl_f_for_search: Option<bool>,
     pub twelve_hour: Option<bool>,
-    pub hide_typing: bool,
+    pub show_typing: Option<bool>,
     pub timeline: TimelineVisibility,
     legacy_hide_profile_changes: Option<bool>,
     pub send_receipts: Option<bool>,
-    pub dont_send_typing: bool,
+    pub dont_send_typing: Option<bool>,
 }
 
 impl Default for AccountPreferences {
@@ -206,10 +206,8 @@ impl AccountPreferences {
             detect_code_language: read("enableSyntaxHighlightLanguageDetection").as_bool(),
             ctrl_f_for_search: read("ctrlFForSearch").as_bool(),
             twelve_hour: read("showTwelveHourTimestamps").as_bool(),
-            dont_send_typing: read("dontSendTypingNotifications")
-                .as_bool()
-                .unwrap_or(false),
-            hide_typing: !read("showTypingNotifications").as_bool().unwrap_or(true),
+            dont_send_typing: read("dontSendTypingNotifications").as_bool(),
+            show_typing: read("showTypingNotifications").as_bool(),
             timeline: TimelineVisibility::from_content(content),
             legacy_hide_profile_changes: read("hideAvatarDisplaynameChanges").as_bool(),
             send_receipts: read("sendReadReceipts").as_bool(),

@@ -217,6 +217,10 @@ pub struct SettingDefaults {
     pub show_nsfw_public_rooms: bool,
     #[serde(rename = "TextualBody.disableBigEmoji")]
     pub disable_big_emoji: Option<bool>,
+    #[serde(rename = "dontSendTypingNotifications")]
+    pub dont_send_typing: Option<bool>,
+    #[serde(rename = "showTypingNotifications")]
+    pub show_typing: Option<bool>,
     #[serde(rename = "Pill.shouldHidePillAvatar")]
     pub hide_mention_avatars: Option<bool>,
     #[serde(rename = "useOnlyCurrentProfiles")]

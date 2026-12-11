@@ -232,6 +232,8 @@ The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer
 
 `--element-emoji` measures sunflower pixels in a room and its open thread. After Element switched off big emoji, a Chatrix device override enlarged both without changing a second device. The override survived restart. Resetting it restored small emoji, and removing the account override restored the large glyphs in both clients. With `TextualBody.disableBigEmoji` set by deployment, explorer `true` enlarged the emoji and `null` restored the small size. `--settings-explorer` checks the inverse account value in both clients.
 
+`--typing` checks sending and displaying typing notices separately. Bob's local choices survived restart while his laptop followed the opposite account settings. Resetting each override restored the account choice and kept his draft. Explicit account switches beat deployment defaults. Clearing the overrides removed the active indicators. `--settings-explorer` checks both switches in Element and Chatrix, including inverse storage for sending.
+
 The explorer edits `Pill.shouldShowPillAvatar` using inverse `Pill.shouldHidePillAvatar` storage, and `useOnlyCurrentProfiles`. `--mention-images` and `--historical-profiles` set device overrides through the explorer, restart and verify the resulting pictures and names in room and thread messages. Removing account overrides in the explorer restores the defaults in both clients. Event links, spoilers, historical membership pictures and the original draft still pass.
 
 `--settings-explorer` checks both profile keys alongside the nine composer and media settings. It writes account values in Element, changes them in Chatrix, reads them back in Element and removes the overrides without losing unrelated fields.

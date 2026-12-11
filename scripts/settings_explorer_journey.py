@@ -27,6 +27,8 @@ BOOLEAN_SETTINGS = [
     ("autoplayGifs", "autoplayGifs", False),
     ("autoplayVideo", "autoplayVideo", False),
     ("TextualBody.enableBigEmoji", "TextualBody.disableBigEmoji", True),
+    ("sendTypingNotifications", "dontSendTypingNotifications", True),
+    ("showTypingNotifications", "showTypingNotifications", True),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
     ("useOnlyCurrentProfiles", "useOnlyCurrentProfiles", True),
     ("showCodeLineNumbers", "showCodeLineNumbers", True),

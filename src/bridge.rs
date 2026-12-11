@@ -654,7 +654,7 @@ pub fn chat(
                 "typingUsers" => {
                     let users = matrix_sdk::ruma::RoomId::parse(&s.selection.room)
                         .ok()
-                        .filter(|_| !s.preferences.hide_typing)
+                        .filter(|_| s.shows_typing())
                         .and_then(|room| s.typing_users.get(&room));
                     json!(users.into_iter().flatten().collect::<Vec<_>>())
                 }
@@ -1827,7 +1827,6 @@ pub fn account(
                 "managerApiHost":s.integration_manager.as_ref().map(|m| m.api_host()),
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
-                "sendTyping":!s.preferences.dont_send_typing,"showTyping":!s.preferences.hide_typing,
                 "warnUnknownInvite":s.prompt_before_invite(),
                 "inviteWarningInherited":s.preferences.prompt_before_invite.is_none(),
                 "inviteWarningDeviceOverride":s.appearance.prompt_before_invite.is_some(),

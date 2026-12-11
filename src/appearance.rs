@@ -312,6 +312,16 @@ pub struct Appearance {
     )]
     pub disable_big_emoji: Option<bool>,
     #[serde(
+        rename = "dontSendTypingNotifications",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dont_send_typing: Option<bool>,
+    #[serde(
+        rename = "showTypingNotifications",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub show_typing: Option<bool>,
+    #[serde(
         rename = "Pill.shouldHidePillAvatar",
         skip_serializing_if = "Option::is_none"
     )]
@@ -472,6 +482,22 @@ impl Appearance {
                 account.autoplay_video,
                 defaults.autoplay_video,
                 false,
+                false,
+            ),
+            (
+                "sendTypingNotifications",
+                self.dont_send_typing.map(|v| !v),
+                account.dont_send_typing.map(|v| !v),
+                defaults.dont_send_typing.map(|v| !v),
+                true,
+                false,
+            ),
+            (
+                "showTypingNotifications",
+                self.show_typing,
+                account.show_typing,
+                defaults.show_typing,
+                true,
                 false,
             ),
             (
@@ -935,6 +961,8 @@ impl Appearance {
             | "autoplayGifs"
             | "autoplayVideo"
             | "TextualBody.disableBigEmoji"
+            | "dontSendTypingNotifications"
+            | "showTypingNotifications"
             | "Pill.shouldHidePillAvatar"
             | "useOnlyCurrentProfiles"
             | "showCodeLineNumbers"
@@ -952,6 +980,8 @@ impl Appearance {
                     "autoplayGifs" => &mut next.autoplay_gifs,
                     "autoplayVideo" => &mut next.autoplay_video,
                     "TextualBody.disableBigEmoji" => &mut next.disable_big_emoji,
+                    "dontSendTypingNotifications" => &mut next.dont_send_typing,
+                    "showTypingNotifications" => &mut next.show_typing,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
                     "useOnlyCurrentProfiles" => &mut next.current_profiles,
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,

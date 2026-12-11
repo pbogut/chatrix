@@ -1705,6 +1705,8 @@ export default class Account extends View {
             ["TextualBody.enableBigEmoji", "Enable big emoji in chat", "emoji size", "TextualBody.disableBigEmoji"],
             ["alwaysShowTimestamps", "Always show timestamps", "timestamp visibility"],
             ["showTwelveHourTimestamps", "Use 12 hour timestamps", "clock format"],
+            ["sendTypingNotifications", "Send typing notifications", "outgoing typing notifications", "dontSendTypingNotifications"],
+            ["showTypingNotifications", "Show typing notifications", "incoming typing notifications"],
           ]) {
             const setting = s.scopedSettings[key];
             const storedKey = invertedKey || key;
@@ -1731,15 +1733,11 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "hideReadReceipts", String(p.showReadReceipts))))
         .when(!p.readReceiptsInherited, el => el.child(button("inherit-receipts", "Restore default receipt visibility",
           cx => this.run(cx, "accountPreference", "hideReadReceipts", ""))))
-        .child(button("send-typing", `Send typing notifications: ${s.sendTyping ? "on" : "off"}`,
-          cx => this.run(cx, "accountPreference", "dontSendTypingNotifications", s.sendTyping ? "true" : "")))
         .when(s.privateReceiptsSupported === true, el => el
           .child(toggle("sendReadReceipts", "Send public receipts", s.sendReadReceipts))
           .when(!s.sendReceiptsInherited, d => d.child(button("inherit-send-receipts", "Use default receipt sharing",
             cx => this.run(cx, "accountPreference", "sendReadReceipts", "")))))
         .when(s.privateReceiptsSupported === false, el => el.child(label("This homeserver only supports public read receipts.")))
-        .child(button("show-typing", `Show typing notifications: ${s.showTyping ? "on" : "off"}`,
-          cx => this.run(cx, "accountPreference", "showTypingNotifications", s.showTyping ? "false" : "")))
         .child(toggle("ctrlFForSearch", "Use " + s.shortcutModifier + "+F to search the timeline", p.ctrlFForSearch))
         .when(!p.searchShortcutInherited, el => el.child(button("inherit-search-shortcut", "Restore default search shortcut",
           cx => this.run(cx, "accountPreference", "ctrlFForSearch", ""))))
