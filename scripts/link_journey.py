@@ -45,7 +45,7 @@ def links(alice, bob, api, until):
         "formatted_body":'<a href="matrix:roomid/' + quote(source[1:], safe=":") + '">Lavender</a>',
         "m.relates_to":{"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}},
     })
-    alice.press_button("Threads")
+    alice.open_room_threads()
     alice.click("Bluebell", left=800)
     alice.click("Lavender", left=800)
     alice.see("MapleDraft", left=440)
@@ -81,9 +81,23 @@ def links(alice, bob, api, until):
     alias_link = until("the room menu copied Juniper's alias", lambda: copied(bob))
     assert unquote(urlsplit(alias_link).fragment) == "/#juniper:chatrix.test", alias_link
     assert bob.selected() == source
+    alice.open_settings()
+    alice.press_button("Preferences")
+    alice.press_button("Use Ctrl+F to search the timeline: off")
+    alice.button_bounds("Use Ctrl+F to search the timeline: on")
+    alice.press_button("Back to chat")
     visit(alias_link)
     alice.see("Continue", right=438)
-    alice.click("Cancel", right=438)
+    until("focus preview controls", lambda: alice.accessible_controls(
+        "--focus-if-present", "Close room preview").strip() == "focused")
+    alice.xdo("key", "ctrl+f", "Return")
+    alice.see("MapleDraft", left=440)
+    assert "Search all rooms" not in json.loads(alice.accessible_controls())
+    alice.xdo("key", "ctrl+f")
+    alice.button_bounds("Search all rooms")
+    alice.xdo("key", "Escape")
+    alice.see("MapleDraft", left=440)
+    print("PASS: Ctrl+F ignored the hidden timeline. Enter closed the preview and Ctrl+F immediately opened room search.", flush=True)
     print("PASS: copied a routed room ID from room info and an alias from the room list. The recipient opened the alias and cancelled joining.", flush=True)
     link = alias_link + "/" + quote(event, safe="") + "?via=chatrix.test"
     visit(link)

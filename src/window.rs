@@ -87,6 +87,7 @@ pub struct ChatWindow {
     device: String,
     frame_page: bridge::FramePage,
     pending_link: Option<String>,
+    preview_open: bool,
     details_open: bool,
     focus_before_details: Option<FocusHandle>,
     focus_before_search: Option<FocusHandle>,
@@ -373,6 +374,7 @@ impl ChatWindow {
             device: String::new(),
             frame_page: bridge::FramePage::Chat,
             pending_link: None,
+            preview_open: false,
             details_open: false,
             focus_before_details: None,
             focus_before_search: None,
@@ -802,9 +804,17 @@ impl ChatWindow {
         }
         let state = self.backend.state.read().unwrap();
         let details_open = state.room_panel.is_some();
+        let preview = matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_));
         let searching = state.room_search_request.is_some();
         let switching = state.room_switcher_open && self.frame.is_none();
         drop(state);
+        // The focused preview control disappears when the room returns.
+        if self.preview_open && !preview && self.frame.is_none() && self.profile_panel.is_none()
+            && !switching && !self.device.is_empty()
+        {
+            self.chat_focus.focus(window, cx);
+        }
+        self.preview_open = preview;
         if switching && self.switcher_panel.is_none() {
             self.focus_before_switcher = window.focused(cx);
             self.switcher_panel = Some(self.overlay_panel("switcher", window, cx)?);

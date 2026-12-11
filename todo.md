@@ -424,6 +424,8 @@ User settings, one checkbox per in-scope Element tab:
 
 All seven `--search` checks pass. The account enabled Ctrl+F, but one device kept the shortcut in its composer across restart. The second device opened room search. Clearing the device override restored the account shortcut, Escape returned focus to the draft, and clearing the account value restored the default.
 
+All 13 `--links` checks pass. With keyboard focus on **Close room preview**, Ctrl+F left the hidden timeline alone. Enter closed the preview. Ctrl+F opened search immediately, and Escape returned to the encrypted draft.
+
 - [x] **Sidebar:** Home, space filters and sidebar options. `scripts/test-synapse --element-sidebar` re-enables Home, changes the all-rooms and outside-space controls, and filters the conditional video group. It checks DM, ordinary room, space child and call room membership, restart, and account-data preservation against Element Desktop.
 - [x] **Security & Privacy:** `--privacy`, `--invites` and `--element-previews` check ignored messages, invitation policy and media visibility. `--widget-permissions` and `--integration-provisioning` check consent and revocation against the service. `--analytics` checks both clients and the collector after opt-out. `--search-index` removes the encrypted index and its key without losing history or drafts. See the [control checklist](docs/element-controls.md#user-settings--security--privacy).
 
