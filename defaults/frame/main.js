@@ -424,7 +424,7 @@ export default class Account extends View {
     });
   }
   render(cx) {
-    const id = this.editor?.id || "";
+    const id = this.settingsExplorer?.room || this.editor?.id || "";
     const s = this.notificationsPage ? details(id, true) : this.policyPage ? details(id, "policies") : details(id), v = s.verification ?? {};
     const p = s.presentation, c = p.colors;
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
@@ -490,7 +490,7 @@ export default class Account extends View {
       if (this.stateExplorer) {
         return this.stateExplorer.render(page, button, label, field, cx => { this.stateExplorer = null; cx.notify(); });
       } else if (this.settingsExplorer) {
-        return this.settingsExplorer.render(page, button, label, field, cx => { this.settingsExplorer = null; cx.notify(); });
+        return this.settingsExplorer.render(page, button, label, field, s, cx => { this.settingsExplorer = null; cx.notify(); });
       } else if (this.serversInRoom) {
         page.child(div().font_semibold().child("Servers in room"));
         for (const [server, count] of Object.entries(this.serversInRoom)) {

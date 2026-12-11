@@ -88,7 +88,7 @@ Enter `/help` in the room or thread composer to see its supported commands. `/wh
 
 Enter `/devtools` to copy the room or thread ID or see how many joined users belong to each homeserver. Turning on **Developer mode** also adds **Developer tools** to the room menu.
 
-**Developer tools > Settings explorer** lists the six timeline visibility settings. Filter by key, then inspect the global value, the value for that room and each stored override. Edit a supported scope with JSON `true` or `false`, or use `null` to inherit. Shared room defaults require permission to change room state.
+In **Developer tools > Settings explorer**, filter by key to inspect the global value, the value for that room and each stored override. For switches, enter JSON `true` or `false`. Use `null` to inherit. Shared room defaults require permission to change room state.
 
 The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for compatibility with Element. The pinned Element version stores this flag but does not use it to draw badges.
 
@@ -131,6 +131,8 @@ Use `/confetti`, `/fireworks`, `/rainfall`, `/snowfall`, `/spaceinvaders` or `/h
 Use `/spoiler <message>` in a room or thread to send concealed text. Choose **Reveal spoiler** to read it. When a message has several spoilers, each has its own control. A reason appears on the control if the sender supplied one.
 
 **Preferences > Link previews** controls whether the homeserver looks up links in drafts and messages. Set the account default or override it on this device. **Room settings** lets you make a local exception for one room. Encrypted rooms also require a separate opt-in on each device.
+
+The explorer shows these choices under `urlPreviewsEnabled` and `urlPreviewsEnabled_e2ee`. Only the device can opt in to encrypted previews. Both settings are read-only when the homeserver or deployment disables previews.
 
 While you type, the room or thread composer shows the first available card. A sent message shows up to two cards until you choose to show more.
 

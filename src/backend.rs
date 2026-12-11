@@ -479,6 +479,14 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         )
     }
+
+    pub fn scoped_settings(&self, room: Option<&str>) -> Value {
+        let mut settings = self.appearance.scoped_settings(
+            &self.preferences, &self.setting_defaults, self.private_receipts_supported,
+        );
+        self.add_preview_settings(&mut settings, room);
+        settings
+    }
 }
 
 type Reply = oneshot::Sender<Result<Value>>;

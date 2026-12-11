@@ -338,6 +338,8 @@ The rail shows a red `!` for these failures, including in a muted room. `--send-
 
 Turning off account link previews on a second device hid the first device's open card. A local override brought it back. Account reset removed only `disable` from `org.matrix.preview_urls`, preserving a nested field and the local override.
 
+All ten `--link-previews` checks pass. The explorer showed different global and room values in both directions. Clearing the room override updated the open card. Encrypted previews had only a device editor. Deployment and homeserver opt-outs locked both keys. `--settings-explorer` exchanged account edits through `org.matrix.preview_urls` with Element and checked the inverse flag after each write.
+
 `--roles` uses `/op` to grant the default moderator level and a custom negative level. A member's attempted promotion fails. Cancelling `/deop` keeps the member's own admin level; confirming removes the override and preserves the room's other power levels.
 
 `--invite-warning` cancels `/invite` for a private profile and checks no invitation arrived. Sending the retained command again and confirming delivers the reason in the membership event. Returning to the encrypted workshop restores its draft. `--discovery` cancels an email invitation with the identity server disconnected. Confirming connects to the reviewed server and creates `m.room.third_party_invite` in the chosen room.

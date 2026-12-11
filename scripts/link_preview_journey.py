@@ -37,6 +37,33 @@ def serve():
     HTTPServer(("127.0.0.2", 8769), Pages).serve_forever()
 
 
+def explorer(app, key="urlPreviewsEnabled"):
+    app.type_room_draft("/devtools")
+    app.press_button("Send message")
+    app.press_button("Settings explorer")
+    app.press_button(key)
+    app.button_bounds("Back to settings list")
+
+
+def edit(app, scope, value):
+    app.press_button("Edit " + scope)
+    app.click("JSON", dy=34)
+    app.xdo("key", "ctrl+a", "type", value)
+    app.press_button("Save setting value")
+    app.button_bounds("Edit " + scope)
+
+
+def check_locked(app, until):
+    explorer(app)
+    for key in ("urlPreviewsEnabled", "urlPreviewsEnabled_e2ee"):
+        if key.endswith("_e2ee"):
+            app.press_button("Back to settings list")
+            app.press_button(key)
+        until("previews forced off", lambda: "Value: false" in json.loads(app.accessible_controls("--status")))
+        assert not any(name.startswith("Edit ") for name in json.loads(app.accessible_controls()))
+    app.press_button("Close")
+
+
 def run(app, other_device, until):
     def fetched():
         return subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"],
@@ -138,6 +165,9 @@ def run(app, other_device, until):
     peer.press_button("Back to chat")
     assert account_data(server, session, event) == {**extra, "disable":True}
     closed(app, "Hyacinth")
+    explorer(app, "urlPreviewsEnabled_e2ee")
+    assert "Edit Device" not in json.loads(app.accessible_controls())
+    app.press_button("Close")
     preferences(app)
     app.press_button("Enable previews on this device: off")
     app.press_button("Back to chat")
@@ -157,6 +187,17 @@ def run(app, other_device, until):
     closed(app, "Hyacinth")
     assert account_data(server, session, event) == {**extra, "disable":True}
     print("PASS: the Matrix account opt-out hid the open card. A device override restored it. Resetting encrypted previews hid it again and preserved the account event.", flush=True)
+    for value in ("true", "null"):
+        explorer(app, "urlPreviewsEnabled_e2ee")
+        controls = json.loads(app.accessible_controls())
+        assert {name for name in controls if name.startswith("Edit ")} == {"Edit Device"}
+        edit(app, "Device", value)
+        app.press_button("Close")
+        if value == "true":
+            app.see("Hyacinth", left=440)
+        else:
+            closed(app, "Hyacinth")
+    print("PASS: the explorer locked encrypted previews while the parent was off. Only a device editor could enable the encrypted card and null hid it again.", flush=True)
     room_and_thread(app, peer, server, session, until)
 
 
@@ -192,13 +233,27 @@ def room_and_thread(app, peer, server, session, until):
     assert "Hyacinth" not in [w["text"] for w in app.words(region=(440,1120))]
     room_setting(peer, "Link previews in this room on this device: off")
     peer.see("Hyacinth", left=440)
+    explorer(peer)
+    assert {name for name in json.loads(peer.accessible_controls()) if name.startswith("Edit ")} == {
+        "Edit Device", "Edit Room on this device", "Edit Account"}
+    assert {"Value: false", "Value in this room: true"} <= set(json.loads(peer.accessible_controls("--status")))
+    edit(peer, "Room on this device", "null")
+    peer.press_button("Close")
+    until("reset room previews", lambda: "Hyacinth" not in [w["text"] for w in peer.words(region=(440,1120))])
+    explorer(peer)
+    edit(peer, "Device", "true")
+    edit(peer, "Room on this device", "false")
+    assert {"Value: true", "Value in this room: false"} <= set(json.loads(peer.accessible_controls("--status")))
+    edit(peer, "Room on this device", "null")
+    peer.press_button("Close")
+    peer.see("Hyacinth", left=440)
+    print("PASS: the explorer showed separate global and room preview values. Room-device overrides won in both directions. Null restored the next level and updated the open card.", flush=True)
     room_setting(app, "Use my link preview preference")
     app.see("Hyacinth", left=440)
     x, y, _, h = json.loads(app.accessible_controls("--bounds", "Send message"))
     app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "type", ORIGIN + "/5")
     app.see("Orchid", left=440)
-    app.press_button("Room info: Workshop DM")
-    app.press_button("Threads")
+    app.open_room_threads()
     app.click("Bulbs", left=800)
     app.see("Peony", left=800)
     app.type_message(ORIGIN + "/7", left=800)
@@ -235,6 +290,9 @@ def room_and_thread(app, peer, server, session, until):
     app.press_button("Open room settings")
     assert not any("Link previews in this room" in name for name in json.loads(app.accessible_controls()))
     app.press_button("Back to chat")
+    app.type_room_draft("x")
+    app.xdo("key", "ctrl+a", "BackSpace")
+    check_locked(app, until)
     requests = subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"],
                                         "cat", "/tmp/preview-requests"], text=True).splitlines()
     assert "/4" not in requests
@@ -264,6 +322,8 @@ def server_disabled(app, server, until):
     app.see("Anemone", left=440)
     app.press_button("Open room settings")
     assert not any("Link previews in this room" in name for name in json.loads(app.accessible_controls()))
+    app.press_button("Back to chat")
+    check_locked(app, until)
     logs = subprocess.run(["docker", "logs", os.environ["CHATRIX_TEST_CONTAINER"]], check=True,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
     assert "GET /_matrix/client/v3/capabilities" in logs and "/media/preview_url" not in logs and "/v3/preview_url" not in logs

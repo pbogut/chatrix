@@ -30,6 +30,8 @@ const settings = [
   ["ctrlFForSearch", "ctrlFForSearch"],
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
+  ["urlPreviewsEnabled", "urlPreviewsEnabled"],
+  ["urlPreviewsEnabled_e2ee", "urlPreviewsEnabled_e2ee"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
   ["showCodeLineNumbers", "showCodeLineNumbers"],
@@ -60,29 +62,33 @@ export class SettingsExplorer {
     });
   }
   value(scope, setting = this.setting) {
-    const definition = details().scopedSettings[setting[0]];
-    if (definition) return definition[scope === "global" ? "effective" : scope] ?? null;
+    const definition = this.definitions[setting[0]];
+    if (definition) return scope === "global" ? definition.global ?? definition.effective : definition[scope] ?? null;
     const badges = setting[0] === "Notifications.alwaysShowBadgeCounts";
     const stored = (badges ? this.badges : this.data)?.[scope]?.[setting[1]];
     if (stored == null) return scope === "effective" || scope === "global" ? !badges : null;
     return setting[0] === setting[1] ? stored : !stored;
   }
   save(cx) {
+    const [name, key] = this.setting, scope = this.scope;
+    const definition = details(this.room).scopedSettings[name];
     let value;
     try {
+      if (definition?.locked || definition && !definition.scopes.includes(scope))
+        throw new Error(definition.lockReason || "This setting is no longer editable.");
       value = JSON.parse(this.edit.value());
-      const definition = details().scopedSettings[this.setting[0]];
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
       } else if (value !== null && typeof value !== "boolean") throw new Error("Enter true, false or null to inherit");
     } catch (e) { this.error = String(e.message || e); cx.notify(); return; }
-    const [name, key] = this.setting, scope = this.scope;
     const stored = value == null ? "" : String(name === key ? value : !value);
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        if (details().scopedSettings[name]) {
+        if (name === "urlPreviewsEnabled" && scope === "roomDevice") {
+          await perform("roomUrlPreviews", this.room, value);
+        } else if (definition) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
         } else if (name === "Notifications.alwaysShowBadgeCounts") {
           this.badges = await perform("badgeCountSettings", this.room, scope, stored);
@@ -98,7 +104,8 @@ export class SettingsExplorer {
       this.busy = false; cx.notify();
     });
   }
-  render(page, button, label, field, close) {
+  render(page, button, label, field, state, close) {
+    this.definitions = state.scopedSettings;
     page.child(div().font_semibold().child("Settings explorer"))
       .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
     if (this.error) page.child(label(this.error));
@@ -114,13 +121,14 @@ export class SettingsExplorer {
     page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
       const badges = this.setting[0] === "Notifications.alwaysShowBadgeCounts";
-      const definition = details().scopedSettings[this.setting[0]];
+      const definition = this.definitions[this.setting[0]];
       const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition?.default ?? !badges)))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
-        .when(!!definition?.locked, el => el.child(label(this.setting[0] === "sendReadReceipts"
-          ? (details().privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")
-          : "Widgets are disabled by this deployment.")))
+        .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
+        .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"
+          ? (state.privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")
+          : "Widgets are disabled by this deployment."))))
         .child(label(global).role("status").accessibility_label(global))
         .child(label(effective).role("status").accessibility_label(effective))
         .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));

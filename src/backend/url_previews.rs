@@ -138,6 +138,43 @@ mod tests {
 }
 
 impl State {
+    pub(super) fn add_preview_settings(&self, settings: &mut Value, room: Option<&str>) {
+        let lock = if self.setting_defaults.url_previews_feature == Some(false) {
+            Some("Link previews are disabled by this deployment.")
+        } else {
+            match self.url_preview_server {
+                Some(true) => None,
+                Some(false) => Some("Link previews are disabled by the homeserver."),
+                None => Some("Checking link preview support…"),
+            }
+        };
+        let mut scopes = vec!["device", "config"];
+        if !self.guest {
+            scopes.push("account");
+        }
+        if room.is_some_and(|id| self.rooms.iter().any(|r| r.id == id && !r.space)) {
+            scopes.push("roomDevice");
+        }
+        let local = room.and_then(|id| self.appearance.room_url_previews.get(id).copied());
+        let enabled = self.url_previews_enabled();
+        settings["urlPreviewsEnabled"] = json!({
+            "type":"boolean", "scopes":scopes, "default":true,
+            "device":self.appearance.url_previews, "roomDevice":local,
+            "account":self.account_url_previews, "config":self.setting_defaults.url_previews,
+            "global":lock.is_none() && enabled,
+            "effective":lock.is_none() && local.unwrap_or(enabled),
+            "locked":lock.is_some(), "lockReason":lock,
+        });
+        let encrypted_lock =
+            lock.or((!enabled).then_some("Enable link previews on this device first."));
+        settings["urlPreviewsEnabled_e2ee"] = json!({
+            "type":"boolean", "scopes":["device"], "default":false,
+            "device":self.appearance.encrypted_url_previews,
+            "effective":encrypted_lock.is_none() && self.appearance.encrypted_url_previews == Some(true),
+            "locked":encrypted_lock.is_some(), "lockReason":encrypted_lock,
+        });
+    }
+
     pub fn url_preview_settings(&self, room: Option<&str>) -> Value {
         json!({
             "available":self.setting_defaults.url_previews_feature != Some(false),

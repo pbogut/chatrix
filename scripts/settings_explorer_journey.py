@@ -33,6 +33,7 @@ BOOLEAN_SETTINGS = [
     ("ctrlFForSearch", "ctrlFForSearch", False),
     ("SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms", False),
     ("promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers", True),
+    ("urlPreviewsEnabled", "disable", True),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
     ("useOnlyCurrentProfiles", "useOnlyCurrentProfiles", True),
     ("showCodeLineNumbers", "showCodeLineNumbers", True),
@@ -65,7 +66,9 @@ def element(page):
         composer.press("Control+Enter" if ctrl_enter else "Enter")
         page.get_by_text("Settings explorer", exact=True).click()
         page.locator(".mx_DevTools_SettingsExplorer input").fill(key)
-        page.locator(".mx_DevTools_SettingsExplorer_edit").click()
+        row = page.locator(".mx_DevTools_SettingsExplorer tbody tr").filter(
+            has=page.get_by_text(key, exact=True))
+        row.locator(".mx_DevTools_SettingsExplorer_edit").click()
         return page.locator(".mx_DevTools_content textarea")
 
     def close():
@@ -118,6 +121,7 @@ def chatrix(app, server, until, open_element, root):
     user, room_id = quote(session["user_id"], safe=""), quote(room, safe="")
     paths = [f"user/{user}/account_data/im.vector.web.settings",
              f"user/{user}/rooms/{room_id}/account_data/im.vector.web.settings"]
+    previews = f"user/{user}/account_data/org.matrix.preview_urls"
     def api(path, body=None):
         with urlopen(Request(server + "/_matrix/client/v3/" + path,
                              None if body is None else json.dumps(body).encode(),
@@ -137,6 +141,7 @@ def chatrix(app, server, until, open_element, root):
     app.type_message("ExplorerDraft", left=440)
     api(paths[0], {**api(paths[0]), "org.chatrix.keep":{"nested":17}})
     api(paths[1], {"org.chatrix.keep":{"nested":17}})
+    api(previews, {"org.chatrix.keep":{"nested":17}})
     app.press_button("Quick settings")
     app.press_button("Developer tools")
     app.button_bounds("Settings explorer")
@@ -179,9 +184,11 @@ def chatrix(app, server, until, open_element, root):
         app.press_button(key)
         initial = key == MENTION_PUNCTUATION
         effective(initial, initial, refresh=True)
+        path = previews if key == "urlPreviewsEnabled" else paths[0]
+        assert api(path)[stored] is (initial if key == stored else not initial)
         edit("Account", json.dumps(not initial))
         effective(not initial, not initial)
-        assert api(paths[0])[stored] is (not initial if key == stored else initial)
+        assert api(path)[stored] is (not initial if key == stored else initial)
         app.press_button("Back to settings list")
     api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
     assert peer.wait(timeout=60) == 0
@@ -189,8 +196,10 @@ def chatrix(app, server, until, open_element, root):
         app.press_button(key)
         edit("Account", "null")
         effective(default, default)
-        assert stored not in api(paths[0])
+        assert stored not in api(previews if key == "urlPreviewsEnabled" else paths[0])
         app.press_button("Back to settings list")
+    assert api(previews) == {"org.chatrix.keep":{"nested":17}}
+    print("PASS: both explorers exchanged inverse account link previews through org.matrix.preview_urls. Reset kept the nested field.", flush=True)
     for key, stored, default in SCOPED_SETTINGS:
         app.press_button(key)
         edit("Your account in this room", "null")

@@ -34,7 +34,7 @@ if [[ ${1:-} == --guest-session || ${1:-} == --guest ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nallow_guest_access: true\n" >> /data/homeserver.yaml'
 fi
-if [[ ${1:-} == --link-previews ]]; then
+if [[ ${1:-} == --link-previews || ${1:-} == --settings-explorer ]]; then
     docker run --rm -v "$volume:/data" -v "$PWD/scripts/link_preview_journey.py:/fixture.py:ro" \
         --entrypoint python "$image" /fixture.py configure
 fi
