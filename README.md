@@ -86,7 +86,7 @@ Each room remembers its open panel on this device, including which thread you we
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.
 
-Enter `/devtools` to copy the room or thread ID or see how many joined users belong to each homeserver. Turning on **Developer mode** also adds **Developer tools** to the room menu.
+Enter `/devtools` to copy the room or thread ID or see how many joined users belong to each homeserver. **Developer mode** adds **Developer tools** to Quick settings and the room menu. Set it for your account or just this device in Preferences or the toolbox. `/devtools` still works when the menus are hidden.
 
 In **Developer tools > Settings explorer**, filter by key to inspect the global value, the value for that room and each stored override. For switches, enter JSON `true` or `false`. Use `null` to inherit. Shared room defaults require permission to change room state.
 

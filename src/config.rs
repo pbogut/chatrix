@@ -170,7 +170,7 @@ pub struct SettingDefaults {
     #[serde(rename = "readMarkerOutOfViewThresholdMs")]
     pub read_marker_out_of_view_threshold_ms: Option<u32>,
     #[serde(rename = "developerMode")]
-    pub developer_mode: bool,
+    pub developer_mode: Option<bool>,
     #[serde(rename = "promptBeforeInviteUnknownUsers")]
     pub prompt_before_invite: Option<bool>,
     pub theme: Option<String>,

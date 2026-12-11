@@ -472,13 +472,21 @@ export default class Account extends View {
         .child(button("decline-widget", openId ? "Cancel" : "Decline all", () => answer(false)))
         .child(button("approve-widget", openId ? "Continue" : "Approve", () => answer(true)));
     }
-    const developerModeControls = el => el
-      .when(!p.developerModeDeviceOverride, d => d.child(button("developer-mode", "Developer mode: " + (p.developerMode ? "on" : "off"),
-        cx => this.run(cx, "accountPreference", "developerMode", String(!p.developerMode))))
-        .when(!p.developerModeInherited, box => box.child(button("reset-developer-mode", "Use default developer mode",
-          cx => this.run(cx, "accountPreference", "developerMode", "")))))
-      .when(p.developerModeDeviceOverride, d => d.child(label("Developer mode on this device: " + (p.developerMode ? "on" : "off")))
-        .child(button("inherit-developer-mode", "Use account developer mode", cx => this.run(cx, "appearance", "developerMode", ""))));
+    const accountAndDevice = (el, key, title, name, invertedKey) => {
+      const setting = s.scopedSettings[key];
+      const storedKey = invertedKey || key;
+      const next = value => String(invertedKey ? value : !value);
+      el.child(button(key, title + (setting.accountEffective ? ": on" : ": off"),
+        cx => this.run(cx, "accountPreference", storedKey, next(setting.accountEffective))));
+      if (setting.account != null) el.child(button("reset-" + key, "Restore default " + name,
+        cx => this.run(cx, "accountPreference", storedKey, "")));
+      el.child(button("device-" + key, title + " on this device: " + (setting.effective ? "on" : "off"),
+        cx => this.run(cx, "appearance", storedKey, next(setting.effective))));
+      if (setting.device != null) el.child(button("inherit-" + key, "Use account " + name,
+        cx => this.run(cx, "appearance", storedKey, "")));
+      return el;
+    };
+    const developerModeControls = el => accountAndDevice(el, "developerMode", "Developer mode", "developer mode");
     if (this.toolbox) {
       const {room, thread} = this.toolbox;
       const page = v_flex().id("developer-tools").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
@@ -738,20 +746,6 @@ export default class Account extends View {
         .when(room && !override, el => el.child(label("Using account setting: " + current)))
         .when(!!override, el => el.child(button("reset-media", room ? "Use account setting" : "Use default media setting",
           cx => this.run(cx, "mediaPreviews", room, ""))));
-    };
-    const accountAndDevice = (el, key, title, name, invertedKey) => {
-      const setting = s.scopedSettings[key];
-      const storedKey = invertedKey || key;
-      const next = value => String(invertedKey ? value : !value);
-      el.child(button(key, title + (setting.accountEffective ? ": on" : ": off"),
-        cx => this.run(cx, "accountPreference", storedKey, next(setting.accountEffective))));
-      if (setting.account != null) el.child(button("reset-" + key, "Restore default " + name,
-        cx => this.run(cx, "accountPreference", storedKey, "")));
-      el.child(button("device-" + key, title + " on this device: " + (setting.effective ? "on" : "off"),
-        cx => this.run(cx, "appearance", storedKey, next(setting.effective))));
-      if (setting.device != null) el.child(button("inherit-" + key, "Use account " + name,
-        cx => this.run(cx, "appearance", storedKey, "")));
-      return el;
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)

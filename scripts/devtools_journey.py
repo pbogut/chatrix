@@ -67,7 +67,7 @@ def run(app, server, until, other_user):
     app.press_button("Back to developer tools")
     state_explorer(app, server, session, dm, copy)
     settings_explorer(app, server, session, dm, until, other_user)
-    app.press_button("Use default developer mode")
+    app.press_button("Restore default developer mode")
     until("removed account override", lambda: "developerMode" not in account_data(server, session, "im.vector.web.settings"))
     app.press_button("Close")
     app.see("Roomdraft", left=440)
@@ -84,8 +84,7 @@ def run(app, server, until, other_user):
     shoots = post("shoots", {"msgtype":"m.text", "body":"Shoots", "m.relates_to":{"rel_type":"m.thread",
                     "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
     compose("Peppermint")
-    app.press_button("Room info: Workshop DM")
-    app.press_button("Threads")
+    app.open_room_threads()
     app.click("Marigold", left=800)
     app.see("Shoots", left=800)
     app.type_message("/devtools", left=800)
@@ -252,10 +251,9 @@ def settings_explorer(app, server, session, room, until, other_user):
     for scope in ("Your account in this room", "Shared room"):
         api(scope, {"org.chatrix.keep":{"nested":17}})
     app.press_button("Settings explorer")
-    app.click("Filter", dy=30)
-    app.xdo("type", "showJoinLeaves")
-    app.button_bounds("showJoinLeaves")
-    assert "showReadReceipts" not in json.loads(app.accessible_controls())
+    x, y, _, _ = app.button_bounds("showRedactions")
+    app.xdo("mousemove", "--window", app.window, x + 24, y - 25, "click", 1, "type", "showJoinLeaves")
+    until("only the matching setting remains", lambda: "showReadReceipts" not in json.loads(app.accessible_controls()))
     app.press_button("showJoinLeaves")
     def effective(value, global_value):
         until("effective settings values", lambda: {
@@ -444,11 +442,22 @@ def settings_explorer(app, server, session, room, until, other_user):
         send_shortcut(device, enabled)
 
     editing_effects(app, "Roomdraft", True)
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    app.press_button("Developer mode on this device: on")
+    app.button_bounds("Use account developer mode")
+    app.button_bounds("Developer mode: on")
+    app.press_button("Close")
     peer = other_user("explorer-peer")
     peer.sign_in("alice")
     if "Dismiss sections announcement" in json.loads(peer.accessible_controls()):
         peer.press_button("Dismiss sections announcement")
     editing_effects(peer, "", False)
+    peer.press_button("Quick settings")
+    peer.press_button("Developer tools")
+    peer.button_bounds("Developer mode on this device: on")
+    assert "Use account developer mode" not in json.loads(peer.accessible_controls())
+    peer.press_button("Close")
     peer.xdo("key", "alt+F4")
     assert peer.app.wait(timeout=15) == 0
     app.xdo("key", "alt+F4")
@@ -456,8 +465,17 @@ def settings_explorer(app, server, session, room, until, other_user):
     app.start()
     app.see("Roomdraft", left=440)
     editing_effects(app, "Roomdraft", True)
+    app.press_button("Quick settings")
+    app.button_bounds("All settings")
+    assert "Developer tools" not in json.loads(app.accessible_controls())
+    app.xdo("mousemove", "--window", app.window, 470, 90, "click", 1)
     app.open_settings()
     app.press_button("Preferences")
+    app.button_bounds("Developer mode: on")
+    app.button_bounds("Developer mode on this device: off")
+    assert api("Account")["developerMode"] is True
+    app.press_button("Use account developer mode")
+    app.button_bounds("Developer mode on this device: on")
     for label in ("Enable Markdown: off", "Automatically replace plain text Emoji: off",
                   "Enable Emoji suggestions while typing: off",
                    "Use account Markdown setting", "Use account emoji suggestions setting",
@@ -471,6 +489,14 @@ def settings_explorer(app, server, session, room, until, other_user):
     app.press_button("Quick settings")
     app.press_button("Developer tools")
     app.press_button("Settings explorer")
+    app.press_button("developerMode")
+    effective(True, True)
+    edit("Device", "false")
+    effective(False, False)
+    edit("Device", "null")
+    effective(True, True)
+    app.press_button("Back to settings list")
+    print("PASS: the toolbox hid developer tools on one device across restart. A second device kept Quick settings access. Preferences and explorer resets restored account behavior and the draft survived.", flush=True)
     for key, _, _ in editing_keys:
         app.press_button(key)
         effective(True, True)

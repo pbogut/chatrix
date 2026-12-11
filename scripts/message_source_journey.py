@@ -175,7 +175,7 @@ def run(alice, bob, until, server):
     assert "View related event" not in json.loads(alice.accessible_controls())
     alice.press_button("Close")
     developer_settings()
-    alice.press_button("Use default developer mode")
+    alice.press_button("Restore default developer mode")
     until("removed developer mode override", lambda: "developerMode" not in account_data(server, session, "im.vector.web.settings"))
     print("PASS: the reply's related-event action appeared after enabling developer mode and restarting. It revealed Winterberry 35 messages earlier and kept the draft. The root had no related-event action; reset removed the account override.", flush=True)
 

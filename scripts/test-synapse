@@ -85,6 +85,11 @@ fi
 if [[ ${1:-} == --refresh ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrefreshable_access_token_lifetime: 12s\n" >> /data/homeserver.yaml'
+elif [[ ${1:-} == --devtools || ${1:-} == --settings-explorer ]]; then
+    # These journeys compare raw account data across several app restarts.
+    # Their HTTP fixture keeps the initial token while the SDK can rotate it.
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        'printf "\nrefreshable_access_token_lifetime: 20m\n" >> /data/homeserver.yaml'
 fi
 if [[ ${1:-} == --avatars ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \

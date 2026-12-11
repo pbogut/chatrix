@@ -34,6 +34,7 @@ BOOLEAN_SETTINGS = [
     ("SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms", False),
     ("RoomList.showSections", "RoomList.showSections", True),
     ("Spaces.allRoomsInHome", "Spaces.allRoomsInHome", False),
+    ("developerMode", "developerMode", False),
     ("promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers", True),
     ("urlPreviewsEnabled", "disable", True),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
@@ -42,7 +43,9 @@ BOOLEAN_SETTINGS = [
     ("expandCodeByDefault", "expandCodeByDefault", False),
     ("enableSyntaxHighlightLanguageDetection", "enableSyntaxHighlightLanguageDetection", False),
 ]
-MENTION_PUNCTUATION = "MessageComposerInput.insertTrailingColon"
+# Element initializes mention punctuation and Chatrix opens the toolbox by
+# enabling developer mode. Avoid waiting for a sync echo of an unchanged write.
+ALREADY_ENABLED = {"MessageComposerInput.insertTrailingColon", "developerMode"}
 
 def element(page):
     from playwright.sync_api import expect
@@ -88,10 +91,7 @@ def element(page):
     for key, _, _ in BOOLEAN_SETTINGS:
         print("Element setting:", key, flush=True)
         inputs = fields(key)
-        # Element rewrites missing mention punctuation to true while handling sync.
-        # Change it to false, then true. Null and unchanged writes can wait forever
-        # for the setter's sync echo. Other keys start without an account override.
-        initial = key == MENTION_PUNCTUATION
+        initial = key in ALREADY_ENABLED
         inputs.nth(0).fill(json.dumps({"account":not initial}))
         inputs.nth(1).fill(json.dumps({"account":initial}))
         page.get_by_role("button", name="Save setting values").click()
@@ -108,8 +108,8 @@ def element(page):
         close()
     for key, _, _ in BOOLEAN_SETTINGS:
         inputs = fields(key, ctrl_enter=True)
-        assert json.loads(inputs.nth(0).input_value())["account"] is (key != MENTION_PUNCTUATION), key
-        assert json.loads(inputs.nth(1).input_value())["account"] is (key != MENTION_PUNCTUATION), key
+        assert json.loads(inputs.nth(0).input_value())["account"] is (key not in ALREADY_ENABLED), key
+        assert json.loads(inputs.nth(1).input_value())["account"] is (key not in ALREADY_ENABLED), key
         close()
     print(f"PASS: Element's explorer wrote {len(BOOLEAN_SETTINGS)} account settings, then read the opposite values set through Chatrix.", flush=True)
 
@@ -184,7 +184,7 @@ def chatrix(app, server, until, open_element, root):
         app.press_button("Back to settings list")
     for key, stored, _ in BOOLEAN_SETTINGS:
         app.press_button(key)
-        initial = key == MENTION_PUNCTUATION
+        initial = key in ALREADY_ENABLED
         effective(initial, initial, refresh=True)
         path = previews if key == "urlPreviewsEnabled" else paths[0]
         assert api(path)[stored] is (initial if key == stored else not initial)
@@ -221,6 +221,7 @@ def chatrix(app, server, until, open_element, root):
     config = app.config / "config.json"
     deployment = json.loads(config.read_text()) if config.exists() else {}
     deployment.setdefault("setting_defaults", {})["UIFeature.widgets"] = False
+    deployment["setting_defaults"]["developerMode"] = True
     config.write_text(json.dumps(deployment))
     app.start()
     app.see("ExplorerDraft", left=440)

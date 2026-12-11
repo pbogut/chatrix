@@ -31,6 +31,7 @@ const settings = [
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
   ["RoomList.showSections", "RoomList.showSections"],
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
+  ["developerMode", "developerMode"],
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
   ["urlPreviewsEnabled", "urlPreviewsEnabled"],
   ["urlPreviewsEnabled_e2ee", "urlPreviewsEnabled_e2ee"],

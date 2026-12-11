@@ -500,6 +500,14 @@ impl Appearance {
                 false,
             ),
             (
+                "developerMode",
+                self.developer_mode,
+                account.developer_mode,
+                defaults.developer_mode,
+                false,
+                false,
+            ),
+            (
                 "Spaces.allRoomsInHome",
                 self.all_rooms_in_home,
                 (!account.sidebar.all_rooms_in_home_inherited)
@@ -915,7 +923,7 @@ impl Appearance {
             "detectCodeLanguageDeviceOverride":self.detect_code_language.is_some(),"detectCodeLanguageInherited":account.detect_code_language.is_none(),
             "scrollToBottomInherited":account.scroll_to_bottom_on_send.is_none(),"scrollToBottomDeviceOverride":self.scroll_to_bottom_on_send.is_some(),
             "ctrlFForSearch":self.ctrl_f_for_search(account, defaults),
-            "developerMode":self.developer_mode.or(account.developer_mode).unwrap_or(defaults.developer_mode),
+            "developerMode":self.developer_mode.or(account.developer_mode).or(defaults.developer_mode).unwrap_or(false),
             "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
             "showHiddenEventsInTimeline":self.show_hidden_events_in_timeline,
             "searchShortcutInherited":account.ctrl_f_for_search.is_none(),
