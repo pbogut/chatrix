@@ -228,6 +228,8 @@ The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer
 
 `--gif-autoplay` turns off GIF playback on the device through the explorer, restarts with the room draft intact, then resets the account value through the explorer. Element's open Preferences follows the reset. Hover/focus playback, the rotated viewer and room/thread message actions still pass.
 
+`--timestamps` checks separate account and device controls for `alwaysShowTimestamps` and `showTwelveHourTimestamps`. The first device hid timestamps and kept its 12-hour override across restart while the second displayed 24-hour times. Resetting visibility kept the local clock. Resetting the clock through the explorer restored the account format, then clearing the account setting restored the deployment format. The draft survived.
+
 The explorer edits `Pill.shouldShowPillAvatar` using inverse `Pill.shouldHidePillAvatar` storage, and `useOnlyCurrentProfiles`. `--mention-images` and `--historical-profiles` set device overrides through the explorer, restart and verify the resulting pictures and names in room and thread messages. Removing account overrides in the explorer restores the defaults in both clients. Event links, spoilers, historical membership pictures and the original draft still pass.
 
 `--settings-explorer` checks both profile keys alongside the nine composer and media settings. It writes account values in Element, changes them in Chatrix, reads them back in Element and removes the overrides without losing unrelated fields.

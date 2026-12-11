@@ -594,7 +594,7 @@ pub fn chat(
                         Some(args.string(1)?.parse().map_err(|_| HostError::new("unknown timezone"))?)
                     } else { s.appearance.timezone() };
                     json!(crate::timezone::format(args.integer(0)?, zone,
-                        s.preferences.twelve_hour.unwrap_or(s.setting_defaults.twelve_hour)))
+                        s.appearance.twelve_hour(&s.preferences, &s.setting_defaults)))
                 }
                 "reportNotice" => json!(s.report_notice),
                 "directoryServers" => s.directory_servers(),

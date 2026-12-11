@@ -3766,7 +3766,7 @@ with ExitStack() as cleanup:
         def setting(device, page, control):
             device.open_settings()
             device.click(page)
-            if page == "Preferences":
+            if page == "Preferences" or control.startswith("Compact layout:"):
                 device.press_button(control)
             else:
                 device.click(control)
@@ -3781,7 +3781,7 @@ with ExitStack() as cleanup:
             return until("positions of the two timeline messages", positions)
         normal = message_positions(alice)
         laptop_normal = message_positions(laptop)
-        setting(alice, "Appearance", "Compact")
+        setting(alice, "Appearance", "Compact layout: off")
         compact = message_positions(alice)
         assert compact[0] < normal[0] and compact[1] < normal[1], (normal, compact)
         assert message_positions(laptop) == laptop_normal
@@ -3793,8 +3793,8 @@ with ExitStack() as cleanup:
         alice.start()
         until("deployment IRC column in 12 hour format", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
         def sender_column(device):
-            word = until("Timekeeper in the timeline", lambda: next((w for w in device.words(region=(440, 1119))
-                         if w["text"] == "Timekeeper" and 90 < int(w["top"]) < 655), None))
+            word = device.see("Timekeeper", left=440, right=1119)
+            assert 90 < int(word["top"]) < 655, word
             return int(word["left"]), int(word["top"]) + 5
         setting(laptop, "Appearance", "IRC")
         laptop_column = sender_column(laptop)[0]
@@ -3805,7 +3805,9 @@ with ExitStack() as cleanup:
         until("message body moved with the IRC divider", lambda: sender_column(alice)[0] == initial + 48)
         alice.type_message("IrcDraft", left=440)
         alice.click("DM", left=70, right=438)
-        alice.send("Timekeeper")
+        alice.button_bounds("Room info: Workshop DM")
+        alice.type_message("Timekeeper", left=440)
+        alice.press_button("Send message")
         other_column = sender_column(alice)[0]
         assert abs(other_column - initial) <= 1, (other_column, initial)
         alice.click("All", right=68)
@@ -3827,9 +3829,13 @@ with ExitStack() as cleanup:
         print("PASS: dragging the IRC sender divider moved the message body by 48 pixels in one room. Restart restored that width and draft; another room and device kept their original widths. Double-click reset it.", flush=True)
         setting(alice, "Appearance", "Modern")
         until("device layout hides IRC column", lambda: not clocks(alice))
-        assert message_positions(alice) == compact
-        setting(alice, "Appearance", "Compact")
-        assert message_positions(alice) == normal
+        # OCR can round a glyph edge by one pixel when the list moves after a restart.
+        def check_spacing(expected):
+            actual = message_positions(alice)
+            assert all(abs(a - b) <= 1 for a, b in zip(actual, expected)), (actual, expected)
+        check_spacing(compact)
+        setting(alice, "Appearance", "Compact layout: on")
+        check_spacing(normal)
         print("PASS: Compact reduced message indentation and vertical spacing on one device. Modern restored the choice after restarting in IRC; turning Compact off restored both measurements.", flush=True)
         setting(alice, "Preferences", "Always show timestamps: off")
         until("account timestamp setting reached other device", lambda: clocks(laptop))
@@ -3837,6 +3843,39 @@ with ExitStack() as cleanup:
         assert all(t.endswith(("am", "pm")) for t in clocks(alice)) and not any(t.endswith(("am", "pm")) for t in clocks(laptop))
         setting(alice, "Preferences", "Use 12 hour timestamps: on")
         until("account 24 hour override", lambda: (ts := clocks(alice)) and not any(t.endswith(("am", "pm")) for t in ts))
+        setting(alice, "Preferences", "Use 12 hour timestamps on this device: off")
+        until("device 12 hour override", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
+        setting(alice, "Preferences", "Always show timestamps on this device: on")
+        until("only Alice's first device hid timestamps", lambda: not clocks(alice) and clocks(laptop))
+        setting(alice, "Preferences", "Developer mode: off")
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("IrcDraft", left=440)
+        assert not clocks(alice)
+        alice.open_settings()
+        alice.press_button("Preferences")
+        for label in ("Always show timestamps: on", "Always show timestamps on this device: off",
+                      "Use 12 hour timestamps: off", "Use 12 hour timestamps on this device: on"):
+            alice.button_bounds(label)
+        alice.press_button("Use account timestamp visibility")
+        alice.press_button("Back to chat")
+        until("reset visibility kept local 12 hour format", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
+        assert (times := clocks(laptop)) and not any(t.endswith(("am", "pm")) for t in times)
+        alice.press_button("Quick settings")
+        alice.press_button("Developer tools")
+        alice.press_button("Settings explorer")
+        alice.press_button("showTwelveHourTimestamps")
+        until("device clock in explorer", lambda: "Value: true" in json.loads(alice.accessible_controls("--status")))
+        alice.press_button("Edit Device")
+        alice.click("JSON", dy=34)
+        alice.xdo("key", "ctrl+a", "type", "null")
+        alice.press_button("Save setting value")
+        until("account clock in explorer", lambda: "Value: false" in json.loads(alice.accessible_controls("--status")))
+        alice.press_button("Close")
+        alice.see("IrcDraft", left=440)
+        until("reset device clock inherited 24 hours", lambda: (ts := clocks(alice)) and not any(t.endswith(("am", "pm")) for t in ts))
+        print("PASS: timestamp visibility and clock overrides survived restart on one device. Preferences showed the account choices separately. Resetting visibility kept the local clock, then explorer null restored the account format and the draft.", flush=True)
         setting(alice, "Preferences", "Restore default clock format")
         until("inherited deployment clock", lambda: any(t.endswith(("am", "pm")) for t in clocks(alice)))
         setting(alice, "Preferences", "Restore default timestamp visibility")
@@ -3851,7 +3890,8 @@ with ExitStack() as cleanup:
         with urlopen(Request(url, method="PUT", headers=headers, data=json.dumps(values).encode())):
             pass
         until("unmodified device inherited account IRC", lambda: sender_column(laptop)[0] == laptop_column)
-        assert message_positions(alice) == normal and not clocks(alice)
+        check_spacing(normal)
+        assert not clocks(alice)
         alice.open_settings()
         alice.press_button("Appearance")
         alice.press_button("Use account layout")

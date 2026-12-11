@@ -92,6 +92,8 @@ Enter `/devtools` to copy the room or thread ID or see how many joined users bel
 
 The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for compatibility with Element. The pinned Element version stores this flag but does not use it to draw badges.
 
+**Always show timestamps** and **Use 12 hour timestamps** have separate account and device controls in Preferences. The explorer keys are `alwaysShowTimestamps` and `showTwelveHourTimestamps`. Choose **Use account timestamp visibility** or **Use account clock format** to remove just that device override. IRC always shows a clock.
+
 The two `MessageComposerInput.show*Button` keys control Poll and Stickers. Inspect or reset their account and device overrides in the explorer. A device override takes precedence over the account. Disabling widgets in the deployment also locks the sticker control.
 
 The explorer also edits Markdown, emoji autocomplete and emoticon replacement. Their device overrides affect both composers and survive restart. Preferences shows the account choices separately and offers a reset when this device overrides one.

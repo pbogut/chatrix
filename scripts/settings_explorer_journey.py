@@ -22,6 +22,8 @@ BOOLEAN_SETTINGS = [
     ("MessageComposerInput.surroundWith", "MessageComposerInput.surroundWith", False),
     ("MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon", True),
     ("scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent", True),
+    ("alwaysShowTimestamps", "alwaysShowTimestamps", False),
+    ("showTwelveHourTimestamps", "showTwelveHourTimestamps", False),
     ("autoplayGifs", "autoplayGifs", False),
     ("autoplayVideo", "autoplayVideo", False),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
@@ -45,6 +47,10 @@ def element(page):
     page.locator(".mx_SpotlightDialog_option").filter(has_text="Workshop DM").first.wait_for()
     page.keyboard.press("Enter")
     expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
+    # Element can write initial defaults before it has seen the account data.
+    # Seed the unrelated fields only once both clients have opened the room.
+    Path(os.environ["CHATRIX_EXPLORER_READY"] + "-room").touch()
+    expect(page.locator(".mx_EventTile").get_by_text("ExplorerSeeded", exact=True)).to_be_visible(timeout=60000)
 
     def fields(key, ctrl_enter=False):
         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
@@ -111,6 +117,11 @@ def chatrix(app, server, until, open_element, root):
                              {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"},
                              method="GET" if body is None else "PUT")) as response:
             return json.load(response)
+    ready = root / "explorer-ready"
+    peer = open_element("--settings-explorer", CHATRIX_EXPLORER_READY=str(ready))
+    opened = root / "explorer-ready-room"
+    until("Element opened the DM", lambda: opened.exists() or peer.poll() is not None, timeout=90)
+    assert opened.exists()
     app.type_message("/devtools", left=440)
     app.press_button("Send message")
     app.press_button("Developer mode: off")
@@ -122,8 +133,7 @@ def chatrix(app, server, until, open_element, root):
     app.press_button("Quick settings")
     app.press_button("Developer tools")
     app.button_bounds("Settings explorer")
-    ready = root / "explorer-ready"
-    peer = open_element("--settings-explorer", CHATRIX_EXPLORER_READY=str(ready))
+    api(f"rooms/{room_id}/send/m.room.message/explorer-seed", {"msgtype":"m.text", "body":"ExplorerSeeded"})
     until("Element wrote scoped settings", lambda: ready.exists() or peer.poll() is not None, timeout=90)
     assert ready.exists()
     assert api(paths[0]).get("developerMode") is True

@@ -1704,7 +1704,22 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", String(p.bigEmoji))))
         .when(!p.bigEmojiInherited, el => el.child(button("inherit-big-emoji", "Restore default emoji size",
           cx => this.run(cx, "accountPreference", "TextualBody.disableBigEmoji", ""))))
-        .child(toggle("alwaysShowTimestamps", "Always show timestamps", p.timestamps))
+        .map(el => {
+          for (const [key, title, name] of [
+            ["alwaysShowTimestamps", "Always show timestamps", "timestamp visibility"],
+            ["showTwelveHourTimestamps", "Use 12 hour timestamps", "clock format"],
+          ]) {
+            const setting = s.scopedSettings[key];
+            el.child(toggle(key, title, setting.accountEffective));
+            if (setting.account != null) el.child(button("reset-" + key, "Restore default " + name,
+              cx => this.run(cx, "accountPreference", key, "")));
+            el.child(button("device-" + key, title + " on this device: " + (setting.effective ? "on" : "off"),
+              cx => this.run(cx, "appearance", key, String(!setting.effective))));
+            if (setting.device != null) el.child(button("inherit-" + key, "Use account " + name,
+              cx => this.run(cx, "appearance", key, "")));
+          }
+          return el;
+        })
         .when(!p.scrollToBottomDeviceOverride, el => el.child(toggle("scrollToBottomOnMessageSent", "Jump to bottom when sending", p.scrollToBottomOnSend))
           .when(!p.scrollToBottomInherited, el => el.child(button("reset-scroll-to-bottom", "Restore default jump on send",
             cx => this.run(cx, "accountPreference", "scrollToBottomOnMessageSent", "")))))
@@ -1712,15 +1727,10 @@ export default class Account extends View {
           cx => this.run(cx, "appearance", "scrollToBottomOnMessageSent", String(!p.scrollToBottomOnSend))))
         .when(p.scrollToBottomDeviceOverride, el => el.child(button("inherit-scroll-to-bottom", "Use account jump on send",
           cx => this.run(cx, "appearance", "scrollToBottomOnMessageSent", ""))))
-        .child(toggle("showTwelveHourTimestamps", "Use 12 hour timestamps", p.twelveHour))
         .child(button("show-receipts", `Show read receipts: ${p.showReadReceipts ? "on" : "off"}`,
           cx => this.run(cx, "accountPreference", "hideReadReceipts", String(p.showReadReceipts))))
         .when(!p.readReceiptsInherited, el => el.child(button("inherit-receipts", "Restore default receipt visibility",
           cx => this.run(cx, "accountPreference", "hideReadReceipts", ""))))
-        .when(!p.timestampsInherited, el => el.child(button("reset-timestamps", "Restore default timestamp visibility",
-          cx => this.run(cx, "accountPreference", "alwaysShowTimestamps", ""))))
-        .when(!p.twelveHourInherited, el => el.child(button("reset-clock", "Restore default clock format",
-          cx => this.run(cx, "accountPreference", "showTwelveHourTimestamps", ""))))
         .child(button("send-typing", `Send typing notifications: ${s.sendTyping ? "on" : "off"}`,
           cx => this.run(cx, "accountPreference", "dontSendTypingNotifications", s.sendTyping ? "true" : "")))
         .when(s.privateReceiptsSupported === true, el => el

@@ -7,6 +7,8 @@ const settings = [
   ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
   ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
+  ["alwaysShowTimestamps", "alwaysShowTimestamps"],
+  ["showTwelveHourTimestamps", "showTwelveHourTimestamps"],
   ["MessageComposerInput.showPollsButton", "MessageComposerInput.showPollsButton"],
   ["MessageComposerInput.showStickersButton", "MessageComposerInput.showStickersButton"],
   ["MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown"],

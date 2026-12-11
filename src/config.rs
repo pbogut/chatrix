@@ -255,9 +255,9 @@ pub struct SettingDefaults {
     #[serde(rename = "Images.size")]
     pub image_size: crate::preferences::ImageSize,
     #[serde(rename = "alwaysShowTimestamps")]
-    pub timestamps: bool,
+    pub timestamps: Option<bool>,
     #[serde(rename = "showTwelveHourTimestamps")]
-    pub twelve_hour: bool,
+    pub twelve_hour: Option<bool>,
     #[serde(flatten)]
     pub timeline: crate::preferences::TimelineVisibility,
     #[serde(rename = "sendReadReceipts")]

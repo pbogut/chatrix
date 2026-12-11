@@ -200,6 +200,16 @@ pub struct Appearance {
     pub spelling_dictionary: std::collections::BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_timezone: Option<String>,
+    #[serde(
+        rename = "alwaysShowTimestamps",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub timestamps: Option<bool>,
+    #[serde(
+        rename = "showTwelveHourTimestamps",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub twelve_hour: Option<bool>,
     /// False means the user switched off publishing but removal has not yet been confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_timezone_publish: Option<bool>,
@@ -355,6 +365,22 @@ impl Appearance {
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
         for (key, device, account, config, default, locked) in [
+            (
+                "alwaysShowTimestamps",
+                self.timestamps,
+                account.timestamps,
+                defaults.timestamps,
+                false,
+                false,
+            ),
+            (
+                "showTwelveHourTimestamps",
+                self.twelve_hour,
+                account.twelve_hour,
+                defaults.twelve_hour,
+                false,
+                false,
+            ),
             (
                 "MessageComposerInput.showPollsButton",
                 self.show_polls_button,
@@ -552,6 +578,17 @@ impl Appearance {
         self.user_timezone.as_deref()?.parse().ok()
     }
 
+    pub fn twelve_hour(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> bool {
+        self.twelve_hour
+            .or(account.twelve_hour)
+            .or(defaults.twelve_hour)
+            .unwrap_or(false)
+    }
+
     pub fn scroll_to_bottom_on_send(
         &self,
         account: &crate::preferences::AccountPreferences,
@@ -694,7 +731,8 @@ impl Appearance {
             "ircDisplayNameWidth":self.irc_display_name_widths.get(room)
                 .or_else(|| self.irc_display_name_widths.get("")).copied().unwrap_or(80).clamp(20, 600),
             "imageSize":account.image_size.unwrap_or(defaults.image_size),"imageSizeInherited":account.image_size.is_none(),
-            "timestamps":account.timestamps.unwrap_or(defaults.timestamps),"twelveHour":account.twelve_hour.unwrap_or(defaults.twelve_hour),
+            "timestamps":self.timestamps.or(account.timestamps).or(defaults.timestamps).unwrap_or(false),
+            "twelveHour":self.twelve_hour(account, defaults),
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
             "showReadReceipts":!timeline.hide_read_receipts.unwrap_or_default(),"readReceiptsInherited":account.timeline.hide_read_receipts.is_none(),
             "showRedactions":!timeline.hide_redactions.unwrap_or_default(),"redactionsInherited":account.timeline.hide_redactions.is_none(),
@@ -872,6 +910,8 @@ impl Appearance {
                 };
             }
             "scrollToBottomOnMessageSent"
+            | "alwaysShowTimestamps"
+            | "showTwelveHourTimestamps"
             | "MessageComposerInput.useMarkdown"
             | "MessageComposerInput.dontSuggestEmoji"
             | "MessageComposerInput.autoReplaceEmoji"
@@ -886,6 +926,8 @@ impl Appearance {
             | "expandCodeByDefault"
             | "enableSyntaxHighlightLanguageDetection" => {
                 let target = match key {
+                    "alwaysShowTimestamps" => &mut next.timestamps,
+                    "showTwelveHourTimestamps" => &mut next.twelve_hour,
                     "MessageComposerInput.useMarkdown" => &mut next.markdown,
                     "MessageComposerInput.dontSuggestEmoji" => &mut next.dont_suggest_emoji,
                     "MessageComposerInput.autoReplaceEmoji" => &mut next.auto_replace_emoji,
