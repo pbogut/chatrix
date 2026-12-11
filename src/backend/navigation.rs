@@ -189,16 +189,11 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
                 "size":content.info.as_ref().and_then(|info| info.size)}))
         });
     let audio = message.as_ref().and_then(|message| {
-        let matrix_sdk::ruma::events::room::message::MessageType::Audio(content) = message else { return None; };
-        let file = crate::media::Download::from_message(message)?;
+        let matrix_sdk::ruma::events::room::message::MessageType::Audio(_) = message else { return None; };
+        let mut file = crate::media::Download::from_message(message)?;
         let (name, voice, duration) = (file.name.clone(), file.voice, file.duration_ms);
-        let duration = duration.or_else(|| content.audio.as_ref().and_then(|audio| audio.duration.as_millis().try_into().ok()));
-        let waveform: Vec<f64> = content.audio.as_ref().filter(|audio| voice && !audio.waveform.is_empty())
-            .map(|audio| (0..39).map(|index| {
-                let start = index * audio.waveform.len() / 39;
-                let end = ((index + 1) * audio.waveform.len() / 39).max(start + 1);
-                audio.waveform[start..end].iter().map(|sample| u64::from(sample.get())).max().unwrap_or(0) as f64 / 1024.
-            }).collect()).unwrap_or_default();
+        // Waveform edits don't change the download or interrupt playback.
+        let waveform = std::mem::take(&mut file.waveform);
         let id = media.register_download(file)?;
         Some(serde_json::json!({"id":id, "name":name, "voice":voice, "durationMs":duration, "waveform":waveform}))
     });

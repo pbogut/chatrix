@@ -1,11 +1,37 @@
 """Resume an interrupted voice recording and compare the sound emitted by two devices."""
 import json
+import os
 import subprocess
-import time
+from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from notification_journeys import recorded_tone
+
+
+def waveform_pixels(app, until, name):
+    bounds = until("voice waveform bounds", lambda: app.accessible_controls("--image-bounds", "Voice waveform: " + name).strip())
+    x, y, width, height = json.loads(bounds)
+    assert (width, height) == (154, 30), (width, height)
+    return subprocess.check_output(["import", "-window", app.window, "-crop", f"{width}x{height}+{x}+{y}",
+        "-depth", "8", "rgb:-"], env=app.env)
+
+
+def waveform_heights(pixels):
+    # Compare against a gap between bars, independent of theme and focus fill.
+    def painted(x, y):
+        pos = (y * 154 + x) * 3
+        gap = (y * 154 + 2) * 3
+        return max(abs(pixels[pos + channel] - pixels[gap + channel]) for channel in range(3)) > 30
+    return [sum(painted(index * 4 + 1, y) for y in range(30)) for index in range(39)]
+
+
+def bar_colors(pixels):
+    return [pixels[pos:pos + 3] for pos in range((15 * 154 + 1) * 3, 16 * 154 * 3, 12)]
+
+
+def changed_bars(before, after):
+    return sum(a != b for a, b in zip(bar_colors(before), bar_colors(after)))
 
 
 def run(server, root, sender, bob, second_device, until):
@@ -21,16 +47,26 @@ def run(server, root, sender, bob, second_device, until):
     with urlopen(Request(server + "/_matrix/media/v3/upload", clip.read_bytes(),
                          {**auth, "Content-Type":"audio/ogg"})) as response:
         uri = json.load(response)["content_uri"]
-    content = {"msgtype":"m.audio", "body":"Two tones.ogg", "url":uri, "info":{"mimetype":"audio/ogg", "duration":9000},
+    content = {"msgtype":"m.audio", "body":"Two tones.ogg", "url":uri, "info":{"mimetype":"audio/ogg"},
                "org.matrix.msc1767.audio":{"duration":9000, "waveform":[400, 900]}, "org.matrix.msc3245.voice":{}}
     path = "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/send/m.room.message/two-tones"
     with urlopen(Request(server + path, json.dumps(content).encode(), {**auth, "Content-Type":"application/json"}, method="PUT")) as response:
         thread = json.load(response)["event_id"]
+    bob.button_bounds("Play voice message: Two tones.ogg")
+    assert "0:00 / 0:09" in json.loads(bob.accessible_controls("--timers"))
+    assert not bob.accessible_controls("--slider-bounds", "Seek Two tones.ogg").strip()
+    idle = waveform_pixels(bob, until, content["body"])
+    bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "room-voice-idle.png"))
+    heights = waveform_heights(idle)
+    assert all(abs(height - (12 if index < 20 else 26)) <= 2 for index, height in enumerate(heights)), heights
     bob.click("Play", left=440)
     bob.see("Pause", left=440)
-    time.sleep(1.6)  # Pause after the first tone has finished.
+    until("voice clock reached the second tone", lambda: "0:02 / 0:09" in json.loads(bob.accessible_controls("--timers")))
     bob.click("Pause", left=440)
     bob.see("Resume", left=440)
+    paused = waveform_pixels(bob, until, content["body"])
+    assert 0 < changed_bars(idle, paused) < 39
+    bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "room-voice-paused.png"))
     bob.click("Encrypted", left=70, right=438)
     bob.see("Bluebell", left=440)
     bob.click("DM", left=70, right=438)
@@ -39,10 +75,16 @@ def run(server, root, sender, bob, second_device, until):
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.see("Resume", left=440)
+    assert changed_bars(paused, waveform_pixels(bob, until, content["body"])) <= 1
     peer = second_device()
     peer.sign_in("bob")
     peer.click("DM", left=70, right=438)
     peer.see("Play", left=440)
+    peer_idle = waveform_pixels(peer, until, content["body"])
+    assert waveform_heights(peer_idle) == heights
+    assert "0:00 / 0:09" in json.loads(peer.accessible_controls("--timers"))
+    assert len(set(bar_colors(peer_idle))) == 1
+    print("PASS: the room resampled two voice amplitudes to 39 bars and used the voice duration. The clock advanced and paused progress survived restart on just one device.", flush=True)
     def listen(device, action, first_tone):
         device.audio_capture.unlink(missing_ok=True)
         device.click(action, left=440)
@@ -51,6 +93,7 @@ def run(server, root, sender, bob, second_device, until):
         until("second tone on the audio output", lambda: recorded_tone(device.audio_capture, 870))
         assert recorded_tone(device.audio_capture, 455) == first_tone
     listen(bob, "Resume", False)
+    assert changed_bars(idle, waveform_pixels(bob, until, content["body"])) == 0
     listen(peer, "Play", True)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
@@ -63,9 +106,7 @@ def run(server, root, sender, bob, second_device, until):
     with urlopen(Request(server + path + "-reply", json.dumps(reply).encode(),
                          {**auth, "Content-Type":"application/json"}, method="PUT")):
         pass
-    threads = until("room threads control", lambda: next(
-        (name for name in json.loads(bob.accessible_controls()) if name == "Threads" or name.startswith("Threads: ")), None))
-    bob.press_button(threads)
+    bob.open_room_threads()
     bob.click("tones.ogg", left=800)
     button = "Play audio: ReplySong.ogg"
     until("focus the reply attachment", lambda: bob.accessible_controls("--focus-if-present", button).strip() == "focused")
@@ -108,3 +149,21 @@ def run(server, root, sender, bob, second_device, until):
           "Resume audio: Podcast.ogg" in json.loads(bob.accessible_controls())
           and any(t.startswith(("23:", "24:")) for t in json.loads(bob.accessible_controls("--timers"))), timeout=120)
     print("PASS: seeking into a 30-minute Opus reply disabled the playback action while decoding and restored Resume at the selected position.", flush=True)
+    voice = {**reply, "body":"VoiceReply.ogg", "org.matrix.msc1767.audio":{"duration":9000}, "org.matrix.msc3245.voice":{}}
+    with urlopen(Request(server + path + "-voice", json.dumps(voice).encode(),
+                         {**auth, "Content-Type":"application/json"}, method="PUT")):
+        pass
+    button = "Play voice message: VoiceReply.ogg"
+    bob.button_bounds(button, 800, 1120)
+    until("focus thread voice message", lambda: bob.accessible_controls("--focus-if-present", button).strip() == "focused")
+    until("thread voice owns focus", lambda: button in json.loads(bob.accessible_controls("--focused")))
+    baseline = waveform_pixels(bob, until, voice["body"])
+    assert max(waveform_heights(baseline)) <= 2
+    bob.xdo("key", "space")
+    bob.button_bounds("Pause voice message: VoiceReply.ogg", 800, 1120)
+    until("thread voice progress", lambda: 4 < changed_bars(baseline, waveform_pixels(bob, until, voice["body"])) < 39)
+    bob.xdo("key", "space")
+    bob.button_bounds("Resume voice message: VoiceReply.ogg", 800, 1120)
+    assert not bob.accessible_controls("--slider-bounds", "Seek VoiceReply.ogg").strip()
+    bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "thread-voice-paused.png"))
+    print("PASS: Space played and paused the thread voice reply. Its flat waveform showed progress without a seek slider.", flush=True)

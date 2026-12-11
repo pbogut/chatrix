@@ -54,7 +54,7 @@ Audio attachments offer Play, Pause and Resume with elapsed time. For ordinary a
 
 Voice-message previews remember an interrupted playback position on this device. Closing and reopening the preview, or restarting Chatrix, restores **Resume voice message**. Finishing the recording clears that saved position.
 
-Voice previews draw 39 amplitude bars and mark the portion already played. The clock and progress update during playback; pausing keeps them in place. Missing waveform data shows a flat baseline. Waveform edits and redaction update the preview.
+Voice messages in rooms, threads and public previews draw 39 amplitude bars and mark the portion already played. The clock and progress update during playback. Pausing keeps them in place. Missing waveform data shows a flat baseline. Focus the playback button and press Space to play or pause.
 
 Video attachments show their declared dimensions and duration, plus a still thumbnail when the sender supplied one. Thumbnails follow the media-preview setting and update after edits or redaction. Clicking the thumbnail or **Play video** opens the existing native player, where Space pauses and arrow keys seek. Playback survives timeline replacement; closing the preview or receiving a video redaction or replacement stops it.
 

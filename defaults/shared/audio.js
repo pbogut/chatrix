@@ -1,10 +1,20 @@
 import { div } from "gpui-kit";
-import { Button, v_flex } from "gpui-base";
+import { Button, h_flex, v_flex } from "gpui-base";
 import { AudioSeekBar, audioPlayback, playVideo, seekAudio } from "chatrix";
 
-function clock(ms) {
+export function audioTime(ms = 0) {
   const seconds = Math.floor(ms / 1000);
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+export function voiceWaveform(audio, position, duration, colors) {
+  const samples = audio.waveform?.length ? audio.waveform : Array(39).fill(0);
+  const progress = duration > 0 ? (position || 0) / duration : 0;
+  return h_flex().role("image").accessibility_label("Voice waveform: " + audio.name)
+    .w(154).max_w_full().h(30).gap(2).items_center()
+    .children(samples.map((amplitude, index) => div().flex_none().w(2)
+      .h(Math.max(2, Math.round(amplitude * 30))).rounded(1)
+      .bg(progress > index / samples.length ? colors.accent : colors.muted)));
 }
 
 export function audioControl(row, room, colors) {
@@ -12,13 +22,15 @@ export function audioControl(row, room, colors) {
   const action = current?.decoding ? "Decoding" : {loading:"Cancel loading", playing:"Pause", paused:"Resume", failed:"Retry"}[current?.status] || "Play";
   const label = action + (row.attachment.voice ? " voice message" : " audio");
   const duration = current?.durationMs ?? row.attachment.durationMs;
-  const time = clock(current?.positionMs || 0) + (duration == null ? "" : " / " + clock(duration));
-  const control = row.attachment.voice ? v_flex() : Button.new("audio-" + row.id).item_action(row.id)
-    .item_key_action("left", "audio-back:" + row.eventId).item_key_action("right", "audio-forward:" + row.eventId)
+  const time = audioTime(current?.positionMs) + (duration == null ? "" : " / " + audioTime(duration));
+  const control = Button.new("audio-" + row.id).item_action(row.id)
+    .when(!row.attachment.voice, button => button
+      .item_key_action("left", "audio-back:" + row.eventId).item_key_action("right", "audio-forward:" + row.eventId))
     .disabled(!!current?.decoding).flex_col().items_start().focus(el => el.bg(colors.selected));
   const player = control.cursor_pointer().gap(2).accessibility_label(label + ": " + row.attachment.name)
     .child(div().text_color(colors.accent).child(label))
-    .when(!row.attachment.voice, el => el.child(div().role("timer").accessibility_label(time).text_color(colors.muted).child(time)))
+    .when(row.attachment.voice, el => el.child(voiceWaveform(row.attachment, current?.positionMs, duration, colors)))
+    .child(div().role("timer").accessibility_label(time).text_color(colors.muted).child(time))
     .when(!!current?.error, el => el.child(div().text_color(colors.muted).child(current.error)));
   if (row.attachment.voice) return player;
   return v_flex().items_start().child(player).child(AudioSeekBar.new("seek-" + row.id, {

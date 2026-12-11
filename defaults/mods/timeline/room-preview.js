@@ -1,6 +1,7 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
 import { pictureAsset } from "./picture.js";
+import { audioTime, voiceWaveform } from "./audio.js";
 import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, downloadPreviewVideo, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo, VideoPreview } from "chatrix";
 
 const previewDownloads = {
@@ -9,11 +10,6 @@ const previewDownloads = {
   "download-preview-audio": downloadPreviewAudio,
   "download-preview-video": downloadPreviewVideo,
 };
-
-function audioTime(ms) {
-  const seconds = Math.floor((ms || 0) / 1000);
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-}
 
 export class RoomPreview {
   constructor(room, event) {
@@ -114,8 +110,6 @@ export class RoomPreview {
           const audioAction = playback?.decoding ? "Decoding" : {loading:"Cancel loading", playing:"Pause", paused:"Resume", failed:"Retry"}[playback?.status] || "Play";
           const audioDuration = playback?.durationMs ?? message.audio?.durationMs;
           const audioClock = audioTime(playback?.positionMs) + (audioDuration == null ? "" : " / " + audioTime(audioDuration));
-          const voiceWaveform = message.audio?.waveform?.length ? message.audio.waveform : Array(39).fill(0);
-          const voiceProgress = audioDuration > 0 ? (playback?.positionMs || 0) / audioDuration : 0;
           const visibleImage = message.image && mediaPreviewVisible(this.room, message.sender, message.eventId);
           const picture = visibleImage && pictureAsset({
             image:message.image.id, animatedImage:message.image.animatedId,
@@ -161,11 +155,7 @@ export class RoomPreview {
                 .accessibility_label(audioAction + (message.audio.voice ? " preview voice message: " : " preview audio: ") + message.audio.name)
                 .cursor_pointer().disabled(!!playback?.decoding || this.audioBusy === message.eventId)
                 .px(8).py(5).child(audioAction + (message.audio.voice ? " voice message" : " audio")))
-              .when(message.audio.voice, box => box.child(h_flex().role("image")
-                .accessibility_label("Voice waveform: " + message.audio.name).w(154).max_w_full().h(30).gap(2).items_center()
-                .children(voiceWaveform.map((amplitude, index) => div().flex_none().w(2)
-                  .h(Math.max(2, Math.round(amplitude * 30))).rounded(1)
-                  .bg(voiceProgress > index / voiceWaveform.length ? colors.accent : colors.muted)))))
+              .when(message.audio.voice, box => box.child(voiceWaveform(message.audio, playback?.positionMs, audioDuration, colors)))
               .child(div().role("timer").accessibility_label(audioClock).text_color(colors.muted).child(audioClock))
               .when(!message.audio.voice, box => box.child(AudioSeekBar.new("preview-seek-" + message.eventId, {
                 roomId:this.room, eventId:message.eventId, preview:true, durationMs:audioDuration,

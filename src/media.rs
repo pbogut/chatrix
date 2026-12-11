@@ -45,6 +45,7 @@ pub struct Download {
     pub audio: bool,
     pub video: bool,
     pub voice: bool,
+    pub waveform: Vec<f64>,
     #[serde(rename = "durationMs")]
     pub duration_ms: Option<u64>,
     #[serde(skip)]
@@ -64,15 +65,29 @@ impl Download {
             _ => return None,
         };
         let name = Self::safe_name(name);
+        let mut waveform = Vec::new();
+        let mut duration_ms = None;
+        if let Audio(c) = message {
+            duration_ms = c.info.as_ref().and_then(|i| i.duration)
+                .or_else(|| c.audio.as_ref().map(|a| a.duration))
+                .and_then(|d| d.as_millis().try_into().ok());
+            if let Some(audio) = c.audio.as_ref().filter(|a| c.voice.is_some() && !a.waveform.is_empty()) {
+                // Element's playback display has 39 bars. Keep the peak in each interval.
+                let samples = &audio.waveform;
+                waveform = (0..39).map(|index| {
+                    let start = index * samples.len() / 39;
+                    let end = ((index + 1) * samples.len() / 39).max(start + 1);
+                    samples[start..end].iter().map(|s| u64::from(s.get())).max().unwrap_or(0) as f64 / 1024.
+                }).collect();
+            }
+        }
         Some(Self {
             name,
             audio: matches!(message, Audio(_)),
             video: matches!(message, Video(_)),
             voice: matches!(message, Audio(c) if c.voice.is_some()),
-            duration_ms: match message {
-                Audio(c) => c.info.as_ref().and_then(|i| i.duration).and_then(|d| d.as_millis().try_into().ok()),
-                _ => None,
-            },
+            waveform,
+            duration_ms,
             source: source.clone(),
         })
     }
@@ -479,7 +494,7 @@ impl Media {
         let guard = self.session.lock().unwrap();
         let entry = guard.as_ref()?.images.get(id)?;
         Some(Download {
-            name: Download::safe_name(label), audio: false, video: false, voice: false, duration_ms: None,
+            name: Download::safe_name(label), audio: false, video: false, voice: false, waveform: Vec::new(), duration_ms: None,
             source: entry.request.source.clone(),
         })
     }

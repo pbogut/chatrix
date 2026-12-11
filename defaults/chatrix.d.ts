@@ -105,7 +105,10 @@ declare module "chatrix" {
     hiddenByPolicy: boolean;
     hasPreviewLinks: boolean;
     location: [number, number] | null;
-    eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean; durationMs:number|null} | null; edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
+    eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean; durationMs:number|null;
+      /** 39 normalized voice amplitude samples in [0, 1], or empty when absent. */
+      waveform: number[]} | null;
+    edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
     readBy: string[] }

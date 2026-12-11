@@ -11,6 +11,7 @@ def run(sender, bob, root, until):
                     "[0:a][1:a]concat=n=2:v=0:a=1", "-c:a", "libopus", str(sample)], check=True)
     sender.click_attachment()
     sender.pick_file(sample)
+    sender.button_bounds("Remove attachment")
     sender.send("Wren")
     button = "Play audio: Wren.ogg"
     until("the received Opus attachment advertises its duration before Play", lambda:
