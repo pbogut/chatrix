@@ -5079,12 +5079,12 @@ with ExitStack() as cleanup:
     if element_media or element_messages or element_composer or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir or element_emoji or element_directory:
         if element_directory:
             alice.click("Close", left=800)
-            def directory():
-                alice.click("Manage", left=70, right=438)
-                alice.press_button("Search public rooms")
-                alice.see("Fern", left=70, right=438, buttons=True)
-            def directory_names():
-                return {n for n in json.loads(alice.accessible_controls()) if n.startswith("Garden ")}
+            def directory(device=alice):
+                device.click("Manage", left=70, right=438)
+                device.press_button("Search public rooms")
+                device.button_bounds("Garden Fern")
+            def directory_names(device=alice):
+                return {n for n in json.loads(device.accessible_controls()) if n.startswith("Garden ")}
             directory()
             assert directory_names() == {"Garden Fern"}
             alice.press_button("Network: Matrix")
@@ -5160,17 +5160,35 @@ with ExitStack() as cleanup:
         if element_directory:
             expected = {"Garden Fern", "Garden NSfW", "Garden Moss"}
             until("name and topic results appeared in the open directory", lambda: directory_names() == expected, timeout=90)
+            alice.open_settings()
+            alice.press_button("Preferences")
+            alice.press_button("Show NSFW content on this device: on")
+            alice.press_button("Back to chat")
+            until("device hides both matches", lambda: directory_names() == {"Garden Fern"})
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
             alice.see("Encrypted", left=440)
             directory()
-            assert directory_names() == expected
+            assert directory_names() == {"Garden Fern"}
+            laptop = Desktop("laptop", root, cleanup)
+            laptop.sign_in("alice")
+            directory(laptop)
+            until("second device follows account filter", lambda: directory_names(laptop) == expected)
+            alice.open_settings()
+            alice.press_button("Preferences")
+            alice.button_bounds("Show NSFW content: on")
+            alice.button_bounds("Show NSFW content on this device: off")
+            alice.press_button("Use account directory filter")
+            alice.press_button("Back to chat")
+            until("device reset revealed both filtered rooms", lambda: directory_names() == expected)
+            print("PASS: the directory filter hid room names and topics on one device across restart. Reset restored the account results in the open list.", flush=True)
             alice.xdo("key", "ctrl+comma")
             alice.press_button("Preferences")
             alice.press_button("Restore default directory filter")
             alice.press_button("Back to chat")
             until("restored public directory filter", lambda: directory_names() == {"Garden Fern"})
+            until("second device followed account reset", lambda: directory_names(laptop) == {"Garden Fern"})
             assert peer.wait(timeout=50) == 0
             print("PASS: both clients filtered public room names and topics. The change reached the open list, survived restart and reset from Preferences.", flush=True)
             sys.exit(0)

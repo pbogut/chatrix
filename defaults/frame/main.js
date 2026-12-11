@@ -1555,6 +1555,20 @@ export default class Account extends View {
     } else if (this.preferences && !this.timelinePage) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
+      const accountAndDevice = (el, key, title, name, invertedKey) => {
+        const setting = s.scopedSettings[key];
+        const storedKey = invertedKey || key;
+        const next = value => String(invertedKey ? value : !value);
+        el.child(button(key, title + (setting.accountEffective ? ": on" : ": off"),
+          cx => this.run(cx, "accountPreference", storedKey, next(setting.accountEffective))));
+        if (setting.account != null) el.child(button("reset-" + key, "Restore default " + name,
+          cx => this.run(cx, "accountPreference", storedKey, "")));
+        el.child(button("device-" + key, title + " on this device: " + (setting.effective ? "on" : "off"),
+          cx => this.run(cx, "appearance", storedKey, next(setting.effective))));
+        if (setting.device != null) el.child(button("inherit-" + key, "Use account " + name,
+          cx => this.run(cx, "appearance", storedKey, "")));
+        return el;
+      };
       const scopedToggle = (el, key, title, name, deviceLabel, override, inherited, invertedKey) => {
         const storedKey = invertedKey || key;
         const next = String(invertedKey ? p[key] : !p[key]);
@@ -1661,9 +1675,7 @@ export default class Account extends View {
           cx => this.run(cx, "appearance", "RoomList.showMessagePreview", ""))))
         .map(homeRoomControls)
         .child(div().font_semibold().child("Room directory"))
-        .child(toggle("SpotlightSearch.showNsfwPublicRooms", "Show NSFW content", p.showNsfwPublicRooms))
-        .when(!p.nsfwPublicRoomsInherited, el => el.child(button("reset-directory-filter", "Restore default directory filter",
-          cx => this.run(cx, "accountPreference", "SpotlightSearch.showNsfwPublicRooms", ""))))
+        .map(el => accountAndDevice(el, "SpotlightSearch.showNsfwPublicRooms", "Show NSFW content", "directory filter"))
         .child(div().font_semibold().child("Images and videos"))
         .map(el => scopedToggle(el, "autoplayGifs", "Autoplay GIFs", "GIF autoplay", "Autoplay GIFs", p.autoplayGifsDeviceOverride, p.autoplayGifsInherited))
         .map(el => scopedToggle(el, "autoplayVideo", "Autoplay videos", "video autoplay", "Autoplay videos", p.autoplayVideoDeviceOverride, p.autoplayVideoInherited))
@@ -1709,17 +1721,7 @@ export default class Account extends View {
             ["showTypingNotifications", "Show typing notifications", "incoming typing notifications"],
             ["ctrlFForSearch", "Use " + s.shortcutModifier + "+F to search the timeline", "search shortcut"],
           ]) {
-            const setting = s.scopedSettings[key];
-            const storedKey = invertedKey || key;
-            const next = value => String(invertedKey ? value : !value);
-            el.child(button(key, title + (setting.accountEffective ? ": on" : ": off"),
-              cx => this.run(cx, "accountPreference", storedKey, next(setting.accountEffective))));
-            if (setting.account != null) el.child(button("reset-" + key, "Restore default " + name,
-              cx => this.run(cx, "accountPreference", storedKey, "")));
-            el.child(button("device-" + key, title + " on this device: " + (setting.effective ? "on" : "off"),
-              cx => this.run(cx, "appearance", storedKey, next(setting.effective))));
-            if (setting.device != null) el.child(button("inherit-" + key, "Use account " + name,
-              cx => this.run(cx, "appearance", storedKey, "")));
+            accountAndDevice(el, key, title, name, invertedKey);
           }
           return el;
         })

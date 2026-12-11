@@ -31,6 +31,7 @@ BOOLEAN_SETTINGS = [
     ("showTypingNotifications", "showTypingNotifications", True),
     ("sendReadReceipts", "sendReadReceipts", True),
     ("ctrlFForSearch", "ctrlFForSearch", False),
+    ("SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms", False),
     ("Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar", True),
     ("useOnlyCurrentProfiles", "useOnlyCurrentProfiles", True),
     ("showCodeLineNumbers", "showCodeLineNumbers", True),

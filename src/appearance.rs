@@ -326,6 +326,11 @@ pub struct Appearance {
     #[serde(rename = "ctrlFForSearch", skip_serializing_if = "Option::is_none")]
     pub ctrl_f_for_search: Option<bool>,
     #[serde(
+        rename = "SpotlightSearch.showNsfwPublicRooms",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub show_nsfw_public_rooms: Option<bool>,
+    #[serde(
         rename = "Pill.shouldHidePillAvatar",
         skip_serializing_if = "Option::is_none"
     )]
@@ -486,6 +491,14 @@ impl Appearance {
                 self.autoplay_video,
                 account.autoplay_video,
                 defaults.autoplay_video,
+                false,
+                false,
+            ),
+            (
+                "SpotlightSearch.showNsfwPublicRooms",
+                self.show_nsfw_public_rooms,
+                account.show_nsfw_public_rooms,
+                defaults.show_nsfw_public_rooms,
                 false,
                 false,
             ),
@@ -876,7 +889,7 @@ impl Appearance {
             "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
             "showHiddenEventsInTimeline":self.show_hidden_events_in_timeline,
             "searchShortcutInherited":account.ctrl_f_for_search.is_none(),
-            "showNsfwPublicRooms":account.show_nsfw_public_rooms.unwrap_or(defaults.show_nsfw_public_rooms),
+            "showNsfwPublicRooms":self.show_nsfw_public_rooms.or(account.show_nsfw_public_rooms).or(defaults.show_nsfw_public_rooms).unwrap_or(false),
             "nsfwPublicRoomsInherited":account.show_nsfw_public_rooms.is_none(),
             "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
             "roomListSort":self.room_list_sort,
@@ -1013,6 +1026,7 @@ impl Appearance {
             | "showTypingNotifications"
             | "sendReadReceipts"
             | "ctrlFForSearch"
+            | "SpotlightSearch.showNsfwPublicRooms"
             | "Pill.shouldHidePillAvatar"
             | "useOnlyCurrentProfiles"
             | "showCodeLineNumbers"
@@ -1034,6 +1048,7 @@ impl Appearance {
                     "showTypingNotifications" => &mut next.show_typing,
                     "sendReadReceipts" => &mut next.send_receipts,
                     "ctrlFForSearch" => &mut next.ctrl_f_for_search,
+                    "SpotlightSearch.showNsfwPublicRooms" => &mut next.show_nsfw_public_rooms,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
                     "useOnlyCurrentProfiles" => &mut next.current_profiles,
                     "showCodeLineNumbers" => &mut next.show_code_line_numbers,

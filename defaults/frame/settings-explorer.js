@@ -28,6 +28,7 @@ const settings = [
   ["sendTypingNotifications", "dontSendTypingNotifications"],
   ["showTypingNotifications", "showTypingNotifications"],
   ["ctrlFForSearch", "ctrlFForSearch"],
+  ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
   ["showCodeLineNumbers", "showCodeLineNumbers"],

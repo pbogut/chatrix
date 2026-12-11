@@ -286,6 +286,8 @@ Choose **View source** on a sent message to inspect or copy its Matrix event. Fo
 
 In **Manage > Network**, choose a directory on your homeserver, or enter another homeserver's name and choose **Add directory server**. Your saved servers follow your account. Each device remembers which server you last browsed.
 
+The directory hides rooms with `nsfw` in the name or topic by default. Change **Preferences > Room directory > Show NSFW content** for your account or just this device. **Use account directory filter** clears the local choice and updates the open list.
+
 **Room info > Threads** opens a room's conversations alongside its timeline. You can leave an unsent draft in a thread and a different one in the main composer. **Threads** in the spaces rail shows rooms with thread notifications. To include quiet unread replies, turn off **Only show notifications in the thread activity centre** in account notification settings.
 
 Choose **Attach** in the thread to reply there with a file or picture. The room composer keeps its own attachment and caption. Ctrl+Shift+U, or Cmd+Shift+U on macOS, opens the picker for the composer you're typing in.

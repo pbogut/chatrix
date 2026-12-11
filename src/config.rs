@@ -214,7 +214,7 @@ pub struct SettingDefaults {
     #[serde(rename = "Spaces.showPeopleInSpace")]
     pub show_people_in_space: Option<bool>,
     #[serde(rename = "SpotlightSearch.showNsfwPublicRooms")]
-    pub show_nsfw_public_rooms: bool,
+    pub show_nsfw_public_rooms: Option<bool>,
     #[serde(rename = "TextualBody.disableBigEmoji")]
     pub disable_big_emoji: Option<bool>,
     #[serde(rename = "dontSendTypingNotifications")]
