@@ -439,7 +439,7 @@ export default class Timeline extends View {
         const preview = this.preview = new RoomPreview(linked.room, linked.event);
         cx.timer.after(0, cx => { if (this.preview === preview) preview.load(cx, preview.event ? "linked" : "latest"); });
       }
-      return this.preview.render(colors, fontDelta);
+      return this.preview.render(prefs);
     }
     this.preview = null;
     if (room !== this.room || layout !== "irc") { this.senderDrag = null; this.widthError = ""; }

@@ -165,10 +165,13 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
     let image = serde_json::from_value::<matrix_sdk::ruma::events::room::message::MessageType>(content.clone())
         .ok().and_then(|message| match message {
             matrix_sdk::ruma::events::room::message::MessageType::Image(image) => {
+                let animated_id = image.info.as_ref().and_then(|info| info.mimetype.as_deref())
+                    .filter(|mime| mime.eq_ignore_ascii_case("image/gif"))
+                    .and_then(|_| media.register_gif(image.source.clone()));
                 let id = media.register(image.source, 360)?;
                 let dimensions = image.info.as_ref().and_then(|info| info.width.zip(info.height))
                     .filter(|(width, height)| u64::from(*width) > 0 && u64::from(*height) > 0);
-                Some(serde_json::json!({"id":id, "dimensions":dimensions}))
+                Some(serde_json::json!({"id":id, "animatedId":animated_id, "dimensions":dimensions}))
             }
             _ => None,
         });

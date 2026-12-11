@@ -24,6 +24,34 @@ def element(page):
     print("PASS: Element's open Preferences saw the GIF autoplay reset from Chatrix.", flush=True)
 
 
+def colors_in(window, colors, crop):
+    raw = subprocess.check_output(["import", "-window", window.window, "-crop", crop,
+                                  "-resize", "25%", "-depth", "8", "rgb:-"], env=window.env)
+    # Synapse may encode the still thumbnail as JPEG.
+    def matches(color):
+        r, g, b = bytes.fromhex(color[1:])
+        return sum(abs(x-r) < 6 and abs(y-g) < 6 and abs(z-b) < 6
+                   for x, y, z in zip(raw[::3], raw[1::3], raw[2::3])) > 25
+    return {color for color in colors if matches(color)}
+
+
+def check_playback(app, until, playing, colors, crop):
+    try:
+        # The homeserver chooses which frame to use for its still thumbnail.
+        frame = until("GIF visible in " + crop, lambda: colors_in(app, colors, crop))
+        assert len(frame) == 1
+        if playing:
+            until("frame changed in " + crop, lambda: bool(colors_in(app, colors, crop) - frame))
+        else:
+            end = time.monotonic() + 1.4
+            while time.monotonic() < end:
+                assert colors_in(app, colors, crop) == frame, (colors, crop)
+            return frame
+    except AssertionError:
+        app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "gif-failure.png"))
+        raise
+
+
 def run(app, server, until, open_element):
     app.click("DM", left=70, right=438)
     room, session = app.selected(), app.session()["session"]
@@ -57,31 +85,10 @@ def run(app, server, until, open_element):
     app.press_button("Threads")
     app.click("Iris", left=800)
     app.xdo("mousemove", "--window", app.window, 25, 30)
-    def colors_in(window, colors, crop):
-        raw = subprocess.check_output(["import", "-window", window.window, "-crop", crop,
-                                      "-resize", "25%", "-depth", "8", "rgb:-"], env=window.env)
-        # Synapse may encode the still thumbnail as JPEG.
-        def matches(color):
-            r, g, b = bytes.fromhex(color[1:])
-            return sum(abs(x-r) < 6 and abs(y-g) < 6 and abs(z-b) < 6
-                       for x, y, z in zip(raw[::3], raw[1::3], raw[2::3])) > 25
-        return {color for color in colors if matches(color)}
     regions = [(room_colors, "350x570+440+65"), (thread_colors, "300x500+810+100")]
     def playback(playing, checks=regions):
         for colors, crop in checks:
-            try:
-                # The homeserver chooses which frame to use for its still thumbnail.
-                frame = until("GIF visible in " + crop, lambda: colors_in(app, colors, crop))
-                assert len(frame) == 1
-                if playing:
-                    until("frame changed in " + crop, lambda: bool(colors_in(app, colors, crop) - frame))
-                else:
-                    end = time.monotonic() + 1.4
-                    while time.monotonic() < end:
-                        assert colors_in(app, colors, crop) == frame, (colors, crop)
-            except AssertionError:
-                app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "gif-failure.png"))
-                raise
+            check_playback(app, until, playing, colors, crop)
     def choose(label):
         app.open_settings()
         app.press_button("Preferences")

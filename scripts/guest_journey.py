@@ -7,6 +7,8 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
+from gif_journey import check_playback, colors_in
+
 
 def denied(app, server):
     app.click("Homeserver", 30)
@@ -970,6 +972,55 @@ def run(app, server, until, stop):
     layout_file.write_text(original_layout)
     assert not video_player() and not app.audio_capture.exists()
     print("PASS: closing the preview stopped inline video; reopening restarted it, and disabling autoplay restored the still thumbnail without opening audio or a player window.", flush=True)
+    colors = ["#324dea", "#f14279"]
+    crop = "680x740+440+0"
+    gif = subprocess.check_output(["magick", "-delay", "45", "-size", "96x64",
+        "xc:" + colors[0], "xc:" + colors[1], "-loop", "0", "gif:-"])
+    with urlopen(Request(server + "/_matrix/media/v3/upload", gif, {
+        "Authorization": "Bearer " + bob, "Content-Type": "image/gif",
+    })) as response:
+        gif_uri = json.load(response)["content_uri"]
+    gif_event = api(f"rooms/{unjoined}/send/m.room.message/preview-gif", {
+        "msgtype": "m.image", "body": "PreviewIris", "url": gif_uri,
+        "info": {"mimetype": "image/gif", "w": 96, "h": 64, "size": len(gif)},
+    }, bob, "PUT")["event_id"]
+    control = "Open preview image: PreviewIris"
+    app.xdo("mousemove", "--window", app.window, 25, 30)
+    x, y, w, h = app.button_bounds(control)
+    still = check_playback(app, until, False, colors, crop)
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2)
+    check_playback(app, until, True, colors, crop)
+    app.xdo("mousemove", "--window", app.window, 25, 30)
+    until("pointer exit restored GIF thumbnail", lambda: colors_in(app, colors, crop) == still)
+    check_playback(app, until, False, colors, crop)
+    until("focus preview GIF", lambda: app.accessible_controls("--focus-if-present", control).strip() == "focused")
+    check_playback(app, until, True, colors, crop)
+    app.xdo("key", "Tab")
+    until("Tab left preview GIF", lambda: control not in json.loads(app.accessible_controls("--focused")))
+    until("focus exit restored GIF thumbnail", lambda: colors_in(app, colors, crop) == still)
+    check_playback(app, until, False, colors, crop)
+    print("PASS: public preview GIFs stayed still by default, played on hover and keyboard focus, and stopped on pointer exit and Tab.", flush=True)
+    api(settings_path, {**original_settings, "autoplayGifs": True}, owner, "PUT")
+    check_playback(app, until, True, colors, crop)
+    app.press_button(control)
+    app.press_button("Rotate right")
+    check_playback(app, until, True, colors, "350x350+385+220")
+    app.xdo("key", "Escape")
+    layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
+    app.see("Personal", left=440)
+    check_playback(app, until, True, colors, crop)
+    api(policy_path, {**original_policy, "media_previews": "private"}, owner, "PUT")
+    app.see("hidden", left=440)
+    until("private-only hid GIF", lambda: not colors_in(app, colors, crop))
+    assert control not in json.loads(app.accessible_controls())
+    api(policy_path, original_policy, owner, "PUT")
+    check_playback(app, until, True, colors, crop)
+    api(f"rooms/{unjoined}/redact/{gif_event}/gif-redaction", {}, bob, "PUT")
+    until("redaction removed animated GIF", lambda: not colors_in(app, colors, crop))
+    assert control not in json.loads(app.accessible_controls())
+    api(settings_path, original_settings, owner, "PUT")
+    layout_file.write_text(original_layout)
+    print("PASS: GIF autoplay followed the account in shipped and personal public previews and the rotated viewer. Private-only hid the animation and redaction removed it.", flush=True)
     stop(app.app)
     app.start()
     app.button_bounds("Play preview video: AutoplayReturnClip.mp4")

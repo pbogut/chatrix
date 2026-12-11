@@ -1,5 +1,6 @@
 import { div, list, image } from "gpui-kit";
 import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
+import { pictureAsset } from "./picture.js";
 import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, downloadPreviewVideo, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo, VideoPreview } from "chatrix";
 
 const previewDownloads = {
@@ -80,7 +81,7 @@ export class RoomPreview {
       this.newMessages = page.messages.some(message => !current.has(message.eventId));
     }
   }
-  render(colors, fontDelta) {
+  render({colors, fontDelta, autoplayGifs}) {
     this.update();
     const button = (id, label, text, action, loading = true) => Button.new(id).accessibility_label(label)
       .px(8).py(5).rounded(6).cursor_pointer().disabled(loading && this.busy)
@@ -116,9 +117,13 @@ export class RoomPreview {
           const voiceWaveform = message.audio?.waveform?.length ? message.audio.waveform : Array(39).fill(0);
           const voiceProgress = audioDuration > 0 ? (playback?.positionMs || 0) / audioDuration : 0;
           const visibleImage = message.image && mediaPreviewVisible(this.room, message.sender, message.eventId);
-          const asset = visibleImage && thumbnail(message.image.id);
+          const picture = visibleImage && pictureAsset({
+            image:message.image.id, animatedImage:message.image.animatedId,
+          }, false, autoplayGifs);
           const [width, height] = message.image?.dimensions || [320, 180];
           const scale = width > 0 && height > 0 ? Math.min(1, 320 / width, 180 / height) : 1;
+          const sizedImage = asset => image(asset).w(Math.max(1, Math.round(width * scale)))
+            .h(Math.max(1, Math.round(height * scale))).max_w_full();
           const videoThumbnail = message.video?.thumbnail;
           const visibleVideo = message.video && mediaPreviewVisible(this.room, message.sender, message.eventId);
           const videoAsset = visibleVideo && videoThumbnail && thumbnail(videoThumbnail.id);
@@ -131,11 +136,11 @@ export class RoomPreview {
               .child(div().flex_1().truncate().font_semibold().child(message.sender))
               .child(div().text_size(12 + fontDelta).text_color(colors.muted)
                 .child(formatTimestamp(message.timestamp)?.clock || "")))
-            .when(!!message.image, el => el.child(asset
+            .when(!!message.image, el => el.child(picture
               ? Button.new("open-preview-image:" + message.eventId).item_action("open-preview-image:" + message.eventId)
                 .max_w_full().cursor_pointer().accessibility_label("Open preview image: " + message.body)
-                .child(image(asset).w(Math.max(1, Math.round(width * scale)))
-                  .h(Math.max(1, Math.round(height * scale))).max_w_full())
+                .child(sizedImage(picture.asset))
+                .when(!!picture.animation, button => button.interaction_content(sizedImage(picture.animation)))
               : div().text_color(colors.muted).child(visibleImage ? "Loading image preview…" : "Media preview hidden")))
             .when(!!visibleImage, el => el.child(Button.new("download-preview-image:" + message.eventId)
               .item_action("download-preview-image:" + message.eventId).accessibility_label("Download preview image: " + message.body)

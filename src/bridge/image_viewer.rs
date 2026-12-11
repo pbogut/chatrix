@@ -89,12 +89,13 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
             let Some(target) = &display else { return Ok(HostValue::Null) };
             let state = display_backend.state.read().unwrap();
             if let Some(message) = target.preview_message(&state, &display_backend) {
+                let animation = message["image"]["animatedId"].as_str().filter(|_| args.boolean(0).unwrap_or(false));
                 let turns = args.integer(1)?.rem_euclid(4) as u8;
                 let timestamp = message["timestamp"].as_i64().and_then(|ts| crate::timezone::format(ts,
                     state.appearance.timezone(), state.preferences.twelve_hour.unwrap_or(state.setting_defaults.twelve_hour)));
                 return Ok(host(json!({"title":message["body"], "name":message["sender"], "sender":message["sender"],
                     "avatar":null, "timestamp":timestamp, "canShowActions":false, "canDownload":true, "canViewInRoom":false,
-                    "picture":display_backend.media.viewer_image(&target.image, None, turns)})));
+                    "picture":display_backend.media.viewer_image(&target.image, animation, turns)})));
             }
             let Some(row) = target.row(&state, &display_backend) else { return Ok(HostValue::Null) };
             let animation = row.animated_image.as_deref().filter(|_| args.boolean(0).unwrap_or(false));

@@ -208,7 +208,7 @@ declare module "chatrix" {
      * image identifies an image attachment for thumbnail(); it contains no MXC URL or encryption descriptor. */
     messages: {eventId: string; sender: string; timestamp: number; body: string; formattedBody: string | null;
       version: string; spoilers: {key: string; reason: string; visible: boolean}[];
-      image: {id: string; dimensions: [number, number] | null} | null;
+      image: {id: string; animatedId: string | null; dimensions: [number, number] | null} | null;
       file: {id: string; name: string; mimeType: string | null; size: number | null} | null;
       audio: {id: string; name: string; voice: boolean; durationMs: number | null;
         /** 39 normalized voice amplitude samples in [0, 1], or empty when absent. */

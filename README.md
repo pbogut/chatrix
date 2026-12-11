@@ -40,7 +40,9 @@ Previews check for updates every five seconds while online. The room event strea
 
 Preview messages retain text formatting, including bold, italics and code. **Reveal preview spoiler** shows a spoiler; **Hide preview spoiler** conceals it again. Copying follows its current visibility. Edits and replacing the timeline mod conceal spoilers again. Inline HTML images and reply quotations are omitted.
 
-Image attachments appear as still previews and update after edits or redaction. Public previews follow the account's media-preview setting. Click an image to open the full-size app viewer, with zoom and rotation. Close or Escape returns to the preview. Redacting or replacing the image closes its viewer.
+Image attachments update after edits or redaction. Public previews follow the account's media-preview setting. Click an image to open the full-size app viewer, with zoom and rotation. Close or Escape returns to the preview. Redacting or replacing the image closes its viewer.
+
+GIFs stay still by default. Hover over a GIF or give it keyboard focus to play it inline. **Autoplay GIFs** also plays GIFs automatically in public previews and the viewer.
 
 **Download image** in the preview or viewer opens the native Save dialog. Ctrl+S also works in the viewer. Cancel keeps your place; saving writes the original image, regardless of rotation or zoom.
 
@@ -361,6 +363,8 @@ Use `scripts/test-synapse --visual` for side-by-side screenshots of Home, the DM
 `scripts/test-synapse --settings-explorer` changes account and personal-room visibility through both clients' explorers. It checks inheritance, preserved account data and the deployment lock on stickers. It uses the same Element and Playwright dependencies as the reference captures.
 
 `scripts/test-synapse --attachments` drives the native file picker, sends an image with a caption, and checks its color on the recipient's screen. The test starts a private D-Bus session with a GTK file chooser portal, or `xdg-desktop-portal-termfilechooser` and YAD on distributions where the GTK portal lacks a file chooser.
+
+`scripts/test-synapse --guest` checks public previews, including GIF frames, video, audio and downloads. Set `CHATRIX_TEST_ARTIFACTS` to an empty directory to keep the screenshots and downloads. Run file-picker journeys one at a time when the termfilechooser portal uses a shared `/tmp/termfilechooser.portal` file.
 
 `scripts/test-synapse --element-media` exchanges two images between Chatrix and Element Desktop in the encrypted workshop. It uses the file chooser and Playwright dependencies above. The test checks the received pixel colors and saves `chatrix-received-indigo.png` and `element-received-ochre.png` in `CHATRIX_TEST_ARTIFACTS`.
 
