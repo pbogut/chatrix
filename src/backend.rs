@@ -1130,7 +1130,7 @@ impl Actor {
             {
                 sender.send_replace(None);
             }
-            if s.preferences.timeline != prefs.timeline || s.preferences.current_profiles != prefs.current_profiles {
+            if s.preferences.account_timeline() != prefs.account_timeline() || s.preferences.current_profiles != prefs.current_profiles {
                 s.filtered_rows.take();
             }
             s.preferences = prefs;

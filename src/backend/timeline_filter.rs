@@ -65,7 +65,7 @@ impl RoomVisibility {
                 .copied()
                 .unwrap_or_default())
             .or(self.personal)
-            .or(state.preferences.timeline)
+            .or(state.preferences.account_timeline())
             .or(shared)
             .or(state.setting_defaults.timeline)
     }

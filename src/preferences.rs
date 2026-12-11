@@ -136,6 +136,7 @@ pub struct AccountPreferences {
     pub twelve_hour: Option<bool>,
     pub hide_typing: bool,
     pub timeline: TimelineVisibility,
+    legacy_hide_profile_changes: Option<bool>,
     pub send_receipts: Option<bool>,
     pub dont_send_typing: bool,
 }
@@ -210,8 +211,19 @@ impl AccountPreferences {
                 .unwrap_or(false),
             hide_typing: !read("showTypingNotifications").as_bool().unwrap_or(true),
             timeline: TimelineVisibility::from_content(content),
+            legacy_hide_profile_changes: read("hideAvatarDisplaynameChanges").as_bool(),
             send_receipts: read("sendReadReceipts").as_bool(),
         }
+    }
+
+    /// Element reads the old combined account flag only when a specific flag
+    /// is absent. Keep the explicit values separate for the reset controls.
+    pub fn account_timeline(&self) -> TimelineVisibility {
+        self.timeline.or(TimelineVisibility {
+            hide_displayname_changes: self.legacy_hide_profile_changes,
+            hide_avatar_changes: self.legacy_hide_profile_changes,
+            ..Default::default()
+        })
     }
 
     pub async fn cached(client: &Client) -> Result<Self> {

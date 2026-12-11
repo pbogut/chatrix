@@ -47,8 +47,6 @@ def chatrix(alice, until, open_element, server, new_desktop):
     alice.type_message("MemberDraft", left=440)
     session = alice.session()["session"]
     event = "im.vector.web.settings"
-    saved = account_data(server, session, event)
-    account_data(server, session, event, {**saved, "other":{"keep":True}})
 
     def check(joins, names, pictures, peer=None, moderation=True, app=alice):
         def matches():
@@ -63,6 +61,11 @@ def chatrix(alice, until, open_element, server, new_desktop):
     check(True, True, True)
     peer = open_element("--membership-events", CHATRIX_TEST_ROOM=alice.selected())
     check(False, False, False, peer)
+    # Element writes initial defaults during startup. Seed the unrelated field
+    # after its three switches have synced, before Chatrix resets them.
+    saved = account_data(server, session, event)
+    assert all(saved[key] is True for key in ("hideJoinLeaves", "hideDisplaynameChanges", "hideAvatarChanges"))
+    account_data(server, session, event, {**saved, "other":{"keep":True}})
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     alice.start()
@@ -80,6 +83,33 @@ def chatrix(alice, until, open_element, server, new_desktop):
     assert settings["other"] == {"keep":True}
     assert {"hideJoinLeaves", "hideDisplaynameChanges", "hideAvatarChanges"}.isdisjoint(settings)
     print("PASS: after restart, joins, leaves and profile notices stayed hidden while invitations and kicks remained visible. Each reset restored only its own notices.", flush=True)
+
+    legacy = {**settings, "hideAvatarDisplaynameChanges": True}
+    account_data(server, session, event, legacy)
+    check(True, False, False)
+    for index, key in [(1, "hideDisplaynameChanges"), (2, "hideAvatarChanges")]:
+        title, reset = CONTROLS[index]
+        alice.open_settings()
+        alice.press_button("Preferences")
+        alice.button_bounds(title + ": off")
+        assert reset not in json.loads(alice.accessible_controls())
+        alice.press_button(title + ": off")
+        alice.button_bounds(reset)
+        alice.press_button("Back to chat")
+        check(True, index == 1, index == 2)
+        current = account_data(server, session, event)
+        assert current[key] is False and current["hideAvatarDisplaynameChanges"] is True
+        alice.open_settings()
+        alice.press_button("Preferences")
+        alice.press_button(reset)
+        alice.button_bounds(title + ": off")
+        alice.press_button("Back to chat")
+        check(True, False, False)
+        current = account_data(server, session, event)
+        assert key not in current and current["hideAvatarDisplaynameChanges"] is True
+    account_data(server, session, event, settings)
+    check(True, True, True)
+    print("PASS: the legacy account switch hid both profile notices. Each newer switch overrode it independently. Reset preserved the legacy flag and removing it restored both notices.", flush=True)
 
     room = quote(alice.selected(), safe="")
     user = quote(session["user_id"], safe="")

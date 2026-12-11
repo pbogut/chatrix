@@ -1883,7 +1883,7 @@ pub fn account(
                 "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.preferences.sidebar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults,
-                    s.preferences.timeline.or(s.setting_defaults.timeline), &s.selection.room)}),
+                    s.preferences.account_timeline().or(s.setting_defaults.timeline), &s.selection.room)}),
             ))
         })
         .function("closeSettings", move |_| {
