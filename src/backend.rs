@@ -1960,6 +1960,11 @@ impl Actor {
             return Box::pin(self.manage_room(action)).await;
         }
         let account = self.account.clone().context("sign in first")?;
+        // Sending an encrypted source edit also needs the worker stack for
+        // the SDK. Bypass the large signed_in_command frame for message actions.
+        if let Command::Message { room, row, action } = c {
+            return Box::pin(self.message_action(&room, &row, action)).await;
+        }
         Box::pin(self.signed_in_command(c, account)).await
     }
 
@@ -2211,10 +2216,7 @@ impl Actor {
                 }
                 return Ok(dialog);
             }
-            Command::Message { room, row, action } => {
-                return self.message_action(&room, &row, action).await;
-            }
-            Command::Room(_) => unreachable!("room management is dispatched separately"),
+            Command::Room(_) | Command::Message { .. } => unreachable!("dispatched separately"),
             Command::Appearance(key, value) => {
                 if key == "userTimezonePublish" && value != "false" {
                     ensure!(value == "true" && timezone_profile::supported(client).await?,
