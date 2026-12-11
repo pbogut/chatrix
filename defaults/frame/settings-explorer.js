@@ -6,6 +6,7 @@ const settings = [
   ["showRedactions", "hideRedactions"], ["showJoinLeaves", "hideJoinLeaves"],
   ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
   ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
+  ["sendReadReceipts", "sendReadReceipts"],
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
   ["alwaysShowTimestamps", "alwaysShowTimestamps"],
   ["showTwelveHourTimestamps", "showTwelveHourTimestamps"],
@@ -115,7 +116,9 @@ export class SettingsExplorer {
       const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition?.default ?? !badges)))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
-        .when(!!definition?.locked, el => el.child(label("Widgets are disabled by this deployment.")))
+        .when(!!definition?.locked, el => el.child(label(this.setting[0] === "sendReadReceipts"
+          ? (details().privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")
+          : "Widgets are disabled by this deployment.")))
         .child(label(global).role("status").accessibility_label(global))
         .child(label(effective).role("status").accessibility_label(effective))
         .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));

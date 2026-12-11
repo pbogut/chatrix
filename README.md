@@ -318,6 +318,8 @@ Under **Room settings > Timeline visibility**, choose **Show**, **Hide** or **In
 
 The same page controls **Read receipts** for your account or just this room on this device. **Preferences > Device timeline overrides** takes priority across all rooms on this device. Inherit restores the next level. Receipt visibility cannot be set for other members and does not change whether you send public receipts.
 
+To keep your own reading position private, turn off **Preferences > Send public receipts** for your account or just this device. **Use account receipt sharing** removes the device override. Homeservers without private receipts only support public delivery.
+
 Choose **Edit overrides for this room on this device** to keep a choice local. **Preferences > Device timeline overrides** applies to all rooms on this device and takes priority over room-specific choices. **Inherit** removes only the choice at the level you are editing.
 
 Turn on **Labs > New ways to ignore people** to open **Ignored users** in settings. Add Matrix user or server patterns to your personal list, or subscribe to someone else's list by room ID or alias. Following a shared list joins its room; unsubscribing leaves it. Click **Reveal message** to show one matching message on this device.

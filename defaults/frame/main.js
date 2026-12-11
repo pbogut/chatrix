@@ -1734,10 +1734,16 @@ export default class Account extends View {
           cx => this.run(cx, "accountPreference", "hideReadReceipts", String(p.showReadReceipts))))
         .when(!p.readReceiptsInherited, el => el.child(button("inherit-receipts", "Restore default receipt visibility",
           cx => this.run(cx, "accountPreference", "hideReadReceipts", ""))))
-        .when(s.privateReceiptsSupported === true, el => el
-          .child(toggle("sendReadReceipts", "Send public receipts", s.sendReadReceipts))
-          .when(!s.sendReceiptsInherited, d => d.child(button("inherit-send-receipts", "Use default receipt sharing",
-            cx => this.run(cx, "accountPreference", "sendReadReceipts", "")))))
+        .when(s.privateReceiptsSupported === true, el => {
+          const setting = s.scopedSettings.sendReadReceipts;
+          return el.child(toggle("sendReadReceipts", "Send public receipts", setting.accountEffective))
+            .when(setting.account != null, d => d.child(button("inherit-send-receipts", "Use default receipt sharing",
+              cx => this.run(cx, "accountPreference", "sendReadReceipts", ""))))
+            .child(button("device-send-receipts", "Send public receipts on this device: " + (setting.effective ? "on" : "off"),
+              cx => this.run(cx, "appearance", "sendReadReceipts", String(!setting.effective))))
+            .when(setting.device != null, d => d.child(button("inherit-device-send-receipts", "Use account receipt sharing",
+              cx => this.run(cx, "appearance", "sendReadReceipts", ""))));
+        })
         .when(s.privateReceiptsSupported === false, el => el.child(label("This homeserver only supports public read receipts.")))
         .child(div().font_semibold().child("Composer"))
         .child(toggle("MessageComposerInput.showPollsButton", "Show polls button for this account", p.accountPollsButton))

@@ -1,7 +1,62 @@
 """Check personal receipt visibility without changing receipt delivery."""
 import json
+import socket
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+
+def public_only(new_desktop, server, root, cleanup, stop, until):
+    # Keep Synapse login and sync. Advertise a server predating private receipts.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    proxy_url = f"http://127.0.0.1:{port}"
+    config = root / "public-only.conf"
+    config.write_text(f"""
+daemon off;
+pid {root}/nginx.pid;
+error_log stderr;
+events {{}}
+http {{
+    access_log off;
+    client_body_temp_path {root}/body;
+    proxy_temp_path {root}/proxy;
+    server {{
+        listen 127.0.0.1:{port};
+        location = /_matrix/client/versions {{ default_type application/json; return 200 '{{"versions":["v1.3"]}}'; }}
+        location / {{ proxy_pass {server}; }}
+    }}
+}}
+""")
+    proxy = subprocess.Popen(["nginx", "-p", str(root), "-c", str(config)])
+    cleanup.callback(stop, proxy)
+    def ready():
+        assert proxy.poll() is None
+        try:
+            with urlopen(proxy_url + "/_matrix/client/versions") as response:
+                return json.load(response)["versions"] == ["v1.3"]
+        except OSError:
+            return False
+    until("public-only server", ready)
+    folder = root / "public-only" / "config"
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text(json.dumps({"setting_defaults":{"sendReadReceipts":False}}))
+    app = new_desktop("public-only")
+    app.sign_in("bob", server=proxy_url)
+    app.open_settings()
+    app.press_button("Preferences")
+    app.button_bounds("Show read receipts: on")
+    assert not any(name.startswith("Send public receipts") for name in json.loads(app.accessible_controls()))
+    app.press_button("Back to chat")
+    app.type_room_draft("/devtools")
+    app.press_button("Send message")
+    app.press_button("Settings explorer")
+    app.press_button("sendReadReceipts")
+    until("public-only receipt policy", lambda: "Value: true" in json.loads(app.accessible_controls("--status")))
+    app.see("homeserver")
+    assert not any(name.startswith("Edit ") for name in json.loads(app.accessible_controls()))
+    print("PASS: a Matrix 1.3 server without private receipts forced public delivery above a private deployment default. Preferences and the explorer offered no sharing editor.", flush=True)
 
 
 def run(alice, bob, new_desktop, server, until):

@@ -321,6 +321,8 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub show_typing: Option<bool>,
+    #[serde(rename = "sendReadReceipts", skip_serializing_if = "Option::is_none")]
+    pub send_receipts: Option<bool>,
     #[serde(rename = "ctrlFForSearch", skip_serializing_if = "Option::is_none")]
     pub ctrl_f_for_search: Option<bool>,
     #[serde(
@@ -379,6 +381,7 @@ impl Appearance {
         &self,
         account: &crate::preferences::AccountPreferences,
         defaults: &crate::config::SettingDefaults,
+        private_receipts_supported: Option<bool>,
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
         for (key, device, account, config, default, locked) in [
@@ -569,6 +572,16 @@ impl Appearance {
                 }),
             );
         }
+        let account_receipts = account
+            .send_receipts
+            .or(defaults.send_receipts)
+            .unwrap_or(true);
+        settings.insert("sendReadReceipts".into(), serde_json::json!({
+            "type":"boolean", "scopes":["device", "account", "config"], "default":true,
+            "device":self.send_receipts, "account":account.send_receipts, "config":defaults.send_receipts,
+            "locked":private_receipts_supported != Some(true), "accountEffective":account_receipts,
+            "effective":self.send_public_receipts(account, defaults, private_receipts_supported),
+        }));
         for (key, device, config, default) in [
             (
                 "autocompleteDelay",
@@ -625,6 +638,20 @@ impl Appearance {
     }
     pub fn timezone(&self) -> Option<chrono_tz::Tz> {
         self.user_timezone.as_deref()?.parse().ok()
+    }
+
+    pub fn send_public_receipts(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+        private_receipts_supported: Option<bool>,
+    ) -> bool {
+        private_receipts_supported == Some(false)
+            || self
+                .send_receipts
+                .or(account.send_receipts)
+                .or(defaults.send_receipts)
+                .unwrap_or(true)
     }
 
     pub fn ctrl_f_for_search(
@@ -984,6 +1011,7 @@ impl Appearance {
             | "TextualBody.disableBigEmoji"
             | "dontSendTypingNotifications"
             | "showTypingNotifications"
+            | "sendReadReceipts"
             | "ctrlFForSearch"
             | "Pill.shouldHidePillAvatar"
             | "useOnlyCurrentProfiles"
@@ -1004,6 +1032,7 @@ impl Appearance {
                     "TextualBody.disableBigEmoji" => &mut next.disable_big_emoji,
                     "dontSendTypingNotifications" => &mut next.dont_send_typing,
                     "showTypingNotifications" => &mut next.show_typing,
+                    "sendReadReceipts" => &mut next.send_receipts,
                     "ctrlFForSearch" => &mut next.ctrl_f_for_search,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
                     "useOnlyCurrentProfiles" => &mut next.current_profiles,

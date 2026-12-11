@@ -475,12 +475,9 @@ impl State {
     }
 
     pub fn send_public_receipts(&self) -> bool {
-        self.private_receipts_supported == Some(false)
-            || self
-                .preferences
-                .send_receipts
-                .or(self.setting_defaults.send_receipts)
-                .unwrap_or(true)
+        self.appearance.send_public_receipts(
+            &self.preferences, &self.setting_defaults, self.private_receipts_supported,
+        )
     }
 }
 
