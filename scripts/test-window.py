@@ -232,6 +232,26 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def press_button(self, name):
         until(f"{self.name}: accessible button {name}", lambda: self.accessible_controls("--press-if-present", name).strip() == "pressed")
 
+    def edit_device_only(self, key, value, expected, invalid=None):
+        self.press_button("Quick settings")
+        self.press_button("Developer tools")
+        self.press_button("Settings explorer")
+        self.press_button(key)
+        self.button_bounds("Edit Device")
+        assert [button for button in json.loads(self.accessible_controls()) if button.startswith("Edit ")] == ["Edit Device"]
+        self.press_button("Edit Device")
+        def save(choice):
+            self.click("JSON", dy=34)
+            self.xdo("key", "ctrl+a", "type", json.dumps(choice))
+            self.press_button("Save setting value")
+        if invalid is not None:
+            save(invalid)
+            self.see("listed")
+        save(value)
+        self.button_bounds("Edit Device")
+        until(key + " effective choice", lambda: "Value: " + str(expected) in json.loads(self.accessible_controls("--status")))
+        self.press_button("Close")
+
     def open_room_threads(self):
         # A reply arriving during lookup can change the header's unread label.
         def find_header():
@@ -3805,9 +3825,9 @@ with ExitStack() as cleanup:
             return any(r["text"] == word for r in desktop.words(enlarged=True, region=(68, 438)))
         def preview_setting(desktop, word):
             desktop.open_settings()
-            desktop.click("Preferences")
-            desktop.click(word)
-            desktop.click("chat")
+            desktop.press_button("Preferences")
+            desktop.press_button("Use default preview setting" if word == "default" else "Show message previews: on")
+            desktop.press_button("Back to chat")
         alice.click("All", right=68)
         alice.send("Clematis")
         alice.see("Clematis", left=440)
@@ -3853,6 +3873,17 @@ with ExitStack() as cleanup:
         alice.see("Magnolia", left=440)
         assert not sidebar_has(alice, "Magnolia")
         print("PASS: revealing Magnolia in the encrypted timeline kept it concealed in the sidebar preview.", flush=True)
+        alice.open_settings()
+        alice.press_button("Preferences")
+        alice.press_button("Developer mode on this device: off")
+        alice.button_bounds("Use account developer mode")
+        alice.press_button("Back to chat")
+        alice.edit_device_only("RoomList.showMessagePreview", False, "false")
+        until("explorer hid the sidebar preview", lambda: not sidebar_has(alice, "Petals"))
+        alice.edit_device_only("RoomList.showMessagePreview", None, "true")
+        until("explorer restored the deployment default", lambda: sidebar_has(alice, "Petals"))
+        assert not sidebar_has(alice, "Magnolia") and not sidebar_has(laptop, "Petals")
+        print("PASS: the explorer hid the sidebar preview only on this device. Null restored Petals without revealing Magnolia.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--timestamps"]:
         laptop = Desktop("laptop", root, cleanup)

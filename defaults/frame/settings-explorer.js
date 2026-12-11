@@ -30,6 +30,8 @@ const settings = [
   ["ctrlFForSearch", "ctrlFForSearch"],
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
   ["RoomList.showSections", "RoomList.showSections"],
+  ["RoomList.preferredSorting", "RoomList.preferredSorting"],
+  ["RoomList.showMessagePreview", "RoomList.showMessagePreview"],
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
   ["developerMode", "developerMode"],
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
@@ -83,6 +85,8 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "enum") {
+        if (!definition.choices.includes(value)) throw new Error("Choose a listed value or null to inherit");
       } else if (value !== null && typeof value !== "boolean") throw new Error("Enter true, false or null to inherit");
     } catch (e) { this.error = String(e.message || e); cx.notify(); return; }
     const stored = value == null ? "" : String(name === key ? value : !value);
@@ -115,7 +119,9 @@ export class SettingsExplorer {
     if (this.busy) return page.child(label("Loading settings…"));
     if (!this.data) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
     if (this.edit) {
+      const choices = this.definitions[this.setting[0]]?.choices;
       return page.child(label("Setting: " + this.setting[0])).child(label("Scope: " + this.scope))
+        .when(!!choices, el => el.child(label("Choices: " + choices.map(value => JSON.stringify(value)).join(", "))))
         .child(label("Value as JSON. Use null to inherit."))
         .child(Textarea.new(this.edit).w_full().h(80).p(7))
         .child(button("save-setting", "Save setting value", cx => this.save(cx)))

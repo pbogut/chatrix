@@ -206,7 +206,7 @@ pub struct SettingDefaults {
     #[serde(rename = "UIFeature.shareSocial")]
     pub share_social: Option<bool>,
     #[serde(rename = "RoomList.showMessagePreview")]
-    pub message_previews: bool,
+    pub message_previews: Option<bool>,
     #[serde(rename = "RoomList.showSections")]
     pub show_sections: Option<bool>,
     #[serde(rename = "Spaces.allRoomsInHome")]

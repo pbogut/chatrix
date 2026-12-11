@@ -240,6 +240,7 @@ pub struct Appearance {
     pub layout: Option<crate::preferences::MessageLayout>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub irc_display_name_widths: BTreeMap<String, u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub message_previews: Option<bool>,
     #[serde(rename = "urlPreviewsEnabled", skip_serializing_if = "Option::is_none")]
     pub url_previews: Option<bool>,
@@ -350,8 +351,11 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub detect_code_language: Option<bool>,
-    #[serde(rename = "RoomList.preferredSorting")]
-    pub room_list_sort: RoomListSort,
+    #[serde(
+        rename = "RoomList.preferredSorting",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub room_list_sort: Option<RoomListSort>,
     #[serde(
         rename = "RoomList.showSections",
         skip_serializing_if = "Option::is_none"
@@ -633,6 +637,22 @@ impl Appearance {
             "locked":private_receipts_supported != Some(true), "accountEffective":account_receipts,
             "effective":self.send_public_receipts(account, defaults, private_receipts_supported),
         }));
+        settings.insert(
+            "RoomList.showMessagePreview".into(),
+            serde_json::json!({
+                "type":"boolean", "scopes":["device", "config"], "default":false,
+                "device":self.message_previews, "config":defaults.message_previews,
+                "effective":self.message_previews.or(defaults.message_previews).unwrap_or(false),
+            }),
+        );
+        settings.insert(
+            "RoomList.preferredSorting".into(),
+            serde_json::json!({
+                "type":"enum", "scopes":["device"], "default":RoomListSort::default(),
+                "choices":[RoomListSort::Recency, RoomListSort::Unread, RoomListSort::Alphabetic],
+                "device":self.room_list_sort, "effective":self.room_list_sort.unwrap_or_default(),
+            }),
+        );
         for (key, device, config, default) in [
             (
                 "autocompleteDelay",
@@ -929,8 +949,8 @@ impl Appearance {
             "searchShortcutInherited":account.ctrl_f_for_search.is_none(),
             "showNsfwPublicRooms":self.show_nsfw_public_rooms.or(account.show_nsfw_public_rooms).or(defaults.show_nsfw_public_rooms).unwrap_or(false),
             "nsfwPublicRoomsInherited":account.show_nsfw_public_rooms.is_none(),
-            "messagePreviews":self.message_previews.unwrap_or(defaults.message_previews),"messagePreviewsInherited":self.message_previews.is_none(),
-            "roomListSort":self.room_list_sort,
+            "messagePreviews":self.message_previews.or(defaults.message_previews).unwrap_or(false),"messagePreviewsInherited":self.message_previews.is_none(),
+            "roomListSort":self.room_list_sort.unwrap_or_default(),
             "showSections":self.show_sections.or(account.show_sections).or(defaults.show_sections).unwrap_or(true),
             "deviceSectionsOverride":self.show_sections.is_some(),"sectionsInherited":account.show_sections.is_none(),
             "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map_or(defaults.show_room_activity, |hidden| !hidden),
@@ -1146,7 +1166,11 @@ impl Appearance {
                 };
             }
             "RoomList.preferredSorting" => {
-                next.room_list_sort = serde_json::from_value(value.into())?
+                next.room_list_sort = if value.is_empty() {
+                    None
+                } else {
+                    Some(serde_json::from_value(value.into())?)
+                }
             }
             "promptBeforeInviteUnknownUsers" => {
                 next.prompt_before_invite = if value.is_empty() {

@@ -14,12 +14,23 @@ def element(page):
     from playwright.sync_api import expect
 
     page.get_by_role("treeitem", name="Home").get_by_role("button", name="Home", exact=True).click()
+    # The first Element sync can replace the seeded flat list with defaults.
+    page.get_by_role("button", name="User menu").first.click()
+    page.get_by_role("menuitem", name="All settings", exact=True).click()
+    dialog = page.locator(".mx_UserSettingsDialog")
+    dialog.get_by_text("Preferences", exact=True).first.click()
+    sections = dialog.get_by_role("switch", name="Show sections")
+    if sections.is_checked():
+        dialog.get_by_text("Show sections", exact=True).click()
+    expect(sections).not_to_be_checked()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="Collapse all sections")).to_have_count(0)
     rows = page.locator(".mx_RoomListItemView").get_by_test_id("room-name")
     def check(expected):
         expect(rows.filter(has_text="Larch")).to_be_visible()
         expect(rows.filter(has_text="Maple")).to_be_visible()
         expect(rows.filter(has_text="Willow")).to_be_visible()
-        assert [name for name in rows.all_text_contents() if name in RECENT] == expected
+        expect(rows.filter(has_text=re.compile("^(" + "|".join(RECENT) + ")$"))).to_have_text(expected)
 
     check(RECENT)
     for choice, order in [("Unread first", UNREAD), ("A-Z", ALPHABETIC), ("Latest activity", RECENT)]:
@@ -68,6 +79,18 @@ def chatrix(alice, until, new_device):
     sort("Latest activity")
     check(alice, RECENT)
     print("PASS: all three orders matched Element. A-Z survived restart and affected Alt+Down; a second device kept Latest activity.", flush=True)
+    alice.open_settings()
+    alice.press_button("Preferences")
+    alice.press_button("Developer mode on this device: off")
+    alice.button_bounds("Use account developer mode")
+    alice.press_button("Back to chat")
+    alice.edit_device_only("RoomList.preferredSorting", "Alphabetic", "Alphabetic", invalid="A-Z")
+    check(alice, ALPHABETIC)
+    check(laptop, RECENT)
+    alice.edit_device_only("RoomList.preferredSorting", None, "Recency")
+    check(alice, RECENT)
+    alice.see("LarchDraft", left=440)
+    print("PASS: the explorer rejected A-Z, applied Alphabetic on one device and restored Recency on null. Larch kept its draft.", flush=True)
 
 
 def element_sections(page, server, session):
