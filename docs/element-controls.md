@@ -53,6 +53,8 @@ The [room Security & Privacy tab][room-security] also distinguishes these read-o
 
 [room-security]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/SecurityRoomSettingsTab.tsx
 
+The [room introduction](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/rooms/NewRoomIntro.tsx#L32) warns about missing encryption in private rooms when discovery recommends it. In `--account`, both `force_disable: true` and `default: false` hide that warning. Only `force_disable` locks the owner's setting. The composer still warns about unencrypted messages on both devices.
+
 When creating a room, a server-enforced preset takes precedence over the discovery policy. `--creation-policy` combines Synapse's required encryption for invite-only chats with the legacy `im.vector.riot.e2ee.force_disable` discovery key. Home creates an encrypted group and DM; Manage creates an unencrypted public room. `--account` runs the same controls after restart on a server that only supplies the discovery restriction. All three new rooms are unencrypted there. Existing rooms keep their encryption state.
 
 ## Room and space settings > Roles & Permissions

@@ -191,7 +191,10 @@ declare module "chatrix" {
   export function otherRooms(): OtherRoom[];
   /** Rejects public creation when presentation().allowPublicRooms is false. */
   export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
-  export function roomCreationPolicy(): Record<"public" | "private" | "direct", {enabled: boolean; locked: boolean}>;
+  export function roomCreationPolicy(): Record<"public" | "private" | "direct", {enabled: boolean; locked: boolean}> & {
+    /** Whether discovery expects encryption in existing private rooms. */
+    expectsPrivateEncryption: boolean;
+  };
   /** Rejects public creation when presentation().allowPublicSpaces is false.
    * With parentSpace, checks child-management permission before creating. Private subspaces
    * allow parent members by default; pass membersCanJoin=false for invitation-only access.

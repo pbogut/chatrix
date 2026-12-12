@@ -1,6 +1,6 @@
 import { View, div, list, svg } from "gpui-kit";
 import { translator } from "./language.js";
-import { deviceSearchEnabled, isGuest, openSettings, roomListPage, selectedRoomEncrypted } from "chatrix";
+import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
@@ -122,7 +122,8 @@ function creationGroup(count, expanded, reveal, t) {
   const joined = rooms(), room = joined.find(r => r.id === selectedRoom());
   if (!room) return null;
   const actions = new Map();
-  const warnUnencrypted = room.access.encrypted === false && room.access.join !== "public";
+  const warnUnencrypted = room.access.encrypted === false && room.access.join !== "public"
+    && roomCreationPolicy().expectsPrivateEncryption;
   if (!room.direct) {
     if (room.access.canEditTopic) actions.set("intro-topic", {label:t(room.topic ? "Edit topic" : "Add a topic")});
     const spaces = new Map(joined.filter(r => r.space).map(r => [r.id, r]));

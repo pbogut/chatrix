@@ -1035,6 +1035,8 @@ with ExitStack() as cleanup:
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from threading import Thread
         requests = []
+        policy = {"im.vector.riot.e2ee": {"force_disable": True}} if sys.argv[1:] == ["--creation-policy"] else {
+            "io.element.e2ee": {"force_disable": True}, "im.vector.riot.e2ee": {"force_disable": False}}
         class Discovery(BaseHTTPRequestHandler):
             def do_GET(self):
                 requests.append(self.path)
@@ -1044,18 +1046,18 @@ with ExitStack() as cleanup:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                policy = {"im.vector.riot.e2ee": {"force_disable": True}} if sys.argv[1:] == ["--creation-policy"] else {
-                    "io.element.e2ee": {"force_disable": True}, "im.vector.riot.e2ee": {"force_disable": False}}
                 self.wfile.write(json.dumps({"m.homeserver": {"base_url": SERVER},
                                              "m.identity_server": {"base_url": "https://directory.example.org"}, **policy}).encode())
-        with ThreadingHTTPServer(("127.0.0.1", 0), Discovery) as discovery:
-            worker = Thread(target=discovery.serve_forever, daemon=True)
-            worker.start()
-            try:
-                alice.login(server=f"http://127.0.0.1:{discovery.server_port}")
-            finally:
-                discovery.shutdown()
-                worker.join()
+        def discovery_login(app):
+            with ThreadingHTTPServer(("127.0.0.1", 0), Discovery) as discovery:
+                worker = Thread(target=discovery.serve_forever, daemon=True)
+                worker.start()
+                try:
+                    app.login("alice", server=f"http://127.0.0.1:{discovery.server_port}")
+                finally:
+                    discovery.shutdown()
+                    worker.join()
+        discovery_login(alice)
         saved = alice.session()
         assert requests == ["/.well-known/matrix/client"] and saved["server"].rstrip("/") == SERVER
         if sys.argv[1:] == ["--creation-policy"]:
@@ -1067,24 +1069,40 @@ with ExitStack() as cleanup:
             alice.see("https://directory.example.org")
             alice.click("Back")
             alice.click("chat")
-        def discovery_policy():
-            alice.click("All", right=70)
-            alice.click("DM", left=70, right=438)
-            alice.press_button("Open room settings")
-            alice.press_button("Security & Privacy")
-            alice.see("requires")
-            assert "Enable encryption" not in json.loads(alice.accessible_controls())
-            alice.press_button("Back to chat")
-            alice.click("Encrypted", left=70, right=438)
+        def discovery_policy(app, locked=True):
+            app.click("All", right=70)
+            app.click("DM", left=70, right=438)
+            app.button_bounds("View profile: bob")
+            until("unencrypted composer", lambda: "Messages in this room are not end-to-end encrypted"
+                  in json.loads(app.accessible_controls("--status")))
+            assert "Enable encryption in settings" not in json.loads(app.accessible_controls())
+            assert not any(w["text"] == "without" for w in app.words() if int(w["left"]) >= 440)
+            app.press_button("Open room settings")
+            app.press_button("Security & Privacy")
+            if locked:
+                app.see("requires")
+                assert "Enable encryption" not in json.loads(app.accessible_controls())
+            else:
+                app.button_bounds("Enable encryption")
+            app.press_button("Back to chat")
+            app.click("Encrypted", left=70, right=438)
         discovered_identity()
-        discovery_policy()
+        discovery_policy(alice)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
         alice.see("Encrypted")
         assert alice.session()["session"]["device_id"] == saved["session"]["device_id"]
         discovered_identity()
-        discovery_policy()
+        discovery_policy(alice)
+        policy = {"io.element.e2ee": {"default": False}}
+        laptop = Desktop("laptop", root, cleanup)
+        discovery_login(laptop)
+        discovery_policy(laptop, locked=False)
+        other_device = laptop.session()["session"]
+        laptop.xdo("key", "alt+F4")
+        assert laptop.app.wait(timeout=15) == 0
+        print("PASS: force_disable and default false both suppressed the private-room introduction warning. The composer still indicated plaintext. Only default false allowed enabling encryption.", flush=True)
         headers = {"Authorization":"Bearer " + saved["session"]["access_token"]}
         def ciphertext():
             path = "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/messages?dir=b&limit=10"
@@ -1097,11 +1115,6 @@ with ExitStack() as cleanup:
         print("PASS: the owner's unencrypted DM retained the discovered encryption lock after an offline discovery restart. The previously encrypted workshop still sent ciphertext.", flush=True)
         print("PASS: login followed homeserver discovery and restored the same device after discovery went offline", flush=True)
         check_creation(alice, SERVER, ROOM, False, until)
-        other_login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
-                       "password":"chatrix-test-password"}
-        with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(other_login).encode(),
-                             {"Content-Type":"application/json"})) as response:
-            other_device = json.load(response)
         endpoint = SERVER + "/_matrix/client/v3/user/" + quote(other_device["user_id"], safe="") + "/account_data/m.identity_server"
         headers = {"Authorization":"Bearer " + other_device["access_token"], "Content-Type":"application/json"}
         def account_directory():
@@ -5329,11 +5342,10 @@ with ExitStack() as cleanup:
                 return json.load(response)
         old = "chatrix-test-password"
         new = "Lavender-Solstice-58"
-        other = login_with(old)
         alice.open_settings()
         alice.click("profile")
         alice.click("username", buttons=True)
-        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == other["user_id"]
+        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == other_device["user_id"]
         alice.click("Change")
         def fill(label, value):
             alice.click(label, 28)
@@ -5353,14 +5365,14 @@ with ExitStack() as cleanup:
         fill("Repeat", new)
         alice.click("Save")
         alice.see("changed")
-        assert login_with(new)["user_id"] == other["user_id"]
+        assert login_with(new)["user_id"] == other_device["user_id"]
         try:
             login_with(old)
         except HTTPError as e:
             assert e.code == 403
         else:
             raise AssertionError("old password still accepted")
-        for device in (other, alice.session()["session"]):
+        for device in (other_device, alice.session()["session"]):
             with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",
                                  headers={"Authorization": "Bearer " + device["access_token"]})) as response:
                 assert json.load(response)["device_id"] == device["device_id"]

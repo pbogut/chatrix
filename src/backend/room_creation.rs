@@ -13,6 +13,9 @@ pub(crate) struct EncryptionChoice {
 pub(crate) struct RoomCreationPolicy {
     #[serde(skip)]
     pub force_disabled: bool,
+    /// Discovery policy for existing rooms, independent of server creation presets.
+    #[serde(rename = "expectsPrivateEncryption")]
+    pub expects_private_encryption: bool,
     pub private: EncryptionChoice,
     pub public: EncryptionChoice,
     pub direct: EncryptionChoice,
@@ -28,6 +31,7 @@ impl RoomCreationPolicy {
         };
         Self {
             force_disabled: disabled,
+            expects_private_encryption: !disabled && private_default,
             private: for_preset("io.element.e2ee_forced.private", private_default),
             public: for_preset("io.element.e2ee_forced.public", false),
             direct: for_preset("io.element.e2ee_forced.trusted_private", private_default),
