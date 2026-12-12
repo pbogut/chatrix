@@ -4637,8 +4637,10 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--drafts"]:
         def focus_draft(button="Send"):
-            send = alice.see(button, left=440)
-            alice.xdo("mousemove", "--window", alice.window, int(send["left"]) - 45, int(send["top"]) + 4, "click", 1)
+            if button == "Post":
+                alice.see("Post", left=440)
+            _, y, _, h = alice.button_bounds("Send message")
+            alice.xdo("mousemove", "--window", alice.window, 500, y + h // 2, "click", 1)
         def type_draft(text):
             focus_draft()
             alice.xdo("type", text)
@@ -4662,6 +4664,7 @@ with ExitStack() as cleanup:
             def clipboard():
                 return alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
             if button:
+                until("restored draft ready", lambda: alice.accessible_controls("--can-press", "Send message").strip() == "true")
                 focus_draft(button)
             subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"no draft copied", env=alice.env, check=True)
             until("clipboard ready", lambda: clipboard() == "no draft copied")
@@ -4671,7 +4674,7 @@ with ExitStack() as cleanup:
             except AssertionError as error:
                 image = Path(os.environ.get("CHATRIX_TEST_ARTIFACTS", tempfile.gettempdir())) / "chatrix-draft-failure.png"
                 alice.run("import", "-window", alice.window, str(image))
-                raise AssertionError(f"{error}; clipboard: {clipboard()!r}; screen: {image}; visible: {composer_words()}") from error
+                raise AssertionError(f"{error}; clipboard: {clipboard()!r}; screen: {image}; visible: {composer_words()}; focus: {alice.accessible_controls('--focused')}") from error
         copy_draft("AIris\nRoses")
         alice.xdo("key", "ctrl+z")
         copy_draft("AIris\nRose")
@@ -4686,12 +4689,12 @@ with ExitStack() as cleanup:
                                 ("Down", "Cedar"), ("Down", "Crocus")):
             alice.xdo("key", "ctrl+alt+" + direction)
             copy_draft(text)
-        alice.click("Outside", left=70, right=438)
+        alice.press_button("Outside space")
         until("empty draft in second room", lambda: alice.selected() != ROOM and "Crocus" not in composer_words())
         type_draft("Heather")
         alice.xdo("key", "ctrl+alt+Up")
         copy_draft("Heather")
-        alice.click("Encrypted", left=70, right=438)
+        alice.press_button("Encrypted workshop")
         until("workshop selected", lambda: alice.selected() == ROOM)
         copy_draft("Crocus", "Send")
         personal = alice.config / "mods/personal-composer"
@@ -4709,12 +4712,18 @@ with ExitStack() as cleanup:
         assert alice.app.wait(timeout=15) == 0
         alice.start()
         copy_draft("Crocus", "Post")
-        alice.click("Post")
-        until("queued message removed from draft", lambda: "Crocus" not in composer_words())
-        alice.click("Outside", left=70, right=438)
+        x, y, w, h = alice.button_bounds("Send message")
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+        try:
+            until("queued message removed from draft", lambda:
+                  alice.accessible_controls("--can-press", "Send message").strip() == "false" and "Crocus" not in composer_words())
+        except AssertionError:
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/post-failure.png")
+            raise
+        alice.press_button("Outside space")
         until("second room selected", lambda: alice.selected() != ROOM)
         copy_draft("Heather", "Post")
-        alice.click("Encrypted", left=70, right=438)
+        alice.press_button("Encrypted workshop")
         until("workshop reopened", lambda: alice.selected() == ROOM)
         until("sent once, composer empty", lambda: "Crocus" not in composer_words() and len(
               [r for r in alice.words() if r["text"] == "Crocus" and int(r["left"]) >= 440]) == 1)
