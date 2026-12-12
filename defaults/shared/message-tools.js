@@ -36,7 +36,7 @@ export function immediateAction(row, roomId, name) {
 }
 
 export function messageActions(row, room, inThread) {
-  if (!room || !row?.message || row.hiddenByPolicy) return [];
+  if (!room || !(row?.message || row?.poll) || row.hiddenByPolicy) return [];
   if (!row.eventId) {
     if (!row.status) return [];
     return row.status.startsWith("Failed:") ? ["Retry", "Delete"] : ["Delete"];
@@ -46,8 +46,8 @@ export function messageActions(row, room, inThread) {
     actions.push("Hide");
   }
   if (row.attachment || row.sticker && row.largeImage) actions.push("Download");
-  if (room.canReact) actions.push("React");
-  if (room.canSendMessages) {
+  if (row.message && room.canReact) actions.push("React");
+  if (row.message && room.canSendMessages) {
     actions.push("Reply");
     if (!inThread) actions.push("Reply in thread");
     if (row.editable) actions.push("Edit");

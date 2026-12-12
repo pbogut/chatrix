@@ -576,7 +576,7 @@ export default class Members extends View {
         if (!readers) this.receiptRow = null;
         const closeReaders = cx => { this.receiptRow = null; this.reply.focus(); cx.notify(); };
         const selection = this.threadMenu?.selection;
-        const pinAction = target?.message && target.eventId && !target.hiddenByPolicy && room.canPin
+        const pinAction = (target?.message || target?.poll) && target.eventId && !target.hiddenByPolicy && room.canPin
           ? room.pinnedEvents.includes(target.eventId) ? "Unpin" : "Pin"
           : null;
         const prompt = this.threadMenu?.prompt;
@@ -653,7 +653,7 @@ export default class Members extends View {
            const showTime = timestamps || layout === "irc" || i === rows.length - 1
              || hovered || this.focusedReply === row.id || target?.id === row.id;
            const tools = toolRow === row.id
-             && row.message && (row.eventId || row.status) && !row.hiddenByPolicy && !this.threadMenu && !picker;
+             && (row.message || row.poll) && (row.eventId || row.status) && !row.hiddenByPolicy && !this.threadMenu && !picker;
            const clock = showTime && eventClock(row, sideClock ? clockSize : 12 + fontDelta, colors, t);
            const receipt = prefs.showReadReceipts && !row.hiddenByPolicy && row.readReceipts.length
              ? receiptButton(row, member, colors, t).disabled(!!target || !!picker) : null;

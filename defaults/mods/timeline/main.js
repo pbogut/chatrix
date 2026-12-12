@@ -390,7 +390,7 @@ export default class Timeline extends View {
       if (!r.own) actions.push("Report");
       const mayRedact = r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers;
       if (r.poll && !r.poll.ended && mayRedact) actions.push("End poll");
-      if (r.message && permissions?.canPin) actions.push(permissions.pinnedEvents.includes(r.eventId) ? "Unpin" : "Pin");
+      if ((r.message || r.poll) && !isGuest() && permissions?.canPin) actions.push(permissions.pinnedEvents.includes(r.eventId) ? "Unpin" : "Pin");
       if ((r.message || r.poll) && mayRedact) actions.push("Remove");
     } else {
       if (r.status.startsWith("Failed:")) actions.push("Retry");
@@ -856,7 +856,7 @@ export default class Timeline extends View {
         || hovered || this.focusedRow === r.id || this.target === r.id;
       const bodyTop = grouped ? 0 : 18 + senderHeight;
       const tools = toolRow === r.id
-        && r.message && (r.eventId || r.status) && !this.target && !this.reactionPicker.target && !isGuest() && permissions();
+        && (r.message || r.poll) && (r.eventId || r.status) && !this.target && !this.reactionPicker.target && !isGuest() && permissions();
       const withTools = line => line.relative().child(messageTools(r, tools, false, colors, t, this.toolFocus)
         .when(wideGroup, bar => bar.right(showReadReceipts ? 112 : 32).top(bodyTop - 48)));
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
