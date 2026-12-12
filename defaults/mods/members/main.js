@@ -590,10 +590,8 @@ export default class Members extends View {
             await setRoomWidgetPinned(room.id, opened.id, true);
             if (selectedRoom() === room.id && roomPanel() === "extensions") showRoomPanel("extensions");
           })).disabled(!!this.busy || widgets.pinned.length >= 3))
-          .when(hasWidgetPanel(), el => el.child(control("maximise", t("Maximise") + " " + opened.name, "Maximise", cx => this.run(cx, async () => {
-            await maximiseRoomWidget(room.id, opened.id);
-            if (selectedRoom() === room.id) closeRoomPanel();
-          })).disabled(!!this.busy)))
+          .when(hasWidgetPanel(), el => el.child(control("maximise", t("Maximise") + " " + opened.name, "Maximise",
+            cx => this.run(cx, () => maximiseRoomWidget(room.id, opened.id))).disabled(!!this.busy)))
           .when(!!this.error, el => el.child(this.error));
         return root.pt(0).child(this.panelHeader(prefs, t, opened.name, options, "extensions"))
           .child(details).when(!!review, confirm);

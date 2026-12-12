@@ -700,7 +700,7 @@ pub fn chat(
                     args.string(1)?,
                     s.appearance.dark(s.system_dark, &s.preferences, &s.setting_defaults),
                 ),
-                "roomPanel" => json!(s.room_panel),
+                "roomPanel" => json!(s.active_room_panel()),
                 "roomSearchOpen" => json!(s.room_search_request.is_some()),
                 "roomSearchRequest" => json!(s.room_search_request),
                 "searchRoomHistory" => s.search_room_history(args.string(0)?),

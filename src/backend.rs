@@ -440,6 +440,7 @@ pub enum RoomPanel {
     People,
     Pins,
     Threads,
+    Timeline,
 }
 
 impl State {
@@ -2567,11 +2568,19 @@ impl Actor {
                     if !s.has_room_panel || s.selection.room.is_empty() {
                         return;
                     }
+                    if matches!(page, Some(RoomPanel::Timeline)) && !s.has_maximised_widget() {
+                        return;
+                    }
+                    let closing_chat = page.is_none() && matches!(s.active_room_panel(), Some(RoomPanel::Timeline));
                     let panels = &mut s.selection.room_panels;
                     if let Some(page) = page {
                         panels.insert(s.selection.room.clone(), SavedRoomPanel::open(page));
                     } else if let Some(saved) = panels.get_mut(&s.selection.room) {
                         saved.open = false;
+                    } else if closing_chat {
+                        panels.insert(s.selection.room.clone(), SavedRoomPanel {
+                            open: false, ..SavedRoomPanel::open(RoomPanel::Timeline)
+                        });
                     }
                 });
                 self.save_selection()?;
@@ -2580,8 +2589,12 @@ impl Actor {
             Command::ReopenRoomPanel => {
                 self.handle.edit(|s| {
                     if s.has_room_panel && !s.selection.room.is_empty() {
+                        let maximised = s.has_maximised_widget();
                         let card = s.selection.room_panels.entry(s.selection.room.clone())
                             .or_insert_with(|| SavedRoomPanel::open(RoomPanel::Info));
+                        if matches!(card.page, RoomPanel::Timeline) && !maximised {
+                            *card = SavedRoomPanel::open(RoomPanel::Info);
+                        }
                         if card.cards.as_ref().is_some_and(Vec::is_empty) { card.cards = None; }
                         card.open = true;
                     }
@@ -3076,7 +3089,15 @@ impl Actor {
             }
             Command::ChangeWidgetLayout { room, id, change } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
+                let maximise = matches!(change, widgets::LayoutChange::Maximise);
                 widgets::change_layout(self.timeline(&room)?.room(), &id, change).await?;
+                let can_show_chat = {
+                    let state = self.handle.state.read().unwrap();
+                    state.has_room_panel && state.has_widget_panel
+                };
+                if maximise && can_show_chat {
+                    self.show_widget_chat(&room).await?;
+                }
             }
             Command::PublishWidgetLayout(room) => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
@@ -4060,6 +4081,8 @@ impl Actor {
                 s.room_panel = None;
                 s.threads = Default::default();
                 s.selection.room = id.to_owned();
+                // The widget may have been removed while this room was closed.
+                if !s.has_maximised_widget() { s.sync_widget_chat(); }
                 s.navigation.received = 0;
                 s.room_effect = None;
                 s.selection.home = false;
@@ -4094,7 +4117,7 @@ impl Actor {
         let saved = {
             let s = self.handle.state.read().unwrap();
             s.selection.room_panels.get(room.as_str())
-                .filter(|card| s.has_room_panel && card.open).cloned()
+                .filter(|card| s.has_room_panel && card.open && !matches!(card.page, RoomPanel::Timeline)).cloned()
         };
         self.handle.edit(|s| s.room_panel = saved.as_ref().map(|card| match card.page {
             RoomPanel::Extensions if s.room_widgets.is_none() => RoomPanel::Info,
@@ -4432,13 +4455,16 @@ impl Actor {
                     let people = members(room, &self.handle.media, show_presence).await?;
                     let trust = dm_trust::read(room).await.unwrap_or_default();
                     let widgets = widgets::list(room, &self.deployment, &self.handle).await?;
+                    let mut panel_changed = false;
                     self.handle.edit(|s| {
                         s.dm_trust = trust;
                         if read_marker.is_some() && s.read_marker != read_marker {
                             s.read_marker = read_marker;
                             s.filtered_rows.take();
                         }
+                        let was_maximised = s.has_maximised_widget();
                         s.room_widgets = widgets;
+                        panel_changed = was_maximised != s.has_maximised_widget() && s.sync_widget_chat();
                         s.update_managed_widgets(&self.deployment.integration_manager);
                         (s.members, s.invited_members, s.third_party_invites) = people;
                         if s.room_visibility != visibility {
@@ -4446,6 +4472,7 @@ impl Actor {
                             s.filtered_rows.take();
                         }
                     });
+                    if panel_changed { self.save_selection()?; }
                     self.load_pins();
                     self.read_open_pins();
                 } else {

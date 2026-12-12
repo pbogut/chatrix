@@ -3,7 +3,7 @@ import { Button, Popover, h_flex, v_flex } from "gpui-base";
 import { actionMenu } from "./action-menu.js";
 import { widgetAvatar } from "./avatar.js";
 import { widgetRemoval } from "./widget-removal.js";
-import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, openIntegrationManager, revokeRoomWidgetLoad, roomPanel, selectedRoom, setRoomWidgetPinned, showRoomPanel } from "chatrix";
+import { hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, openIntegrationManager, revokeRoomWidgetLoad, roomPanel, setRoomWidgetPinned, showRoomPanel } from "chatrix";
 import { removeRoomWidget, takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { popoutRoomWidget, widgetPopoutEvent } from "chatrix";
 
@@ -56,11 +56,7 @@ export class WidgetTiles {
       if (canEditInManager) actions.push(menuAction("Edit", () => openIntegrationManager(room, eventId)));
       if (index > 0) actions.push(menuAction("Move left", () => movePinnedRoomWidget(room, id, "left")));
       if (index + 1 < ids.length) actions.push(menuAction("Move right", () => movePinnedRoomWidget(room, id, "right")));
-      const toggleSize = async () => {
-        if (maximised) return setRoomWidgetPinned(room, id, true);
-        await maximiseRoomWidget(room, id);
-        if (selectedRoom() === room) closeRoomPanel();
-      };
+      const toggleSize = () => maximised ? setRoomWidgetPinned(room, id, true) : maximiseRoomWidget(room, id);
       const sizeLabel = maximised ? "Unmaximise" : "Maximise";
       const minimise = () => setRoomWidgetPinned(room, id, false);
       const launch = () => popoutRoomWidget(room, eventId);
@@ -106,8 +102,8 @@ export class WidgetTiles {
           .when(canLoad && width >= 120, el => el.child(button("load-" + id, maximised ? t("Load widget") : t("Load pinned widget: {name}", {name}))
             .p(4).disabled(!!this.busy).on_click((_, cx) => run(cx, () => loadRoomWidget(room, eventId)))
             .child(t("Load widget"))))
-          .when(maximised && !!roomPanel(), el => el.child(button("chat", t("Show chat")).p(6)
-            .on_click(() => closeRoomPanel()).child(t("Show chat")))));
+          .when(maximised && hasRoomPanel() && roomPanel() !== "timeline", el => el.child(button("chat", t("Show chat")).p(6)
+            .on_click(() => showRoomPanel("timeline")).child(t("Show chat")))));
     });
   }
 }

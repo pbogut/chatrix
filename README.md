@@ -246,6 +246,8 @@ Choose **… > Stickers** in the room or thread composer, or press Ctrl+; (Cmd+;
 
 On a pinned widget's title bar, choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions. On narrow cards, open **Options** and choose **Maximise** or **Unpin**.
 
+Use **Chat** in the room header to hide or reopen the conversation beside a maximised widget. Chatrix remembers that choice for this room on this device. **Ctrl+.** toggles the last panel you used. Opening a link to a message brings Chat back.
+
 After you load a pinned or maximised widget, choose **Popout widget** in its title bar to open it in your browser. On narrow cards, look under **Options**. Popout appears only when the widget reports it can run outside the client.
 
 With permission to manage roles, use `/op @user:server` to grant power level 50, or specify another level after the ID. `/deop @user:server` removes the override so the room default applies. Chatrix asks before lowering your own level.

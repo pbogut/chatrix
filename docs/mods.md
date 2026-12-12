@@ -79,6 +79,8 @@ A resizable `"when":"roomDetails"` panel has its handle on the left. It starts a
 
 With a maximised widget, the `"when":"chatTimeline"` column moves to the right. It starts at 420 px or half the available width. Dragging its left edge saves a width for this column on the device, independently of Room info.
 
+In layouts with a room-details slot, `roomPanel()` returns `"timeline"` when that column is beside a maximised widget. `closeRoomPanel()` hides it and `showRoomPanel("timeline")` brings it back. The host reuses the timeline and composer mods. A custom details mod only renders the other cards. Without a details slot, chat stays visible.
+
 ## The mod API
 
 `checkSpelling(text)` checks a draft with this device's enabled local dictionaries and returns misspelled words with UTF-16 ranges. `spellingSuggestions(word)` returns up to eight corrections. Neither operation sends text over the network. The Linux backend uses Enchant; `presentation().spellcheckAvailable` lists installed language tags. An unavailable dictionary is an error, and an empty language list means no checker is available.

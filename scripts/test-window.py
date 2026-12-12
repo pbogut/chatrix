@@ -5732,7 +5732,7 @@ with ExitStack() as cleanup:
         alice.button_bounds("Back to room info", 780, 1120)
         assert "global_panel" not in json.loads(selection.read_text())
         print("PASS: the device history did not open Files. A missing thread root was rejected. The room's People card survived restart and global reset without changing the workshop or laptop.", flush=True)
-        set_local(panel("FilePanel", opened=False))
+        set_local(panel("FilePanel", opened=False), panel("Timeline"), "maximise")
         alice.see("BookmarkHere", left=440)
         assert not json.loads(selection.read_text())["room_panels"][outside]["open"]
         alice.xdo("key", "ctrl+period")

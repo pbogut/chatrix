@@ -354,7 +354,7 @@ declare module "chatrix" {
   export function setTyping(roomId: string, typing: boolean): void;
   /** Other users typing in the selected room. Excludes ignored users. Empty when display is disabled. */
   export function typingUsers(): string[];
-  export type RoomPanel = "info" | "people" | "pins" | "threads" | "files" | "extensions";
+  export type RoomPanel = "info" | "people" | "pins" | "threads" | "files" | "extensions" | "timeline";
   /** Visible attachments in loaded room history, newest first. Guests get an empty list. */
   export function roomFiles(): {items: (Row & {eventId: string; attachment: NonNullable<Row["attachment"]>})[]; atStart: boolean};
   /** Whether a sender's media in this room should be previewed. Check before requesting a thumbnail. */

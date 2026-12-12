@@ -2,13 +2,13 @@ import { View, div, svg } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
 import { avatar, roomAvatar } from "./avatar.js";
 import { compactCount, translator } from "./language.js";
-import { roomListPage, selectedDmTrust } from "chatrix";
+import { hasWidgetPanel, roomListPage, roomWidgets, selectedDmTrust } from "chatrix";
 import { rooms, members, selectedRoom, presentation, roomPanel, hasRoomPanel, showRoomPanel, closeRoomPanel, openRoomSettings, roomSearchOpen, showRoomSearch, threadActivity } from "chatrix";
 
 export default class Header extends View {
   render() {
     const room = rooms().find(r => r.id === selectedRoom());
-    const { colors, fontDelta, language } = presentation();
+    const { colors, fontDelta, language, showRoomActivity } = presentation();
     const t = translator(language);
     const linked = roomListPage().linkedRoom;
     if (linked) return v_flex().size_full().justify_center().px(16).bg(colors.background).text_color(colors.text)
@@ -55,6 +55,10 @@ export default class Header extends View {
       .when(!!room, el => el.child(iconButton("search", t("Search this room"), "search", roomSearchOpen(),
         () => showRoomSearch(!roomSearchOpen()))))
       .when(!!room && hasRoomPanel(), el => el
+        .when(!roomSearchOpen() && hasWidgetPanel() && !!roomWidgets()?.maximised, header => header
+          .child(iconButton("widget-chat", t("Chat"), "chat", panel === "timeline", () => toggle("timeline"))
+            .when(room.markedUnread || (!room.muted && !!(room.notificationCount || room.mentions || (showRoomActivity && room.unread))), b =>
+              b.child(div().absolute().right(3).top(3).w(8).h(8).rounded(4).bg(colors.brand)))))
         .child(iconButton("threads", threadLabel, "threads", panel === "threads", () => toggle("threads"))
           .when(!!activity, d => d.child(div().absolute().right(3).top(3).w(8).h(8).rounded(4)
             .bg(activity.level === "highlight" ? colors.critical : activity.level === "notification" ? colors.brand : colors.muted))))

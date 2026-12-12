@@ -72,6 +72,14 @@ struct CycleLandmark {
 // A 12 px grip between two one-pixel rules.
 const COLLAPSED_WIDTH: f32 = 14.;
 
+#[derive(Clone, Copy)]
+struct RoomLayout {
+    room: bool,
+    details: bool,
+    maximised: bool,
+    timeline: bool,
+}
+
 struct PanelDrag {
     id: String,
     start: Pixels,
@@ -98,6 +106,7 @@ pub struct ChatWindow {
     pending_link: Option<String>,
     preview_open: bool,
     details_open: bool,
+    widget_chat: Option<bool>,
     focus_before_details: Option<FocusHandle>,
     focus_before_search: Option<FocusHandle>,
     focus_before_press: Option<FocusHandle>,
@@ -389,6 +398,7 @@ impl ChatWindow {
             pending_link: None,
             preview_open: false,
             details_open: false,
+            widget_chat: None,
             focus_before_details: None,
             focus_before_search: None,
             focus_before_press: None,
@@ -1154,18 +1164,17 @@ impl ChatWindow {
         &self,
         node: &Node,
         in_column: bool,
-        room: bool,
-        details: bool,
-        maximised: bool,
+        layout: RoomLayout,
         row_width: Option<Rc<Cell<f32>>>,
         cx: &Context<Self>,
     ) -> Div {
         use crate::config::VisibleWhen;
+        let RoomLayout { room, details, maximised, timeline } = layout;
         let visible = |child: &&Node| match child.when {
             Some(VisibleWhen::RoomDetails) => room && details,
             Some(VisibleWhen::Room) => room,
             Some(VisibleWhen::MaximisedWidget) => room && maximised,
-            Some(VisibleWhen::ChatTimeline) => !maximised || !details,
+            Some(VisibleWhen::ChatTimeline) => timeline,
             None => true,
         };
         let thread = node.id == "members" && self.backend.state.read().unwrap().conversation.is_some();
@@ -1186,7 +1195,7 @@ impl ChatWindow {
                         children
                             .iter()
                             .filter(visible)
-                            .map(|n| self.node(n, false, room, details, maximised, measured.clone(), cx)),
+                            .map(|n| self.node(n, false, layout, measured.clone(), cx)),
                     )
                     .when_some(measured, |el, width| {
                         el.on_paint(move |bounds, _, _| width.set(bounds.size.width.into()))
@@ -1196,10 +1205,10 @@ impl ChatWindow {
                 children
                     .iter()
                     .filter(visible)
-                    .map(|n| self.node(n, true, room, details, maximised, None, cx)),
+                    .map(|n| self.node(n, true, layout, None, cx)),
             ),
         }
-        .when(node.id == "chat" || thread, |el| {
+        .when((node.id == "chat" && timeline) || thread, |el| {
             el.on_drop(cx.listener(move |this, paths, _, cx| this.drop_attachment(paths, thread, cx)))
         })
         .when(
@@ -1507,18 +1516,38 @@ impl Render for ChatWindow {
         // Keep the selected card mounted in state for when search ends.
         let details = !preview && state.room_panel.is_some()
             && !(narrow && state.room_search_request.is_some());
-        let maximised = !preview
-            && state.has_widget_panel && state.room_search_request.is_none()
-            && state.room_widgets.as_ref().is_some_and(|w| w.maximised.is_some());
+        let maximised = !preview && state.room_search_request.is_none() && state.has_maximised_widget();
         let room = !state.selection.room.is_empty();
+        let timeline = !maximised || !state.has_room_panel
+            || matches!(state.active_room_panel(), Some(crate::backend::RoomPanel::Timeline));
+        let layout = RoomLayout { room, details, maximised, timeline };
         let requested = state.verification["phase"] == "requested";
         let focus_draft = state.focus_draft.is_some();
         drop(state);
+        // The layout change can remove the focused title button or composer.
+        // Keep window shortcuts reachable without stealing focus from a new target.
+        let widget_chat = maximised.then_some(timeline);
+        if self.widget_chat != widget_chat {
+            self.widget_chat = widget_chat;
+            if self.frame.is_none() && self.share_view.is_none() && self.dialog.is_none()
+                && self.profile_panel.is_none() && self.menu.is_none() && !window.has_active_prompt()
+            {
+                let root = self.chat_focus.clone();
+                let previous = window.focused(cx);
+                window.on_next_frame(move |window, cx| {
+                    if !root.contains_focused(window, cx)
+                        && window.focused(cx).is_none_or(|focus| Some(focus) == previous)
+                    {
+                        root.focus(window, cx);
+                    }
+                });
+            }
+        }
         // Opening a room or thread can mount the composer for the first time.
         // Wait for that frame, but respect any newer focus change.
         if focus_draft
             && let Some(target) = self.backend.state.write().unwrap().focus_draft.take()
-            && !preview && !maximised
+            && !preview && (timeline || target.thread.is_some())
             && let Some(session) = self.backend.media.session_id()
         {
             let tx = self.frame_tx.clone();
@@ -1596,7 +1625,7 @@ impl Render for ChatWindow {
                     }
                     return;
                 }
-                let command = if state.room_panel.is_some() {
+                let command = if state.active_room_panel().is_some() {
                     Command::ShowRoomPanel(None)
                 } else {
                     this.focus_before_press = window.focused(cx);
@@ -1645,7 +1674,7 @@ impl Render for ChatWindow {
                             ),
                         )
                     })
-                    .child(self.node(&self.layout, true, room, details, maximised, None, cx).relative())
+                    .child(self.node(&self.layout, true, layout, None, cx).relative())
                     .when_some(self.profile_panel.as_ref(), |root, panel| {
                         root.child(
                             div()

@@ -688,6 +688,8 @@ At 1120 × 740 with Extensions open, both clients placed the pinned widget pictu
 
 Maximising Fern kept the same title colours and picture position. Options moved to (740, 83). Escape returned focus to Options after a keyboard removal review. At 640 × 740, replacing Fern with Rose cancelled a second review. Deleting Rose after a fresh review left Mint and ForestDraft intact.
 
+Closing Chat beside Fern hid the timeline and composer across restart. Ctrl+. brought back ForestDraft. Searching the room and cancelling restored the closed state. Editing `RightPanel.phases` with `Timeline` closed and reopened Chat. From Pinned messages, View in timeline replaced the list with Chat and highlighted Juniper beside Fern.
+
 When the moderator revoked posting permission while Iris held a screenshot request, Take screenshot disappeared. Chatrix rejected the late image. Restoring permission brought back Dahlia without an attachment.
 
 `--widget-permissions` also edits remembered OpenID choices and room load approvals in the explorer. Resetting the identity decision restored the prompt without losing the approved message type. Holly loaded on one device after restart. A synced denial closed the viewer and resetting both maps restored the load prompt.
