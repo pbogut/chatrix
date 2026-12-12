@@ -5810,6 +5810,11 @@ with ExitStack() as cleanup:
             deployment.write_text(json.dumps({"features": {"feature_video_rooms": True}}))
             alice.start()
             alice.see("Studio")
+            video = until("video room badge", lambda:
+                          alice.accessible_controls("--image-bounds", "This room is a video room", "68", "440").strip())
+            vx, vy, vw, vh = json.loads(video)
+            assert (vx, vw, vh) == (112, 16, 16), video
+            until("visible video icon", lambda: alice.text_ink((101,108,118), f"16x16+{vx}+{vy}"))
             try:
                 until("Home contains ungrouped rooms and DMs", lambda: {"outside", "dm"} <= sidebar_names() and "encrypted" not in sidebar_names())
             except AssertionError:

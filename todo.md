@@ -440,6 +440,8 @@ The header uses 32 px buttons with 24 px icons and 12 px gaps. `--accessibility`
 
 `--presence` checks the 8 px dot on the room list and header avatars. It follows the other person's Online, Away, Busy and Offline states. The deployment can hide both indicators for a specific homeserver with `enable_presence_by_hs_url`.
 
+The room list replaces the dot with a 16 px badge for low priority, video or public rooms, in that order. `--presence` checks the badge as priority and join rules change. `--element-sidebar` checks the camera on Studio.
+
 `--visual` checks that both clients show "alice invited bob" and that Chatrix aligns the invitation with the creator. `--reference` expands and collapses the creation summary beside People, then checks the encryption and history badges in Room info. `--moderation` checks the visible removal, ban, unban and invitation withdrawal notices and their stored reasons. All six `--membership-events` checks passed, including independent resets and a second device.
 
 Ban notices hide the affected name until the reader selects "a user". The reason stays visible. Selecting the name hides it again. Each ban has its own reveal state, which clears on changing rooms or loading a different timeline.

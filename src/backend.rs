@@ -4073,7 +4073,7 @@ impl Actor {
                     dm_presence,
                     call_room: room
                         .room_type()
-                        .is_some_and(|t| t.as_str() == "org.matrix.msc3417.call"),
+                        .is_some_and(|t| matches!(t.as_str(), "org.matrix.msc3417.call" | "io.element.video")),
                     avatar: self.handle.media.avatar(avatar),
                     topic,
                     formatted_topic,

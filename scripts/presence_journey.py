@@ -72,3 +72,31 @@ def run(alice, server, until):
     check("Online", (18, 154, 120), True)
     check("Online", (18, 154, 120))
     print("PASS: disabling presence for Alice's homeserver hid both indicators after restart. Disabling it for a different server restored both.", flush=True)
+
+    def badge(label, color):
+        x, y, w, h = json.loads(until(label, lambda: indicator(label, False)))
+        assert x == 112 and y > 150 and w == h == 16, (label, x, y, w, h)
+        until("visible " + label, lambda: alice.text_ink(color, f"16x16+{x}+{y}"))
+        assert not indicator("Online", False)
+        check("Online", (18, 154, 120), True)
+
+    def priority(action):
+        x, y, w, h = alice.button_bounds("Workshop DM", 68, 440)
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
+        alice.press_button(action + " for Workshop DM")
+
+    def join_rule(rule):
+        api("PUT", "rooms/" + quote(alice.selected(), safe="") + "/state/m.room.join_rules/",
+            {"join_rule":rule}, alice.session()["session"]["access_token"])
+
+    join_rule("public")
+    badge("This room is public", (122, 172, 244))
+    priority("Set low priority")
+    badge("This is a low priority room", (101, 108, 118))
+    assert not indicator("This room is public", False)
+    priority("Restore priority")
+    badge("This room is public", (122, 172, 244))
+    join_rule("invite")
+    check("Online", (18, 154, 120))
+    alice.see("Juniper", left=440)
+    print("PASS: the public globe replaced the list presence dot. Low priority replaced the globe. Restoring priority and closing the room restored the dot. The header kept Bob's presence and the draft survived.", flush=True)

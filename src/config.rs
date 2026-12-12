@@ -549,6 +549,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("threads.svg", include_str!("../defaults/icons/threads.svg")),
         ("history.svg", include_str!("../defaults/icons/history.svg")),
         ("public.svg", include_str!("../defaults/icons/public.svg")),
+        ("low-priority.svg", include_str!("../defaults/icons/low-priority.svg")),
         ("profile.svg", include_str!("../defaults/icons/profile.svg")),
         ("verified.svg", include_str!("../defaults/icons/verified.svg")),
         (

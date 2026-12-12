@@ -15,6 +15,18 @@ export function avatar(ref, name, id, size, square = false) {
 
 export function roomAvatar(room, size, colors, t, rowBackground) {
   const picture = avatar(room.avatar, room.name, room.dmPartner || room.id, size, room.space);
+  if (rowBackground) {
+    const decoration = room.lowPriority ? ["low-priority", "This is a low priority room", colors.secondaryIcon]
+      : room.callRoom ? ["video", "This room is a video room", colors.secondaryIcon]
+      : room.access?.join === "public" ? ["public", "This room is public", colors.infoIcon] : null;
+    if (decoration) {
+      const [icon, label, color] = decoration;
+      return div().relative().flex_none().w(size).h(size).child(picture)
+        .child(div().absolute().right(-10).bottom(0).rounded(10).p(2).bg(rowBackground)
+          .child(div().id("decoration-" + room.id).role("image").accessibility_label(t(label)).tooltip(t(label))
+            .w(16).h(16).text_color(color).child(svg("shipped/icons/" + icon + ".svg").w(16).h(16))));
+    }
+  }
   const state = room.dmPresence;
   if (!state || connection() !== "online") return picture;
   const label = t({online:"Online", unavailable:"Away", offline:"Offline", busy:"Busy"}[state]);
