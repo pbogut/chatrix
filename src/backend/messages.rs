@@ -471,22 +471,24 @@ impl Actor {
                 );
                 target.send_queue().send(content).await?;
             }
-            MessageAction::Reply(body, markdown) => {
-                timeline
-                    .send_reply(text_content(&body, markdown)?, event_id()?)
-                    .await?;
-            }
-            MessageAction::Thread(body, markdown) => {
+            MessageAction::Reply(ref body, markdown) | MessageAction::Thread(ref body, markdown) => {
+                let thread = matches!(action, MessageAction::Thread(..));
                 let reply = Reply {
                     event_id: event_id()?,
-                    enforce_thread: EnforceThread::Threaded(ReplyWithinThread::No),
-                    add_mentions: AddMentions::No,
+                    enforce_thread: if thread {
+                        EnforceThread::Threaded(ReplyWithinThread::No)
+                    } else if row.starts_with("thread-") {
+                        EnforceThread::Threaded(ReplyWithinThread::Yes)
+                    } else {
+                        EnforceThread::MaybeThreaded
+                    },
+                    add_mentions: if thread { AddMentions::No } else { AddMentions::Yes },
                 };
                 let message = timeline
                     .room()
-                    .make_reply_event(text_content(&body, markdown)?, reply)
+                    .make_reply_event(text_content(body, markdown)?, reply)
                     .await?;
-                timeline.send(message.into()).await?;
+                timeline.send_with_extra_content(message.into(), self.send_timing_metadata()).await?;
             }
             MessageAction::Edit(body, markdown) => {
                 ensure!(

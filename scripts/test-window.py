@@ -564,6 +564,10 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"room_directory": {
             "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--send-timing"]:
+        from send_timing_journey import run
+        run(alice, lambda: Desktop("bob", root, cleanup), SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--debug-settings"]:
         from debug_settings_journey import run
         run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until)

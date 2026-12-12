@@ -43,6 +43,7 @@ mod space_people;
 mod space_tree;
 mod search;
 mod send_failures;
+mod send_timing;
 pub(crate) mod source_editor;
 mod thread_activity;
 mod threads;
@@ -577,6 +578,10 @@ impl State {
                 "config":configured, "effective":configured.unwrap_or(true),
             });
         }
+        settings["Performance.addSendMessageTimingMetadata"] = json!({
+            "type":"boolean", "scopes":["config"], "default":false,
+            "config":defaults.send_timing, "effective":defaults.send_timing.unwrap_or(false),
+        });
         let widgets_enabled = self.setting_defaults.widgets != Some(false);
         settings["integrationProvisioning"] = json!({
             "type":"boolean", "scopes":["account"], "default":true,
@@ -1640,10 +1645,11 @@ impl Actor {
                 .edit(|s| s.notice = format!("Opening saved rooms: {error:#}"));
         }
         let activity_handle = self.handle.clone();
+        let mut timings = send_timing::Timings::new(self.deployment.setting_defaults.send_timing);
         client.send_queue().set_enabled(true).await;
         let mut session_changes = client.subscribe_to_session_changes();
         self.sync = Some(tokio::spawn(async move {
-            match send_failures::SendFailures::load(&client).await {
+            match send_failures::SendFailures::load(&client, &mut timings).await {
                 Ok(failures) => activity_handle.edit(|s| {
                     if s.device == device { s.send_failures = failures; }
                 }),
@@ -1702,11 +1708,14 @@ impl Actor {
                 let response = tokio::select! {
                     update = send_updates.recv() => {
                         match update {
-                            Ok(update) => activity_handle.edit(|s| {
-                                if s.device == device { s.send_failures.update(update); }
-                            }),
+                            Ok(update) => {
+                                timings.update(&client, &update);
+                                activity_handle.edit(|s| {
+                                    if s.device == device { s.send_failures.update(update); }
+                                });
+                            }
                             Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                                match send_failures::SendFailures::load(&client).await {
+                                match send_failures::SendFailures::load(&client, &mut timings).await {
                                     Ok(failures) => activity_handle.edit(|s| {
                                         if s.device == device { s.send_failures = failures; }
                                     }),
@@ -2389,7 +2398,8 @@ impl Actor {
                         if mentions {
                             crate::mentions::apply(&mut content);
                         }
-                        timeline.send(RoomMessageEventContent::from(content).into()).await?;
+                        timeline.send_with_extra_content(RoomMessageEventContent::from(content).into(),
+                            self.send_timing_metadata()).await?;
                         self.reveal_after_send(&room, root.as_deref());
                     }
                     messages::ComposerAction::People(action) => {
@@ -2908,6 +2918,7 @@ impl Actor {
                 };
                 let mut text = TextMessageEventContent::plain(&caption);
                 let config = AttachmentConfig {
+                    extra_content: self.send_timing_metadata(),
                     mentions: if mentions {
                         crate::mentions::format_mentions(&mut text.body, &mut text.formatted)
                     } else {

@@ -28,6 +28,7 @@ const settings = [
   ["layout", "layout"],
   ["theme", "theme"],
   ["language", "language"],
+  ["Performance.addSendMessageTimingMetadata", "Performance.addSendMessageTimingMetadata"],
   ["custom_themes", "custom_themes"],
   ["use_system_theme", "use_system_theme"],
   ["useCompactLayout", "useCompactLayout"],
@@ -288,6 +289,7 @@ export class SettingsExplorer {
       const global = "Value: " + display(this.value("global")), effective = "Value in this room: " + display(this.value("effective"));
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + display(definition ? definition.default : !badges)))
         .when(definition?.scopes.length === 1 && definition.scopes[0] === "config", el => el.child(label("Only the deployment can change this setting.")))
+        .when(this.setting[0] === "Performance.addSendMessageTimingMetadata", el => el.child(label("Share the send start time and a separate response time event with the room for messages and attachments.")))
         .when(this.setting[0] === "Spaces.enabledMetaSpaces", el => el.child(label('Replace the group list with an object such as {"home-space":true,"orphans-space":true}. Omitted groups are hidden. "video-rooms-space" requires video rooms.')))
         .when(this.setting[0] === "releaseAnnouncementData", el => el.child(label('Each true flag hides an announcement. Set "room_list_section" to false to see Introducing Sections again. With a device override, Ok dismisses it only here.')))
         .when(this.setting[0] === "RoomList.panelSize" && !definition.locked, el => el.child(label(`Expanded width in pixels, from ${definition.minimum} to ${definition.maximum}. Use null for the layout width.`)))

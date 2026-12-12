@@ -106,6 +106,8 @@ In **Developer tools > Settings explorer**, filter by key to inspect the global 
 
 Filter for `debug_` to log visible row ranges, timeline updates, chat animations or registration steps to the local console. Each switch defaults to off and applies to this device across sign-out. If you set `RUST_LOG`, include `chatrix::debug=debug` to see these entries.
 
+`Performance.addSendMessageTimingMetadata` is off by default. When a deployment enables it in `setting_defaults`, messages and attachments include the send start time. After the homeserver accepts the message, Chatrix sends the response time and message ID to the same room in an `io.element.performance_metric` event. Room members can read both times.
+
 The explorer also stores `breadcrumbs` and `useCustomFontSize` for compatibility with Element. As in Element 1.12.25, neither switch changes the display. Ctrl+K shows recent rooms and `fontSizeDelta` controls the text size.
 
 The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for compatibility with Element. The pinned Element version stores this flag but does not use it to draw badges.

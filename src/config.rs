@@ -168,6 +168,8 @@ impl ServerConfig {
 #[serde(default)]
 pub struct SettingDefaults {
     pub language: Option<String>,
+    #[serde(rename = "Performance.addSendMessageTimingMetadata")]
+    pub send_timing: Option<bool>,
     #[serde(rename = "analyticsOptIn")]
     pub legacy_analytics: Option<bool>,
     #[serde(rename = "notificationsEnabled")]

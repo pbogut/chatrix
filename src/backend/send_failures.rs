@@ -10,12 +10,13 @@ use matrix_sdk::{
 pub struct SendFailures(BTreeMap<String, BTreeSet<String>>);
 
 impl SendFailures {
-    pub async fn load(client: &Client) -> Result<Self> {
+    pub(super) async fn load(client: &Client, timings: &mut super::send_timing::Timings) -> Result<Self> {
         let mut failures = Self::default();
         for id in client.state_store().load_rooms_with_unsent_requests().await? {
             let Some(room) = client.get_room(&id) else { continue };
             let (echoes, _) = room.send_queue().subscribe().await?;
             for echo in echoes {
+                timings.track(&id, &echo);
                 if matches!(echo.content, LocalEchoContent::Event { send_error: Some(_), .. }
                     | LocalEchoContent::Redaction { send_error: Some(_), .. })
                 {
