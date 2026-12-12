@@ -3631,8 +3631,10 @@ with ExitStack() as cleanup:
             with urlopen(Request(history_url, data, owner_headers, method="PUT")):
                 pass
         set_history("world_readable")
-        icons = until("public room and public history shown separately", lambda:
-                      found if len(found := header_icons(bob)) == 2 else None)
+        # Wait for the second icon before measuring the first. Its position changes
+        # when the title shrinks to make room for both.
+        until("public history icon", lambda: bob.accessible_controls("--image-bounds", "Anyone can see history").strip())
+        icons = header_icons(bob)
         globe, profile = icons["Public room"], icons["Anyone can see history"]
         assert globe[2:] == profile[2:] == [16, 16] and profile[0] == globe[0] + 22, icons
         assert 440 < globe[0] < profile[0] < 784 and globe[1] == profile[1] < 48, icons
@@ -4313,8 +4315,11 @@ with ExitStack() as cleanup:
         alice.start()
         until("deployment IRC column in 12 hour format", lambda: any(t.endswith(("am", "pm")) for t in irc_clocks(alice)))
         def sender_column(device):
-            word = device.see("Timekeeper", left=440, right=1119)
-            assert 90 < int(word["top"]) < 655, word
+            # The composer can still contain the text for a frame after Send.
+            def timeline_word():
+                word = device.see("Timekeeper", left=440, right=1119)
+                return word if 90 < int(word["top"]) < 655 else None
+            word = until("Timekeeper in the IRC timeline", timeline_word)
             return int(word["left"]), int(word["top"]) + 5
         setting(laptop, "Appearance", "IRC")
         laptop_column = sender_column(laptop)[0]

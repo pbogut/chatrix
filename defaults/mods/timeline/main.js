@@ -133,14 +133,15 @@ function encryptionNotice(row, room, colors, fontDelta, t) {
   }
   const alert = warning || unsupported;
   const enable = t("Enable encryption in settings");
+  const detailHeight = `${Math.round(20 * (13 + fontDelta) / 13)}px`;
   return h_flex().w_full().max_w(600).items_start().gap(8).rounded(8).p(12).bg(colors.eventCard)
     .child(svg(alert ? "shipped/icons/alert.svg" : "shipped/icons/lock.svg").w(16).h(16).mt(4).flex_none()
       .text_color(alert ? colors.critical : colors.text))
     .child(v_flex().flex_1().min_w(0)
-      .child(div().font_semibold().text_size(15 + fontDelta).child(title))
-      .child(div().text_size(14 + fontDelta).child(detail))
+      .child(div().font_semibold().text_size(15 + fontDelta).line_height(`${Math.round(22 * (15 + fontDelta) / 15)}px`).child(title))
+      .child(div().text_size(13 + fontDelta).line_height(detailHeight).child(detail))
       .when(warning && room.access.canEnableEncryption, el => el.child(Button.new("intro-enable").item_action("intro-enable")
-        .accessibility_label(enable).justify_start().cursor_pointer().underline().font_semibold().text_size(14 + fontDelta)
+        .accessibility_label(enable).justify_start().cursor_pointer().underline().font_semibold().text_size(13 + fontDelta).line_height(detailHeight)
         .focus(b => b.bg(colors.selected)).child(enable))));
 }
 
@@ -728,16 +729,16 @@ export default class Timeline extends View {
       const gutter = layout === "group" && !tight;
       const wideGroup = gutter && !stateNotice;
       const clockSize = Math.max(9, Math.round(10 * (16 + fontDelta) / 16));
-      const clockSpace = wideGroup || stateNotice && !compact ? 64 : compact ? 44 : 56;
-      const sideClock = layout === "group" && !(stateNotice && (compact || encryption))
+      const clockSpace = encryption ? 46 : wideGroup || stateNotice && !compact ? 64 : compact ? 44 : 56;
+      const sideClock = layout === "group" && !(stateNotice && compact) && !(encryption && tight)
         && clockSize * (twelveHour ? 4.4 : 3) <= clockSpace;
       const showTime = timestamps || layout === "irc" || index === count - 1
         || this.hoveredRow === r.id || this.focusedRow === r.id || this.target === r.id;
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
       const withClock = line => line.relative().child(div().absolute()
-        .left(clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
-        .top(grouped || stateNotice ? 2 : wideGroup ? 44 : compact ? 23 : 35).child(clock));
+        .left(encryption ? 18 : clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
+        .top(encryption ? 26 : grouped || stateNotice ? 2 : wideGroup ? 44 : compact ? 23 : 35).child(clock));
       const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
       const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(0).child(receipt));
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
@@ -796,7 +797,7 @@ export default class Timeline extends View {
            .child(senderName(r, name, fontDelta).w(nameWidth).flex_none().justify_end().text_size(13 + fontDelta)))
           .when(stateNotice && !encryption, el => el.pl(inset))
           .when(encryption, el => el.pl(tight ? 24 : 64).pr(tight ? 16 : 156))
-         .when(encryption, el => el.py(compact ? 4 : 12))
+          .when(encryption, el => el.py(compact ? 4 : 10))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size).flex_none()
           : stateNotice ? avatar(r.avatar, name, r.sender, size) : senderAvatar(r, name, size, colors, t)))
         .child(body)

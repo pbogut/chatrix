@@ -232,6 +232,7 @@ def capture_chatrix(app, output, until):
                     explore = app.button_bounds("Explore public rooms")
                     assert explore[0] - jump[0] - jump[2] == 8 and explore[1:] == [jump[1], 36, 36], (jump, explore)
             if view != "home":
+                app.xdo("mousemove", "--window", app.window, width - 8, 8)
                 left = 440 if width == 1120 else 82
                 assert app.button_bounds("Open room settings") == [left + 18, 12, 40, 40]
                 controls = [app.button_bounds(label) for label in ("Search this room", "Threads", "Room info")]
@@ -314,9 +315,9 @@ def capture_chatrix(app, output, until):
                 tx, ty, _, th = app.button_bounds("Add a topic")
                 ix, iy, _, ih = app.button_bounds("Invite to Lab")
                 assert ix == tx and abs(iy - ty - th - 28) <= 1 and ih == 40, (tx, ty, th, ix, iy, ih)
-                left = 515 if width == 1120 else 144
+                photo_left = left + 75
                 until("Bob's photo in the group header",
-                      lambda: app.color_area((42,191,206), f"{width-left}x60+{left}+0") > 120)
+                      lambda: app.color_area((42,191,206), f"{width-photo_left}x60+{photo_left}+0") > 120)
             if view == "home":
                 x, y, w, h = app.button_bounds(ADD_PHOTO)
                 assert (w, h) == (52, 52)
@@ -377,6 +378,23 @@ def capture_chatrix(app, output, until):
             subprocess.run(["convert", reference, path, "+append", output / ("pair-" + basename)], check=True)
             if view != "home":
                 check_encryption_card(reference, path, theme, view, width)
+            if view == "room":
+                def clock_count():
+                    return sum(s.startswith("Go to message: ") for s in json.loads(app.accessible_controls("--text")))
+                until("only the latest clock before hover", lambda: clock_count() == 1)
+                picture = app.button_bounds("View room picture: Encrypted workshop")
+                title = app.see("Encryption", left=left)
+                y = int(title["top"]) + int(title["height"]) // 2
+                area = f"46x24+{left+18}+{y-12}"
+                background = (16,19,23) if theme == "dark" else (255,255,255)
+                blank = app.color_area(background, area)
+                app.xdo("mousemove", "--window", app.window, int(title["left"]) + 10, y)
+                until("hover shows the encryption event clock", lambda: clock_count() == 2)
+                assert app.button_bounds("View room picture: Encrypted workshop") == picture
+                until("clock beside the encryption title", lambda: app.color_area(background, area) < blank - 40)
+                app.xdo("mousemove", "--window", app.window, width - 8, 8)
+                until("leaving hides only the encryption clock", lambda: clock_count() == 1)
+                assert app.color_area(background, area) == blank
             if view == "dm" and width == 640:
                 app.press_button("bob (@bob:chatrix.test)")
                 app.button_bounds("Verify identity")
