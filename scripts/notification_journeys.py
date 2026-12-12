@@ -139,6 +139,47 @@ def desktop_prompt(alice, bob, new_device, api, until):
     assert api(bob, target) == {"is_silenced": False, "other.client": 7}
     print("PASS: only the laptop showed a silent private banner after restart. Resetting message previews revealed Tulip without sound. Resetting sound and banners restored the 740 Hz chime and the deployment's no-banner policy.", flush=True)
 
+    other_target = target.rsplit(".", 1)[0] + "." + bob.session()["session"]["device_id"]
+    other_settings = api(bob, other_target)
+    laptop.edit_device_only("notificationsEnabled", True, "true")
+    laptop.edit_device_only("deviceNotificationsEnabled", False, "false")
+    assert api(bob, target) == {"is_silenced": True, "other.client": 7}
+    close(laptop)
+    laptop.start()
+    laptop.see("Primrose", left=440)
+    laptop.open_settings()
+    laptop.press_button("Notifications")
+    laptop.button_bounds("Notifications for this device: off")
+    laptop.press_button("Back to chat")
+    laptop.audio_capture.unlink(missing_ok=True)
+    muted = notify("MutedPeony")
+    until("muted mention in the account feed", lambda: any(
+        n["event"]["event_id"] == muted for n in api(bob, "notifications?limit=20")["notifications"]))
+    laptop.press_button(until("muted DM synced", lambda: next((b for b in buttons(laptop)
+        if b.startswith("Workshop DM,") and "mentions" in b), None)))
+    laptop.see("MutedPeony", left=440)
+    assert "MutedPeony" not in history() and not laptop.audio_capture.exists()
+    laptop.press_button(until("back to workshop", lambda: next((b for b in buttons(laptop)
+        if b.startswith("Encrypted workshop")), None)))
+    laptop.see("Primrose", left=440)
+    api(bob, target, "PUT", {"is_silenced": True, "other.client": {"keep": 8}})
+    laptop.edit_device_only("deviceNotificationsEnabled", None, "true")
+    assert api(bob, target) == {"other.client": {"keep": 8}}
+    close(laptop)
+    laptop.start()
+    laptop.see("Primrose", left=440)
+    laptop.open_settings()
+    laptop.press_button("Notifications")
+    laptop.button_bounds("Notifications for this device: on")
+    laptop.button_bounds("Desktop notifications: on")
+    laptop.press_button("Back to chat")
+    notify("RestoredOrchid")
+    until("session reset restored banners", lambda: "RestoredOrchid" in history())
+    until("session reset restored sound", lambda: recorded_tone(laptop.audio_capture, 740))
+    assert api(bob, target) == {"other.client": {"keep": 8}}
+    assert api(bob, other_target) == other_settings
+    print("PASS: muting this session stopped both sound and banners across restart. The account still received Peony. Null removed only is_silenced, kept the other session intact and restored Orchid's banner and chime after restart.", flush=True)
+
 
 def recorded_tone(path, frequency):
     import array

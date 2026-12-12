@@ -115,7 +115,7 @@ impl ChatWindow {
     fn deliver_notifications(&mut self, window: &Window, cx: &App) {
         let mut state = self.backend.state.write().unwrap();
         for notice in std::mem::take(&mut state.desktop_notices) {
-            if state.device_notifications_enabled != Some(true)
+            if state.device_notifications_enabled() != Some(true)
                 || (window.is_window_active()
                     && self.frame.is_none()
                     && self.share_view.is_none()

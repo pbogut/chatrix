@@ -90,6 +90,8 @@ All 20 `--guest` GUI checks pass. An unjoined event link opens its highlighted o
 
 The explorer edits desktop banners, message text and sound independently. `--notification-prompt` checked both devices after restart. Resetting previews restored the message text on a silent laptop. Resetting sound and banners restored the 740 Hz chime and the deployment's no-banner setting. The remote session switch and its extra field stayed intact.
 
+`--notification-prompt` also checks the session switch itself. Muting `deviceNotificationsEnabled` suppresses banners and sound after restart. The server still receives the mention. Reset removes only `is_silenced` from the selected notification target and restores delivery after restart.
+
 Rust polls the open preview's newest text page every five seconds while online. `linkedRoomPreviewUpdate()` exposes a revision, page or error to mods. The live backend test receives new and redacted messages, then closes the link and verifies that the snapshot stays cleared. Route generations reject stale responses, and signing out stops the watcher.
 
 `--guest` checks live text previews. The latest page updates without Refresh, including edits and redactions. Reading older history keeps its position until New messages is pressed. A distinctly named personal timeline receives updates through the same API. Rich content remains open.

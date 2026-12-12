@@ -8,6 +8,7 @@ const settings = [
   ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
   ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
   ["sendReadReceipts", "sendReadReceipts"],
+  ["deviceNotificationsEnabled", "deviceNotificationsEnabled"],
   ...desktopNotifications.map(key => [key, key]),
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
   ["Notifications.showbold", "Notifications.showbold"],
@@ -92,7 +93,7 @@ export class SettingsExplorer {
   }
   save(cx) {
     const [name, key] = this.setting, scope = this.scope;
-    const definition = details(this.room).scopedSettings[name];
+    const state = details(this.room), definition = state.scopedSettings[name];
     let value;
     try {
       if (definition?.locked || definition && !definition.scopes.includes(scope))
@@ -120,6 +121,9 @@ export class SettingsExplorer {
         } else if (name === "crawlerSleepTime") {
           if (value === null) await perform("crawlerDelay");
           else await perform("crawlerDelay", stored);
+        } else if (name === "deviceNotificationsEnabled") {
+          if (value === null) await perform("sessionNotifications", state.device);
+          else await perform("sessionNotifications", state.device, value);
         } else if (desktopNotifications.includes(name)) {
           if (value === null) await perform("desktopNotifications", name);
           else await perform("desktopNotifications", name, value);
@@ -165,6 +169,7 @@ export class SettingsExplorer {
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition?.default ?? !badges)))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
+        .when(this.setting[0] === "deviceNotificationsEnabled", el => el.child(label("This controls banners and sounds for this session. Other sessions can also change it.")))
         .when(this.setting[0] === "fontSizeDelta", el => el.child(label(`Text size: ${16 + definition.effective} px. Enter a change from the 16 px default.`)))
         .when(this.setting[0] === "systemFont", el => el.child(label("Set useSystemFont to true to apply this list of font families.")))
         .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))

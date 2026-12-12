@@ -67,6 +67,7 @@ pub use rooms::{OtherRoom, ReadPosition, RoomAction, SpaceLink};
 
 use crate::{
     config::{SavedRoomPanel, Selection, write_file},
+    desktop::{DeviceNotificationChange, DeviceNotifications},
     session::Account,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -273,7 +274,7 @@ pub struct State {
     pub desktop_settings: crate::desktop::NotificationSettings,
     desktop_notifications_supported: bool,
     notification_prompt_title: Option<&'static str>,
-    pub device_notifications_enabled: Option<bool>,
+    device_notifications: Option<DeviceNotifications>,
     pub desktop_notices: Vec<crate::desktop::Notice>,
     pub private_receipts_supported: Option<bool>,
     pub timezone_publishing_supported: Option<bool>,
@@ -472,6 +473,9 @@ impl State {
         self.desktop_settings.enabled.or(self.setting_defaults.desktop_notifications)
             .unwrap_or_else(|| self.push_enabled())
     }
+    pub fn device_notifications_enabled(&self) -> Option<bool> {
+        self.device_notifications.map(DeviceNotifications::enabled)
+    }
     fn push_enabled(&self) -> bool {
         self.push_rules.as_ref().and_then(|rules| rules.override_.get(".m.rule.master"))
             .is_some_and(|rule| !rule.enabled || rule.actions.iter().any(|a| a.should_notify()))
@@ -498,6 +502,13 @@ impl State {
         );
         self.add_preview_settings(&mut settings, room);
         let desktop = self.desktop_settings;
+        settings["deviceNotificationsEnabled"] = json!({
+            "type":"boolean", "scopes":["device"], "default":true,
+            "device":self.device_notifications.and_then(DeviceNotifications::choice),
+            "effective":self.device_notifications_enabled(),
+            "locked":self.guest || self.device_notifications.is_none(),
+            "lockReason":"Waiting for a signed-in notification target.",
+        });
         settings["notificationsEnabled"] = json!({
             "type":"boolean", "scopes":["device", "config"], "default":false,
             "device":desktop.enabled, "config":self.setting_defaults.desktop_notifications,
@@ -680,7 +691,7 @@ pub enum Command {
         device: String,
         room: Option<String>,
     },
-    SessionNotifications(String, bool),
+    SessionNotifications(String, Option<bool>),
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
     ChangePassword(String, String),
@@ -1641,28 +1652,27 @@ impl Actor {
                             .state
                             .read()
                             .unwrap()
-                            .device_notifications_enabled
+                            .device_notifications
                             .is_none();
                         let local = if let Some(event) = r.account_data.iter().find(|e| {
                             e.get_field::<String>("type").ok().flatten().as_ref()
                                 == Some(&notification_type)
                         }) {
                             event
-                                .get_field::<Value>("content")
+                                .get_field::<DeviceNotifications>("content")
                                 .ok()
                                 .flatten()
-                                .map(|v| !v["is_silenced"].as_bool().unwrap_or(false))
                         } else if register && !guest {
-                            crate::desktop::set_device_enabled(&client, &device, None)
+                            crate::desktop::set_device_enabled(&client, &device, DeviceNotificationChange::Register)
                                 .await
                                 .ok()
                         } else {
                             None
                         };
-                        if let Some(enabled) = local {
+                        if let Some(settings) = local {
                             activity_handle.edit(|s| {
                                 if s.device == device {
-                                    s.device_notifications_enabled = Some(enabled);
+                                    s.device_notifications = Some(settings);
                                 }
                             });
                         }
@@ -1682,7 +1692,7 @@ impl Actor {
                             activity_handle.edit(|s| {
                                 if s.device == device
                                     && (s.desktop_banners_enabled() || s.desktop_settings.sound())
-                                    && s.device_notifications_enabled == Some(true)
+                                    && s.device_notifications_enabled() == Some(true)
                                 {
                                     s.desktop_notices.extend(crate::desktop::collect(
                                         &r,
@@ -2651,10 +2661,11 @@ impl Actor {
             Command::AuthorizeLoginQr => return Ok(json!(self.login_provider_url().await?)),
             Command::CheckLoginCode(code) => self.check_login_code(&code).await?,
             Command::SessionNotifications(id, enabled) => {
-                crate::desktop::set_device_enabled(client, &id, Some(enabled)).await?;
+                ensure!(enabled.is_some() || self.matches(&id), "only this session can reset its notification preference");
+                let settings = crate::desktop::set_device_enabled(client, &id, DeviceNotificationChange::Set(enabled)).await?;
                 self.handle.edit(|s| {
                     if s.device == id {
-                        s.device_notifications_enabled = Some(enabled);
+                        s.device_notifications = Some(settings);
                     }
                 });
             }
@@ -2669,8 +2680,8 @@ impl Actor {
                     return Ok(Value::Null);
                 }
                 let key = if enable {
-                    crate::desktop::set_device_enabled(client, &device, Some(true)).await?;
-                    self.handle.edit(|s| s.device_notifications_enabled = Some(true));
+                    let target = crate::desktop::set_device_enabled(client, &device, DeviceNotificationChange::Set(Some(true))).await?;
+                    self.handle.edit(|s| s.device_notifications = Some(target));
                     "notificationsEnabled"
                 } else {
                     "notifications_hidden"
@@ -2709,7 +2720,7 @@ impl Actor {
                 let (banners, sound) = {
                     let state = self.handle.state.read().unwrap();
                     ensure!(
-                        state.device_notifications_enabled == Some(true),
+                        state.device_notifications_enabled() == Some(true),
                         "notifications are off for this session"
                     );
                     let rules = state
@@ -2762,7 +2773,7 @@ impl Actor {
                             let s = state.read().unwrap();
                             s.device == device
                                 && s.desktop_settings.sound()
-                                && s.device_notifications_enabled == Some(true)
+                                && s.device_notifications_enabled() == Some(true)
                         };
                         if enabled && let Err(e) = crate::desktop::play_sound(bytes) {
                             eprintln!("Could not play notification sound: {e}");

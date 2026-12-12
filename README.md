@@ -264,6 +264,8 @@ In an encrypted room, **Room settings > Security & Privacy** lets you change the
 
 **Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.
 
+**Notifications for this device** mutes both banners and sounds for this session. You can also change it from another device in **Sessions**. Reset `deviceNotificationsEnabled` to `null` in the settings explorer to allow delivery again using your existing banner and sound choices.
+
 **Labs > New notification settings** groups the individual rules into three levels: all messages, direct messages plus mentions and keywords, or mentions and keywords only. If existing rules disagree, Chatrix asks before combining them. Enabling the beta on one device leaves other devices' settings screens alone. Changes to push rules apply to the account.
 
 To use a different sound for a room, open **Room settings > Notifications > Notification sound**, browse for an audio file and choose **Save sound**. This setting follows your Matrix account. **Reset** removes the room override.

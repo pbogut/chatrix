@@ -1834,7 +1834,7 @@ pub fn account(
                     "notificationBodyEnabled":s.desktop_settings.show_body(),
                     "audioNotificationsEnabled":s.desktop_settings.sound(),
                 },
-                "deviceNotificationsEnabled":s.device_notifications_enabled,
+                "deviceNotificationsEnabled":s.device_notifications_enabled(),
                 "ignoredUsers":s.ignored_users,
                 "hideInviteAvatars":s.hide_invite_avatars,
                 "urlPreviews":s.url_preview_settings(room),
@@ -2027,7 +2027,7 @@ pub fn account(
                     })
                 }
                 "desktopNotifications" => Command::DesktopNotifications(arg(1)?, if args.len() > 2 { Some(args.boolean(2)?) } else { None }),
-                "sessionNotifications" => Command::SessionNotifications(arg(1)?, args.boolean(2)?),
+                "sessionNotifications" => Command::SessionNotifications(arg(1)?, if args.len() > 2 { Some(args.boolean(2)?) } else { None }),
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(
                     (2..args.len()).map(arg).collect::<Result<_, _>>()?,
