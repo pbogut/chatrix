@@ -225,6 +225,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         manager = subprocess.Popen(wm_args, env=self.env, stderr=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL)
         cleanup.callback(stop, manager)
+        until("Openbox supports window activation", lambda:
+              "_NET_ACTIVE_WINDOW" in self.run("xprop", "-root", "_NET_SUPPORTED").stdout)
         self.start()
 
     def start(self, *args):
@@ -3978,7 +3980,11 @@ with ExitStack() as cleanup:
         invite_data("tags/m.favourite", {})
         invite_action("Unfavourite Aster")
         assert invite_data("tags")["tags"] == {"u.botany":{"order":0.41}}
-        invite_action("Move Aster to section")
+        invite_options()
+        alice.press_button("Move Aster to section")
+        alice.button_bounds("New section for Aster")
+        assert "Leave Aster" in json.loads(alice.accessible_controls())
+        assert alice.selected() == ROOM and membership(targets[0]) == "invite"
         alice.press_button("New section for Aster")
         alice.click("name", left=70, right=438)
         alice.xdo("type", "Wildflowers")
@@ -5199,6 +5205,13 @@ with ExitStack() as cleanup:
             focus_key("Tab", "More Options: Encrypted workshop")
             focus_key("Return", "Mark Encrypted workshop as unread")
             focus_key("Up", "Leave Encrypted workshop")
+            focus_key("Up", "Move Encrypted workshop to section")
+            focus_key("Right", "New section for Encrypted workshop")
+            focus_key("Left", "Move Encrypted workshop to section")
+            focus_key("Return", "New section for Encrypted workshop")
+            focus_key("Escape", "Move Encrypted workshop to section")
+            assert "New section for Encrypted workshop" not in json.loads(alice.accessible_controls())
+            print("PASS: Right and Enter opened Move to. Left and Escape returned to the parent menu without changing sections.", flush=True)
             focus_key("Home", "Mark Encrypted workshop as unread")
             focus_key("Down", "Favourite Encrypted workshop")
             focus_key("Escape", "Encrypted workshop")

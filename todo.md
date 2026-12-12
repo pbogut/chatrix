@@ -340,6 +340,8 @@ Right-click opens the room menu at the pointer. `--sections` checks that the DM 
 
 Shift+F10 and Menu open that menu at the focused row. List buttons can request their window coordinates for individual keyboard shortcuts with `item_key_action(keystroke, key, true)`.
 
+Move to opens a submenu beside the room menu. `--visual` compares the 200 px panel with Element and clicks New section. Cancel restores the submenu. `--keyboard` enters with Right or Enter and returns with Left or Escape. `--sections` clicks Grove and checks the selected state after moving Larch there.
+
 `--invites` mutes a pending invitation from its bell. After restart the Invites filter shows the saved choice. Match default settings removes the account rule. Both actions leave the invitation pending and the workshop open.
 
 The invitation's More Options menu copies a link, clears a manual unread flag without sending a receipt and opens confirmation before declining. Invitation sync omits room tags, so Rust caches them and refreshes them on menu open and after edits. `--invites` moves Aster through Favourites, Low priority and Wildflowers, checks a remote favourite and preserves an unrelated tag. `--visual` compares both shortcuts and six actions with Element.

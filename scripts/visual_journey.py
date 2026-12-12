@@ -67,6 +67,10 @@ def check_join_line(reference, actual, theme, width):
 def capture_element(page, shot):
     from playwright.sync_api import expect
 
+    # A session reminder can arrive between captures and cover the first room.
+    later = page.get_by_role("button", name="Later", exact=True)
+    page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
+
     def capture_sizes(theme, view):
         for width in WIDTHS:
             page.set_viewport_size({"width": width, "height": HEIGHT})
@@ -106,10 +110,6 @@ def capture_element(page, shot):
             if theme == "dark" and width == 1120 and view == "home":
                 item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
                 expect(item.get_by_test_id("notification-decoration")).to_contain_text("1")
-                # Dismissing a session reminder in shot() moves the pointer.
-                later = page.get_by_role("button", name="Later", exact=True)
-                if later.is_visible():
-                    later.click()
                 item.hover()
                 more = item.get_by_role("button", name="More Options")
                 bell = item.get_by_role("button", name="Notification options")
@@ -479,6 +479,27 @@ def capture_chatrix(app, output, until):
                     assert app.button_bounds("Mark Workshop DM as read")[:2] == [rx + 8, ry + 18]
                     assert app.button_bounds("Workshop DM, 1 mentions") == before
                     app.run("import", "-window", app.window, str(output / "chatrix-room-context-menu.png"))
+                    dx, dy, dw, dh = app.button_bounds("Move Workshop DM to section")
+                    app.xdo("mousemove", "--window", app.window, dx + dw // 2, dy + dh // 2)
+                    nx, ny, nw, nh = app.button_bounds("New section for Workshop DM")
+                    assert (nx, ny, nw, nh) == (dx + dw + 16, dy, 184, 40), (dx, dy, dw, dh, nx, ny, nw, nh)
+                    assert app.button_bounds("Workshop DM, 1 mentions") == before
+                    app.run("import", "-window", app.window, str(output / "chatrix-room-move-menu.png"))
+                    ax, ay, aw, ah = app.button_bounds("Notifications for Workshop DM")
+                    app.xdo("mousemove", "--window", app.window, ax + aw // 2, ay + ah // 2)
+                    until("hovering another action closed only Move to", lambda:
+                          "New section for Workshop DM" not in json.loads(app.accessible_controls()))
+                    assert app.button_bounds("Move Workshop DM to section") == [dx, dy, dw, dh]
+                    app.xdo("mousemove", "--window", app.window, dx + dw // 2, dy + dh // 2)
+                    app.button_bounds("New section for Workshop DM")
+                    app.xdo("mousemove", "--window", app.window, nx + nw // 2, ny + nh // 2, "click", 1)
+                    app.button_bounds("Cancel section")
+                    app.press_button("Cancel section")
+                    app.button_bounds("New section for Workshop DM")
+                    print("PASS: hovering Move to showed New section beside the DM menu. A real click opened the form and Cancel restored both menus.", flush=True)
+                    app.xdo("key", "Escape")
+                    until("Escape returned to Move to", lambda:
+                          "Move Workshop DM to section" in json.loads(app.accessible_controls("--focused")))
                     app.xdo("key", "Escape")
                     until("dismissed context menu", lambda: "Close menu for Workshop DM" not in json.loads(app.accessible_controls()))
                     print("PASS: right-click opened the context menu at the pointer. The DM stayed in place.", flush=True)

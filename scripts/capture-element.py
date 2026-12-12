@@ -371,7 +371,7 @@ def capture(root, output, mode):
                     def shot(name):
                         later = page.get_by_role("button", name="Later", exact=True)
                         if later.is_visible():
-                            later.click()
+                            later.evaluate("button => button.click()")
                             expect(later).to_be_hidden()
                         if mode not in ("--section-announcement", "--sections") and page.get_by_text("Introducing Sections", exact=True).is_visible():
                             page.get_by_role("button", name="Ok", exact=True).evaluate_all(

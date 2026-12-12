@@ -1,5 +1,5 @@
 import { View, div, list, svg } from "gpui-kit";
-import { v_flex, h_flex, Button, Toggle, Input, InputState, Popup, Popover, Scrollbar } from "gpui-base";
+import { v_flex, h_flex, Button, Toggle, Input, InputState, Popup, Popover, Scrollbar, ScrollHandle } from "gpui-base";
 import { avatar, roomAvatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
@@ -31,6 +31,8 @@ export default class Rooms extends View {
     this.searchFocus = cx.focus_handle();
     this.roomFocus = cx.focus_handle();
     this.rowItems = Array.from({length:12}, () => cx.focus_handle());
+    this.moveItems = [];
+    this.moveScroll = ScrollHandle.new();
     this.composeItems = Array.from({length:3}, () => cx.focus_handle());
     this.spaceItems = Array.from({length:4}, () => cx.focus_handle());
     this.announcementFocus = cx.focus_handle();
@@ -73,9 +75,8 @@ export default class Rooms extends View {
   roomMenu(id, notifications, cx, anchor) {
     this.contextRoom = id;
     this.notificationRoom = notifications ? id : null;
-    this.rowAnchor = {...anchor, list:this.listContext};
+    this.rowAnchor = {...anchor, list:this.listContext, move:null};
     this.rowItems[0].focus();
-    this.movingRoom = null;
     this.notice = "";
     if (!notifications && otherRooms().some(r => r.id === id && r.membership === "invited")) {
       const current = this.rowAnchor;
@@ -106,7 +107,10 @@ export default class Rooms extends View {
         if (event.key === "escape" || event.key === "tab") {
           this.closeRowMenu(cx, anchor, true);
           cx.stop_propagation();
-        } else this.menuKey(event, cx, this.rowItems, count);
+        } else if (this.menuKey(event, cx, this.rowItems, count) !== undefined && anchor.move) {
+          anchor.move = null;
+          cx.notify();
+        }
       });
   }
   rowPopup(choices, colors) {
@@ -114,8 +118,67 @@ export default class Rooms extends View {
     return Popup.new("room-options-popup", div()).absolute()
       .anchor_position(anchor.x, anchor.context ? anchor.y : anchor.y + anchor.height + 8)
       .content(choices.px(7).py(17).rounded(12).border(1).border_color(colors.border)
-        .bg(colors.panel).shadow_lg().on_mouse_down_out((_, cx) => this.closeRowMenu(cx, anchor, false))
+        .bg(colors.panel).shadow_lg().on_mouse_down_out((_, cx) => {
+          if (!anchor.move?.hovered) this.closeRowMenu(cx, anchor, false);
+        })
         .when(!!this.notice, el => el.child(div().max_w(240).text_color(colors.critical).child(this.notice))));
+  }
+  moveMenu(trigger, focus, room, currentSection, prefs, t, run) {
+    const {colors, fontDelta} = prefs, anchor = this.rowAnchor;
+    const open = (cx, keyboard) => {
+      if (!anchor.move) {
+        const sections = roomListSections().filter(section => section.spaceId !== null);
+        while (this.moveItems.length <= sections.length) this.moveItems.push(cx.focus_handle());
+        anchor.move = {sections};
+        this.moveScroll.scroll_to_item(0);
+      }
+      (keyboard ? this.moveItems[0] : focus).focus();
+      cx.notify();
+    };
+    const button = div().id("move-trigger").px(8)
+      .on_hover((over, cx) => { if (over && !anchor.move) open(cx, false); })
+      .on_key_down((event, cx) => {
+        if (event.keystroke === "right") { open(cx, true); cx.stop_propagation(); }
+        else if (anchor.move && ["left", "escape"].includes(event.keystroke)) {
+          anchor.move = null; cx.notify(); cx.stop_propagation();
+        }
+      })
+      .child(trigger.w_full().on_click((_, cx) => open(cx, true))
+        .when(!!anchor.move, el => el.bg(colors.selected)));
+    const {width, height} = window.viewport_size();
+    const popup = Popup.new("move-section-popup", button).mx(-8)
+      .anchor(anchor.x + 204 + 200 + 8 <= width ? "left_center" : "right_center");
+    const move = anchor.move;
+    if (!move) return popup;
+    const {sections} = move;
+    const item = (control, i, name) => control.track_focus(this.moveItems[i])
+      .min_h(40).flex_none().px(8).gap(8).rounded(6).cursor_pointer()
+      .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+      .child(div().min_w(0).flex_1().truncate().child(name));
+    const choices = v_flex().id("move-room-scroll").w(200).max_h(height - 16).overflow_y_scrollbar()
+      .track_scroll(this.moveScroll).px(7).py(17).rounded(12).border(1).border_color(colors.border)
+      .bg(colors.panel).text_size(15 + fontDelta).text_color(colors.listText).shadow_lg()
+      .on_hover(over => { move.hovered = over; })
+      .on_key_down((event, cx) => {
+        if (event.key === "escape" || event.keystroke === "left") {
+          anchor.move = null; focus.focus(); cx.notify(); cx.stop_propagation();
+        } else {
+          const next = this.menuKey(event, cx, this.moveItems, sections.length + 1);
+          if (next !== undefined) this.moveScroll.scroll_to_item(next);
+        }
+      })
+      .children(sections.map(({tag, name}, i) => {
+        const selected = currentSection?.tag === tag;
+        const choose = run(() => moveRoomToSection(room.id, selected ? "chats" : tag), true);
+        return item(Toggle.new(tag).pressed(selected).disabled(!!this.busy)
+          .accessibility_label((selected ? "Remove from " : "Move to ") + name)
+          .on_change((_, cx) => choose(cx)), i, name)
+          .when(selected, el => el.child(div().text_size(20).text_color(colors.listMuted).child("✓")));
+      }))
+      .child(item(Button.new("new-section").accessibility_label("New section for " + room.name)
+        .on_click((_, cx) => { this.newSection(room); cx.notify(); }), sections.length, t("New section"))
+        .when(sections.length > 0, el => el.border_t(1).border_color(colors.border)));
+    return popup.content(choices);
   }
   moreOptions(room, prefs, t, unread, currentSection, group) {
     const {colors, showSections, developerMode} = prefs;
@@ -125,9 +188,10 @@ export default class Rooms extends View {
     let count = 0;
     const separator = () => items.push(div().mx(8).h(1).bg(colors.border));
     const add = (title, label, icon, choose, checked) => {
-      const control = checked === undefined ? Button.new(icon || title).on_click((_, cx) => choose(cx))
+      const control = checked === undefined ? Button.new(icon || title).when(!!choose, el => el.on_click((_, cx) => choose(cx)))
         : Toggle.new(icon).pressed(checked).on_change((_, cx) => choose(cx));
-      items.push(control.accessibility_label(label).track_focus(this.rowItems[count++])
+      const focus = this.rowItems[count++];
+      control.accessibility_label(label).track_focus(focus)
         .min_h(40).px(8).gap(12).items_center().rounded(6).cursor_pointer()
         .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
         .when(icon === "leave", el => el.text_color(colors.critical))
@@ -137,7 +201,12 @@ export default class Rooms extends View {
           .border_color(checked ? colors.brand : colors.listMuted)
           .when(checked, el => el.bg(colors.brand).justify_end())
           .child(div().w(16).h(16).rounded(8).bg(checked ? colors.panel : colors.listMuted))))
-        .when(icon === "move", el => el.child(svg("shipped/icons/chevron-right.svg").w(20).h(20))));
+        .when(icon === "move", el => el.child(svg("shipped/icons/chevron-right.svg").w(20).h(20)));
+      if (icon === "move") items.push(this.moveMenu(control, focus, room, currentSection, prefs, t, run));
+      else if (anchor.move) items.push(div().id("entry-" + title).on_hover((over, cx) => {
+        if (over) { anchor.move = null; focus.focus(); cx.notify(); }
+      }).child(control.w_full()));
+      else items.push(control);
     };
     const run = (command, moved = false) => cx => this.run(cx, async task => {
       await command(task);
@@ -160,9 +229,7 @@ export default class Rooms extends View {
     });
     if (!direct) add("Copy room link", "Copy link to " + name, "permalink",
       run(async cx => cx.write_to_clipboard(await roomLink(id))));
-    if (!guest && showSections) add("Move to", "Move " + name + " to section", "move", cx => {
-      this.movingRoom = id; cx.notify();
-    });
+    if (!guest && showSections) add("Move to", "Move " + name + " to section", "move");
     if (!guest && currentSection) add("Remove from section", "Remove " + name + " from " + currentSection.name, "minus",
       run(() => moveRoomToSection(id, "chats"), true));
     if (anchor.context) {
@@ -370,6 +437,7 @@ export default class Rooms extends View {
     const next = event.key === "home" ? 0 : event.key === "end" ? count - 1
       : (current + (event.key === "up" ? count - 1 : 1)) % count;
     handles[next].focus(); cx.stop_propagation();
+    return next;
   }
   menuItems(items, handles, colors, t, choose) {
     return v_flex().w(230).p(8).rounded(8).bg(colors.field).text_color(colors.listText)
@@ -918,7 +986,11 @@ export default class Rooms extends View {
           .when(!!tag && !remove, el => el.child(Button.new("remove-section").accessibility_label("Remove section").disabled(!!this.busy)
             .p(5).cursor_pointer().on_click((_, cx) => { this.sectionForm.remove = true; cx.notify(); }).child("Remove section")))
           .child(Button.new("cancel-section").accessibility_label("Cancel section").disabled(!!this.busy)
-            .p(5).cursor_pointer().on_click((_, cx) => { this.sectionForm = null; cx.notify(); }).child("Cancel"))
+            .p(5).cursor_pointer().on_click((_, cx) => {
+              this.sectionForm = null;
+              if (room && this.rowAnchor?.move) this.moveItems[this.rowAnchor.move.sections.length].focus();
+              cx.notify();
+            }).child("Cancel"))
           .when(!!this.notice, el => el.child(this.notice));
       }
       this.sectionForm = null;
@@ -1064,19 +1136,6 @@ export default class Rooms extends View {
     this.creating = false;
     const customSections = showSections && target ? roomListSections().filter(section => section.spaceId !== null) : [];
     const currentSection = target && customSections.find(section => target.sectionTags.includes(section.tag));
-    if (showSections && target && this.movingRoom === target.id) {
-      return root.child(v_flex().id("move-room-scroll").size_full().overflow_y_scrollbar().gap(4)
-        .child(div().font_semibold().child("Move " + target.name + " to section"))
-        .children(customSections.map(({tag, name}) => Button.new(tag).accessibility_label(currentSection?.tag === tag ? "Remove from " + name : "Move to " + name)
-          .disabled(!!this.busy).p(4).cursor_pointer().on_click((_, cx) => this.run(cx, async task => {
-            await moveRoomToSection(target.id, currentSection?.tag === tag ? "chats" : tag);
-            this.confirmSection(task, "Chat moved", group);
-            if (this.contextRoom === target.id) this.contextRoom = null;
-          })).child((currentSection?.tag === tag ? "✓ " : "") + name)))
-        .child(chip("New section", false, cx => { this.newSection(target); cx.notify(); }, "New section for " + target.name))
-        .child(chip("Back", false, cx => { this.movingRoom = null; cx.notify(); }, "Back to room menu"))
-        .when(!!this.notice, el => el.child(this.notice)));
-    }
     const changedList = this.listContext !== id;
     this.listContext = id;
     const selectedIndex = visible.findIndex(r => r.id === selected && !r.key);
