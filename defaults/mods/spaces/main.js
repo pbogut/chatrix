@@ -306,7 +306,8 @@ export default class Spaces extends View {
               if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
               const items = this.accountItems.filter((_, index) =>
                  (index !== 0 || !!me && !guest) && (index !== 4 || accountActions.manageAccount && !guest)
-                && (index !== 5 || accountActions.feedback));
+                 && (index !== 2 || !guest || accountActions.registration)
+                 && (index !== 5 || accountActions.feedback));
               const current = items.findIndex(handle => handle.is_focused());
               const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
                 : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
@@ -316,7 +317,7 @@ export default class Spaces extends View {
             .when(!!me && !guest, el => el.child(div().text_size(12).child(me.id))
               .child(item("profile", "My profile", 0, cx => cx.spawn(async () => { await openProfile(me.id); }))))
              .child(item("home-page", "Welcome home", 1, () => openHome()))
-              .child(item("link-device", guest ? "Create account" : "Link new device", 2, () => openSettings(guest ? "register" : "linkDevice")))
+               .when(!guest || accountActions.registration, el => el.child(item("link-device", guest ? "Create account" : "Link new device", 2, () => openSettings(guest ? "register" : "linkDevice"))))
               .child(item("security", guest ? "Sign in" : "Security & Privacy", 3, () => openSettings(guest ? "signIn" : "security")))
               .when(accountActions.manageAccount && !guest, el => el.child(item("manage-account", "Manage account", 4, () => openSettings("manageAccount"))))
              .when(accountActions.feedback, el => el.child(item("feedback", "Feedback", 5, () => openSettings("feedback"))))

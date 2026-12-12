@@ -544,6 +544,8 @@ impl State {
             ("UIFeature.widgets", defaults.widgets),
             ("UIFeature.locationSharing", defaults.location_sharing),
             ("UIFeature.deactivate", defaults.deactivate),
+            ("UIFeature.registration", defaults.registration),
+            ("UIFeature.passwordReset", defaults.password_reset),
             ("UIFeature.shareQrCode", defaults.share_qr_code),
             ("UIFeature.shareSocial", defaults.share_social),
             ("UIFeature.thirdPartyId", defaults.third_party_id),
@@ -872,7 +874,10 @@ impl Backend {
             export_locks: deployment.force_chat_export_parameters,
             tx,
             wake,
-            state: Default::default(),
+            state: Arc::new(RwLock::new(State {
+                setting_defaults: deployment.setting_defaults.clone(),
+                ..Default::default()
+            })),
         };
         let actor = Actor {
             chat_history: navigation::ChatHistory::default(),
@@ -1238,6 +1243,7 @@ impl Actor {
         self.chat_history = Default::default();
         self.handle.edit(|s| {
             *s = State { ready: true, system_dark: s.system_dark, reduced_motion:s.reduced_motion, window_settings: s.window_settings,
+                setting_defaults: self.deployment.setting_defaults.clone(),
                 #[cfg(target_os = "linux")]
                 startup: s.startup,
                 ..Default::default() }
@@ -1455,7 +1461,6 @@ impl Actor {
             s.grouped_notifications_default = self
                 .deployment
                 .feature_enabled("feature_notification_settings2");
-            s.setting_defaults = self.deployment.setting_defaults.clone();
             s.report_notice = self.deployment.report_event.notice();
             s.user_notice = user_notice;
             s.configured_directories.clone_from(&self.deployment.room_directory.servers);
@@ -2001,6 +2006,7 @@ impl Actor {
             "finish or cancel QR sign-in first");
         if let Command::BrowserLogin { server, user, register } = c {
             ensure!(self.account.is_none(), "already signed in");
+            ensure!(!register || self.deployment.setting_defaults.registration != Some(false), "registration is disabled");
             let (url, login) = match crate::session::NewSession::browser_login(&self.data, &server, &user, register).await? {
                 crate::session::BrowserFlow::Open(url, login) => (url, login),
                 crate::session::BrowserFlow::PasswordRegistration(server) => return Ok(json!({"homeserver":server})),
@@ -2033,6 +2039,7 @@ impl Actor {
         }
         if let Command::Register(action) = c {
             ensure!(self.account.is_none(), "already signed in");
+            ensure!(self.deployment.setting_defaults.registration != Some(false), "registration is disabled");
             let token = match action {
                 Register::Start {
                     server,
@@ -2065,6 +2072,7 @@ impl Actor {
         }
         if let Command::PasswordReset(action) = c {
             ensure!(self.account.is_none(), "already signed in");
+            ensure!(self.deployment.setting_defaults.password_reset != Some(false), "password reset is disabled");
             match action {
                 PasswordReset::Request { server, address } => {
                     let pending = third_party_ids::PendingValidation::request_reset(

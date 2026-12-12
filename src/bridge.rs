@@ -601,7 +601,8 @@ pub fn chat(
                 "directoryServers" => s.directory_servers(),
                 "sidebar" => s.sidebar(),
                 "accountMenuOpen" => json!(s.account_menu_open),
-                "accountMenuActions" => json!({"feedback":feedback_enabled, "manageAccount":s.account_management.is_some()}),
+                "accountMenuActions" => json!({"feedback":feedback_enabled, "manageAccount":s.account_management.is_some(),
+                    "registration":s.setting_defaults.registration.unwrap_or(true)}),
                 "spaceRailExpanded" => json!(s.space_rail_expanded),
                 "myProfile" => match &s.identity {
                     Some(identity) => json!(identity),
@@ -1548,7 +1549,11 @@ pub fn account(
     let feedback = matches!(initial_page, FramePage::Feedback);
     let manage_account = matches!(initial_page, FramePage::ManageAccount);
     let authentication = match initial_page {
-        FramePage::Authenticate { register } => Some(if register { "register" } else { "signIn" }),
+        FramePage::Authenticate { register } => Some(if register && state.read().unwrap().setting_defaults.registration != Some(false) {
+            "register"
+        } else {
+            "signIn"
+        }),
         _ => None,
     };
     let stickers_page = matches!(initial_page, FramePage::Stickers { .. });
@@ -1813,6 +1818,8 @@ pub fn account(
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
                 "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login, "guestsEnabled":guests_enabled,
                 "authentication":authentication,
+                "registrationEnabled":s.setting_defaults.registration.unwrap_or(true),
+                "passwordResetEnabled":s.setting_defaults.password_reset.unwrap_or(true),
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
                 "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"), "startup":startup,
                 "hasTrayPreference": cfg!(target_os = "linux"),

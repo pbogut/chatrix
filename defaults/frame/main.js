@@ -882,20 +882,21 @@ export default class Account extends View {
        .child(button("browser-login", "Sign in with browser", cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))
         .child(button("qr-login", "Scan a login QR image", cx => this.run(cx, "scanQrImage")))
         .when(s.guestsEnabled, el => el.child(button("guest-login", "Continue as guest", cx => this.run(cx, "guestLogin", this.server.value()))))
-      .child(button("create-account", "Create account", cx => {
+      .when(s.registrationEnabled, el => el.child(button("create-account", "Create account", cx => {
         if (this.busy) return;
         this.registrationPage = true; this.password.set_value(""); this.repeatPassword.set_value(""); this.error = ""; this.info = ""; cx.notify();
-      }))
-      .child(button("forgot-password", "Forgot password?", cx => {
+      })))
+      .when(s.passwordResetEnabled, el => el.child(button("forgot-password", "Forgot password?", cx => {
         if (this.busy) return;
         if (!this.server.value() && this.user.value().startsWith("@")) this.server.set_value(this.user.value().split(":").slice(1).join(":"));
         this.resetPage = true; this.emailInput.set_value(""); this.password.set_value(""); this.error = ""; this.info = ""; cx.notify();
-      }));
+      })));
     else if (s.guest) {
-      const next = this.guestAuthentication === "register" ? "create an account" : "sign in";
+      const next = this.guestAuthentication === "register" ? "create an account"
+        : !this.guestAuthentication && s.registrationEnabled ? "sign in or create an account" : "sign in";
       content.child(div().font_semibold().child("Guest session"))
         .child(label("You are browsing as " + s.user))
-        .child(label(this.guestAuthentication ? "End this guest session to " + next + "." : "End this guest session to sign in or create an account."))
+        .child(label("End this guest session to " + next + "."))
         .child(button("back-chat", this.guestAuthentication ? "Cancel" : "Back to chat", () => closeSettings()))
         .child(button("end-guest", this.guestAuthentication ? "Continue to " + next : "End guest session", cx => this.run(cx, "logout")));
     }

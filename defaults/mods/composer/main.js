@@ -1,5 +1,5 @@
 import { View, div, image, svg } from "gpui-kit";
-import { openStickerPicker, isGuest, openSettings, roomListPage } from "chatrix";
+import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -80,15 +80,16 @@ export default class Composer extends View {
     if (roomListPage().linkedRoom) return div().w_full().p(12).bg(colors.background)
       .text_color(colors.text).text_size(14 + fontDelta).child("Join this room from the preview to send messages.");
     if (room && isGuest()) {
+      const { registration } = accountMenuActions();
       const action = (id, label, page) => Button.new(id).accessibility_label(label).cursor_pointer()
         .px(8).py(6).rounded(6).bg(colors.button).text_color(colors.buttonText)
         .on_click(() => openSettings(page)).child(label);
       return v_flex().id("room-composer").w_full().h_auto().p(8).gap(6)
         .bg(colors.background).text_color(colors.text).text_size(16 + fontDelta)
-        .child("Sign in or create an account to join the conversation.")
+        .child(registration ? "Sign in or create an account to join the conversation." : "Sign in to join the conversation.")
         .child(h_flex().flex_wrap().gap(6)
           .child(action("guest-sign-in", "Sign in to send messages", "signIn"))
-          .child(action("guest-register", "Create account to chat", "register")));
+          .when(registration, el => el.child(action("guest-register", "Create account to chat", "register"))));
     }
     const draft = composerDraft();
     if (this.room !== room || this.lastDraft !== draft) {

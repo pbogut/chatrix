@@ -463,13 +463,13 @@ declare module "chatrix" {
   export function attachment(roomId: string, threadRoot?: string): AttachmentDraft | null;
   export function discardAttachment(roomId: string, id: MediaRef, threadRoot?: string): void;
   export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean, threadRoot?: string): Promise<void>;
-  /** Open app-owned settings. linkDevice starts QR linking when the homeserver supports it. */
-  /** Authentication routes let guests leave their session and start the app-owned flow. */
+  /** Open app-owned settings. linkDevice starts QR linking when supported.
+   * Guests confirm before leaving their session. If registration is disabled, register offers sign-in. */
   export function openSettings(page?: "account" | "security" | "sessions" | "linkDevice" | "feedback" | "manageAccount" | "signIn" | "register"): void;
   /** True while the current Matrix session is a guest account. */
   export function isGuest(): boolean;
   /** Conditional account-menu actions offered by the deployment and account provider. */
-  export function accountMenuActions(): { feedback: boolean; manageAccount: boolean };
+  export function accountMenuActions(): { feedback: boolean; manageAccount: boolean; registration: boolean };
   export function openRoomSettings(roomId: string, tab?: "general" | "security" | "leave" | "developer"): void;
   export function roomLink(roomId: string): Promise<string>;
   export function threadLink(roomId: string, rootEventId: string): Promise<string>;

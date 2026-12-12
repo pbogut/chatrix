@@ -18,6 +18,8 @@ Enter your Matrix ID and password. Chatrix looks up the homeserver for the domai
 
 The guest account menu offers **Sign in** and **Create account**. Cancel keeps the guest and its open room. Continue ends the guest session and opens the chosen form.
 
+Deployments can hide **Create account** and **Forgot password?** independently. Set `UIFeature.registration` or `UIFeature.passwordReset` to `false` under `setting_defaults` in `config.json`. When registration is disabled, guest actions that require an account offer sign-in.
+
 In a guest room, the composer offers the same authentication flows. Creating a DM, group or space also opens registration.
 
 Threads require a signed-in account. The guest Threads panel offers sign-in and registration while keeping the room open.

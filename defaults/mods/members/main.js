@@ -1,5 +1,5 @@
 import { View, div, list, image, svg } from "gpui-kit";
-import { isGuest, openSettings, roomListPage } from "chatrix";
+import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix";
 import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
@@ -257,11 +257,12 @@ export default class Members extends View {
         .when(this.busy || !!this.error, el => el.child(this.error || "Working…"));
     }
     if (roomPanel() === "threads") {
+      const registration = guest && accountMenuActions().registration;
       if (guest) return root.gap(8)
         .child(div().font_semibold().child("Threads"))
-        .child(div().child("Sign in or create an account to view threads."))
+        .child(div().child(registration ? "Sign in or create an account to view threads." : "Sign in to view threads."))
         .child(button("guest-thread-login", "Sign in to view threads", () => openSettings("signIn")))
-        .child(button("guest-thread-register", "Create account to view threads", () => openSettings("register")))
+        .when(registration, el => el.child(button("guest-thread-register", "Create account to view threads", () => openSettings("register"))))
         .child(button("close", "Close", () => closeRoomPanel()));
       const thread = threadConversation();
       if (thread) {

@@ -199,6 +199,10 @@ pub struct SettingDefaults {
     pub url_previews: Option<bool>,
     #[serde(rename = "UIFeature.deactivate")]
     pub deactivate: Option<bool>,
+    #[serde(rename = "UIFeature.registration")]
+    pub registration: Option<bool>,
+    #[serde(rename = "UIFeature.passwordReset")]
+    pub password_reset: Option<bool>,
     #[serde(rename = "UIFeature.advancedSettings")]
     pub advanced_settings: Option<bool>,
     #[serde(rename = "UIFeature.roomHistorySettings")]

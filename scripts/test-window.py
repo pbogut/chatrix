@@ -804,6 +804,22 @@ with ExitStack() as cleanup:
     if sys.argv[1:] in (["--registration"], ["--registration-token"]):
         from update_feed_fixture import ReleaseFeed
         feed = ReleaseFeed(cleanup, SERVER, "v99.1.0")
+        if sys.argv[1] == "--registration":
+            for key, hidden, available in (
+                ("UIFeature.registration", "Create account", "Forgot password?"),
+                ("UIFeature.passwordReset", "Forgot password?", "Create account"),
+            ):
+                alice.xdo("key", "alt+F4")
+                assert alice.app.wait(timeout=15) == 0
+                (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {key:False}}))
+                alice.start()
+                alice.button_bounds("Sign in")
+                assert hidden not in json.loads(alice.accessible_controls())
+                alice.press_button(available)
+                alice.press_button("Back to sign in")
+                alice.button_bounds("Sign in with browser")
+                assert hidden not in json.loads(alice.accessible_controls())
+            print("PASS: disabling registration kept password reset available. Disabling password reset kept registration available. Both retained sign-in.", flush=True)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         (alice.config / "config.json").write_text(json.dumps({"update_feed_url":feed.url}))
