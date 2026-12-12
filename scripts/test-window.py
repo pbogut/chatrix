@@ -4346,6 +4346,12 @@ with ExitStack() as cleanup:
         alice.press_button("Room Options")
         alice.press_button("Show message previews: off")
         until("message preview in Alice's sidebar", lambda: sidebar_has(alice, "Clematis"))
+        def replies():
+            return {r["text"] for r in alice.words(enlarged=True, region=(68, 438))}
+        alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "reply-previews.png"))
+        until("plain and formatted reply previews", lambda: {"Seedling", "Dogwood"} <= replies())
+        assert {"Sprout", "Willow", "Birch", "Secret"}.isdisjoint(replies())
+        print("PASS: the room list omitted quoted text from a plain reply and displayed the edited DM reply without its spoiler.", flush=True)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()

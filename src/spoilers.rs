@@ -90,6 +90,35 @@ pub fn preview(content: &Value, fallback: &str) -> String {
     if controls.is_empty() {
         return plain.to_owned();
     }
+    preview_text(&html)
+}
+
+/// The room list shows the replacement body and omits quoted reply fallbacks.
+/// Always mask spoilers here, even when revealed in an open timeline.
+pub fn room_list_preview(content: &Value) -> String {
+    use matrix_sdk::ruma::events::room::message::sanitize::remove_plain_reply_fallback;
+    let relation = &content["m.relates_to"];
+    let message = if relation["rel_type"] == "m.replace" {
+        &content["m.new_content"]
+    } else {
+        content
+    };
+    if message["format"] == "org.matrix.custom.html"
+        && let Some(source) = message["formatted_body"].as_str().filter(|s| !s.is_empty())
+    {
+        // Html::sanitize removes mx-reply before we collect text.
+        return preview_text(&masked(source, &[]).0);
+    }
+    let body = message["body"].as_str().unwrap_or_default();
+    let body = if relation["m.in_reply_to"].is_object() {
+        remove_plain_reply_fallback(body)
+    } else {
+        body
+    };
+    body.trim().to_owned()
+}
+
+fn preview_text(html: &Html) -> String {
     fn append(node: NodeRef, text: &mut String) {
         if let Some(value) = node.as_text() {
             text.push_str(&value.borrow());

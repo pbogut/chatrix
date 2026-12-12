@@ -328,6 +328,8 @@ All five `--element-sidebar` checks pass. A local `Spaces.enabledMetaSpaces` map
 
 `--room-order` compares all three orders with Element, then uses the explorer to sort one device alphabetically and restore Latest activity with `null`. `--previews` checks the same reset for room-list previews. The preview showed Petals and concealed Magnolia, even after revealing the spoiler in the timeline.
 
+The room list drops quoted text from replies and reads the replacement content of edits. In `--previews` the plain reply shows Seedling. The edited HTML reply shows Dogwood and a spoiler placeholder, without the quote, the old reply or the concealed word.
+
 The open room keeps its position within its section while other rooms change order. Opening another room, switching spaces, moving the room between sections or filtering it out releases that position. The position belongs to the room-list mod, so each device can keep a different room in place.
 
 Hovering or focusing a joined room shows More Options and Notification options in place of its badge. `--keyboard` tabs through both controls in the shipped and personal lists. `--room-notifications` opens each menu with a pointer and mutes a DM without switching away from the workshop draft.

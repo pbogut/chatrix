@@ -155,6 +155,19 @@ def capture_element(page, shot):
                 page.keyboard.press("Escape")
                 page.mouse.move(width - 1, HEIGHT - 1)
                 expect(bell).to_be_hidden()
+                def toggle_previews():
+                    options.press("Enter")
+                    page.get_by_role("menuitemcheckbox", name="Show message previews").press("Enter")
+                    page.keyboard.press("Escape")
+                toggle_previews()
+                preview = item.get_by_text("bob: Welcome @alice:chatrix.test", exact=True)
+                expect(preview).to_be_visible()
+                for text, size in ((item.get_by_test_id("room-name"), 15), (preview, 13)):
+                    expect(text).to_have_css("font-size", f"{size}px")
+                    expect(text).to_have_css("line-height", f"{1.5 * size}px")
+                shot("room-previews")
+                toggle_previews()
+                expect(preview).to_be_hidden()
             if view == "home":
                 camera = page.get_by_role("button", name=ADD_PHOTO, exact=True).locator("svg")
                 expect(camera).to_be_visible()
@@ -518,6 +531,16 @@ def capture_chatrix(app, output, until):
                     app.xdo("mousemove", "--window", app.window, width - 8, 8, "click", 1)
                     until("invitation menu dismissed", lambda: "Leave Workshop invitation" not in json.loads(app.accessible_controls()))
                     print("PASS: the pending invitation had both shortcuts and six actions, including Copy room link.", flush=True)
+                    app.press_button("Room Options")
+                    app.press_button("Show message previews: off")
+                    def preview_words():
+                        return {r["text"]:r for r in app.words(enlarged=True, region=(68, 438))}
+                    until("DM preview in the room list", lambda: "Welcome" in preview_words())
+                    app.run("import", "-window", app.window, str(output / "chatrix-room-previews.png"))
+                    assert app.button_bounds("Workshop DM, 1 mentions") == before
+                    app.press_button("Room Options")
+                    app.press_button("Show message previews: on")
+                    until("DM preview hidden", lambda: "Welcome" not in preview_words())
                 else:
                     assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
             assert app.button_bounds("Account menu") == [18, 12, 36, 36]

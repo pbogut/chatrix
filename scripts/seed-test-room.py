@@ -204,6 +204,22 @@ if sys.argv[5:] in (["--message-notifications"], ["--grouped-notifications"]):
     api("POST", "logout", {}, third["access_token"])
 api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/mention",
     {"msgtype": "m.text", "body": "Welcome " + a["user_id"], "m.mentions": {"user_ids": [a["user_id"]]}}, tokens[1])
+if sys.argv[5:] == ["--previews"]:
+    def message(target, key, body, **fields):
+        prefix = "rooms/" + quote(target, safe="") + "/send/m.room.message/"
+        return api("PUT", prefix + key, {"msgtype":"m.text", "body":body, **fields},
+                   tokens[1] if target == dm else tokens[0])["event_id"]
+    original = message(outside, "sprout", "Sprout")
+    message(outside, "seedling", "> <@alice:chatrix.test> Sprout\n\nSeedling",
+            **{"m.relates_to":{"m.in_reply_to":{"event_id":original}}})
+    original = message(dm, "willow", "Willow")
+    reply = message(dm, "birch", "> <@bob:chatrix.test> Willow\n\nBirch",
+                    **{"m.relates_to":{"m.in_reply_to":{"event_id":original}}})
+    message(dm, "edit", "* Dogwood Secret", **{
+        "m.relates_to":{"rel_type":"m.replace", "event_id":reply},
+        "m.new_content":{"msgtype":"m.text", "body":"Dogwood Secret", "format":"org.matrix.custom.html",
+                         "formatted_body":"<mx-reply><blockquote>Willow</blockquote></mx-reply>"
+                                          "<b>Dogwood</b> <span data-mx-spoiler>Secret</span>"}})
 if sys.argv[5:] == ["--membership-events"]:
     prefix = "rooms/" + quote(dm, safe="") + "/"
     api("POST", prefix + "kick", {"user_id":b["user_id"]}, tokens[0])

@@ -1149,7 +1149,11 @@ export default class Rooms extends View {
       : changedList && visible.length ? Math.max(0, selectedIndex)
       : this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
     // The list positions the top of the row. Leave half a row above centre.
-    const rowHeight = visible[revealIndex]?.key ? 44 : compact ? 38 : 52;
+    const nameHeight = 1.5 * (15 + fontDelta);
+    const previewHeight = 1.5 * (13 + fontDelta);
+    const roomHeight = room => Math.max(compact ? 38 : 44,
+      nameHeight + (messagePreviews && room?.preview ? previewHeight : 0));
+    const rowHeight = visible[revealIndex]?.key ? 44 : roomHeight(visible[revealIndex]) + (compact ? 0 : 8);
     const viewportFraction = this.scrollTarget?.center && this.listHeight
       ? Math.max(0, (1 - rowHeight / this.listHeight) / 2) : 0;
     this.scrollTarget = null;
@@ -1238,15 +1242,15 @@ export default class Rooms extends View {
       let label = failed ? r.name + t(", failed sends") : invited ? "Invitation to " + r.name : !r.muted && r.mentions ? `${r.name}, ${r.mentions} mentions`
         : count ? `${r.name}, ${count} unread notifications` : r.name;
       if (r.muted) label += t(", muted");
-      const content = h_flex().mx(12).px(8).py(compact ? 3 : 6).min_h(compact ? 36 : 44)
-        .items_center().gap(12).rounded(8).text_size(14 + fontDelta)
+      const content = h_flex().mx(12).px(8).min_h(roomHeight(r))
+        .items_center().gap(12).rounded(8).text_size(15 + fontDelta)
         .bg(background).text_color(active || bold || menu ? colors.listText : colors.listMuted)
         .hover(el => el.bg(active ? colors.selected : colors.field).text_color(colors.listText))
         .child(roomAvatar(r, 32, colors, t, background))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().when(bold, el => el.font_semibold()).child(r.name))
-          .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
-            .text_color(colors.listMuted).child(r.preview))))
+          .child(div().truncate().line_height(`${nameHeight}px`).when(bold, el => el.font_semibold()).child(r.name))
+          .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(13 + fontDelta)
+            .line_height(`${previewHeight}px`).text_color(active || menu ? colors.listText : colors.listMuted).child(r.preview))))
         .child(menu ? rowMenu(r) : badges(failed || r.muted ? {failed, muted:r.muted} :
           {invited, mentioned:r.mentions > 0, count, markedUnread:r.markedUnread, activity:!invited && bold}));
       return rowFocus(Button.new(r.id), i).item_action(r.id).relative().w_full()
