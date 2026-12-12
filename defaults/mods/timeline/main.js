@@ -327,7 +327,7 @@ export default class Timeline extends View {
         if (isGuest() || permissions?.canReact) actions.push("React");
         actions.push("Forward");
       }
-      if (r.attachment) actions.push("Download");
+      if (r.attachment || r.sticker && r.largeImage) actions.push("Download");
       if (r.externalUrl) actions.push("Source URL");
       if (r.location) actions.push("Open in OpenStreetMap");
       if (r.attachment?.audio || r.attachment?.video || r.location) actions.push("View profile");

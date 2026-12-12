@@ -1,15 +1,18 @@
 import { svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
-import { cancelMessage, retryMessage } from "chatrix";
+import { cancelMessage, downloadAttachment, mediaPreviewVisible, retryMessage, setMediaPreview } from "chatrix";
 
 const icons = {
   React:"reaction-add", Reply:"reply", "Reply in thread":"threads", Edit:"edit",
   Pin:"pin", Unpin:"unpin", Options:"more", Retry:"retry", Delete:"delete",
+  Hide:"hide", Download:"download",
 };
 
 export function immediateAction(row, roomId, name) {
   if (name === "Delete") return () => cancelMessage(roomId, row.id);
   if (name === "Retry") return () => retryMessage(roomId, row.id);
+  if (name === "Hide") return () => setMediaPreview(roomId, row.id, false);
+  if (name === "Download") return () => downloadAttachment(roomId, row.eventId);
 }
 
 export function messageActions(row, room, inThread) {
@@ -19,6 +22,10 @@ export function messageActions(row, room, inThread) {
     return row.status.startsWith("Failed:") ? ["Retry", "Delete"] : ["Delete"];
   }
   const actions = [];
+  if (!row.sticker && (row.image || row.attachment?.video) && mediaPreviewVisible(room.id, row.sender, row.eventId)) {
+    actions.push("Hide");
+  }
+  if (row.attachment || row.sticker && row.largeImage) actions.push("Download");
   if (room.canReact) actions.push("React");
   if (room.canSendMessages) {
     actions.push("Reply");

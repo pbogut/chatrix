@@ -141,7 +141,7 @@ declare module "chatrix" {
     readReceipts: {userId: string; timestamp: number | null}[] }
   /** Asset name for gpui-kit image(), or null until loaded. Updates the view when ready. */
   export function thumbnail(ref: MediaRef, avatarSize?: number): string | null;
-  /** Save the original attachment through a native dialog. False if cancelled. */
+  /** Save the original attachment or sticker through a native dialog. False if cancelled. */
   export function downloadAttachment(roomId: string, eventId: string): Promise<boolean>;
   /** Open a visible image attachment in the app's image viewer. */
   export function openImage(roomId: string, eventId: string, threadRoot?: string): void;

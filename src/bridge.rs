@@ -520,11 +520,15 @@ pub fn chat(
         })
         .async_function("downloadAttachment", move |args| {
             let state = downloads.state.read().unwrap();
-            let file = state
-                .download(args.string(0)?, args.string(1)?)
-                .cloned()
-                .ok_or_else(|| HostError::new("attachment is no longer available"))?;
             let media = downloads.media.clone();
+            let file = state.media_row(args.string(0)?, args.string(1)?).and_then(|row| {
+                if row.sticker {
+                    // The small image can be a separate thumbnail.
+                    media.image_download(row.large_image.as_deref()?, &row.body)
+                } else {
+                    row.attachment.clone()
+                }
+            }).ok_or_else(|| HostError::new("attachment is no longer available"))?;
             let session = media
                 .session_id()
                 .ok_or_else(|| HostError::new("sign in first"))?;

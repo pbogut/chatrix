@@ -142,7 +142,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
         if (sys.argv[1:] in (["--attachments"], ["--guest"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
-                or (sys.argv[1:] == ["--avatar-commands"] and name == "alice")
+                or (sys.argv[1:] in (["--avatar-commands"], ["--stickers"]) and name == "alice")
                 or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"]))
                 or (name == "fresh" and sys.argv[1:] == ["--login-qr"])):
             # Activate the GTK file chooser on this test display and private bus.
@@ -449,6 +449,24 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def focus_button(self, label):
         until("focus " + label, lambda: self.accessible_controls("--focus-if-present", label).strip() == "focused")
         until("focused " + label, lambda: label in json.loads(self.accessible_controls("--focused")))
+
+    def media_tool(self, x, y, action, *, thread=False, can_hide=False):
+        self.xdo("mousemove", "--window", self.window, x, y)
+        left = 800 if thread else 440
+        try:
+            download = self.button_bounds("Download", left, 1120)
+            assert download[2:] == [28, 28], download
+            if can_hide:
+                hide = self.button_bounds("Hide", left, 1120)
+                assert hide == [download[0] - 36, *download[1:]], (hide, download)
+            else:
+                assert "Hide" not in json.loads(self.accessible_controls())
+            bx, by, w, h = self.button_bounds(action, left, 1120)
+            self.xdo("mousemove", "--window", self.window, bx + w // 2, by + h // 2, "click", 1)
+        except AssertionError:
+            self.run("import", "-window", self.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/media-toolbar.png")
+            print(action, x, y, self.accessible_controls(), flush=True)
+            raise
 
     def open_settings(self):
         self.button_bounds("Quick settings")
@@ -2995,9 +3013,13 @@ with ExitStack() as cleanup:
             until("thread picture in the conversation", lambda: bob.color_area((161, 102, 57), "320x600+800+80") > 500)
             def picture_action(action):
                 row = bob.see("Chestnut", left=800)
-                bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
-                bob.press_button(action)
-            picture_action("Hide preview")
+                x, y = int(row["left"]) + 4, int(row["top"]) + 4
+                if action == "Use room setting":
+                    bob.xdo("mousemove", "--window", bob.window, x, y, "click", 3)
+                    bob.press_button(action)
+                else:
+                    bob.media_tool(x, y, action, thread=True, can_hide=True)
+            picture_action("Hide")
             until("thread preview hidden", lambda: bob.color_area((161, 102, 57), "320x600+800+80") < 20)
             picture_action("Use room setting")
             until("thread preview inherited", lambda: bob.color_area((161, 102, 57), "320x600+800+80") > 500)
@@ -3005,7 +3027,7 @@ with ExitStack() as cleanup:
             saved = root / "ThreadChestnut.png"
             bob.pick_file(saved, save=True)
             until("exact thread attachment saved", lambda: saved.exists() and saved.read_bytes() == picture.read_bytes())
-            print("PASS: hid a thread image, restored its inherited preview, and downloaded the original PNG from the reply menu.", flush=True)
+            print("PASS: the thread toolbar hid a picture and downloaded its original PNG after restoring the inherited preview.", flush=True)
             bob.see("Ledger", left=440, right=800)
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: a thread image arrived with its caption and thread relation. Removing and sending thread attachments left the room file and caption intact.", flush=True)
@@ -7196,7 +7218,8 @@ with ExitStack() as cleanup:
                 bob.pick_file(None, save=True)
                 until("returned to the message", lambda: not any(w["text"] == "Forward" for w in bob.words(True, enlarged=True)))
                 assert not destination.exists()
-                open_download()
+                caption = bob.see(label, left=440)
+                bob.media_tool(int(caption["left"]) + 4, int(caption["top"]) + 4, "Download", can_hide=original == sample)
                 bob.pick_file(destination, save=True)
                 until("saved the original decrypted bytes", lambda: destination.exists() and destination.read_bytes() == original.read_bytes())
             download("Ochre", sample)
@@ -7227,7 +7250,7 @@ with ExitStack() as cleanup:
             bob.see("No", left=800)
             assert not any(w["text"] == "Hawthorn" for w in bob.words())
             alice.all_rooms()
-            alice.click("Outside", left=70, right=438)
+            alice.press_button("Outside space")
             alice.press_button("Room info")
             alice.click("Files", left=800)
             for _ in range(4):

@@ -142,6 +142,11 @@ def run(app, peer, server, until):
             print("PASS: the room list showed Marigold while the timeline displayed the sticker image.", flush=True)
             pixels = subprocess.check_output(["import", "-window", app.window, "-crop", thread_area, "-depth", "8", "rgb:-"], env=app.env)
             y, x = divmod(pixels.index(bytes(color) * 4) // 3, 320)
+            app.media_tool(800 + x + 3, 70 + y + 3, "Download", thread=True)
+            saved = app.data.parent / "Hibiscus.png"
+            app.pick_file(saved, save=True)
+            until("saved original thread sticker", lambda: saved.exists() and saved.read_bytes() == sample)
+            print("PASS: the thread sticker toolbar saved the original PNG byte for byte.", flush=True)
             app.xdo("mousemove", "--window", app.window, 800 + x + 3, 70 + y + 3, "click", 3)
             app.press_button("Hide preview")
             app.see("Hibiscus", left=800)

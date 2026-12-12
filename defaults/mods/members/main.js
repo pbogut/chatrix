@@ -679,7 +679,7 @@ export default class Members extends View {
               .when(target.hasPreviewLinks && !!linkPreviews(room.id, target.eventId, false, thread.root)?.hidden,
                 b => b.child(menuAction("Unhide preview", () => setLinkPreviewsHidden(room.id, target.eventId, false, thread.root))))
               .when(target.message, b => b.child(openPrompt("Forward")))
-              .when(!!target.attachment, b => b.child(menuAction("Download",
+               .when(!!target.attachment || target.sticker && !!target.largeImage, b => b.child(menuAction("Download",
                 () => downloadAttachment(room.id, target.eventId))))
               .when(!!target.image || target.attachment?.video, b => {
                 const visible = mediaPreviewVisible(room.id, target.sender, target.eventId);
