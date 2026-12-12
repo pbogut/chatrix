@@ -78,6 +78,8 @@ def capture_element(page, shot):
                 separator.dblclick()
             expect(separator).to_have_attribute("data-separator-type", "border" if width == 1120 else "bar")
             if width == 640:
+                # Element updates the separator type before the panel finishes collapsing.
+                page.wait_for_function("el => el.getBoundingClientRect().x === 69", arg=separator.element_handle())
                 bounds = separator.bounding_box()
                 assert bounds["x"] == 69 and bounds["width"] == 13, bounds
             if width == 1120:
@@ -246,6 +248,22 @@ def capture_element(page, shot):
     page.get_by_role("menuitem", name="Mark as read", exact=True).click()
     expect(marked).to_have_count(0)
     print("PASS: Element showed a solid grey rail counter for a manual unread mark and cleared it on Mark as read.", flush=True)
+    filters = page.get_by_test_id("primary-filters")
+    empty = page.get_by_test_id("empty-room-list")
+    for name in ("Unreads", "Mentions", "Invites"):
+        if name == "Invites":
+            filters.get_by_role("button", name="Expand filter list").click()
+        filters.get_by_role("option", name=name).click()
+        button = empty.get_by_role("button", name="Show all chats" if name == "Unreads" else "See all activity")
+        expect(button).to_be_visible()
+        if name == "Mentions":
+            shot("empty-mentions")
+            box = button.bounding_box()
+            print("Element empty Mentions:", box, flush=True)
+            assert box["height"] == 48 and abs(box["y"] - 356) <= 1
+        button.click()
+        expect(workshop).to_be_visible()
+    print("PASS: Element cleared empty Unreads, Mentions and Invites filters with the action below each notice.", flush=True)
 
 
 def capture_chatrix(app, output, until):
@@ -498,6 +516,8 @@ def capture_chatrix(app, output, until):
           (rect := app.accessible_controls("--bounds", "Filter by Mentions").strip()) and json.loads(rect)[0] == 80)
     assert json.loads(app.accessible_controls("--pressed", "Filter by Mentions"))
     assert "Filter by Rooms" not in json.loads(app.accessible_controls())
+    x, y, w, h = app.button_bounds("See all activity")
+    assert 68 < x < x + w < 270 and y + h < HEIGHT, (x, y, w, h)
     app.xdo("mousemove", "--window", app.window, 270, 360, "mousedown", 1,
             "mousemove", "--window", app.window, 437, 360, "mouseup", 1)
     until("default order after widening", lambda: app.button_bounds("Filter by Unreads")[0] == 80)
@@ -513,6 +533,9 @@ def capture_chatrix(app, output, until):
     app.xdo("type", "Outside")
     until("only Outside remains", lambda: "Outside space" in (labels := json.loads(app.accessible_controls()))
           and "Workshop DM" not in labels)
+    app.xdo("type", "Missing")
+    until("empty local filter", lambda: "No matching rooms" in json.loads(app.accessible_controls("--status")))
+    assert "New room" not in json.loads(app.accessible_controls())
     app.press_button("Close room filter")
     app.button_bounds("Workshop DM")
     app.click("Search", left=80, right=360)
@@ -537,3 +560,22 @@ def capture_chatrix(app, output, until):
     app.click("Encrypted", left=68, right=440)
     app.see("HomeBadgeDraft", left=440)
     print("PASS: Home aggregated the mention and invitation, dropped the read DM, opened the invitation from its badge and cleared after decline. The room draft survived.", flush=True)
+    for name in ("Unreads", "Mentions", "Invites"):
+        if name == "Invites":
+            app.press_button("Expand filter list")
+        app.press_button("Filter by " + name)
+        action = "Show all chats" if name == "Unreads" else "See all activity"
+        x, y, w, h = app.button_bounds(action)
+        if name == "Mentions":
+            app.run("import", "-window", app.window, str(output / "chatrix-empty-mentions.png"))
+            print("Chatrix empty Mentions:", (x, y, w, h), flush=True)
+            assert abs(x + w/2 - 254) <= 1 and abs(w - 245) <= 2
+            assert h == 48 and abs(y - 356) <= 3
+            fx, fy, fw, fh = app.button_bounds("Filter by Mentions")
+            assert app.color_area((27,29,34), f"{fw}x{fh}+{fx}+{fy}") > 1000
+        app.focus_button(action)
+        app.xdo("key", "Return")
+        app.button_bounds("Encrypted workshop")
+        assert not json.loads(app.accessible_controls("--pressed", "Filter by " + name))
+    app.see("HomeBadgeDraft", left=440)
+    print("PASS: Return cleared each empty activity filter and restored the workshop without disturbing its draft.", flush=True)

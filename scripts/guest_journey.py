@@ -90,13 +90,21 @@ def run(app, server, until, stop):
     for action in ("Send a Direct Message", "Create a Group Chat", "Create space", "Start chat", "New room"):
         if action in ("Start chat", "New room"):
             app.press_button("New conversation")
-            app.button_bounds(action)
+            until("compose menu focused", lambda: "Start chat" in json.loads(app.accessible_controls("--focused")))
             assert "New section" not in json.loads(app.accessible_controls())
+            app.xdo("key", "Home" if action == "Start chat" else "End", "Return")
+        else:
+            app.press_button(action)
+        app.button_bounds("Continue to create an account")
+        app.press_button("Cancel")
+        assert json.loads(session_file.read_text())["session"] == original["session"]
+    until("guest empty list", lambda: "No chats yet" in json.loads(app.accessible_controls("--status")))
+    for action in ("Start chat", "New room"):
         app.press_button(action)
         app.button_bounds("Continue to create an account")
         app.press_button("Cancel")
         assert json.loads(session_file.read_text())["session"] == original["session"]
-    print("PASS: guest chat and space creation opened registration; cancellation retained the same guest.", flush=True)
+    print("PASS: guest chat and space creation, including both empty-list actions, opened registration; cancellation retained the same guest.", flush=True)
     app.press_button("Explore Public Rooms")
     app.press_button("Create with this name")
     app.button_bounds("Continue to create an account")

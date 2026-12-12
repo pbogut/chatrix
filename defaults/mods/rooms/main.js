@@ -145,9 +145,11 @@ export default class Rooms extends View {
             if (width > 0 && widths.get(name) !== width) { widths.set(name, width); cx.notify(); }
           })
           .child(Toggle.new(name).pressed(selected).accessibility_label(t("Filter by") + " " + t(name))
-            .h(height).px(8).rounded(height / 2).border(1).border_color(selected ? colors.accent : colors.border)
-            .bg(selected ? colors.selected : colors.panel).text_size(13 + fontDelta).items_center().cursor_pointer()
-            .hover(el => el.bg(colors.field)).focus(el => el.border_color(colors.listText))
+            .h(height).px(8).rounded(height / 2).border(1).border_color(selected ? colors.activityDot : colors.border)
+            .bg(selected ? colors.activityDot : colors.panel).text_color(selected ? colors.panel : colors.listText)
+            .text_size(13 + fontDelta).items_center().cursor_pointer()
+            .when(!selected, el => el.hover(b => b.bg(colors.field)))
+            .focus(el => el.border_color(selected ? colors.accent : colors.listText))
             .on_change((pressed, cx) => { this.filter = pressed ? name : ""; cx.notify(); })
             .child(div().truncate().child(t(name))));
       })))
@@ -242,14 +244,50 @@ export default class Rooms extends View {
           this.notice = ""; toggle(false, cx); action(cx);
         }).when(!!this.spaceError, el => el.child(this.spaceError))));
   }
+  conversationActions(space) {
+    const open = page => isGuest() ? openSettings("register") : showRoomListPage(page);
+    const items = [["Start chat", "chat", () => open("startChat")]];
+    if (!space || space.canManageChildren) items.push(["New room", "room",
+      () => open(space ? {createRoomIn:space.id} : "createRoom")]);
+    return items;
+  }
+  emptyList(space, text, {colors, fontDelta}, t) {
+    const actions = this.conversationActions(space);
+    const filter = this.filter;
+    let title = "No chats yet", detail = "Get started by messaging someone or by creating a room";
+    let clear;
+    if (text) {
+      title = "No matching rooms";
+      detail = "";
+    } else if (filter === "People" || filter === "Rooms") {
+      title = filter === "People" ? "You don’t have direct chats with anyone yet" : "You’re not in any room yet";
+      detail = "You can deselect filters in order to see your other chats";
+    } else if (filter === "Unreads" || filter === "Invites" || filter === "Mentions") {
+      title = filter === "Unreads" ? "Congrats! You don’t have any unread messages"
+        : filter === "Invites" ? "You don't have any unread invites" : "You don't have any unread mentions";
+      detail = "";
+      clear = t(filter === "Unreads" ? "Show all chats" : "See all activity");
+    } else if (!filter && actions.length === 1) detail = "Get started by messaging someone";
+    const button = (label, icon, action) => Button.new("empty-" + label).accessibility_label(label)
+      .w_full().min_h(icon ? 40 : 48).px(8).rounded(20).items_center().justify_center().gap(6).cursor_pointer()
+      .text_size(15 + fontDelta).font_semibold().hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+      .when(!!icon, el => el.border(1).border_color(colors.border)
+        .child(svg(`shipped/icons/${icon}.svg`).w(20).h(20).flex_none()))
+      .on_click((_, cx) => action(cx)).child(div().min_w(0).text_center().when(!icon, el => el.underline()).child(label));
+    return v_flex().id("empty-rooms").flex_1().min_h(0).mx(-12).items_center().overflow_y_scrollbar()
+      .child(v_flex().w("66%").pt("33%").flex_none().gap(8)
+        .child(div().role("status").accessibility_label(t(title)).text_center().font_semibold().text_size(17 + fontDelta)
+          .line_height(`${Math.round(26 * (17 + fontDelta) / 17)}px`).child(t(title)))
+        .when(!!detail, el => el.child(div().text_center().text_color(colors.listMuted).text_size(13 + fontDelta).child(t(detail))))
+        .when(!!clear, el => el.child(button(clear, null, cx => { this.filter = ""; cx.notify(); })))
+        .when(!text && !filter, el => el.child(v_flex().mt(16).gap(16)
+          .children(actions.map(([label, icon, open]) => button(t(label), icon, open))))));
+  }
   composeMenu(space, prefs, t, announce) {
     const {colors, showSections} = prefs;
-    const start = () => isGuest() ? openSettings("register") : showRoomListPage("startChat");
-    const items = [["Start chat", "chat", start]];
-    if (!space || space.canManageChildren) items.push(["New room", "room",
-      () => showRoomListPage(space ? {createRoomIn:space.id} : "createRoom")]);
+    const items = this.conversationActions(space);
     if (showSections && !isGuest()) items.push(["New section", "section", () => this.newSection(null)]);
-    if (items.length === 1) return this.headerButton("start", t("Start chat"), "chat", colors, start);
+    if (items.length === 1) return this.headerButton("start", t("Start chat"), "chat", colors, items[0][2]);
     if (announce) return this.sectionsAnnouncement(prefs, t);
     return Popover.new("compose-menu").open(!!this.composeOpen).track_focus(this.composeItems[0])
       .on_open_change((open, cx) => { this.composeOpen = open; cx.notify(); })
@@ -258,8 +296,7 @@ export default class Rooms extends View {
       }))
       .content(this.menuItems(items, this.composeItems, colors, t, (action, cx) => {
         this.composeOpen = false; this.notice = ""; cx.notify();
-        if (isGuest()) openSettings("register");
-        else action();
+        action();
       }).w(210));
   }
   sectionToggle(sections, colors, t) {
@@ -996,8 +1033,8 @@ export default class Rooms extends View {
         .child(chip("Leave room", false, cx => { this.contextRoom = null; cx.notify(); openRoomSettings(target.id, "leave"); }, "Leave " + target.name))
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }, "Close menu for " + target.name))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
-      .when(!visible.length, el => el.child(div().text_color(colors.muted).child(text || this.filter ? "No matching rooms" : "No joined rooms")))
-      .child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12)
+      .when(!visible.length && connection() !== "syncing", el => el.child(this.emptyList(space, text, prefs, t)))
+      .when(visible.length > 0, el => el.child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12)
         .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex, reorder}).size_full()
           .on_item_click((id, cx) => {
             if (id.startsWith("edit:")) {
@@ -1027,6 +1064,6 @@ export default class Rooms extends View {
             if (id.startsWith("section:")) return;
             if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.movingRoom = null; this.notice = ""; cx.notify(); }
           }))
-        .child(Scrollbar.vertical(id).absolute().inset_0()));
+        .child(Scrollbar.vertical(id).absolute().inset_0())));
   }
 }
