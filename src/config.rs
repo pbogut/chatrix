@@ -411,6 +411,12 @@ pub fn install(home: &Path) -> Result<()> {
             &home.join("shipped/mods").join(name).join("language.js"),
             include_str!("../defaults/shared/language.js"),
         )?;
+        if *name == "edits" {
+            install_shipped(
+                &home.join("shipped/mods/edits/diff.js"),
+                include_str!("../defaults/mods/edits/diff.js"),
+            )?;
+        }
         if matches!(*name, "composer" | "members") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("formatting.js"),

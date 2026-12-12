@@ -212,6 +212,33 @@ def run(app, bob, until, server):
               app.text_ink((26, 169, 123), f"64x24+360+{top}"))
         assert not any(w["text"] == "Marigold" for w in app.words(region=(240, 890), enlarged=True))
         print("PASS: a remote redaction refreshed the open history and removed the intermediate version.", flush=True)
+        replace(bob, "Red Evergreen Fox Secret", '<b>Red</b> Evergreen <i>Fox</i> <span data-mx-spoiler>Secret</span>')
+        latest = replace(bob, "Blue Evergreen Jay Hidden", '<b>Blue</b> Evergreen <i>Jay</i> <span data-mx-spoiler>Hidden</span>')
+        def marked_changes():
+            # The top line has two separately highlighted edits around
+            # the unchanged word Evergreen, not a single replaced sentence.
+            words = app.words(region=(290, 810), enlarged=True)
+            center = next((w for w in words if w["text"] == "Evergreen"), None)
+            if not center:
+                return False
+            x, y, width = (int(center[k]) for k in ("left", "top", "width"))
+            return (app.text_ink((236, 237, 239), f"{width}x20+{x}+{y}") and
+                    all(app.text_ink(color, f"{w}x20+{left}+{y}")
+                        for color in [(255, 76, 85), (26, 169, 123)]
+                        for left, w in [(305, x - 305), (x + width, 65)]))
+        until("both live formatted changes highlighted", marked_changes)
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-formatted.png")
+        assert not {"Secret", "Hidden"}.intersection(w["text"] for w in app.words(region=(240, 890), enlarged=True))
+        print("PASS: two live formatted edits highlighted Red to Blue and Fox to Jay separately. Evergreen stayed unmarked and both spoilers stayed hidden.", flush=True)
+        app.press_button("Close message edits")
+        app.see("Jay", left=440)
+        api(bob, "redact/" + quote(latest, safe="") + "/latest", {})
+        app.see("Fox", left=440)
+        x, y, w, h = app.edit_marker(440, 1120)
+        app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
+        app.button_bounds("Earlier edits")
+        app.see("Evergreen", left=305, right=810)
+        print("PASS: redacting the newest edit restored the previous formatted message and its history.", flush=True)
         api(bob, "redact/" + quote(original, safe="") + "/removed", {})
         until("redaction closed history", lambda: "Close message edits" not in json.loads(app.accessible_controls()))
         app.see("RoomDraft", left=440)

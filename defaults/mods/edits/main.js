@@ -4,28 +4,7 @@ import { closeMessageEdits, formatTimestamp, messageEdits, messageEditsTarget, p
   removeMessageEdit } from "chatrix";
 import { translator } from "./language.js";
 import { dateDivider } from "./timestamp.js";
-
-// Compare whole words, keeping whitespace and emoji sequences together.
-// Escape both versions before adding markup. Formatted messages already
-// have a sanitized tree, including code blocks, quotes and masked spoilers.
-function changedText(before, after) {
-  if (before.formattedBody || after.formattedBody || before.body === after.body) return null;
-  const words = text => text.match(/\s+|\S+/g) || [];
-  const left = words(before.body), right = words(after.body);
-  let start = 0, end = 0;
-  while (start < left.length && left[start] === right[start]) start++;
-  while (end < Math.min(left.length, right.length) - start &&
-    left[left.length - 1 - end] === right[right.length - 1 - end]) end++;
-  const html = tokens => tokens.join("").replace(/&/g, "&amp;").replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;").replace(/\n/g, "<br>");
-  const deleted = html(left.slice(start, left.length - end));
-  const added = html(right.slice(start, right.length - end));
-  return html(left.slice(0, start)) +
-    (deleted ? `<mark color="#ff4c551a"><font color="#ff4c55"><del>${deleted}</del></font></mark>` : "") +
-    (deleted && added ? "&#8201;" : "") +
-    (added ? `<mark color="#1aa97b1a"><font color="#1aa97b"><u>${added}</u></font></mark>` : "") +
-    html(right.slice(right.length - end));
-}
+import { changedText } from "./diff.js";
 
 export default class EditHistory extends View {
   init(_, cx) {
