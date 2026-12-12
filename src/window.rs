@@ -612,7 +612,7 @@ impl ChatWindow {
     fn update_frame(&mut self, window: &mut Window, cx: &mut App) -> Result<()> {
         let state = self.backend.state.read().unwrap();
         #[cfg(target_os = "linux")]
-        self.tray.set_enabled(state.window_settings.minimize_to_tray);
+        self.tray.set_enabled(state.window_settings.minimize_to_tray());
         state.appearance.apply_native_palette(state.system_dark, &state.preferences, &state.setting_defaults, cx);
         let device = state.device.clone();
         drop(state);

@@ -1599,6 +1599,10 @@ export default class Account extends View {
     } else if (this.preferences && !this.timelinePage) {
       const toggle = (key, title, checked) => button(key, title + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
+      const windowToggle = (key, title) => {
+        const enabled = s.scopedSettings[key].effective;
+        return button(key, title + (enabled ? ": on" : ": off"), cx => this.run(cx, "windowPreference", key, !enabled));
+      };
       const scopedToggle = (el, key, title, name, deviceLabel, override, inherited, invertedKey) => {
         const storedKey = invertedKey || key;
         const next = String(invertedKey ? p[key] : !p[key]);
@@ -1672,12 +1676,8 @@ export default class Account extends View {
             .when(s.urlPreviews.encryptedOverride, d => d.child(button("reset-encrypted-url-previews", "Use default encrypted previews",
               cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", ""))))))
         .child(div().font_semibold().child("Window"))
-        .when(s.hasTrayPreference, el => el.child(button("minimize-to-tray",
-          "Show tray icon and minimise to it on close: " + (s.windowSettings.minimizeToTray ? "on" : "off"),
-          cx => this.run(cx, "windowPreference", "minimizeToTray", !s.windowSettings.minimizeToTray))))
-        .when(!!s.renderer, el => el.child(button("hardware-acceleration",
-          "Enable hardware acceleration: " + (s.windowSettings.hardwareAcceleration ? "on" : "off"),
-          cx => this.run(cx, "windowPreference", "hardwareAcceleration", !s.windowSettings.hardwareAcceleration)))
+        .when(!!s.scopedSettings["Electron.showTrayIcon"], el => el.child(windowToggle("Electron.showTrayIcon", "Show tray icon and minimise to it on close")))
+        .when(!!s.renderer, el => el.child(windowToggle("Electron.enableHardwareAcceleration", "Enable hardware acceleration"))
           .child(label("Restart Chatrix to apply."))
           .map(box => {
             const renderer = "Current renderer: " + (s.renderer.software ? "Software" : "Hardware") + " · " + s.renderer.name;
@@ -1687,10 +1687,8 @@ export default class Account extends View {
           .child(h_flex().gap(4).children([["disabled", "No"], ["enabled", "Yes"], ["minimised", "Minimised"]].map(
             ([value, title]) => button("startup-" + value, title, cx => this.run(cx, "startup", value))
               .accessibility_label("Open when you log in: " + title).disabled(s.startup === value || !!this.busy)))))
-        .when(s.hasWindowMenuBar, el => el.child(button("window-menu-bar", "Always show the window menu bar: " + (s.windowSettings.alwaysShowMenuBar ? "on" : "off"),
-          cx => this.run(cx, "windowPreference", "alwaysShowMenuBar", !s.windowSettings.alwaysShowMenuBar))))
-        .child(button("warn-before-quit", "Warn before quitting: " + (s.windowSettings.warnBeforeExit ? "on" : "off"),
-          cx => this.run(cx, "windowPreference", "warnBeforeExit", !s.windowSettings.warnBeforeExit)))
+        .when(!!s.scopedSettings["Electron.alwaysShowMenuBar"], el => el.child(windowToggle("Electron.alwaysShowMenuBar", "Always show the window menu bar")))
+        .child(windowToggle("Electron.warnBeforeExit", "Warn before quitting"))
         .child(div().font_semibold().child("Room list"))
         .map(el => accountAndDevice(el, "RoomList.showSections", "Show sections", "room sections"))
         .child(button("message-previews", `Show message previews: ${p.messagePreviews ? "on" : "off"}`,

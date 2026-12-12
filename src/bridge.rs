@@ -1859,8 +1859,7 @@ pub fn account(
                 "registrationEnabled":s.setting_defaults.registration.unwrap_or(true),
                 "passwordResetEnabled":s.setting_defaults.password_reset.unwrap_or(true),
                 "blacklistUnverifiedDevices":s.trusted_recipients_only,
-                "windowSettings":s.window_settings, "hasWindowMenuBar":!cfg!(target_os = "macos"), "startup":startup,
-                "hasTrayPreference": cfg!(target_os = "linux"),
+                "startup":startup,
                 "renderer":renderer.as_ref().filter(|_| cfg!(target_os = "linux")).map(|gpu| json!({
                     "software":gpu.is_software_emulated, "name":gpu.device_name
                 })),
@@ -1994,7 +1993,9 @@ pub fn account(
                     let (target, session, picker) = picker_launch.clone().ok_or_else(|| HostError::new("open the sticker picker first"))?;
                     Command::LaunchPicker { target, session, picker }
                 }
-                "windowPreference" => Command::WindowPreference(arg(1)?, args.boolean(2)?),
+                "windowPreference" => Command::WindowPreference(arg(1)?, if args.len() > 2 {
+                    Some(args.boolean(2)?)
+                } else { None }),
                 #[cfg(target_os = "linux")]
                 "startup" => Command::Startup(arg(1)?),
                 "membershipList" => Command::Room(RoomAction::MembershipList {room:arg(1)?, banned:args.boolean(2)?}),

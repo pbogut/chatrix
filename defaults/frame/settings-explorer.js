@@ -150,6 +150,9 @@ export class SettingsExplorer {
           else await perform("trustedRecipientsOnly", value);
         } else if (name === "Electron.autoLaunch") {
           await perform("startup", value ?? definition.default);
+        } else if (scope === "platform") {
+          if (value === null) await perform("windowPreference", name);
+          else await perform("windowPreference", name, value);
         } else if (name === "showMediaEventIds") {
           await perform(name, JSON.stringify(value));
         } else if (name === "mediaPreviewConfig") {
@@ -239,6 +242,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))
         .when(this.setting[0] === "breadcrumb_rooms", el => el.child(label("Enter up to twenty distinct room IDs, newest first. Use [] to clear visits or null to inherit any legacy list.")))
         .when(this.setting[0] === "Electron.autoLaunch", el => el.child(label("Start Chatrix when you log in to this desktop. Disabled or null removes the startup entry.")))
+        .when(this.setting[0] === "Electron.enableHardwareAcceleration", el => el.child(label("Restart Chatrix to change the renderer.")))
         .when(this.setting[0] === "recent_emoji", el => el.child(label('Enter up to 100 entries, newest first, such as [{"emoji":"🌻","total":3}]. Older clients’ counts still apply when higher.')))
         .when(this.setting[0] === "room_directory_servers", el => el.child(label("Enter a list of server names. Your homeserver checks each new directory before saving. Reset keeps directories supplied by your deployment.")))
         .when(this.setting[0] === "mediaPreviewConfig", el => el.child(label('Use "on" or "off" for invite_avatars and "on", "private" or "off" for media_previews. Omitted fields inherit. These choices sync across devices.')))

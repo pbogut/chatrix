@@ -594,13 +594,29 @@ with ExitStack() as cleanup:
         laptop = Desktop("laptop", root, cleanup)
         laptop.sign_in("alice")
         graphics(laptop)
-        assert "Enable hardware acceleration: on" in json.loads(laptop.accessible_controls())
+        laptop.button_bounds("Enable hardware acceleration: on")
         alice.press_button("Enable hardware acceleration: off")
         until("acceleration on", lambda: "Enable hardware acceleration: on" in json.loads(alice.accessible_controls()))
         alice.press_button("Back to chat")
         alice.see("Graphicsdraft")
         print("PASS: after disabling hardware acceleration and restarting, Preferences reported", driver,
               "and chat restored its draft. The other device kept acceleration enabled.", flush=True)
+        alice.enable_device_tools()
+        key = "Electron.enableHardwareAcceleration"
+        alice.edit_setting(key, "Platform", False, "false", ("Platform",), invalid=1, error_word="true")
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Graphicsdraft")
+        graphics(alice)
+        assert until("software renderer after explorer change", renderer).startswith("Current renderer: Software")
+        alice.button_bounds("Enable hardware acceleration: off")
+        alice.press_button("Back to chat")
+        alice.edit_setting(key, "Platform", None, "true", ("Platform",))
+        assert "hardwareAcceleration" not in json.loads((alice.data / "window.json").read_text())
+        graphics(alice)
+        alice.button_bounds("Enable hardware acceleration: on")
+        print("PASS: the platform editor rejected a number. The software setting survived restart and reset removed the override in Preferences.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--startup"]:
         from startup_journey import run
@@ -1239,8 +1255,29 @@ with ExitStack() as cleanup:
         laptop.see("Cancel")
         laptop.press_button("Quit")
         assert laptop.app.wait(timeout=15) == 0
+        alice.enable_device_tools()
+        pinned = "Electron.alwaysShowMenuBar"
+        warn = "Electron.warnBeforeExit"
+        path = alice.data / "window.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), "other":{"keep":True}}))
+        alice.edit_setting(pinned, "Platform", True, "true", ("Platform",))
+        alice.see("Edit", right=300)
+        alice.edit_setting(warn, "Platform", None, "true", ("Platform",))
+        assert json.loads(path.read_text()) == {"alwaysShowMenuBar":True, "other":{"keep":True}}
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Edit", right=300)
+        alice.xdo("key", "ctrl+q")
+        alice.press_button("Cancel")
+        alice.see("Leaves", left=440)
+        alice.edit_setting(pinned, "Platform", None, "false", ("Platform",))
+        assert alice.accessible_controls("--menu-item", "View").strip() == ""
+        alice.edit_setting(warn, "Platform", False, "false", ("Platform",))
+        assert json.loads(path.read_text()) == {"warnBeforeExit":False, "other":{"keep":True}}
         alice.xdo("key", "ctrl+q")
         assert alice.app.wait(timeout=15) == 0
+        print("PASS: explorer changes pinned the menu and restored the quit prompt through restart. Independent resets preserved the other window settings. Disabling the prompt let Ctrl+Q quit.", flush=True)
         print("PASS: Edit, View and Window commands acted on the room draft, settings and X11 window. Reopening restored the draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--phone"]:

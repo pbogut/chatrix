@@ -244,6 +244,8 @@ Click **Settings** at the bottom of the spaces rail to change the theme without 
 
 On Linux, press Alt or F10 to open the application menu. Use the arrow keys to choose a command or Escape to return to the draft. **Preferences > Window** can keep the menu bar visible and change whether quitting asks for confirmation.
 
+The settings explorer lists the window switches under **Platform**. `Electron.alwaysShowMenuBar` defaults to off. `Electron.warnBeforeExit`, `Electron.showTrayIcon` and `Electron.enableHardwareAcceleration` default to on. Use `null` to reset one switch. These preferences stay on this desktop across sign-out.
+
 On Linux, **Preferences > Window > Open when you log in** can start Chatrix in a visible or minimised window. Choose **No** to remove its desktop autostart entry.
 
 The settings explorer uses Element's `Electron.autoLaunch` key for this desktop preference. Enter `"enabled"`, `"minimised"` or `"disabled"`. Resetting it with `null` removes the startup entry.

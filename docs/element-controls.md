@@ -322,6 +322,8 @@ Desktop-only Preferences use the [pinned desktop settings handlers](https://gith
 | General / Enable content protection | Off by default | Windows only in the pinned release | Compare a capture of the window with protection enabled and disabled. |
 | General / Always show the window menu bar | Off by default | Linux and Windows | `--desktop-menus` reads File, Edit, View, Window and Help from Element's X11 window. Chatrix pins the menu, restores it after restart and hides it again when disabled. |
 | General / Warn before quitting | On by default | Desktop | `--desktop-menus` cancels quit in Chatrix, turns off the warning, restarts and quits without a prompt. A fresh device of the same account still asks before quitting; confirming there exits. |
+| Settings explorer > `Electron.alwaysShowMenuBar` and `Electron.warnBeforeExit` | Menu off, warning on | Platform. Reset either field in `window.json` independently. | `--desktop-menus` pins the menu, resets the warning and restarts. Ctrl+Q asks for confirmation. Resetting the menu hides it. Disabling the warning makes Ctrl+Q exit directly. Nested settings survive. |
+| Settings explorer > `Electron.showTrayIcon` and `Electron.enableHardwareAcceleration` | Both on | Linux platform. Tray changes apply immediately. Restart to change the renderer. | `--tray` unregisters the icon, restarts, resets and restores the draft from the tray. `--graphics` checks software rendering on restart and verifies that reset removes the override. Physical GPU selection still needs a hardware check. |
 
 ## Context menus and controls in the room view
 

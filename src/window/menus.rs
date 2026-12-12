@@ -38,7 +38,7 @@ pub(super) fn install(cx: &mut App) {
             .read()
             .unwrap()
             .window_settings
-            .warn_before_exit
+            .warn_before_exit()
         {
             cx.quit();
             return;
@@ -222,7 +222,7 @@ impl ChatWindow {
 
     pub(super) fn with_menus(&self, root: Div, dark: bool, cx: &mut Context<Self>) -> Div {
         let settings = self.backend.state.read().unwrap().window_settings;
-        let pinned = !cfg!(target_os = "macos") && settings.always_show_menu_bar;
+        let pinned = !cfg!(target_os = "macos") && settings.always_show_menu_bar();
         let panel = rgb(if dark { 0x202329 } else { 0xf7f9fa });
         let selected = rgb(if dark { 0x383c42 } else { 0xd7dce3 });
         root.when(pinned, |root| root.pt(px(28.)))

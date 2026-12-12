@@ -55,7 +55,7 @@ fn main() -> Result<()> {
     config::install(&home)?;
     #[cfg(target_os = "linux")]
     if let Ok(settings) = desktop::WindowSettings::load(&data) {
-        gpui_wgpu::WgpuContext::prefer_software_renderer(!settings.hardware_acceleration);
+        gpui_wgpu::WgpuContext::prefer_software_renderer(!settings.hardware_acceleration());
     }
     let rt = tokio::runtime::Runtime::new()?;
     let (backend, changed) =

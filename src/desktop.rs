@@ -30,45 +30,68 @@ pub async fn supports_notifications() -> bool {
 }
 
 /// Platform preferences outlive sign-out and apply to the signed-out window.
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct WindowSettings {
-    pub warn_before_exit: bool,
-    pub always_show_menu_bar: bool,
-    pub hardware_acceleration: bool,
-    pub minimize_to_tray: bool,
-}
-
-impl Default for WindowSettings {
-    fn default() -> Self {
-        Self {
-            warn_before_exit: true,
-            always_show_menu_bar: false,
-            hardware_acceleration: true,
-            minimize_to_tray: true,
-        }
-    }
+    warn_before_exit: Option<bool>,
+    always_show_menu_bar: Option<bool>,
+    hardware_acceleration: Option<bool>,
+    minimize_to_tray: Option<bool>,
 }
 
 impl WindowSettings {
-    pub fn load(directory: &Path) -> Result<Self> {
+    pub fn warn_before_exit(self) -> bool { self.warn_before_exit.unwrap_or(true) }
+    pub fn always_show_menu_bar(self) -> bool { self.always_show_menu_bar.unwrap_or(false) }
+    pub fn hardware_acceleration(self) -> bool { self.hardware_acceleration.unwrap_or(true) }
+    pub fn minimize_to_tray(self) -> bool { self.minimize_to_tray.unwrap_or(true) }
+
+    pub fn add_platform_settings(self, settings: &mut Value) {
+        let defaults = Self::default();
+        for (name, value, default) in [
+            ("Electron.warnBeforeExit", self.warn_before_exit, defaults.warn_before_exit()),
+            #[cfg(not(target_os = "macos"))]
+            ("Electron.alwaysShowMenuBar", self.always_show_menu_bar, defaults.always_show_menu_bar()),
+            #[cfg(target_os = "linux")]
+            ("Electron.enableHardwareAcceleration", self.hardware_acceleration, defaults.hardware_acceleration()),
+            #[cfg(target_os = "linux")]
+            ("Electron.showTrayIcon", self.minimize_to_tray, defaults.minimize_to_tray()),
+        ] {
+            settings[name] = serde_json::json!({
+                "type":"boolean", "scopes":["platform"], "default":default,
+                "platform":value, "effective":value.unwrap_or(default),
+            });
+        }
+    }
+
+    fn read(directory: &Path) -> Result<serde_json::Map<String, Value>> {
         match fs::read(directory.join("window.json")) {
             Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
             Err(e) => Err(e.into()),
         }
     }
 
-    pub fn change(directory: &Path, key: &str, value: bool) -> Result<Self> {
-        let mut next = Self::load(directory)?;
-        match key {
-            "warnBeforeExit" => next.warn_before_exit = value,
-            "alwaysShowMenuBar" if !cfg!(target_os = "macos") => next.always_show_menu_bar = value,
-            "hardwareAcceleration" if cfg!(target_os = "linux") => next.hardware_acceleration = value,
-            "minimizeToTray" if cfg!(target_os = "linux") => next.minimize_to_tray = value,
+    pub fn load(directory: &Path) -> Result<Self> {
+        Ok(serde_json::from_value(Value::Object(Self::read(directory)?))?)
+    }
+
+    pub fn change(directory: &Path, key: &str, value: Option<bool>) -> Result<Self> {
+        let field = match key {
+            "Electron.warnBeforeExit" => "warnBeforeExit",
+            "Electron.alwaysShowMenuBar" if !cfg!(target_os = "macos") => "alwaysShowMenuBar",
+            "Electron.enableHardwareAcceleration" if cfg!(target_os = "linux") => "hardwareAcceleration",
+            "Electron.showTrayIcon" if cfg!(target_os = "linux") => "minimizeToTray",
             _ => bail!("unknown window preference"),
+        };
+        let mut data = Self::read(directory)?;
+        if let Some(value) = value {
+            data.insert(field.into(), Value::Bool(value));
+        } else {
+            data.remove(field);
         }
-        crate::config::write_file(&directory.join("window.json"), &serde_json::to_vec(&next)?)?;
+        let bytes = serde_json::to_vec(&data)?;
+        let next = serde_json::from_value(Value::Object(data))?;
+        crate::config::write_file(&directory.join("window.json"), &bytes)?;
         Ok(next)
     }
 }

@@ -620,6 +620,7 @@ impl State {
                 "platform":mode, "effective":mode,
             });
         }
+        self.window_settings.add_platform_settings(&mut settings);
         settings["breadcrumb_rooms"] = self.visit_setting();
         settings["recent_emoji"] = self.emoji_history.setting(self.guest);
         settings["room_directory_servers"] = json!({
@@ -819,7 +820,7 @@ pub enum Command {
     SetIdentityServer { expected: Option<String>, review: Option<DirectoryReview> },
     DesktopNotifications(String, Option<bool>),
     AnswerNotificationPrompt { device: String, enable: bool },
-    WindowPreference(String, bool),
+    WindowPreference(String, Option<bool>),
     #[cfg(target_os = "linux")]
     Startup(String),
     AcknowledgeNotice,

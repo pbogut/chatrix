@@ -460,6 +460,8 @@ The two settings explorers exchanged `layout` and `Images.size` in both directio
 `--editor-menu` cuts and pastes a selected word, copies a word and the whole draft, pastes plain text and uses native Undo/Redo. Cut and Copy are disabled without a selection. Escape returns to typing, and restart restores the draft. `--spellcheck-thread` also undoes and redoes a thread correction from its menu while preserving the room draft.
 
 `--tray` uses snixembed and trayer on Linux/X11. Closing hides the chat while a tray host is available. The tray restores the same session and draft. Losing the host also restores the hidden window. The device's tray choice survives restart, and Quit in the tray menu exits Chatrix.
+
+`--tray`, `--desktop-menus` and `--graphics` also edit the platform settings in the explorer. Each override resets independently. The checks observe the tray icon, menu bar, quit prompt and software renderer after restart. Xvfb cannot verify switching back to a physical GPU.
 - [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
 
 `--edit-keys` checks Up and Down in a room and its open thread. Each composer kept its draft. The peer received one replacement of the older room message and one of the older thread reply.
