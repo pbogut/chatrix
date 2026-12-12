@@ -3739,14 +3739,16 @@ impl Actor {
             return Ok(());
         };
         if self.pins.is_none() {
-            let timeline = active
-                .timeline
-                .room()
-                .timeline_builder()
-                .event_filter(effects::timeline_event)
-                .with_focus(matrix_sdk_ui::timeline::TimelineFocus::PinnedEvents)
-                .build()
-                .await?;
+            // A pin outside the cache triggers an SDK fetch. Poll it without
+            // the command and panel restoration frames on the worker stack.
+            let room = active.timeline.room().clone();
+            let timeline = tokio::spawn(async move {
+                room.timeline_builder()
+                    .event_filter(effects::timeline_event)
+                    .with_focus(matrix_sdk_ui::timeline::TimelineFocus::PinnedEvents)
+                    .build()
+                    .await
+            }).await??;
             self.pins = Some(
                 self.subscribe_rows(Arc::new(timeline), RowSource::Pins)
                     .await,
