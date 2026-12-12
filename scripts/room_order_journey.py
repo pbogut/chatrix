@@ -437,3 +437,36 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     assert "RoomList.showSections" not in account_data(server, session, event)
     laptop.button_bounds("Collapse Grove")
     print("PASS: section headers, filters and bulk collapse matched the account preference across restart and kept the draft.", flush=True)
+    key = "releaseAnnouncementData"
+    dismiss = "Dismiss sections announcement"
+    alice.enable_device_tools()
+    def announcements(scope, value, expected):
+        alice.edit_setting(key, scope, value, json.dumps(expected, separators=(",", ":"), sort_keys=True))
+    local = {"garden":True, "room_list_section":False}
+    before = account_data(server, alice.session()["session"], event)
+    announcements("Device", local, local)
+    alice.button_bounds(dismiss)
+    assert dismiss not in json.loads(laptop.accessible_controls())
+    alice.press_button(dismiss)
+    until("introduction closed on this device", lambda: dismiss not in controls())
+    assert account_data(server, alice.session()["session"], event) == before
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{
+        "RoomList.showSections":False, key:{"room_list_section":True}}}))
+    alice.start()
+    alice.see("SectionDraft", left=440)
+    assert dismiss not in controls()
+    announcements("Account", {}, {**local, "room_list_section":True})
+    laptop.button_bounds(dismiss)
+    assert dismiss not in controls()
+    print("PASS: the device override reopened Introducing Sections. Ok changed only the local map and survived restart. An empty account map reopened the introduction only on the laptop.", flush=True)
+    announcements("Device", None, {})
+    alice.button_bounds(dismiss)
+    announcements("Account", None, {"room_list_section":True})
+    alice.button_bounds("Filter by Favourites")
+    assert dismiss not in controls()
+    laptop.button_bounds(dismiss)
+    assert account_data(server, alice.session()["session"], event) == {k:v for k,v in before.items() if k != key}
+    alice.see("SectionDraft", left=440)
+    print("PASS: resetting the device restored the account announcement. Account reset restored the deployment dismissal and preserved section settings and the draft.", flush=True)

@@ -214,7 +214,9 @@ pub struct SettingDefaults {
     #[serde(rename = "Spaces.allRoomsInHome")]
     pub all_rooms_in_home: Option<bool>,
     #[serde(rename = "Spaces.enabledMetaSpaces")]
-    pub meta_spaces: Option<crate::preferences::MetaSpaces>,
+    pub meta_spaces: Option<crate::preferences::SettingFlags>,
+    #[serde(rename = "releaseAnnouncementData")]
+    pub announcements: Option<crate::preferences::SettingFlags>,
     #[serde(rename = "Spaces.showPeopleInSpace")]
     pub show_people_in_space: Option<bool>,
     #[serde(rename = "SpotlightSearch.showNsfwPublicRooms")]

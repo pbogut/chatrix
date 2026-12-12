@@ -7,12 +7,12 @@ mod timeline;
 pub use timeline::TimelineVisibility;
 
 pub const EVENT: &str = "im.vector.web.settings";
-pub type MetaSpaces = std::collections::BTreeMap<String, bool>;
-
-pub fn default_meta_spaces() -> MetaSpaces {
-    MetaSpaces::from([("home-space".into(), true)])
-}
 const RECENT_SEARCHES: &str = "SpotlightSearch.recentSearches";
+pub type SettingFlags = std::collections::BTreeMap<String, bool>;
+
+pub fn default_meta_spaces() -> SettingFlags {
+    SettingFlags::from([("home-space".into(), true)])
+}
 
 fn recent_rooms(settings: &Map<String, Value>) -> Vec<String> {
     let mut rooms = Vec::new();
@@ -69,7 +69,6 @@ pub enum ImageSize {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sidebar {
-    pub sections_announcement_seen: bool,
     pub home: bool,
     pub all_rooms_in_home: bool,
     pub all_rooms_in_home_inherited: bool,
@@ -82,7 +81,6 @@ pub struct Sidebar {
 impl Default for Sidebar {
     fn default() -> Self {
         Self {
-            sections_announcement_seen: false,
             home: true,
             all_rooms_in_home: false,
             all_rooms_in_home_inherited: true,
@@ -95,7 +93,7 @@ impl Default for Sidebar {
 }
 
 impl Sidebar {
-    pub fn set_groups(&mut self, groups: Option<&MetaSpaces>) {
+    pub fn set_groups(&mut self, groups: Option<&SettingFlags>) {
         let enabled = |id: &str| groups.and_then(|m| m.get(id)).copied().unwrap_or(false);
         self.home = groups.is_none() || enabled("home-space");
         self.orphans = enabled("orphans-space");
@@ -120,7 +118,8 @@ pub struct AccountPreferences {
     pub theme: Option<crate::appearance::Theme>,
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
     pub sidebar: Sidebar,
-    pub meta_spaces: Option<MetaSpaces>,
+    pub meta_spaces: Option<SettingFlags>,
+    pub announcements: Option<SettingFlags>,
     pub show_nsfw_public_rooms: Option<bool>,
     pub show_sections: Option<bool>,
     pub room_sections: Vec<crate::sections::Section>,
@@ -171,9 +170,8 @@ impl AccountPreferences {
             directory_servers: content.get("room_directory_servers").and_then(Value::as_array)
                 .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
             meta_spaces: serde_json::from_value(read("Spaces.enabledMetaSpaces")).ok(),
+            announcements: serde_json::from_value(read("releaseAnnouncementData")).ok(),
             sidebar: Sidebar {
-                sections_announcement_seen: read("releaseAnnouncementData").get("room_list_section")
-                    .and_then(Value::as_bool).unwrap_or(false),
                 all_rooms_in_home: all_rooms.unwrap_or(false),
                 all_rooms_in_home_inherited: all_rooms.is_none(),
                 ..Default::default()
@@ -246,12 +244,11 @@ impl AccountPreferences {
         Ok(Self::from_content(&settings))
     }
 
-    pub async fn change_group(client: &Client, key: &str, value: bool, defaults: Option<&MetaSpaces>) -> Result<Self> {
+    pub async fn change_flag(client: &Client, setting: &str, key: &str, value: bool, fallback: SettingFlags) -> Result<Self> {
         let mut data = server_settings(client).await?;
-        let groups = data.entry("Spaces.enabledMetaSpaces")
-            .or_insert_with(|| json!(defaults.cloned().unwrap_or_else(default_meta_spaces)))
-            .as_object_mut().context("invalid sidebar settings")?;
-        groups.insert(key.into(), json!(value));
+        let flags = data.entry(setting).or_insert_with(|| json!(fallback))
+            .as_object_mut().context("expected a map of switches")?;
+        flags.insert(key.into(), json!(value));
         save_settings(client, &data).await?;
         Ok(Self::from_content(&data))
     }
@@ -305,8 +302,8 @@ impl AccountPreferences {
                 Some(json!(serde_json::from_value::<MessageLayout>(value.into())?))
             }
             ("theme", value) => Some(json!(serde_json::from_value::<crate::appearance::Theme>(value.into())?)),
-            ("Spaces.allRoomsInHome" | "Spaces.enabledMetaSpaces", "") => None,
-            ("Spaces.enabledMetaSpaces", value) => Some(json!(serde_json::from_str::<MetaSpaces>(value)?)),
+            ("Spaces.allRoomsInHome" | "Spaces.enabledMetaSpaces" | "releaseAnnouncementData", "") => None,
+            ("Spaces.enabledMetaSpaces" | "releaseAnnouncementData", value) => Some(json!(serde_json::from_str::<SettingFlags>(value)?)),
             (
                 "developerMode"
                 | "promptBeforeInviteUnknownUsers"

@@ -435,6 +435,11 @@ impl State {
 
     pub fn sidebar(&self) -> Value {
         let mut sidebar = json!(self.preferences.sidebar);
+        let announcements = self.appearance.announcements.as_ref()
+            .or(self.preferences.announcements.as_ref())
+            .or(self.setting_defaults.announcements.as_ref());
+        sidebar["sectionsAnnouncementSeen"] = json!(announcements
+            .and_then(|flags| flags.get("room_list_section")).copied().unwrap_or(false));
         sidebar["accountAllRoomsInHome"] = json!(self.preferences.sidebar.all_rooms_in_home);
         sidebar["allRoomsInHome"] = json!(self.all_rooms_in_home());
         sidebar["allRoomsInHomeDeviceOverride"] = json!(self.appearance.all_rooms_in_home.is_some());
@@ -2480,8 +2485,9 @@ impl Actor {
                     "video rooms are disabled"
                 );
                 let prefs = if matches!(key.as_str(), "home-space" | "orphans-space" | "video-rooms-space") {
-                    crate::preferences::AccountPreferences::change_group(
-                        client, &key, value.parse()?, self.deployment.setting_defaults.meta_spaces.as_ref(),
+                    crate::preferences::AccountPreferences::change_flag(
+                        client, "Spaces.enabledMetaSpaces", &key, value.parse()?,
+                        self.deployment.setting_defaults.meta_spaces.clone().unwrap_or_else(crate::preferences::default_meta_spaces),
                     ).await?
                 } else {
                     crate::preferences::AccountPreferences::change(client, &key, &value).await?

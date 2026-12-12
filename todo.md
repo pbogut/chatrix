@@ -264,7 +264,9 @@ The explorer also edits `showCodeLineNumbers`, `expandCodeByDefault` and `enable
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.
 
-All 12 `--sections` checks pass. Disabling grouping on one device kept the flat list across restart. A second device still showed Grove. Clearing the device override restored Grove and Hazel without losing the workshop draft, and account reset restored the deployment's flat list.
+All 14 `--sections` checks pass. Disabling grouping on one device kept the flat list across restart. A second device still showed Grove. Clearing the device override restored Grove and Hazel without losing the workshop draft, and account reset restored the deployment's flat list. Dismissing Introducing Sections with a device override left the other device's announcement visible.
+
+All five `--element-sidebar` checks pass. A local `Spaces.enabledMetaSpaces` map kept Other selected through an account edit. Reset restored the account groups, then the deployment groups. Enabling Home kept the configured Video group on the device with video rooms enabled.
 
 `--room-order` compares all three orders with Element, then uses the explorer to sort one device alphabetically and restore Latest activity with `null`. `--previews` checks the same reset for room-list previews. The preview showed Petals and concealed Magnolia, even after revealing the spoiler in the timeline.
 

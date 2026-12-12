@@ -388,7 +388,12 @@ pub struct Appearance {
         rename = "Spaces.enabledMetaSpaces",
         skip_serializing_if = "Option::is_none"
     )]
-    pub meta_spaces: Option<crate::preferences::MetaSpaces>,
+    pub meta_spaces: Option<crate::preferences::SettingFlags>,
+    #[serde(
+        rename = "releaseAnnouncementData",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub announcements: Option<crate::preferences::SettingFlags>,
     #[serde(
         rename = "feature_bridge_state",
         skip_serializing_if = "Option::is_none"
@@ -484,17 +489,29 @@ impl Appearance {
         private_receipts_supported: Option<bool>,
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
-        let groups = crate::preferences::default_meta_spaces();
-        let account_groups = account
-            .meta_spaces
-            .as_ref()
-            .or(defaults.meta_spaces.as_ref())
-            .unwrap_or(&groups);
-        settings.insert("Spaces.enabledMetaSpaces".into(), serde_json::json!({
-            "type":"booleanMap", "scopes":["device", "account", "config"], "default":groups,
-            "config":defaults.meta_spaces, "account":account.meta_spaces, "device":self.meta_spaces,
-            "accountEffective":account_groups, "effective":self.meta_spaces.as_ref().unwrap_or(account_groups),
-        }));
+        for (key, device, synced, config, default) in [
+            (
+                "Spaces.enabledMetaSpaces",
+                &self.meta_spaces,
+                &account.meta_spaces,
+                &defaults.meta_spaces,
+                crate::preferences::default_meta_spaces(),
+            ),
+            (
+                "releaseAnnouncementData",
+                &self.announcements,
+                &account.announcements,
+                &defaults.announcements,
+                Default::default(),
+            ),
+        ] {
+            let inherited = synced.as_ref().or(config.as_ref()).unwrap_or(&default);
+            settings.insert(key.into(), serde_json::json!({
+                "type":"booleanMap", "scopes":["device", "account", "config"], "default":default,
+                "config":config, "account":synced, "device":device,
+                "accountEffective":inherited, "effective":device.as_ref().unwrap_or(inherited),
+            }));
+        }
         let mut choices = vec![
             "light".to_owned(),
             "dark".to_owned(),
@@ -1243,10 +1260,15 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
-            "Spaces.enabledMetaSpaces" => {
-                next.meta_spaces = (!value.is_empty())
+            "Spaces.enabledMetaSpaces" | "releaseAnnouncementData" => {
+                let flags = (!value.is_empty())
                     .then(|| serde_json::from_str(value))
                     .transpose()?;
+                if key == "Spaces.enabledMetaSpaces" {
+                    next.meta_spaces = flags;
+                } else {
+                    next.announcements = flags;
+                }
             }
             "learnSpelling" | "forgetSpelling" => {
                 anyhow::ensure!(

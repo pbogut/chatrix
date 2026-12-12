@@ -858,7 +858,20 @@ impl Actor {
                 return Ok(json!(networks));
             }
             RoomAction::DismissSectionsAnnouncement => {
-                self.set_preferences(crate::sections::dismiss_announcement(client).await?);
+                ensure!(!account.guest, "sign in to dismiss announcements");
+                let local = self.handle.state.read().unwrap().appearance.announcements.clone();
+                if let Some(mut flags) = local {
+                    flags.insert("room_list_section".into(), true);
+                    let updated = crate::appearance::Appearance::change(
+                        &account.directory, "releaseAnnouncementData", &serde_json::to_string(&flags)?,
+                    )?;
+                    self.handle.edit(|s| s.appearance = updated);
+                } else {
+                    self.set_preferences(crate::preferences::AccountPreferences::change_flag(
+                        client, "releaseAnnouncementData", "room_list_section", true,
+                        self.deployment.setting_defaults.announcements.clone().unwrap_or_default(),
+                    ).await?);
+                }
                 return Ok(Value::Null);
             }
             RoomAction::SelectDirectoryServer(server) => {

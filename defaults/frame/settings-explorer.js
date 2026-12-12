@@ -54,6 +54,7 @@ const settings = [
   ["RoomList.showMessagePreview", "RoomList.showMessagePreview"],
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
   ["Spaces.enabledMetaSpaces", "Spaces.enabledMetaSpaces"],
+  ["releaseAnnouncementData", "releaseAnnouncementData"],
   ["Spaces.showPeopleInSpace", "Spaces.showPeopleInSpace"],
   ["developerMode", "developerMode"],
   ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
@@ -190,6 +191,7 @@ export class SettingsExplorer {
       const global = "Value: " + display(this.value("global")), effective = "Value in this room: " + display(this.value("effective"));
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + display(definition ? definition.default : !badges)))
         .when(this.setting[0] === "Spaces.enabledMetaSpaces", el => el.child(label('Replace the group list with an object such as {"home-space":true,"orphans-space":true}. Omitted groups are hidden. "video-rooms-space" requires video rooms.')))
+        .when(this.setting[0] === "releaseAnnouncementData", el => el.child(label('Each true flag hides an announcement. Set "room_list_section" to false to see Introducing Sections again. With a device override, Ok dismisses it only here.')))
         .when(this.setting[0] === "RoomList.panelSize" && !definition.locked, el => el.child(label(`Expanded width in pixels, from ${definition.minimum} to ${definition.maximum}. Use null for the layout width.`)))
         .when(this.setting[0] === "RoomList.isPanelCollapsed", el => el.child(label("Narrow windows collapse the room list temporarily without changing this choice.")))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
