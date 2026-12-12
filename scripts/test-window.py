@@ -7085,10 +7085,12 @@ with ExitStack() as cleanup:
             pinned_badge(440, 800)
             banner = alice.button_bounds("View the pinned message in the timeline and the newest pinned message here")
             assert banner[1] == 64 and banner[3] == 63, banner
-            row = until("Birch below the pin banner", lambda: next((w for w in alice.words(region=(440, 800), enlarged=True)
-                       if w["text"] == "Birch" and int(w["top"]) > 128), None))
-            alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
-                      int(row["top"]) + 4, "click", 3)
+            # The banner also says Birch. Target the text immediately before
+            # the inline edit marker, after the pin notice has moved the row.
+            alice.button_bounds("Go to pinned message")
+            x, y, _, h = alice.edit_marker(440, 800)
+            assert y > 128, (x, y)
+            alice.xdo("mousemove", "--window", alice.window, x - 20, y + h // 2, "click", 3)
             alice.button_bounds("Unpin")
             alice.press_button("Reply in thread")
             options = alice.button_bounds("Thread options")
@@ -7414,6 +7416,8 @@ with ExitStack() as cleanup:
         until("selected picture preview", lambda: alice.swatch((183, 93, 41)))
         alice.send("Ochre")
         if element_media:
+            until("Element decrypted the ochre thumbnail", lambda:
+                  (Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "element-received-ochre.png").exists(), timeout=95)
             alice.click("DM", left=70, right=438)
             alice.see("Hibiscus", left=440)
             assert not alice.swatch((204, 66, 113))

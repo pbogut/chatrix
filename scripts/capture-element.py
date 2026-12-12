@@ -32,18 +32,24 @@ def upload_image(page, sample, size, color):
 
 def exchange_image(page, root, output):
     upload_image(page, root / "indigo.png", "64x64", "#7146a4")
+    # Element can stay at the room introduction after the first upload.
+    # Bring the incoming tile into view so its encrypted thumbnail loads.
+    ochre = page.locator(".mx_EventTile").filter(has_text="Ochre").last
+    ochre.scroll_into_view_if_needed(timeout=90000)
     # The return image is only present after Chatrix decrypts our image and
     # sends its response. Sample the decoded image actually used by Element.
     page.wait_for_function("""() => {
         for (const img of document.querySelectorAll('.mx_EventTile img')) {
             if (!img.complete || !img.naturalWidth) continue;
             const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 1;
+            if (img.naturalWidth !== 360 || img.naturalHeight !== 200) continue;
+            canvas.width = 360;
+            canvas.height = 200;
             const ctx = canvas.getContext('2d');
             try {
-                ctx.drawImage(img, 0, 0, 1, 1);
-                const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-                if (r === 183 && g === 93 && b === 41 && img.naturalWidth === 360 && img.naturalHeight === 200) return true;
+                ctx.drawImage(img, 0, 0);
+                const rgb = (x, y) => ctx.getImageData(x, y, 1, 1).data.slice(0, 3).join();
+                if (rgb(20, 20) === "183,93,41" && rgb(120, 75) === "32,191,96") return true;
             } catch {}
         }
         return false;
@@ -125,6 +131,7 @@ def exchange_messages(page, output):
     composer = room.get_by_role("textbox").last
     composer.fill('/html Petals <span data-mx-spoiler="Bloom"><b>Crocus</b></span> <span data-mx-spoiler="Fruit">Damson</span>')
     composer.press("Enter")
+    room.locator(".mx_EventTile_content").filter(has_text="Petals").first.wait_for(timeout=60000)
     composer.fill('/html <font color="#fac148"><strong>Goldenrod</strong> <span data-mx-color="#ee84f3">Orchid</span> Aster</font>')
     composer.press("Enter")
     room.locator("strong").filter(has_text="Goldenrod").first.wait_for(timeout=60000)
