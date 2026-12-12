@@ -148,7 +148,13 @@ def chatrix(app, server, until, open_element):
     visible_message("Rhododendron", 440)
     branches = "Maple Willow Hazel Apple Linden Beech Larch Laurel Fir Pine Aspen Holly Cypress Cedar Elm Birch Pear Yew Acacia Spruce".split()
     for i, branch in enumerate(branches):
-        post("branch" + str(i), branch, root)
+        # Alternate speakers to keep the middle page away from both ends
+        # when the client groups consecutive replies.
+        if i % 2:
+            post("branch" + str(i), branch, root)
+        else:
+            peer_send(branch, {"msgtype":"m.text", "body":branch, "m.relates_to":{"rel_type":"m.thread",
+                      "event_id":root, "m.in_reply_to":{"event_id":root}, "is_falling_back":True}})
     app.type_message("RoomDraft", left=440)
     app.press_button("Room info")
     app.click("Threads", left=800)

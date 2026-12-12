@@ -54,13 +54,15 @@ The guest room composer offers sign-in and registration instead of send and atta
 
 The guest Threads panel offers the same authentication routes without making a thread-list request, which Synapse rejects for guests. `--guest` cancels both routes and keeps the room and guest session. `--threads` still passes its authenticated history, draft, receipt, image, voice, location and navigation checks.
 
-`--threads` checks that the room and its open thread each keep their latest clock. Harvest kept its clock while its sender had focus and OrchardReply arrived. Moving focus to Thread options hid the earlier clock. Clicking the latest clock highlighted OrchardReply in the thread and kept the room draft.
+`--threads` checks that the room and its open thread each keep their latest clock. Harvest kept its clock while the clock had focus and OrchardReply arrived. Moving focus to Thread options hid the earlier clock. Clicking the latest clock highlighted OrchardReply in the thread and kept the room draft.
 
 The open thread shares the thread list's 64 px header. At 1120 × 740, `--element-messages` measured both Thread options buttons at x=1036 with 28 px sides. The menu opens below the button without shifting replies. `--threads` copied Cedar's link with the keyboard. Escape in `--send-scroll` and an outside click in `--element-messages` dismissed the menu.
 
 `--timezone` showed Crocus and Iris on separate days in the open thread in Honolulu and grouped them under January 15 in Tokyo. Aster and Peony used Yesterday and Today. Disabling relative dates and restarting restored full dates in the room and thread.
 
 Short threads start next to the composer. `--element-messages` found Leaflet within 65 px of the thread emoji button. `--threads` checked receipt delivery and older replies. `--edit-keys` edited Laurel without changing either draft.
+
+Modern thread messages use the same five-minute grouping rule as the room. A thread summary breaks the group only in the room. `--threads` measured FigTree, Foliage and Harvest at x=865 with one 32 px sender picture at x=817. `--element-messages` shows the same insets in Element. `--message-selection` checked the event IDs after pinning, quoting, editing and redacting grouped replies.
 
 **Reply in thread** opened Birch in the side panel before anyone replied. In `--element-messages`, typing immediately sent Branch to the encrypted thread. Element replied with Leaflet and received the forwarded Branch in the DM. In `--send-timing`, Bob received Willow with Marigold as its `m.thread` root. Orchid stayed in the room draft and became the next file's caption.
 

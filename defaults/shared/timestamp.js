@@ -2,6 +2,15 @@ import { div } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
 import { formatTimestamp } from "chatrix";
 
+// A thread summary interrupts grouping only in the room timeline.
+export function continuesMessage(row, previous, inThread = false) {
+  return row.message && previous?.message && !row.hiddenByPolicy && !previous.hiddenByPolicy
+    && (inThread || !row.threadSummary && !previous.threadSummary)
+    && row.sender === previous.sender && row.name === previous.name && row.avatar === previous.avatar
+    && row.timestamp != null && previous.timestamp != null
+    && row.timestamp >= previous.timestamp && row.timestamp - previous.timestamp <= 300000;
+}
+
 export function dateDivider(id, text, colors, fontDelta) {
   const line = () => div().h(1).flex_1().bg(colors.selected);
   return h_flex().id(id).items_center().py(4).gap(25)

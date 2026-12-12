@@ -149,7 +149,15 @@ def run(alice, bob, until, server):
     alice.click("Threads", left=800)
     alice.click("Willow", left=800)
     alice.see("fern", left=800)
+    def close_thread_prompt(action):
+        # Closing a prompt moves the bottom-aligned messages back down. Wait
+        # for the panel to resize before measuring the next pointer target.
+        alice.press_button(action)
+        until(action + " closed", lambda: action not in json.loads(alice.accessible_controls()))
+
     def thread_menu(action, word="fern"):
+        until("thread ready for " + action, lambda:
+              "Close thread selection menu" not in json.loads(alice.accessible_controls()))
         bounds = alice.see(word, left=800)
         alice.xdo("mousemove", "--window", alice.window,
                   int(bounds["left"]) + int(bounds["width"]) // 2, int(bounds["top"]) + int(bounds["height"]) // 2, "click", 3)
@@ -167,13 +175,13 @@ def run(alice, bob, until, server):
     thread_menu("Report")
     alice.see("incident", left=800)
     alice.press_button("Ignore sender: off")
-    alice.press_button("Cancel thread Report")
+    close_thread_prompt("Cancel thread Report")
     assert not reports()
     thread_menu("Report")
     prompt_input("Confirm Report")
     alice.xdo("type", "Thread report")
     alice.press_button("Confirm Report")
-    alice.press_button("Done")
+    close_thread_prompt("Done")
     assert reports() == [[reply_id, "@alice:chatrix.test", "Thread report"]]
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: cancelled reporting a reply with Ignore sender selected, then reported without ignoring. Synapse stored the reply ID and reason.", flush=True)
@@ -181,11 +189,11 @@ def run(alice, bob, until, server):
     alice.click("Encrypted", left=800)
     bob.see("fern", left=440, right=800)
     alice.see("Queued", left=800)
-    alice.press_button("Cancel thread Forward")
+    close_thread_prompt("Cancel thread Forward")
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: Bob received the forwarded thread reply in the encrypted workshop. Alice stayed in the DM thread with her room draft.", flush=True)
     thread_menu("Pin")
-    alice.press_button("Cancel thread pin change")
+    close_thread_prompt("Cancel thread pin change")
     def pins():
         from urllib.error import HTTPError
         try:
@@ -197,10 +205,10 @@ def run(alice, bob, until, server):
     before = pins()
     assert reply_id not in before
     toolbar("fern", "Pin", thread=True)
-    alice.press_button("Confirm Pin")
+    close_thread_prompt("Confirm Pin")
     until("thread reply pinned by its own event ID", lambda: pins() == before + [reply_id])
     toolbar("fern", "Unpin", thread=True)
-    alice.press_button("Confirm Unpin")
+    close_thread_prompt("Confirm Unpin")
     until("thread reply unpinned", lambda: pins() == before)
     print("PASS: cancelled pinning a thread reply, then pinned and unpinned its event ID without changing the other pins.", flush=True)
     toolbar("fern", "React", thread=True)
@@ -264,7 +272,7 @@ def run(alice, bob, until, server):
     thread_menu("Share")
     alice.press_button("Copy link")
     until("copied thread share link", lambda: "Link copied" in json.loads(alice.accessible_controls()))
-    assert clipboard() == link
+    until("Share copied the same reply permalink", lambda: clipboard() == link)
     alice.press_button("Close")
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: View source in the thread showed the reply's event ID, thread root and body. Share and Copy link targeted the same reply.", flush=True)
@@ -331,7 +339,7 @@ def run(alice, bob, until, server):
     assert len(replacements["chunk"]) == 1 and not replacements.get("next_batch"), replacements
     print("PASS: the thread edit survived restart with both composer drafts. Confirm sent one replacement of the original reply and a further restart kept the editor closed.", flush=True)
     thread_menu("Remove", "Violet")
-    alice.press_button("Cancel thread Remove")
+    close_thread_prompt("Cancel thread Remove")
     alice.see("Violet", left=800)
     thread_menu("Remove", "Violet")
     prompt_input("Confirm Remove")

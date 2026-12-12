@@ -17,7 +17,7 @@ import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
-import { dateDivider, eventClock } from "./timestamp.js";
+import { continuesMessage, dateDivider, eventClock } from "./timestamp.js";
 import { EmojiPicker, EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -432,6 +432,12 @@ export default class Members extends View {
         this.replyRoot = thread.root; this.replyRoom = room.id;
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
+        const modern = layout === "group";
+        const pictureSize = modern ? compact ? 22 : 32 : 20;
+        const bodySize = 15 + fontDelta;
+        const lineHeight = Math.round(22 * bodySize / 15);
+        const clockSize = Math.max(9, Math.round(10 * (16 + fontDelta) / 16));
+        const sideClock = modern && clockSize * (prefs.twelveHour ? 4.4 : 3) <= 48;
         const toolRow = this.toolFocus.target(this.hoveredReply, this.focusedReply);
         const reveal = this.revealReply ? rows.findIndex(row => row.id === this.revealReply) : -1;
         const scrollTo = this.threadEdge === "first" ? 0 : this.threadEdge === "last" || revealEnd ? rows.length : reveal >= 0 ? reveal : null;
@@ -520,26 +526,40 @@ export default class Members extends View {
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
            const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
+           // Keep a date divider with its message so selections and receipts
+           // still use reply indices.
+           const day = row.timestamp != null && formatTimestamp(row.timestamp);
+           const previous = rows[i - 1];
+           const newDay = day && (previous?.timestamp == null || formatTimestamp(previous.timestamp)?.date !== day.date);
+           const grouped = modern && !newDay && continuesMessage(row, previous, true);
            const hovered = this.hoveredReply === row.id || this.hoveredReply === "tools:" + row.id;
            const showTime = timestamps || layout === "irc" || i === rows.length - 1
              || hovered || this.focusedReply === row.id || target?.id === row.id;
            const tools = toolRow === row.id
              && row.message && (row.eventId || row.status) && !row.hiddenByPolicy && !this.threadMenu && !picker;
-           const clock = showTime && eventClock(row, 12 + fontDelta, colors, t);
+           const clock = showTime && eventClock(row, sideClock ? clockSize : 12 + fontDelta, colors, t);
+           const size = row.emojiOnly && bigEmoji ? 48 : bodySize;
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
-           const message = v_flex().id(row.id).gap(2).py(3)
+           const message = v_flex().id(row.id).text_size(bodySize)
+            .when(modern, el => el.pl(56).pr(4).pt(grouped ? 0 : compact ? 6 : 16))
+            .when(!modern, el => el.gap(2).py(3))
             .when(this.highlightReply === row.id, el => el.bg(colors.selected))
-            .child(h_flex().items_center().gap(6).child(senderAvatar(row, name, 20, colors, t))
-               .child(senderName(row, name, fontDelta))
-               .when(!!clock, el => el.child(clock)))
-               .when(!!preview, el => el.child(preview))
-              .when(!row.sticker || !preview, el => el.child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
-                .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
-               .when(row.emote, el => el.child("* " + name))
-                .child(row.formattedBody ? this.spoilers.render("reply-" + row.id, row.formattedBody,
-                   row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta, prefs) :
-                  plainMessage("reply-" + row.id, row.body, i, colors))))
+            .when(!grouped || clock && !sideClock, el => el.child(h_flex().items_center().gap(6)
+              .when(modern, line => line.ml(-48).gap(48 - pictureSize))
+              .when(!grouped, line => line.child(senderAvatar(row, name, pictureSize, colors, t))
+                .child(senderName(row, name, fontDelta)))
+              .when(clock && !sideClock, line => line.child(clock))))
+            .child(v_flex().relative().min_w(0)
+              .when(clock && sideClock, el => el.child(h_flex().absolute().left(-56).top(2).w(48)
+                .h(lineHeight).items_center().justify_center().child(clock)))
+                .when(!!preview, el => el.child(preview))
+              .when(!row.sticker || !preview, el => el.child(h_flex().gap(4).items_start().py(2)
+                .when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
+                .when(row.emote, el => el.child("* " + name))
+                .child(row.formattedBody ? this.spoilers.render("reply-" + row.id, row.formattedBody, size, prefs) :
+                  plainMessage("reply-" + row.id, row.body, i, colors).text_size(size)
+                    .when(size !== 48, text => text.line_height(`${lineHeight}px`)))))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
               .when(row.hasPreviewLinks && !!row.eventId, el => el.child(this.linkPreviews.render(room.id, row, thread.root, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, room.id, colors)))
@@ -549,17 +569,12 @@ export default class Members extends View {
              .when(!!row.eventId && !row.hiddenByPolicy && row.reactionGroups.length > 0,
                el => el.child(reactionButtons(row, room, prefs, t, id => people.find(m => m.id === id),
                  this.expandedReactions, this.reactionPicker.target === row.id)))
-             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)))
+             .when(!!row.status, el => el.child(div().text_size(12).child(row.status))))
               .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t, this.toolFocus)));
-           // Compare the visible replies in the device timezone. Keep the date
-           // with its message so selections and receipts still use reply indices.
-           const day = row.timestamp != null && formatTimestamp(row.timestamp);
-           const previous = rows[i - 1]?.timestamp;
            return v_flex()
-             .when(day && (previous == null || formatTimestamp(previous)?.date !== day.date),
-               el => el.child(dateDivider("date-" + row.id, day.dayLabel, colors, fontDelta).min_h(36)))
+             .when(newDay, el => el.child(dateDivider("date-" + row.id, day.dayLabel, colors, fontDelta).min_h(36)))
              .child(message);
-        }, {followTail:true, alignBottom:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
+        }, {followTail:true, alignBottom:true, scrollTo, page:this.threadPage ?? 0}).ml(-4).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
             this.focusedReply = key;
             cx.notify();

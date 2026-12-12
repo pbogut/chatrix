@@ -3,7 +3,7 @@ import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
-import { dateDivider, eventClock } from "./timestamp.js";
+import { continuesMessage, dateDivider, eventClock } from "./timestamp.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
@@ -786,9 +786,7 @@ export default class Timeline extends View {
         .child(div().text_color(colors.muted).child(name + " · " + r.body))
         .child(div().text_color(colors.accent).child("Reveal message"));
       const previous = index > 0 ? timelineItem(index - 1) : null;
-      const grouped = layout === "group" && r.message && previous?.message && r.sender === previous.sender
-        && !r.threadSummary && !previous.threadSummary && r.name === previous.name && r.avatar === previous.avatar
-        && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp <= 300000;
+      const grouped = layout === "group" && continuesMessage(r, previous);
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
        const visibleMedia = (media || r.attachment?.video) && mediaPreviewVisible(room, r.sender, r.eventId || "");
        const preview = visibleMedia && timelinePicture(room, r, large, prefs);

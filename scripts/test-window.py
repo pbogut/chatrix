@@ -2817,11 +2817,20 @@ with ExitStack() as cleanup:
             until("cleared the restored thread draft", lambda: not any(
                 w["text"] == "FernDraft" for w in bob.words(region=(800,1120))))
             bob.button_bounds("All threads", 800, 1120)
-            bob.see("FigTree", left=800)
-            bob.see("Foliage", left=800)
-            bob.see("Harvest", left=800)
             bob.xdo("mousemove", "--window", bob.window, 1, 1)
-            bob.focus_button("View sender profile: alice")
+            replies = [bob.see(word, left=800) for word in ("FigTree", "Foliage", "Harvest")]
+            assert all(abs(int(word["left"]) - 865) <= 2 for word in replies), replies
+            assert all(24 <= int(b["top"]) - int(a["top"]) <= 28 for a, b in zip(replies, replies[1:])), replies
+            avatar = bob.button_bounds("View sender profile: alice", 800, 1120)
+            assert avatar[0] == 817 and avatar[2:] == [32, 32] and avatar[1] < int(replies[0]["top"]), avatar
+            def latest_clock():
+                return next(label for label in json.loads(bob.accessible_controls())
+                            if label.startswith("Go to message: ") and bob.accessible_controls("--bounds", label, "800", "1120").strip())
+            latest = latest_clock()
+            x, y, w, h = bob.button_bounds(latest, 800, 1120)
+            assert 809 <= x and x + w < 865 and abs(y - int(replies[-1]["top"])) < 8, (x, y, w, h)
+            bob.focus_button(latest)
+            print("PASS: FigTree, Foliage and Harvest shared a 32 px avatar. Their text lined up at x=865 with Harvest's clock in the gutter.", flush=True)
             orchard = send_thread_event("OrchardReply", thread)
             bob.see("OrchardReply", left=800)
             summary("3 replies", "OrchardReply")
@@ -2835,15 +2844,19 @@ with ExitStack() as cleanup:
             until("hover clock on earlier reply", lambda: len(clocks(bob)) == 3)
             bob.xdo("mousemove", "--window", bob.window, 1, 1)
             until("only the latest clocks remain", lambda: len(clocks(bob)) == 2)
-            latest = next(label for label in json.loads(bob.accessible_controls())
-                          if label.startswith("Go to message: ") and bob.accessible_controls("--bounds", label, "800", "1120").strip())
+            latest = latest_clock()
             x, y, w, h = bob.button_bounds(latest, 800, 1120)
             bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1,
                     "mousemove", "--window", bob.window, 1, 1)
+            # Move the toolbar shadow off the highlighted row before sampling.
+            bob.focus_button("Thread options")
             def selected_reply():
                 reply = bob.see("OrchardReply", left=800)
-                return bob.color_area((38, 40, 45), f"80x10+990+{reply['top']}") > 700
-            until("clock highlighted the thread reply", selected_reply)
+                return bob.color_area((38, 40, 45), f"70x10+980+{reply['top']}") > 650
+            try:
+                until("clock highlighted the thread reply", selected_reply)
+            finally:
+                bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/thread-clock.png")
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: Harvest kept its clock while focused as OrchardReply arrived. Hovering Foliage showed its time. Clicking the latest clock highlighted OrchardReply in the thread and kept the room draft.", flush=True)
             bob.type_message("/help", left=800)
