@@ -156,11 +156,19 @@ export default class Account extends View {
       });
     }
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
+    else if (room?.tab === "polls") this.openPolls(cx, room.id);
     else if (room?.tab === "developer") this.toolbox = {room:room.id};
     else if (room && room.tab !== "avatar") this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab);
   }
   login(cx) {
     this.run(cx, "login", this.server.value(), this.user.value(), this.password.value());
+  }
+  openPolls(cx, room) {
+    if (this.busy) return;
+    this.pollsPage = room;
+    this.pollId = null;
+    this.pastPolls = false;
+    this.run(cx, "openPollHistory", room);
   }
   edit(cx, target, id, title, tab = "general") {
     if (this.busy) return;
@@ -805,7 +813,8 @@ export default class Account extends View {
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
-       .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : t(s.user ? "Account settings" : "Sign in to Chatrix")));
+       .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
+         : this.editor?.target === "room" ? this.editor.title : t(s.user ? "Account settings" : "Sign in to Chatrix")));
     if (!s.ready) content.child(label(t("Restoring session…")));
     else if (s.analyticsAvailable && (s.analyticsPrompt || this.analyticsDetails) && s.user) {
       content.child(div().font_semibold().child("Usage analytics"))
@@ -2191,14 +2200,13 @@ export default class Account extends View {
           cx => this.run(cx, "roomAccess", id, "calls", String(!access.elementCall))) : label(text))
           .child(label(access.canChangeElementCall ? "Allow room members to participate in calls." : "Your role cannot change call permissions."));
       }
-    } else if (this.pollsPage && this.editor) {
-      const room = this.editor.id, history = roomPollHistory(room);
+    } else if (this.pollsPage) {
+      const room = this.pollsPage, history = roomPollHistory(room);
       const poll = this.pollId && history?.items.find(r => r.eventId === this.pollId);
       const back = cx => { this.pollId = null; cx.notify(); };
-      content.child(button("back-polls", poll ? "Back to polls" : "Back to General",
-        poll ? back : cx => this.run(cx, "closePollHistory")))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Poll history"));
+      if (poll) content.child(button("back-polls", "Back to polls", back));
+      else if (this.editor) content.child(button("back-general", "Back to General", cx => this.run(cx, "closePollHistory")));
+      content.child(button("back-chat", t("Back to chat"), () => closeSettings()));
       if (!history) content.child(this.busy ? label("Loading polls…") : button("retry-polls", "Retry", cx => this.run(cx, "openPollHistory", room)));
       else if (poll) {
         const results = poll.poll;
@@ -2520,11 +2528,7 @@ export default class Account extends View {
            .child(button("timeline-visibility", "Timeline visibility", cx => {
              this.timelinePage = {scope:"personal", settings:null, revision:null}; cx.notify();
            }))
-           .child(button("poll-history", "Poll history", cx => {
-             if (this.busy) return;
-             this.pollsPage = true; this.pollId = null; this.pastPolls = false;
-             this.run(cx, "openPollHistory", this.editor.id);
-           }))
+           .child(button("poll-history", t("Poll history"), cx => this.openPolls(cx, this.editor.id)))
            .when(s.bridgeState, row => row.child(button("bridge-settings", "Bridges", cx => {
              this.bridgePage = {revision:null, cards:null, loading:false}; this.error = ""; this.info = ""; cx.notify();
            })))

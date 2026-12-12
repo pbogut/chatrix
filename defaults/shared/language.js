@@ -238,6 +238,8 @@ const polish = {
   "See all":"Zobacz wszystkie",
   "pinned messages.":"przypięte wiadomości.",
   "Files":"Pliki",
+  "Polls":"Ankiety",
+  "Poll history":"Historia ankiet",
   "No files visible in this room":"Brak widocznych plików w tym pokoju",
   "Attach files from chat or just drag and drop them anywhere in a room.":"Dodaj załączniki w edytorze lub przeciągnij pliki do pokoju.",
   "You must join the room to see its files":"Dołącz do pokoju, aby zobaczyć jego pliki.",

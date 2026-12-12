@@ -1486,6 +1486,7 @@ pub fn chat(
                     "general" => "general",
                     "avatar" => "avatar",
                     "topic" => "topic",
+                    "polls" => "polls",
                     "leave" => "leave",
                     "developer" => "developer",
                     _ => return Err(HostError::new("unknown room settings tab")),
@@ -1495,6 +1496,9 @@ pub fn chat(
             let state = settings_rooms.read().unwrap();
             let room = state.rooms.iter().find(|r| r.id == id)
                 .ok_or_else(|| HostError::new("choose a joined room or space"))?;
+            if tab == "polls" && room.space {
+                return Err(HostError::new("choose a joined chat room to view polls"));
+            }
             if tab == "avatar" && (state.guest || !room.access.can_edit_avatar) {
                 return Err(HostError::new("you cannot change this room picture"));
             }
