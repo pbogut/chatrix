@@ -546,6 +546,8 @@ Room messages, thread replies and pins share the replaceable `mods/forward` dial
 
 At 1120 × 740, Forward on Branch placed Close at `(816,58)` in both clients. Chatrix's first Send measured 74 × 32 at `(732,285)`. Element's measured 73.94 × 32 at `(732.06,284.5)`. Clicking Clear search restored Workshop DM.
 
+The Forward preview follows the message layout. In Bubbles, Branch started at x=653 in Chatrix and x=652 in Element, with the sender's 30 px avatar on the right. In IRC, the 14 px avatar started at x=351 and the name at x=370 in both clients. The message started at x=451 and x=450 respectively.
+
 In `--addresses`, Bob found Encrypted workshop by its alternative address in Ctrl+K and Forward after Alice cleared its main address. Deleting the address removed the result from the open dialog. In `--roles`, the same room showed Lab beside its name while Send was disabled.
 
 `--location` forwarded two locations from the encrypted workshop into a DM. Synapse stored both as `m.pin` without a source relation. The named pin kept `Sundial`. The device location kept its coordinates and dropped the original sender's `My location` description.

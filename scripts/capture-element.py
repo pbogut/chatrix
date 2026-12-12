@@ -250,13 +250,16 @@ def exchange_messages(page, output):
     expect(forward.get_by_text("Branch", exact=True)).to_be_visible(timeout=60000)
     page.screenshot(path=str(output / "element-forward.png"))
     print("PASS: the forwarded thread reply arrived as a message in the DM", flush=True)
-    forward.locator(".mx_EventTile_line").hover()
-    forward.get_by_role("button", name="Options", exact=True).click()
-    page.get_by_text("Forward", exact=True).last.click()
     dialog = page.locator(".mx_ForwardDialog")
-    dialog.locator(".mx_ForwardDialog_preview").get_by_text("Branch", exact=True).wait_for()
     entry = dialog.locator(".mx_ForwardList_entry").first
-    entry.wait_for()
+    preview = dialog.locator(".mx_ForwardDialog_preview")
+    def open_forward():
+        forward.locator(".mx_EventTile_line").hover()
+        forward.get_by_role("button", name="Options", exact=True).click()
+        page.get_by_text("Forward", exact=True).last.click()
+        preview.get_by_text("Branch", exact=True).wait_for()
+        entry.wait_for()
+    open_forward()
     close = dialog.locator(".mx_Dialog_cancelButton").bounding_box()
     send = entry.locator(".mx_ForwardList_sendButton").bounding_box()
     print("Element Forward dialog, close, preview, first result, Send:", dialog.bounding_box(), close,
@@ -268,6 +271,21 @@ def exchange_messages(page, output):
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     print("PASS: Element opened Forward on Branch with a 44 px first row and a 32 px Send button.", flush=True)
+    for label, layout, left, height in [("Message bubbles", "Bubbles", 652, 60), ("IRC (experimental)", "IRC", 450, 22.5)]:
+        page.get_by_role("button", name="User menu").first.click()
+        page.get_by_role("menuitem", name="All settings", exact=True).click()
+        settings = page.locator(".mx_UserSettingsDialog")
+        settings.get_by_text("Appearance", exact=True).first.click()
+        settings.get_by_text(label, exact=True).first.click()
+        page.keyboard.press("Escape")
+        expect(settings).to_be_hidden()
+        open_forward()
+        body = preview.locator(".mx_EventTile_body").bounding_box()
+        print("Element Forward", layout, body, preview.bounding_box(), flush=True)
+        assert abs(body["x"] - left) <= 1 and preview.bounding_box()["height"] == height
+        page.screenshot(path=str(output / ("element-forward-" + layout + ".png")))
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
 
 
 def compare_preferences(page, root, output):

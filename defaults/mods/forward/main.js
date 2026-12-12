@@ -51,8 +51,10 @@ export default class Forward extends View {
     });
   }
   preview(row, prefs) {
-    const {colors, fontDelta} = prefs;
+    const {colors, fontDelta, layout} = prefs;
     const me = myProfile();
+    const photo = prefs.lowBandwidth ? null : me.avatar;
+    const name = div().truncate().font_semibold().text_color(avatarFallback(me.id, me.name).foreground).child(me.name);
     const formatted = row.formattedBody && messageSpoilers(row.formattedBody, []);
     const maxHeight = window.viewport_size().height * 0.24;
     const picture = row.image && mediaPreviewVisible(this.room, row.sender, row.eventId)
@@ -61,16 +63,31 @@ export default class Forward extends View {
         label:formatted ? row.attachment.name : row.body,
       });
     const caption = !picture || !row.sticker && (formatted || row.body !== row.attachment?.name);
-    return div().id("preview").flex_none().max_h(maxHeight).overflow_y_scroll()
-      .child(h_flex().items_start().pl(8).pt(14).pb(4).gap(26)
-        .child(avatar(prefs.lowBandwidth ? null : me.avatar, me.name, me.id, 30))
-        .child(v_flex().flex_1().min_w(0).pt(4)
-          .child(div().truncate().min_h(26).font_semibold()
-            .text_color(avatarFallback(me.id, me.name).foreground).child(me.name))
-          .when(!!picture, box => box.child(picture))
-          .when(!!caption, box => box.child(formatted ? TextView.html("forward-body", formatted.html).scrollable(false)
-            .text_color(colors.text).text_size(15 + fontDelta)
-            : div().line_height(`${22 + fontDelta}px`).child(row.body)))));
+    const body = v_flex().min_w(0)
+      .when(!!picture, box => box.child(picture))
+      .when(!!caption, box => box.child(formatted ? TextView.html("forward-body", formatted.html).scrollable(false)
+        .text_color(colors.text).text_size(15 + fontDelta)
+        : div().line_height(`${(layout === "group" ? 22 : 20) + fontDelta}px`).child(row.body)));
+    const preview = div().id("preview").flex_none().max_h(maxHeight).overflow_y_scroll();
+    if (layout === "bubble") {
+      return preview.child(h_flex().relative().justify_end().pt(20).pl(49).pr(58)
+        .child(body.max_w_full().pl(11).pr(60).py(10).rounded_l(12).rounded_tr(12).bg(colors.ownReaction))
+        .child(div().absolute().top(1).right(32).p(4).rounded(19).bg(colors.background)
+          .child(avatar(photo, me.name, me.id, 30))));
+    }
+    if (layout === "irc") {
+      // Reserve the timestamp column without linking back to the original.
+      const gutter = Math.ceil((12 + fontDelta) * (prefs.twelveHour ? 5 : 3.8)) + 5;
+      const width = Math.min(520, window.viewport_size().width - 72);
+      const nameWidth = Math.min(prefs.ircDisplayNameWidth, Math.max(20, width - gutter - 160));
+      return preview.child(h_flex().items_start().min_h(22.5 + fontDelta).pl(gutter).pr(39)
+        .child(div().pt(2).mr(5).child(avatar(photo, me.name, me.id, 14)))
+        .child(name.w(nameWidth).flex_none().pr(4))
+        .child(body.flex_1()));
+    }
+    return preview.child(h_flex().items_start().pl(8).pt(14).pb(4).gap(26)
+      .child(avatar(photo, me.name, me.id, 30))
+      .child(v_flex().flex_1().min_w(0).pt(4).child(name.min_h(26)).child(body)));
   }
   render() {
     const target = forwardTarget();

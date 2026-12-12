@@ -7109,21 +7109,27 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Escape")
             until("closed message history", lambda: "Close message edits" not in json.loads(alice.accessible_controls()))
             print("PASS: the inline marker opened Element's encrypted Birch edit with the Maple original. Escape closed the history.", flush=True)
-            def birch_actions(label):
+            def birch_action(label, action):
                 # The pin banner repeats the body. Track the edited event by
                 # its inline marker as the banner and notice move the timeline.
                 def hover():
                     x, y, _, h = alice.edit_marker(440, 800)
                     assert y > 128, (x, y)
                     alice.xdo("mousemove", "--window", alice.window, x - 36, y + h // 2)
+                    if label not in json.loads(alice.accessible_controls()):
+                        return False
+                    # The receipt can move the text again. Enter the toolbar's
+                    # hover area and check the same event before clicking.
+                    bx, by, w, h = alice.button_bounds(action, 440, 800)
+                    alice.xdo("mousemove", "--window", alice.window, bx + w // 2, by + h // 2)
                     return label in json.loads(alice.accessible_controls())
                 try:
                     until("Birch toolbar with " + label, hover)
                 finally:
                     alice.run("import", "-window", alice.window,
                               os.environ["CHATRIX_TEST_ARTIFACTS"] + "/birch-" + label + ".png")
-            birch_actions("Pin")
-            alice.press_button("Pin")
+                alice.xdo("click", 1)
+            birch_action("Pin", "Pin")
             alice.press_button("Confirm Pin")
             until("pin saved", lambda: "Confirm Pin" not in json.loads(alice.accessible_controls()))
             def pinned_badge(left, right):
@@ -7136,8 +7142,7 @@ with ExitStack() as cleanup:
             banner = alice.button_bounds("View the pinned message in the timeline and the newest pinned message here")
             assert banner[1] == 64 and banner[3] == 63, banner
             alice.button_bounds("Go to pinned message")
-            birch_actions("Unpin")
-            alice.press_button("Reply in thread")
+            birch_action("Unpin", "Reply in thread")
             options = alice.button_bounds("Thread options")
             assert options[0] == 1036 and options[1] in (17, 18) and options[2:] == [28, 28], options
             alice.see("Birch", left=800)
@@ -7243,6 +7248,31 @@ with ExitStack() as cleanup:
             alice.button_bounds("Close list")
             print("PASS: the pinned Birch marker opened the original encrypted Maple message and returned to the pin list.", flush=True)
             assert peer.wait(timeout=70) == 0
+            alice.click("DM", left=70, right=438)
+            alice.see("Branch", left=440)
+            for layout, left, top, send_y in [("Bubbles", 652, 167, 275), ("IRC", 450, 137, 238)]:
+                alice.open_settings()
+                alice.press_button("Appearance")
+                alice.press_button(layout)
+                alice.button_bounds("✓ " + layout)
+                alice.press_button("Back to chat")
+                row = alice.see("Branch", left=440)
+                alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+                alice.press_button("Forward")
+                alice.xdo("mousemove", "--window", alice.window, 100, 400)
+                # The poll response can put Encrypted workshop ahead of the DM.
+                send = min((alice.button_bounds("Send: " + name) for name in ("Workshop DM", "Encrypted workshop")),
+                           key=lambda bounds: bounds[1])
+                alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-forward-" + layout + ".png")
+                text = alice.see("Branch", left=left - 30, right=left + 30)
+                print("Chatrix Forward", layout, text, send, flush=True)
+                assert abs(int(text["left"]) - left) <= 5 and abs(int(text["top"]) - top) <= 4, text
+                assert abs(send[1] - send_y) <= 2, send
+                if layout == "Bubbles":
+                    assert alice.color_area((0, 37, 19), "124x40+640+153") > 3500
+                alice.xdo("key", "Escape")
+                until("closed Forward", lambda: "Close Forward" not in json.loads(alice.accessible_controls()))
+            print("PASS: Forward put Branch in an outgoing bubble and then beside the IRC sender column.", flush=True)
             sys.exit(0)
         def received_from_element():
             assert peer.poll() is None, "Element exited before sending the image"
