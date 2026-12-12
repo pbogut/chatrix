@@ -18,6 +18,10 @@ const settings = [
   ["layout", "layout"],
   ["useCompactLayout", "useCompactLayout"],
   ["Images.size", "Images.size"],
+  ["fontSizeDelta", "fontSizeDelta"],
+  ["useSystemFont", "useSystemFont"],
+  ["systemFont", "systemFont"],
+  ["useBundledEmojiFont", "useBundledEmojiFont"],
   ["MessageComposerInput.showPollsButton", "MessageComposerInput.showPollsButton"],
   ["MessageComposerInput.showStickersButton", "MessageComposerInput.showStickersButton"],
   ["MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown"],
@@ -95,6 +99,8 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "string") {
+        if (typeof value !== "string") throw new Error("Enter a quoted string or null to inherit");
       } else if (value !== null && definition?.type === "enum") {
         if (!definition.choices.includes(value)) throw new Error("Choose a listed value or null to inherit");
       } else if (value !== null && typeof value !== "boolean") throw new Error("Enter true, false or null to inherit");
@@ -115,6 +121,8 @@ export class SettingsExplorer {
         } else if (desktopNotifications.includes(name)) {
           if (value === null) await perform("desktopNotifications", name);
           else await perform("desktopNotifications", name, value);
+        } else if (definition?.type === "string") {
+          await perform("appearance", key, JSON.stringify(value));
         } else if (definition) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
         } else if (name === "Notifications.alwaysShowBadgeCounts") {
@@ -155,6 +163,8 @@ export class SettingsExplorer {
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition?.default ?? !badges)))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
+        .when(this.setting[0] === "fontSizeDelta", el => el.child(label(`Text size: ${16 + definition.effective} px. Enter a change from the 16 px default.`)))
+        .when(this.setting[0] === "systemFont", el => el.child(label("Set useSystemFont to true to apply this list of font families.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"

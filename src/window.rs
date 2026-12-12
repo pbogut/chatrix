@@ -1180,7 +1180,7 @@ impl ChatWindow {
                 }.flex_none()
             }
             Some(Size::TextScaled { em, min_px }) => {
-                let font_delta = self.backend.state.read().unwrap().appearance.font_delta;
+                let font_delta = self.backend.state.read().unwrap().appearance.font_delta.unwrap_or(0);
                 let extent = px(min_px.max(em * (16. + f32::from(font_delta))));
                 if in_column { element.h(extent) } else { element.w(extent) }.flex_none()
             }
@@ -1357,7 +1357,7 @@ impl Render for ChatWindow {
         let legacy_analytics = state.setting_defaults.legacy_analytics == Some(true);
         let dark = state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults);
         let font = state.appearance.ui_font(&self.available_fonts);
-        let base_size = 16. + f32::from(state.appearance.font_delta);
+        let base_size = 16. + f32::from(state.appearance.font_delta.unwrap_or(0));
         let preview = matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_));
         let details = !preview && state.room_panel.is_some();
         let maximised = !preview

@@ -133,6 +133,39 @@ def check_fonts(alice, laptop, until):
     alice.xdo("mousemove", "--window", alice.window, 342 + int(reset[6]) // 4 + 3, 148 + int(reset[7]) // 4 + 3, "click", 1)
     back()
     assert abs(width(alice) - original) <= 2
+    alice.enable_device_tools()
+    alice.type_room_draft("FontDraft")
+    alice.edit_device_only("fontSizeDelta", 6, 6, invalid=21, error_word="integer")
+    large = width(alice)
+    assert large > original * 1.2 and abs(width(laptop) - other) <= 2
+    restart()
+    alice.see("FontDraft", left=440)
+    assert abs(width(alice) - large) <= 2
+    appearance()
+    alice.button_bounds("Text size: 22 px")
+    alice.press_button("Back to chat")
+    alice.edit_device_only("fontSizeDelta", None, 0)
+    assert abs(width(alice) - original) <= 2
+    assert "fontDelta" not in json.loads((alice.data / alice.session()["store"] / "appearance.json").read_text())
+    print("PASS: explorer rejected a 21 px delta. A 6 px delta enlarged Millilitre on one device across restart. Appearance showed 22 px and null restored the original width and kept the draft.", flush=True)
+    path = alice.data / alice.session()["store"] / "appearance.json"
+    family = "DejaVu Sans Mono"
+    alice.edit_device_only("systemFont", family, family, invalid=False, error_word="string")
+    assert abs(width(alice) - original) <= 2
+    alice.edit_device_only("useSystemFont", True, "true")
+    assert abs(width(alice) - mono) <= 2
+    alice.edit_device_only("useBundledEmojiFont", False, "false")
+    restart()
+    alice.see("FontDraft", left=440)
+    assert abs(width(alice) - mono) <= 2 and abs(width(laptop) - other) <= 2
+    alice.edit_device_only("useSystemFont", None, "false")
+    assert abs(width(alice) - original) <= 2 and json.loads(path.read_text())["systemFont"] == family
+    assert system_sunflower() and sunflower(laptop)[0] > 8
+    alice.edit_device_only("useBundledEmojiFont", None, "true")
+    until("bundled sunflower restored", lambda: sunflower(alice)[0] > 8)
+    alice.edit_device_only("systemFont", None, "")
+    assert {"useSystemFont", "systemFont", "useBundledEmojiFont"}.isdisjoint(json.loads(path.read_text()))
+    print("PASS: the family stayed dormant until enabled. Restart kept monospace text and system emoji on just one device. Independent resets restored proportional text and the bundled sunflower, then removed the saved family.", flush=True)
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {"UIFeature.advancedSettings": False}}))
@@ -141,4 +174,18 @@ def check_fonts(alice, laptop, until):
     appearance()
     scroll(True)
     assert not any(w["text"].lower() == "advanced" for w in alice.words())
+    alice.press_button("Back to chat")
+    alice.press_button("Quick settings")
+    alice.press_button("Developer tools")
+    alice.press_button("Settings explorer")
+    for key in ["useSystemFont", "systemFont", "useBundledEmojiFont"]:
+        alice.press_button(key)
+        alice.button_bounds("Back to settings list")
+        alice.see("disabled")
+        assert "Edit Device" not in json.loads(alice.accessible_controls())
+        alice.press_button("Back to settings list")
+    alice.press_button("fontSizeDelta")
+    alice.button_bounds("Edit Device")
+    alice.press_button("Close")
+    alice.see("FontDraft", left=440)
     print("PASS: the open timeline used the device font and the 9 and 36 px sizes. Changing the emoji font replaced the sunflower without resizing ordinary text. Device choices survived restart, reset restored defaults, and deployment hid the advanced controls.", flush=True)

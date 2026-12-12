@@ -240,7 +240,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.button_bounds("Use account developer mode")
         self.press_button("Back to chat")
 
-    def edit_device_only(self, key, value, expected, invalid=None):
+    def edit_device_only(self, key, value, expected, invalid=None, error_word="listed"):
         self.press_button("Quick settings")
         self.press_button("Developer tools")
         self.press_button("Settings explorer")
@@ -254,7 +254,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             self.press_button("Save setting value")
         if invalid is not None:
             save(invalid)
-            self.see("listed")
+            self.see(error_word)
         save(value)
         self.button_bounds("Edit Device")
         until(key + " effective choice", lambda: "Value: " + str(expected) in json.loads(self.accessible_controls("--status")))

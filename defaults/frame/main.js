@@ -941,7 +941,7 @@ export default class Account extends View {
         }))
         .when(this.showSizes, el => el.child(h_flex().flex_wrap().gap(4).children(sizes.map(size =>
           button("size-" + size, size === 16 ? "16 (default)" : String(size), cx => {
-            this.showSizes = false; set(cx, "fontDelta", size - 16);
+            this.showSizes = false; set(cx, "fontSizeDelta", size - 16);
           })))))
         .child(div().p(8).rounded(6).bg(p.layout === "bubble" ? c.selected : c.field)
           .text_size(15 + p.fontDelta).child("This is how your messages will look."))
@@ -952,7 +952,7 @@ export default class Account extends View {
           .child(button("system-font", `Use a system font: ${p.useSystemFont ? "on" : "off"}`,
           cx => set(cx, "useSystemFont", !p.useSystemFont)))
           .when(p.useSystemFont, el => el.child(field("Font family", this.font))
-            .child(button("save-font", "Apply font", cx => set(cx, "font", this.font.value()))))))
+            .child(button("save-font", "Apply font", cx => set(cx, "systemFont", JSON.stringify(this.font.value())))))))
         .child(button("reset-appearance", "Reset device appearance", cx => {
           this.font.set_value(""); set(cx, "reset", "");
         }));

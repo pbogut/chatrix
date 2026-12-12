@@ -235,9 +235,15 @@ pub struct Appearance {
     pub match_system_theme: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compact: Option<bool>,
-    pub font_delta: i8,
-    pub font: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_delta: Option<i8>,
+    #[serde(rename = "font", skip_serializing)]
+    legacy_font: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub use_system_font: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub use_bundled_emoji_font: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::preferences::MessageLayout>,
@@ -403,6 +409,30 @@ impl Appearance {
         private_receipts_supported: Option<bool>,
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
+        let locked = defaults.advanced_settings == Some(false);
+        let reason = "Advanced settings are disabled by this deployment.";
+        for (key, device, default) in [
+            ("useSystemFont", self.use_system_font, false),
+            ("useBundledEmojiFont", self.use_bundled_emoji_font, true),
+        ] {
+            settings.insert(
+                key.into(),
+                serde_json::json!({
+                    "type":"boolean", "scopes":["device"], "default":default,
+                    "device":device, "effective":device.unwrap_or(default),
+                    "locked":locked, "lockReason":reason,
+                }),
+            );
+        }
+        settings.insert("systemFont".into(), serde_json::json!({
+            "type":"string", "scopes":["device"], "default":"",
+            "device":self.system_font, "effective":self.system_font.as_deref().unwrap_or_default(),
+            "locked":locked, "lockReason":reason,
+        }));
+        settings.insert("fontSizeDelta".into(), serde_json::json!({
+            "type":"integer", "minimum":-7, "maximum":20, "default":0,
+            "scopes":["device"], "device":self.font_delta, "effective":self.font_delta.unwrap_or(0),
+        }));
         let layout = account.layout.or(defaults.layout).unwrap_or_default();
         let modern = self.layout.unwrap_or(layout) == crate::preferences::MessageLayout::Group;
         settings.insert(
@@ -1052,13 +1082,22 @@ impl Appearance {
             "roomActivityInherited":self.hide_bold.is_none(),
             "threadNotificationsOnly":self.thread_notifications_only.or(defaults.thread_notifications_only).unwrap_or(true),
             "threadActivityInherited":self.thread_notifications_only.is_none(),
-            "fontDelta":self.font_delta,"font":self.font_family(),"systemFont":self.font,
-            "useSystemFont":self.use_system_font(),"useBundledEmojiFont":self.use_bundled_emoji_font.unwrap_or(true),"colors":colors})
+            "fontDelta":self.font_delta.unwrap_or(0),"font":self.font_family(),"systemFont":self.system_font.as_deref().unwrap_or_default(),
+            "useSystemFont":self.use_system_font.unwrap_or(false),"useBundledEmojiFont":self.use_bundled_emoji_font.unwrap_or(true),"colors":colors})
     }
 
     pub fn load(directory: &Path) -> Result<Self> {
         match std::fs::read(directory.join("appearance.json")) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Ok(bytes) => {
+                let mut settings: Self = serde_json::from_slice(&bytes)?;
+                // Older clients applied the saved family before the separate
+                // switch existed. A reset on newer clients must stay off.
+                if !settings.legacy_font.is_empty() && settings.system_font.is_none() {
+                    settings.system_font = Some(std::mem::take(&mut settings.legacy_font));
+                    settings.use_system_font.get_or_insert(true);
+                }
+                Ok(settings)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e.into()),
         }
@@ -1179,6 +1218,8 @@ impl Appearance {
             | "showTypingNotifications"
             | "showHiddenEventsInTimeline"
             | "useCompactLayout"
+            | "useSystemFont"
+            | "useBundledEmojiFont"
             | "sendReadReceipts"
             | "ctrlFForSearch"
             | "SpotlightSearch.showNsfwPublicRooms"
@@ -1204,6 +1245,8 @@ impl Appearance {
                     "showTypingNotifications" => &mut next.show_typing,
                     "showHiddenEventsInTimeline" => &mut next.show_hidden_events_in_timeline,
                     "useCompactLayout" => &mut next.compact,
+                    "useSystemFont" => &mut next.use_system_font,
+                    "useBundledEmojiFont" => &mut next.use_bundled_emoji_font,
                     "sendReadReceipts" => &mut next.send_receipts,
                     "ctrlFForSearch" => &mut next.ctrl_f_for_search,
                     "SpotlightSearch.showNsfwPublicRooms" => &mut next.show_nsfw_public_rooms,
@@ -1312,27 +1355,30 @@ impl Appearance {
                     Some(serde_json::from_value(value.into())?)
                 }
             }
-            "fontDelta" => {
+            "fontSizeDelta" if value.is_empty() => next.font_delta = None,
+            "fontSizeDelta" => {
                 let delta = value.parse()?;
                 ensure!(
                     (-7..=20).contains(&delta),
                     "font size must be between 9 and 36 px"
                 );
-                next.font_delta = delta;
+                next.font_delta = Some(delta);
             }
-            "font" => {
-                ensure!(value.len() <= 128, "font family is too long");
-                next.font = value.trim().to_owned();
+            "systemFont" => {
+                let family: Option<String> = serde_json::from_str(value)?;
+                ensure!(
+                    family.as_ref().is_none_or(|s| s.len() <= 128),
+                    "font family is too long"
+                );
+                next.system_font = family.map(|s| s.trim().to_owned());
             }
-            "useSystemFont" => next.use_system_font = Some(value.parse()?),
-            "useBundledEmojiFont" => next.use_bundled_emoji_font = Some(value.parse()?),
             "reset" => {
                 next = Self {
                     theme: Theme::System,
                     match_system_theme: None,
                     compact: None,
-                    font_delta: 0,
-                    font: String::new(),
+                    font_delta: None,
+                    system_font: None,
                     use_system_font: None,
                     use_bundled_emoji_font: None,
                     layout: None,
@@ -1464,18 +1510,14 @@ impl Appearance {
         }
     }
 
-    fn use_system_font(&self) -> bool {
-        // Older devices applied the saved family without a separate switch.
-        self.use_system_font.unwrap_or(!self.font.is_empty())
-    }
-
     pub fn font_family(&self) -> &str {
-        if !self.use_system_font() {
+        if !self.use_system_font.unwrap_or(false) {
             "Noto Sans"
-        } else if self.font.is_empty() {
-            ".SystemUIFont"
         } else {
-            &self.font
+            self.system_font
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(".SystemUIFont")
         }
     }
 
