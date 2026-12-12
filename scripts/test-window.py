@@ -472,9 +472,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             raise AssertionError(str(error) + "; visible: " + " ".join(r["text"] for r in self.words())) from error
 
     def click(self, word, dy=0, buttons=False, left=0, right=None):
-        if right is not None and right <= 70:
-            # Collapsed rail controls show icons. Resolve their names through
-            # accessibility, then use an actual pointer click.
+        if (right is not None and right <= 70) or (word == "Close" and left >= 700):
+            # Resolve icon controls through accessibility, then click them.
+            right = right or 1120
             x, y, w, h = self.button_bounds(word, left, right)
             assert left <= x < right, (word, x, right)
             self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2 + dy, "click", 1)
@@ -543,7 +543,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def login(self, user=None, server=SERVER):
         self.sign_in(user, server)
         self.open_room_people()
-        self.button_bounds("Info")
+        self.button_bounds("Back to room info")
         # Use the same fixed theme for screenshots, regardless of the desktop
         # portal's reported system appearance. Exercise both choices in the UI.
         self.open_settings()
@@ -559,7 +559,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Dark")
         until("dark window background", lambda: self.corner() == "101317")
         self.click("chat")
-        self.button_bounds("Info")
+        self.button_bounds("Back to room info")
         assert self.corner() == "101317"
         # Like the Element fixture, clear the first-run card before exercising
         # the header or a Home form underneath it.
@@ -596,10 +596,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         return json.loads((self.data / self.session()["store"] / "selection.json").read_text())["room"]
 
     def open_member(self, name):
-        row = until("member " + name, lambda: next((r for r in self.words(True, True)
-                    if r["text"].casefold() == name.casefold()), None))
-        self.xdo("mousemove", "--window", self.window, self.member_text_x() + int(row["left"]) // 2 + 3,
-                 90 + int(row["top"]) // 2 + 4, "click", 1)
+        x, y, w, h = self.button_bounds("View member profile: " + name)
+        self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
         self.see("Private")
 
     def open_room_people(self):
@@ -1077,7 +1075,7 @@ with ExitStack() as cleanup:
         alice.click("Encrypted", left=68, right=440)
         alice.see("WelcomeDraft", left=440)
         # The workshop restores People. The summary must fit beside it.
-        alice.button_bounds("Info", 800, 1120)
+        alice.button_bounds("Back to room info", 800, 1120)
         x, _, w, _ = alice.button_bounds("Expand")
         assert 440 <= x and x + w <= 800, (x, w)
         alice.press_button("Expand")
@@ -1536,10 +1534,31 @@ with ExitStack() as cleanup:
             x, y, w, h = alice.button_bounds(label, 440, 800)
             until("active header control: " + label, lambda: alice.color_area(color, f"{w}x{h}+{x}+{y}") > 50)
         active_header("2 members", (0, 31, 14))
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people.png")
+        for name, x in (("Back to room info", 817), ("Search room members", 1036), ("Close", 1076)):
+            bounds = alice.button_bounds(name, 800, 1120)
+            assert bounds[0] == x and bounds[1] in (17, 18) and bounds[2:] == [28, 28], (name, bounds)
+        invite = alice.button_bounds("Invite", 800, 1120)
+        assert invite[0] in (811, 812) and invite[1:] == [88, 288, 36], invite
+        assert "2 Members" in json.loads(alice.accessible_controls("--status"))
+        alice.press_button("Invite")
+        alice.button_bounds("Find people")
+        alice.press_button("Close")
+        alice.press_button("Search room members")
+        alice.xdo("type", "nobody")
+        until("empty member results", lambda: "No matches" in json.loads(alice.accessible_controls("--status")))
+        alice.xdo("key", "ctrl+a", "type", "@bob:")
+        until("one result by Matrix ID", lambda: "Results: 1" in json.loads(alice.accessible_controls("--status")))
+        alice.button_bounds("View member profile: bob")
+        assert "View member profile: alice" not in json.loads(alice.accessible_controls())
+        alice.press_button("Back to room info")
+        alice.press_button("People")
+        assert "2 Members" in json.loads(alice.accessible_controls("--status"))
+        print("PASS: People opened Invite and returned to the member list. Search showed zero matches, then Bob by Matrix ID. Reopening People cleared the filter.", flush=True)
         first, second = "View member profile: alice", "View member profile: bob"
         ax, ay, aw, ah = alice.button_bounds(first, 800, 1120)
         bx, by, bw, bh = alice.button_bounds(second, 800, 1120)
-        assert (ax, aw, ah) == (bx, bw, bh) == (801, 319, 56) and by - ay == 56, (ax, ay, aw, ah, bx, by, bw, bh)
+        assert (ax, aw, ah) == (bx, bw, bh) == (801, 309, 56) and by - ay == 56, (ax, ay, aw, ah, bx, by, bw, bh)
         until("32 px member photo", lambda: alice.color_area((42, 191, 206), f"32x32+817+{by+12}") > 720)
         alice.focus_button(first)
         for key, name in (("Down", second), ("Home", first), ("End", second), ("Up", first), ("Down", second)):
@@ -1581,7 +1600,7 @@ with ExitStack() as cleanup:
         alice.see("Pinned", left=800)
         active_header("Room info", (18, 154, 120))
         alice.press_button("2 members")
-        alice.see("Members", left=800)
+        alice.button_bounds("View member profile: bob", 800, 1120)
         alice.press_button("Threads")
         alice.see("threads", left=800)
         active_header("Threads", (18, 154, 120))
@@ -1626,7 +1645,7 @@ with ExitStack() as cleanup:
         assert "2 members" not in json.loads(alice.accessible_controls())
         alice.press_button("Room info: Workshop DM")
         alice.press_button("People")
-        alice.see("Members", left=800)
+        alice.button_bounds("View member profile: bob", 800, 1120)
         print("PASS: the group header displayed Bob's photo inside its labelled two-member control. The DM left the avatars out and kept its people list under Room info.", flush=True)
         print("PASS: AT-SPI exposed the header and composer buttons by name. Their actions opened room info, people and room settings, and sent an encrypted message that the peer decrypted.", flush=True)
         sys.exit(0)
@@ -1950,7 +1969,7 @@ with ExitStack() as cleanup:
         with urlopen(Request(url, headers={"Authorization":"Bearer " + alice.session()["session"]["access_token"]})) as response:
             assert not any(e["type"] == "m.room.encrypted" and e["sender"] == "@bob:chatrix.test"
                            for e in json.load(response)["chunk"])
-        if "Info" not in json.loads(bob.accessible_controls()):
+        if "Back to room info" not in json.loads(bob.accessible_controls()):
             bob.open_room_people()
         print("PASS: filtering Forward kept the encrypted destination. Revoking permission disabled Send. Clicking the room name after restoration opened the room without forwarding.", flush=True)
         alice.send("Peony")
@@ -3082,7 +3101,7 @@ with ExitStack() as cleanup:
             bob.xdo("type", "SecondLine <3")
             bob.see("SecondLine", left=800)
             bob.click("Encrypted", left=70, right=438)
-            bob.see("Members", left=800)
+            bob.button_bounds("View member profile: alice", 800, 1120)
             bob.click("DM", left=70, right=438)
             bob.see("SecondLine", left=800)
             bob.see("OrchardReply", left=800)
@@ -3215,7 +3234,7 @@ with ExitStack() as cleanup:
             bob.see("OldestBlossom", left=800)
             bob.press_button("All threads")
             bob.click("Encrypted", left=70, right=438)
-            bob.see("Members", left=800)
+            bob.button_bounds("View member profile: alice", 800, 1120)
             bob.press_button("Room info")
             bob.click("Threads", left=800)
             empty_threads()
@@ -4593,7 +4612,11 @@ with ExitStack() as cleanup:
         for action, expected, reason in [("Kick", "leave", "First warning"), ("Ban", "ban", "Repeated spam"),
                                           ("Unban", "leave", "Appeal accepted")]:
             if action != "Kick":
-                alice.click("Members", 39, left=800)
+                if "Search room members" in json.loads(alice.accessible_controls()):
+                    alice.press_button("Search room members")
+                else:
+                    x, y, w, h = alice.button_bounds("Invite", 800, 1120)
+                    alice.xdo("mousemove", "--window", alice.window, x - 60, y + h // 2, "click", 1)
                 alice.xdo("key", "ctrl+a")
                 alice.xdo("type", "bob")
                 alice.xdo("key", "Return")
@@ -5307,9 +5330,9 @@ with ExitStack() as cleanup:
         assert alice.selected() == ROOM
         print("PASS: Ctrl+K searched all joined rooms from the draft, Escape restored typing, and Enter switched away and back without sending.", flush=True)
         alice.xdo("key", "ctrl+period")
-        alice.see("Members", left=800)
+        alice.button_bounds("View member profile: bob", 800, 1120)
         alice.xdo("key", "ctrl+period")
-        until("details closed", lambda: not any(w["text"] == "Members" for w in alice.words()))
+        until("details closed", lambda: "Back to room info" not in json.loads(alice.accessible_controls()))
         alice.xdo("type", "Tree")
         alice.see("AshTree", left=440)
         alice.xdo("key", "ctrl+slash")
@@ -5331,7 +5354,7 @@ with ExitStack() as cleanup:
         until("drag narrowed sidebar", lambda: sidebar_end() == 335)
         alice.open_room_people()
         def members_x():
-            return int(alice.see("Members", left=700)["left"])
+            return alice.button_bounds("Back to room info", 700, 1120)[0]
         assert 808 <= members_x() <= 820
         alice.xdo("mousemove", "--window", alice.window, 802, 360, "mousedown", 1,
                   "mousemove", "--window", alice.window, 650, 360, "mouseup", 1)
@@ -5351,8 +5374,7 @@ with ExitStack() as cleanup:
         room_view = next(n for n in tree["children"] if n["id"] == "room-view")
         room_view["children"] = [n for n in room_view["children"] if n["id"] != "members"]
         layout.write_text(json.dumps(tree))
-        until("panel removed from the layout", lambda: not any(
-            w["text"] == "Members" for w in alice.words()))
+        until("panel removed from the layout", lambda: "Back to room info" not in json.loads(alice.accessible_controls()))
         alice.see("AshTree", left=335)
         layout.write_text(original_layout)
         until("restored layout reopens People", lambda: 735 <= members_x() <= 746)
@@ -5365,15 +5387,15 @@ with ExitStack() as cleanup:
         assert alice.app.wait(timeout=15) == 0
         alice.start()
         alice.see("AshTree", left=335)
-        assert not any(w["text"] == "Members" for w in alice.words())
+        assert "Back to room info" not in json.loads(alice.accessible_controls())
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice")
-        laptop.see("Members", left=800)
-        assert not any(w["text"] == "Members" for w in alice.words())
+        laptop.button_bounds("View member profile: bob", 800, 1120)
+        assert "Back to room info" not in json.loads(alice.accessible_controls())
         alice.xdo("key", "ctrl+period")
-        alice.see("Members", left=800)
+        alice.button_bounds("View member profile: bob", 800, 1120)
         alice.click("Close", left=800)
-        laptop.see("Members", left=800)
+        laptop.button_bounds("View member profile: bob", 800, 1120)
         print("PASS: a closed panel stayed closed after restart. Ctrl+. reopened People. Closing it on this device left the same account's other window open.", flush=True)
         from widget_journey import check_chat_width
         check_chat_width(alice, laptop, SERVER, until)
@@ -5521,20 +5543,20 @@ with ExitStack() as cleanup:
         global_files = panel("FilePanel")
         people = panel("RoomSummary", "MemberList")
         alice.edit_device_only(global_panel, global_files, global_files, {"isOpen":1, "history":[]}, "boolean")
-        assert "Info" not in json.loads(alice.accessible_controls())
+        assert not {"Info", "Back to room info"}.intersection(json.loads(alice.accessible_controls()))
         set_local(people, panel("ThreadView"), "requires")
-        alice.see("Members", left=780)
+        alice.button_bounds("Back to room info", 780, 1120)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        alice.see("Members", left=780)
+        alice.button_bounds("Back to room info", 780, 1120)
         saved = json.loads(selection.read_text())
         assert saved["global_panel"] == global_files
         assert saved["room_panels"][outside]["page"] == "people"
         assert not saved["room_panels"][ROOM]["open"]
         assert "global_panel" not in json.loads((laptop.data / laptop.session()["store"] / "selection.json").read_text())
         alice.edit_device_only(global_panel, None, "null")
-        alice.see("Members", left=780)
+        alice.button_bounds("Back to room info", 780, 1120)
         assert "global_panel" not in json.loads(selection.read_text())
         print("PASS: the device history did not open Files. A missing thread root was rejected. The room's People card survived restart and global reset without changing the workshop or laptop.", flush=True)
         set_local(panel("FilePanel", opened=False))
@@ -5547,7 +5569,7 @@ with ExitStack() as cleanup:
         set_local(None)
         assert outside not in json.loads(selection.read_text())["room_panels"]
         alice.see("BookmarkHere", left=440)
-        assert "Info" not in json.loads(alice.accessible_controls())
+        assert not {"Info", "Back to room info"}.intersection(json.loads(alice.accessible_controls()))
         print("PASS: Ctrl+. reopened the saved Files card. Editing the room history opened the older pin. Null cleared only this room's panel and kept the draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--keyboard"]:
@@ -5792,7 +5814,7 @@ with ExitStack() as cleanup:
         visit_contact()
         print("PASS: the same keyboard journey opened Bob's contact in Chatrix. Escape restored the DM composer, the first draft stayed in its room, and the journey worked again with a hot-reloaded personal room list.", flush=True)
         alice.xdo("key", "ctrl+period")
-        alice.see("Members", left=800)
+        alice.button_bounds("View member profile: bob", 800, 1120)
         source.write_text(source.read_text().replace("visible.reverse();", """
             visible.reverse();
             visible.unshift(...Array.from({length: 50}, (_, i) => ({

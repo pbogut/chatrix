@@ -102,8 +102,8 @@ export default class Members extends View {
       if (!event.secondary && presentation().ctrlEnterToSend) this.reply.replace("\n");
       else this.sendReply(cx);
     });
-    this.search = InputState.new({placeholder: "Find people…"});
-    this.search.on("change", (_, cx) => { this.results = []; this.error = ""; cx.notify(); });
+    this.search = InputState.new({});
+    this.search.on("change", (_, cx) => { this.focusedMember = null; this.results = []; this.error = ""; cx.notify(); });
     this.search.on("submit", (_, cx) => {
       const query = this.search.value().trim();
       if (!query) return;
@@ -125,15 +125,51 @@ export default class Members extends View {
       .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
       .on_click((event, cx) => action(cx, event)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
   }
-  panelHeader({colors, fontDelta}, t, title, options) {
-    const back = options ? "threads" : "info";
+  panelHeader({colors, fontDelta}, t, title, options, back = "info") {
     return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
-      .child(this.panelButton("chevron-left", t(options ? "All threads" : "Back to room info"), colors,
+      .child(this.panelButton("chevron-left", t(back === "threads" ? "All threads" : "Back to room info"), colors,
         () => showRoomPanel(back)).bg(colors.eventCard))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta)
         .child(title))
       .when(!!options, el => el.child(options))
       .child(this.panelButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard));
+  }
+  peopleHeader(room, count, {colors, fontDelta}, t, guest) {
+    const large = room.activeMemberCount >= 20;
+    const search = large || this.findPeople || !!this.search.value();
+    const toggle = !large && this.panelButton(search ? "close" : "search",
+      t(search ? "Close member search" : "Search room members"), colors, cx => {
+        if (search) this.clearPeopleSearch();
+        else { this.findPeople = true; this.search.focus(); }
+        cx.notify();
+      }, "search-members");
+    const label = count === 0 ? t("No matches") : this.search.value().trim() ? t("Results: {count}", {count})
+      : count === 1 ? t("1 Member") : t("{count} Members", {count});
+    this.search.set_placeholder(t("Search room members"));
+    return v_flex().flex_none()
+      .child(this.panelHeader({colors, fontDelta}, t, t("People"), toggle))
+      .when(search || !guest, el => el.child(h_flex().mt(24).ml(-12).mr(-2).px(search ? 16 : 0)
+        .gap(12).items_center().justify_center()
+        .when(search, row => row.child(Input.new(this.search).flex_1().min_w(0).h(36).px(8).rounded(18).bg(colors.field)))
+        .when(!guest, row => row.child(Button.new("invite").accessibility_label(t("Invite"))
+          .tooltip(t(room.canInvite ? "Invite" : "You do not have permission to invite users"))
+          .disabled(!room.canInvite).h(36).w(search ? 36 : 288).max_w_full().flex_none()
+          .items_center().justify_center().gap(8).rounded(18).border(1).border_color(colors.border)
+          .text_color(room.canInvite ? colors.text : colors.muted).font_medium().text_size(15 + fontDelta)
+          .when(room.canInvite, b => b.cursor_pointer().hover(h => h.bg(colors.field)).focus(h => h.border_color(colors.accent)))
+          .on_click((_, cx) => { this.invite = new InviteForm(room.id); cx.notify(); })
+          .child(svg("shipped/icons/invite-person.svg").w(20).h(20))
+          .when(!search, b => b.child(t("Invite")))))))
+      .child(div().role("status").accessibility_label(label).ml(-12).mr(-2).pl(16).pt(24).pb(8)
+        .border_b(1).border_color(colors.border).text_color(colors.muted).font_semibold()
+        .text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`).child(label));
+  }
+  clearPeopleSearch() {
+    this.findPeople = false;
+    this.focusedMember = null;
+    this.results = [];
+    this.search.set_value("");
+    this.error = "";
   }
   threadActions(room, root, prefs, t) {
     const open = this.threadOptions === root;
@@ -380,6 +416,8 @@ export default class Members extends View {
     const preview = roomListPage().linkedRoom;
     const id = selectedRoom(), panel = preview ? null : roomPanel();
     if (this.panelScope?.room !== id || this.panelScope?.panel !== panel) {
+      if (this.panelScope) this.clearPeopleSearch();
+      this.invite = null;
       this.panelScope = {room:id, panel};
       this.error = "";
     }
@@ -389,7 +427,7 @@ export default class Members extends View {
     if (roomPanel() !== "pins" || this.pinAction?.room !== room?.id || guest) this.pinAction = null;
     if (roomPanel() !== "pins" || this.unpinReview?.room !== room?.id || !room?.canPin || guest) this.unpinReview = null;
     if (roomPanel() !== "extensions" || room?.id !== this.removeWidget?.room) this.removeWidget = null;
-    if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
+    if (guest || room?.id !== this.invite?.roomId) this.invite = null;
     if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
     const previousRoot = this.replyRoot;
     this.replyRoot = null;
@@ -647,7 +685,7 @@ export default class Members extends View {
           .on_action("page-up", (_, cx) => { this.threadPage = (this.threadPage ?? 0) - 1; cx.notify(); })
           .on_action("page-down", (_, cx) => { this.threadPage = (this.threadPage ?? 0) + 1; cx.notify(); })
           .on_action("latest-message", (_, cx) => { this.threadEdge = "last"; cx.notify(); })
-        .child(this.panelHeader(prefs, t, t("Thread"), this.threadActions(room.id, thread.root, prefs, t)))
+        .child(this.panelHeader(prefs, t, t("Thread"), this.threadActions(room.id, thread.root, prefs, t), "threads"))
         .when(!thread.atStart, el => el.child(button("earlier", "Earlier replies", cx =>
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
@@ -1036,9 +1074,9 @@ export default class Members extends View {
               this.run(cx, () => unpinAllMessages(room.id, review.ids));
             }).text_color(colors.critical)))));
     }
+    if (this.invite) return root.child(this.invite.render(room, colors, cx => { this.invite = null; cx.notify(); }));
     if (roomPanel() === "info") {
       if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));
-      if (this.invite) return root.child(this.invite.render(room, colors, cx => { this.invite = null; cx.notify(); }));
       if (this.report) return root.child(this.reportForm(this.report, room, colors));
       const history = {shared: "New members see history", joined: "New members don't see history",
         invited: "New members don't see history", world_readable: "Anyone can see history"}[room.access.history];
@@ -1073,7 +1111,7 @@ export default class Members extends View {
               () => openRoomSettings(room.id, "topic")).text_size(13 + fontDelta))))
           .child(section().child(entry("favourite", room.favourite ? "Remove from favourites" : "Add to favourites",
             cx => this.run(cx, () => setFavourite(room.id, !room.favourite))))
-            .when(room.canInvite, el => el.child(entry("invite", "Invite", cx => {
+            .when(!guest && room.canInvite, el => el.child(entry("invite", "Invite", cx => {
               this.invite = new InviteForm(room.id); cx.notify();
             }))))
           .child(section().child(entry("people", t("People"), () => showRoomPanel("people"), people.length))
@@ -1111,17 +1149,17 @@ export default class Members extends View {
       this.memberFocus.focus();
       cx.notify();
     };
-    return root.child(h_flex().items_center()
-      .child(div().font_semibold().flex_1().py(12).child(`${t("Members")} · ${people.length}`))
-      .when(roomPanel() === "people", el => el.child(button("details", "Info", () => showRoomPanel("info")))
-        .child(button("close", t("Close"), () => closeRoomPanel()))))
-      .child(Input.new(this.search).w_full().h(32).px(5).bg(colors.field))
+    return root.pt(0).pb(0)
+      .when(panel === "people" && !!room, el => el.child(this.peopleHeader(room, visible.length, prefs, t, guest)))
+      .when(panel !== "people" || !room, el => el
+        .child(div().font_semibold().py(12).child(`${t("Members")} · ${people.length}`))
+        .child(Input.new(this.search).w_full().h(32).px(5).bg(colors.field)))
       .child(div().relative().flex_1().min_h(0).mx(-12).key_context("ChatrixPeople")
         .on_action("member-up", (_, cx) => move(cursor - 1, cx))
         .on_action("member-down", (_, cx) => move(cursor + 1, cx))
         .on_action("member-home", (_, cx) => move(0, cx))
         .on_action("member-end", (_, cx) => move(visible.length - 1, cx))
-        .child(list(listId, visible.length, i => visible[i].id, i => {
+        .child(div().size_full().pr(10).child(list(listId, visible.length, i => visible[i].id, i => {
           const p = visible[i], name = contactLabel(p.id) || p.name || p.id;
           return Button.new(p.id).item_action(p.id).accessibility_label(t("View member profile: {name}", {name}))
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.memberFocus))
@@ -1134,8 +1172,8 @@ export default class Members extends View {
           .on_item_click((id, cx) => {
             this.focusedMember = id;
             this.run(cx, () => openProfile(id));
-          }))
+          })))
         .child(Scrollbar.vertical(listId).absolute().inset_0()))
-      .child(div().text_size(12).child(this.error || ""));
+      .when(!!this.error, el => el.child(div().text_size(12).child(this.error)));
   }
 }
