@@ -207,6 +207,7 @@ pub struct RoomMember {
     #[serde(flatten)]
     pub person: Member,
     pub role: Option<&'static str>,
+    pub presence: Option<presence::Presence>,
 }
 #[derive(Clone, Serialize)]
 struct MembershipNotice {
@@ -1406,7 +1407,7 @@ impl Actor {
                         if s.notice.starts_with("Sync:") {
                             s.notice.clear();
                         }
-                        presence::apply(&mut s.rooms, presence);
+                        presence::apply(&mut s.rooms, &mut s.members, presence);
                     });
                     self.publish_visits();
                     if reconnected && !changed { self.read_open_pins(); }
@@ -3994,7 +3995,8 @@ impl Actor {
         let new_room = if same_room {
             None
         } else {
-            let people = members(&room, &self.handle.media).await?;
+            let show_presence = presence::enabled(&room.client(), &self.deployment);
+            let people = members(&room, &self.handle.media, show_presence).await?;
             let draft = drafts::TextDraft::load(&room, None).await?;
             self.pins = None;
             self.pin_load = Default::default();
@@ -4211,10 +4213,7 @@ impl Actor {
             let account_media_previews = media_policy::account_policy(client).await?;
             let room_creation = room_creation::RoomCreationPolicy::read(client).await?;
             let joined = client.joined_rooms();
-            let homeserver = client.homeserver();
-            let show_presence = !self.deployment.enable_presence_by_hs_url.iter().any(|(url, enabled)| {
-                !enabled && url.trim_end_matches('/') == homeserver.as_str().trim_end_matches('/')
-            });
+            let show_presence = presence::enabled(client, &self.deployment);
             let mut presence_users = Vec::new();
             let partners = joined.iter().flat_map(|room| room.direct_targets())
                 .filter_map(|id| id.as_user_id().map(ToString::to_string)).collect();
@@ -4361,7 +4360,7 @@ impl Actor {
             if !presence_users.is_empty()
                 && let Ok(events) = client.state_store().get_presence_events(&presence_users).await
             {
-                presence::apply(&mut rooms, presence::parse(events));
+                presence::apply(&mut rooms, &mut [], presence::parse(events));
             }
             let other_rooms = self.other_rooms(account_media_previews.hide_invite_avatars()).await?;
             let mjolnir_enabled = self.handle.state.read().unwrap().mjolnir_enabled();
@@ -4398,7 +4397,7 @@ impl Actor {
                     let room = self.timeline(&id)?.room();
                     let read_marker = navigation::ReadMarker::load(room).await;
                     let visibility = timeline_filter::RoomVisibility::read(room).await?;
-                    let people = members(room, &self.handle.media).await?;
+                    let people = members(room, &self.handle.media, show_presence).await?;
                     let trust = dm_trust::read(room).await.unwrap_or_default();
                     let widgets = widgets::list(room, &self.deployment, &self.handle).await?;
                     self.handle.edit(|s| {
@@ -4467,13 +4466,27 @@ impl Actor {
     }
 }
 
-async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result<Vec<RoomMember>> {
+async fn members(
+    room: &matrix_sdk::Room,
+    media: &crate::media::Media,
+    show_presence: bool,
+) -> Result<Vec<RoomMember>> {
     use matrix_sdk::ruma::events::room::power_levels::UserPowerLevel;
 
     // A cold member list makes an SDK HTTP request. Poll it on its own stack:
     // following an event link after joining already nests several room operations.
-    let room = room.clone();
-    let members = tokio::spawn(async move { room.members(RoomMemberships::JOIN).await }).await??;
+    let members = tokio::spawn({
+        let room = room.clone();
+        async move { room.members(RoomMemberships::JOIN).await }
+    })
+    .await??;
+    let statuses = if show_presence {
+        let ids: Vec<_> = members.iter().map(|m| m.user_id().to_owned()).collect();
+        let events = room.client().state_store().get_presence_events(&ids).await;
+        presence::parse(events.unwrap_or_default())
+    } else {
+        Default::default()
+    };
     let mut result: Vec<_> = members
         .into_iter()
         .map(|m| RoomMember {
@@ -4488,6 +4501,9 @@ async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result
                 UserPowerLevel::Int(level) if i64::from(level) >= 50 => Some("moderator"),
                 _ => None,
             },
+            presence: show_presence.then(|| {
+                statuses.get(m.user_id()).copied().unwrap_or(presence::Presence::Offline)
+            }),
         })
         .collect();
     result.sort_by(|a, b| a.person.name.cmp(&b.person.name));

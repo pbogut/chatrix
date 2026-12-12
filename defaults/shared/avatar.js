@@ -27,20 +27,29 @@ export function roomAvatar(room, size, colors, t, rowBackground) {
             .w(16).h(16).text_color(color).child(svg("shipped/icons/" + icon + ".svg").w(16).h(16))));
     }
   }
-  const state = room.dmPresence;
+  return withPresence(picture, room.id, room.dmPresence, size, colors, t, rowBackground);
+}
+
+export function memberAvatar(member, name, colors, t) {
+  const picture = avatar(member.avatar, name, member.id, 32);
+  return withPresence(picture, member.id, member.presence, 32, colors, t, null, name);
+}
+
+function withPresence(picture, id, state, size, colors, t, rowBackground, name) {
   if (!state || connection() !== "online") return picture;
   const label = t({online:"Online", unavailable:"Away", offline:"Offline", busy:"Busy"}[state]);
   const color = state === "online" ? colors.onlineIcon : state === "unavailable" ? colors.awayIcon : colors.secondaryIcon;
-  const icon = div().id("presence-" + room.id).role("image").accessibility_label(label).tooltip(label)
+  const background = name ? colors.panel : rowBackground || colors.background;
+  const icon = div().id("presence-" + id).role("image").accessibility_label(name ? `${name}: ${label}` : label).tooltip(label)
     .w(8).h(8).rounded(4)
     .when(state === "offline", el => el.border(1).border_color(color))
     .when(state !== "offline", el => el.bg(color))
     .when(state === "busy", el => el.flex().items_center().justify_center()
-      .child(div().w(4).h(2).bg(rowBackground || colors.background)));
+      .child(div().w(4).h(2).bg(background)));
   // The list cuts a 12 px circle out of the picture. The header keeps the dot inside it.
   return div().relative().flex_none().w(size).h(size).child(picture)
     .child(rowBackground ? div().absolute().right(-6).bottom(0).rounded(6).p(2).bg(rowBackground).child(icon)
-      : div().absolute().right(0).bottom(2).rounded(4).bg(colors.background).child(icon));
+      : div().absolute().right(name ? -2 : 0).bottom(2).rounded(4).bg(background).child(icon));
 }
 
 // A row can have another primary action, such as playing a recording or voting.

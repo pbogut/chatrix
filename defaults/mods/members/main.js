@@ -10,7 +10,7 @@ import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
-import { avatar, senderAvatar, senderName } from "./avatar.js";
+import { avatar, memberAvatar, senderAvatar, senderName } from "./avatar.js";
 import { timelinePicture, imageButton } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
@@ -1167,7 +1167,7 @@ export default class Members extends View {
             .w_full().min_h(56).pl(16).pr(12).items_center().justify_start().gap(8)
             .border_b(1).border_color(colors.border).cursor_pointer()
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-            .child(avatar(p.avatar, name, p.id, 32).id("picture").tooltip(p.id))
+            .child(memberAvatar(p, name, colors, t).id("picture").tooltip(p.id))
             .child(div().flex_1().min_w(0).truncate().font_medium().text_size(15 + fontDelta).child(name))
             .when(!!p.role, el => {
               const role = t({owner:"Owner", admin:"Admin", moderator:"Moderator"}[p.role]);

@@ -432,7 +432,11 @@ declare module "chatrix" {
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
   /** Role labels describe the selected room. Use the room's can* flags for permissions. */
-  export interface RoomMember extends Member { role: "owner" | "admin" | "moderator" | null }
+  export interface RoomMember extends Member {
+    role: "owner" | "admin" | "moderator" | null;
+    /** Last synced presence, or null when disabled for this homeserver. */
+    presence: Room["dmPresence"];
+  }
   export function members(limit?: number): RoomMember[];
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;

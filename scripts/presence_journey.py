@@ -1,5 +1,6 @@
 """Observe Bob's presence without his desktop syncing him back online."""
 import json
+import os
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -39,12 +40,30 @@ def run(alice, server, until):
         center = alice.color_area(color, f"4x4+{x+2}+{y+2}")
         assert center == {"Offline":0, "Busy":8}.get(label, 16), (label, center)
 
-    set_presence("online")
+    def people(label, color):
+        x, y, w, h = alice.button_bounds("View member profile: bob", 800, 1120)
+        def badge():
+            return alice.accessible_controls("--image-bounds", "bob: " + label, "800", "1120").strip()
+        rect = json.loads(until("Bob's " + label + " presence in People", badge))
+        # A 32 px avatar sits in the row's 55 px content area above a 1 px border.
+        assert rect == [x + 42, y + (h - 1 - 32) // 2 + 22, 8, 8], (rect, x, y, w, h)
+        until("visible member dot", lambda: alice.text_ink(color, f"8x8+{rect[0]}+{rect[1]}"))
+
     alice.login()
+    # Bob isn't syncing. Set his short-lived online state after Alice's login and theme changes.
+    set_presence("online")
     check("Online", (18, 154, 120))
     assert not indicator("Online", True)
+    people("Online", (18, 154, 120))
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-online.png")
+    set_presence("unavailable")
+    people("Away", (74, 79, 85))
+    set_presence("online")
+    people("Online", (18, 154, 120))
     alice.click("DM", left=70, right=438)
     alice.button_bounds("Room info: Workshop DM")
+    if "View member profile: bob" not in json.loads(alice.accessible_controls()):
+        alice.open_room_people()
     alice.type_message("Juniper")
     check("Online", (18, 154, 120), True)
     for state, label, color in (("unavailable", "Away", (74, 79, 85)),
@@ -53,6 +72,8 @@ def run(alice, server, until):
         set_presence(state)
         check(label, color)
         check(label, color, True)
+        people(label, color)
+    print("PASS: Bob's 8 px dot in People changed live in the group and followed all four states in the DM.", flush=True)
     alice.see("Juniper", left=440)
     print("PASS: the list and DM header followed Bob through online, away, busy and offline. Both dots measured 8 px. The group header had no dot and the draft survived.", flush=True)
 
@@ -67,8 +88,12 @@ def run(alice, server, until):
     set_presence("online")
     check("Online", (18, 154, 120))
     restart(server)
+    alice.button_bounds("View member profile: bob", 800, 1120)
+    assert not any(alice.accessible_controls("--image-bounds", "bob: " + label).strip()
+                   for label in ("Offline", "Online", "Away", "Busy"))
     assert not any(indicator(label, header) for label in ("Offline", "Online", "Away", "Busy") for header in (True, False))
     restart("https://elsewhere.test")
+    people("Online", (18, 154, 120))
     check("Online", (18, 154, 120), True)
     check("Online", (18, 154, 120))
     print("PASS: disabling presence for Alice's homeserver hid both indicators after restart. Disabling it for a different server restored both.", flush=True)
