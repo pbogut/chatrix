@@ -17,13 +17,13 @@ export function voiceWaveform(audio, position, duration, colors) {
       .bg(progress > index / samples.length ? colors.accent : colors.muted)));
 }
 
-export function audioControl(row, room, colors) {
+export function audioControl(row, room, colors, actionKey = row.id) {
   const current = audioPlayback(room, row.eventId);
   const action = current?.decoding ? "Decoding" : {loading:"Cancel loading", playing:"Pause", paused:"Resume", failed:"Retry"}[current?.status] || "Play";
   const label = action + (row.attachment.voice ? " voice message" : " audio");
   const duration = current?.durationMs ?? row.attachment.durationMs;
   const time = audioTime(current?.positionMs) + (duration == null ? "" : " / " + audioTime(duration));
-  const control = Button.new("audio-" + row.id).item_action(row.id)
+  const control = Button.new("audio-" + row.id).item_action(actionKey)
     .when(!row.attachment.voice, button => button
       .item_key_action("left", "audio-back:" + row.eventId).item_key_action("right", "audio-forward:" + row.eventId))
     .disabled(!!current?.decoding).flex_col().items_start().focus(el => el.bg(colors.selected));

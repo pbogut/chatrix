@@ -205,7 +205,9 @@ export default class Members extends View {
     const html = row.formattedBody;
     const asset = row.image && (row.sticker || row.attachment && !row.attachment.video)
       && mediaPreviewVisible(room.id, row.sender, row.eventId) && pictureAsset(row, false, prefs.autoplayGifs);
-    const caption = !asset || !row.sticker && (html || row.body !== row.attachment.name);
+    const file = row.attachment;
+    const download = file && !row.image && !file.video;
+    const caption = !asset && !download || !row.sticker && (html || row.body !== file.name);
     return h_flex().id(row.id).flex_none().items_start().gap(16).text_size(15 + fontDelta)
       .child(avatar(lowBandwidth ? null : row.avatar, name, row.sender, 32))
       .child(v_flex().min_w(0).flex_1().gap(4)
@@ -221,6 +223,12 @@ export default class Members extends View {
             .child(svg("shipped/icons/more.svg").w(20).h(20))))
         .when(!!asset, el => el.child(picture(asset, row, false,
           t("Open pinned image: {name}", {name:html ? row.attachment.name : row.body}))))
+        .when(!!file?.audio, el => el.child(audioControl(row, room.id, colors, "play:" + row.id)))
+        .when(!!download, el => el.child(Button.new("download-" + row.id).item_action("download:" + row.id)
+          .accessibility_label(t("Download") + " " + file.name).cursor_pointer().max_w_full().gap(6).items_center()
+          .justify_start().text_color(colors.accent).focus(b => b.bg(colors.selected))
+          .child(svg("shipped/icons/download.svg").w(16).h(16).flex_none())
+          .child(div().truncate().child(file.name))))
         .when(!!caption, el => el.child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
           .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body)))
         .when(!!row.threadRoot && !isGuest() && !row.hiddenByPolicy, el => el.child(
@@ -953,6 +961,7 @@ export default class Members extends View {
             .child(this.pinTile(room, pins[i], prefs, t)))
           .flex_1().min_h(0).on_item_click((key, cx, bounds) => {
             if (selectedRoom() !== room.id || roomPanel() !== "pins") return;
+            if (seekWithArrow(room.id, key)) return;
             if (key.startsWith("open-image:")) return openImage(room.id, key.slice(11));
             const id = key.slice(key.indexOf(":") + 1);
             const row = pins.find(r => r.id === id);
@@ -964,6 +973,8 @@ export default class Members extends View {
               cx.notify();
             } else if (key.startsWith("thread:")) this.run(cx, () => openTimelineEvent(room.id, row.eventId));
             else if (key.startsWith("reveal:")) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
+            else if (key.startsWith("play:") && row.attachment?.audio) toggleAudio(room.id, row.eventId);
+            else if (key.startsWith("download:")) this.run(cx, () => downloadAttachment(room.id, row.eventId));
           })))
         .when(!!menu, el => el.child(this.pinMenu(room, menu, canUnpin && !review, prefs, t)))
         .when(!!this.error, el => el.child(div().text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))

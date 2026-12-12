@@ -144,6 +144,9 @@ if sys.argv[5:] in (["--room-order"], ["--sections"]):
                 + "/account_data/m.marked_unread", {"unread":True}, tokens[0])
 api("PUT", "rooms/" + quote(outside, safe="") + "/send/m.room.message/swatch",
     {"msgtype": "m.image", "body": "Workshop swatch", "url": room_image}, tokens[0])
+if sys.argv[5:] == ["--pin-media"]:
+    from pin_media_journey import seed
+    seed(server, tokens[0], outside, api)
 for i in range(65):
     body = "Beginning" if i == 0 else "Newest" if i == 64 else f"Archive entry {i}"
     if sys.argv[5:] == ["--layout"] and 0 < i < 64:

@@ -110,7 +110,7 @@ class Desktop:
         # for the receiving desktop in the notification journey.
         audio = root / f"{name}-alsa.conf"
         self.audio_capture = root / f"{name}-notification.wav"
-        if (name in ("bob", "laptop") and sys.argv[1:] in (["--audio"], ["--video"])) or (name == "alice" and sys.argv[1:] == ["--guest"]):
+        if (name in ("bob", "laptop") and sys.argv[1:] in (["--audio"], ["--video"])) or (name == "alice" and sys.argv[1:] in (["--guest"], ["--pin-media"])):
             # Pace the null sink so a pause can be observed before playback ends.
             record = f"|ffmpeg -loglevel error -re -f s16le -ar 48000 -ac 1 -i pipe:0 -y {self.audio_capture}"
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{record}" format "raw" }}
@@ -141,7 +141,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             audio.write_text("pcm.!default { type null }\n")
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
-        if (sys.argv[1:] in (["--attachments"], ["--guest"], ["--element-media"], ["--audio"], ["--video"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
+        if (sys.argv[1:] in (["--attachments"], ["--guest"], ["--element-media"], ["--audio"], ["--video"], ["--pin-media"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
                 or (sys.argv[1:] in (["--avatar-commands"], ["--stickers"]) and name == "alice")
                 or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"]))
                 or (name == "fresh" and sys.argv[1:] == ["--login-qr"])):
@@ -1739,6 +1739,10 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--pins"]:
         from pin_journey import run
         run(alice, SERVER, until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--pin-media"]:
+        from pin_media_journey import run
+        run(alice, SERVER, root, until)
         sys.exit(0)
     if sys.argv[1:] == ["--message-selection"]:
         from message_selection_journey import run as check_message_selection

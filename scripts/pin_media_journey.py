@@ -1,0 +1,80 @@
+"""Use pins older than the initial room timeline, including the native file chooser."""
+import json
+import os
+import subprocess
+from pathlib import Path
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+
+NOTE = b"Uncached note\n\x00\xff"
+
+
+def seed(server, token, room, api):
+    def upload(data, mime):
+        with urlopen(Request(server + "/_matrix/media/v3/upload", data,
+                             {"Authorization":"Bearer " + token, "Content-Type":mime})) as response:
+            return json.load(response)["content_uri"]
+
+    def tone(hz):
+        data = subprocess.check_output(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                                        f"sine=frequency={hz}:duration=9", "-c:a", "libopus", "-f", "ogg", "-"])
+        return upload(data, "audio/ogg")
+
+    base = "rooms/" + quote(room, safe="")
+    def send(name, kind, url, mime, **extra):
+        return api("PUT", base + "/send/m.room.message/" + name,
+                   {"body":name, "msgtype":kind, "url":url, "info":{"mimetype":mime}, **extra}, token)["event_id"]
+    sound = send("Bell.ogg", "m.audio", tone(625), "audio/ogg", info={"mimetype":"audio/ogg", "duration":9000})
+    voice = send("Garden.ogg", "m.audio", tone(455), "audio/ogg", **{
+        "org.matrix.msc1767.audio":{"duration":9000, "waveform":[400, 900]}, "org.matrix.msc3245.voice":{}})
+    note = send("Note.bin", "m.file", upload(NOTE, "application/octet-stream"), "application/octet-stream")
+    api("PUT", base + "/state/m.room.pinned_events", {"pinned":[sound, voice, note]}, token)
+
+
+def run(app, server, root, until):
+    from notification_journeys import recorded_tone
+    from voice_position_journey import waveform_heights, waveform_pixels
+
+    app.all_rooms()
+    app.press_button("Outside space")
+    app.see("Newest", left=440)
+    app.type_message("MediaDraft")
+    app.press_button("View all")
+    def click(label):
+        x, y, w, h = app.button_bounds(label, 800, 1120)
+        app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+
+    app.button_bounds("Play audio: Bell.ogg", 800, 1120)
+    idle = waveform_pixels(app, until, "Garden.ogg")
+    heights = waveform_heights(idle)
+    assert all(abs(height - (12 if i < 20 else 26)) <= 2 for i, height in enumerate(heights)), heights
+    app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "pin-media.png"))
+    assert not app.audio_capture.exists()
+    click("Play audio: Bell.ogg")
+    until("pin audio clock advanced", lambda: "0:01 / 0:09" in json.loads(app.accessible_controls("--timers")))
+    click("Pause audio: Bell.ogg")
+    app.focus_button("Resume audio: Bell.ogg")
+    app.xdo("key", "Right")
+    until("pin audio sought forward", lambda: any(t.startswith(("0:06", "0:07")) for t in json.loads(app.accessible_controls("--timers"))))
+    app.xdo("key", "Return")
+    until("pin audio reproduced Bell", lambda: recorded_tone(app.audio_capture, 625))
+    app.button_bounds("Play audio: Bell.ogg")
+    print("PASS: the pinned audio clock advanced, paused, sought five seconds and played the 625 Hz tone.", flush=True)
+    app.audio_capture.unlink(missing_ok=True)
+    click("Play voice message: Garden.ogg")
+    app.button_bounds("Pause voice message: Garden.ogg")
+    app.press_button("Close list")
+    app.press_button("View all")
+    click("Pause voice message: Garden.ogg")
+    app.button_bounds("Resume voice message: Garden.ogg")
+    click("Resume voice message: Garden.ogg")
+    until("pin voice reproduced Garden", lambda: recorded_tone(app.audio_capture, 455))
+    print("PASS: the pinned voice waveform matched both amplitudes. Reopening the list preserved playback and the 455 Hz recording.", flush=True)
+    click("Download Note.bin")
+    saved = root / "Saved.bin"
+    app.pick_file(saved, save=True)
+    until("original bytes saved", lambda: saved.exists() and saved.read_bytes() == NOTE)
+    app.see("Newest", left=440, right=800)
+    app.see("MediaDraft", left=440, right=800)
+    print("PASS: the native picker saved the exact pinned file while the timeline stayed on Newest and kept MediaDraft.", flush=True)
