@@ -179,7 +179,7 @@ impl Actor {
                 .context("room membership unavailable")?;
             let can_name = member.can_send_state(StateEventType::RoomName);
             let can_topic = member.can_send_state(StateEventType::RoomTopic);
-            let can_avatar = member.can_send_state(StateEventType::RoomAvatar);
+            let can_avatar = !session.guest && member.can_send_state(StateEventType::RoomAvatar);
             match edit {
                 ProfileEdit::Read => {
                     return Ok(

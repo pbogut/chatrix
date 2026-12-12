@@ -1374,20 +1374,18 @@ pub fn chat(
                 Some(_) => match args.string(1)? {
                     "security" => "security",
                     "general" => "general",
+                    "avatar" => "avatar",
                     "leave" => "leave",
                     "developer" => "developer",
                     _ => return Err(HostError::new("unknown room settings tab")),
                 },
                 None => "general",
             };
-            if !settings_rooms
-                .read()
-                .unwrap()
-                .rooms
-                .iter()
-                .any(|r| r.id == id)
-            {
-                return Err(HostError::new("choose a joined room or space"));
+            let state = settings_rooms.read().unwrap();
+            let room = state.rooms.iter().find(|r| r.id == id)
+                .ok_or_else(|| HostError::new("choose a joined room or space"))?;
+            if tab == "avatar" && (state.guest || !room.access.can_edit_avatar) {
+                return Err(HostError::new("you cannot change this room picture"));
             }
             settings_frame
                 .try_send(FramePage::Room { id: id.into(), tab })

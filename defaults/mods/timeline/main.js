@@ -16,7 +16,7 @@ import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
-import { avatar } from "./avatar.js";
+import { avatar, addPhotoButton } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
@@ -631,11 +631,17 @@ export default class Timeline extends View {
         const name = contactLabel(r.sender) || r.name || r.sender;
         const detail = info.direct ? t("This is the beginning of your direct message history with {room}.", {room:info.name})
           : (r.own ? t("You created this room.") : t("{name} created this room.", {name})) + " " + t("This is the start of {room}.", {room:info.name});
-        const face = avatar(info.avatar, info.name, info.dmPartner || info.id, 52);
-        const profile = info.dmPartner && t("View profile: {name}", {name:contactLabel(info.dmPartner) || member(info.dmPartner)?.name || info.dmPartner});
+        let face = avatar(info.avatar, info.name, info.dmPartner || info.id, 52);
+        if (info.dmPartner) {
+          const profile = t("View profile: {name}", {name:contactLabel(info.dmPartner) || member(info.dmPartner)?.name || info.dmPartner});
+          face = Button.new("intro-profile").item_action(r.id).accessibility_label(profile).tooltip(profile)
+            .w(52).h(52).rounded(26).cursor_pointer().focus(el => el.border(2).border_color(colors.accent)).child(face);
+        } else if (!info.direct && !info.avatar && info.access.canEditAvatar && !isGuest()) {
+          face = addPhotoButton("intro-avatar", t("Add a photo, so people can easily spot your room."), face, colors)
+            .item_action("intro-avatar");
+        }
         return v_flex().id(r.id).pl(inset).pr(trailing).pt(compact ? 12 : 40)
-          .child(profile ? Button.new("intro-profile").item_action(r.id).accessibility_label(profile).tooltip(profile)
-            .w(52).h(52).rounded(26).cursor_pointer().focus(el => el.border(2).border_color(colors.accent)).child(face) : face)
+          .child(face)
           .child(div().pt(compact ? 8 : 24).pb(compact ? 6 : 16).font_semibold().text_size(23 + fontDelta).child(info.name))
           .child(div().text_size(15 + fontDelta).text_color(colors.muted).child(detail))
           .when(info.direct && info.activeMemberCount === 2, el => el.child(div().text_size(15 + fontDelta).text_color(colors.muted)
@@ -777,6 +783,10 @@ export default class Timeline extends View {
                  if (seekWithArrow(room, id)) return;
                  if (id.startsWith("open-image:")) { openImage(room, id.slice(11)); return; }
                 if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx, room)) return;
+                if (id === "intro-avatar") {
+                  if (info?.access.canEditAvatar) openRoomSettings(room, "avatar");
+                  return;
+                }
                 if (id === "intro-enable") {
                  if (info?.access.canEnableEncryption) openRoomSettings(room, "security");
                  return;

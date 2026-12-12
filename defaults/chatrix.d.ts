@@ -79,7 +79,7 @@ declare module "chatrix" {
   export interface RoomAccess {
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
-    canEditTopic: boolean;
+    canEditTopic: boolean; canEditAvatar: boolean;
     stateEncrypted: boolean;
     /** Upgrade target if the current user can upgrade this older room for the join rule. */
     knockUpgrade: string | null; restrictedUpgrade: string | null;
@@ -490,7 +490,7 @@ declare module "chatrix" {
   export function isGuest(): boolean;
   /** Conditional account-menu actions offered by the deployment and account provider. */
   export function accountMenuActions(): { feedback: boolean; manageAccount: boolean; registration: boolean };
-  export function openRoomSettings(roomId: string, tab?: "general" | "security" | "leave" | "developer"): void;
+  export function openRoomSettings(roomId: string, tab?: "general" | "avatar" | "security" | "leave" | "developer"): void;
   export function roomLink(roomId: string): Promise<string>;
   export function threadLink(roomId: string, rootEventId: string): Promise<string>;
 }

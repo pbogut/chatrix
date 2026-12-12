@@ -30,6 +30,7 @@ pub struct RoomAccess {
     allowed_spaces: Vec<OwnedRoomId>,
     can_join_rule: bool,
     can_edit_topic: bool,
+    pub(crate) can_edit_avatar: bool,
     can_history: bool,
     can_guests: bool,
     can_enable_encryption: bool,
@@ -113,6 +114,7 @@ impl RoomAccess {
             state_encrypted: room.encryption_state().is_state_encrypted(),
             can_join_rule: can_edit(StateEventType::RoomJoinRules),
             can_edit_topic: can_edit(StateEventType::RoomTopic),
+            can_edit_avatar: can_edit(StateEventType::RoomAvatar),
             can_history: can_edit(StateEventType::RoomHistoryVisibility),
             can_guests: can_edit(StateEventType::RoomGuestAccess),
             can_enable_encryption: !room.is_space()

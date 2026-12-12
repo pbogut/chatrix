@@ -83,9 +83,11 @@ export default class Account extends View {
     if (imageViewer(initial.presentation.autoplayGifs, 0)) this.viewer = new ImageViewer(cx);
     this.commandInfo = composerInfo();
     this.toolbox = this.commandInfo?.developerTools;
-    if (initial.avatarSettings || this.commandInfo?.chooseAvatar) {
-      const {chooseAvatar: target, id, title} = initial.avatarSettings
-        ? {chooseAvatar:"account", id:"", title:"My profile"} : this.commandInfo;
+    const picture = initial.avatarSettings ? {chooseAvatar:"account", id:"", title:"My profile"}
+      : room?.tab === "avatar" ? {chooseAvatar:"room", id:room.id, title:room.space ? "Space settings" : "Room settings"}
+      : this.commandInfo;
+    if (picture?.chooseAvatar) {
+      const {chooseAvatar: target, id, title} = picture;
       this.commandInfo = null;
       this.busy = true;
       cx.spawn(async cx => {
@@ -155,7 +157,7 @@ export default class Account extends View {
     }
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
     else if (room?.tab === "developer") this.toolbox = {room:room.id};
-    else if (room) this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab === "security");
+    else if (room && room.tab !== "avatar") this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab === "security");
   }
   login(cx) {
     this.run(cx, "login", this.server.value(), this.user.value(), this.password.value());

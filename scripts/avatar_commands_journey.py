@@ -81,6 +81,33 @@ def run(alice, bob, server, root, until):
     assert api(alice, state + "m.room.avatar")["url"] == room_picture
     alice.send("/roomavatar " + bob_picture)
     until("existing room media selected", lambda: api(bob, state + "m.room.avatar").get("url") == bob_picture)
+    camera = "Add a photo, so people can easily spot your room."
+    assert camera not in json.loads(alice.accessible_controls())
+    api(alice, state + "m.room.avatar/", {})
+    def show_intro(app):
+        # Ctrl+Home moves the draft caret while the composer has focus.
+        app.xdo("mousemove", "--window", app.window, 598, 375, "click", "--repeat", 18, 4)
+        app.button_bounds("Expand")
+    for app in (alice, bob):
+        show_intro(app)
+    alice.button_bounds(camera)
+    until("Bob sees the room fallback", lambda: bob.color_area((42, 191, 206), "60x60+440+0") == 0)
+    assert camera not in json.loads(bob.accessible_controls())
+    alice.press_button(camera)
+    alice.pick_file(None)
+    alice.button_bounds(camera)
+    assert not api(bob, state + "m.room.avatar").get("url")
+    alice.press_button(camera)
+    alice.pick_file(sample)
+    alice.button_bounds("Save changes")
+    assert not api(bob, state + "m.room.avatar").get("url")
+    alice.press_button("Save changes")
+    until("room photo in Bob's header", lambda: bob.color_area((219, 107, 41), "60x60+440+0") > 700)
+    alice.press_button("Back to chat")
+    until("room camera removed", lambda: camera not in json.loads(alice.accessible_controls()))
+    assert api(bob, state + "m.room.avatar")["url"].startswith("mxc://")
+    assert api(bob, profile)["avatar_url"] == bob_picture and api(bob, member)["avatar_url"] == room_picture
+    print("PASS: only the owner saw the room camera after removal. Cancellation and preview left the room empty of photos. Saving put the new photo in Bob's header and preserved both profile pictures.", flush=True)
     alice.send("/myavatar https://example.org/picture.png")
     alice.see("media", left=440)
     assert api(bob, profile)["avatar_url"] == bob_picture

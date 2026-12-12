@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { Button, Input, InputState, h_flex, v_flex } from "gpui-base";
 import { myProfile, openProfile, searchPeople, startDM, createRoom, roomCreationPolicy, showRoomListPage, isGuest, openSettings } from "chatrix";
-import { avatar } from "./avatar.js";
+import { avatar, addPhotoButton } from "./avatar.js";
 
 export class Home {
   initForm(page, cx) {
@@ -64,14 +64,13 @@ export class Home {
       .child((this.stacked ? h_flex() : v_flex()).w_full().items_center().justify_center().gap(13)
         .child(svg("shipped/icons/" + id + ".svg").flex_none().w(this.stacked ? 24 : 40).h(this.stacked ? 24 : 40))
         .child(div().max_w_full().text_center().text_size(15 + delta).font_semibold().child(label)));
-    const label = t(me?.avatar ? "My profile" : "Add a photo so people know it's you.");
     return root.child(div().flex_1()).child(v_flex().w_full().px(25).py(20).items_center().gap(4)
-      .when(!!me && !isGuest(), el => el.child(action("my-profile", label, cx =>
-        me.avatar ? cx.spawn(async () => openProfile(me.id)) : openSettings("avatar"))
-        .relative().tooltip(label).w(52).h(52).rounded(26)
-        .child(avatar(me.avatar, me.name, me.id, 52))
-        .when(!me.avatar, button => button.child(div().absolute().bottom(-6).right(-6).rounded(13).p(5)
-          .bg(colors.background).text_color(colors.muted).child(svg("shipped/icons/camera.svg").w(16).h(16))))))
+      .when(!!me && !isGuest(), el => {
+        const face = avatar(me.avatar, me.name, me.id, 52);
+        return el.child(me.avatar ? action("my-profile", t("My profile"), cx => cx.spawn(async () => openProfile(me.id)))
+          .tooltip(t("My profile")).w(52).h(52).rounded(26).child(face)
+          : addPhotoButton("add-photo", t("Add a photo so people know it's you."), face, colors).on_click(() => openSettings("avatar")));
+      })
       .child(div().pt(18).text_center().font_semibold().text_size(32 + delta).child(me ? "Welcome " + (me.name || me.id) : "Welcome"))
       .child(div().text_center().font_semibold().text_size(18 + delta).text_color(colors.muted).child("Now, let's help you get started"))
       .child((this.stacked ? v_flex() : h_flex()).w_full().max_w(this.stacked ? 260 + Math.max(delta, 0) * 12 : 560)
