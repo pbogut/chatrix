@@ -4009,6 +4009,9 @@ impl Actor {
         self.pin_load.spawn(async move {
             Ok(room.timeline_builder()
                 .event_filter(effects::timeline_event)
+                // A pinned row can refer to an event outside the room timeline.
+                // Its SDK item ID must never resolve to a different room row.
+                .with_internal_id_prefix(format!("pin-{}-", matrix_sdk::ruma::TransactionId::new()))
                 .with_focus(matrix_sdk_ui::timeline::TimelineFocus::PinnedEvents)
                 .build().await?)
         });

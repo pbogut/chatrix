@@ -39,7 +39,9 @@ export default class Members extends View {
   init(_, cx) {
     this.shareMenu = new ShareMenu();
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
-    this.optionItems = [cx.focus_handle(), cx.focus_handle()];
+    this.optionItems = Array.from({length:4}, () => cx.focus_handle());
+    this.pinCancel = cx.focus_handle();
+    cx.bind_keys([{keystroke:"escape", action:"cancel-pin-action", context:"PinAction"}]);
     this.threadScroll = ScrollHandle.new();
     this.closeReaders = cx.focus_handle();
     this.unpinButton = cx.focus_handle();
@@ -131,9 +133,10 @@ export default class Members extends View {
     const toggle = (show, cx) => { this.threadOptions = show ? root : null; cx.notify(); };
     const actions = [];
     if (!hasWidgetPanel() || !roomWidgets()?.maximised) {
-      actions.push(["View in room", "visible", () => openTimelineEvent(room, root)]);
+      actions.push(["View in room", "visible", cx => this.run(cx, () => openTimelineEvent(room, root))]);
     }
-    actions.push(["Copy link to thread", "permalink", async cx => cx.write_to_clipboard(await threadLink(room, root))]);
+    actions.push(["Copy link to thread", "permalink", cx => this.run(cx, async task =>
+      task.write_to_clipboard(await threadLink(room, root)))]);
     return this.panelMenu("thread-options", t("Thread options"), open, toggle, actions, prefs, t);
   }
   panelMenu(id, label, open, toggle, actions, {colors, fontDelta}, t, size = 28) {
@@ -142,7 +145,9 @@ export default class Members extends View {
       .on_key_down((event, cx) => {
         if (!["home", "end", "up", "down"].includes(event.key)) return;
         const last = actions.length - 1;
-        const index = event.key === "home" ? 0 : event.key === "end" || this.optionItems[0].is_focused() ? last : 0;
+        const current = this.optionItems.findIndex(item => item.is_focused());
+        const index = event.key === "home" ? 0 : event.key === "end" ? last :
+          (Math.max(current, 0) + (event.key === "up" ? -1 : 1) + actions.length) % actions.length;
         this.optionItems[index].focus();
         cx.stop_propagation();
       })
@@ -150,7 +155,8 @@ export default class Members extends View {
         .track_focus(this.optionItems[i]).cursor_pointer().justify_start().gap(14).px(12).min_h(38.5).text_size(15 + fontDelta)
         .when(i === 0, el => el.rounded_t(11)).when(i === actions.length - 1, el => el.rounded_b(11))
         .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-        .on_click((_, cx) => { toggle(false, cx); this.run(cx, action); })
+        .when(icon === "delete", el => el.border_t(1).border_color(colors.border).text_color(colors.critical))
+        .on_click((_, cx) => { toggle(false, cx); action(cx); })
         .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16)).child(t(label))));
     return Popover.new(id).open(open).on_open_change(toggle).anchor("top_right").track_focus(this.optionItems[0])
       .trigger(this.panelButton("more", label, colors, (cx, event) => {
@@ -167,8 +173,23 @@ export default class Members extends View {
       this.pinOptions = show ? row.eventId : null;
       cx.notify();
     };
-    const actions = [["View in timeline", "visible", () => openTimelineEvent(room.id, row.eventId)]];
-    if (canUnpin) actions.push(["Unpin", "unpin", () => setMessagePinned(room.id, row.eventId, false)]);
+    const actions = [["View in timeline", "visible", cx => this.run(cx, () => openTimelineEvent(room.id, row.eventId))]];
+    if (canUnpin) actions.push(["Unpin", "unpin", cx => this.run(cx, () => setMessagePinned(room.id, row.eventId, false))]);
+    if (!isGuest() && !this.unpinReview && !row.hiddenByPolicy) {
+      if (row.message) actions.push(["Forward", "forward", cx => {
+        const forward = new ForwardPicker(room.id, row.id);
+        this.pinAction = {room:room.id, id:row.id, forward};
+        forward.search.focus();
+        cx.notify();
+      }]);
+      if ((row.message || row.poll) && (row.own ? room.canRedactOwn : room.canRedactOthers)) {
+        actions.push(["Delete", "delete", cx => {
+          this.pinAction = {room:room.id, id:row.id, reason:TextareaState.new({rows:2, placeholder:t("Reason (optional)")})};
+          this.pinCancel.focus();
+          cx.notify();
+        }]);
+      }
+    }
     const html = row.formattedBody;
     return h_flex().id(row.id).flex_none().items_start().gap(16).text_size(15 + fontDelta)
       .child(avatar(lowBandwidth ? null : row.avatar, name, row.sender, 32))
@@ -331,6 +352,7 @@ export default class Members extends View {
     if (roomListPage().linkedRoom) return root.child("Join the previewed room to view its details.");
     const room = rooms().find(r => r.id === selectedRoom());
     if (roomPanel() !== "pins" || !room?.pinnedEvents.includes(this.pinOptions)) this.pinOptions = null;
+    if (roomPanel() !== "pins" || this.pinAction?.room !== room?.id || guest) this.pinAction = null;
     if (roomPanel() !== "pins" || this.unpinReview?.room !== room?.id || !room?.canPin || guest) this.unpinReview = null;
     if (roomPanel() !== "extensions" || room?.id !== this.removeWidget?.room) this.removeWidget = null;
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
@@ -863,6 +885,11 @@ export default class Members extends View {
       const count = room.pinnedEvents.length;
       const title = count === 0 ? t("Pinned messages") : count === 1 ? t("1 Pinned message") : t("{count} Pinned messages", {count});
       const canUnpin = !guest && room.canPin;
+      const target = pins.find(r => r.id === this.pinAction?.id);
+      if (!target || target.hiddenByPolicy || (!target.message && !target.poll)
+          || this.pinAction.reason && !(target.own ? room.canRedactOwn : room.canRedactOthers)) this.pinAction = null;
+      const action = this.pinAction;
+      const dismiss = cx => { this.pinAction = null; cx.notify(); };
       const review = this.unpinReview;
       const cancel = cx => { this.unpinReview = null; this.unpinButton.focus(); cx.notify(); };
       return root.pt(0).pb(0)
@@ -877,7 +904,19 @@ export default class Members extends View {
             return i ? [div().flex_none().h(1).bg(colors.border), tile] : [tile];
           }))))
         .when(!!this.error, el => el.child(div().text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))
-        .when(canUnpin && !review && count > 0 && pins.length > 0, el => el.child(h_flex().flex_none().h(76).items_center().justify_center()
+        .when(!!action, el => el.child(v_flex().flex_none().p(12).gap(8).bg(colors.eventCard)
+          .key_context("PinAction").on_action("cancel-pin-action", (_, cx) => dismiss(cx))
+          .when(!!action.forward, box => box.child(action.forward.render(colors)))
+          .when(!!action.reason, box => box.child(div().font_semibold().child(t("Delete this message?")))
+            .child(Textarea.new(action.reason).h(62).px(6).bg(colors.field)))
+          .child(h_flex().justify_end().gap(8)
+            .child(button("cancel-pin-action", t("Cancel"), dismiss).track_focus(this.pinCancel))
+            .when(!!action.reason, bar => bar.child(button("delete-pin", t("Delete"), cx =>
+              this.run(cx, async () => {
+                await redactMessage(room.id, target.id, action.reason.value());
+                if (action === this.pinAction) this.pinAction = null;
+              })).text_color(colors.critical).disabled(!!this.busy))))))
+        .when(canUnpin && !action && !review && count > 0 && pins.length > 0, el => el.child(h_flex().flex_none().h(76).items_center().justify_center()
           .child(button("unpin-all", t("Unpin all messages"), cx => {
             this.unpinReview = {room:room.id, ids:room.pinnedEvents};
             this.cancelUnpin.focus();

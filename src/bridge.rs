@@ -666,7 +666,8 @@ pub fn chat(
                     &s.preferences.room_sections, &s.setting_defaults.room_sections)),
                 "recentRoomSearches" => json!(s.preferences.recent_room_searches.as_deref().unwrap_or_default()),
                 "recentlyViewedRooms" => json!(s.viewed_rooms()),
-                "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
+                "pinnedMessages" => json!(s.pinned_rows.iter().filter(|r| !s.ignored_users.contains(&r.sender))
+                    .map(|r| s.display_row(r)).collect::<Vec<_>>()),
                 "pinnedPreviews" => s.pinned_previews(),
                 "roomWidgets" => json!(s.room_widgets),
                 "widgetScreenshotEvent" => json!(s.screenshot_event()),

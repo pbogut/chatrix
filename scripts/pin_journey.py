@@ -65,7 +65,7 @@ def run(app, server, until):
     app.xdo("mousemove", "--window", app.window, x + w // 2, 92, "click", 1)
     app.button_bounds("View in timeline", 800, 1120)
     snapshot("pin-menu")
-    app.xdo("key", "End", "Return")
+    app.xdo("key", "Home", "Down", "Return")
     until("one pin hides the list toggle", lambda: "Close list" not in json.loads(app.accessible_controls()))
     x, y, w, h = app.button_bounds("Go to unpinned message")
     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1,
@@ -74,7 +74,7 @@ def run(app, server, until):
     app.see("Foxglove", left=800)
     until("Juniper left the panel", lambda: not any(word["text"] == "Juniper" for word in app.words(region=(800, 1120))))
     snapshot("unpinned")
-    print("PASS: End and Enter in the first pin menu unpinned Juniper. Its notice highlighted Juniper and only Foxglove stayed in the list.", flush=True)
+    print("PASS: Down and Enter in the first pin menu unpinned Juniper. Its notice highlighted Juniper and only Foxglove stayed in the list.", flush=True)
 
     third = put("/send/m.room.message/Linden", {"msgtype": "m.text", "body": "Linden"})
     pins(second, third)
@@ -145,3 +145,34 @@ def run(app, server, until):
     app.button_bounds("Pinned messages")
     app.see("PinDraft", left=440, right=800)
     print("PASS: confirming the current list removed all three pins, preserved the nested extension and showed the empty panel.", flush=True)
+    pins(third)
+    app.press_button("Pinned messages")
+    app.press_button("Open menu")
+    app.button_bounds("Forward")
+    snapshot("pin-actions")
+    app.xdo("key", "End", "Up", "Return")
+    app.click("DM", left=800)
+    app.see("Queued", left=800)
+    app.press_button("Cancel")
+
+    def linden_events():
+        with urlopen(Request(base + "/messages?dir=b&limit=40", headers=headers)) as response:
+            return {e["event_id"] for e in json.load(response)["chunk"] if e["content"].get("body") == "Linden"}
+
+    until("two separate Linden messages", lambda: len(linden_events()) == 2)
+    copy, = linden_events() - {third}
+    app.press_button("Open menu")
+    app.press_button("Delete")
+    app.button_bounds("Cancel")
+    app.xdo("key", "Escape")
+    app.button_bounds("Unpin all messages")
+    assert linden_events() == {third, copy}
+    app.press_button("Open menu")
+    app.press_button("Delete")
+    app.button_bounds("Cancel")
+    app.press_button("Delete")
+    until("only the unpinned copy survives", lambda: linden_events() == {copy})
+    until("redaction visible in the banner", lambda: banner("Message removed"))
+    assert state()["pinned"] == [third]
+    app.see("PinDraft", left=440, right=800)
+    print("PASS: Forward sent a distinct Linden event. Escape cancelled deletion, then Delete redacted only the pinned original.", flush=True)

@@ -434,6 +434,16 @@ impl Actor {
             &self.thread_timeline.as_ref()
                 .filter(|t| t.timeline.room().room_id().as_str() == room)
                 .context("thread is no longer open")?.timeline
+        } else if row.starts_with("pin-") {
+            ensure!(matches!(&action, MessageAction::Forward(_) | MessageAction::Remove(_)),
+                "open this message in its timeline first");
+            let state = self.handle.state.read().unwrap();
+            let pin = state.pinned_rows.iter().find(|r| r.id == row).context("pin is no longer available")?;
+            ensure!(!state.ignored_users.contains(&pin.sender) && !state.display_row(pin).hidden_by_policy,
+                "this message is hidden");
+            ensure!(pin.event_id.as_ref().is_some_and(|id| state.rooms.iter()
+                .any(|r| r.id == room && r.pinned_events.contains(id))), "message is no longer pinned");
+            &self.pins.as_ref().context("pin is no longer available")?.timeline
         } else {
             timeline
         };
