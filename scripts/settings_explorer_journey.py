@@ -79,10 +79,11 @@ def element(page):
     Path(os.environ["CHATRIX_EXPLORER_READY"] + "-room").touch()
     expect(page.locator(".mx_EventTile").get_by_text("ExplorerSeeded", exact=True)).to_be_visible(timeout=60000)
 
-    def fields(key, ctrl_enter=False):
+    def fields(key):
         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
         composer.fill("/devtools")
-        composer.press("Control+Enter" if ctrl_enter else "Enter")
+        # The account setting for the send shortcut changes during this exchange.
+        page.locator(".mx_MessageComposer_sendMessage").first.click()
         page.get_by_text("Settings explorer", exact=True).click()
         page.locator(".mx_DevTools_SettingsExplorer input").fill(key)
         row = page.locator(".mx_DevTools_SettingsExplorer tbody tr").filter(
@@ -125,21 +126,22 @@ def element(page):
         expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
         close()
     Path(os.environ["CHATRIX_EXPLORER_READY"]).touch()
-    expect(page.locator(".mx_EventTile").get_by_text("ExplorerUpdated", exact=True)).to_be_visible(timeout=240000)
+    # Chatrix reads both effective values and submits 51 individual scope edits before signalling.
+    expect(page.locator(".mx_EventTile").get_by_text("ExplorerUpdated", exact=True)).to_be_visible(timeout=900000)
     for key, _, _ in SCOPED_SETTINGS:
-        inputs = fields(key, ctrl_enter=True)
+        inputs = fields(key)
         assert json.loads(inputs.nth(0).input_value())["account"] is True, key
         explicit = json.loads(inputs.nth(1).input_value())
         assert explicit["account"] is True and explicit["room-account"] is False, (key, explicit)
         print(f"PASS: Element's explorer wrote account and personal-room {key}, then read the opposite values set through Chatrix's explorer.", flush=True)
         close()
-    inputs = fields("notificationSound", ctrl_enter=True)
+    inputs = fields("notificationSound")
     explicit = json.loads(inputs.nth(1).input_value())
     assert explicit["account"] is False and explicit["room-account"] == SOUND, explicit
     print("PASS: Element set an account sound and the standard room tone, then read the reversed overrides saved by Chatrix.", flush=True)
     close()
     for key, _, chosen, _ in APPEARANCE_SETTINGS:
-        inputs = fields(key, ctrl_enter=True)
+        inputs = fields(key)
         assert json.loads(inputs.nth(1).input_value())["account"] == chosen, key
         close()
     print("PASS: Element's explorer set Bubbles, Large, high contrast and Fern, then read IRC, normal image size, Dark and the Plum palette from Chatrix.", flush=True)
@@ -148,7 +150,7 @@ def element(page):
     assert page.locator(".mx_LeftPanel").first.evaluate("el => getComputedStyle(el).backgroundImage") == "none"
     print("PASS: Element exchanged the room list background URL and marked the panel as having an avatar. It neither fetched the image nor painted a background image.", flush=True)
     for key, _, _ in BOOLEAN_SETTINGS:
-        inputs = fields(key, ctrl_enter=True)
+        inputs = fields(key)
         assert json.loads(inputs.nth(0).input_value())["account"] is (key not in ALREADY_ENABLED), key
         assert json.loads(inputs.nth(1).input_value())["account"] is (key not in ALREADY_ENABLED), key
         close()
@@ -189,7 +191,8 @@ def chatrix(app, server, until, open_element, root):
     app.press_button("Developer tools")
     app.button_bounds("Settings explorer")
     api(f"rooms/{room_id}/send/m.room.message/explorer-seed", {"msgtype":"m.text", "body":"ExplorerSeeded"})
-    until("Element wrote scoped settings", lambda: ready.exists() or peer.poll() is not None, timeout=90)
+    # Element opens and saves a separate dialog for each of the 42 settings.
+    until("Element wrote scoped settings", lambda: ready.exists() or peer.poll() is not None, timeout=240)
     assert ready.exists()
     assert api(paths[0]).get("developerMode") is True
     app.press_button("Settings explorer")
@@ -213,7 +216,9 @@ def chatrix(app, server, until, open_element, root):
             raise
     def edit(scope, value):
         app.press_button("Edit " + scope)
-        app.click("JSON", dy=34)
+        # The 80 px editor is immediately above Save, even with a list of choices.
+        x, y, _, _ = app.button_bounds("Save setting value")
+        app.xdo("mousemove", "--window", app.window, x + 24, y - 45, "click", 1)
         app.xdo("key", "ctrl+a", "type", value)
         app.press_button("Save setting value")
         app.button_bounds("Edit " + scope)
@@ -245,6 +250,7 @@ def chatrix(app, server, until, open_element, root):
         assert api(paths[0])[key] == chosen
         app.press_button("Back to settings list")
     for key, stored, _ in BOOLEAN_SETTINGS:
+        print("Chatrix setting:", key, flush=True)
         app.press_button(key)
         initial = key in ALREADY_ENABLED
         effective(initial, initial, refresh=True)
@@ -255,7 +261,7 @@ def chatrix(app, server, until, open_element, root):
         assert api(path)[stored] is (not initial if key == stored else initial)
         app.press_button("Back to settings list")
     api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
-    assert peer.wait(timeout=60) == 0
+    assert peer.wait(timeout=240) == 0
     app.press_button("notificationSound")
     edit("Your account in this room", "null")
     edit("Account", "null")
