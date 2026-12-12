@@ -53,6 +53,7 @@ const settings = [
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
   ["developerMode", "developerMode"],
   ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
+  ["integrationProvisioning", "integrationProvisioning"],
   ["showHiddenEventsInTimeline", "showHiddenEventsInTimeline"],
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
   ["urlPreviewsEnabled", "urlPreviewsEnabled"],
@@ -130,6 +131,8 @@ export class SettingsExplorer {
         } else if (desktopNotifications.includes(name)) {
           if (value === null) await perform("desktopNotifications", name);
           else await perform("desktopNotifications", name, value);
+        } else if (name === "integrationProvisioning") {
+          await perform(name, stored);
         } else if (name === "systemFont") {
           await perform("appearance", key, JSON.stringify(value));
         } else if (definition) {

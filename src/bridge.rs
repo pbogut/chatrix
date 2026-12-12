@@ -1924,7 +1924,10 @@ pub fn account(
                 "analyticsConsent" => Command::SetAnalyticsConsent {
                     device: arg(2)?, enabled: args.boolean(1)?, prompt: analytics_prompt,
                 },
-                "integrationProvisioning" => Command::IntegrationProvisioning(arg(1)?.parse().map_err(|_| HostError::new("expected true or false"))?),
+                "integrationProvisioning" => Command::IntegrationProvisioning(match args.string(1)? {
+                    "" => None,
+                    value => Some(value.parse().map_err(|_| HostError::new("expected true or false"))?),
+                }),
                 "launchManager" => {
                     let (room, session, reviewed, screen) = manager_launch.clone().ok_or_else(|| HostError::new("review the integration manager first"))?;
                     let terms = if args.len() > 1 {

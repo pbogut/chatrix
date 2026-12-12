@@ -501,6 +501,14 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         );
         self.add_preview_settings(&mut settings, room);
+        let widgets_enabled = self.setting_defaults.widgets != Some(false);
+        settings["integrationProvisioning"] = json!({
+            "type":"boolean", "scopes":["account"], "default":true,
+            "account":self.integration_provisioning,
+            "effective":widgets_enabled && self.integration_provisioning.unwrap_or(true),
+            "locked":!widgets_enabled || self.guest,
+            "lockReason":"Managing integrations requires a signed-in account and widgets enabled by the deployment.",
+        });
         let zone = self.appearance.user_timezone.as_deref();
         let publish = self.appearance.user_timezone_publish;
         settings["userTimezone"] = json!({
@@ -599,7 +607,7 @@ pub enum Command {
     SetPin(String, String, bool),
     AccountPreference(String, String),
     SetAnalyticsConsent { device: String, enabled: bool, prompt: bool },
-    IntegrationProvisioning(bool),
+    IntegrationProvisioning(Option<bool>),
     LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>>, screen:ManagerScreen },
     LaunchPicker { target:crate::media::AttachmentTarget, session:String, picker:stickers::Picker },
     ManagerRequest { viewer: String, request: Value, approved: bool },
@@ -2305,9 +2313,10 @@ impl Actor {
                 }
             }
             Command::IntegrationProvisioning(enabled) => {
+                ensure!(!account.guest, "sign in to manage integrations");
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 widgets::set_provisioning(client, enabled).await?;
-                self.handle.edit(|s| s.integration_provisioning = Some(enabled));
+                self.handle.edit(|s| s.integration_provisioning = enabled);
             }
             Command::LaunchManager { room, session, reviewed, terms, screen } => {
                 ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");

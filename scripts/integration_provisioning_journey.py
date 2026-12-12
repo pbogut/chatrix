@@ -280,6 +280,28 @@ def run(member, server, until, open_element, other_device):
     sees_host(member, "fern.example")
     member.press_button("Back to chat")
     member.see("Dahlia", left=440)
+    member.enable_device_tools()
+    def edit_manager(value, expected):
+        member.edit_setting("integrationProvisioning", "Account", value, expected, editors=("Account",))
+    edit_manager(False, "false")
+    assert account_data(server, session, EVENT) == {"enabled":False, "garden":{"preserve":True}}
+    restart()
+    def add_extensions():
+        member.press_button("Room info: Encrypted workshop")
+        member.press_button("Extensions")
+        member.press_button("Add extensions")
+    add_extensions()
+    member.see("disabled")
+    member.press_button("OK")
+    member.press_button("Close extensions")
+    account_data(server, session, EVENT, {"enabled":False, "garden":{"preserve":17}})
+    edit_manager(None, "true")
+    assert account_data(server, session, EVENT) == {"garden":{"preserve":17}}
+    add_extensions()
+    member.button_bounds("Connect to manager")
+    member.press_button("Cancel")
+    member.see("Dahlia", left=440)
+    print("PASS: explorer opt-out blocked Add extensions across restart. Reset preserved the updated garden field and restored the connection prompt.", flush=True)
     config = member.config / "config.json"
     deployment = json.loads(config.read_text()) if config.exists() else {}
     deployment.setdefault("setting_defaults", {})["UIFeature.widgets"] = False
@@ -287,6 +309,15 @@ def run(member, server, until, open_element, other_device):
     restart()
     privacy()
     assert {on, off}.isdisjoint(json.loads(member.accessible_controls()))
+    member.press_button("Back to chat")
+    member.press_button("Quick settings")
+    member.press_button("Developer tools")
+    member.press_button("Settings explorer")
+    member.press_button("integrationProvisioning")
+    member.button_bounds("Back to settings list")
+    assert "Edit Account" not in json.loads(member.accessible_controls())
+    assert "Value: false" in json.loads(member.accessible_controls("--status"))
+    member.press_button("Close")
     print("PASS: Chatrix restored Element's opt-out across restart, enabled the manager without replacing another account field and hid the control when widgets were disabled.", flush=True)
     other = other_device()
     other.sign_in()

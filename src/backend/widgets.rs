@@ -17,11 +17,15 @@ pub(super) async fn provisioning(client: &matrix_sdk::Client) -> Result<Option<b
         .and_then(|value| value["enabled"].as_bool()))
 }
 
-pub(super) async fn set_provisioning(client: &matrix_sdk::Client, enabled: bool) -> Result<()> {
+pub(super) async fn set_provisioning(client: &matrix_sdk::Client, enabled: Option<bool>) -> Result<()> {
     let mut content = client.account().fetch_account_data(PROVISIONING_EVENT.into()).await?
         .map(|raw| raw.deserialize_as_unchecked::<serde_json::Map<String, Value>>())
         .transpose()?.unwrap_or_default();
-    content.insert("enabled".into(), Value::Bool(enabled));
+    if let Some(enabled) = enabled {
+        content.insert("enabled".into(), Value::Bool(enabled));
+    } else {
+        content.remove("enabled");
+    }
     client.account().set_account_data_raw(PROVISIONING_EVENT.into(), matrix_sdk::ruma::serde::Raw::new(&content)?.cast_unchecked()).await?;
     Ok(())
 }
