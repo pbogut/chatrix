@@ -144,6 +144,69 @@ http {{
     print("PASS: a Matrix 1.3 server without private receipts forced public delivery above a private deployment default. Preferences and the explorer offered no sharing editor.", flush=True)
 
 
+def widget_chat(alice, bob, server, latest, positions, until):
+    """Deliver delayed callbacks from a replacement mod while the timeline is hidden."""
+    headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
+    api = server + "/_matrix/client/v3/"
+    room = "rooms/" + quote(alice.selected(), safe="")
+    for path, body in (
+        ("im.vector.modular.widgets/fern", {"type":"m.custom", "url":"https://widgets.example/fern", "name":"Fern"}),
+        ("io.element.widgets.layout/", {"widgets":{"fern":{"container":"center"}}}),
+    ):
+        with urlopen(Request(api + room + "/state/" + path, json.dumps(body).encode(), headers, method="PUT")):
+            pass
+    bob.button_bounds("Unmaximise")
+    if "Show chat" not in json.loads(bob.accessible_controls()):
+        bob.press_button("Chat")
+    bob.button_bounds("Show chat")
+    assert "Send message" not in json.loads(bob.accessible_controls())
+    alice.button_bounds("Unmaximise")
+    if "Show chat" in json.loads(alice.accessible_controls()):
+        alice.press_button("Show chat")
+    alice.button_bounds("Choose room emoji")
+    layout = bob.config / "layout.json"
+    original = layout.read_text()
+    mod = bob.config / "mods/late-read"
+    mod.mkdir(parents=True)
+    (mod / "main.js").write_text("""
+        import { View, div } from "gpui-kit";
+        import { Button } from "gpui-base";
+        import { selectedRoom, timelineItem, timelineLength, readThrough, advanceReadMarker } from "chatrix";
+        export default class LateRead extends View {
+          render() {
+            const room = selectedRoom(), item = timelineItem(timelineLength() - 1);
+            if (!item?.eventId || item.body !== "Foxglove") return div();
+            return Button.new("late").accessibility_label(this.done ? "Delivered" : "Late callbacks")
+              .on_click((_, cx) => cx.spawn(async cx => {
+                await readThrough(room, item.eventId);
+                await advanceReadMarker(room, item.eventId);
+                this.done = true; cx.notify();
+              })).child(item.body);
+          }
+        }
+    """)
+    layout.write_text(original.replace('"mod":"widget"', '"mod":"late-read"'))
+    alice.send("Foxglove")
+    bob.press_button("Late callbacks")
+    bob.button_bounds("Delivered")
+    event = latest()
+    assert event not in positions().values(), "a hidden timeline advanced the receipt"
+    session = bob.session()["session"]
+    marker = api + "user/" + quote(session["user_id"], safe="") + "/" + room + "/account_data/m.fully_read"
+    with urlopen(Request(marker, headers={"Authorization":"Bearer " + session["access_token"]})) as response:
+        assert json.load(response)["event_id"] != event, "a hidden timeline advanced the fully-read marker"
+    layout.write_text(original)
+    bob.press_button("Show chat")
+    bob.see("Foxglove", left=780)
+    until("visible Chat advanced the receipt", lambda: positions().get("m.read") == event)
+    bob.see("PrivateDraft", left=780)
+    with urlopen(Request(api + room + "/state/io.element.widgets.layout/", b"{}", headers, method="PUT")):
+        pass
+    until("both room timelines returned to the centre", lambda: all(
+        "Unmaximise" not in json.loads(app.accessible_controls()) for app in (alice, bob)))
+    print("PASS: delayed callbacks could not mark Foxglove read behind Fern. Opening Chat restored the draft and sent the public receipt.", flush=True)
+
+
 def run(alice, bob, new_desktop, server, until):
     for app in (alice, bob):
         app.click("DM", left=70, right=438)

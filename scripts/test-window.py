@@ -2850,7 +2850,8 @@ with ExitStack() as cleanup:
         until("device reset restored public delivery", lambda: receipt_positions().get("m.read") == restored)
         until("reset receipt visible", lambda: seen("Clover"))
         print("PASS: a device-only private receipt survived restart. Bob's laptop sent public receipts. Reset restored public delivery on the first device without losing its draft.", flush=True)
-        from receipt_visibility_journey import public_only, run
+        from receipt_visibility_journey import public_only, run, widget_chat
+        widget_chat(alice, bob, SERVER, latest, receipt_positions, until)
         run(alice, bob, lambda: Desktop("laptop", root, cleanup), SERVER, until)
         public_only(lambda name: Desktop(name, root, cleanup), SERVER, root, cleanup, stop, until)
         sys.exit(0)

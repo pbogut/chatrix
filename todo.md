@@ -489,6 +489,8 @@ Chatrix reveals Element's two spoilers independently, with their reasons. Elemen
 
 With **Send public receipts on this device** off, Synapse advanced only Bob's private position after restart. His laptop sent a public receipt that Alice could see. Resetting the first device restored public delivery and kept the draft. `--settings-explorer` checks `sendReadReceipts` in both directions with Element.
 
+With Fern hiding Chat, a replacement mod submitted both read callbacks for Foxglove. Neither the Synapse receipt nor `m.fully_read` moved to that message. Opening Chat restored PrivateDraft and sent the public receipt.
+
 `--receipts` also runs against Synapse advertising only Matrix 1.3. With no private receipt support, Preferences hides both switches and the explorer reports public delivery with no editors, even when the deployment requests private receipts.
 
 ### 3. Avatars, room images and editable contacts

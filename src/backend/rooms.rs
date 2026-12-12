@@ -870,8 +870,7 @@ impl Actor {
                 {
                     let state = self.handle.state.read().unwrap();
                     // The visible-row notification may arrive after navigation.
-                    if state.low_bandwidth() || state.selection.room != room
-                        || state.navigation.historical
+                    if state.low_bandwidth() || state.selection.room != room || !state.showing_live_chat()
                         || !state.rows.iter().any(|r| {
                             r.event_id.as_deref() == Some(event.as_str()) && r.thread_root.is_none()
                         })
