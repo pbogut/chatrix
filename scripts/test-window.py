@@ -6910,9 +6910,12 @@ with ExitStack() as cleanup:
             alice.xdo("type", "Branch")
             alice.xdo("key", "Return")
             alice.see("Branch", left=800)
-            alice.see("Leaflet", left=800)
+            leaf = alice.see("Leaflet", left=800)
+            assert 0 < alice.button_bounds("Choose thread emoji")[1] - int(leaf["top"]) < 65, leaf
+            alice.see("Today", left=800)
             alice.xdo("mousemove", "--window", alice.window, 1050, 32, "click", 1)
-            alice.button_bounds("Copy link to thread")
+            copy_link = alice.button_bounds("Copy link to thread")
+            assert abs(copy_link[0] - 874) <= 3 and abs(copy_link[1] - 85) <= 2, copy_link
             alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-options.png")
             alice.xdo("mousemove", "--window", alice.window, 910, 32, "click", 1)
             until("outside click closed thread options", lambda: "View in room" not in json.loads(alice.accessible_controls()))

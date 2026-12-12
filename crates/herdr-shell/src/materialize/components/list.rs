@@ -150,8 +150,13 @@ pub(in crate::materialize) fn list(
                      uniform_list that takes one"
                 );
             }
-            let retained = window.use_keyed_state((identity.clone(), "list-state"), cx, |_, _| {
-                let state = ListState::new(item_count, ListAlignment::Top, LIST_OVERDRAW);
+            let (key, alignment) = if spec.align_bottom {
+                ("bottom-list-state", ListAlignment::Bottom)
+            } else {
+                ("list-state", ListAlignment::Top)
+            };
+            let retained = window.use_keyed_state((identity.clone(), key), cx, |_, _| {
+                let state = ListState::new(item_count, alignment, LIST_OVERDRAW);
                 if spec.follow_tail {
                     state.set_follow_mode(gpui::FollowMode::Tail);
                 }
@@ -195,7 +200,16 @@ pub(in crate::materialize) fn list(
                     && previous != page
                 {
                     let distance = retained.state.viewport_bounds().size.height * 0.9;
-                    retained.state.scroll_by(if page > previous { distance } else { -distance });
+                    let delta = if page > previous { distance } else { -distance };
+                    if spec.align_bottom {
+                        // A pinned bottom list's logical anchor is past the last
+                        // item. Page from the visible top instead.
+                        let mut offset = retained.state.scroll_px_offset_for_scrollbar();
+                        offset.y -= delta;
+                        retained.state.set_offset_from_scrollbar(offset);
+                    } else {
+                        retained.state.scroll_by(delta);
+                    }
                 }
                 retained.page = spec.page;
                 if spec.scroll_to != retained.scroll_to {

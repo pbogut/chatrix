@@ -2225,6 +2225,8 @@ const ELEMENTS: &str = r#"
     render: (index: number, cx: Context) => Element,
     options?: {
       followTail?: boolean; firstIndex?: number;
+      /** Start at the end and place spare space above short lists. Defaults to false. */
+      alignBottom?: boolean;
       /** Place this item at the top when the target changes. Pass item_count to scroll to the bottom and resume followTail. */
       scrollTo?: number | null;
       /** Position the target this fraction of the viewport down from the top. Defaults to zero. */

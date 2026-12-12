@@ -559,7 +559,7 @@ export default class Members extends View {
              .when(day && (previous == null || formatTimestamp(previous)?.date !== day.date),
                el => el.child(dateDivider("date-" + row.id, day.dayLabel, colors, fontDelta).min_h(36)))
              .child(message);
-        }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
+        }, {followTail:true, alignBottom:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
             this.focusedReply = key;
             cx.notify();

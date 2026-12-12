@@ -6109,7 +6109,7 @@ globalThis.__gpui = (() => {
     const page = options.page ?? null;
     if (page !== null && (name !== "list" || !Number.isInteger(page) || Math.abs(page) > 2147483647))
       throw new TypeError("page must be a signed integer on a measured list");
-    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, firstIndex, scrollTo, viewportFraction, page, reorder: options.reorder, dwell: options.dwell}));
+    return element(build(String(id), item_count, get_key, describe, {followTail: !!options.followTail, alignBottom: !!options.alignBottom, firstIndex, scrollTo, viewportFraction, page, reorder: options.reorder, dwell: options.dwell}));
   };
 
   const finiteNonNegative = (value, name) => {
@@ -9644,6 +9644,7 @@ fn list_constructor(
                 let mut spec = crate::spec::ListSpec::new(
                     id, kind, count, get_key, callback, follow_tail, first_index, scroll_to,
                 );
+                 spec.align_bottom = options.get("alignBottom")?;
                  spec.reorder = reorder;
                  spec.viewport_fraction = options.get("viewportFraction")?;
                  spec.dwell = options.get::<_, Option<Object>>("dwell")?
