@@ -2988,7 +2988,9 @@ with ExitStack() as cleanup:
             return {n["event"]["event_id"] for n in api(bob, "notifications?limit=40")["notifications"]}
         bob.click("All", right=68)
         bob.click("Encrypted", left=70, right=438)
-        bob.type_message("Chervil")
+        bob.button_bounds("Room info: Encrypted workshop")
+        bob.type_room_draft("Chervil")
+        bob.see("Chervil", left=440)
         bob.room_notification_menu("DM", "Workshop DM")
         bob.press_button("Mute")
         until("mute override", lambda: any(r["rule_id"] == dm for r in api(bob, "pushrules/")["global"]["override"]))
