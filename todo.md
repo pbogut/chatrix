@@ -98,6 +98,8 @@ The first pinned tile has a 32 px avatar at x=817, y=80 in both desktop captures
 
 The pin banner opened Pear in the thread panel and highlighted Dahlia 41 replies earlier. The thread link in the pin list returned to Pear. `--pins` checked the highlight and both drafts while the room stayed live.
 
+`--pins` repeated the jump after 42 replies arrived with Chatrix closed. Opening the list saved the two IDs in `im.vector.room.read_pins`. Browsing the banner left the previous IDs intact. `--message-selection` checked that pinning a reply with the list closed added only that reply and preserved a nested extension.
+
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.

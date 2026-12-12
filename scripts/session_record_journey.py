@@ -8,8 +8,11 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
-def account_data(server, session, event, content=None):
-    path = "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/account_data/" + quote(event, safe="")
+def account_data(server, session, event, content=None, *, room=None):
+    path = "/_matrix/client/v3/user/" + quote(session["user_id"], safe="")
+    if room:
+        path += "/rooms/" + quote(room, safe="")
+    path += "/account_data/" + quote(event, safe="")
     request = Request(server + path, headers={"Authorization":"Bearer " + session["access_token"],
                       "Content-Type":"application/json"}, method="GET" if content is None else "PUT",
                       data=None if content is None else json.dumps(content).encode())

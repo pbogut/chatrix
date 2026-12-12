@@ -410,11 +410,14 @@ impl Actor {
         let (room, mut pins) = self.writable_pins(room_id).await?;
         if pins.pinned.contains(&event) != pin {
             if pin {
-                pins.pinned.push(event);
+                pins.pinned.push(event.clone());
             } else {
                 pins.pinned.retain(|p| p != &event);
             }
             room.send_state_event_raw("m.room.pinned_events", "", json!(pins)).await?;
+            if pin && let Some(reads) = &self.pin_reads {
+                reads.pinned(room, event);
+            }
         }
         Ok(())
     }

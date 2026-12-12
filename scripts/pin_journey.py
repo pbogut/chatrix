@@ -3,6 +3,7 @@ import json
 import os
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+from session_record_journey import account_data
 
 
 def run(app, server, until):
@@ -18,6 +19,9 @@ def run(app, server, until):
 
     def pins(*events):
         put("/state/m.room.pinned_events", {"pinned": events})
+
+    def seen(content=None):
+        return account_data(server, app.session()["session"], "im.vector.room.read_pins", content, room=app.selected())
 
     def snapshot(name):
         app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/" + name + ".png")
@@ -35,6 +39,8 @@ def run(app, server, until):
 
     first, second = [put("/send/m.room.message/" + name, {"msgtype": "m.text", "body": name})
                      for name in ("Juniper", "Foxglove")]
+    keep = {"org.example.keep":{"nested":True}}
+    seen({"event_ids":[first], **keep})
     pins(second, first)
     app.button_bounds("See all pinned messages")
     assert "Go to pinned message" not in json.loads(app.accessible_controls())
@@ -48,8 +54,10 @@ def run(app, server, until):
     app.xdo("key", "Return")
     until("banner wrapped to Foxglove", lambda: banner("Foxglove") and highlighted("Juniper"))
     print("PASS: the 64 px banner started with the newest event despite reverse pin order. Click and Enter cycled through both highlights.", flush=True)
+    assert seen() == {"event_ids":[first], **keep}
     app.press_button("View all")
     app.see("Foxglove", left=800)
+    until("viewed pins in room account data", lambda: seen() == {"event_ids":[second, first], **keep})
     app.press_button("Close list")
     app.button_bounds("View all")
     app.focus_button("See all pinned messages")
@@ -74,6 +82,7 @@ def run(app, server, until):
     app.see("Foxglove", left=800)
     until("Juniper left the panel", lambda: not any(word["text"] == "Juniper" for word in app.words(region=(800, 1120))))
     snapshot("unpinned")
+    assert seen() == {"event_ids":[second, first], **keep}
     print("PASS: Down and Enter in the first pin menu unpinned Juniper. Its notice highlighted Juniper and only Foxglove stayed in the list.", flush=True)
 
     third = put("/send/m.room.message/Linden", {"msgtype": "m.text", "body": "Linden"})
@@ -83,6 +92,8 @@ def run(app, server, until):
     app.xdo("key", "Return")
     until("pinned Linden highlighted", lambda: highlighted("Linden"))
     app.see("Linden", left=800)
+    until("new pin in the open list marked read", lambda: seen() == {"event_ids":[second, third], **keep})
+    print("PASS: only opening the pin list marked Foxglove read. Unpinning kept the read IDs until Linden arrived. The nested account field survived.", flush=True)
     app.see("PinDraft", left=440, right=800)
     snapshot("pinned")
     print("PASS: Enter on the new pin notice highlighted Linden. The open list updated and PinDraft survived.", flush=True)
@@ -95,6 +106,7 @@ def run(app, server, until):
     app.press_button("Reveal spoiler")
     app.see("Violet", left=440)
     assert banner("Aster") and not banner("Violet")
+    assert seen() == {"event_ids":[second, third], **keep}
     app.press_button("Room info")
     app.press_button("Pinned messages")
     app.see("Aster", left=800)
@@ -190,12 +202,17 @@ def run(app, server, until):
         return False
 
     app.press_button("Close")
+    # Leave a gap in sync: the earliest reply must come from thread pagination.
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
     early = reply("Dahlia")
     for i in range(40):
         reply(f"Sprig{i}")
     late = reply("Pear")
     pins(late, early)
+    app.start()
     until("latest pinned reply", lambda: banner("Pear"))
+    assert seen() == {"event_ids":[second, first, third], **keep}
     app.press_button(newest)
     app.focus_button("Thread options")
     try:
@@ -211,6 +228,7 @@ def run(app, server, until):
     assert "Return to live" not in json.loads(app.accessible_controls())
     print("PASS: the banner opened Pear in its thread, then highlighted Dahlia 41 replies earlier. Both drafts survived.", flush=True)
     app.press_button("View all")
+    until("both thread pins marked read", lambda: seen() == {"event_ids":[late, early], **keep})
     app.press_button("Reply to a thread message")
     app.focus_button("Thread options")
     until("pin list linked to the reply", lambda: thread_highlight("Pear"))

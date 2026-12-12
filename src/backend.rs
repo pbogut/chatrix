@@ -22,6 +22,7 @@ mod membership;
 mod sender_profiles;
 mod mention_images;
 mod messages;
+mod pin_reads;
 mod mjolnir;
 mod navigation;
 mod notifications;
@@ -1027,6 +1028,7 @@ impl Backend {
             active: None,
             pins: None,
             pin_load: Default::default(),
+            pin_reads: None,
             poll_history: None,
             thread_list: None,
             thread_timeline: None,
@@ -1207,6 +1209,7 @@ struct Actor {
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
     pin_load: tokio::task::JoinSet<Result<Timeline>>,
+    pin_reads: Option<pin_reads::PinReads>,
     poll_history: Option<ActiveRoom>,
     thread_list: Option<threads::ThreadList>,
     thread_timeline: Option<ActiveRoom>,
@@ -1326,6 +1329,7 @@ impl Actor {
                         presence::apply(&mut s.rooms, presence);
                     });
                     self.publish_visits();
+                    if reconnected && !changed { self.read_open_pins(); }
                     if reconnected && let Err(error) = self.publish_timezone().await {
                         self.handle.edit(|s| s.notice = format!("Updating public timezone: {error:#}"));
                     }
@@ -1439,6 +1443,7 @@ impl Actor {
         self.active = None;
         self.pins = None;
         self.pin_load = Default::default();
+        self.pin_reads = None;
         self.poll_history = None;
         self.thread_list = None;
         self.thread_timeline = None;
@@ -1760,6 +1765,7 @@ impl Actor {
             }));
         }
         let show_initial_notification_prompt = !guest && crate::updates::initial_delay(&account.directory).is_zero();
+        self.pin_reads = (!guest).then(|| pin_reads::PinReads::start(self.handle.clone()));
         self.account = Some(account);
         self.preview_watch = Some(tokio::spawn(navigation::watch_preview(
             client.clone(), self.handle.clone(), device.clone(),
@@ -3988,7 +3994,18 @@ impl Actor {
             self.handle.edit(|s| s.threads = Default::default());
         }
         self.load_pins();
+        self.read_open_pins();
         Ok(())
+    }
+    fn read_open_pins(&self) {
+        let Some(reads) = &self.pin_reads else { return };
+        let state = self.handle.state.read().unwrap();
+        if state.connection == "online" && matches!(state.room_panel, Some(RoomPanel::Pins))
+            && !matches!(state.room_list_page, RoomListPage::LinkedRoom(_))
+            && let Some(active) = &self.active
+        {
+            reads.opened(active.timeline.room());
+        }
     }
     fn load_pins(&mut self) {
         let Some(active) = &self.active else { return };
@@ -4285,6 +4302,7 @@ impl Actor {
                         }
                     });
                     self.load_pins();
+                    self.read_open_pins();
                 } else {
                     self.open_timeline(&id, None).await?;
                 }
