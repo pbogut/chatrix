@@ -860,6 +860,11 @@ def run(app, server, until, stop):
     app.press_button("Back to sign in")
     app.button_bounds("Sign in")
     print("PASS: Create account retained the guest on cancellation and opened registration after confirmation.", flush=True)
+    log = subprocess.run(["docker", "logs", os.environ["CHATRIX_TEST_CONTAINER"]],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True).stdout
+    assert "/sync?" in log
+    assert "/account_data/m.secret_storage.default_key" not in log and "/room_keys/version" not in log
+    print("PASS: Synapse received guest sync requests across registration and restart without any secret-storage or backup probes.", flush=True)
     stop(app.app)
     (app.config / "config.json").write_text(json.dumps({"disable_guests": True}))
     app.start()

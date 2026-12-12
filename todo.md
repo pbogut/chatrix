@@ -56,6 +56,8 @@ The guest Threads panel offers the same authentication routes without making a t
 
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
+All 50 `--guest` checks pass. Synapse recorded guest sync across registration and restart without requests for the secret-storage key or backup version. `--guest-session` restored guest membership and read public history. With `UIFeature.registration` off, Create space offers sign-in instead. `--registration` checks registration and password reset independently, and `--registration-token` restores the newly registered device.
+
 Guest message-menu Reply, Thread, React, Forward and Report actions open registration. Clicking an active poll does too. `--guest` cancels each flow and copies the original message's permalink afterward. Rust rejects guest message writes and pins before enqueueing or publishing them.
 
 `--guest-session` checks those backend rejections through the same command path mods use, then reads a permalink. All 15 authenticated `--message-selection` checks still pass, including forwarding, reporting, reactions, pins, edits and restart.

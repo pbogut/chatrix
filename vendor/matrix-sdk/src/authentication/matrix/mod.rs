@@ -605,6 +605,7 @@ impl MatrixAuth {
     pub async fn register(&self, request: register::v3::Request) -> Result<register::v3::Response> {
         let homeserver = self.client.homeserver();
         info!("Registering to {homeserver}");
+        let guest = request.kind == register::RegistrationKind::Guest;
 
         #[cfg(feature = "e2e-encryption")]
         let login_info = match (&request.username, &request.password) {
@@ -617,6 +618,10 @@ impl MatrixAuth {
 
         let response = self.client.send(request).await?;
         if let Some(session) = MatrixSession::from_register_response(&response) {
+            if guest {
+                self.restore_guest_session(session).await?;
+                return Ok(response);
+            }
             let _ = self
                 .set_session(
                     session,
@@ -776,6 +781,33 @@ impl MatrixAuth {
         Ok(())
     }
 
+    /// Restore a guest's tokens and rooms without starting account recovery.
+    /// Guest access tokens cannot read secret storage or manage key backups.
+    pub async fn restore_guest_session(&self, session: MatrixSession) -> Result<()> {
+        self.activate_session(session, RoomLoadSettings::default()).await
+    }
+
+    async fn activate_session(
+        &self,
+        session: MatrixSession,
+        room_load_settings: RoomLoadSettings,
+    ) -> Result<()> {
+        self.client
+            .auth_ctx()
+            .auth_data
+            .set(AuthData::Matrix)
+            .expect("Client authentication data was already set");
+        self.client.auth_ctx().set_session_tokens(session.tokens);
+        self.client
+            .activate(
+                session.meta,
+                room_load_settings,
+                #[cfg(feature = "e2e-encryption")]
+                None,
+            )
+            .await
+    }
+
     /// Set the Matrix authentication session.
     ///
     /// # Arguments
@@ -793,22 +825,7 @@ impl MatrixAuth {
         room_load_settings: RoomLoadSettings,
         #[cfg(feature = "e2e-encryption")] login_info: Option<login::v3::LoginInfo>,
     ) -> Result<()> {
-        // This API doesn't have any data but by setting this variant we protect
-        // the user from using both authentication APIs at once.
-        self.client
-            .auth_ctx()
-            .auth_data
-            .set(AuthData::Matrix)
-            .expect("Client authentication data was already set");
-        self.client.auth_ctx().set_session_tokens(session.tokens);
-        self.client
-            .activate(
-                session.meta,
-                room_load_settings,
-                #[cfg(feature = "e2e-encryption")]
-                None,
-            )
-            .await?;
+        self.activate_session(session, room_load_settings).await?;
 
         #[cfg(feature = "e2e-encryption")]
         {

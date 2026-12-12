@@ -526,7 +526,12 @@ impl Account {
             .into(),
             None => saved.session.into(),
         };
-        client.restore_session(session).await?;
+        match session {
+            AuthSession::Matrix(session) if saved.guest => {
+                client.matrix_auth().restore_guest_session(session).await?;
+            }
+            session => client.restore_session(session).await?,
+        }
         if reload {
             client
                 .event_cache()
