@@ -94,6 +94,9 @@ pub(in crate::materialize) fn list(
     let mut handlers = ItemHandlers {
         click: behavior.on_item_click,
         hover: behavior.on_item_hover,
+        focus: behavior.on_focused_item.map(|id| {
+            super::virtual_list::FocusedItem::new(id, &identity, weak.clone(), window, cx)
+        }),
         secondary_click: behavior.on_item_secondary_click.map(|callback| {
             let boundary =
                 window.use_keyed_state((identity.clone(), "item-selection"), cx, |_, _| ());

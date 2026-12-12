@@ -474,6 +474,7 @@ struct Behavior {
     /// [`components::virtual_list`].
     on_item_click: Option<CallbackId>,
     on_item_hover: Option<CallbackId>,
+    on_focused_item: Option<CallbackId>,
     /// Reports a secondary press on a virtual list row, with the row's key and
     /// the press itself. Registered on the list for the same reason
     /// `on_item_click` is.
@@ -3397,6 +3398,7 @@ pub(in crate::materialize) fn resolve_ops(
                 "on_dismiss" => behavior.on_dismiss = Some(*id),
                 "on_item_click" => behavior.on_item_click = Some(*id),
                 "on_item_hover" => behavior.on_item_hover = Some(*id),
+                "on_focused_item" => behavior.on_focused_item = Some(*id),
                 "on_last_visible_item" => behavior.on_last_visible_item = Some(*id),
                 "on_visible_range" => behavior.on_visible_range = Some(*id),
                 "on_item_secondary_click" => behavior.on_item_secondary_click = Some(*id),

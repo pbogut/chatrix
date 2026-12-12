@@ -1572,6 +1572,8 @@ const ELEMENT_METHODS: &str = r#"    /**
     on_item_click<Self extends Element>(this: Self, handler: (key: string, cx: Context) => void): Self;
     /** Pointer entry and exit on a list row. The key comes from get_key, even over an item_action button. */
     on_item_hover<Self extends Element>(this: Self, handler: (key: string, hovered: boolean, cx: Context) => void): Self;
+    /** Reports the row containing keyboard focus, or null when focus leaves the painted rows. */
+    on_focused_item<Self extends Element>(this: Self, handler: (key: string | null, cx: Context) => void): Self;
     /** Button inside a lazy list: forward this key to the list's on_item_click handler. */
     item_action<Self extends Element>(this: Self, key: string): Self;
     /** Send `key` to the list's on_item_click handler when its focused Button receives this keystroke. */
@@ -4262,6 +4264,7 @@ mod tests {
         "keep_mounted",
         "on_item_click",
         "on_item_hover",
+        "on_focused_item",
         "item_action",
         "item_key_action",
         "on_last_visible_item",

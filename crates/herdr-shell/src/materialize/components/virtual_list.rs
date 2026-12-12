@@ -148,6 +148,9 @@ pub(in crate::materialize) fn virtual_list(
     let handlers = ItemHandlers {
         click: behavior.on_item_click,
         hover: behavior.on_item_hover,
+        focus: behavior.on_focused_item.map(|id| {
+            FocusedItem::new(id, &identity, weak.clone(), window, cx)
+        }),
         secondary_click: behavior
             .on_item_secondary_click
             .map(|callback| (callback, host.entity_id())),
@@ -298,6 +301,7 @@ pub(in crate::materialize) struct ItemHandlers {
     /// `on_item_click`: the key, on a click.
     pub(in crate::materialize) click: Option<CallbackId>,
     pub(in crate::materialize) hover: Option<CallbackId>,
+    pub(super) focus: Option<FocusedItem>,
     /// `on_item_secondary_click`: the key and the press, on a right press.
     pub(in crate::materialize) secondary_click: Option<(CallbackId, EntityId)>,
     pub(super) visible: Option<VisibleItem>,
@@ -310,11 +314,43 @@ impl ItemHandlers {
     fn is_empty(&self) -> bool {
         self.click.is_none()
             && self.hover.is_none()
+            && self.focus.is_none()
             && self.secondary_click.is_none()
             && self.visible.is_none()
             && self.range.is_none()
             && self.dwell.is_none()
             && self.reorder.is_none()
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct FocusedItem(Rc<RefCell<Option<String>>>);
+
+impl FocusedItem {
+    pub(super) fn new(
+        callback: CallbackId,
+        id: &ElementId,
+        runtime: Weak<ShellRuntime>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let last = window.use_keyed_state((id.clone(), "item-focus"), cx, |_, _| None);
+        let current = Self(Default::default());
+        let painted = current.clone();
+        // Compare once after paint, including frames where the list became empty.
+        window.defer(cx, move |window, cx| {
+            let key = painted.0.take();
+            if &key != last.read(cx) && let Some(runtime) = runtime.upgrade() {
+                last.update(cx, |last, _| *last = key.clone());
+                runtime.dispatch_host_event(
+                    callback,
+                    key.map_or(crate::HostValue::Null, Into::into),
+                    window,
+                    cx,
+                );
+            }
+        });
+        current
     }
 }
 
@@ -409,7 +445,16 @@ fn clickable(
     handlers: &ItemHandlers,
     runtime: &Rc<ShellRuntime>,
 ) -> AnyElement {
-    let mut row = div()
+    let mut row = div();
+    if let Some(focus) = handlers.focus.clone() {
+        let key = key.clone();
+        row = row.on_paint(move |_, window, _| {
+            if window.painting_focused_subtree() {
+                focus.0.replace(Some(key));
+            }
+        });
+    }
+    let mut row = row
         .id(ElementId::Name(SharedString::from(format!(
             "gpui-shell-virtual-item:{key}"
         ))))

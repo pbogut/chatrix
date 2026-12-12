@@ -439,6 +439,10 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         bounds = until(label, lambda: self.accessible_controls("--bounds", label, *region).strip())
         return json.loads(bounds)
 
+    def focus_button(self, label):
+        until("focus " + label, lambda: self.accessible_controls("--focus-if-present", label).strip() == "focused")
+        until("focused " + label, lambda: label in json.loads(self.accessible_controls("--focused")))
+
     def open_settings(self):
         self.button_bounds("Quick settings")
         self.xdo("key", "ctrl+comma")
@@ -2643,10 +2647,13 @@ with ExitStack() as cleanup:
             bob.see("FigTree", left=800)
             bob.see("Foliage", left=800)
             bob.see("Harvest", left=800)
+            bob.xdo("mousemove", "--window", bob.window, 1, 1)
+            bob.focus_button("View sender profile: alice")
             orchard = send_thread_event("OrchardReply", thread)
             bob.see("OrchardReply", left=800)
             until("public threaded receipt for the visible reply", lambda: thread_receipts().get("m.read") == orchard)
-            bob.xdo("mousemove", "--window", bob.window, 1, 1)
+            until("Harvest kept its clock after the new reply", lambda: len(clocks(bob)) == 3)
+            bob.focus_button("Thread options")
             until("room and thread each have a latest clock", lambda: len(clocks(bob)) == 2)
             earlier = bob.see("Foliage", left=800)
             bob.xdo("mousemove", "--window", bob.window, int(earlier["left"]) + 8, int(earlier["top"]) + 5)
@@ -2663,7 +2670,7 @@ with ExitStack() as cleanup:
                 return bob.color_area((38, 40, 45), f"80x10+990+{reply['top']}") > 700
             until("clock highlighted the thread reply", selected_reply)
             bob.see("UnsentDraft", left=440, right=800)
-            print("PASS: hovering Foliage showed its time. Clicking the latest thread clock highlighted OrchardReply in the thread and kept the room draft.", flush=True)
+            print("PASS: Harvest kept its clock while focused as OrchardReply arrived. Hovering Foliage showed its time. Clicking the latest clock highlighted OrchardReply in the thread and kept the room draft.", flush=True)
             bob.type_message("/help", left=800)
             bob.xdo("key", "ctrl+Return")
             bob.see("commands")
@@ -4207,6 +4214,12 @@ with ExitStack() as cleanup:
         for device in (alice, laptop):
             device.xdo("mousemove", "--window", device.window, 1, 1)
             until("only the latest message shows its clock", lambda: len(clocks(device)) == 1)
+        alice.focus_button("View sender profile: alice")
+        until("sender focus reveals the earlier clock", lambda: len(clocks(alice)) == 2)
+        assert message_positions(alice) == normal
+        alice.focus_button("Room info")
+        until("leaving the row hides its clock", lambda: len(clocks(alice)) == 1)
+        print("PASS: focusing the earlier sender revealed the time without a pointer. Moving focus to Room info hid the earlier clock.", flush=True)
         first = alice.see("Timekeeper", left=440)
         y = int(first["top"]) + int(first["height"]) // 2
         alice.xdo("mousemove", "--window", alice.window, normal[0] + 30, y)
@@ -4222,12 +4235,15 @@ with ExitStack() as cleanup:
             return alice.color_area((38, 40, 45), f"80x10+645+{text['top']}") > 700
         until("the earlier clock highlighted Timekeeper", highlight)
         alice.xdo("mousemove", "--window", alice.window, 1, 1)
+        # Clicking the time can leave keyboard focus inside the highlighted row.
+        alice.focus_button("Room info")
+        until("only the latest time remains after leaving the link", lambda: len(clocks(alice)) == 1)
         print("PASS: the last message kept its timestamp. Hovering the earlier message revealed its clock without moving either line. Clicking that clock highlighted the earlier message.", flush=True)
         setting(alice, "Appearance", "Compact layout: off")
         compact = message_positions(alice)
         assert compact[0] < normal[0] and compact[1] < normal[1], (normal, compact)
         assert message_positions(laptop) == laptop_normal
-        assert len(clocks(alice)) == len(clocks(laptop)) == 1
+        assert len(clocks(alice)) == len(clocks(laptop)) == 1, (clocks(alice), clocks(laptop))
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         (alice.config / "config.json").write_text(json.dumps({"setting_defaults": {
@@ -4246,7 +4262,9 @@ with ExitStack() as cleanup:
                   "mousemove", "--window", alice.window, handle + 48, y, "mouseup", 1)
         until("message body moved with the IRC divider", lambda: sender_column(alice)[0] == initial + 48)
         alice.type_message("IrcDraft", left=440)
-        alice.click("DM", left=70, right=438)
+        alice.see("IrcDraft", left=440)
+        alice.press_button(until("DM in room list", lambda: next((label for label in json.loads(alice.accessible_controls())
+                           if label.split(",")[0] == "Workshop DM"), None)))
         alice.button_bounds("Room info: Workshop DM")
         alice.type_message("Timekeeper", left=440)
         alice.press_button("Send message")

@@ -2366,6 +2366,17 @@ impl Window {
             .and_then(|id| FocusHandle::for_id(id, &cx.focus_handles))
     }
 
+    /// During paint, check for keyboard focus in this subtree without making
+    /// its root focusable or changing where a mouse press sends focus.
+    pub fn painting_focused_subtree(&self) -> bool {
+        self.invalidator.debug_assert_paint();
+        let tree = &self.next_frame.dispatch_tree;
+        let Some(focused) = self.next_frame.focus.and_then(|id| tree.focusable_node_id(id)) else {
+            return false;
+        };
+        tree.active_node_id().is_some_and(|node| tree.dispatch_path(focused).contains(&node))
+    }
+
     /// Take the keyboard focus held before the latest pointer or accessibility
     /// click. A dialog opened by that click can return typing to the same field.
     /// Keyboard activation keeps its own focused control as the return target.

@@ -29,6 +29,8 @@ The window sends `page-up` and `page-down` to the `timeline` block, or to `membe
 
 Register `.on_item_hover((key, hovered, cx) => …)` on the list to show controls when the pointer enters a row. The key comes from the list's key function, including over a button with its own `item_action`. On exit, clear the stored key only if it still names the row that lost hover. Call `cx.notify()` to redraw.
 
+Use `.on_focused_item((key, cx) => …)` for keyboard focus. After paint, the list reports a change to the row containing the focused control, or `null` when focus leaves the painted rows. Moving between controls in the same row keeps the same key. The observer adds no tab stops. Clear the stored key when replacing the list.
+
 After cancelling an inline reply or edit, call `focusComposer(roomId)` to return typing to the room draft. The visible composer receives `focus-chat` while that room is open. Focus the existing editor so it keeps its selection. A thread panel should focus its own reply field after cancelling a thread edit.
 
 ## Layout files

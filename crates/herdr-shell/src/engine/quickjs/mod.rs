@@ -7580,6 +7580,7 @@ impl ShellRuntime {
                 "keep_mounted",
                 "on_item_click",
                 "on_item_hover",
+                "on_focused_item",
                 "item_action",
                 "item_key_action",
                 "item_text_action",
@@ -8604,6 +8605,7 @@ impl ShellRuntime {
             | "on_step"
             | "on_item_click"
             | "on_item_hover"
+            | "on_focused_item"
             | "on_last_visible_item"
             | "on_visible_range"
             | "on_item_secondary_click"
@@ -10676,6 +10678,7 @@ fn callback_op_name(method: &str) -> Option<&'static str> {
         "on_pinch" => "on_pinch",
         "on_item_click" => "on_item_click",
         "on_item_hover" => "on_item_hover",
+        "on_focused_item" => "on_focused_item",
         "on_last_visible_item" => "on_last_visible_item",
         "on_visible_range" => "on_visible_range",
         "on_item_secondary_click" => "on_item_secondary_click",

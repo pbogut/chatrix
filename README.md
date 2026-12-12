@@ -112,7 +112,7 @@ The explorer also stores `breadcrumbs` and `useCustomFontSize` for compatibility
 
 The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for compatibility with Element. The pinned Element version stores this flag but does not use it to draw badges.
 
-The latest message shows its time. Hover over an earlier message to see its time, or open its menu. Click a time to jump to that message. IRC shows a clock on every line.
+The latest message in a room or thread shows its time. To see the time on an earlier message, hover over it, focus a control in it or open its menu. Click a time to jump to that message. IRC shows a clock on every line.
 
 **Always show timestamps** and **Use 12 hour timestamps** have separate account and device controls in Preferences. The explorer keys are `alwaysShowTimestamps` and `showTwelveHourTimestamps`. Choose **Use account timestamp visibility** or **Use account clock format** to remove just that device override.
 

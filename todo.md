@@ -54,7 +54,7 @@ The guest room composer offers sign-in and registration instead of send and atta
 
 The guest Threads panel offers the same authentication routes without making a thread-list request, which Synapse rejects for guests. `--guest` cancels both routes and keeps the room and guest session. `--threads` still passes its authenticated history, draft, receipt, image, voice, location and navigation checks.
 
-`--threads` also checks that the room and its open thread each keep their latest clock. Hovering an earlier reply shows its time. Clicking the latest thread clock highlighted OrchardReply in the thread and kept the unsent room draft.
+`--threads` checks that the room and its open thread each keep their latest clock. Harvest kept its clock while its sender had focus and OrchardReply arrived. Moving focus to Thread options hid the earlier clock. Clicking the latest clock highlighted OrchardReply in the thread and kept the room draft.
 
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
@@ -266,7 +266,7 @@ The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer
 
 `--timestamps` checks separate account and device controls for `alwaysShowTimestamps` and `showTwelveHourTimestamps`. The first device hid earlier timestamps and kept its 12-hour override across restart while the second displayed 24-hour times. Resetting visibility kept the local clock. Resetting the clock through the explorer restored the account format, then clearing the account setting restored the deployment format. The draft survived.
 
-All six `--timestamps` checks pass. Hovering the earlier message revealed its time without moving the two messages. Clicking that clock highlighted the earlier message. The explorer set `ircDisplayNameWidth` to 104 px on one device and 136 px for an unopened DM. After restart, resetting the DM and device moved the text back to the 104 px and 80 px columns. The workshop draft survived.
+`--timestamps` focused the earlier sender without moving the pointer. The clock appeared without moving the messages. Focusing Room info hid that clock. Hovering the message revealed it again and clicking the time highlighted the message. The explorer set `ircDisplayNameWidth` to 104 px on one device and 136 px for an unopened DM. After restart, resetting the DM and device moved the text back to the 104 px and 80 px columns. The workshop draft survived.
 
 `--element-emoji` measures sunflower pixels in a room and its open thread. After Element switched off big emoji, a Chatrix device override enlarged both without changing a second device. The override survived restart. Resetting it restored small emoji, and removing the account override restored the large glyphs in both clients. With `TextualBody.disableBigEmoji` set by deployment, explorer `true` enlarged the emoji and `null` restored the small size. `--settings-explorer` checks the inverse account value in both clients.
 

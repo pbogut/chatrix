@@ -278,7 +278,7 @@ export default class Members extends View {
         if (previousRoot !== thread.root || this.replyRoom !== room.id) {
           this.spoilers = new Spoilers();
           this.linkPreviews = new LinkPreviews();
-          this.hoveredReply = this.highlightReply = this.revealReply = null;
+          this.hoveredReply = this.focusedReply = this.highlightReply = this.revealReply = null;
         }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
@@ -377,7 +377,7 @@ export default class Members extends View {
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
            const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
            const showTime = timestamps || layout === "irc" || i === rows.length - 1
-             || this.hoveredReply === row.id || target?.id === row.id;
+             || this.hoveredReply === row.id || this.focusedReply === row.id || target?.id === row.id;
            const clock = showTime && eventClock(row, 12 + fontDelta, colors, t);
            const reactions = Object.entries(row.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
@@ -403,6 +403,10 @@ export default class Members extends View {
              .when(!!reactions && !row.hiddenByPolicy, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
+          .on_focused_item((key, cx) => {
+            this.focusedReply = key;
+            if (!timestamps && layout !== "irc") cx.notify();
+          })
           .on_item_hover((key, hovered, cx) => {
             if (!hovered && key !== this.hoveredReply) return;
             this.hoveredReply = hovered ? key : null;

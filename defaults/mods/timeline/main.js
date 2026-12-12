@@ -486,6 +486,7 @@ export default class Timeline extends View {
     const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = prefs;
     const linked = roomListPage().linkedRoom;
     if (linked) {
+      this.hoveredRow = this.focusedRow = null;
       if (this.preview?.room !== linked.room || this.preview.event !== linked.event) {
         const preview = this.preview = new RoomPreview(linked.room, linked.event);
         cx.timer.after(0, cx => { if (this.preview === preview) preview.load(cx, preview.event ? "linked" : "latest"); });
@@ -527,7 +528,7 @@ export default class Timeline extends View {
     if (newTimeline || room !== this.room) {
       this.revealedBans = new Set();
       this.receiptRow = null;
-      this.hoveredRow = null;
+      this.hoveredRow = this.focusedRow = null;
     }
     this.room = room;
     const request = roomSearchRequest();
@@ -536,7 +537,10 @@ export default class Timeline extends View {
       if (this.lastSearchRequest == null) { this.allRooms = false; this.deviceSearch = false; this.globalResults = null; this.searchError = ""; }
     }
     this.lastSearchRequest = request;
-    if (request !== null) return this.searchResults(room, colors, fontDelta);
+    if (request !== null) {
+      this.hoveredRow = this.focusedRow = null;
+      return this.searchResults(room, colors, fontDelta);
+    }
     if (!navigation.historical && this.viewport?.atEnd) this.receivedAtEnd = navigation.received;
     const navigated = navigation.revision !== this.navRevision;
     const revealEnd = this.navRevision != null && navigated && !navigation.target;
@@ -607,6 +611,7 @@ export default class Timeline extends View {
     });
     const info = group?.room;
     if (this.invite) {
+      this.hoveredRow = this.focusedRow = null;
       const target = rooms().find(r => r.id === this.invite.roomId);
       if (target) return v_flex().size_full().p(16).bg(colors.panel).text_color(colors.text)
         .child(this.invite.render(target, colors, cx => { this.invite = null; cx.notify(); }));
@@ -701,7 +706,7 @@ export default class Timeline extends View {
       const sideClock = layout === "group" && !(stateNotice && (compact || encryption))
         && clockSize * (twelveHour ? 4.4 : 3) <= clockSpace;
       const showTime = timestamps || layout === "irc" || index === count - 1
-        || this.hoveredRow === r.id || this.target === r.id;
+        || this.hoveredRow === r.id || this.focusedRow === r.id || this.target === r.id;
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
       const withClock = line => line.relative().child(div().absolute()
@@ -827,6 +832,10 @@ export default class Timeline extends View {
                }
              })
               .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
+              .on_focused_item((key, cx) => {
+                this.focusedRow = key;
+                if (!timestamps && layout !== "irc") cx.notify();
+              })
               .on_item_hover((key, hovered, cx) => {
                 if (!hovered && key !== this.hoveredRow) return;
                 this.hoveredRow = hovered ? key : null;
