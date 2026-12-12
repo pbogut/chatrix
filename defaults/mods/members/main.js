@@ -10,7 +10,7 @@ import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
-import { avatar, memberAvatar, senderAvatar, senderName } from "./avatar.js";
+import { avatar, memberAvatar, senderAvatar, senderName, widgetAvatar } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
@@ -579,8 +579,7 @@ export default class Members extends View {
                 .focus(el => el.bg(colors.selected)).when(!pinned && !maximised, el => el.cursor_pointer())
                 .tooltip(pinned ? t("Unpin to view in the right panel") : maximised ? t("Minimise to view in the right panel") : widget.origin)
                 .on_click((_, cx) => this.run(cx, () => openRoomWidget(room.id, eventId)))
-                .child(div().flex_none().w(24).h(24).rounded(12).bg("#5198ff").text_color("#ffffff")
-                  .child(svg("shipped/icons/public.svg").size_full()))
+                .child(widgetAvatar(widget))
                 .child(div().min_w(0).font_medium().text_size(15 + fontDelta).line_clamp(2).text_ellipsis().child(name)))
               .when(widgets.canEdit, row => row.child(Popover.new("options-" + eventId).open(open).on_open_change(toggle)
                 .anchor("right_center").track_focus(this.optionItems[0])

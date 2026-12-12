@@ -13,6 +13,18 @@ export function avatar(ref, name, id, size, square = false) {
     .text_size(Math.min(60, Math.round(size * 0.5625))).child(fallback.initial);
 }
 
+export function widgetAvatar({avatar, type}) {
+  const asset = avatar && thumbnail(avatar, 20);
+  const box = div().flex_none().w(24).h(24).rounded(12).overflow_hidden();
+  if (asset) return box.child(image(asset).size_full().rounded(12));
+  const [icon, color] = type.includes("jitsi") ? ["video", "#5abff2"]
+    : /meeting|calendar/.test(type) ? ["calendar", "#ff5b55"]
+    : /pad|doc|calc/.test(type) ? ["files", "#fcc639"]
+    : type.includes("clock") ? ["clock", "#17191c"] : ["public", "#5198ff"];
+  return box.bg(color).text_color("#ffffff").when(icon !== "public", el => el.p(3))
+    .child(svg(`shipped/icons/${icon}.svg`).size_full());
+}
+
 export function roomAvatar(room, size, colors, t, rowBackground) {
   const picture = avatar(room.avatar, room.name, room.dmPartner || room.id, size, room.space);
   if (rowBackground) {

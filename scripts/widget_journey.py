@@ -1,5 +1,6 @@
 """Publish custom widget state from the composer and read it in Element."""
 import json
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -249,10 +250,21 @@ def run(app, server, until, open_element, other_device):
     print("PASS: the timeline named the creator, shared layout change and both Rose events after removal.", flush=True)
     print("PASS: Extensions showed both widgets to the member without removal controls. Cancelling preserved the definition. Replacing it cancelled a stale confirmation. Removing the replacement kept the other widget.", flush=True)
     remaining = next(iter(saved))
+    png = subprocess.check_output(["convert", "-size", "80x80", "xc:#36a26b", "png:-"])
+    with urlopen(Request(server + "/_matrix/media/v3/upload", png, {**headers, "Content-Type":"image/png"})) as response:
+        avatar = json.load(response)["content_uri"]
     for label in ("Maple", "Alder", "Birch"):
         definition = {**saved[remaining], "name":label}
+        if label == "Birch":
+            definition["avatar_url"] = avatar
         put(path.rsplit("/", 1)[0] + "/" + label, definition, headers)
         saved[label] = definition
+    def avatar_box(label):
+        x, y, _, h = app.button_bounds("Open " + label + " Birch", 800, 1120)
+        assert h == 40
+        return f"24x24+{x + 12}+{y + 8}"
+    birch = avatar_box("Birch")
+    until("Birch's Matrix avatar", lambda: app.color_area((54, 162, 107), birch) > 395)
     content = settings()
     content["Widgets.pinned"] = {"Maple":True, selected:True}
     content["Widgets.layout"]["widgets"]["Alder"] = {"container":"top", "index":-1}
@@ -409,9 +421,13 @@ def run(app, server, until, open_element, other_device):
     app.press_button("Pin Birch")
     app.press_button("Unpin Birch Birch")
     app.press_button("Open Birch Birch")
-    put(path.rsplit("/", 1)[0] + "/Birch", {**saved["Birch"], "name":"Holly"}, headers)
-    saved["Birch"]["name"] = "Holly"
+    saved["Birch"].update(name="  Holly  ", type="calendar", avatar_url="https://widgets.example/avatar.jpg")
+    put(path.rsplit("/", 1)[0] + "/Birch", saved["Birch"], headers)
     until("replaced definition closed its card", lambda: "Open Holly Birch" in json.loads(app.accessible_controls()))
+    holly = avatar_box("Holly")
+    until("Holly's calendar fallback", lambda: app.color_area((255, 91, 85), holly) > 100)
+    assert not app.color_area((54, 162, 107), holly)
+    print("PASS: Birch showed a 24 px Matrix avatar. Holly's non-Matrix URL fell back to the calendar icon after replacement.", flush=True)
     app.see("Widgetdraft", left=440)
     print("PASS: Bob reopened the same widget after restart and could not open his pinned widget a second time. Alice pinned and maximised from its card. Replacing the widget returned her to Extensions with the room draft intact.", flush=True)
     app.xdo("key", "alt+F4")

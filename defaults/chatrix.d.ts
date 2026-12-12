@@ -384,7 +384,7 @@ declare module "chatrix" {
   /** Oldest first. Spoilers stay concealed and hidden senders are omitted. */
   export function pinnedPreviews(): {eventId: string; threadRoot: string | null; body: string}[];
   /** Definitions in the active room. Reading them does not contact the widget. */
-  export function roomWidgets(): {canEdit: boolean; canPublishLayout: boolean; maximised: string | null; pinned: string[]; pinnedWidths: number[]; pinnedHeight: number | null; defaultHeightPx: number; items: {id: string; eventId: string; name: string; origin: string; sender: string; canLoad: boolean; canRevokeLoad: boolean; canEditInManager: boolean}[]} | null;
+  export function roomWidgets(): {canEdit: boolean; canPublishLayout: boolean; maximised: string | null; pinned: string[]; pinnedWidths: number[]; pinnedHeight: number | null; defaultHeightPx: number; items: {id: string; eventId: string; type: string; avatar: string | null; name: string; origin: string; sender: string; canLoad: boolean; canRevokeLoad: boolean; canEditInManager: boolean}[]} | null;
   export function revokeRoomWidgetLoad(roomId: string, id: string, eventId: string): Promise<void>;
   export function maximiseRoomWidget(roomId: string, id: string): Promise<void>;
   export function setRoomWidgetPinned(roomId: string, id: string, pinned: boolean): Promise<void>;

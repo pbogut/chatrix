@@ -694,6 +694,8 @@ The Chatrix Extensions panel lists both definitions. `--widgets` checks that can
 
 The empty Extensions, Pins and Threads panels use the same header as Files. At 1120 × 740 in both themes, Add extensions measured 277 × 36 at x=817, y=88 in both clients. The three titles started at y=377, 367 and 354. `--integration-provisioning` opened Add extensions, checked the disabled and unconfigured states and connected to the reviewed manager.
 
+The first two Extensions rows started at y=173 and 213 in both clients. Options and Pin measured 24 × 40 at x=1038 and 1062. Escape cancelled deletion and returned keyboard focus to Options. A second member could revoke their own approval on the widget card. Promotion gave them Options, and demotion cancelled a pending deletion without losing their draft. The 24 px widget picture uses Matrix media. In a two-theme Synapse run, replacing Fern's Matrix picture with a web URL restored the calendar icon. An unnamed widget showed "Unknown App".
+
 The timeline names the widget and the person who added, changed or removed it. A Synapse run added Fern, renamed it Iris, published the room layout and removed Iris. Reusing the widget ID for Mint and restarting preserved all four notices and ForestDraft.
 
 The explorer edits `Widgets.layout` and `Widgets.pinned` at account and personal room scope. `--widgets` checks that a room map replaces the account map, personal placements survive restart and resetting each value restores its fallback without changing the draft.

@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Room,
-    ruma::{TransactionId, html::Html},
+    ruma::{OwnedMxcUri, TransactionId, html::Html},
 };
 use serde_json::{Value, json};
 use crate::widget_viewer::loadable_url;
@@ -162,6 +162,9 @@ impl super::State {
 struct Widget {
     id: String,
     event_id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    avatar: Option<String>,
     name: String,
     origin: String,
     sender: String,
@@ -174,7 +177,7 @@ struct Widget {
     default_pinned: bool,
 }
 
-async fn definitions(room: &Room) -> Result<Vec<Widget>> {
+async fn definitions(room: &Room, media: Option<&crate::media::Media>) -> Result<Vec<Widget>> {
     use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
     let mut items = Vec::new();
     for event in room.get_state_events(STATE_TYPE.into()).await? {
@@ -203,13 +206,19 @@ async fn definitions(room: &Room) -> Result<Vec<Widget>> {
             id,
             event_id,
             sender,
+            kind: kind.into(),
+            avatar: media.and_then(|media| {
+                let uri = OwnedMxcUri::from(content["avatar_url"].as_str()?);
+                media.avatar(Some(uri).filter(|uri| uri.is_valid()))
+            }),
             can_revoke_load: false,
             can_load: url.is_some() && !local_call,
             default_pinned: local_call,
             name: content["name"]
                 .as_str()
+                .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .unwrap_or(kind)
+                .unwrap_or("Unknown App")
                 .into(),
             origin: url.as_ref().map(|u| u.origin().ascii_serialization())
                 .unwrap_or_else(|| "Unsupported widget address".into()),
@@ -445,7 +454,7 @@ pub(super) async fn list(
     if deployment.setting_defaults.widgets == Some(false) {
         return Ok(None);
     }
-    let items = definitions(room).await?;
+    let items = definitions(room, Some(&backend.media)).await?;
     let (pinned, pinned_widths, pinned_height, maximised) = if items.is_empty() {
         (Vec::new(), Vec::new(), None, None)
     } else {
@@ -565,7 +574,7 @@ async fn current_layouts(room: &Room) -> Result<(Value, Value, Value)> {
 }
 
 pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -> Result<()> {
-    let items = definitions(room).await?;
+    let items = definitions(room, None).await?;
     let widget = items
         .iter()
         .find(|w| w.id == id)
@@ -696,7 +705,7 @@ pub(super) async fn publish_layout(room: &Room) -> Result<()> {
         levels.user_can_send_state(room.own_user_id(), LAYOUT_EVENT.into()),
         "your role cannot set the room layout"
     );
-    let items = definitions(room).await?;
+    let items = definitions(room, None).await?;
     ensure!(!items.is_empty(), "there are no widgets in this room");
     let (_, settings, shared) = current_layouts(room).await?;
     let pinned = pinned(&items, &settings, &shared);
