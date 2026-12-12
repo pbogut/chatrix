@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="775" height="642" viewBox="0 0 775 642">
+  <defs>
+    <radialGradient id="fade">
+      <stop stop-opacity=".12"/>
+      <stop offset="1" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="775" height="642" fill="url(#fade)"/>
+</svg>

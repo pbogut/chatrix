@@ -97,6 +97,24 @@ def pair_info(output, theme):
     print(f"PASS: {theme} Room info matched Element's encryption and history badges and dividers: {actual[:3]}", flush=True)
 
 
+def pair_files(output, theme):
+    pair = pair_panel(output, theme, "files")
+    pixels = subprocess.check_output(["convert", pair, "-depth", "8", "rgb:-"])
+    def pixel(x, y):
+        i = 3 * (640*y + x)
+        return pixels[i:i+3]
+    # Compare the centre of the green background and its fade towards the edges.
+    points = [(243, 450), (290, 490), (170, 346), (86, 587), (86, 690)]
+    delta = max(abs(a - b) for x, y in points for a, b in zip(pixel(x, y), pixel(x + 320, y)))
+    assert delta <= 3, (theme, delta)
+    def hint_left(offset):
+        return next(x for x in range(10, 170) for y in range(414, 431)
+                    if abs(pixel(offset + x, y)[0] - pixel(offset + 10, y)[0]) > 75)
+    left = hint_left(0), hint_left(320)
+    assert abs(left[0] - left[1]) <= 3, left
+    print(f"PASS: {theme} empty Files background differed by at most {delta} per channel. Hint starts: {left}.", flush=True)
+
+
 def capture_element(page, shot):
     from playwright.sync_api import expect
 
@@ -755,7 +773,7 @@ def capture_chatrix(app, output, until):
         assert abs(x + w / 2 - 940.5) <= 1 and abs(y - 311) <= 2 and h == 52, bounds
         print(f"PASS: {theme} empty Files title wrapped to two lines at {bounds}. Element used [841, 310.75, 199, 51].", flush=True)
         app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-files.png"))
-        pair_panel(output, theme, "files")
+        pair_files(output, theme)
         app.press_button("Close")
         until("closed Files", lambda: title not in json.loads(app.accessible_controls("--status")))
     print("Captured 12 pairs: Home, DM and encrypted room in both themes at 1120 and 640 px.", flush=True)

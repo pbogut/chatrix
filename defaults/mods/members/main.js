@@ -306,13 +306,19 @@ export default class Members extends View {
           .cursor_pointer().text_color(colors.accent).child("Reveal message")
           .item_action("reveal:" + row.id))));
   }
+  emptyBackground(root, {theme}) {
+    if (theme === "light-high-contrast" || theme.startsWith("custom-")) return root;
+    return root.relative().overflow_hidden().child(svg("shipped/icons/empty-bloom.svg")
+      .absolute().top(130).right(-310).w(775).h(642).text_color("#0dbd8b78"));
+  }
   emptyPanel({colors, fontDelta}, icon, title, hint) {
     return v_flex().flex_none().items_center().gap(16).px(4).py(16)
       .child(div().w(56).h(56).rounded(8).p(12).bg(colors.eventCard).text_color(colors.text)
         .child(svg(`shipped/icons/${icon}.svg`).size_full()))
       .child(div().role("status").accessibility_label(title).text_center().font_semibold().mt(17).mb(33)
+        .when(icon === "files", el => el.max_w(199))
         .text_size(17 + fontDelta).line_height(`${26 + fontDelta}px`).child(title))
-      .child(div().text_center().text_size(15 + fontDelta).line_height(`${23 + fontDelta}px`).child(hint));
+      .child(div().text_center().text_size(14.75 + fontDelta).line_height(`${22.5 + fontDelta}px`).child(hint));
   }
   threadControls(room, mine, {colors, fontDelta}, t) {
     const options = [["All threads", "Shows all threads from current room"],
@@ -581,13 +587,13 @@ export default class Members extends View {
         return root.child(t("Working…"));
       }
       if (!items.length && this.busy) return root.child(t("Working…"));
-      return root
+      return root.when(!items.length, el => this.emptyBackground(el, prefs))
         // Element centres the empty state inside the file timeline's content
         // column. Leave room for its end gutter and the history control.
         .when(!items.length, el => el.child(v_flex().id("files-empty").flex_1().min_h(0)
-          .overflow_y_scrollbar().items_center().pr(40).pb(atStart ? 96 : 60).child(div().flex_1())
+          .overflow_y_scrollbar().items_center().pr(40).pb(atStart ? 100 : 64).child(div().flex_1())
           .child(this.emptyPanel(prefs, "files", t("No files visible in this room"),
-            t("Attach files from chat or just drag and drop them anywhere in a room.")).w(207).max_w_full())
+            t("Attach files from chat or just drag and drop them anywhere in a room.")).w(215).max_w_full())
           .child(div().flex_1())))
         .when(!!items.length, el => el.child(list("files-" + room.id, items.length, i => items[i].eventId, i =>
           v_flex().px(4).pt(i ? 24 : 8).pb(i + 1 === items.length ? 16 : 0)
@@ -1044,6 +1050,7 @@ export default class Members extends View {
       }
       this.lastThread = newest;
       return root.pt(0).pb(14)
+        .when(empty, el => this.emptyBackground(el, prefs))
         .child(this.panelHeader(prefs, t, t("Threads")))
         .when(!!room && (threads.mine || threads.items.length > 0), el => el.child(this.threadControls(room.id, threads.mine, prefs, t)))
         .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.threadScroll)
@@ -1072,6 +1079,7 @@ export default class Members extends View {
       if (!menu) this.pinOptions = null;
       const cancel = cx => { this.unpinReview = null; this.unpinButton.focus(); cx.notify(); };
       return root.pt(0).pb(0)
+        .when(!count, el => this.emptyBackground(el, prefs))
         .child(this.panelHeader(prefs, t, title))
         .when(!pins.length, root => root.child(v_flex().flex_1().min_h(0).p(4)
           .when(!count, el => el.child(div().flex_1()).child(this.emptyPanel(prefs, "pin",
