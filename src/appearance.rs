@@ -379,6 +379,10 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub show_sections: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub breadcrumbs: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub use_custom_font_size: Option<bool>,
     #[serde(
         rename = "Spaces.allRoomsInHome",
         skip_serializing_if = "Option::is_none"
@@ -719,6 +723,22 @@ impl Appearance {
                 account.show_sections,
                 defaults.show_sections,
                 true,
+                false,
+            ),
+            (
+                "breadcrumbs",
+                self.breadcrumbs,
+                account.breadcrumbs,
+                defaults.breadcrumbs,
+                true,
+                false,
+            ),
+            (
+                "useCustomFontSize",
+                self.use_custom_font_size,
+                account.use_custom_font_size,
+                defaults.use_custom_font_size,
+                false,
                 false,
             ),
             (
@@ -1397,6 +1417,8 @@ impl Appearance {
             | "sendReadReceipts"
             | "ctrlFForSearch"
             | "SpotlightSearch.showNsfwPublicRooms"
+            | "breadcrumbs"
+            | "useCustomFontSize"
             | "Spaces.allRoomsInHome"
             | "Pill.shouldHidePillAvatar"
             | "useOnlyCurrentProfiles"
@@ -1426,6 +1448,8 @@ impl Appearance {
                     "sendReadReceipts" => &mut next.send_receipts,
                     "ctrlFForSearch" => &mut next.ctrl_f_for_search,
                     "SpotlightSearch.showNsfwPublicRooms" => &mut next.show_nsfw_public_rooms,
+                    "breadcrumbs" => &mut next.breadcrumbs,
+                    "useCustomFontSize" => &mut next.use_custom_font_size,
                     "Spaces.allRoomsInHome" => &mut next.all_rooms_in_home,
                     "Pill.shouldHidePillAvatar" => &mut next.hide_mention_avatars,
                     "useOnlyCurrentProfiles" => &mut next.current_profiles,

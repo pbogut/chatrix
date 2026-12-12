@@ -33,6 +33,8 @@ BOOLEAN_SETTINGS = [
     ("ctrlFForSearch", "ctrlFForSearch", False),
     ("SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms", False),
     ("RoomList.showSections", "RoomList.showSections", True),
+    ("breadcrumbs", "breadcrumbs", True),
+    ("useCustomFontSize", "useCustomFontSize", False),
     ("Spaces.allRoomsInHome", "Spaces.allRoomsInHome", False),
     ("developerMode", "developerMode", False),
     ("promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers", True),
@@ -232,8 +234,14 @@ def chatrix(app, server, until, open_element, root):
         app.press_button("Back to settings list")
     for key, stored, default in BOOLEAN_SETTINGS:
         app.press_button(key)
+        if key in ("breadcrumbs", "useCustomFontSize"):
+            edit("Device", "false")
+            effective(False, False)
+            assert api(paths[0])[stored] is True
+            edit("Device", "true")
         edit("Account", "null")
-        effective(default, default)
+        expected = True if key in ("breadcrumbs", "useCustomFontSize") else default
+        effective(expected, expected)
         assert stored not in api(previews if key == "urlPreviewsEnabled" else paths[0])
         app.press_button("Back to settings list")
     assert api(previews) == {"org.chatrix.keep":{"nested":17}}
@@ -258,6 +266,7 @@ def chatrix(app, server, until, open_element, root):
     deployment = json.loads(config.read_text()) if config.exists() else {}
     deployment.setdefault("setting_defaults", {})["UIFeature.widgets"] = False
     deployment["setting_defaults"]["developerMode"] = True
+    deployment["setting_defaults"].update(breadcrumbs=False, useCustomFontSize=False)
     config.write_text(json.dumps(deployment))
     app.start()
     app.see("ExplorerDraft", left=440)
@@ -265,6 +274,13 @@ def chatrix(app, server, until, open_element, root):
     app.press_button("Quick settings")
     app.press_button("Developer tools")
     app.press_button("Settings explorer")
+    for key in ("breadcrumbs", "useCustomFontSize"):
+        app.press_button(key)
+        effective(True, True)
+        edit("Device", "null")
+        effective(False, False)
+        app.press_button("Back to settings list")
+    print("PASS: breadcrumbs and useCustomFontSize retained device overrides through account reset and restart. Reset exposed the deployment values.", flush=True)
     for feature, enabled in (("widgets", False), ("timelineEnableRelativeDates", True), ("advancedSettings", True)):
         app.press_button("UIFeature." + feature)
         effective(enabled, enabled)

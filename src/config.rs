@@ -230,6 +230,9 @@ pub struct SettingDefaults {
     pub message_previews: Option<bool>,
     #[serde(rename = "RoomList.showSections")]
     pub show_sections: Option<bool>,
+    pub breadcrumbs: Option<bool>,
+    #[serde(rename = "useCustomFontSize")]
+    pub use_custom_font_size: Option<bool>,
     #[serde(rename = "Spaces.allRoomsInHome")]
     pub all_rooms_in_home: Option<bool>,
     #[serde(rename = "Spaces.enabledMetaSpaces")]

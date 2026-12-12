@@ -131,6 +131,8 @@ pub struct AccountPreferences {
     pub announcements: Option<SettingFlags>,
     pub show_nsfw_public_rooms: Option<bool>,
     pub show_sections: Option<bool>,
+    pub breadcrumbs: Option<bool>,
+    pub use_custom_font_size: Option<bool>,
     pub room_sections: Vec<crate::sections::Section>,
     pub recent_room_searches: Option<Vec<String>>,
     pub image_size: Option<ImageSize>,
@@ -188,6 +190,8 @@ impl AccountPreferences {
             image_size: serde_json::from_value(read("Images.size")).ok(),
             show_nsfw_public_rooms: read("SpotlightSearch.showNsfwPublicRooms").as_bool(),
             show_sections: read("RoomList.showSections").as_bool(),
+            breadcrumbs: read("breadcrumbs").as_bool(),
+            use_custom_font_size: read("useCustomFontSize").as_bool(),
             room_sections: crate::sections::ordered(content),
             recent_room_searches: content.get(RECENT_SEARCHES).filter(|v| v.is_array()).map(|_| recent_rooms(content)),
             theme: serde_json::from_value(read("theme")).ok(),
@@ -272,6 +276,8 @@ impl AccountPreferences {
                 | "promptBeforeInviteUnknownUsers"
                 | "deviceClientInformationOptIn"
                 | "RoomList.showSections"
+                | "breadcrumbs"
+                | "useCustomFontSize"
                 | "MessageComposerInput.autoReplaceEmoji"
                 | "MessageComposerInput.surroundWith"
                 | "TextualBody.disableBigEmoji"
@@ -320,6 +326,8 @@ impl AccountPreferences {
                 | "promptBeforeInviteUnknownUsers"
                 | "deviceClientInformationOptIn"
                 | "RoomList.showSections"
+                | "breadcrumbs"
+                | "useCustomFontSize"
                 | "MessageComposerInput.autoReplaceEmoji"
                 | "MessageComposerInput.surroundWith"
                 | "TextualBody.disableBigEmoji"

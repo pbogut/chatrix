@@ -212,7 +212,7 @@ Add > Space uses `showRoomListPage({createSpaceIn: id})`. Private parents defaul
 
 Developer mode adds See room timeline to the space menu. `selectRoom(spaceId)` opens that timeline without changing the room-list group. `--devtools` uses a personal rail to open Lab by keyboard, receives a live message and checks separate drafts through back/forward navigation and restart.
 
-The toolbox and Preferences show separate account and device switches for Developer mode. The device opt-out hid the command in Quick settings across restart while a second device kept it. Reset brought the command back. `--settings-explorer` exchanged 27 account settings with Element, including `developerMode`, in addition to the seven room-scoped keys.
+The toolbox and Preferences show separate account and device switches for Developer mode. The device opt-out hid the command in Quick settings across restart while a second device kept it. Reset brought the command back. `--settings-explorer` exchanged 29 account switches with Element, including `developerMode`, `breadcrumbs` and `useCustomFontSize`, in addition to the seven room-scoped keys and three appearance choices.
 
 `--bandwidth` checked the toolbox and explorer against Synapse. With `lowBandwidth` enabled, sync requested offline presence and the client skipped avatar downloads, outgoing typing and automatic read updates. Bob could read the encrypted message. An explicit device opt-out restored downloads, typing, receipts and the fully-read marker. Reset followed deployment and the second device kept its own choice.
 

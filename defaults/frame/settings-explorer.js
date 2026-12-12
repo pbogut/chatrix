@@ -51,6 +51,8 @@ const settings = [
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
   ["SpotlightSearch.recentSearches", "SpotlightSearch.recentSearches"],
   ["breadcrumb_rooms", "breadcrumb_rooms"],
+  ["breadcrumbs", "breadcrumbs"],
+  ["useCustomFontSize", "useCustomFontSize"],
   ["recent_emoji", "recent_emoji"],
   ["room_directory_servers", "room_directory_servers"],
   ["RoomList.showSections", "RoomList.showSections"],
@@ -241,6 +243,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "showMediaEventIds", el => el.child(label("Replace this device’s media choices by event ID. True shows a preview, false hides it. Use null to clear all choices.")))
         .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))
         .when(this.setting[0] === "breadcrumb_rooms", el => el.child(label("Enter up to twenty distinct room IDs, newest first. Use [] to clear visits or null to inherit any legacy list.")))
+        .when(this.setting[0] === "breadcrumbs", el => el.child(label("Stored for compatibility. Element 1.12.25 shows recently viewed rooms in search regardless of this switch.")))
+        .when(this.setting[0] === "useCustomFontSize", el => el.child(label("Stored for compatibility. Element 1.12.25 uses fontSizeDelta to size text regardless of this switch.")))
         .when(this.setting[0] === "Electron.autoLaunch", el => el.child(label("Start Chatrix when you log in to this desktop. Disabled or null removes the startup entry.")))
         .when(this.setting[0] === "Electron.enableHardwareAcceleration", el => el.child(label("Restart Chatrix to change the renderer.")))
         .when(this.setting[0] === "recent_emoji", el => el.child(label('Enter up to 100 entries, newest first, such as [{"emoji":"🌻","total":3}]. Older clients’ counts still apply when higher.')))
