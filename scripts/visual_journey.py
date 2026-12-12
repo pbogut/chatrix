@@ -33,6 +33,12 @@ def capture_element(page, shot):
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_contain_text("2")
             if view != "home":
                 expect(page.locator(".mx_RoomView_body")).to_contain_text("alice invited bob")
+                intro = page.locator(".mx_NewRoomIntro")
+                expect(intro).to_have_css("margin-left", "64px")
+                expect(intro).to_have_css("margin-bottom", "48px")
+                expect(intro.locator("h2")).to_have_css("margin-top", "24px")
+                if view == "room":
+                    expect(intro.locator(".mx_NewRoomIntro_buttons")).to_have_css("margin-top", "28px")
             for selector in (".mx_ThreadsActivityCentreButton", ".mx_QuickSettingsButton"):
                 button = page.locator(selector)
                 expect(button).to_be_visible()
@@ -107,6 +113,8 @@ def capture_chatrix(app, output, until):
                                        for w in words)
                 until("invitation names aligned with the creator", invitation)
             if view == "dm":
+                x, y, w, h = app.button_bounds("View profile: bob")
+                assert (w, h) == (52, 52) and abs(x - (522 if width == 1120 else 166)) <= 2, (x, y, w, h)
                 color = (37, 39, 31) if theme == "dark" else (255, 248, 224)
                 message, area = None, None
                 def highlighted():
@@ -123,6 +131,9 @@ def capture_chatrix(app, output, until):
                     print("Mention bounds:", message, "highlight pixels:", app.color_area(color, area), flush=True)
                     raise
             if view == "room":
+                tx, ty, _, th = app.button_bounds("Add a topic")
+                ix, iy, _, ih = app.button_bounds("Invite to Lab")
+                assert ix == tx and abs(iy - ty - th - 28) <= 1 and ih == 40, (tx, ty, th, ix, iy, ih)
                 left = 515 if width == 1120 else 144
                 until("Bob's photo in the group header",
                       lambda: app.color_area((42,191,206), f"{width-left}x60+{left}+0") > 120)
@@ -176,6 +187,11 @@ def capture_chatrix(app, output, until):
             for image in (path, reference):
                 assert subprocess.check_output(["identify", "-format", "%wx%h", image]).decode() == f"{width}x{HEIGHT}"
             subprocess.run(["convert", reference, path, "+append", output / ("pair-" + basename)], check=True)
+            if view == "dm" and width == 640:
+                app.press_button("View profile: bob")
+                app.button_bounds("Verify identity")
+                app.press_button("Close profile")
+                app.button_bounds("View profile: bob")
         app.xdo("windowsize", "--sync", app.window, WIDTHS[0], HEIGHT)
 
     app.click("Close", left=800)

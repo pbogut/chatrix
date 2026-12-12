@@ -585,7 +585,8 @@ export default class Timeline extends View {
     const row = position => {
       const index = itemAt(position);
       const action = group?.actions.get(index);
-      const inset = compact ? 24 : 64;
+      const inset = compact ? 24 : 82;
+      const trailing = compact ? 16 : 42;
       if (index === "intro-encryption") {
         const editable = info.access.canEnableEncryption;
         return v_flex().id(index).w_full().items_center().px(16).pt(12)
@@ -599,20 +600,24 @@ export default class Timeline extends View {
                 .child("Enable encryption in settings")))));
       }
       if (index === "intro-invites") {
-        return h_flex().id(index).pl(inset).pr(12).py(8).gap(12).flex_wrap()
+        return h_flex().id(index).pl(inset).pr(trailing).pt(compact ? 8 : 28).gap(12).flex_wrap()
           .children(group.invites.map(([key, invite], i) => Button.new(key).item_action(key)
             .accessibility_label(invite.label).cursor_pointer().rounded(20).px(16).min_h(40).max_w_full()
             .bg(i === 0 ? colors.text : colors.background).text_color(i === 0 ? colors.background : colors.text)
             .border(1).border_color(i === 0 ? colors.text : colors.border)
-            .focus(el => el.border_color(colors.accent)).font_semibold().text_size(14 + fontDelta).child(invite.label)));
+            .focus(el => el.border_color(colors.accent)).font_semibold().text_size(14 + fontDelta).gap(5)
+            .child(svg("shipped/icons/invite-person.svg").flex_none().w(20).h(20))
+            .child(div().min_w(0).child(invite.label))));
       }
-      if (action) return h_flex().id(index).cursor_pointer().pl(inset).pr(12).py(4)
-        .accessibility_label(action.label).child(div().rounded(18).px(14).py(6)
-          .border(1).border_color(colors.border).font_semibold().text_size(14 + fontDelta).child(action.label));
+      if (action) return h_flex().id(index).pl(inset).pr(trailing).gap(4).flex_wrap()
+        .text_size(15 + fontDelta).items_center()
+        .child(Button.new(index).item_action(index).accessibility_label(action.label).min_h(24).cursor_pointer()
+          .focus(el => el.bg(colors.selected)).font_semibold().underline().child(action.label))
+        .when(!info.topic, el => el.child(div().text_color(colors.muted).child(t("to help people know what it is about."))));
       if (group && index === group.summary) {
         const creator = group.creator, name = contactLabel(creator.sender) || creator.name || creator.sender;
         const toggle = t(group.open ? "Collapse" : "Expand");
-        return h_flex().id(group.summary).pl(inset).pr(16).pt(compact ? 8 : 24).pb(8).items_center().gap(6).cursor_pointer()
+        return h_flex().id(group.summary).pl(inset).pr(trailing).pt(compact ? 12 : 48).pb(8).items_center().gap(6).cursor_pointer()
           .child(avatar(creator.avatar, name, creator.sender, 16))
           .child(div().flex_1().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
             .child(t(info?.direct ? "{name} created this DM." : "{name} created and configured the room.", {name})))
@@ -626,9 +631,12 @@ export default class Timeline extends View {
         const name = contactLabel(r.sender) || r.name || r.sender;
         const detail = info.direct ? t("This is the beginning of your direct message history with {room}.", {room:info.name})
           : (r.own ? t("You created this room.") : t("{name} created this room.", {name})) + " " + t("This is the start of {room}.", {room:info.name});
-        return v_flex().id(r.id).pl(inset).pr(16).pt(compact ? 12 : 28).pb(8).gap(12)
-          .child(avatar(info.avatar, info.name, info.dmPartner || info.id, 52))
-          .child(div().font_semibold().text_size(23 + fontDelta).child(info.name))
+        const face = avatar(info.avatar, info.name, info.dmPartner || info.id, 52);
+        const profile = info.dmPartner && t("View profile: {name}", {name:contactLabel(info.dmPartner) || member(info.dmPartner)?.name || info.dmPartner});
+        return v_flex().id(r.id).pl(inset).pr(trailing).pt(compact ? 12 : 40)
+          .child(profile ? Button.new("intro-profile").item_action(r.id).accessibility_label(profile).tooltip(profile)
+            .w(52).h(52).rounded(26).cursor_pointer().focus(el => el.border(2).border_color(colors.accent)).child(face) : face)
+          .child(div().pt(compact ? 8 : 24).pb(compact ? 6 : 16).font_semibold().text_size(23 + fontDelta).child(info.name))
           .child(div().text_size(15 + fontDelta).text_color(colors.muted).child(detail))
           .when(info.direct && info.activeMemberCount === 2, el => el.child(div().text_size(15 + fontDelta).text_color(colors.muted)
             .child(t("Only the two of you are in this conversation, unless either of you invites anyone to join."))))
@@ -702,7 +710,8 @@ export default class Timeline extends View {
            .child(div().w(clockWidth).flex_none().text_right().text_size(12 + fontDelta).text_color(colors.muted).child(clock))
            .child(avatar(r.avatar, name, r.sender, ircAvatar))
            .child(div().w(nameWidth).flex_none().truncate().text_right().text_size(13 + fontDelta).text_color(colors.accent).child(name)))
-         .when(stateNotice, el => el.pl(inset))
+          .when(stateNotice && !encryption, el => el.pl(inset))
+          .when(encryption, el => el.pl(compact ? 24 : 64))
          .when(encryption, el => el.py(compact ? 4 : 12))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
         .child(body);

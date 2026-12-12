@@ -560,6 +560,10 @@ pub fn install(home: &Path) -> Result<()> {
         ("explore.svg", include_str!("../defaults/icons/explore.svg")),
         ("group.svg", include_str!("../defaults/icons/group.svg")),
         (
+            "invite-person.svg",
+            include_str!("../defaults/icons/invite-person.svg"),
+        ),
+        (
             "format-bold.svg",
             include_str!("../defaults/icons/format-bold.svg"),
         ),

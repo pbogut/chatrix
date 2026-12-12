@@ -971,7 +971,7 @@ with ExitStack() as cleanup:
         alice.see("Lab", left=440)
         alice.see("Find", left=440)
         alice.click("Close", left=440)
-        alice.click("topic", left=440)
+        alice.press_button("Add a topic")
         alice.see("General", buttons=True)
         alice.click("chat", buttons=True)
         alice.press_button("Room info: Encrypted workshop")

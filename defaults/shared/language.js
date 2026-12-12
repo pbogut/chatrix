@@ -107,6 +107,8 @@ const polish = {
   "{target} rejected the invitation":"{target} odrzuca zaproszenie",
   "{sender} withdrew {target}'s invitation":"{sender} wycofuje zaproszenie dla użytkownika {target}",
   "Add a topic":"Dodaj temat",
+  "to help people know what it is about.":"aby inni wiedzieli, o czym jest ten pokój.",
+  "View profile: {name}":"Zobacz profil: {name}",
   "Edit topic":"Edytuj temat",
   "Invite to this room":"Zaproś do pokoju",
   "Invite to just this room":"Zaproś tylko do tego pokoju",
