@@ -6945,6 +6945,13 @@ with ExitStack() as cleanup:
             alice.press_button("Pin")
             alice.press_button("Confirm Pin")
             until("pin saved", lambda: "Confirm Pin" not in json.loads(alice.accessible_controls()))
+            def pinned_badge(left, right):
+                bounds = until("pinned message badge", lambda:
+                               alice.accessible_controls("--status-bounds", "Pinned message", str(left), str(right)).strip())
+                x, y, w, h = json.loads(bounds)
+                assert 110 <= w <= 140 and h == 26, bounds
+                return x, y
+            pinned_badge(440, 800)
             row = alice.see("Birch", left=440)
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
@@ -6957,6 +6964,9 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Return")
             alice.see("Branch", left=800)
             leaf = alice.see("Leaflet", left=800)
+            pin_x, pin_y = pinned_badge(800, 1120)
+            assert pin_x == 865 and int(alice.see("Birch", left=800)["top"]) < pin_y < int(leaf["top"])
+            print("PASS: Birch showed a 26 px Pinned message badge in the room and under the root in the thread.", flush=True)
             assert 0 < alice.button_bounds("Choose thread emoji")[1] - int(leaf["top"]) < 65, leaf
             alice.see("Today", left=800)
             alice.xdo("mousemove", "--window", alice.window, 1050, 32, "click", 1)

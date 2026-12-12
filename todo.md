@@ -84,6 +84,8 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--message-selection` pinned, unpinned and reacted to Green fern leaf from its thread toolbar. Reply sent Woodland with Willow as the thread root and Green fern leaf as the direct reply target. RoomDraft and NextReply stayed in their composers. `--edit-keys` walked the room and thread edits independently and delivered one replacement in each.
 
+`--element-messages` showed Birch's pin badge in the room and its thread. The badge started at x=865 in both thread panels and measured 26 px high in Chatrix and 26.5 px in Element. `--message-selection` checked that cancelling left the reply unmarked and unpinning removed its badge.
+
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.

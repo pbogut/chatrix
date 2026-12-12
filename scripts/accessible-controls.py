@@ -15,7 +15,7 @@ buttons = {}
 focused = []
 text = []
 role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
-         "--timers": Atspi.Role.TIMER, "--timer-bounds": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER,
+         "--status-bounds": Atspi.Role.STATUS_BAR, "--timers": Atspi.Role.TIMER, "--timer-bounds": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER,
          "--image-bounds": Atspi.Role.IMAGE, "--splitter-bounds": Atspi.Role.SEPARATOR,
          "--focus-splitter": Atspi.Role.SEPARATOR}.get(
     sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
@@ -40,7 +40,7 @@ def visit(node):
     if actual == role or (role == Atspi.Role.PUSH_BUTTON and actual == Atspi.Role.TOGGLE_BUTTON):
         # Optional horizontal bounds disambiguate a rail avatar from a child
         # with the same name in the contents panel.
-        if len(sys.argv) < 6 or sys.argv[2] not in ("--bounds", "--image-bounds"):
+        if len(sys.argv) < 6 or sys.argv[2] not in ("--bounds", "--image-bounds", "--status-bounds"):
             buttons[node.get_name()] = node
         else:
             rect = node.get_extents(Atspi.CoordType.WINDOW)
@@ -76,7 +76,7 @@ elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"], ["--link"]):
     with while_present():
         if node and node.get_n_actions() and node.do_action(0):
             print("pressed")
-elif sys.argv[2:3] in (["--bounds"], ["--splitter-bounds"], ["--slider-bounds"], ["--image-bounds"], ["--timer-bounds"]):
+elif sys.argv[2:3] in (["--bounds"], ["--splitter-bounds"], ["--slider-bounds"], ["--image-bounds"], ["--timer-bounds"], ["--status-bounds"]):
     node = buttons.get(sys.argv[3])
     if node:
         with while_present():

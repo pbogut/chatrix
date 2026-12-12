@@ -204,12 +204,18 @@ def run(alice, bob, until, server):
             raise
     before = pins()
     assert reply_id not in before
+    def thread_badge():
+        return alice.accessible_controls("--status-bounds", "Pinned message", "800", "1120").strip()
+    assert not thread_badge()
     toolbar("fern", "Pin", thread=True)
     close_thread_prompt("Confirm Pin")
     until("thread reply pinned by its own event ID", lambda: pins() == before + [reply_id])
+    x, y, w, h = json.loads(until("pinned reply badge", thread_badge))
+    assert x == 865 and h == 26 and 110 <= w <= 140, (x, y, w, h)
     toolbar("fern", "Unpin", thread=True)
     close_thread_prompt("Confirm Unpin")
     until("thread reply unpinned", lambda: pins() == before)
+    until("pin badge removed", lambda: not thread_badge())
     print("PASS: cancelled pinning a thread reply, then pinned and unpinned its event ID without changing the other pins.", flush=True)
     toolbar("fern", "React", thread=True)
     alice.press_button("React with thumbs up")

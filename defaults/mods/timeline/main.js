@@ -23,8 +23,8 @@ import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
-import { EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
-import { immediateAction, messageActions, messageTools, MessageToolFocus } from "./message-tools.js";
+import { EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
+import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
@@ -817,6 +817,7 @@ export default class Timeline extends View {
       const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
       const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(encryption ? 0 : 1).child(receipt));
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
+      const footer = messageFooter(r, permissions(), prefs, t, member, this.expandedReactions, this.reactionPicker.target === r.id);
       const body = v_flex().min_w(0).max_w_full()
            .when(encryption, el => el.flex_1().items_center())
            .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
@@ -853,9 +854,7 @@ export default class Timeline extends View {
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
             .when(!!r.location, el => el.child(mapLink(r, colors)))
             .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
-           .when(!!r.eventId && r.reactionGroups.length > 0, el => el.child(
-             reactionButtons(r, permissions(), prefs, t, member,
-               this.expandedReactions, this.reactionPicker.target === r.id)))
+           .when(!!footer, el => el.child(footer))
           .when(!!r.eventId && !!r.threadSummary && hasRoomPanel(), el => {
             unreadThreads ??= threadActivity().find(a => a.room === room)?.roots ?? {};
             return el.child(threadSummary(r, member, unreadThreads[r.eventId], this.listWidth < 520, prefs, t));

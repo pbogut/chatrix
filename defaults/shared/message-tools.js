@@ -1,12 +1,32 @@
 import { svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
 import { cancelMessage, downloadAttachment, mediaPreviewVisible, retryMessage, setMediaPreview } from "chatrix";
+import { reactionButtons } from "./emoji.js";
 
 const icons = {
   React:"reaction-add", Reply:"reply", "Reply in thread":"threads", Edit:"edit",
   Pin:"pin", Unpin:"unpin", Options:"more", Retry:"retry", Delete:"delete",
   Hide:"hide", Download:"download",
 };
+
+export function messageFooter(row, room, prefs, t, member, expanded, active) {
+  if (!row.eventId || row.hiddenByPolicy) return null;
+  const reactions = row.reactionGroups.length && reactionButtons(row, room, prefs, t, member, expanded, active);
+  if (!room?.pinnedEvents.includes(row.eventId)) return reactions || null;
+
+  const {colors, fontDelta, layout} = prefs;
+  const label = t("Pinned message");
+  const badge = h_flex().id("pinned").role("status").accessibility_label(label).tab_index(0)
+    .items_center().gap(4).pl(4).pr(12).py(4).rounded(99).border(1).border_color(colors.border)
+    .focus(el => el.border_color(colors.accent)).bg(colors.eventCard).text_color(colors.muted)
+    .font_medium().text_size(11 + fontDelta).line_height(`${16 + fontDelta}px`)
+    .child(svg("shipped/icons/pin-solid.svg").w(16).h(16)).child(label);
+  const last = layout === "bubble" && row.own;
+  return h_flex().items_center().flex_wrap().gap(8).py(layout === "irc" ? 6 : 4)
+    .when(!last, el => el.child(badge))
+    .when(!!reactions, el => el.child(reactions.py(0)))
+    .when(last, el => el.child(badge));
+}
 
 export function immediateAction(row, roomId, name) {
   if (name === "Delete") return () => cancelMessage(roomId, row.id);

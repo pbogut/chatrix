@@ -180,6 +180,7 @@ const polish = {
   "1 reply":"1 odpowiedź",
   "{count} replies":"Liczba odpowiedzi: {count}",
   "Pinned messages":"Przypięte wiadomości",
+  "Pinned message":"Przypięta wiadomość",
   "Files":"Pliki",
   "Extensions":"Rozszerzenia",
   "Close":"Zamknij",

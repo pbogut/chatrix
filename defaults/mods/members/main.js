@@ -19,8 +19,8 @@ import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomE
 import { MentionCompletion } from "./mentions.js";
 import { continuesMessage, dateDivider, eventClock } from "./timestamp.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
-import { EmojiPicker, EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
-import { immediateAction, messageActions, messageTools, MessageToolFocus } from "./message-tools.js";
+import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
+import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
@@ -550,6 +550,7 @@ export default class Members extends View {
            const receipt = prefs.showReadReceipts && !row.hiddenByPolicy && row.readReceipts.length
              ? receiptButton(row, member, colors, t).disabled(!!target || !!picker) : null;
            const size = row.emojiOnly && bigEmoji ? 48 : bodySize;
+           const footer = messageFooter(row, room, prefs, t, member, this.expandedReactions, this.reactionPicker.target === row.id);
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
            const message = v_flex().id(row.id).text_size(bodySize)
@@ -578,9 +579,7 @@ export default class Members extends View {
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
                 .when(!!row.location, el => el.child(mapLink(row, colors)))
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
-             .when(!!row.eventId && !row.hiddenByPolicy && row.reactionGroups.length > 0,
-               el => el.child(reactionButtons(row, room, prefs, t, member,
-                  this.expandedReactions, this.reactionPicker.target === row.id)))
+             .when(!!footer, el => el.child(footer))
              .when(!!row.status, el => el.child(div().text_size(12).child(row.status))))
               .when(!!receipt, el => el.child(receipt.flex_none().mr(12).mb(1))))
               .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t, this.toolFocus)));

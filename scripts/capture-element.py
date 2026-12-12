@@ -160,6 +160,11 @@ def exchange_messages(page, output):
     panel = page.locator(".mx_ThreadPanel")
     panel.get_by_text("Branch", exact=True).wait_for(timeout=60000)
     panel.get_by_text("Birch", exact=True).first.wait_for()
+    badge = panel.get_by_text("Pinned message", exact=True)
+    badge.wait_for()
+    pin = badge.bounding_box()
+    assert round(pin["x"]) == 865 and abs(pin["height"] - 26) < 1, pin
+    print("Element thread pin:", pin, flush=True)
     page.screenshot(path=str(output / "element-thread.png"))
     options = panel.locator(".mx_BaseCard_header_title_button--option")
     bounds = options.bounding_box()
