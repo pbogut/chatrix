@@ -336,6 +336,8 @@ The bell opens four choices 8 px below the button without shifting the list. `--
 
 More Options uses the same anchor and keyboard controls. `--visual` compares the five DM actions with Element. `--long-list` clicks Favourited for Grove 00, checks its new section and reopens the menu to verify the switch. `--sections` exercises the shared actions from the right-click menu.
 
+Right-click opens the room menu at the pointer. `--sections` checks that the DM stays in place, Notifications and Back keep the same anchor, and Escape focuses the DM row without switching away from the workshop draft.
+
 `--invites` mutes a pending invitation from its bell. After restart the Invites filter shows the saved choice. Match default settings removes the account rule. Both actions leave the invitation pending and the workshop open.
 
 The invitation's More Options menu copies a link, clears a manual unread flag without sending a receipt and opens confirmation before declining. Invitation sync omits room tags, so Rust caches them and refreshes them on menu open and after edits. `--invites` moves Aster through Favourites, Low priority and Wildflowers, checks a remote favourite and preserves an unrelated tag. `--visual` compares both shortcuts and six actions with Element.

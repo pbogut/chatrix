@@ -137,6 +137,15 @@ def capture_element(page, shot):
                 expect(page.get_by_role("menuitem", name="Mark as read")).to_be_visible()
                 shot("room-more-options")
                 page.keyboard.press("Escape")
+                item.click(button="right", position={"x":90, "y":20})
+                expect(page.get_by_role("menuitem", name="Mark as read")).to_be_visible()
+                shot("room-context-menu")
+                page.get_by_role("menuitem", name="Move to").hover()
+                expect(page.get_by_role("menuitem", name="New section")).to_be_visible()
+                shot("room-move-menu")
+                page.keyboard.press("Escape")
+                if page.get_by_role("menuitem", name="Leave room").is_visible():
+                    page.keyboard.press("Escape")
                 invitation = page.locator(".mx_RoomListItemView").filter(has_text="Workshop invitation")
                 invitation.hover()
                 expect(invitation.get_by_role("button", name="Notification options")).to_be_visible()
@@ -465,6 +474,14 @@ def capture_chatrix(app, output, until):
                     app.xdo("mousemove", "--window", app.window, width - 8, 8, "click", 1)
                     until("leaving More Options restored the count", lambda: app.color_area((18, 154, 120), badge_area) > 180)
                     print("PASS: More Options opened below the DM button. All five actions fit without moving the row. Outside dismissal restored its mention.", flush=True)
+                    rx, ry = before[0] + 90, before[1] + 20
+                    app.xdo("mousemove", "--window", app.window, rx, ry, "click", 3)
+                    assert app.button_bounds("Mark Workshop DM as read")[:2] == [rx + 8, ry + 18]
+                    assert app.button_bounds("Workshop DM, 1 mentions") == before
+                    app.run("import", "-window", app.window, str(output / "chatrix-room-context-menu.png"))
+                    app.xdo("key", "Escape")
+                    until("dismissed context menu", lambda: "Close menu for Workshop DM" not in json.loads(app.accessible_controls()))
+                    print("PASS: right-click opened the context menu at the pointer. The DM stayed in place.", flush=True)
                     invitation = "Workshop invitation"
                     x, y, w, h = app.button_bounds("Invitation to " + invitation)
                     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2)

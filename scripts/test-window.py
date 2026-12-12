@@ -6349,7 +6349,7 @@ with ExitStack() as cleanup:
             alice.press_button("All messages")
             until("notification menu closed", lambda: "Back to room menu" not in json.loads(alice.accessible_controls()))
             alice.room_notification_menu("Encrypted", "Encrypted workshop")
-            until("sidebar shows All as the current setting", lambda: current_mode() == "All")
+            until("sidebar shows All as the current setting", lambda: alice.accessible_controls("--pressed", "All messages").strip() == "true")
             alice.press_button("Back to room menu")
             alice.click("Close", left=70, right=438, buttons=True)
             alice.send("Resonance")
@@ -7101,7 +7101,7 @@ with ExitStack() as cleanup:
     alice.see("Outside")
     row = alice.see("Outside")
     alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
-    alice.click("Favourite")
+    alice.press_button("Favourite Outside space")
     def room_names():
         return {r["text"] for r in alice.words() if 68 <= int(r["left"]) < 440}
     alice.click("Favourites")
