@@ -41,6 +41,12 @@ struct Panel {
     _watch: Watcher,
 }
 
+struct ChatDialog {
+    name: &'static str,
+    panel: Panel,
+    previous: Option<FocusHandle>,
+}
+
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = chatrix, no_json)]
 struct SelectSpaceNumber(usize);
@@ -109,8 +115,7 @@ pub struct ChatWindow {
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
     focus_before_profile: Option<FocusHandle>,
-    switcher_panel: Option<Panel>,
-    focus_before_switcher: Option<FocusHandle>,
+    dialog: Option<ChatDialog>,
     error: String,
     _layout_watch: notify::RecommendedWatcher,
     tasks: Vec<Task<()>>,
@@ -324,7 +329,7 @@ impl ChatWindow {
         App::on_action(cx, move |_: &ToggleRoomSwitcher, cx| {
             let _ = chat_window.read_with(cx, |this, _| {
                 if this.frame.is_none() && this.share_view.is_none() && this.menu.is_none() && !this.device.is_empty() {
-                    this.backend.show_room_switcher(this.switcher_panel.is_none());
+                    this.backend.show_room_switcher(this.dialog.as_ref().is_none_or(|d| d.name != "switcher"));
                 }
             });
         });
@@ -332,7 +337,7 @@ impl ChatWindow {
         App::on_action(cx, move |action: &NavigateHistory, cx| {
             let _ = chat_window.read_with(cx, |this, _| {
                 if this.frame.is_none() && this.share_view.is_none() && this.menu.is_none()
-                    && this.profile_panel.is_none() && this.switcher_panel.is_none() && !this.device.is_empty()
+                    && this.profile_panel.is_none() && this.dialog.is_none() && !this.device.is_empty()
                 {
                     this.backend.dispatch(Command::NavigateHistory { forward: action.forward });
                 }
@@ -402,8 +407,7 @@ impl ChatWindow {
             panels: BTreeMap::new(),
             profile_panel: None,
             focus_before_profile: None,
-            switcher_panel: None,
-            focus_before_switcher: None,
+            dialog: None,
             error: String::new(),
             #[cfg(target_os = "linux")]
             tray: tray::Controller::new(window, cx),
@@ -547,7 +551,7 @@ impl ChatWindow {
                         this.deliver_notifications(window, cx);
                         for panel in this.panels.values()
                             .chain(this.profile_panel.iter())
-                            .chain(this.switcher_panel.iter())
+                            .chain(this.dialog.iter().map(|d| &d.panel))
                         {
                             let _ = this.runtime.refresh(&panel.root, cx);
                         }
@@ -570,7 +574,7 @@ impl ChatWindow {
                         if let bridge::FramePage::FocusComposer { target, session } = &page {
                             let panel = if target.thread.is_some() { "members" } else { "composer" };
                             if matches!(this.frame_page, bridge::FramePage::Chat)
-                                && this.profile_panel.is_none() && this.switcher_panel.is_none()
+                                && this.profile_panel.is_none() && this.dialog.is_none()
                                 && this.frame.is_none() && this.share_view.is_none() && !this.preview_open
                                 && this.menu.is_none() && !window.has_active_prompt()
                                 && this.backend.media.session_id().as_ref() == Some(session)
@@ -634,8 +638,7 @@ impl ChatWindow {
             self.panels.clear();
             self.profile_panel = None;
             self.focus_before_profile = None;
-            self.switcher_panel = None;
-            self.focus_before_switcher = None;
+            self.dialog = None;
             self.frame = None;
             self.share_view = None;
             if !device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Authenticate { .. }) {
@@ -828,23 +831,35 @@ impl ChatWindow {
         let details_open = state.room_panel.is_some();
         let preview = matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_));
         let searching = state.room_search_request.is_some();
-        let switching = state.room_switcher_open && self.frame.is_none();
+        let dialog = if self.frame.is_some() || self.share_view.is_some() {
+            None
+        } else if state.room_switcher_open {
+            Some("switcher")
+        } else if state.edit_history_open() {
+            Some("edits")
+        } else {
+            None
+        };
+        let dismiss_edits = state.edit_history_open() && dialog.is_none();
         drop(state);
+        if dismiss_edits { self.backend.show_message_edits(None); }
         // The focused preview control disappears when the room returns.
         if self.preview_open && !preview && self.frame.is_none() && self.profile_panel.is_none()
-            && !switching && !self.device.is_empty()
+            && dialog.is_none() && !self.device.is_empty()
         {
             self.chat_focus.focus(window, cx);
         }
         self.preview_open = preview;
-        if switching && self.switcher_panel.is_none() {
-            self.focus_before_switcher = window.focused(cx);
-            self.switcher_panel = Some(self.overlay_panel("switcher", window, cx)?);
-        } else if !switching && self.switcher_panel.take().is_some()
-            && let Some(focus) = self.focus_before_switcher.take()
-            && self.frame.is_none()
-        {
-            window.focus(&focus, cx);
+        if self.dialog.as_ref().map(|d| d.name) != dialog {
+            let previous = match self.dialog.take() {
+                Some(old) => old.previous,
+                None => window.focused(cx),
+            };
+            if let Some(name) = dialog {
+                self.dialog = Some(ChatDialog { name, panel: self.overlay_panel(name, window, cx)?, previous });
+            } else if let Some(focus) = previous && self.frame.is_none() && self.profile_panel.is_none() {
+                window.focus(&focus, cx);
+            }
         }
         if searching && self.focus_before_search.is_none() {
             self.focus_before_search = window.focused(cx);
@@ -1046,7 +1061,7 @@ impl ChatWindow {
         let paging_composer = matches!(name, "page-up" | "page-down" | "oldest-unread" | "dismiss-read-marker")
             && contexts.iter().any(|key| key.contains("ChatrixComposer"));
         if self.frame.is_some() || self.share_view.is_some() || self.menu.is_some()
-            || self.switcher_panel.is_some() || self.profile_panel.is_some()
+            || self.dialog.is_some() || self.profile_panel.is_some()
             || window.has_active_prompt() || (!paging_composer && contexts.iter().any(|key| key.contains("Input")))
         {
             return;
@@ -1063,7 +1078,7 @@ impl ChatWindow {
 
     fn cycle_landmark(&mut self, backwards: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.device.is_empty() || self.frame.is_some() || self.share_view.is_some() || self.profile_panel.is_some()
-            || self.switcher_panel.is_some() || self.menu.is_some() || window.has_active_prompt()
+            || self.dialog.is_some() || self.menu.is_some() || window.has_active_prompt()
         {
             return;
         }
@@ -1480,7 +1495,7 @@ impl Render for ChatWindow {
         let content = div()
             .track_focus(&self.chat_focus)
             .capture_action(cx.listener(|this, action: &NavigateRoomList, window, cx| {
-                if this.frame.is_none() && this.profile_panel.is_none() && this.switcher_panel.is_none()
+                if this.frame.is_none() && this.profile_panel.is_none() && this.dialog.is_none()
                     && !this.device.is_empty()
                     && let Some(panel) = this.panels.get("rooms")
                     && ShellRoot::dispatch_root_action(&panel.root, action.0, window, cx)
@@ -1587,10 +1602,15 @@ impl Render for ChatWindow {
                                 .child(panel.root.clone()),
                         )
                     })
-                    .when_some(self.switcher_panel.as_ref(), |root, panel| {
-                        root.child(div().absolute().inset_0().occlude().bg(black().opacity(0.45))
-                            .flex().justify_center().items_start().pt(px(52.))
-                            .child(div().w(px(480.)).max_w_full().child(panel.root.clone())))
+                    .when_some(self.dialog.as_ref(), |root, dialog| {
+                        let overlay = div().absolute().inset_0().occlude().bg(black().opacity(0.45));
+                        let panel = dialog.panel.root.clone();
+                        root.child(if dialog.name == "switcher" {
+                            overlay.flex().justify_center().items_start().pt(px(52.))
+                                .child(div().w(px(480.)).max_w_full().child(panel))
+                        } else {
+                            overlay.child(panel)
+                        })
                     }),
             });
         self.with_menus(content, dark, cx)

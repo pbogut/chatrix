@@ -17,9 +17,9 @@ import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
-import { continuesMessage, dateDivider, eventClock } from "./timestamp.js";
+import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
-import { EditHistory, editedMarker } from "./edit-history.js";
+import { openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -38,7 +38,6 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 
 export default class Members extends View {
   init(_, cx) {
-    this.edits = new EditHistory(cx);
     this.shareMenu = new ShareMenu();
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
     this.optionItems = Array.from({length:4}, () => cx.focus_handle());
@@ -492,7 +491,6 @@ export default class Members extends View {
           this.linkPreviews = new LinkPreviews();
           this.hoveredReply = this.focusedReply = this.highlightReply = this.revealReply = null;
           this.threadTargetRevision = null;
-          this.edits.page = null;
           this.receiptRow = null;
         }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
@@ -539,9 +537,6 @@ export default class Members extends View {
           && rows.find(row => row.id === this.receiptRow && !row.hiddenByPolicy && row.readReceipts.length);
         if (!readers) this.receiptRow = null;
         const closeReaders = cx => { this.receiptRow = null; this.reply.focus(); cx.notify(); };
-        if (target || picker || readers) this.edits.page = null;
-        const history = this.edits.page && this.edits.render(rows.find(r => r.id === this.edits.page.id),
-          prefs, t, () => this.reply.focus());
         const selection = this.threadMenu?.selection;
         const pinAction = target?.message && target.eventId && !target.hiddenByPolicy && room.canPin
           ? room.pinnedEvents.includes(target.eventId) ? "Unpin" : "Pin"
@@ -720,7 +715,7 @@ export default class Members extends View {
                  if (key.startsWith("edits:")) {
                    if (this.replyRoot !== thread.root || selectedRoom() !== room.id || target || picker) return;
                    this.receiptRow = null;
-                   this.edits.open(room.id, rows.find(r => r.id === key.slice(6)), cx);
+                   openMessageEdits(room.id, key.slice(6));
                    return;
                  }
                  if (key.startsWith("readers:")) {
@@ -751,7 +746,6 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
-          .when(!!history, el => el.child(history))
           .when(!!readers, el => el.child(receiptPanel(readers, member, colors, fontDelta, t, closeReaders, this.closeReaders)
             .key_context("ThreadReaders").on_action("close-thread-readers", (_, cx) => closeReaders(cx))))
           .when(prompt === "Reported", el => el.child("Report sent to the homeserver")

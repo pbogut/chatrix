@@ -507,6 +507,9 @@ declare module "chatrix" {
   export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function forwardMessage(roomId: string, row: string, destinationRoomId: string): Promise<void>;
   export function editText(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
+  export function openMessageEdits(roomId: string, row: string): void;
+  export function closeMessageEdits(): void;
+  export function messageEditsTarget(): {room: string; row: string; eventId: string; editedAt: number | null; revision: number} | null;
   export function messageEdits(roomId: string, row: string, from?: string | null): Promise<{
     versions: {eventId: string; timestamp: number; original: boolean; body: string; formattedBody: string | null}[];
     next: string | null;

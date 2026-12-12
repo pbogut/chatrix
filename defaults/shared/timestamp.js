@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
-import { formatTimestamp } from "chatrix";
+import { formatTimestamp, messageEditsTarget } from "chatrix";
 
 // A thread summary interrupts grouping only in the room timeline.
 export function continuesMessage(row, previous, inThread = false) {
@@ -27,4 +27,20 @@ export function eventClock(row, size, colors, t) {
       .hover(el => el.underline()).focus(el => el.bg(colors.selected))
     : div();
   return clock.flex_none().text_color(colors.muted).text_size(size).child(time.clock);
+}
+
+export function editedMarker(row, {colors, fontDelta}, t) {
+  const time = row.editedAt != null && formatTimestamp(row.editedAt);
+  const label = time ? t("Edited at {date}. Click to view edits.", {date:`${time.date} ${time.clock}`})
+    : t("Click to view edits");
+  const key = "edits:" + row.id;
+  const marker = row.message && row.eventId
+    ? Button.new(key).item_action(key).accessibility_label(label)
+      .cursor_pointer().hover(el => el.underline()).focus(el => el.bg(colors.selected))
+    : div();
+  // The message line already supplies 4 px of Element's 9 px text gap.
+  return marker.flex_none().ml(3).px(2).text_color(colors.muted).text_size(12 + fontDelta)
+    .line_height(`${Math.round(22 * (15 + fontDelta) / 15)}px`)
+    .child(row.message && row.eventId && !messageEditsTarget()
+      ? div().id(label).tooltip(label).child(t("(edited)")) : t("(edited)"));
 }

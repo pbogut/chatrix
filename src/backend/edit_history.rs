@@ -1,4 +1,4 @@
-use super::{Backend, Event};
+use super::{Backend, Event, RoomListPage, RoomPanel, Row, State};
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Room, deserialized_responses::TimelineEvent,
@@ -7,7 +7,77 @@ use matrix_sdk::{
 };
 use serde_json::{Value, json};
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Target {
+    room: String,
+    row: String,
+    event_id: String,
+    edited_at: Option<u64>,
+    revision: u64,
+}
+
+impl State {
+    fn edited_message(&self, room: &str, row: &str) -> Option<&Row> {
+        if self.selection.room != room || matches!(self.room_list_page, RoomListPage::LinkedRoom(_)) {
+            return None;
+        }
+        let rows = if row.starts_with("thread-") {
+            if !matches!(self.room_panel, Some(RoomPanel::Threads)) { return None; }
+            &self.conversation.as_ref()?.rows
+        } else {
+            self.timeline_rows()
+        };
+        let message = rows.iter().find(|r| r.id == row && r.message && r.edited)?;
+        (!self.ignored_users.contains(&message.sender) && !self.display_row(message).hidden_by_policy)
+            .then_some(message)
+    }
+
+    pub fn edit_history_open(&self) -> bool {
+        self.edit_history.is_some()
+    }
+
+    pub(super) fn check_edit_history(&mut self) {
+        let Some(mut target) = self.edit_history.take() else { return };
+        if !self.room_switcher_open && self.profile.is_none()
+            && let Some(message) = self.edited_message(&target.room, &target.row)
+            && message.event_id.as_ref() == Some(&target.event_id)
+        {
+            target.edited_at = message.edited_at;
+            self.edit_history = Some(target);
+        }
+    }
+
+    pub fn edit_history(&self) -> Value {
+        json!(self.edit_history)
+    }
+
+    // Redacting an intermediate version leaves the visible timeline row
+    // unchanged. Invalidate the open history even in that case.
+    pub(super) fn invalidate_edits(&mut self, response: &matrix_sdk::sync::SyncResponse) {
+        let Some(target) = self.edit_history.as_mut() else { return };
+        if let Some(update) = response.rooms.joined.get(target.room.as_str())
+            && update.timeline.events.iter().any(|e|
+                e.raw().get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.redaction"))
+        {
+            target.revision = target.revision.wrapping_add(1);
+        }
+    }
+}
+
 impl Backend {
+    pub fn show_message_edits(&self, target: Option<(&str, &str)>) {
+        self.edit(|s| {
+            s.edit_history = target.and_then(|(room, row)| {
+                let message = s.edited_message(room, row)?;
+                Some(Target {
+                    room: room.to_owned(), row: row.to_owned(),
+                    event_id: message.event_id.clone()?, edited_at: message.edited_at, revision: 0,
+                })
+            });
+        });
+    }
+
     pub async fn message_edits(&self, session: String, room: String, row: String, from: Option<String>) -> Result<Value> {
         let (reply, result) = tokio::sync::oneshot::channel();
         self.tx.send(Event::MessageEdits { session, room, row, from, reply })
@@ -41,16 +111,8 @@ pub(super) async fn page(handle: &Backend, session: &str, room: Room, row: Strin
     let current = || -> Result<_> {
         ensure!(handle.media.session_id().as_deref() == Some(session), "account changed");
         let s = handle.state.read().unwrap();
-        ensure!(s.selection.room == room.room_id().as_str(), "room is no longer open");
-        let rows = if row.starts_with("thread-") {
-            &s.conversation.as_ref().context("thread is no longer open")?.rows
-        } else {
-            s.timeline_rows()
-        };
-        let message = rows.iter().find(|r| r.id == row && r.message && r.edited)
+        let message = s.edited_message(room.room_id().as_str(), &row)
             .context("edited message is no longer available")?;
-        ensure!(!s.ignored_users.contains(&message.sender) && !s.display_row(message).hidden_by_policy,
-            "this message is hidden");
         Ok((EventId::parse(message.event_id.as_deref().context("message has not been sent yet")?)?,
             message.sender.clone()))
     };

@@ -340,6 +340,7 @@ pub struct State {
     preview_pages: std::collections::BTreeSet<String>,
     preview_event: Option<matrix_sdk::ruma::OwnedEventId>,
     pub room_switcher_open: bool,
+    edit_history: Option<edit_history::Target>,
     pub focus_draft: Option<crate::media::AttachmentTarget>,
     pub account_menu_open: bool,
     pub space_rail_expanded: bool,
@@ -1142,6 +1143,7 @@ impl Backend {
         let mut state = self.state.write().unwrap();
         let page = state.room_list_page.clone();
         change(&mut state);
+        state.check_edit_history();
         if page != state.room_list_page {
             if matches!(page, RoomListPage::LinkedRoom(_)) || matches!(state.room_list_page, RoomListPage::LinkedRoom(_)) {
                 self.media.stop_playback();
@@ -1984,6 +1986,7 @@ impl Actor {
                             activity_handle.edit(|s| {
                                 if s.device == device {
                                     s.count_room_arrivals(&client, &r);
+                                    s.invalidate_edits(&r);
                                 }
                             });
                         }
@@ -4355,6 +4358,7 @@ impl Actor {
             s.context_profiles.clear();
             s.read_marker = None;
             s.room_search_request = None;
+            s.edit_history = None;
             s.room_panel = None;
             s.navigation.replace(false);
             s.room_widgets = None;

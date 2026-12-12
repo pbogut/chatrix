@@ -6972,9 +6972,13 @@ with ExitStack() as cleanup:
             assert not any(r["text"] == "Maple" for r in alice.words())
             alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
             try:
-                alice.button_bounds("Close message edits")
-                alice.see("Maple", left=440, right=800)
-                alice.see("Original", left=440, right=800)
+                original = alice.see("Maple", left=240, right=450)
+                close = alice.button_bounds("Close message edits")
+                assert close[0] == 892 and abs(close[1] - 278) < 4 and close[2:] == [28, 28], close
+                assert abs(int(original["left"]) - 306) < 3, original
+                assert alice.text_ink((255, 76, 85), "140x55+295+358")
+                assert alice.text_ink((26, 169, 123), "140x55+295+358")
+                print("Chatrix history close and original:", close, original, flush=True)
             finally:
                 alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-edits.png")
             alice.xdo("key", "Escape")

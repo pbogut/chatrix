@@ -97,6 +97,21 @@ def run(app, bob, until, server):
     print("PASS: the thread toolbar wrapped to React and skipped Reply in thread. Enter edited Cedar and Escape restored ThreadDraft.", flush=True)
 
     app.press_button("Close")
+    until("thread panel closed", lambda: "Thread options" not in json.loads(app.accessible_controls()))
+    marker = until("Sumac marker", lambda: next((label for label in json.loads(app.accessible_controls())
+                   if label.startswith("Edited at ") or label == "Click to view edits"), None))
+    app.focus_button(marker)
+    app.xdo("key", "Return")
+    app.button_bounds("Close message edits")
+    app.see("Sumac", left=240, right=480)
+    app.xdo("key", "Escape")
+    until("keyboard focus returned to marker", lambda: marker in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
+    app.button_bounds("Close message edits")
+    app.xdo("mousemove", "--window", app.window, 128, 200, "click", 1)
+    until("backdrop closed history", lambda: "Close message edits" not in json.loads(app.accessible_controls()))
+    assert app.selected() == room
+    print("PASS: Enter opened the edit history. Escape restored marker focus and clicking outside dismissed the dialog.", flush=True)
     original = message(bob, "Primrose")
     def replace(sender, text, html=None):
         body = {"msgtype":"m.text", "body":text}
@@ -108,7 +123,7 @@ def run(app, bob, until, server):
 
     for i in range(10):
         replace(bob, "Clover" + str(i))
-    replace(bob, "Marigold Secret", '<b>Marigold</b> <span data-mx-spoiler>Secret</span>')
+    intermediate = replace(bob, "Marigold Secret", '<b>Marigold</b> <span data-mx-spoiler>Secret</span>')
     replace(app, "Impostor")
     replace(bob, "Trillium")
     word = app.see("Trillium", left=440)
@@ -116,19 +131,25 @@ def run(app, bob, until, server):
     app.xdo("mousemove", "--window", app.window, x + 12, y + 6, "click", 1)
     try:
         app.button_bounds("Close message edits")
-        app.see("Marigold", left=440)
-        assert not {"Secret", "Impostor", "Primrose"}.intersection(w["text"] for w in app.words(region=(440, 1120), enlarged=True))
+        app.see("Marigold", left=240, right=890)
+        assert not {"Secret", "Impostor", "Primrose"}.intersection(w["text"] for w in app.words(region=(240, 890), enlarged=True))
         app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-first.png")
-        def bottom():
-            app.xdo("mousemove", "--window", app.window, 560, 560, "click", "--repeat", 12, 5)
-        bottom()
-        app.press_button("Earlier edits")
-        until("last page of edits", lambda: "Earlier edits" not in json.loads(app.accessible_controls()))
-        bottom()
-        app.see("Primrose", left=440)
-        app.see("Original", left=440)
+        app.xdo("key", "Tab")
+        until("keyboard pagination", lambda: "Earlier edits" in json.loads(app.accessible_controls("--focused")))
+        app.xdo("key", "Return")
+        app.see("Primrose", left=240, right=480)
+        app.see("Original", left=740, right=930)
         app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-last.png")
         print("PASS: the first history page masked Secret and excluded another sender's edit. Earlier edits reached Primrose.", flush=True)
+        api(bob, "redact/" + quote(intermediate, safe="") + "/earlier", {})
+        app.button_bounds("Earlier edits")
+        # With Marigold gone, the first row now compares Clover9 to
+        # Trillium. OCR merges the crossed-out and inserted words.
+        until("first edit compares against Clover9", lambda:
+              app.text_ink((255, 76, 85), "54x22+305+280") and
+              app.text_ink((26, 169, 123), "64x22+360+280"))
+        assert not any(w["text"] == "Marigold" for w in app.words(region=(240, 890), enlarged=True))
+        print("PASS: a remote redaction refreshed the open history and removed the intermediate version.", flush=True)
         api(bob, "redact/" + quote(original, safe="") + "/removed", {})
         until("redaction closed history", lambda: "Close message edits" not in json.loads(app.accessible_controls()))
         app.see("RoomDraft", left=440)

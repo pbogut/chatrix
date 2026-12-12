@@ -367,6 +367,7 @@ pub const MODS: &[(&str, &str)] = &[
     ("members", include_str!("../defaults/mods/members/main.js")),
     ("widget", include_str!("../defaults/mods/widget/main.js")),
     ("profile", include_str!("../defaults/mods/profile/main.js")),
+    ("edits", include_str!("../defaults/mods/edits/main.js")),
     (
         "switcher",
         include_str!("../defaults/mods/switcher/main.js"),
@@ -464,11 +465,13 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/invite.js"),
             )?;
         }
-        if matches!(*name, "timeline" | "members") {
+        if matches!(*name, "timeline" | "members" | "edits") {
             install_shipped(
-                &home.join("shipped/mods").join(name).join("edit-history.js"),
-                include_str!("../defaults/shared/edit-history.js"),
+                &home.join("shipped/mods").join(name).join("timestamp.js"),
+                include_str!("../defaults/shared/timestamp.js"),
             )?;
+        }
+        if matches!(*name, "timeline" | "members") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("receipts.js"),
                 include_str!("../defaults/shared/receipts.js"),
@@ -476,10 +479,6 @@ pub fn install(home: &Path) -> Result<()> {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("message-tools.js"),
                 include_str!("../defaults/shared/message-tools.js"),
-            )?;
-            install_shipped(
-                &home.join("shipped/mods").join(name).join("timestamp.js"),
-                include_str!("../defaults/shared/timestamp.js"),
             )?;
             install_shipped(
                 &home.join("shipped/mods").join(name).join("picture.js"),

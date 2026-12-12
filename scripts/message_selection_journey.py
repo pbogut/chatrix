@@ -356,7 +356,7 @@ def run(alice, bob, until, server):
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     try:
         alice.button_bounds("Close message edits", 800, 1120)
-        alice.see("Original", left=800)
+        alice.see("Original", left=740, right=930)
     finally:
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/thread-edits.png")
     alice.xdo("key", "Escape")
