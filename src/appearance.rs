@@ -185,6 +185,7 @@ impl CustomTheme {
                 "--cpd-color-icon-accent-tertiary",
             ),
             ("brand", "accent-color", "--cpd-color-text-action-accent"),
+            ("infoIcon", "link-color", "--cpd-color-icon-info-primary"),
             (
                 "activityDot",
                 "roomlist-text-color",
@@ -1147,6 +1148,11 @@ impl Appearance {
         }
         .into();
         colors["link"] = if dark { "#7aacf4" } else { "#064ab1" }.into();
+        colors["infoIcon"] = if *theme == Theme::HighContrast {
+            "#043088".into()
+        } else {
+            colors["link"].clone()
+        };
         colors["readMarker"] = if dark {
             "#007a62"
         } else if *theme == Theme::HighContrast {

@@ -434,6 +434,8 @@ The Threads button in the room header opens and closes the right panel. `--threa
 
 The header uses named icon buttons for Search, Threads and Room info. `--accessibility` measures the Search and Room info buttons at 36 × 36 px, opens search with the mouse and opens Room info by its screen-reader action. `--visual` captures the header at both widths in light and dark.
 
+`--room-settings` checks that Bob sees Alice change the join rule and history visibility independently. `--visual` compares the size and colour of the shared-history icon beside the encrypted room name.
+
 `--visual` checks that both clients show "alice invited bob" and that Chatrix aligns the invitation with the creator. `--reference` expands and collapses the creation summary beside People, then checks the encryption and history badges in Room info. `--moderation` checks the visible removal, ban, unban and invitation withdrawal notices and their stored reasons. All six `--membership-events` checks passed, including independent resets and a second device.
 
 Ban notices hide the affected name until the reader selects "a user". The reason stays visible. Selecting the name hides it again. Each ban has its own reveal state, which clears on changing rooms or loading a different timeline.

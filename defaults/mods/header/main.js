@@ -26,7 +26,16 @@ export default class Header extends View {
       .bg(active ? colors.selected : colors.panel).hover(el => el.bg(colors.field))
       .text_color(active ? colors.text : colors.muted).on_click(action)
       .child(svg("shipped/icons/" + icon + ".svg").w(20).h(20));
-    const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(room?.name ?? t("Choose a room")))
+    const indicator = (icon, label) => div().id("room-" + icon).role("image")
+      .accessibility_label(t(label)).tooltip(t(label)).w(16).h(16).flex_none().text_color(colors.infoIcon)
+      .child(svg("shipped/icons/" + icon + ".svg").w(16).h(16));
+    const history = room?.access.encrypted ? room.access.history : null;
+    const heading = h_flex().items_center().gap(6).min_w(0)
+      .child(div().min_w(0).truncate().font_semibold().child(room?.name ?? t("Choose a room")))
+      .when(!room?.direct && room?.access.join === "public", el => el.child(indicator("public", "Public room")))
+      .when(history === "shared", el => el.child(indicator("history", "New members see history")))
+      .when(history === "world_readable", el => el.child(indicator("profile", "Anyone can see history")));
+    const title = v_flex().min_w(0).child(heading)
       .when(!!room?.topic, el => el.child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(room.topic)));
     return h_flex().size_full().items_center().gap(12).px(16).bg(colors.background).text_color(colors.text)
       .border_b(1).border_color(colors.border).text_size(16 + fontDelta)

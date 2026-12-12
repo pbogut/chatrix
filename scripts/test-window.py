@@ -3554,6 +3554,15 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--room-settings"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()
+        def header_icons(device):
+            icons = {}
+            for name in ("Public room", "New members see history", "Anyone can see history"):
+                rect = device.accessible_controls("--image-bounds", name).strip()
+                if rect:
+                    icons[name] = json.loads(rect)
+            return icons
+        until("shared history in the encrypted header", lambda:
+              set(header_icons(bob)) == {"New members see history"})
         alice.type_message("Unsaved")
         alice.press_button("Room info")
         alice.click("settings", left=800)
@@ -3584,7 +3593,8 @@ with ExitStack() as cleanup:
         with urlopen(Request(topic_url, json.dumps(topic).encode(), owner_headers, method="PUT")):
             pass
         bob.see("Primrose", left=800)
-        bob.see("history", left=800)
+        until("room info confirms the shared history icon", lambda:
+              "New members see history" in json.loads(bob.accessible_controls("--status")))
         assert not any(w["text"] == "Edit" and int(w["left"]) >= 800 for w in bob.words(True, enlarged=True))
         bob.click("settings", left=800)
         bob.see("General")
@@ -3603,8 +3613,27 @@ with ExitStack() as cleanup:
         alice.press_button("Anyone can join")
         alice.click("Cancel")
         bob.see("invite")
+        bob.press_button("Back to chat")
+        bob.button_bounds("Room info: Encrypted workshop")
+        until("invited history removed the shared icon", lambda: not header_icons(bob))
         alice.press_button("Anyone can join")
         alice.click("Make")
+        until("public join rule reached the member's header", lambda: set(header_icons(bob)) == {"Public room"})
+        history_url = topic_url.replace("m.room.topic/", "m.room.history_visibility/")
+        def set_history(value):
+            data = json.dumps({"history_visibility":value}).encode()
+            with urlopen(Request(history_url, data, owner_headers, method="PUT")):
+                pass
+        set_history("world_readable")
+        icons = until("public room and public history shown separately", lambda:
+                      found if len(found := header_icons(bob)) == 2 else None)
+        globe, profile = icons["Public room"], icons["Anyone can see history"]
+        assert globe[2:] == profile[2:] == [16, 16] and profile[0] == globe[0] + 22, icons
+        assert 440 < globe[0] < profile[0] < 784 and globe[1] == profile[1] < 48, icons
+        set_history("invited")
+        until("public room with invited history", lambda: set(header_icons(bob)) == {"Public room"})
+        bob.press_button("Open room settings")
+        bob.click("Privacy")
         bob.see("public")
         alice.see("public")
         alice.press_button("Invitation only")
@@ -3620,6 +3649,8 @@ with ExitStack() as cleanup:
                 ["tesseract", "stdin", "stdout", "--psm", "11"], input=panel, capture_output=True, check=True
             ).stdout.decode()
         until("room info shows invited history visibility", restricted_history_badge)
+        assert not header_icons(alice)
+        print("PASS: the member's encrypted header followed shared, invited and world-readable history. The public room icon followed the join rule independently.", flush=True)
         alice.click("Lab", right=70)
         alice.click("contents", left=70)
         alice.click("settings", left=70, right=438)
@@ -3732,6 +3763,7 @@ with ExitStack() as cleanup:
             desktop.xdo("key", "Return")
             until("opened the existing DM", lambda: "Room info: Workshop DM" in json.loads(desktop.accessible_controls()))
             desktop.see("without", left=440)
+            assert not header_icons(desktop)
             until("unencrypted composer warning", lambda: warning in json.loads(desktop.accessible_controls("--status")))
         bob.type_room_draft("PrimroseDraft")
         bob.see("PrimroseDraft", left=440)

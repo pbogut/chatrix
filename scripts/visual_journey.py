@@ -79,6 +79,10 @@ def capture_element(page, shot):
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_have_count(0)
             if view == "room":
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_contain_text("2")
+                history = page.locator('.mx_RoomHeader [aria-label="New members see history"]')
+                expect(history).to_be_visible()
+                assert history.bounding_box()["width"] == history.bounding_box()["height"] == 16
+                expect(history).to_have_css("color", "rgb(122, 172, 244)" if theme == "dark" else "rgb(6, 74, 177)")
             if view != "home":
                 expect(page.locator(".mx_RoomView_body")).to_contain_text("alice invited bob")
                 receipt = page.locator(".mx_ReadReceiptGroup_button").filter(has=page.locator(".mx_BaseAvatar")).last
@@ -281,6 +285,10 @@ def capture_chatrix(app, output, until):
                 background = app.color_area(color, area)
                 assert 400 < background < 690, (area, background)
             if view == "room":
+                hx, hy, hw, hh = json.loads(app.accessible_controls("--image-bounds", "New members see history"))
+                assert (hw, hh) == (16, 16) and abs(hy + 8 - 32) <= 1, (hx, hy, hw, hh)
+                ink = (122,172,244) if theme == "dark" else (6,74,177)
+                until("visible history icon", lambda: app.text_ink(ink, f"16x16+{hx}+{hy}"))
                 x, y, w, h = app.button_bounds("View room picture: Encrypted workshop")
                 assert (w, h) == (52, 52)
                 tx, ty, _, th = app.button_bounds("Add a topic")

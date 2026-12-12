@@ -422,6 +422,8 @@ Choose **Edit overrides for this room on this device** to keep a choice local. *
 
 Turn on **Labs > New ways to ignore people** to open **Ignored users** in settings. Add Matrix user or server patterns to your personal list, or subscribe to someone else's list by room ID or alias. Following a shared list joins its room; unsubscribing leaves it. Click **Reveal message** to show one matching message on this device.
 
+The globe beside a room name means anyone can join. In encrypted rooms, a clock means new members can see history and a person icon means anyone can see history. Hover over an icon to read its label.
+
 Choose **Search** in the room header to find text in loaded messages, including decrypted messages while offline. **Search earlier messages** loads another page of history. Select a result to read it in the timeline without losing your draft.
 
 Choose **Search all rooms**, type a phrase and press Enter to search the homeserver and this device. The list includes encrypted messages that this device has indexed. Each match shows its room and the messages beside it when available. Choose a message to open it in the conversation.

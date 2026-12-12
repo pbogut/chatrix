@@ -546,6 +546,9 @@ pub fn install(home: &Path) -> Result<()> {
             include_str!("../defaults/icons/permalink.svg"),
         ),
         ("threads.svg", include_str!("../defaults/icons/threads.svg")),
+        ("history.svg", include_str!("../defaults/icons/history.svg")),
+        ("public.svg", include_str!("../defaults/icons/public.svg")),
+        ("profile.svg", include_str!("../defaults/icons/profile.svg")),
         (
             "room-info.svg",
             include_str!("../defaults/icons/room-info.svg"),
