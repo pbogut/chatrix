@@ -424,6 +424,7 @@ impl Actor {
                 return super::search::search_messages(client, &self.handle, query, next).await;
             }
             RoomAction::SearchDevice(query, next) => {
+                ensure!(account.event_indexing != Some(false), "local message search is disabled");
                 return super::search::search_device(client, &self.handle, query, next).await;
             }
             RoomAction::NotificationMode(id, mode) => {

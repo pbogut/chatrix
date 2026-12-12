@@ -68,6 +68,8 @@ pub(crate) const REINDEX_MARKER: &str = "reindexed-v1";
 /// Type of location to store [`RoomIndex`]
 #[derive(Clone, Debug)]
 pub enum SearchIndexStoreKind {
+    /// Do not index timeline events, even in memory.
+    Disabled,
     /// Store unencrypted in file system folder
     UnencryptedDirectory(PathBuf),
     /// Store encrypted, with the given high-entropy key, in file system folder
@@ -101,7 +103,7 @@ impl SearchIndex {
         match &self.search_index_store_kind {
             SearchIndexStoreKind::UnencryptedDirectory(path)
             | SearchIndexStoreKind::EncryptedDirectory(path, _) => Some(path),
-            SearchIndexStoreKind::InMemory => None,
+            SearchIndexStoreKind::Disabled | SearchIndexStoreKind::InMemory => None,
         }
     }
 
@@ -229,6 +231,9 @@ impl SearchIndex {
     where
         T: Iterator<Item = TimelineEvent>,
     {
+        if matches!(self.search_index_store_kind, SearchIndexStoreKind::Disabled) {
+            return Ok(());
+        }
         let operations = parse_timeline_events(events, room_cache, redaction_rules).await;
         self.lock().await.bulk_execute(operations, room_id)
     }
@@ -249,6 +254,9 @@ fn create_index(
     room_id: &RoomId,
 ) -> Result<RoomIndex, IndexError> {
     let index = match search_index_store_kind {
+        SearchIndexStoreKind::Disabled => {
+            return Err(std::io::Error::other("search indexing is disabled").into());
+        }
         SearchIndexStoreKind::UnencryptedDirectory(path) => {
             RoomIndexBuilder::new_on_disk(path.to_path_buf(), room_id).unencrypted().build()?
         }
@@ -291,7 +299,7 @@ impl SearchIndexGuard<'_> {
                 | SearchIndexStoreKind::EncryptedDirectory(path, _) => {
                     path.join(RoomIndexBuilder::directory_name(room_id)).is_dir()
                 }
-                SearchIndexStoreKind::InMemory => false,
+                SearchIndexStoreKind::Disabled | SearchIndexStoreKind::InMemory => false,
             }
     }
 

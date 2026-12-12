@@ -1,5 +1,5 @@
 import { View, div, list, svg } from "gpui-kit";
-import { isGuest, openSettings, roomListPage } from "chatrix";
+import { deviceSearchEnabled, isGuest, openSettings, roomListPage } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
@@ -329,7 +329,7 @@ export default class Timeline extends View {
   }
   searchResults(room, colors, fontDelta) {
     const query = this.query.value().trim();
-    const global = this.allRooms, page = this.globalResults;
+    const global = this.allRooms, page = this.globalResults, local = global && deviceSearchEnabled();
     const {items, atStart} = global ? {items:page?.items ?? [], atStart:true} : searchRoomHistory(query);
     const rows = searchRows(items);
     const names = global ? new Map(rooms().map(r => [r.id, r.name])) : null;
@@ -344,11 +344,13 @@ export default class Timeline extends View {
         .child(button("scope", global ? "Search this room" : "Search all rooms", cx => {
           this.allRooms = !global; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
         }))
-        .when(global, el => el.child(button("search-source", this.deviceSearch ? "Use homeserver" : "On this device", cx => {
+        .when(local, el => el.child(button("search-source", this.deviceSearch ? "Use homeserver" : "On this device", cx => {
           this.deviceSearch = !this.deviceSearch; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
         })))
         .when(global && !!query, el => el.child(button("run-search", "Find", cx => this.searchAll(cx, false)))))
-      .when(global, el => el.child(div().text_color(colors.muted).child(this.deviceSearch
+      .when(global, el => el.child(div().text_color(colors.muted).child(!local
+        ? "Find sends the query to your homeserver. Local indexing is off."
+        : this.deviceSearch
         ? "Search messages indexed on this device, including decrypted messages."
         : "Find sends the query to your homeserver and also searches messages on this device.")))
       .when(!!query && (!global || (page && !page.loading && (!this.searchError || items.length))), el => el.child(div().text_color(colors.muted).child(items.length

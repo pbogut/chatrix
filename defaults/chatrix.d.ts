@@ -401,7 +401,9 @@ declare module "chatrix" {
   /** Matches in the selected room's loaded history, newest first, with one visible message on either side when available. */
   export function searchRoomHistory(query: string): { items: (SearchMessage & { before: SearchMessage | null; after: SearchMessage | null })[]; atStart: boolean };
   export type GlobalSearchMessage = Pick<Row, "id" | "sender" | "body"> & {room: string; timestamp: number; name?: string};
-  /** Matches include their adjacent messages when available. Device searches only use cached history. */
+  /** Whether this session indexes messages locally. Independent of current-room history filtering. */
+  export function deviceSearchEnabled(): boolean;
+  /** Matches include adjacent messages when available. Device searches require deviceSearchEnabled() and only use cached history. */
   export function searchMessages(query: string, next: string, source?: "server" | "device"): Promise<{ items: (GlobalSearchMessage & { before: GlobalSearchMessage | null; after: GlobalSearchMessage | null })[]; next: string | null }>;
   export function loadEarlierHistory(roomId: string): Promise<void>;
   /** Reveal an event in a joined room. Loads its surrounding history if needed. */

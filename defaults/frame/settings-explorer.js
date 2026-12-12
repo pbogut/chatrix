@@ -40,6 +40,7 @@ const settings = [
   ["scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent"],
   ["autocompleteDelay", "autocompleteDelay"],
   ["crawlerSleepTime", "crawlerSleepTime"],
+  ["enableEventIndexing", "enableEventIndexing"],
   ["readMarkerInViewThresholdMs", "readMarkerInViewThresholdMs"],
   ["readMarkerOutOfViewThresholdMs", "readMarkerOutOfViewThresholdMs"],
   ["autoplayGifs", "autoplayGifs"],
@@ -183,6 +184,9 @@ export class SettingsExplorer {
         } else if (name === "RoomList.panelSize" || name === "RoomList.isPanelCollapsed") {
           if (value === null) await perform(name);
           else await perform(name, value);
+        } else if (name === "enableEventIndexing") {
+          if (value === null) await perform("eventIndexing");
+          else await perform("eventIndexing", value);
         } else if (name === "crawlerSleepTime") {
           if (value === null) await perform("crawlerDelay");
           else await perform("crawlerDelay", stored);
@@ -226,9 +230,11 @@ export class SettingsExplorer {
     if (!this.data) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
     if (this.edit) {
       const choices = this.definitions[this.setting[0]]?.choices;
-      const restart = this.setting[0] === recipients && this.scope === "device";
+      const indexing = this.setting[0] === "enableEventIndexing";
+      const restart = indexing || (this.setting[0] === recipients && this.scope === "device");
       return page.child(label("Setting: " + this.setting[0])).child(label("Scope: " + this.scope))
         .when(this.setting[0] === recipients, el => el.child(label("True restricts delivery to verified devices. False allows unverified devices. Room choices take precedence.")))
+        .when(indexing, el => el.child(label("False stops local indexing and deletes this device’s saved search index and key. True or null enables search without changing your storage choice.")))
         .when(restart, el => el.child(label("Changing the device default restarts Chatrix with your saved draft.")))
         .when(!!choices, el => el.child(label("Choices: " + choices.map(value => JSON.stringify(value)).join(", "))))
         .child(label("Value as JSON. Use null to inherit."))
@@ -275,6 +281,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "mediaPreviewConfig", el => el.child(label('Use "on" or "off" for invite_avatars and "on", "private" or "off" for media_previews. Omitted fields inherit. These choices sync across devices.')))
         .when(this.setting[0] === recipients, el => el.child(label("Only send encrypted messages to verified devices. Room overrides are available in encrypted chats.")))
         .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))
+        .when(this.setting[0] === "enableEventIndexing", el => el.child(label("Index messages for local search across rooms. Security & Privacy controls whether the index survives restart.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"
           ? (state.privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")
           : "Widgets are disabled by this deployment."))))

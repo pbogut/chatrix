@@ -260,6 +260,7 @@ pub struct State {
     pub trusted_recipients_only: bool,
     pub(crate) room_creation: room_creation::RoomCreationPolicy,
     pub persistent_search: bool,
+    pub event_indexing: Option<bool>,
     pub(crate) search_crawl: search::CrawlProgress,
     pub crawler_delay_ms: Option<u32>,
     pub search_storage_error: Option<String>,
@@ -668,6 +669,11 @@ impl State {
             inspected.and_then(|r| r.space_people.as_ref()),
             self.setting_defaults.show_people_in_space.unwrap_or(true),
         );
+        settings["enableEventIndexing"] = json!({
+            "type":"boolean", "scopes":["device"], "default":true,
+            "device":self.event_indexing, "effective":self.event_indexing.unwrap_or(true),
+            "locked":self.guest, "lockReason":"Sign in to change local message search.",
+        });
         settings["crawlerSleepTime"] = json!({
             "type":"integer", "minimum":0, "maximum":u32::MAX, "scopes":["device"],
             "default":search::DEFAULT_DELAY_MS, "device":self.crawler_delay_ms,
@@ -865,6 +871,7 @@ pub enum Command {
     RecipientSettings(String),
     TrustedRecipientsOnly(Option<bool>),
     SearchStorage(bool),
+    EventIndexing(Option<bool>),
     SearchIndexStats,
     CrawlerDelay(Option<u32>),
     OfflineDevice,
@@ -1501,6 +1508,7 @@ impl Actor {
             s.privacy_policy_url = self.deployment.privacy_policy_url.clone().filter(|url|
                 reqwest::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()));
             s.persistent_search = account.persistent_search;
+            s.event_indexing = account.event_indexing;
             s.search_storage_error.clone_from(&account.search_error);
             s.push_rules = stored_rules.map(|content| content.global);
             s.grouped_notifications_default = self
@@ -3321,6 +3329,13 @@ impl Actor {
                     "recipient settings are unavailable");
                 if enabled != account.trusted_recipients_only {
                     account.change_trusted_recipients(enabled).await?;
+                    self.handle.edit(|s| s.restart_requested = true);
+                }
+            }
+            Command::EventIndexing(choice) => {
+                ensure!(!account.guest, "sign in to change local message search");
+                if choice != account.event_indexing {
+                    account.change_event_indexing(choice)?;
                     self.handle.edit(|s| s.restart_requested = true);
                 }
             }

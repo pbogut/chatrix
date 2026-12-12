@@ -388,6 +388,8 @@ Choose **Search all rooms**, type a phrase and press Enter to search the homeser
 
 Choose **On this device** before submitting to search decrypted messages across rooms without contacting the homeserver. By default this index lasts for the session. **Security & Privacy > Enable encrypted index** saves it on this device and indexes older history. You can then restart Chatrix offline and search messages from other rooms. **Remove encrypted index** deletes the index and its key after confirmation. Your messages, drafts and room keys stay on the device.
 
+To turn off local indexing altogether, set `enableEventIndexing` to `false` in the settings explorer and choose **Apply and restart**. This deletes any saved index and its key. You can still search loaded messages in the current room. **Search all rooms** now uses only the homeserver. Reset the setting with `null` or choose **Security & Privacy > Enable local message search** to index incoming messages in memory again.
+
 Open **Manage message search** to see which room is being indexed, how many messages are searchable and how much disk space the index uses. History downloads wait three seconds between pages by default. Saving a different interval applies it to the running download on this device.
 
 With the encrypted index enabled, you can also edit `crawlerSleepTime` in the settings explorer, even offline. Enter a whole number of milliseconds or `null` to restore 3000 ms. The downloader waits at least 100 ms between pages.

@@ -157,6 +157,12 @@ email:
 """)
 PY
 fi
+if [[ ${1:-} == --search-index ]]; then
+    # Docker can reassign an ephemeral host port when the offline test starts
+    # the stopped container again. Both existing sessions need the original URL.
+    server_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+    ports=(-p "127.0.0.1:$server_port:8008")
+fi
 if [[ ${1:-} == --phone ]]; then
     server_port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
     ports=(-p "127.0.0.1:$server_port:8008")

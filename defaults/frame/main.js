@@ -1293,6 +1293,11 @@ export default class Account extends View {
             if (!this.busy) { this.directoryReview = null; this.disconnectServer = url; cx.notify(); }
           })));
       }
+    } else if (this.security && this.confirmSearchStorage && !s.scopedSettings.enableEventIndexing.effective) {
+      content.child(div().font_semibold().child("Enable local message search?"))
+        .child(label("Chatrix will restart and index incoming messages in memory, including decrypted messages."))
+        .child(button("apply-indexing", "Apply and restart", cx => this.run(cx, "eventIndexing", true)))
+        .child(button("cancel-indexing", "Cancel", cx => { if (!this.busy) { this.confirmSearchStorage = false; cx.notify(); } }));
     } else if (this.security && this.confirmSearchStorage) {
       const remove = s.persistentSearch || !!s.searchStorageError;
       content.child(div().font_semibold().child(remove ? "Remove the encrypted search index?" : "Save a search index on this device?"))
@@ -1357,7 +1362,8 @@ export default class Account extends View {
           this.manageSearch.input.set_value(String(s.crawlerDelay ?? 3000)); cx.notify();
         })))
         .when(!!s.searchStorageError, el => el.child(label("Search storage unavailable: " + s.searchStorageError)))
-        .child(button("search-storage", s.persistentSearch || s.searchStorageError ? "Remove encrypted index" : "Enable encrypted index", cx => {
+        .child(button("search-storage", !s.scopedSettings.enableEventIndexing.effective ? "Enable local message search"
+          : s.persistentSearch || s.searchStorageError ? "Remove encrypted index" : "Enable encrypted index", cx => {
           this.confirmSearchStorage = true; cx.notify();
         }))
         .child(div().child("Ignored users"))

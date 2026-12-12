@@ -577,6 +577,7 @@ pub fn chat(
         "roomSearchOpen",
         "roomSearchRequest",
         "searchRoomHistory",
+        "deviceSearchEnabled",
         "roomListPage",
         "linkedRoomPreviewUpdate",
         "roomCreationPolicy",
@@ -640,6 +641,7 @@ pub fn chat(
                 "roomSearchOpen" => json!(s.room_search_request.is_some()),
                 "roomSearchRequest" => json!(s.room_search_request),
                 "searchRoomHistory" => s.search_room_history(args.string(0)?),
+                "deviceSearchEnabled" => json!(s.event_indexing.unwrap_or(true)),
                 "roomListPage" => json!(s.room_list_page),
                 "linkedRoomPreviewUpdate" => json!(s.preview_update),
                 "roomCreationPolicy" => json!(s.room_creation),
@@ -2144,6 +2146,9 @@ pub fn account(
                 "encryptionStatus" => Command::EncryptionStatus,
                 "recipientSettings" => Command::RecipientSettings(arg(1)?),
                 "trustedRecipientsOnly" => Command::TrustedRecipientsOnly(if args.len() > 1 {
+                    Some(args.boolean(1)?)
+                } else { None }),
+                "eventIndexing" => Command::EventIndexing(if args.len() > 1 {
                     Some(args.boolean(1)?)
                 } else { None }),
                 "searchStorage" => Command::SearchStorage(args.boolean(1)?),

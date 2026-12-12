@@ -5,6 +5,8 @@ Both crates are licensed under Apache-2.0.
 Chatrix names each search index directory `room-` followed by the SHA-256
 digest of the Matrix room ID. The index builder, lookup and cleanup all use
 this format. Chatrix versions before this change used only in-memory indexes.
+`SearchIndexStoreKind::Disabled` skips event parsing and index creation when
+the user turns off local search. The event cache still stores room history.
 
 The desktop history crawler pauses between pages and reports its current room.
 The search settings read the live document count from each room's Tantivy reader.

@@ -1,12 +1,38 @@
 use std::{fs, io::ErrorKind, path::Path};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use matrix_sdk::search_index::SearchIndexStoreKind;
 
 use crate::config::write_file;
 
 const KEY: &str = "search-index.key";
 const DIRECTORY: &str = "search-index";
+const ENABLED: &str = "event-indexing";
+
+pub(super) fn choice(store: &Path) -> Result<Option<bool>> {
+    match fs::read(store.join(ENABLED)) {
+        Ok(bytes) => Ok(Some(
+            serde_json::from_slice(&bytes).context("invalid indexing choice")?,
+        )),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub(super) fn set_choice(store: &Path, choice: Option<bool>) -> Result<()> {
+    let path = store.join(ENABLED);
+    match choice {
+        Some(value) => write_file(&path, &serde_json::to_vec(&value)?),
+        None => Ok(fs::remove_file(path)?),
+    }
+}
+
+/// Run on every disabled startup so an interrupted deletion is retried
+/// before any of the SDK's index writers can open the files.
+pub(super) fn disable(store: &Path) -> Result<()> {
+    configure(store, false)?;
+    remove_index(store)
+}
 
 fn remove_index(store: &Path) -> Result<()> {
     match fs::remove_dir_all(store.join(DIRECTORY)) {

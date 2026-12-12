@@ -40,6 +40,7 @@ pub struct Account {
     pub directory: PathBuf,
     pub trusted_recipients_only: Option<bool>,
     pub persistent_search: bool,
+    pub event_indexing: Option<bool>,
     pub search_error: Option<String>,
     session_file: Arc<tokens::SessionFile>,
 }
@@ -279,6 +280,7 @@ impl NewSession {
             directory: self.directory.keep(),
             trusted_recipients_only: None,
             persistent_search: false,
+            event_indexing: None,
             search_error: None,
             session_file,
         }))
@@ -290,7 +292,12 @@ impl Account {
         write_file(&self.directory.join("reload-timelines"), b"")
     }
     pub fn change_search_storage(&self, enabled: bool) -> Result<()> {
+        ensure!(!enabled || self.event_indexing != Some(false), "enable local message search first");
         search::configure(&self.directory, enabled)
+    }
+
+    pub fn change_event_indexing(&self, choice: Option<bool>) -> Result<()> {
+        search::set_choice(&self.directory, choice)
     }
 
     // The SDK selects recipients when building the client. Pause queued sends
@@ -494,15 +501,21 @@ impl Account {
                 matrix_sdk_crypto::CollectStrategy::OnlyTrustedDevices,
             );
         }
-        let (persistent_search, search_error) = match search::restore(&directory) {
-            Ok(Some(store)) => {
-                builder = builder
-                    .search_index_store(store)
-                    .with_enable_automatic_back_pagination(true);
-                (true, None)
+        let event_indexing = search::choice(&directory)?;
+        let (persistent_search, search_error) = if event_indexing == Some(false) {
+            builder = builder.search_index_store(matrix_sdk::search_index::SearchIndexStoreKind::Disabled);
+            (false, search::disable(&directory).err().map(|error| format!("{error:#}")))
+        } else {
+            match search::restore(&directory) {
+                Ok(Some(store)) => {
+                    builder = builder
+                        .search_index_store(store)
+                        .with_enable_automatic_back_pagination(true);
+                    (true, None)
+                }
+                Ok(None) => (false, None),
+                Err(error) => (false, Some(format!("{error:#}"))),
             }
-            Ok(None) => (false, None),
-            Err(error) => (false, Some(format!("{error:#}"))),
         };
         let client = build(builder, &directory, &saved.passphrase, advanced_encryption).await?;
         let session_file = tokens::SessionFile::watch(&client, data)?;
@@ -547,6 +560,7 @@ impl Account {
             directory,
             trusted_recipients_only,
             persistent_search,
+            event_indexing,
             search_error,
             session_file,
         })))

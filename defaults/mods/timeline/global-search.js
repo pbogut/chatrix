@@ -1,11 +1,12 @@
-import { searchMessages } from "chatrix";
+import { deviceSearchEnabled, searchMessages } from "chatrix";
 
 // Each source has its own continuation. Keep unshown hits so the next page
 // starts with the newest remaining event, whichever source returned it.
 export class GlobalSearch {
   constructor(query, deviceOnly) {
     this.query = query;
-    this.sources = (deviceOnly ? ["device"] : ["server", "device"]).map(name => ({
+    const sources = deviceOnly ? ["device"] : deviceSearchEnabled() ? ["server", "device"] : ["server"];
+    this.sources = sources.map(name => ({
       name, next:"", pending:[], error:"",
     }));
     this.items = [];
