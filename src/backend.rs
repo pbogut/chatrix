@@ -638,7 +638,7 @@ impl State {
                 "platform":mode, "effective":mode,
             });
         }
-        self.window_settings.add_platform_settings(&mut settings);
+        self.window_settings.add_settings(&mut settings);
         settings["language"] = self.window_settings.language_setting(self.configured_language());
         self.invite_policy.add_settings(&mut settings, self.guest);
         settings["breadcrumb_rooms"] = self.visit_setting();
@@ -2124,6 +2124,15 @@ impl Actor {
         if let Command::Register(action) = c {
             ensure!(self.account.is_none(), "already signed in");
             ensure!(self.deployment.setting_defaults.registration != Some(false), "registration is disabled");
+            let debug = self.handle.state.read().unwrap().window_settings.debug_registration == Some(true);
+            if debug {
+                let phase = match &action {
+                    Register::Start { .. } => "start",
+                    Register::Continue(_) => "continue",
+                    Register::Cancel => "cancel",
+                };
+                tracing::debug!(target:"chatrix::debug", "registration: {phase}");
+            }
             let token = match action {
                 Register::Start {
                     server,
@@ -2147,9 +2156,11 @@ impl Actor {
                 .as_mut()
                 .context("start registration first")?;
             if let Some(challenge) = registration.advance(token).await? {
+                if debug { tracing::debug!(target:"chatrix::debug", "registration: challenge"); }
                 return Ok(challenge);
             }
             let account = self.registration.take().unwrap().session.save_registration(&self.data)?;
+            if debug { tracing::debug!(target:"chatrix::debug", "registration: complete"); }
             self.password_reset = None;
             self.attach(account).await;
             return Ok(Value::Null);
@@ -3833,6 +3844,9 @@ impl Actor {
         let handle = self.handle.clone();
         let (items, updates) = timeline.subscribe().await;
         handle.edit(|s| {
+            if s.window_settings.debug_timeline_panel == Some(true) {
+                tracing::debug!(target:"chatrix::debug", "timeline: subscribed with {} rows", items.len());
+            }
             let Some(rows) = source.rows(s) else {
                 return;
             };
@@ -3845,12 +3859,17 @@ impl Actor {
             let mut updates = Box::pin(updates);
             while let Some(batch) = updates.next().await {
                 handle.edit(|s| {
+                    let debug = s.window_settings.debug_timeline_panel == Some(true);
                     if (s.selection.room == id || matches!(source, RowSource::Polls(_)))
                         && let Some(rows) = source.rows(s)
                     {
+                        let changes = batch.len();
                         for diff in batch {
                             diff.map(|item| row(&item, &handle.media, &user))
                                 .apply(rows);
+                        }
+                        if debug {
+                            tracing::debug!(target:"chatrix::debug", "timeline: {changes} changes, {} rows", rows.len());
                         }
                     }
                 });

@@ -199,7 +199,7 @@ export class SettingsExplorer {
           this.placements = await perform("widgetPlacementSettings", this.room, scope, key, JSON.stringify(value));
         } else if (name === "Electron.autoLaunch") {
           await perform("startup", value ?? definition.default);
-        } else if (scope === "platform") {
+        } else if (scope === "platform" || name.startsWith("debug_")) {
           if (value === null) await perform("windowPreference", name);
           else await perform("windowPreference", name, value);
         } else if (name === "showMediaEventIds") {
@@ -320,6 +320,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))
         .when(this.setting[0] === "breadcrumb_rooms", el => el.child(label("Enter up to twenty distinct room IDs, newest first. Use [] to clear visits or null to inherit any legacy list.")))
         .when(this.setting[0] === "breadcrumbs", el => el.child(label("Stored for compatibility. Element 1.12.25 shows recently viewed rooms in search regardless of this switch.")))
+        .when(this.setting[0].startsWith("debug_"), el => el.child(label("Write diagnostic counts or activity to the local console. No message text, account details or passwords are included.")))
         .when(this.setting[0] === "useCustomFontSize", el => el.child(label("Stored for compatibility. Element 1.12.25 uses fontSizeDelta to size text regardless of this switch.")))
         .when(this.setting[0] === "Electron.autoLaunch", el => el.child(label("Start Chatrix when you log in to this desktop. Disabled or null removes the startup entry.")))
         .when(this.setting[0] === "Electron.enableHardwareAcceleration", el => el.child(label("Restart Chatrix to change the renderer.")))
@@ -350,7 +351,7 @@ export class SettingsExplorer {
       return page;
     }
     page.child(label("Filter by setting key")).child(field("Filter settings", this.query));
-    const extra = Object.keys(this.definitions).filter(key => key.startsWith("UIFeature.") || key.startsWith("Electron.")).map(key => [key, key]);
+    const extra = Object.keys(this.definitions).filter(key => key.startsWith("UIFeature.") || key.startsWith("Electron.") || key.startsWith("debug_")).map(key => [key, key]);
     for (const setting of settings.concat(extra).filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
       page.child(button(setting[0], setting[0], cx => { this.setting = setting; cx.notify(); }))
         .child(label("Value: " + display(this.value("global", setting)) + " · In this room: " + display(this.value("effective", setting))));

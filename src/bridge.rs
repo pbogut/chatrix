@@ -553,6 +553,7 @@ pub fn chat(
         "spaceOrder",
         "spaceTreeOverrides",
         "timelineLength",
+        "reportTimelineViewport",
         "readMarkerRow",
         "readMarkerPosition",
         "formatTimestamp",
@@ -707,6 +708,13 @@ pub fn chat(
                 "spaceOrder" => json!(s.space_order()),
                 "spaceTreeOverrides" => json!(s.selection.space_tree_overrides),
                 "timelineLength" => json!(s.timeline_rows().len()),
+                "reportTimelineViewport" => {
+                    if s.window_settings.debug_scroll_panel == Some(true) {
+                        let (first, last, at_end) = (args.integer(0)?, args.integer(1)?, args.boolean(2)?);
+                        tracing::debug!(target:"chatrix::debug", "scroll: visible {first}..{last}, at end: {at_end}");
+                    }
+                    Value::Null
+                }
                 "readMarkerRow" => json!(s.timeline_rows().iter().find(|r| r.divider == Some("read")).map(|r| &r.id)),
                 "readMarkerPosition" => json!(s.read_marker_position()),
                 "timelineNavigation" => json!(s.navigation),

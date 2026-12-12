@@ -11,7 +11,7 @@ import { Spoilers } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
 import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
-import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
+import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus, reportTimelineViewport } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { formatTimestamp } from "chatrix";
@@ -725,6 +725,7 @@ export default class Timeline extends View {
                 page:this.page ?? 0, dwell}).size_full()
              .on_visible_range((range, cx) => {
                if (this.room === room && this.generation === navigation.generation) {
+                 reportTimelineViewport(range.first, range.last, range.atEnd);
                  this.viewport = range;
                  cx.notify();
                }

@@ -29,7 +29,7 @@ fn main() -> Result<()> {
     }
     use tracing_subscriber::{filter::LevelFilter, prelude::*};
     let stderr = tracing_subscriber::fmt::layer().with_writer(std::io::stderr)
-        .with_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "error".into()));
+        .with_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "error,chatrix::debug=debug".into()));
     tracing_subscriber::registry()
         .with(stderr)
         .with(diagnostics::DiagnosticLog.with_filter(LevelFilter::WARN))

@@ -399,6 +399,8 @@ declare module "chatrix" {
   export function timelineItem(index: number): Row | null;
   /** Transient effects for new messages in the active live room. */
   export function roomEffects(): ("confetti" | "fireworks" | "rainfall" | "snowfall" | "spaceinvaders" | "hearts")[];
+  /** Report visible list indices for local scroll diagnostics. Ignored unless debug_scroll_panel is on. */
+  export function reportTimelineViewport(first: number, last: number, atEnd: boolean): void;
   /** Loads preview metadata from the homeserver for links in this event when its room and device settings permit it. */
   export function linkPreviews(roomId: string, eventId: string, expanded: boolean, threadRoot?: string): { hidden: boolean; total: number; cards: { url: string; title: string; description: string; image: MediaRef | null }[] } | null;
   export function composerLinkPreview(roomId: string, threadRoot?: string): { url: string; title: string; description: string; image: MediaRef | null } | null;

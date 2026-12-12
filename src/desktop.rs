@@ -42,6 +42,14 @@ pub enum Language {
 #[serde(default, rename_all = "camelCase")]
 pub struct WindowSettings {
     language: Option<Language>,
+    #[serde(rename = "debug_scroll_panel")]
+    pub debug_scroll_panel: Option<bool>,
+    #[serde(rename = "debug_timeline_panel")]
+    pub debug_timeline_panel: Option<bool>,
+    #[serde(rename = "debug_registration")]
+    pub debug_registration: Option<bool>,
+    #[serde(rename = "debug_animation")]
+    pub debug_animation: Option<bool>,
     warn_before_exit: Option<bool>,
     always_show_menu_bar: Option<bool>,
     hardware_acceleration: Option<bool>,
@@ -66,7 +74,18 @@ impl WindowSettings {
     pub fn hardware_acceleration(self) -> bool { self.hardware_acceleration.unwrap_or(true) }
     pub fn minimize_to_tray(self) -> bool { self.minimize_to_tray.unwrap_or(true) }
 
-    pub fn add_platform_settings(self, settings: &mut Value) {
+    pub fn add_settings(self, settings: &mut Value) {
+        for (key, value) in [
+            ("debug_scroll_panel", self.debug_scroll_panel),
+            ("debug_timeline_panel", self.debug_timeline_panel),
+            ("debug_registration", self.debug_registration),
+            ("debug_animation", self.debug_animation),
+        ] {
+            settings[key] = serde_json::json!({
+                "type":"boolean", "scopes":["device"], "default":false,
+                "device":value, "effective":value.unwrap_or(false),
+            });
+        }
         let defaults = Self::default();
         for (name, value, default) in [
             ("Electron.warnBeforeExit", self.warn_before_exit, defaults.warn_before_exit()),
@@ -98,6 +117,7 @@ impl WindowSettings {
 
     pub fn change(directory: &Path, key: &str, value: Option<bool>) -> Result<Self> {
         let field = match key {
+            "debug_scroll_panel" | "debug_timeline_panel" | "debug_registration" | "debug_animation" => key,
             "Electron.warnBeforeExit" => "warnBeforeExit",
             "Electron.alwaysShowMenuBar" if !cfg!(target_os = "macos") => "alwaysShowMenuBar",
             "Electron.enableHardwareAcceleration" if cfg!(target_os = "linux") => "hardwareAcceleration",

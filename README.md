@@ -104,6 +104,8 @@ Enter `/devtools` to copy the room or thread ID or see how many joined users bel
 
 In **Developer tools > Settings explorer**, filter by key to inspect the global value, the value for that room and each stored override. For switches, enter JSON `true` or `false`. Use `null` to inherit. Shared room defaults require permission to change room state.
 
+Filter for `debug_` to log visible row ranges, timeline updates, chat animations or registration steps to the local console. Each switch defaults to off and applies to this device across sign-out. If you set `RUST_LOG`, include `chatrix::debug=debug` to see these entries.
+
 The explorer also stores `breadcrumbs` and `useCustomFontSize` for compatibility with Element. As in Element 1.12.25, neither switch changes the display. Ctrl+K shows recent rooms and `fontSizeDelta` controls the text size.
 
 The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for compatibility with Element. The pinned Element version stores this flag but does not use it to draw badges.

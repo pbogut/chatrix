@@ -134,6 +134,9 @@ impl super::Backend {
             {
                 return;
             }
+            if s.window_settings.debug_animation == Some(true) {
+                tracing::debug!(target:"chatrix::debug", "animation: started {} chat effects", names.len());
+            }
             s.room_effect = Some(Active {
                 event: event.clone(),
                 names,
@@ -148,6 +151,9 @@ impl super::Backend {
                     .as_ref()
                     .is_some_and(|active| active.event == event)
                 {
+                    if s.window_settings.debug_animation == Some(true) {
+                        tracing::debug!(target:"chatrix::debug", "animation: finished chat effects");
+                    }
                     s.room_effect = None;
                 }
             });

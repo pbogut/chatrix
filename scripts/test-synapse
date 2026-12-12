@@ -132,7 +132,7 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("rc_room_creation: {per_second: 10, burst_count: 30}\n")
 PY
 fi
-if [[ ${1:-} == --registration || ${1:-} == --registration-token ]]; then
+if [[ ${1:-} == --registration || ${1:-} == --registration-token || ${1:-} == --debug-settings ]]; then
     docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - "$1" <<'PY'
 import sys
 with open("/data/homeserver.yaml", "a") as config:
@@ -255,7 +255,7 @@ elif [[ ${1:-} == --stickers || ${1:-} == --sticker-buttons || ${1:-} == --code-
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
-elif [[ ${1:-} == --language || ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --spellcheck-dictionary || ${1:-} == --editor-menu || ${1:-} == --account-menu || ${1:-} == --formatting || ${1:-} == --settings-explorer || ${1:-} == --bandwidth ]]; then
+elif [[ ${1:-} == --language || ${1:-} == --debug-settings || ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --spellcheck-dictionary || ${1:-} == --editor-menu || ${1:-} == --account-menu || ${1:-} == --formatting || ${1:-} == --settings-explorer || ${1:-} == --bandwidth ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

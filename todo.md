@@ -216,6 +216,8 @@ Developer mode adds See room timeline to the space menu. `selectRoom(spaceId)` o
 
 The toolbox and Preferences show separate account and device switches for Developer mode. The device opt-out hid the command in Quick settings across restart while a second device kept it. Reset brought the command back. `--settings-explorer` exchanged 29 account switches with Element, including `developerMode`, `breadcrumbs` and `useCustomFontSize`, in addition to the seven room-scoped keys and three appearance choices.
 
+`--debug-settings` checks the four device debug switches against the local console. It logged visible rows, timeline changes and the start and end of confetti. The second device stayed quiet. Reset stopped those entries while registration logging survived sign-out. The console entries omitted the test messages, passwords, access token and user and device IDs.
+
 `--invites` checks the explorer's Matrix 1.18 and MSC4155 rules separately. Synapse rejected invitations after each block and restart. A nonempty stable policy took priority over the older wildcard. Both editors were locked on Synapse 1.99.
 
 `--analytics` verified both explorer controls with a local collector. Changing the legacy device preference affected only the prompt. Explicit account consent enabled reports after restart. Reset stopped reports while preserving the ID and unrelated fields.

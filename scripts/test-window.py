@@ -207,7 +207,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.start()
 
     def start(self, *args):
-        self.app = subprocess.Popen([BINARY, *args], env=self.env)
+        stderr = None
+        if sys.argv[1:] == ["--debug-settings"]:
+            self.env.pop("RUST_LOG", None)
+            self.data.parent.mkdir(exist_ok=True)
+            self.console = self.data.parent / "console.log"
+            stderr = self.cleanup.enter_context(self.console.open("ab"))
+        self.app = subprocess.Popen([BINARY, *args], env=self.env, stderr=stderr)
         self.cleanup.callback(stop, self.app)
 
         def window():
@@ -558,6 +564,10 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"room_directory": {
             "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--debug-settings"]:
+        from debug_settings_journey import run
+        run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--bandwidth"]:
         from bandwidth_journey import run
         run(alice, lambda name: Desktop(name, root, cleanup), SERVER, ROOM, until)
