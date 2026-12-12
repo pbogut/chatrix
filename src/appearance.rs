@@ -181,6 +181,21 @@ impl CustomTheme {
             ),
             ("brand", "accent-color", "--cpd-color-text-action-accent"),
             (
+                "activityDot",
+                "roomlist-text-color",
+                "--cpd-color-icon-primary",
+            ),
+            (
+                "notificationBadge",
+                "roomlist-text-secondary-color",
+                "--cpd-color-icon-secondary",
+            ),
+            (
+                "highlightBadge",
+                "warning-color",
+                "--cpd-color-icon-critical-primary",
+            ),
+            (
                 "button",
                 "primary-color",
                 "--cpd-color-bg-action-primary-rest",
@@ -1130,6 +1145,17 @@ impl Appearance {
         colors["eventCard"] = if dark { "#1d1f24" } else { "#f0f2f5" }.into();
         colors["messageHighlight"] = if dark { "#25271f" } else { "#fff8e0" }.into();
         colors["critical"] = if dark { "#ff5b65" } else { "#bd0713" }.into();
+        // Element gives counters a light palette even on a dark rail. Activity dots follow the theme.
+        colors["notificationBadge"] = "#656d77".into();
+        colors["highlightBadge"] = "#d51928".into();
+        colors["activityDot"] = if dark {
+            "#ebeef2"
+        } else if *theme == Theme::HighContrast {
+            "#1a1c21"
+        } else {
+            "#1b1d22"
+        }
+        .into();
         colors["brand"] = if dark {
             "#129a78".into()
         } else if *theme == Theme::HighContrast {

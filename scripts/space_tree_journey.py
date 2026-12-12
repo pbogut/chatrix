@@ -131,4 +131,4 @@ def run(app, second_device, server, until):
     until("declining cleared Home's invitation count", lambda: home_count() == before)
     assert app.selected() == chat
     app.see("Grafting")
-    print("PASS: a space's invitation appeared in both its badge and Home. The space badge opened the invitation; declining removed that count and retained the shared room's marked-unread dot and the chat draft.", flush=True)
+    print("PASS: a space's invitation appeared in both its badge and Home. The space badge opened the invitation; declining removed that count and retained the shared room's unread mark and the chat draft.", flush=True)

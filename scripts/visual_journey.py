@@ -112,6 +112,12 @@ def capture_element(page, shot):
             assert (selection["x"], selection["y"]) == (14, 68), selection
             badge = home.get_by_role("button")
             expect(badge).to_have_text("2" if theme == "dark" and view == "home" else "1")
+            expect(badge).to_have_css("background-color", "rgb(213, 25, 40)")
+            box = badge.bounding_box()
+            assert box == {"x":38, "y":64, "width":20, "height":20}, box
+            number = badge.locator(".mx_NotificationBadge_count")
+            expect(number).to_have_css("font-size", "10px")
+            expect(number).to_have_css("line-height", "14px")
             expect(page.locator('.mx_SpaceButton[aria-label="Lab"]').get_by_role("button")).to_have_count(0)
             lab = page.locator('.mx_SpaceButton[aria-label="Lab"]')
             outline = lab.locator(".mx_SpaceButton_selectionWrapper").bounding_box()
@@ -161,6 +167,22 @@ def capture_element(page, shot):
         page.locator(".mx_RoomHeader").get_by_text("Encrypted workshop", exact=True).wait_for()
         page.get_by_text("Encryption enabled", exact=True).first.wait_for()
         capture_sizes(theme, "room")
+    page.locator(".mx_Separator").first.click()
+    page.evaluate("location.hash = '/home'")
+    page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").wait_for()
+    lab = page.locator('.mx_SpaceButton[aria-label="Lab"]')
+    lab.click()
+    workshop = page.get_by_test_id("room-name").filter(has_text="Encrypted workshop")
+    workshop.click(button="right")
+    page.get_by_role("menuitem", name="Mark as unread").click()
+    marked = lab.get_by_role("button")
+    expect(marked).to_have_text("")
+    expect(marked).to_have_css("background-color", "rgb(101, 109, 119)")
+    assert marked.bounding_box() == {"x":38, "y":112, "width":20, "height":20}, marked.bounding_box()
+    workshop.click(button="right")
+    page.get_by_role("menuitem", name="Mark as read", exact=True).click()
+    expect(marked).to_have_count(0)
+    print("PASS: Element showed a solid grey rail counter for a manual unread mark and cleared it on Mark as read.", flush=True)
 
 
 def capture_chatrix(app, output, until):
@@ -300,8 +322,8 @@ def capture_chatrix(app, output, until):
             count = 2 if theme == "dark" and view == "home" else 1
             label = f"Home: {count} notifications, mentions or invitations. Open first unread room"
             bx, by, bw, bh = app.button_bounds(label)
-            color = (255, 91, 101) if theme == "dark" else (189, 7, 19)
-            until("red Home notification badge", lambda: app.color_area(color, f"{bw}x{bh}+{bx}+{by}") > 60)
+            assert (bx, by, bw, bh) == (38, 64, 20, 20), (bx, by, bw, bh)
+            until("red Home notification badge", lambda: app.color_area((213,25,40), "16x16+40+66") > 120)
             assert not any(name.startswith("Lab:") for name in json.loads(app.accessible_controls())), "DM counted outside Home"
             lx, ly, lw, lh = app.button_bounds("Lab")
             assert (lx, ly, lw, lh) == (12, 112, 44, 48) and add_top == 164, (lx, ly, lw, lh, add_top)

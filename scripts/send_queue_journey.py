@@ -21,7 +21,8 @@ def run(alice, bob, api, until):
         until("failed-send state on the room row", room_indicator)
         if expected:
             x, y, w, h = bob.button_bounds(failed_label)
-            until("red failed-send indicator", lambda: bob.color_area((255,91,101), f"{w}x{h}+{x}+{y}") > 50)
+            assert (w, h) == (20, 20)
+            until("red failed-send indicator", lambda: bob.color_area((213,25,40), f"{w}x{h}+{x}+{y}") > 120)
     room = api(alice, "createRoom", "POST", {"name":"Arboretum", "preset":"public_chat"})["room_id"]
     path = "rooms/" + quote(room, safe="") + "/"
     bob.send("/j " + room + " chatrix.test")
@@ -41,12 +42,15 @@ def run(alice, bob, api, until):
     def send_permission(allow):
         api(alice, path + "state/m.room.power_levels", "PUT", original if allow else restricted)
 
-    def menu(word, left, right, action):
+    def menu(word, left, right, action, press=True):
         row = bob.see(word, left=left, right=right)
         bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + int(row["width"]) // 2,
                 int(row["top"]) + int(row["height"]) // 2, "click", 3)
         try:
-            bob.press_button(action)
+            if press:
+                bob.press_button(action)
+            else:
+                bob.button_bounds(action)
         except AssertionError:
             bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/queue-menu.png")
             print(word, row, bob.accessible_controls(), flush=True)
@@ -142,10 +146,9 @@ def run(alice, bob, api, until):
         api(alice, path + "state/m.room.power_levels", "PUT", reaction_limit)
         bob.press_button("React with thumbs up")
         until("reaction picker closed", lambda: "React with thumbs up" not in bob.accessible_controls())
-        row = bob.see(word, left=left, right=right)
-        bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
-        until("reaction parked on " + word, lambda: "Resend 1 reaction(s)" in bob.accessible_controls())
+        # Wait for the rejected echo before measuring the message again.
         failed(True)
+        menu(word, left, right, "Resend 1 reaction(s)", press=False)
         assert not reacted(target)
         api(alice, path + "state/m.room.power_levels", "PUT", original)
         bob.press_button("Resend 1 reaction(s)")

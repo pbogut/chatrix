@@ -7,6 +7,17 @@ import { openRoomSettings, openRoomShare, selectedRoom, setDeviceTheme, isGuest 
 import { rooms, otherRooms, failedSendRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, accountMenuActions, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
+// QuickJS has no Intl.NumberFormat. Keep the full count in the accessible label.
+function compactCount(count, language) {
+  if (count < 1000) return String(count);
+  const polish = language === "pl";
+  const units = polish ? ["tys.", "mln", "mld", "bln"] : ["K", "M", "B", "T"];
+  let value = count / 1000, unit = 0;
+  while (value >= 999.5 && unit < units.length - 1) { value /= 1000; unit++; }
+  const number = String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value));
+  return (polish ? number.replace(".", ",") + "\u00a0" : number) + units[unit];
+}
+
 export default class Spaces extends View {
   init(_, cx) {
     this.spaceFocus = new Map();
@@ -240,23 +251,27 @@ export default class Spaces extends View {
     }
     return {count, level, target};
   }
-  notificationBadge(space, {count, level, target}, colors) {
+  notificationBadge(space, {count, level, target}, {colors, language}, icon, expanded, avatarRight) {
     const label = space.name + ": " + (level === 4 ? "failed sends" : count ? `${count} notifications`
       : level === 2 ? "marked unread" : "unread activity")
       + (level === 3 ? ", mentions or invitations" : "") + (level === 4 ? ". Open failed room" : ". Open first unread room");
+    const dot = level === 1;
+    const symbol = level === 4 ? "!" : count ? compactCount(count, language) : "";
+    const width = dot ? 14 : symbol.length < 3 ? 20 : Math.max(30, 6 * symbol.length + 6);
     return Button.new("notifications-" + space.id).accessibility_label(label).tooltip(label)
       .flex_none().items_center().justify_center()
-      .rounded(12).bg(level >= 3 ? colors.critical : level === 2 ? colors.brand : colors.muted)
-      .text_color("#ffffff").text_size(12).font_semibold().cursor_pointer()
-      .when(!!count, el => el.min_w(18).h(18).px(4))
-      .when(!count, el => el.w(10).h(10).border(2).border_color(colors.rail))
-      .focus(el => el.border(2).border_color(colors.accent))
+      .w(width).h(dot ? 14 : 20).rounded(10).border(dot ? 3 : 2).border_color(colors.rail)
+      .bg(dot ? colors.activityDot : level >= 3 ? colors.highlightBadge : colors.notificationBadge)
+      .text_color("#ffffff").text_size(10).line_height("14px").font_semibold().cursor_pointer()
+      .when(icon && !expanded, el => el.absolute().top(dot ? 5 : 0).right(dot ? 13 : 9))
+      .when(icon && expanded, el => el.absolute().top(dot ? 3 : 0).left(avatarRight + (dot ? 4 : 8) - width))
+      .focus(el => el.border_color(colors.accent))
       .on_click((_, cx) => {
         cx.stop_propagation();
         selectSpace(space.id);
         if (target.membership === "invited") showRoomListPage({invitation:target.id});
         else selectRoom(target.id);
-      }).when(!!count, el => el.child(level === 4 ? "!" : count > 99 ? "99+" : String(count)));
+      }).when(!!symbol, el => el.child(symbol));
   }
   render(cx) {
     const prefs = sidebar();
@@ -375,7 +390,8 @@ export default class Spaces extends View {
                  .child(groupIcon ? div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
                     .child(svg("shipped/icons/" + groupIcon + ".svg").w(18).h(18)) : avatar(s.avatar, s.name, s.id, size, true))))
                .when(!icon || expanded, el => el.child(div().truncate().child(s.name)));
-               const row = h_flex().id("branch-" + key).relative().flex_none().items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
+              const indent = expanded ? Math.min(path.length - 1, 4) * 8 : 0;
+              const row = h_flex().id("branch-" + key).relative().flex_none().items_center().pl(indent)
                .when(icon && !expanded, el => el.mx(-8).justify_center())
               .on_key_down((e, cx) => {
                 if (e.modifiers.alt || e.modifiers.platform || e.modifiers.control || e.modifiers.shift) return;
@@ -404,10 +420,8 @@ export default class Spaces extends View {
               return row.child(home ? this.homeContext(entry, prefs, colors, t)
                 : s.space ? this.spaceContext(entry, s, key, colors, appearance.developerMode) : entry)
                .when(!expanded && !!toggle, el => el.child(toggle))
-               .when(notifications.get(s.id).level > 0, el => el.child(this.notificationBadge(s, notifications.get(s.id), colors)
-                 .when(icon && !expanded, badge => badge.absolute().top(1).right(8))
-                 .when(icon && expanded, badge => badge.absolute().top(3)
-                   .left(Math.min(path.length - 1, 4) * 8 + (children.length ? 14 : 0) + size - 8))));
+               .when(notifications.get(s.id).level > 0, el => el.child(this.notificationBadge(
+                 s, notifications.get(s.id), appearance, icon, expanded, indent + (children.length ? 14 : 0) + 2 + size)));
           }))
           .when(hasMore, el => el.child(Button.new("more-spaces").child("More spaces").on_click((_, cx) => {
             this.treeLimit += 128; cx.notify();

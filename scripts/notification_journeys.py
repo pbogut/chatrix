@@ -409,13 +409,16 @@ def grouped_invitations(alice, bob, api, until, rules, feed, notified):
 
 def room_activity(alice, bob, api, until):
     import json
-    def badge(state, color=None):
+    def badge(state):
         label = "Home: " + state + ". Open first unread room" if state else None
         until("Home badge " + (state or "cleared"), lambda: next((name for name in
             json.loads(bob.accessible_controls()) if name.startswith("Home:")), None) == label)
-        if color:
+        if state:
             x, y, w, h = bob.button_bounds(label)
-            until("Home badge colour", lambda: bob.color_area(color, f"{w}x{h}+{x}+{y}") > 15)
+            dot = state == "unread activity"
+            color = (235,238,242) if dot else (213,25,40) if "mentions" in state else (101,109,119)
+            assert w == h == (14 if dot else 20), (label, x, y, w, h)
+            until("Home badge colour", lambda: bob.color_area(color, f"{w}x{h}+{x}+{y}") > (30 if dot else 120))
         return label
     def menu():
         label = next(name for name in json.loads(bob.accessible_controls())
@@ -451,26 +454,26 @@ def room_activity(alice, bob, api, until):
         bob.see("Encrypted", left=440)
     preference("activity")
     bob.see("Orchard", left=70, right=438)
-    badge("unread activity", (163,170,178))
+    badge("unread activity")
     menu()
     bob.press_button("Set low priority for Orchard")
     badge(None)
     menu()
     bob.press_button("Restore priority for Orchard")
-    badge("unread activity", (163,170,178))
+    badge("unread activity")
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.see("Encrypted", left=440)
     bob.click("Unreads", left=70, right=438)
     bob.see("Orchard", left=70, right=438)
-    badge("unread activity", (163,170,178))
+    badge("unread activity")
     preference("default")
     until("reset hid the quiet room", lambda: not visible())
     badge(None)
     bob.enable_device_tools()
     bob.edit_device_only("Notifications.showbold", True, "true")
-    badge("unread activity", (163,170,178))
+    badge("unread activity")
     bob.see("Orchard", left=70, right=438)
     path = bob.data / bob.session()["store"] / "appearance.json"
     assert json.loads(path.read_text())["feature_hidebold"] is False
@@ -484,10 +487,10 @@ def room_activity(alice, bob, api, until):
     events = {n["event"]["event_id"] for n in api(bob,"notifications?limit=30")["notifications"]}
     assert mention in events and quiet not in events
     print("PASS: changing room list activity revealed a quiet unread room, persisted across restart and reset without hiding a subsequent mention", flush=True)
-    label = badge("1 notifications, mentions or invitations", (255,91,101))
+    label = badge("1 notifications, mentions or invitations")
     bob.type_message("HomeCounterDraft")
     bob.press_button("Expand spaces")
-    badge("1 notifications, mentions or invitations", (255,91,101))
+    badge("1 notifications, mentions or invitations")
     until("Home badge keyboard focus", lambda:
           bob.accessible_controls("--focus-if-present", label).strip() == "focused")
     until("Home badge owns focus before Enter", lambda: label in json.loads(bob.accessible_controls("--focused")))
@@ -501,7 +504,7 @@ def room_activity(alice, bob, api, until):
     bob.see("HomeCounterDraft", left=440)
     menu()
     bob.press_button("Mark Orchard as unread")
-    badge("marked unread", (18,154,120))
+    badge("marked unread")
     menu()
     bob.press_button("Notifications for Orchard")
     bob.press_button("Mute")
@@ -512,7 +515,7 @@ def room_activity(alice, bob, api, until):
     bob.press_button("Filter by Unreads")
     bob.button_bounds("Orchard, muted", 68, 440)
     print("PASS: muting Orchard replaced the green counter with a bell and kept the manually marked room in Unreads.", flush=True)
-    print("PASS: Home's activity dot respected low priority, restart and reset. The expanded badge opened a mention with Enter and cleared after reading. Mark unread showed green; muting cleared it. The original draft survived.", flush=True)
+    print("PASS: Home's activity dot respected low priority, restart and reset. The expanded badge opened a mention with Enter and cleared after reading. Mark unread showed a solid grey counter; muting cleared it. The original draft survived.", flush=True)
 
 
 def thread_activity(alice, bob, other, api, until):
