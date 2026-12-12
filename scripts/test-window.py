@@ -4110,6 +4110,11 @@ with ExitStack() as cleanup:
         print("PASS: bulk rejection and acceptance changed room memberships, kept the chat open and left space invitations pending", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--privacy"]:
+        alice.all_rooms()
+        alice.press_button("Room Options")
+        alice.press_button("Show message previews: off")
+        def previews():
+            return {r["text"] for r in alice.words(enlarged=True, region=(68, 438))}
         bob = Desktop("bob", root, cleanup)
         bob.login()
         laptop = Desktop("laptop", root, cleanup)
@@ -4119,14 +4124,19 @@ with ExitStack() as cleanup:
         laptop.see("anyone")
         bob.send("Campion")
         alice.see("Campion", left=440)
+        until("Bob's encrypted room preview", lambda: "Campion" in previews())
         alice.open_member("bob")
         alice.click("Ignore", left=800)
         laptop.see("Unignore")
         alice.click("Close", left=800)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/ignored-previews.png")
+        until("ignore also removed Bob's room previews", lambda: {"Campion", "Welcome", "bob:"}.isdisjoint(previews()))
         bob.send("Nightshade")
         bob.see("Nightshade", left=440)
+        assert "Nightshade" not in previews()
         alice.send("Hawthorn")
         alice.see("Hawthorn", left=440)
+        until("own preview after ignoring Bob", lambda: "Hawthorn" in previews())
         assert not any(w["text"] == "Nightshade" for w in alice.words())
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
@@ -4139,6 +4149,8 @@ with ExitStack() as cleanup:
         alice.click("chat")
         bob.send("Cyclamen")
         alice.see("Cyclamen", left=440)
+        until("Bob's preview after unignore", lambda: "Cyclamen" in previews())
+        print("PASS: ignore removed the encrypted and DM previews. Alice's own text and Bob's next message after unignore both appeared.", flush=True)
         print("PASS: ignore hid the sender's new message, survived restart and synced unignore from another device", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--chat-export"]:
