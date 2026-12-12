@@ -52,6 +52,8 @@ export default class Members extends View {
     this.optionItems = Array.from({length:5}, () => cx.focus_handle());
     this.widgetCancel = cx.focus_handle();
     this.widgetTrigger = cx.focus_handle();
+    cx.bind_keys(["escape", "tab", "shift-tab"].map(keystroke =>
+      ({keystroke, action:"dismiss-widget-menu", context:"ChatrixWidgetMenu"})));
     cx.bind_keys([{keystroke:"escape", action:"cancel-widget-removal", context:"WidgetRemoval"}]);
     this.pinCancel = cx.focus_handle();
     this.pinTrigger = cx.focus_handle();
@@ -198,6 +200,46 @@ export default class Members extends View {
         if (event.source !== "mouse") toggle(!open, cx);
       }, "open-thread-options").when(open, el => el.bg(prefs.colors.field)))
       .content(actionMenu(actions, this.optionItems, cx => toggle(false, cx), prefs, t));
+  }
+  widgetOptions(room, widget, maximised, trigger, prefs, t) {
+    const scope = this.panelScope;
+    const {id, eventId} = widget;
+    const open = scope.options === eventId;
+    const close = (cx, restore = true) => {
+      if (scope.options !== eventId) return;
+      scope.options = null;
+      if (restore) this.widgetTrigger.focus();
+      cx.notify();
+    };
+    const entry = div().relative().flex_none().id("options-" + eventId)
+      .on_hover(over => {
+        if (over) scope.hovered = eventId;
+        else if (scope.hovered === eventId) scope.hovered = null;
+      })
+      .child(trigger.when(!open, el => el.tooltip(t("Options")))
+        .when(scope.trigger === eventId, el => el.track_focus(this.widgetTrigger))
+        .on_click((_, cx) => {
+          if (open) return close(cx);
+          scope.trigger = scope.options = eventId;
+          this.optionItems[0].focus();
+          cx.notify();
+        }));
+    if (!open) return entry;
+    const actions = [];
+    if (maximised) actions.push(["Minimise", null, cx => this.run(cx, () => setRoomWidgetPinned(room, id, false))]);
+    if (widgetScreenshotEvent() === eventId) actions.push(["Take screenshot", null, cx => this.run(cx, () => takeWidgetScreenshot(room, eventId))]);
+    if (widget.canEditInManager) actions.push(["Edit", null, () => openIntegrationManager(room, eventId)]);
+    if (widget.canRevokeLoad) actions.push(["Revoke permissions", null, cx => this.run(cx, () => revokeRoomWidgetLoad(room, id, eventId))]);
+    actions.push(["Remove for everyone", null, cx => {
+      scope.removal = eventId; this.error = ""; this.widgetCancel.focus(); cx.notify();
+    }]);
+    // Align the top of the menu with the row, 8 px left of its 24 px trigger.
+    return entry.child(Popup.new("widget-menu", div()).absolute().top(0).right(32).anchor("top_right")
+      .content(actionMenu(actions, this.optionItems, close, prefs, t)
+        .key_context("ChatrixWidgetMenu").on_action("dismiss-widget-menu", (_, cx) => close(cx))
+        .on_mouse_down_out((_, cx) => {
+          if (scope.hovered !== eventId) close(cx, false);
+        })));
   }
   pinMenu(room, row, canUnpin, prefs, t) {
     const anchor = this.pinOptions;
@@ -533,7 +575,6 @@ export default class Members extends View {
       const empty = !widgets?.items.length;
       const add = t("Add extensions");
       const cancel = cx => { scope.removal = null; this.widgetTrigger.focus(); cx.notify(); };
-      const screenshot = widgetScreenshotEvent();
       return root.pt(0).pb(0).when(empty, el => this.emptyBackground(el, prefs))
         .child(this.panelHeader(prefs, t, t("Extensions")))
         .child(v_flex().id("widget-list").flex_1().min_h(0).overflow_y_scrollbar().mt(24).ml(-12).mr(-2).px(16)
@@ -555,20 +596,6 @@ export default class Members extends View {
             const full = !pinned && widgets.pinned.length >= 3;
             const {id, name, eventId} = widget;
             const pinLabel = `${t(pinAction)} ${name} ${id}` + (full ? ": " + t("Unpin another widget first").toLowerCase() : "");
-            const actions = [];
-            if (maximised) actions.push(["Minimise", null, cx => this.run(cx, () => setRoomWidgetPinned(room.id, id, false))]);
-            if (screenshot === eventId) actions.push(["Take screenshot", null, cx => this.run(cx, () => takeWidgetScreenshot(room.id, eventId))]);
-            if (widget.canEditInManager) actions.push(["Edit", null, () => openIntegrationManager(room.id, eventId)]);
-            if (widget.canRevokeLoad) actions.push(["Revoke permissions", null, cx => this.run(cx, () => revokeRoomWidgetLoad(room.id, id, eventId))]);
-            actions.push(["Remove for everyone", null, cx => {
-              scope.removal = scope.trigger = eventId; this.error = ""; this.widgetCancel.focus(); cx.notify();
-            }]);
-            const open = scope.options === eventId;
-            const toggle = (show, cx) => {
-              if (show) scope.options = eventId;
-              else if (scope.options === eventId) scope.options = null;
-              cx.notify();
-            };
             const icon = (key, label, glyph) => Button.new(key).accessibility_label(label).w(24).h(40).flex_none()
               .cursor_pointer().items_center().justify_center().text_color(colors.secondaryIcon)
               .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
@@ -581,12 +608,8 @@ export default class Members extends View {
                 .on_click((_, cx) => this.run(cx, () => openRoomWidget(room.id, eventId)))
                 .child(widgetAvatar(widget))
                 .child(div().min_w(0).font_medium().text_size(15 + fontDelta).line_clamp(2).text_ellipsis().child(name)))
-              .when(widgets.canEdit, row => row.child(Popover.new("options-" + eventId).open(open).on_open_change(toggle)
-                .anchor("right_center").track_focus(this.optionItems[0])
-                .trigger(icon("more-" + id, t("Extension options: {name} {id}", widget), "more").tooltip(t("Options"))
-                  .when(scope.trigger === eventId, el => el.track_focus(this.widgetTrigger))
-                  .on_click((event, cx) => { if (event.source !== "mouse") toggle(!open, cx); }))
-                .content(div().pr(8).child(actionMenu(actions, this.optionItems, cx => toggle(false, cx), prefs, t)))))
+              .when(widgets.canEdit, row => row.child(this.widgetOptions(room.id, widget, maximised,
+                icon("more-" + id, t("Extension options: {name} {id}", widget), "more"), prefs, t)))
               .child(icon("pin-" + id, pinLabel, "pin-solid").tooltip(t(full ? "Unpin another widget first" : pinAction))
                 .disabled(!!this.busy || full).when(pinned, el => el.text_color(colors.accent))
                 .on_click((_, cx) => this.run(cx, () => setRoomWidgetPinned(room.id, id, !pinned))));

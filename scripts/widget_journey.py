@@ -212,8 +212,15 @@ def run(app, server, until, open_element, other_device):
     placement = current["Widgets.layout"]["widgets"][selected]
     assert placement["container"] == "right" and placement["notes"] == "Rose" and current["garden"] == "Dahlia"
     bob.click("Close", left=800)
-    bob.press_button("Pinned widget: Custom")
-    bob.see("Extensions", left=800)
+    def expanded_card():
+        bounds = bob.accessible_controls("--bounds", "Pinned widget: Custom").strip()
+        if bounds:
+            x, y, w, h = json.loads(bounds)
+            if x + w > 1000:
+                return x + w // 2, y + h // 2
+    x, y = until("pinned card filled the space left by Extensions", expanded_card)
+    bob.xdo("mousemove", "--window", bob.window, x, y, "click", 1)
+    bob.button_bounds("Add extensions", 800, 1120)
     assert "Unpin Custom " + other in json.loads(bob.accessible_controls())
     print("PASS: a new shared layout superseded Bob's unpin. His next unpin referenced the new layout and kept the other widget pinned, the nested field and the unrelated setting.", flush=True)
     target = next(i for i, widget in saved.items() if widget["url"] == url)
@@ -221,7 +228,13 @@ def run(app, server, until, open_element, other_device):
     x, y, w, h = app.button_bounds(options, 800, 1120)
     assert (x, w, h) == (1038, 24, 40) and y in (173, 213), (x, y, w, h)
     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
-    app.press_button("Remove for everyone")
+    assert app.button_bounds("Revoke permissions") == [x - 207, y + 16, 198, 44]
+    app.xdo("key", "Tab")
+    until("Tab dismissed Options", lambda: "Remove for everyone" not in json.loads(app.accessible_controls()))
+    until("Tab returned focus to Options", lambda: options in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
+    mx, my, mw, mh = app.button_bounds("Remove for everyone")
+    app.xdo("mousemove", "--window", app.window, mx + mw // 2, my + mh // 2, "click", 1)
     app.button_bounds("Cancel removal")
     app.xdo("key", "Escape")
     until("Escape cancelled removal", lambda: "Delete widget" not in json.loads(app.accessible_controls()))
