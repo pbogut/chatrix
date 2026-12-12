@@ -94,6 +94,8 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--message-source` matched the encrypted and decrypted event IDs for Nectarine, its intermediate edit Clementine and the latest edit Mandarin. Developer mode exposed each source read-only. Close restored focus to the selected version. Redacting Clementine closed its viewer and kept the two surviving versions.
 
+Turning developer mode off invalidates pending inspections. In `--message-source`, a delayed response for Clementine could no longer open after the account setting went off and back on. Turning it off while viewing Mandarin returned to the edit history.
+
 `--element-messages` showed Birch's pin badge in the room and its thread. The badge started at x=865 in both thread panels and measured 26 px high in Chatrix and 26.5 px in Element. `--message-selection` checked that cancelling left the reply unmarked and unpinning removed its badge.
 
 `--pins` opened Juniper and Foxglove from a bulk pin notice. Clicking the unpin link highlighted Juniper while the panel kept Foxglove. Enter on the next notice highlighted Linden and kept PinDraft.

@@ -661,6 +661,10 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"room_directory": {
             "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--message-source"]:
+        from message_source_journey import run
+        run(alice, Desktop("bob", root, cleanup), until, SERVER)
+        sys.exit(0)
     if sys.argv[1:] == ["--pins"]:
         from pin_journey import run
         run(alice, SERVER, until, cleanup)
@@ -1749,12 +1753,6 @@ with ExitStack() as cleanup:
         bob = Desktop("bob", root, cleanup)
         bob.login()
         run(alice, bob, SERVER, root, until)
-        sys.exit(0)
-    if sys.argv[1:] == ["--message-source"]:
-        from message_source_journey import run as check_source
-        bob = Desktop("bob", root, cleanup)
-        bob.login()
-        check_source(alice, bob, until, SERVER)
         sys.exit(0)
     if sys.argv[1:] == ["--pin-media"]:
         from pin_media_journey import run

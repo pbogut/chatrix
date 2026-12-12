@@ -21,6 +21,8 @@ pub(super) struct Target {
     row: String,
     event_id: String,
     can_remove: bool,
+    #[serde(skip)]
+    can_inspect: bool,
     edited_at: Option<u64>,
     revision: u64,
 }
@@ -43,6 +45,13 @@ impl State {
             target.edited_at = message.edited_at;
             target.can_remove = !self.guest && self.rooms.iter().find(|room| room.id == target.room)
                 .is_some_and(|room| if message.own { room.can_redact_own } else { room.can_redact_others });
+            let can_inspect = self.appearance.developer_mode(&self.preferences, &self.setting_defaults);
+            // Re-enabling developer mode must not revive an earlier request.
+            if target.can_inspect && !can_inspect {
+                self.edit_revision = self.edit_revision.wrapping_add(1);
+                target.revision = self.edit_revision;
+            }
+            target.can_inspect = can_inspect;
             self.edit_history = Some(target);
         }
     }
@@ -53,8 +62,7 @@ impl State {
 
     pub fn edit_source_revision(&self, room: &str, row: &str) -> Option<u64> {
         let target = self.edit_history.as_ref()?;
-        (target.room == room && target.row == row
-            && self.appearance.developer_mode(&self.preferences, &self.setting_defaults))
+        (target.room == room && target.row == row && target.can_inspect)
             .then_some(target.revision)
     }
 
@@ -83,7 +91,7 @@ impl Backend {
                 Some(Target {
                     room: room.to_owned(), row: row.to_owned(),
                     event_id: message.event_id.clone()?, edited_at: message.edited_at,
-                    can_remove: false, revision: s.edit_revision,
+                    can_remove: false, can_inspect: false, revision: s.edit_revision,
                 })
             });
         });

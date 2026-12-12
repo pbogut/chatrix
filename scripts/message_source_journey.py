@@ -1,12 +1,27 @@
 import json
 import os
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path
-from urllib.parse import quote
+from threading import Event
+from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
+from room_loading_journey import matrix_proxy
+from session_record_journey import account_data
 
 
 def run(alice, bob, until, server):
+    pending, release = Event(), Event()
+    held = None
+    def intercept(path, body):
+        if held and unquote(path).endswith("/event/" + held):
+            pending.set()
+            assert release.wait(45)
+    proxy = alice.cleanup.enter_context(ExitStack())
+    alice.login(server=matrix_proxy(server, proxy, intercept))
+    alice.cleanup.callback(release.set)
+    bob.login()
+
     def menu(app, text, action=None, left=440):
         if text == "Changed the room topic":
             def topic_change():
@@ -24,8 +39,11 @@ def run(alice, bob, until, server):
             until("message menu open", lambda: "View source" in json.loads(app.accessible_controls()))
 
     def copy(label):
+        subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"waiting for copy", env=alice.env, check=True)
         alice.press_button("Copy " + label)
-        return alice.run("xclip", "-selection", "clipboard", "-o").stdout
+        return until("copied " + label, lambda:
+                     (text := alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
+                     and text != "waiting for copy" and text)
 
     def read_encrypted(text):
         menu(alice, text, "View source")
@@ -97,6 +115,31 @@ def run(alice, bob, until, server):
 
     open_edits()
     assert not any(label.startswith("View source") for label in json.loads(alice.accessible_controls()))
+    session = alice.session()["session"]
+    settings = account_data(server, session, "im.vector.web.settings")
+    def history_without_source():
+        keys = json.loads(alice.accessible_controls())
+        return (any(key.startswith("Remove edit at ") for key in keys)
+                and not any(key.startswith("View source") for key in keys))
+    def developer(enabled):
+        account_data(server, session, "im.vector.web.settings", {**settings, "developerMode":True} if enabled else settings)
+        if enabled:
+            alice.button_bounds("View source of edit 2")
+        else:
+            until("history reloaded without source actions", history_without_source)
+    developer(True)
+    held = middle
+    alice.press_button("View source of edit 2")
+    assert pending.wait(10)
+    developer(False)
+    developer(True)
+    release.set()
+    alice.see("Original", left=740, right=930)
+    alice.press_button("View source of edit 1")
+    assert copy("event ID") == second
+    developer(False)
+    alice.button_bounds("Close message edits")
+    print("PASS: disabling developer mode discarded a pending Clementine request even after re-enabling it. Disabling it again closed Mandarin's source and kept history open.", flush=True)
     alice.xdo("key", "Escape")
     alice.enable_device_tools()
     open_edits()
@@ -160,8 +203,6 @@ def run(alice, bob, until, server):
     alice.click("DM", left=70, right=438)
     until("opened Workshop DM", lambda: "Room info: Workshop DM" in json.loads(alice.accessible_controls()))
 
-    from session_record_journey import account_data
-    session = alice.session()["session"]
     def developer_settings():
         alice.xdo("key", "ctrl+comma")
         alice.press_button("Preferences")
@@ -255,16 +296,15 @@ def run(alice, bob, until, server):
     alice.press_button("Close")
     print("PASS: for a message with no decryption key the source viewer showed the ciphertext and identified the unavailable decrypted source.", flush=True)
 
-    container = os.environ["CHATRIX_TEST_CONTAINER"]
-    subprocess.run(["docker", "stop", "-t", "1", container], check=True)
-    try:
-        menu(alice, "Mandarin", "View source")
-        cached = json.loads(copy("cached event source"))
-        assert cached["event_id"] == second and cached["content"]["m.new_content"]["body"] == "Mandarin"
-        controls = json.loads(alice.accessible_controls())
-        assert all("original event source" not in key for key in controls)
-        alice.press_button("Close")
-        alice.see("DraftWillow", left=440)
-    finally:
-        subprocess.run(["docker", "start", container], check=True)
-    print("PASS: with Synapse stopped, View source labelled the edited message as cached and kept the draft.", flush=True)
+    proxy.close()
+    # The offline banner moves the timeline when the last long poll finishes.
+    until("Alice offline", lambda: "Offline" in json.loads(alice.accessible_controls("--status")), timeout=50)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/offline-source.png")
+    menu(alice, "Mandarin", "View source")
+    cached = json.loads(copy("cached event source"))
+    assert cached["event_id"] == second and cached["content"]["m.new_content"]["body"] == "Mandarin", (first, second, cached)
+    controls = json.loads(alice.accessible_controls())
+    assert all("original event source" not in key for key in controls)
+    alice.press_button("Close")
+    alice.see("DraftWillow", left=440)
+    print("PASS: while offline, View source labelled the edited message as cached and kept the draft.", flush=True)
