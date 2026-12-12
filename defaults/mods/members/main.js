@@ -461,6 +461,7 @@ export default class Members extends View {
       if (this.panelScope) this.clearPeopleSearch();
       this.invite = null;
       this.infoCursor = null;
+      this.topicCollapsed = false;
       if (panel === "info") this.infoScroll.scroll_to_item(0);
       this.panelScope = {room:id, panel};
       this.error = "";
@@ -1181,6 +1182,22 @@ export default class Members extends View {
       };
       const picture = avatar(room.avatar, room.name, room.dmPartner || room.id, 80);
       const pictureLabel = t("View room picture: {name}", {name:room.name});
+      const collapsed = !!room.topic && this.topicCollapsed;
+      const topic = () => {
+        const label = t(collapsed ? "Expand room topic" : "Collapse room topic");
+        const text = div().flex_1().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
+          .line_height(`${20 + fontDelta}px`);
+        if (collapsed) {
+          const preview = room.formattedTopic ? messageSpoilers(room.formattedTopic, []).text : room.topic;
+          text.line_clamp(2).text_ellipsis().child(preview.replace(/\s+/g, " ").trim());
+        } else if (room.formattedTopic) {
+          text.child(TextView.html("room-topic-" + room.id, room.formattedTopic).scrollable(false)
+            .text_size(13 + fontDelta).text_color(colors.muted));
+        } else text.child(room.topic);
+        return h_flex().mt(16).w_full().px(12).items_start().child(text)
+          .child(this.panelButton(collapsed ? "chevron-right" : "chevron-down", label, colors,
+            cx => { this.topicCollapsed = !collapsed; cx.notify(); }, "toggle-topic").w(24).h(24));
+      };
       return root.pt(0).pb(0)
         .child(h_flex().flex_none().mx(-12).px(16).h(64).items_center().gap(12).border_b(1).border_color(colors.panelDivider)
           .child(control("search-messages", t("Search messages…"), () => showRoomSearch(true))
@@ -1195,22 +1212,22 @@ export default class Members extends View {
             .child(room.avatar ? Button.new("room-info-picture").accessibility_label(pictureLabel).tooltip(pictureLabel)
               .w(80).h(80).rounded(40).cursor_pointer().focus(el => el.border(2).border_color(colors.accent))
               .on_click(() => openRoomAvatar(room.id)).child(picture) : picture)
-            .child(div().mt(16).mb(4).text_center().font_semibold().text_size(23 + fontDelta)
+            .child(div().mt(16).mb(4).max_w_full().text_center().font_semibold().text_size(23 + fontDelta)
+              .line_clamp(2).text_ellipsis().tooltip(room.name)
               .line_height(`${32 + fontDelta}px`).child(room.name))
-            .when(!!room.canonicalAlias, el => el.child(div().text_center().text_size(13 + fontDelta).text_color(colors.muted).child(room.canonicalAlias)))
+            .when(!!room.canonicalAlias, el => el.child(div().max_w_full().text_center().font_semibold().text_size(13 + fontDelta)
+              .line_clamp(2).text_ellipsis().tooltip(room.canonicalAlias).text_color(colors.muted).child(room.canonicalAlias)))
             .child(h_flex().w_full().mt(16).justify_center().flex_wrap().gap(8)
               .when(!room.direct && room.access.join === "public", el => el.child(badge("Public room", "public")))
               .when(room.access.encrypted && !warning, el => el.child(badge("Encrypted", "lock")))
               .when(room.access.encrypted === false, el => el.child(badge("Unencrypted", "unencrypted")))
               .when(warning, el => el.child(badge("Untrusted", "alert")))
               .when(!!history, el => el.child(badge(history, historyIcon))))
-            .when(!!room.topic, el => el.child(div().mt(16).child(room.formattedTopic ?
-              TextView.html("room-topic-" + room.id, room.formattedTopic).scrollable(false).text_size(14 + fontDelta).text_color(colors.text) :
-              div().text_size(14 + fontDelta).child(room.topic))))
-            .when(!guest && room.access.canEditTopic, el => {
+            .when(!!room.topic, el => el.child(topic()))
+            .when(!guest && room.access.canEditTopic && !collapsed, el => {
               const label = t(room.topic ? "Edit topic" : "Add topic");
               return el.child(control("topic", label, () => openRoomSettings(room.id, "topic"))
-                .mt(16).min_h(22).items_center().text_size(13 + fontDelta).child(div().underline().child(label)));
+                .mt(room.topic ? 8 : 16).min_h(22).items_center().text_size(13 + fontDelta).child(div().underline().child(label)));
             }))
           .when(!guest, el => el.child(section()
             .child(menuRow(Toggle.new("favourite").pressed(room.favourite).accessibility_label(t("Favourite"))

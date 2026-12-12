@@ -35,6 +35,8 @@ If a toolbar extends over another row, put `.item_hover_action("tools:" + row.id
 
 Pass `true` as the second argument to `item_hover_action` to keep the toolbar below the top edge of the list. If the toolbar fits in the viewport, GPUI moves it down just far enough to show it. The row keeps its original height and scroll position.
 
+Use `.line_clamp(2).text_ellipsis()` to limit wrapped text to two lines. `line_clamp` takes a positive whole number. For a single unwrapped line, use `.truncate()`.
+
 To anchor a popup to a button in a virtual row, use `.item_action(key, true)`. The list's `.on_item_click((key, cx, bounds) => …)` receives the button's `x`, `y`, `width` and `height` in window coordinates, including when activated by keyboard. Save those bounds and render the popup outside the row. Ordinary row clicks and actions without the second argument omit `bounds`.
 
 The room and thread Options menus keep the toolbar on the original row while focus moves into the popup. On Escape, restore the row key as well as the button's focus handle. Otherwise a pointer outside the list can leave the next render without a toolbar to focus.

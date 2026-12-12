@@ -149,6 +149,7 @@ const PARAM_STYLES: &[(&str, &str)] = &[
         "Sets the background painted behind the text itself.",
     ),
     ("text_size", "Sets the font size."),
+    ("line_clamp", "Limits wrapped text to a positive whole number of lines."),
     ("font_family", "Sets the font family."),
     (
         "font_weight",
@@ -491,6 +492,15 @@ pub fn apply_param(
         "text_size" => refinement.text_size(absolute!()),
         "font_family" => refinement.font_family(arg(args, 0, name)?.as_str()?.to_owned()),
         "font_weight" => refinement.font_weight(font_weight(number!(), name)?),
+        "line_clamp" => {
+            let lines = number!();
+            if lines < 1. || lines.fract() != 0. {
+                return Err(ShellError::runtime(
+                    "`line_clamp` expects a positive whole number",
+                ));
+            }
+            refinement.line_clamp(lines as usize)
+        }
         // Line height is the one length whose bare number is a multiplier, not
         // pixels: `line_height(1.45)` means 1.45x the font size everywhere else
         // in the industry, and 1.45px is never what anyone meant. A string

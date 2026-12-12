@@ -1193,12 +1193,25 @@ with ExitStack() as cleanup:
         shot("details")
         alice.press_button("Add topic")
         alice.see("General", buttons=True)
-        alice.xdo("type", "Orchids")
-        alice.see("Orchids")
+        alice.xdo("type", "Orchids and other spring flowers from the workshop. Bring a pot and a label for your Camellia")
+        alice.see("Camellia")
         alice.press_button("Save changes")
         until("topic saved", lambda: "Save changes" not in json.loads(alice.accessible_controls()))
         alice.press_button("Back to chat")
         alice.see("Orchids", left=800)
+        alice.see("Camellia", left=800)
+        before = alice.button_bounds("Favourite", 800, 1120)[1]
+        alice.click_room_action("Collapse room topic")
+        alice.button_bounds("Expand room topic")
+        shot("details-collapsed")
+        # The timeline introduction still offers Edit topic.
+        assert not alice.accessible_controls("--bounds", "Edit topic", "800", "1120").strip()
+        assert not any("Camellia" in w["text"] for w in alice.words(region=(800, 1120)))
+        assert alice.button_bounds("Favourite", 800, 1120)[1] <= before - 45
+        alice.press_button("Expand room topic")
+        alice.see("Camellia", left=800)
+        assert alice.button_bounds("Favourite", 800, 1120)[1] == before
+        print("PASS: collapsing the room topic hid the last line and Edit. Expanding restored both and the menu position.", flush=True)
         alice.press_button("Edit topic")
         alice.see("General", buttons=True)
         alice.xdo("key", "ctrl+a", "type", "Irises")

@@ -629,6 +629,8 @@ The room list replaces the dot with a 16 px badge for low priority, video or pub
 
 `--visual` checks that both clients show "alice invited bob" and that Chatrix aligns the invitation with the creator. `--reference` expands and collapses the creation summary beside People, then checks the encryption and history badges in Room info. `--moderation` checks the visible removal, ban, unban and invitation withdrawal notices and their stored reasons. All six `--membership-events` checks passed, including independent resets and a second device.
 
+Room info opens with the topic expanded. In `--reference`, collapsing a long topic left two lines and hid Edit in the panel. Expanding it restored the last line, Edit and the original position of Favourite. The timeline kept its own Edit action.
+
 The collapsed summary and membership notices use 14 px pictures. Expanding hides the summary picture and text. In both themes at 1120 and 640 px, `--visual` measured Bob's receipt 2 px above his join picture in both clients. Chatrix's invitation and join pictures start 21 px apart. The join picture opens Bob's profile.
 
 Ban notices hide the affected name until the reader selects "a user". The reason stays visible. Selecting the name hides it again. Each ban has its own reveal state, which clears on changing rooms or loading a different timeline.
