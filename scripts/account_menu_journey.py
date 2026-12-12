@@ -105,7 +105,21 @@ def run(app, until):
     until("original room", lambda: app.selected() == room)
     app.see("Marigold!", left=440)
 
-    app.press_button("Expand spaces")
+    app.xdo("mousemove", "--window", app.window, 560, 400)
+    x, y, w, h = app.button_bounds("Expand spaces")
+    assert (y, w, h) == (19, 18, 18) and x + w <= 68, (x, y, w, h)
+    def toggle_visible():
+        return app.color_area((16, 19, 23), f"{w}x{h}+{x}+{y}") < 200
+    until("toggle hidden away from the rail", lambda: not toggle_visible())
+    app.xdo("mousemove", "--window", app.window, 26, 90)
+    until("hovering Home revealed the toggle", toggle_visible)
+    app.xdo("mousemove", "--window", app.window, 560, 400)
+    until("leaving the rail hid the toggle", lambda: not toggle_visible())
+    focus("Expand spaces")
+    until("keyboard focus revealed the toggle", toggle_visible)
+    app.xdo("key", "Return")
+    app.button_bounds("Collapse spaces")
+    print("PASS: hovering Home or focusing Expand spaces revealed the rail toggle. Enter expanded the rail.", flush=True)
     focus("Account menu")
     app.xdo("key", "Return")
     focused("My profile")

@@ -289,19 +289,22 @@ export default class Spaces extends View {
       .track_focus(this.accountItems[index]).justify_start().cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
       .on_click((_, cx) => { showAccountMenu(false); action(cx); }).child(title);
-    return v_flex().size_full().bg(colors.rail).border_r(1).border_color(colors.border)
+    return v_flex().id("space-rail").size_full().bg(colors.rail).border_r(1).border_color(colors.border)
+      .on_hover((hovered, cx) => { this.railHovered = hovered; cx.notify(); })
       .when(!!activeRow, el => el.on_action("focus-active-space", () => {
         this.spaceFocus.get(activeRow.key)?.focus();
       }))
-       .p(8).gap(8).text_color(colors.text).text_size(16 + fontDelta)
-         .child(h_flex().items_center().justify_between().child(Popover.new("user-menu").open(accountMenuOpen())
+       .pl(9).pr(8).pt(12).pb(12).text_color(colors.text).text_size(16 + fontDelta)
+         .child(h_flex().relative().flex_none().items_center().h(36).mb(16)
+          .when(!expanded, el => el.pl(9)).when(expanded, el => el.pr(16))
+          .child(Popover.new("user-menu").open(accountMenuOpen())
             .track_focus(this.accountItems[me && !guest ? 0 : 1])
            .on_open_change(open => showAccountMenu(open))
            .trigger(Button.new("account").items_center().justify_start().gap(8).rounded(8).cursor_pointer().tooltip("Account menu").accessibility_label("Account menu")
              .hover(el => el.bg(colors.selected)).focus(el => el.border(2).border_color(colors.accent))
              .on_click(event => { if (event.source !== "mouse") showAccountMenu(!accountMenuOpen()); })
             .child(avatar(me?.avatar, me?.name || "Account", me?.id || "Account", 36))
-            .when(expanded, el => el.child(div().truncate().child(me?.name || "Account"))))
+            .when(expanded, el => el.max_w(148).child(div().min_w(0).truncate().child(me?.name || "Account"))))
           .content(v_flex().w(220).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
             .on_key_down((event, cx) => {
               if (!["up", "down", "home", "end"].includes(event.key)) return;
@@ -325,9 +328,13 @@ export default class Spaces extends View {
              .when(accountActions.feedback, el => el.child(item("feedback", "Feedback", 5, () => openSettings("feedback"))))
               .child(item("all-settings", "All settings", 6, () => openSettings()))))
           .child(Button.new("expand-spaces").accessibility_label(toggleLabel).tooltip(toggleLabel)
-            .w(16).h(20).flex_none().cursor_pointer().rounded(8).hover(el => el.bg(colors.selected))
-            .on_click(() => expandSpaceRail(!expanded)).child(expanded ? "‹" : "›")))
-      .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
+            .absolute().top(7).right(-8).w(18).h(18).items_center().justify_center().rounded(9)
+            .cursor_pointer().bg(colors.listMuted).text_color(colors.rail)
+            .opacity(expanded || this.railHovered ? 1 : 0)
+            .hover(el => el.opacity(1).bg(colors.text)).focus(el => el.opacity(1).bg(colors.accent))
+            .on_click(() => expandSpaceRail(!expanded))
+            .child(svg(`shipped/icons/chevron-${expanded ? "left" : "right"}.svg`).w(18).h(18))))
+      .child(v_flex().id("space-scroll").flex_1().min_h(0).overflow_y_scrollbar().pb(16)
            .when(!expanded, el => el.mx(-8).px(8))
            .children(rows.map(({space:s, path, key, open, children}) => {
               const home = s.id === "home-space";
@@ -337,6 +344,7 @@ export default class Spaces extends View {
               .when(this.spaceFocus.has(key), el => el.track_focus(this.spaceFocus.get(key)))
              .when(expanded, el => el.gap(8)).when(!expanded, el => el.flex_col().items_start())
              .flex_1().min_w(0).justify_start().px(2).py(6).rounded(8).cursor_pointer().text_size((expanded ? 16 : 12) + fontDelta)
+             .when(!icon, el => el.min_h(40).justify_center().items_center())
              .bg(s.id === active ? colors.selected : colors.rail).hover(el => el.bg(colors.field))
               .focus(el => el.border(2).border_color(colors.accent))
                .when(icon && !expanded, el => el.flex_none().w(44).h(48).p(0).items_center().justify_center()
@@ -351,7 +359,7 @@ export default class Spaces extends View {
                  .child(groupIcon ? div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
                     .child(svg("shipped/icons/" + groupIcon + ".svg").w(18).h(18)) : avatar(s.avatar, s.name, s.id, size, true))))
                .when(!icon || expanded, el => el.child(div().truncate().child(s.name)));
-              const row = h_flex().id("branch-" + key).relative().items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
+               const row = h_flex().id("branch-" + key).relative().flex_none().items_center().pl(expanded ? Math.min(path.length - 1, 4) * 8 : 0)
                .when(icon && !expanded, el => el.mx(-8).justify_center())
               .on_key_down((e, cx) => {
                 if (e.modifiers.alt || e.modifiers.platform || e.modifiers.control || e.modifiers.shift) return;
@@ -389,7 +397,7 @@ export default class Spaces extends View {
             this.treeLimit += 128; cx.notify();
           })))
            .when(!!this.treeError, el => el.child(this.treeError))
-           .child(h_flex().w_full().when(!expanded, el => el.justify_center())
+            .child(h_flex().w_full().flex_none().py(4).when(!expanded, el => el.justify_center())
              .child(Button.new("add-space").accessibility_label("Create space").tooltip("Create a space")
                .h(40).flex_none().rounded(8).items_center().text_color(colors.text).cursor_pointer()
                .when(!expanded, el => el.w(40).justify_center())
@@ -400,7 +408,7 @@ export default class Spaces extends View {
                .when(expanded, el => el.child("Create a space")))))
        .when(hasRoomPanel(), el => el.child(h_flex().w_full().when(!expanded, el => el.justify_center())
          .child(this.threadMenu(appearance, roomMap, expanded))))
-      .child(h_flex().w_full().mb(4).when(!expanded, el => el.justify_center())
+       .child(h_flex().w_full().mt(12).when(!expanded, el => el.justify_center())
         .child(this.quickSettings(appearance, expanded)));
   }
 }

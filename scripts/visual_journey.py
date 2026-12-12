@@ -109,6 +109,7 @@ def capture_element(page, shot):
             selection = home.locator(".mx_SpaceButton_selectionWrapper").bounding_box()
             assert (icon["width"], icon["height"]) == (18, 18)
             assert (selection["width"], selection["height"]) == (40, 40)
+            assert (selection["x"], selection["y"]) == (14, 68), selection
             badge = home.get_by_role("button")
             expect(badge).to_have_text("2" if theme == "dark" and view == "home" else "1")
             expect(page.locator('.mx_SpaceButton[aria-label="Lab"]').get_by_role("button")).to_have_count(0)
@@ -117,6 +118,7 @@ def capture_element(page, shot):
             avatar = lab.locator(".mx_SpaceButton_avatarWrapper").bounding_box()
             assert (outline["width"], outline["height"]) == (40, 40)
             assert (avatar["width"], avatar["height"]) == (32, 32)
+            assert (avatar["x"], avatar["y"]) == (18, 120), avatar
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
@@ -269,13 +271,15 @@ def capture_chatrix(app, output, until):
                           lambda: app.color_area((18, 154, 120), badge_area) > 180)
                 else:
                     assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
-            for label in ("Thread activity centre", "Quick settings"):
+            assert app.button_bounds("Account menu") == [18, 12, 36, 36]
+            for label, top in (("Thread activity centre", 652), ("Quick settings", 696)):
                 x, y, w, h = app.button_bounds(label)
-                assert (w, h) == (32, 32)
+                assert (x, y, w, h) == (18, top, 32, 32), (label, x, y, w, h)
                 color = (163,170,178) if theme == "dark" else (81,89,99)
                 until("visible rail icon: " + label, lambda: app.color_area(color, f"{w}x{h}+{x}+{y}") > 60)
             x, y, w, h = app.button_bounds("Create space")
-            assert (w, h) == (40, 40)
+            assert (x, w, h) == (14, 40, 40), (x, y, w, h)
+            add_top = y
             def add_ink():
                 # The 1.5 px strokes are antialiased in linear colour space.
                 # Count contrasting pixels rather than requiring opaque text colour.
@@ -290,7 +294,7 @@ def capture_chatrix(app, output, until):
                 print("Create space bounds:", (x, y, w, h), "ink pixels:", add_ink(), flush=True)
                 raise
             x, y, w, h = app.button_bounds("Home")
-            assert (w, h) == (44, 48), (x, y, w, h)
+            assert (x, y, w, h) == (12, 64, 44, 48), (x, y, w, h)
             home_color = (163,170,178) if theme == "dark" else (81,89,99)
             until("visible Home icon", lambda: app.color_area(home_color, f"18x18+{x+13}+{y+15}") > 60)
             count = 2 if theme == "dark" and view == "home" else 1
@@ -300,7 +304,7 @@ def capture_chatrix(app, output, until):
             until("red Home notification badge", lambda: app.color_area(color, f"{bw}x{bh}+{bx}+{by}") > 60)
             assert not any(name.startswith("Lab:") for name in json.loads(app.accessible_controls())), "DM counted outside Home"
             lx, ly, lw, lh = app.button_bounds("Lab")
-            assert (lw, lh) == (44, 48)
+            assert (lx, lw, lh) == (12, 44, 48) and add_top == ly + 52, (lx, ly, lw, lh, add_top)
             if view == "room":
                 color = (236,237,239) if theme == "dark" else (23,25,28)
                 until("selected space outline", lambda: app.color_area(color, f"40x40+{lx+2}+{ly+4}") > 180)
