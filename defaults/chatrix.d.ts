@@ -435,6 +435,7 @@ declare module "chatrix" {
   export function loadEarlierHistory(roomId: string): Promise<void>;
   /** Reveal an event in a joined room. Loads its surrounding history if needed. */
   export function openTimelineEvent(roomId: string, eventId: string): Promise<void>;
+  /** Jump to m.fully_read or, if absent, the room receipt captured on entry. */
   export function openReadMarker(roomId: string): Promise<void>;
   /** Visible marker row index, estimated side of an unloaded marker, or null if unset. */
   export function readMarkerPosition(): number | "before" | "after" | null;

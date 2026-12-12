@@ -3787,12 +3787,18 @@ impl Actor {
             let widgets = widgets::list(&room, &self.deployment, &self.handle).await?;
             Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?, widgets))
         };
-        let read_marker = navigation::ReadMarker::load(&room).await;
+        let read_marker = if same_room {
+            navigation::ReadMarker::load(&room).await
+        } else {
+            navigation::ReadMarker::initial(&timeline).await
+        };
         let trust = dm_trust::read(&room).await.unwrap_or_default();
         self.active = None;
         self.handle.edit(|s| {
             s.dm_trust = trust;
-            s.read_marker = read_marker;
+            if !same_room || read_marker.is_some() {
+                s.read_marker = read_marker;
+            }
             s.context_profiles = profiles;
             // Building the timeline resolves missing encryption state. A quiet
             // private room may not get another sync update after we open it.
@@ -4155,7 +4161,10 @@ impl Actor {
                     let widgets = widgets::list(room, &self.deployment, &self.handle).await?;
                     self.handle.edit(|s| {
                         s.dm_trust = trust;
-                        s.read_marker = read_marker;
+                        if read_marker.is_some() && s.read_marker != read_marker {
+                            s.read_marker = read_marker;
+                            s.filtered_rows.take();
+                        }
                         s.room_widgets = widgets;
                         s.update_managed_widgets(&self.deployment.integration_manager);
                         s.members = people;

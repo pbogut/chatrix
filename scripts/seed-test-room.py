@@ -175,6 +175,11 @@ if sys.argv[5:] == ["--element-previews"]:
             "msgtype":"m.image", "body":body, "url":upload_swatch(tokens[sender], color),
             "info":{"w":64,"h":64,"mimetype":"image/png"},
         }, tokens[sender])
+if sys.argv[5:] == ["--read-markers"]:
+    prefix = "rooms/" + quote(dm, safe="") + "/"
+    prior = api("PUT", prefix + "send/m.room.message/previous",
+                {"msgtype":"m.text", "body":"Rosemary"}, tokens[1])["event_id"]
+    api("POST", prefix + "receipt/m.read.private/" + quote(prior, safe=""), {}, tokens[0])
 if sys.argv[5:] == ["--search"]:
     for target, body in [(dm, "Amber Sequoia"), (outside, "Amber Sycamore")]:
         api("PUT", "rooms/" + quote(target, safe="") + "/send/m.room.message/amber",

@@ -19,7 +19,7 @@ def run(app, laptop, until, server):
     peer = api("login", "POST", {"type":"m.login.password", "identifier":{"type":"m.id.user", "user":"bob"},
                                  "password":"chatrix-test-password"})["access_token"]
     app.click("DM", left=70, right=438)
-    app.see("Welcome", left=440)
+    until("initial divider at the private receipt", lambda: "Read up to here" in json.loads(app.accessible_controls("--status")))
     room = app.selected()
     session = app.session()["session"]
     path = "rooms/" + quote(room, safe="") + "/"
@@ -54,6 +54,17 @@ def run(app, laptop, until, server):
             "Value: " + str(effective), "Value in this room: " + str(effective)
         }.issubset(set(json.loads(app.accessible_controls("--status")))))
         app.press_button("Back to settings list")
+    welcome = api(path + "messages?dir=b&limit=1", token=peer)["chunk"][0]
+    app.run("import", "-window", app.window, os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "initial-marker.png"))
+    assert welcome["content"]["body"].startswith("Welcome ")
+    until("public receipt advanced past Rosemary", lambda: welcome["event_id"] in receipt())
+    assert "Read up to here" in json.loads(app.accessible_controls("--status"))
+    words = {w["text"]:int(w["top"]) for w in app.words(region=(440, 800), enlarged=True)}
+    top, bottom = words["Rosemary"], words["Welcome"]
+    assert bottom > top and app.color_area((0, 122, 98), f"240x{bottom-top}+480+{top}") == 480, words
+    until("first fully-read marker at Welcome", lambda: "Read up to here" not in json.loads(app.accessible_controls("--status")))
+    assert marker() == welcome["event_id"]
+    print("PASS: without m.fully_read, the private receipt placed the divider at Rosemary. It stayed after the public receipt advanced and cleared at Welcome.", flush=True)
     app.type_message("/devtools", left=440)
     app.press_button("Send message")
     app.press_button("Developer mode: off")

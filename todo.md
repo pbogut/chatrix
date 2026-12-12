@@ -268,7 +268,9 @@ The explorer also edits `scrollToBottomOnMessageSent`. `--send-scroll` enables i
 
 The explorer's numeric `autocompleteDelay` control exposes only device editing. `--autocomplete-delay` rejects booleans, strings, negative numbers, fractions and overflow without changing saved preferences. A 2400 ms delay survives restart while a second device keeps the default. Reset with `null` restores the 900 ms deployment value. The measured first suggestions were 0.98 s, 3.20 s, 0.97 s and 1.58 s respectively, including capture overhead.
 
-All six `--read-markers` checks pass. The two-pixel line has an accessible "Read up to here" label and disappears at the live end. At 3200/7200 ms, the visible and offscreen markers advanced after 4.40/7.55 seconds, independently of receipts. Restart retains both overrides; a second device keeps its defaults. Explorer reset with `null` restores the deployment's 1600/4800 ms values in Preferences and preserves the draft.
+`--read-markers` checks the two-pixel "Read up to here" line between Rosemary and Welcome. If the room has no `m.fully_read`, the initial divider uses the user's receipt on entry. It stays there when the public receipt advances and disappears when the fully-read marker reaches the live end.
+
+At 3200/7200 ms, the visible and offscreen markers advanced after 4.40/7.55 seconds, independently of receipts. Restart retains both overrides; a second device keeps its defaults. Explorer reset with `null` restores the deployment's 1600/4800 ms values in Preferences and preserves the draft.
 
 All six `--timezone` checks pass with the 15 px day separators. Honolulu split two messages at midnight, Tokyo grouped them on one day and disabling relative dates restored full dates after restart.
 
