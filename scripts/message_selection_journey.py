@@ -126,6 +126,8 @@ def run(alice, bob, until, server):
         alice.xdo("mousemove", "--window", alice.window,
                   int(bounds["left"]) + int(bounds["width"]) // 2, int(bounds["top"]) + int(bounds["height"]) // 2, "click", 3)
         alice.press_button(action)
+        if action == "Edit":
+            alice.button_bounds("Confirm Edit", 800, 1120)
     def prompt_input(label):
         x, y, width, _ = until("thread prompt", lambda: json.loads(alice.accessible_controls("--bounds", label).strip() or "null"))
         alice.xdo("mousemove", "--window", alice.window, x + width // 2, y - 18, "click", 1)

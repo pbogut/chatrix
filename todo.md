@@ -368,6 +368,8 @@ The room composer grows with its draft through content-sized layout blocks. `--f
 
 `--historical-profiles` compares Marigold before and after the sender changes her name and picture. Switching to historical profiles in Element restores the old sender in Chatrix's room timeline. The thread keeps the current sender and the membership notice keeps its old picture. Restart preserves the device override and the room draft.
 
+`--visual` checks Bob's sender color in Element and Chatrix, then opens his profile from his name. In Modern layout at both window sizes the name, message and room introduction line up. The mention highlight extends 64 px into the avatar column. `--timestamps` checks the compact and IRC layouts independently.
+
 Opening Saffron by permalink shows Juniper's earlier name and blue picture even though neither membership change is in view. Chatrix reads the member state from the existing `/context` response. Switching back to current profiles shows Sorrel in pink.
 
 `--message-selection` copies parts of two messages in display order. It quotes a word at the saved room caret and a formatted reply in its own thread. The peer receives both edits, and the room draft survives the thread send. Whitespace can be copied but not quoted.

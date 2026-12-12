@@ -53,6 +53,8 @@ def capture_element(page, shot):
                 sender = page.locator(".mx_EventTile_highlight .mx_DisambiguatedProfile_displayName").first
                 expect(sender).to_have_text("bob")
                 expect(sender).to_have_css("color", "rgb(254, 132, 162)" if theme == "dark" else "rgb(159, 8, 80)")
+                assert sender.bounding_box()["x"] - line.bounding_box()["x"] == 64
+                assert sender.bounding_box()["x"] == page.locator(".mx_NewRoomIntro h2").bounding_box()["x"]
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_have_count(0)
             if view == "room":
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_contain_text("2")
@@ -158,6 +160,10 @@ def capture_chatrix(app, output, until):
                     app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-{width}-mention-failure.png"))
                     print("Mention bounds:", message, "highlight pixels:", app.color_area(color, area), flush=True)
                     raise
+                ax, ay, aw, ah = app.button_bounds("View sender profile: bob")
+                assert (aw, ah) == (30, 30) and x - ax == 56, (x, ax, aw, ah)
+                assert sx == x and abs(int(message["left"]) - x) <= 2, (x, sx, message)
+                assert app.color_area(color, f"60x12+{x-62}+{message['top']}") > 550
             if view == "room":
                 x, y, w, h = app.button_bounds("View room picture: Encrypted workshop")
                 assert (w, h) == (52, 52)

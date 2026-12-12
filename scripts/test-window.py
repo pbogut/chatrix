@@ -57,6 +57,21 @@ def stop(process):
         process.wait(timeout=10)
 
 
+def clocks(device):
+    # At 12 px Tesseract merges the IRC clock with the adjacent avatar.
+    # Read the chat at 3x and the isolated clock column at the same scale.
+    image = subprocess.check_output(["import", "-window", device.window, "png:-"], env=device.env)
+    for crop in ("370x560+440+90", "68x560+453+90"):
+        png = subprocess.run(["convert", "png:-", "-crop", crop, "+repage", "-resize", "300%", "png:-"],
+                             input=image, capture_output=True, check=True).stdout
+        text = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11"],
+                              input=png, capture_output=True, check=True).stdout.decode().lower()
+        times = re.findall(r"\b\d{1,2}:\d{2}(?:am|pm)?\b", text)
+        if times:
+            return set(times)
+    return set()
+
+
 class Desktop:
     def __init__(self, name, root, cleanup):
         self.name = name
@@ -4126,19 +4141,6 @@ with ExitStack() as cleanup:
         alice.send("Timekeeper")
         for device in [alice, laptop]:
             device.see("Timekeeper", left=440)
-        def clocks(device):
-            # At 12 px Tesseract merges the IRC clock with the adjacent avatar.
-            # Read the chat at 3x and the isolated clock column at the same scale.
-            image = subprocess.check_output(["import", "-window", device.window, "png:-"], env=device.env)
-            for crop in ("370x560+440+90", "68x560+453+90"):
-                png = subprocess.run(["convert", "png:-", "-crop", crop, "+repage", "-resize", "300%", "png:-"],
-                                     input=image, capture_output=True, check=True).stdout
-                text = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11"],
-                                      input=png, capture_output=True, check=True).stdout.decode().lower()
-                times = re.findall(r"\b\d{1,2}:\d{2}(?:am|pm)?\b", text)
-                if times:
-                    return set(times)
-            return set()
         def setting(device, page, control):
             device.open_settings()
             device.click(page)
@@ -6206,7 +6208,7 @@ with ExitStack() as cleanup:
             alice.click("Appearance")
             alice.click("IRC")
             alice.click("chat")
-            until("IRC time column", lambda: any(re.match(r"\d{1,2}:\d{2}$", r["text"]) for r in alice.words()))
+            until("IRC time column", lambda: clocks(alice))
             alice.open_settings()
             alice.click("Appearance")
             alice.click("Modern")
@@ -6222,7 +6224,7 @@ with ExitStack() as cleanup:
             alice.type_room_draft("FernDraft")
             alice.edit_setting("layout", "Account", "irc", "group")
             alice.edit_setting("layout", "Device", None, "irc")
-            until("account IRC after device reset", lambda: any(re.match(r"\d{1,2}:\d{2}$", r["text"]) for r in alice.words()))
+            until("account IRC after device reset", lambda: clocks(alice))
             alice.edit_setting("layout", "Account", None, "group")
             alice.see("FernDraft", left=440)
             print("PASS: the local Modern layout took priority over account IRC. Clearing the device revealed the IRC clock and clearing the account restored Modern with the draft intact.", flush=True)

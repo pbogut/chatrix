@@ -687,6 +687,7 @@ export default class Timeline extends View {
       const stateNotice = r.stateEventType && layout !== "irc";
       const encryption = !!r.encryptionChange && layout !== "irc";
       const highlighted = r.highlighted && r.id !== this.highlight;
+      const wideGroup = layout === "group" && !tight && !stateNotice;
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const body = v_flex().min_w(0).max_w_full()
            .when(encryption, el => el.flex_1().items_center())
@@ -704,6 +705,7 @@ export default class Timeline extends View {
               .when(showTime, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(clock))))
             .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
+             .when(wideGroup && highlighted, line => line.ml(-64).pl(64))
              .when(r.emote, el => el.child("* " + name))
              .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                 .child(stateNoticeContent(r, name, currentName, t, layout === "irc" ? "" : clock, colors, this.revealedBans))
@@ -729,6 +731,15 @@ export default class Timeline extends View {
                 .child("Seen by " + readers.map(m => m.name).join(", ") + (more ? ` and ${more} more` : ""))));
           });
       const size = stateNotice ? 16 : compact ? 22 : 30;
+      if (wideGroup) {
+        // The name and all continuations line up with the room introduction.
+        // Paint the avatar after the highlight, which extends into its gutter.
+        return h_flex().id(r.id).relative().pl(inset).pr(showReadReceipts ? 112 : 32)
+          .pt(grouped ? 0 : 18).pb(2).when(r.id === this.highlight, el => el.bg(colors.selected))
+          .child(body)
+          .when(!grouped, el => el.child(div().absolute().left(26).top(14)
+            .child(senderAvatar(r, name, size, colors, t))));
+      }
       return h_flex().id(r.id).items_start().gap(layout === "irc" ? ircGap : stateNotice || compact ? 6 : 10).px(rowPadding).py(stateNotice || compact || grouped || layout === "irc" ? 1 : 5)
         .when(r.id === this.highlight, el => el.bg(colors.selected))
         .when(bubble && r.own, el => el.justify_end())
