@@ -233,7 +233,8 @@ pub struct Appearance {
     pub room_timelines: std::collections::BTreeMap<String, crate::preferences::TimelineVisibility>,
     pub theme: Theme,
     pub match_system_theme: Option<bool>,
-    pub compact: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compact: Option<bool>,
     pub font_delta: i8,
     pub font: String,
     pub use_system_font: Option<bool>,
@@ -403,6 +404,15 @@ impl Appearance {
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
         let layout = account.layout.or(defaults.layout).unwrap_or_default();
+        let modern = self.layout.unwrap_or(layout) == crate::preferences::MessageLayout::Group;
+        settings.insert(
+            "useCompactLayout".into(),
+            serde_json::json!({
+                "type":"boolean", "scopes":["device"], "default":false,
+                "device":self.compact, "effective":modern && self.compact.unwrap_or(false),
+                "locked":!modern, "lockReason":"Compact layout requires the Modern message layout.",
+            }),
+        );
         let images = account
             .image_size
             .or(defaults.image_size)
@@ -970,7 +980,7 @@ impl Appearance {
             .or(defaults.show_stickers_button)
             .unwrap_or(true);
         serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme == Theme::System,
-            "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
+            "dark":dark,"compact":self.compact.unwrap_or(false) && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),
             "ircDisplayNameWidth":self.irc_width(room),
             "imageSize":image_size,"imageSizeInherited":account.image_size.is_none(),
@@ -1168,6 +1178,7 @@ impl Appearance {
             | "dontSendTypingNotifications"
             | "showTypingNotifications"
             | "showHiddenEventsInTimeline"
+            | "useCompactLayout"
             | "sendReadReceipts"
             | "ctrlFForSearch"
             | "SpotlightSearch.showNsfwPublicRooms"
@@ -1192,6 +1203,7 @@ impl Appearance {
                     "dontSendTypingNotifications" => &mut next.dont_send_typing,
                     "showTypingNotifications" => &mut next.show_typing,
                     "showHiddenEventsInTimeline" => &mut next.show_hidden_events_in_timeline,
+                    "useCompactLayout" => &mut next.compact,
                     "sendReadReceipts" => &mut next.send_receipts,
                     "ctrlFForSearch" => &mut next.ctrl_f_for_search,
                     "SpotlightSearch.showNsfwPublicRooms" => &mut next.show_nsfw_public_rooms,
@@ -1223,7 +1235,6 @@ impl Appearance {
                     Some(value.parse()?)
                 };
             }
-            "compact" => next.compact = value.parse()?,
             "feature_bridge_state" => {
                 next.bridge_state = if value.is_empty() {
                     None
@@ -1319,7 +1330,7 @@ impl Appearance {
                 next = Self {
                     theme: Theme::System,
                     match_system_theme: None,
-                    compact: false,
+                    compact: None,
                     font_delta: 0,
                     font: String::new(),
                     use_system_font: None,

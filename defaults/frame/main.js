@@ -929,7 +929,7 @@ export default class Account extends View {
         .child(h_flex().gap(8).children([["Modern","group"], ["Bubbles","bubble"], ["IRC","irc"]].map(([name,value]) =>
           button(value, (p.layout === value ? "✓ " : "") + name, cx => set(cx, "layout", value)))))
         .when(!p.layoutInherited, el => el.child(button("inherit-layout", "Use account layout", cx => set(cx, "layout", ""))))
-        .when(p.layout === "group", el => el.child(button("density", p.compact ? "Compact layout: on" : "Compact layout: off", cx => set(cx, "compact", !p.compact))))
+        .when(p.layout === "group", el => el.child(button("density", p.compact ? "Compact layout: on" : "Compact layout: off", cx => set(cx, "useCompactLayout", !p.compact))))
         .child(label("Timeline image size · account"))
         .child(h_flex().gap(8).children([["Default", "normal"], ["Large", "large"]].map(([name, value]) =>
           button(value, (images.accountEffective === value ? "✓ " : "") + name, cx => synced(cx, "Images.size", value)))))
