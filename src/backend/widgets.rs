@@ -9,6 +9,8 @@ use crate::widget_viewer::loadable_url;
 pub(super) const STATE_TYPE: &str = "im.vector.modular.widgets";
 const LAYOUT_EVENT: &str = "io.element.widgets.layout";
 const ALLOWED_EVENT: &str = "im.vector.setting.allowed_widgets";
+const PINNED: &str = "Widgets.pinned";
+const LAYOUT: &str = "Widgets.layout";
 pub(super) const PROVISIONING_EVENT: &str = "im.vector.setting.integration_provisioning";
 
 pub(super) async fn provisioning(client: &matrix_sdk::Client) -> Result<Option<bool>> {
@@ -157,8 +159,99 @@ async fn definitions(room: &Room) -> Result<Vec<Widget>> {
     Ok(items)
 }
 
+async fn cached_placements(room: &Room) -> Result<(Value, Value)> {
+    let account = room.client().account().account_data_raw(crate::preferences::EVENT.into()).await?
+        .map(|r| r.deserialize_as_unchecked()).transpose()?.unwrap_or(Value::Null);
+    let personal = room.account_data(crate::preferences::EVENT.into()).await?
+        .map(|r| r.get_field::<Value>("content")).transpose()?.flatten().unwrap_or_default();
+    Ok((account, personal))
+}
+
+fn inherit_placements(account: &Value, mut personal: Value) -> Value {
+    for key in [PINNED, LAYOUT] {
+        if personal[key].is_null() && account[key].is_object() {
+            personal[key] = account[key].clone();
+        }
+    }
+    personal
+}
+
+fn validate_placements(key: &str, value: &Value) -> Result<()> {
+    let map = value.as_object().context("enter a widget map")?;
+    if key == PINNED {
+        ensure!(map.iter().all(|(id, v)| !id.is_empty() && v.is_boolean()), "enter a boolean for each widget");
+        return Ok(());
+    }
+    if let Some(id) = map.get("overrides") {
+        matrix_sdk::ruma::EventId::parse(id.as_str().context("expected a layout event ID")?)?;
+    }
+    let Some(widgets) = map.get("widgets") else { return Ok(()) };
+    let mut center = false;
+    for (id, placement) in widgets.as_object().context("expected a widgets object")? {
+        ensure!(!id.is_empty() && placement.is_object(), "invalid widget placement");
+        if let Some(container) = placement.get("container") {
+            ensure!(matches!(container.as_str(), Some("top" | "right" | "center")), "unknown widget container");
+            if container == "center" {
+                ensure!(!center, "only one widget can occupy the center");
+                center = true;
+            }
+        }
+        if let Some(index) = placement.get("index") {
+            ensure!(index.is_i64(), "enter an integer widget index");
+        }
+        for field in ["width", "height"] {
+            if let Some(percent) = placement.get(field) {
+                ensure!(percent.as_f64().is_some_and(|v| (0.0..=100.0).contains(&v)), "invalid widget percentage");
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn placement_settings(
+    room: &Room, scope: &str, key: &str, input: &str, writable: bool,
+) -> Result<Value> {
+    use crate::preferences::{EVENT, save_settings, server_settings};
+    use matrix_sdk::ruma::serde::Raw;
+    let (account, personal) = if scope == "read" {
+        cached_placements(room).await?
+    } else {
+        ensure!(writable, "widget settings are unavailable");
+        ensure!(matches!(key, PINNED | LAYOUT) && matches!(scope, "account" | "personal"), "invalid widget setting");
+        let value: Value = serde_json::from_str(input)?;
+        if !value.is_null() {
+            validate_placements(key, &value)?;
+        }
+        let mut account = server_settings(&room.client()).await?;
+        let mut personal = super::media_policy::room_account_content(room, EVENT).await?;
+        let target = if scope == "account" { &mut account } else { &mut personal };
+        if value.is_null() {
+            target.remove(key);
+        } else {
+            target.insert(key.into(), value);
+        }
+        if scope == "account" {
+            save_settings(&room.client(), &account).await?;
+        } else {
+            room.set_account_data_raw(EVENT.into(), Raw::new(&personal)?.cast_unchecked()).await?;
+        }
+        (Value::Object(account), Value::Object(personal))
+    };
+    let mut settings = json!({});
+    for (key, kind) in [(PINNED, "booleanMap"), (LAYOUT, "widgetLayout")] {
+        let global = account[key].as_object().cloned().unwrap_or_default();
+        settings[key] = json!({
+            "type":kind, "scopes":["personal","account"], "default":{},
+            "account":account[key], "personal":personal[key], "global":global,
+            "effective":personal[key].as_object().unwrap_or(&global),
+            "locked":!writable, "lockReason":"Widget placement requires a signed-in account and widgets enabled by the deployment.",
+        });
+    }
+    Ok(settings)
+}
+
 fn personal_layout<'a>(settings: &'a Value, shared: &Value) -> Option<&'a Value> {
-    let layout = settings.get("Widgets.layout")?;
+    let layout = settings.get(LAYOUT)?;
     (shared["event_id"].is_null() || layout["overrides"] == shared["event_id"]).then_some(layout)
 }
 
@@ -171,7 +264,7 @@ fn container(widget: &Widget, settings: &Value, shared: &Value) -> &'static str 
     {
         Some("center") => "center",
         Some("top") => "top",
-        None if widget.default_pinned || settings["Widgets.pinned"][id] == true => "top",
+        None if widget.default_pinned || settings[PINNED][id] == true => "top",
         _ => "right",
     }
 }
@@ -221,13 +314,8 @@ pub(super) async fn list(
             w.can_revoke_load = !w.default_pinned && allowed[&w.event_id].as_bool()
                 .unwrap_or(w.sender == room.own_user_id().as_str());
         }
-        let settings = room
-            .account_data(crate::preferences::EVENT.into())
-            .await?
-            .map(|r| r.get_field::<Value>("content"))
-            .transpose()?
-            .flatten()
-            .unwrap_or_default();
+        let (account, personal) = cached_placements(room).await?;
+        let settings = inherit_placements(&account, personal);
         let shared = match room.get_state_event(LAYOUT_EVENT.into(), "").await? {
             Some(matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(raw)) => {
                 raw.deserialize_as_unchecked::<Value>()?
@@ -313,7 +401,7 @@ fn widths(ids: &[String], settings: &Value, shared: &Value) -> Vec<f64> {
     widths
 }
 
-async fn current_layouts(room: &Room) -> Result<(Value, Value)> {
+async fn current_layouts(room: &Room) -> Result<(Value, Value, Value)> {
     use matrix_sdk::ruma::{
         api::client::state::get_state_event_for_key::v3::{Request, StateEventFormat},
         api::error::ErrorKind,
@@ -331,7 +419,10 @@ async fn current_layouts(room: &Room) -> Result<(Value, Value)> {
     };
     let settings =
         super::media_policy::room_account_content(room, crate::preferences::EVENT).await?;
-    Ok((Value::Object(settings), shared))
+    let account = Value::Object(crate::preferences::server_settings(&room.client()).await?);
+    let personal = Value::Object(settings);
+    let effective = inherit_placements(&account, personal.clone());
+    Ok((personal, effective, shared))
 }
 
 pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -> Result<()> {
@@ -340,10 +431,10 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
         .iter()
         .find(|w| w.id == id)
         .context("widget is no longer in this room")?;
-    let (mut settings, shared) = current_layouts(room).await?;
+    let (mut original, mut settings, shared) = current_layouts(room).await?;
     let mut current = pinned(&items, &settings, &shared);
     let personal = personal_layout(&settings, &shared);
-    let stale = personal.is_none() && settings["Widgets.layout"].is_object();
+    let stale = personal.is_none() && settings[LAYOUT].is_object();
     let mut updates = Vec::new();
     match change {
         LayoutChange::Pin(pin) => {
@@ -420,7 +511,7 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
     let layout = settings
         .as_object_mut()
         .unwrap()
-        .entry("Widgets.layout")
+        .entry(LAYOUT)
         .or_insert_with(|| json!({}))
         .as_object_mut()
         .context("invalid personal widget layout")?;
@@ -451,9 +542,10 @@ pub(super) async fn change_layout(room: &Room, id: &str, change: LayoutChange) -
         placement.insert(field.into(), value);
     }
     use matrix_sdk::ruma::serde::Raw;
+    original[LAYOUT] = settings[LAYOUT].take();
     room.set_account_data_raw(
         crate::preferences::EVENT.into(),
-        Raw::new(&settings)?.cast_unchecked(),
+        Raw::new(&original)?.cast_unchecked(),
     )
     .await?;
     Ok(())
@@ -467,7 +559,7 @@ pub(super) async fn publish_layout(room: &Room) -> Result<()> {
     );
     let items = definitions(room).await?;
     ensure!(!items.is_empty(), "there are no widgets in this room");
-    let (settings, shared) = current_layouts(room).await?;
+    let (_, settings, shared) = current_layouts(room).await?;
     let pinned = pinned(&items, &settings, &shared);
     let widths = widths(&pinned, &settings, &shared);
     let height = pinned_height(&pinned, &settings, &shared).map(f64::round);

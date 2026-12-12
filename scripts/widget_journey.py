@@ -110,6 +110,10 @@ def run(app, server, until, open_element, other_device):
     command(bob, "/addwidget " + url)
     bob.see("role", left=440)
     assert widgets() == saved
+    # The rejected command wraps to two lines beside Extensions. Clear it so
+    # the same percentage has the same available timeline height on both sides.
+    x, y, _, h = bob.button_bounds("Send message")
+    bob.xdo("mousemove", "--window", bob.window, x - 40, y + h // 2, "click", 1, "key", "ctrl+a", "BackSpace")
     for device in (bob, app):
         device.press_button("Room info: Encrypted workshop")
         device.press_button("Extensions")
@@ -147,6 +151,47 @@ def run(app, server, until, open_element, other_device):
         print("Room settings:", settings(), "Chatrix:", [w["text"] for w in bob.words()], flush=True)
         raise
     assert peer.wait(timeout=120) == 0
+    app.enable_device_tools()
+    from session_record_journey import account_data
+    def account_settings():
+        return account_data(server, app.session()["session"], "im.vector.web.settings")
+    original = account_settings()
+    personal = "Your account in this room"
+    def place(key, scope, value, global_value, effective, invalid=None, word=None):
+        app.edit_setting(key, scope, value, global_value, (personal, "Account"), invalid, word, effective)
+    def pinned(expected):
+        until("Custom pin " + str(expected), lambda:
+              ("Pinned widget: Custom" in json.loads(app.accessible_controls())) == expected)
+    legacy = "Widgets.pinned"
+    layout = "Widgets.layout"
+    pins = {selected:True}
+    place(legacy, "Account", pins, pins, pins, {selected:1}, "boolean")
+    pinned(True)
+    place(legacy, personal, {}, pins, {})
+    pinned(False)
+    place(legacy, personal, None, pins, pins)
+    pinned(True)
+    right = {"widgets":{selected:{"container":"right", "extra":"Iris"}}}
+    top = {"widgets":{selected:{"container":"top", "width":100}}}
+    place(layout, "Account", right, right, right, {"widgets":{"fern":{"container":"left"}}}, "unknown")
+    pinned(False)
+    place(layout, personal, top, right, top)
+    pinned(True)
+    assert account_settings() == {**original, legacy:pins, layout:right}
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.button_bounds("Pinned widget: Custom")
+    place(layout, personal, None, right, right)
+    pinned(False)
+    place(layout, "Account", None, {}, {})
+    pinned(True)
+    place(legacy, "Account", None, {}, {})
+    pinned(False)
+    assert account_settings() == original
+    app.see("Widgetdraft", left=440)
+    app.button_bounds("Remove Custom " + selected)
+    print("PASS: an empty room map overrode the account pin. Layout beat the legacy pin, the personal placement survived restart, and independent resets restored each fallback and the draft.", flush=True)
     content = settings()
     content["garden"] = "Dahlia"
     content["Widgets.layout"]["widgets"][selected]["notes"] = "Rose"
@@ -301,7 +346,7 @@ def run(app, server, until, open_element, other_device):
     until("the published arrangement replaced Bob's personal order", lambda: card_x(bob, "Birch") is not None and card_x(bob, "Maple") is None)
     assert card_x(bob, middle) < card_x(bob, first) < card_x(bob, last)
     assert all(abs(a - b) < .02 for a, b in zip(expected, shares(bob)))
-    assert abs(drawer_height(bob) - drawer_height(app)) < 3
+    until("both clients displayed the published height", lambda: abs(drawer_height(bob) - drawer_height(app)) < 3)
     bob.press_button("Unpin Birch Birch")
     until("Bob's change references the published layout", lambda: settings()["Widgets.layout"]["overrides"] == event["event_id"])
     until("Birch disappeared only for Bob", lambda: card_x(bob, "Birch") is None)
@@ -365,6 +410,16 @@ def run(app, server, until, open_element, other_device):
     until("restored info card", lambda: "Files" in json.loads(app.accessible_controls()))
     buttons = json.loads(app.accessible_controls())
     assert "Extensions" not in buttons and not any(name.startswith("Pinned widget:") for name in buttons)
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    app.press_button("Settings explorer")
+    for key in (legacy, layout):
+        app.press_button(key)
+        app.button_bounds("Back to settings list")
+        assert not any(name.startswith("Edit ") for name in json.loads(app.accessible_controls()))
+        app.press_button("Back to settings list")
+    app.press_button("Close")
+    print("PASS: disabling widgets locked both placement editors.", flush=True)
     command(app, "/addwidget " + url)
     app.see("disabled", left=440)
     assert widgets() == saved

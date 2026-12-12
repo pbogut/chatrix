@@ -429,6 +429,8 @@ All nine `--audio` checks pass. The room player expands two amplitudes to 39 bar
 
 The Chatrix Extensions panel lists both definitions. `--widgets` checks that cancelling a removal preserves the widget, a replacement invalidates the displayed confirmation, and removing one widget updates the other member's open panel. Disabling widgets restores Room info instead of the saved Extensions panel.
 
+The explorer edits `Widgets.layout` and `Widgets.pinned` at account and personal room scope. `--widgets` checks that a room map replaces the account map, personal placements survive restart and resetting each value restores its fallback without changing the draft.
+
 ### 5. Implement Element settings for this release
 
 Start the settings store with the first theme or notification preference. Add the rest alongside the feature each setting controls. Reuse Chatrix's existing login, verification and recovery flows.

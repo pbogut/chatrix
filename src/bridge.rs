@@ -2117,6 +2117,9 @@ pub fn account(
                 "showMediaEventIds" => Command::MediaEventOverrides(arg(1)?),
                 "roomUrlPreviews" => Command::RoomUrlPreviews(arg(1)?, args.boolean(2).ok()),
                 "serversInRoom" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::Servers),
+                "widgetPlacementSettings" => Command::WidgetPlacementSettings {
+                    room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
+                },
                 "badgeCountSettings" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::BadgeCounts {
                     scope:arg(2)?, value: match arg(3)?.as_str() {
                         "" => None, "true" => Some(true), "false" => Some(false),

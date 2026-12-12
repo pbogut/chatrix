@@ -13,6 +13,8 @@ const settings = [
   ["deviceNotificationsEnabled", "deviceNotificationsEnabled"],
   ...desktopNotifications.map(key => [key, key]),
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
+  ["Widgets.pinned", "Widgets.pinned"],
+  ["Widgets.layout", "Widgets.layout"],
   ["Notifications.showbold", "Notifications.showbold"],
   ["Notifications.tac_only_notifications", "Notifications.tac_only_notifications"],
   ["alwaysShowTimestamps", "alwaysShowTimestamps"],
@@ -103,10 +105,11 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        [this.data, this.badges, this.recipients] = await Promise.all([
+        [this.data, this.badges, this.recipients, this.placements] = await Promise.all([
           perform("roomTimelineSettings", this.room, "read", "", ""),
           perform("badgeCountSettings", this.room, "read", ""),
           perform("recipientSettings", this.room),
+          perform("widgetPlacementSettings", this.room, "read", "", ""),
         ]);
       }
       catch (e) { this.error = String(e.message || e); }
@@ -123,7 +126,7 @@ export class SettingsExplorer {
   }
   save(cx) {
     const [name, key] = this.setting, scope = this.scope;
-    const state = details(this.room), definition = name === recipients ? this.recipients : state.scopedSettings[name];
+    const state = details(this.room), definition = name === recipients ? this.recipients : this.placements[name] ?? state.scopedSettings[name];
     let value;
     try {
       if (definition?.locked || definition && !definition.scopes.includes(scope))
@@ -132,6 +135,8 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "widgetLayout") {
+        if (typeof value !== "object" || Array.isArray(value)) throw new Error("Enter a widget layout object or null to inherit");
       } else if (value !== null && definition?.type === "sectionData") {
         if (typeof value !== "object" || Array.isArray(value)) throw new Error("Enter a section map or null to inherit");
       } else if (value !== null && ["roomIds", "serverNames", "sectionOrder"].includes(definition?.type)) {
@@ -162,6 +167,8 @@ export class SettingsExplorer {
             this.recipients = await perform("recipientSettings", this.room);
           } else if (value === null) await perform("trustedRecipientsOnly");
           else await perform("trustedRecipientsOnly", value);
+        } else if (this.placements[name]) {
+          this.placements = await perform("widgetPlacementSettings", this.room, scope, key, JSON.stringify(value));
         } else if (name === "Electron.autoLaunch") {
           await perform("startup", value ?? definition.default);
         } else if (scope === "platform") {
@@ -222,7 +229,7 @@ export class SettingsExplorer {
     });
   }
   render(page, button, label, field, state, close) {
-    this.definitions = {...state.scopedSettings, [recipients]:this.recipients};
+    this.definitions = {...state.scopedSettings, ...this.placements, [recipients]:this.recipients};
     page.child(div().font_semibold().child("Settings explorer"))
       .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
     if (this.error) page.child(label(this.error));
@@ -268,6 +275,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(this.setting[0] === "showMediaEventIds", el => el.child(label("Replace this device’s media choices by event ID. True shows a preview, false hides it. Use null to clear all choices.")))
+        .when(this.setting[0] === "Widgets.pinned", el => el.child(label("Legacy map of widget IDs to booleans. A pin applies only when neither a personal nor a shared placement chooses a container.")))
+        .when(this.setting[0] === "Widgets.layout", el => el.child(label('Replace placements with an object such as {"widgets":{"garden":{"container":"top"}}}. Use top, right or center. If the room has a shared layout, overrides must match its event ID.')))
         .when(this.setting[0] === "blockInvites", el => el.child(label("Block new invitations with the Matrix 1.18 rule. Reset leaves older invitation rules intact.")))
         .when(this.setting[0] === "inviteRules", el => el.child(label('Use {"allBlocked":true} to block new invitations with MSC4155. Reset removes the wildcard and keeps individual rules.')))
         .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))

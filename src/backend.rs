@@ -778,6 +778,7 @@ pub enum Command {
     LoadWidget { room: String, event: String, session: String, origin: String, grant: bool },
     ChangeWidgetLayout { room: String, id: String, change: WidgetLayoutChange },
     PublishWidgetLayout(String),
+    WidgetPlacementSettings { room: String, scope: String, key: String, value: String },
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
     RoomUrlPreviews(String, Option<bool>),
     DeveloperTool(String, DeveloperTool),
@@ -2719,6 +2720,13 @@ impl Actor {
                     name:review.name.clone(), backend:self.handle.clone(), settings, directory:account.directory.clone() };
                 self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
                     crate::widget_viewer::Content::Widget(provider), session, url, &review.name, &self.handle).await?);
+            }
+            Command::WidgetPlacementSettings { room, scope, key, value } => {
+                let target = client.get_room(&RoomId::parse(&room)?)
+                    .filter(|r| r.state() == matrix_sdk::RoomState::Joined)
+                    .context("join the room first")?;
+                let writable = !account.guest && self.deployment.setting_defaults.widgets != Some(false);
+                return widgets::placement_settings(&target, &scope, &key, &value, writable).await;
             }
             Command::ChangeWidgetLayout { room, id, change } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
