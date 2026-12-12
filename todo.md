@@ -274,7 +274,7 @@ All five `--element-sidebar` checks pass. A local `Spaces.enabledMetaSpaces` map
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.
 
-`--timezone` sends two backdated events two minutes apart. Honolulu puts them on different days; Tokyo puts them on the same day. The test reads the clocks in both windows, restarts the first, and resets its timezone without losing the draft.
+`--timezone` sends two backdated events two minutes apart. Honolulu puts them on different days; Tokyo puts them on the same day. The test reads the clocks in both windows, restarts the first, and resets its timezone without losing the draft. It also checks a weekday, Yesterday and Today against the full dates after the deployment disables relative dates. `--settings-explorer` shows the deployment flags without editors.
 
 `--read-markers` follows a public receipt and `m.fully_read` separately on Synapse. With delays set to 3.2 and 7.2 seconds, the marker advanced after 3.53 seconds in view and 7.79 seconds offscreen. Settings and minimising the window each interrupted a pending advance. A second device kept its own delays. `--thread-activity` checks that explicit bulk-read still advances the room marker and thread receipts immediately.
 

@@ -64,7 +64,7 @@ declare module "chatrix" {
     colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "selected" | "messageHighlight" | "accent" | "brand" | "critical" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
-  /** Format epoch milliseconds using this device's timezone and effective clock format. */
+  /** Format epoch milliseconds using the device clock. date is ISO; dayLabel follows the deployment's relative date preference. */
   export function formatTimestamp(millis: number, timezone?: string): {clock: string; date: string; dayLabel: string} | null;
   export function setDeviceTheme(theme: Presentation["theme"]): Promise<void>;
   /** Override the room list preview setting on this device. */

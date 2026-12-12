@@ -1,6 +1,6 @@
 use chrono::{DateTime, Local, NaiveDateTime, Offset, Utc};
 use chrono_tz::Tz;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 fn local_time(time: DateTime<Utc>, zone: Option<Tz>) -> Option<NaiveDateTime> {
     let offset = match zone {
@@ -28,23 +28,27 @@ mod tests {
         ] {
             let time = chrono::DateTime::parse_from_rfc3339(utc).unwrap();
             assert_eq!(
-                super::format(time.timestamp_millis(), zone, false).unwrap()["clock"],
+                super::format(time.timestamp_millis(), zone, false, true).unwrap()["clock"],
                 clock
             );
         }
     }
 }
 
-pub fn format(millis: i64, zone: Option<Tz>, twelve_hour: bool) -> Option<Value> {
-    let time = local_time(DateTime::from_timestamp_millis(millis)?, zone)?;
-    let today = local_time(Utc::now(), zone)?.date();
+pub fn format(millis: i64, zone: Option<Tz>, twelve_hour: bool, relative: bool) -> Option<Value> {
+    let instant = DateTime::from_timestamp_millis(millis)?;
+    let time = local_time(instant, zone)?;
+    let now = Utc::now();
+    let today = local_time(now, zone)?.date();
     let date = time.date();
-    let label = if date == today {
+    let label = if relative && date == today {
         "Today".into()
-    } else if Some(date) == today.pred_opt() {
+    } else if relative && Some(date) == today.pred_opt() {
         "Yesterday".into()
+    } else if relative && date < today && now - instant < chrono::Duration::days(6) {
+        date.format("%A").to_string()
     } else {
-        date.to_string()
+        date.format("%a, %b %-d, %Y").to_string()
     };
     Some(json!({
         "date": date.to_string(), "dayLabel": label,

@@ -537,6 +537,26 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         );
         self.add_preview_settings(&mut settings, room);
+        let defaults = &self.setting_defaults;
+        for (key, configured) in [
+            ("UIFeature.roomHistorySettings", defaults.room_history_settings),
+            ("UIFeature.urlPreviews", defaults.url_previews_feature),
+            ("UIFeature.widgets", defaults.widgets),
+            ("UIFeature.locationSharing", defaults.location_sharing),
+            ("UIFeature.deactivate", defaults.deactivate),
+            ("UIFeature.shareQrCode", defaults.share_qr_code),
+            ("UIFeature.shareSocial", defaults.share_social),
+            ("UIFeature.thirdPartyId", defaults.third_party_id),
+            ("UIFeature.advancedSettings", defaults.advanced_settings),
+            ("UIFeature.timelineEnableRelativeDates", defaults.relative_dates),
+            ("UIFeature.allowCreatingPublicSpaces", defaults.allow_public_spaces),
+            ("UIFeature.allowCreatingPublicRooms", defaults.allow_public_rooms),
+        ] {
+            settings[key] = json!({
+                "type":"boolean", "scopes":["config"], "default":true,
+                "config":configured, "effective":configured.unwrap_or(true),
+            });
+        }
         let widgets_enabled = self.setting_defaults.widgets != Some(false);
         settings["integrationProvisioning"] = json!({
             "type":"boolean", "scopes":["account"], "default":true,

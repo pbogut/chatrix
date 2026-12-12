@@ -2,7 +2,7 @@
 import json
 import os
 from zoneinfo import ZoneInfo
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -57,8 +57,8 @@ def run(alice, other_device, server, until):
 
     def check(device, labels):
         def shown():
-            words = [w["text"] for w in device.words(enlarged=True, region=(440, 1120))]
-            return all(any(label.replace("-", "") in word.replace("-", "") for word in words) for label in labels)
+            text = " ".join(w["text"] for w in device.words(enlarged=True, region=(440, 1120)))
+            return all(label in text for label in labels)
         until(f"{device.name} displayed {labels}", shown)
 
     open_room(alice)
@@ -69,7 +69,7 @@ def run(alice, other_device, server, until):
     x, y, _, h = json.loads(alice.accessible_controls("--bounds", "Send message"))
     alice.xdo("mousemove", "--window", alice.window, x - 40, y + h // 2, "click", 1, "type", "Calendula")
     set_zone(alice, "Pacific/Honolulu")
-    hawaii = ["2024-01-14", "23:59", "2024-01-15", "00:01"]
+    hawaii = ["Sun, Jan 14, 2024", "23:59", "Mon, Jan 15, 2024", "00:01"]
     check(alice, hawaii)
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
@@ -82,7 +82,7 @@ def run(alice, other_device, server, until):
     local = [t.astimezone().strftime("%H:%M") for t in instants]
     check(laptop, local)
     set_zone(laptop, "Asia/Tokyo")
-    check(laptop, ["2024-01-15", "18:59", "19:01"])
+    check(laptop, ["Mon, Jan 15, 2024", "18:59", "19:01"])
     check(alice, hawaii)
     set_zone(alice, None)
     check(alice, local)
@@ -179,3 +179,20 @@ def run(alice, other_device, server, until):
     saved = json.loads((alice.data / alice.session()["store"] / "appearance.json").read_text())
     assert "userTimezonePublish" not in saved and "timezoneRemovalPending" not in saved
     print("PASS: a nonpublishing device left the other device's profile intact, including after restart. Resetting the publishing device removed both properties and kept Tokyo time.", flush=True)
+
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    recent = [now - timedelta(days=days) for days in (3, 1, 0)]
+    for when, text in zip(recent, ("Borage", "Hyssop", "Mint")):
+        api(bot, "PUT", path + f"send/m.room.message/{text}?ts={int(when.timestamp() * 1000)}",
+            {"msgtype":"m.text", "body":text})
+    check(alice, [recent[0].strftime("%A"), "Yesterday", "Today", "Mint"])
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    config = alice.config / "config.json"
+    deployment = json.loads(config.read_text()) if config.exists() else {}
+    deployment.setdefault("setting_defaults", {})["UIFeature.timelineEnableRelativeDates"] = False
+    config.write_text(json.dumps(deployment))
+    alice.start()
+    check(alice, [when.strftime("%a, %b %-d, %Y") for when in recent] + ["Mint"])
+    alice.see("Calendula", left=440)
+    print("PASS: Tokyo showed a weekday, Yesterday and Today. Disabling relative dates restored all three full dates after restart and kept the draft.", flush=True)

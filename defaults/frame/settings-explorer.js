@@ -190,6 +190,7 @@ export class SettingsExplorer {
       const definition = this.definitions[this.setting[0]];
       const global = "Value: " + display(this.value("global")), effective = "Value in this room: " + display(this.value("effective"));
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + display(definition ? definition.default : !badges)))
+        .when(definition?.scopes.length === 1 && definition.scopes[0] === "config", el => el.child(label("Only the deployment can change this setting.")))
         .when(this.setting[0] === "Spaces.enabledMetaSpaces", el => el.child(label('Replace the group list with an object such as {"home-space":true,"orphans-space":true}. Omitted groups are hidden. "video-rooms-space" requires video rooms.')))
         .when(this.setting[0] === "releaseAnnouncementData", el => el.child(label('Each true flag hides an announcement. Set "room_list_section" to false to see Introducing Sections again. With a device override, Ok dismisses it only here.')))
         .when(this.setting[0] === "RoomList.panelSize" && !definition.locked, el => el.child(label(`Expanded width in pixels, from ${definition.minimum} to ${definition.maximum}. Use null for the layout width.`)))
@@ -226,7 +227,8 @@ export class SettingsExplorer {
       return page;
     }
     page.child(label("Filter by setting key")).child(field("Filter settings", this.query));
-    for (const setting of settings.filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
+    const features = Object.keys(this.definitions).filter(key => key.startsWith("UIFeature.")).map(key => [key, key]);
+    for (const setting of settings.concat(features).filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
       page.child(button(setting[0], setting[0], cx => { this.setting = setting; cx.notify(); }))
         .child(label("Value: " + display(this.value("global", setting)) + " · In this room: " + display(this.value("effective", setting))));
     }

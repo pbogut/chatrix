@@ -88,12 +88,13 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
         .function("imageViewer", move |args| {
             let Some(target) = &display else { return Ok(HostValue::Null) };
             let state = display_backend.state.read().unwrap();
-            let twelve_hour = state.appearance.twelve_hour(&state.preferences, &state.setting_defaults);
+            let timestamp = |ts| crate::timezone::format(ts, state.appearance.timezone(),
+                state.appearance.twelve_hour(&state.preferences, &state.setting_defaults),
+                state.setting_defaults.relative_dates.unwrap_or(true));
             if let Some(message) = target.preview_message(&state, &display_backend) {
                 let animation = message["image"]["animatedId"].as_str().filter(|_| args.boolean(0).unwrap_or(false));
                 let turns = args.integer(1)?.rem_euclid(4) as u8;
-                let timestamp = message["timestamp"].as_i64().and_then(|ts| crate::timezone::format(ts,
-                    state.appearance.timezone(), twelve_hour));
+                let timestamp = message["timestamp"].as_i64().and_then(timestamp);
                 return Ok(host(json!({"title":message["body"], "name":message["sender"], "sender":message["sender"],
                     "avatar":null, "timestamp":timestamp, "canShowActions":false, "canDownload":true, "canViewInRoom":false,
                     "picture":display_backend.media.viewer_image(&target.image, animation, turns)})));
@@ -101,8 +102,7 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
             let Some(row) = target.row(&state, &display_backend) else { return Ok(HostValue::Null) };
             let animation = row.animated_image.as_deref().filter(|_| args.boolean(0).unwrap_or(false));
             let turns = args.integer(1)?.rem_euclid(4) as u8;
-            let timestamp = row.timestamp.and_then(|ts| crate::timezone::format(ts.try_into().ok()?,
-                state.appearance.timezone(), twelve_hour));
+            let timestamp = row.timestamp.and_then(|ts| timestamp(ts.try_into().ok()?));
             let name = state.contacts.get(&row.sender).unwrap_or(&row.name);
             Ok(host(json!({"title":row.body, "name":name, "sender":row.sender, "avatar":row.avatar,
                 "timestamp":timestamp, "canShowActions":state.menu_row(&target.room, &target.event, target.thread.as_deref()).is_some(),

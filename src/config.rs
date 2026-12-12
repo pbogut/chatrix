@@ -207,6 +207,8 @@ pub struct SettingDefaults {
     pub share_qr_code: Option<bool>,
     #[serde(rename = "UIFeature.shareSocial")]
     pub share_social: Option<bool>,
+    #[serde(rename = "UIFeature.timelineEnableRelativeDates")]
+    pub relative_dates: Option<bool>,
     #[serde(rename = "RoomList.showMessagePreview")]
     pub message_previews: Option<bool>,
     #[serde(rename = "RoomList.showSections")]

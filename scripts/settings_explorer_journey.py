@@ -265,6 +265,12 @@ def chatrix(app, server, until, open_element, root):
     app.press_button("Quick settings")
     app.press_button("Developer tools")
     app.press_button("Settings explorer")
+    for feature, enabled in (("widgets", False), ("timelineEnableRelativeDates", True), ("advancedSettings", True)):
+        app.press_button("UIFeature." + feature)
+        effective(enabled, enabled)
+        assert not any(name.startswith("Edit ") for name in json.loads(app.accessible_controls()))
+        app.press_button("Back to settings list")
+    print("PASS: the explorer showed the deployment's widget restriction and the default date and advanced settings without offering editors.", flush=True)
     app.press_button("MessageComposerInput.showStickersButton")
     effective(False, False)
     assert not any(name.startswith("Edit ") for name in json.loads(app.accessible_controls()))
