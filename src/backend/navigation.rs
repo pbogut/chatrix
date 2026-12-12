@@ -855,6 +855,17 @@ impl Actor {
     }
 
     pub(super) async fn open_event(&mut self, room: &str, event: &str) -> Result<()> {
+        let reply = {
+            let s = self.handle.state.read().unwrap();
+            s.pinned_rows.iter().find(|r| s.selection.room == room && r.event_id.as_deref() == Some(event))
+                .and_then(|r| r.thread_root.clone())
+        };
+        if let Some(root) = reply {
+            ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to view threads");
+            if self.handle.state.read().unwrap().has_room_panel {
+                return Box::pin(self.show_thread(room, EventId::parse(root)?, Some(EventId::parse(event)?))).await;
+            }
+        }
         self.focus_event(room, event, 0.).await
     }
 

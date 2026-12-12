@@ -96,6 +96,8 @@ The first pinned tile has a 32 px avatar at x=817, y=80 in both desktop captures
 
 `--pins` forwarded Linden from the pin menu, cancelled deletion with Escape and then deleted the pinned original. Synapse retained the copy and the original pin ID. `--search` opened Beginning from the banner and from View in timeline and returned to live messages each time.
 
+The pin banner opened Pear in the thread panel and highlighted Dahlia 41 replies earlier. The thread link in the pin list returned to Pear. `--pins` checked the highlight and both drafts while the room stayed live.
+
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.

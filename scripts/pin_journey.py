@@ -176,3 +176,44 @@ def run(app, server, until):
     assert state()["pinned"] == [third]
     app.see("PinDraft", left=440, right=800)
     print("PASS: Forward sent a distinct Linden event. Escape cancelled deletion, then Delete redacted only the pinned original.", flush=True)
+
+    def reply(name):
+        return put("/send/m.room.message/" + name, {"msgtype":"m.text", "body":name,
+            "m.relates_to":{"rel_type":"m.thread", "event_id":first, "is_falling_back":True,
+                            "m.in_reply_to":{"event_id":first}}})
+
+    def thread_highlight(word):
+        for contrast in (False, True):
+            text = next((w for w in app.words(contrast, region=(800, 1120), enlarged=True) if w["text"] == word), None)
+            if text:
+                return app.color_area((38, 40, 45), f"70x10+980+{text['top']}") > 650
+        return False
+
+    app.press_button("Close")
+    early = reply("Dahlia")
+    for i in range(40):
+        reply(f"Sprig{i}")
+    late = reply("Pear")
+    pins(late, early)
+    until("latest pinned reply", lambda: banner("Pear"))
+    app.press_button(newest)
+    app.focus_button("Thread options")
+    try:
+        until("highlighted latest reply", lambda: thread_highlight("Pear"))
+        app.type_message("ThreadDraft", left=800)
+        app.press_button(older)
+        app.focus_button("Thread options")
+        until("highlighted earliest reply", lambda: thread_highlight("Dahlia"))
+    finally:
+        snapshot("thread-pin")
+    app.see("ThreadDraft", left=800)
+    app.see("PinDraft", left=440, right=800)
+    assert "Return to live" not in json.loads(app.accessible_controls())
+    print("PASS: the banner opened Pear in its thread, then highlighted Dahlia 41 replies earlier. Both drafts survived.", flush=True)
+    app.press_button("View all")
+    app.press_button("Reply to a thread message")
+    app.focus_button("Thread options")
+    until("pin list linked to the reply", lambda: thread_highlight("Pear"))
+    app.see("ThreadDraft", left=800)
+    app.see("PinDraft", left=440, right=800)
+    print("PASS: the pin list opened the individual thread reply and restored ThreadDraft.", flush=True)

@@ -1157,6 +1157,7 @@ impl Backend {
 struct ActiveRoom {
     timeline: Arc<Timeline>,
     listener: JoinHandle<()>,
+    seek: tokio::task::JoinSet<()>,
 }
 enum RowSource {
     Main(u64),
@@ -2499,16 +2500,7 @@ impl Actor {
             }
             Command::OpenThread(room, root) => {
                 let thread = matrix_sdk::ruma::EventId::parse(&root)?;
-                Box::pin(self.open_thread(&room, &thread)).await?;
-                self.handle.edit(|s| {
-                    s.focus_draft = Some(crate::media::AttachmentTarget {
-                        room: room.clone(), thread: Some(thread.clone()),
-                    });
-                    s.selection.room_panels.insert(room, SavedRoomPanel {
-                        thread: Some(thread), ..SavedRoomPanel::open(RoomPanel::Threads)
-                    });
-                });
-                self.save_selection()?;
+                Box::pin(self.show_thread(&room, thread, None)).await?;
             }
             Command::EarlierReplies(room, root) => self.earlier_replies(&room, &root).await?,
             Command::Send {
@@ -3968,7 +3960,7 @@ impl Actor {
             if self.open_thread_timeline(room.as_str(), root.as_str()).is_ok() {
                 return Ok(());
             }
-            match self.open_thread(room.as_str(), &root).await {
+            match self.open_thread(room.as_str(), &root, None).await {
                 Ok(()) => return Ok(()),
                 Err(e) => self.handle.edit(|s| s.notice = format!("Could not restore the open thread: {e}")),
             }
@@ -4061,7 +4053,7 @@ impl Actor {
                 });
             }
         });
-        ActiveRoom { timeline, listener }
+        ActiveRoom { timeline, listener, seek: Default::default() }
     }
     async fn synced(&mut self, changed: bool) -> Result<()> {
         let account = self.account.clone().unwrap();

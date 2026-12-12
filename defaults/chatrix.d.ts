@@ -391,7 +391,7 @@ declare module "chatrix" {
   /** Open a thread, even before its first reply. The visible room panel receives focus-chat.
    * Requires a non-guest account. Guest panels can openSettings("signIn") instead. */
   export function openThread(roomId: string, rootEventId: string): Promise<void>;
-  export function threadConversation(): { root: string; rows: Row[]; atStart: boolean; sendRevision: number; draft: string; draftError: string } | null;
+  export function threadConversation(): { root: string; rows: Row[]; atStart: boolean; sendRevision: number; target: string | null; targetRevision: number; draft: string; draftError: string } | null;
   export function loadEarlierReplies(roomId: string, rootEventId: string): Promise<void>;
   /** Requires a non-guest account. */
   export function setMessagePinned(roomId: string, eventId: string, pinned: boolean): Promise<void>;

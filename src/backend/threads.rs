@@ -23,6 +23,8 @@ pub struct Conversation {
     pub(super) rows: Rows,
     at_start: bool,
     pub(super) send_revision: u64,
+    target: Option<OwnedEventId>,
+    target_revision: u64,
     #[serde(skip)]
     pub(super) pending_menu: Option<String>,
     #[serde(flatten)]
@@ -32,15 +34,82 @@ pub struct Conversation {
 impl Conversation {
     pub fn display(&self, state: &super::State) -> serde_json::Value {
         let filter = state.timeline_filter();
-        let rows = self.rows.iter().filter(|r| state.shows_event(filter, r, true)
-            || !matches!(r.notice, super::timeline_filter::Notice::HiddenEvent) && r.event_id.as_deref() == Some(self.root.as_str()));
+        let visible = |r: &super::Row| state.shows_event(filter, r, true)
+            || !matches!(r.notice, super::timeline_filter::Notice::HiddenEvent) && r.event_id.as_deref() == Some(self.root.as_str());
+        let rows = self.rows.iter().filter(|r| visible(r));
+        // A redacted reply can be filtered out while paging. Don't leave
+        // the panel waiting for a row that won't be rendered.
+        let target = self.target.as_ref().filter(|id| !self.rows.iter().any(|r|
+            r.event_id.as_deref() == Some(id.as_str()) && !visible(r)));
         serde_json::json!({"root":self.root, "rows":rows.map(|r| state.display_row(r)).collect::<Vec<_>>(),
+            "target":target, "targetRevision":self.target_revision,
             "atStart":self.at_start, "sendRevision":self.send_revision, "draft":self.draft.text, "draftError":self.draft.error})
     }
 }
 
+async fn load_reply(timeline: &matrix_sdk_ui::Timeline, root: &EventId, event: &EventId) -> Result<bool> {
+    let room = timeline.room();
+    let (cache, _handles) = room.client().event_cache().context("thread event cache unavailable")?
+        .thread(room.room_id(), root).await?;
+    loop {
+        if timeline.item_by_event_id(event).await.is_some() { return Ok(false); }
+        let page = cache.pagination().run_backwards_until(50).await?;
+        if page.events.iter().any(|e| e.event_id().as_deref() == Some(event)) {
+            return Ok(page.reached_start);
+        }
+        ensure!(!page.reached_start, "reply is not available in this thread");
+    }
+}
+
 impl Actor {
-    pub(super) async fn open_thread(&mut self, room: &str, root: &EventId) -> Result<()> {
+    pub(super) async fn show_thread(&mut self, room: &str, root: OwnedEventId, target: Option<OwnedEventId>) -> Result<()> {
+        ensure!(self.handle.state.read().unwrap().has_room_panel, "this layout has no room panel");
+        let reuse = self.open_thread_timeline(room, root.as_str()).is_ok();
+        if !reuse {
+            self.open_thread(room, &root, target.clone()).await?;
+        }
+        let active = self.thread_timeline.as_mut().context("thread is no longer open")?;
+        active.seek = Default::default();
+        self.handle.edit(|s| {
+            s.room_search_request = None;
+            s.narrow_navigation = false;
+            s.selection.room_panels.insert(room.to_owned(), super::SavedRoomPanel {
+                thread: Some(root.clone()), ..super::SavedRoomPanel::open(RoomPanel::Threads)
+            });
+            let Some(thread) = &mut s.conversation else { return };
+            if reuse {
+                thread.target = target.clone();
+                thread.target_revision += 1;
+            }
+            let Some(event) = target else {
+                s.focus_draft = Some(crate::media::AttachmentTarget { room: room.to_owned(), thread: Some(root) });
+                return;
+            };
+            if thread.rows.iter().any(|r| r.event_id.as_deref() == Some(event.as_str())) { return; }
+            // Only page the requested thread. Closing it or choosing another
+            // target drops this task without holding up sync and room switches.
+            let revision = thread.target_revision;
+            let timeline = active.timeline.clone();
+            let handle = self.handle.clone();
+            active.seek.spawn(async move {
+                let result = load_reply(&timeline, &root, &event).await;
+                handle.edit(|s| {
+                    let Some(c) = &mut s.conversation else { return };
+                    if c.root != root.as_str() || c.target_revision != revision || c.target.as_ref() != Some(&event) { return; }
+                    match result {
+                        Ok(start) => c.at_start |= start,
+                        Err(error) => {
+                            c.target = None;
+                            s.notice = format!("Opening thread reply: {error:#}");
+                        }
+                    }
+                });
+            });
+        });
+        self.save_selection()
+    }
+
+    pub(super) async fn open_thread(&mut self, room: &str, root: &EventId, target: Option<OwnedEventId>) -> Result<()> {
         ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to view threads");
         ensure!(
             self.handle.state.read().unwrap().has_room_panel,
@@ -76,6 +145,7 @@ impl Actor {
         self.handle.edit(|s| {
             s.conversation = Some(Conversation {
                 root: root.to_string(),
+                target,
                 at_start,
                 draft,
                 ..Default::default()

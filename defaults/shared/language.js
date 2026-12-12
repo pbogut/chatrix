@@ -225,6 +225,7 @@ const polish = {
   "Send an unencrypted reply…":"Wyślij niezaszyfrowaną odpowiedź…",
   "Reply to thread…":"Odpowiedz w wątku…",
   "Reply in thread":"Odpowiedz w wątku",
+  "Reply to a thread message":"Odpowiedź na wiadomość w wątku",
   "React":"Zareaguj",
   "Reply":"Odpowiedz",
   "Edit":"Edytuj",

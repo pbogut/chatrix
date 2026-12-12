@@ -200,6 +200,13 @@ export default class Members extends View {
           .child(this.panelMenu("pin-options-" + row.id, t("Open menu"), open, toggle, actions, prefs, t, 24)))
         .child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
           .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body))
+        .when(!!row.threadRoot && !isGuest() && !row.hiddenByPolicy, el => el.child(
+          Button.new("pin-thread-" + row.id).accessibility_label(t("Reply to a thread message"))
+            .cursor_pointer().justify_start().items_center().gap(8).text_size(13 + fontDelta).text_color(colors.muted)
+            .focus(b => b.bg(colors.selected)).hover(b => b.text_color(colors.text))
+            .on_click((_, cx) => this.run(cx, () => openTimelineEvent(room.id, row.eventId)))
+            .child(svg("shipped/icons/threads.svg").w(20).h(20))
+            .child(div().underline().child(t("Reply to a thread message")))))
         .when(row.hiddenByPolicy, el => el.child(Button.new("reveal-" + row.id).accessibility_label("Reveal message")
           .cursor_pointer().text_color(colors.accent).child("Reveal message")
           .on_click((_, cx) => this.run(cx, () => revealPolicyMessage(room.id, row.eventId))))));
@@ -482,6 +489,7 @@ export default class Members extends View {
           this.expandedReactions = new Set();
           this.linkPreviews = new LinkPreviews();
           this.hoveredReply = this.focusedReply = this.highlightReply = this.revealReply = null;
+          this.threadTargetRevision = null;
           this.receiptRow = null;
         }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
@@ -489,6 +497,14 @@ export default class Members extends View {
         this.replyRoot = thread.root; this.replyRoom = room.id;
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
+        if (thread.target && thread.targetRevision !== this.threadTargetRevision) {
+          const target = rows.find(row => row.eventId === thread.target);
+          if (target) {
+            this.highlightReply = this.revealReply = target.id;
+            this.threadTargetRevision = thread.targetRevision;
+          }
+        }
+        const seeking = thread.target && thread.targetRevision !== this.threadTargetRevision;
         const modern = layout === "group";
         const pictureSize = modern ? compact ? 22 : 32 : 20;
         const bodySize = 15 + fontDelta;
@@ -715,7 +731,7 @@ export default class Members extends View {
                  cx.notify();
                }
           })
-          .when(connection() === "online" && !prefs.lowBandwidth, el => el.on_last_visible_item((key, cx) => {
+          .when(!seeking && connection() === "online" && !prefs.lowBandwidth, el => el.on_last_visible_item((key, cx) => {
             const event = rows.find(r => r.id === key)?.eventId;
             if (event && event !== thread.root && this.replyRoot === thread.root && selectedRoom() === room.id) {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
