@@ -13,7 +13,7 @@ import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
 import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus, reportTimelineViewport } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
-import { openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
+import { openImage, openRoomAvatar, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar, addPhotoButton } from "./avatar.js";
@@ -644,11 +644,13 @@ export default class Timeline extends View {
         const detail = info.direct ? t("This is the beginning of your direct message history with {room}.", {room:info.name})
           : (r.own ? t("You created this room.") : t("{name} created this room.", {name})) + " " + t("This is the start of {room}.", {room:info.name});
         let face = avatar(info.avatar, info.name, info.dmPartner || info.id, 52);
-        if (info.dmPartner) {
-          const profile = t("View profile: {name}", {name:contactLabel(info.dmPartner) || member(info.dmPartner)?.name || info.dmPartner});
-          face = Button.new("intro-profile").item_action(r.id).accessibility_label(profile).tooltip(profile)
+        if (info.dmPartner || (!info.direct && info.avatar)) {
+          const label = info.dmPartner
+            ? t("View profile: {name}", {name:contactLabel(info.dmPartner) || member(info.dmPartner)?.name || info.dmPartner})
+            : t("View room picture: {name}", {name:info.name});
+          face = Button.new("intro-picture").item_action(info.dmPartner ? r.id : "view-room-picture").accessibility_label(label).tooltip(label)
             .w(52).h(52).rounded(26).cursor_pointer().focus(el => el.border(2).border_color(colors.accent)).child(face);
-        } else if (!info.direct && !info.avatar && info.access.canEditAvatar && !isGuest()) {
+        } else if (!info.direct && info.access.canEditAvatar && !isGuest()) {
           face = addPhotoButton("intro-avatar", t("Add a photo, so people can easily spot your room."), face, colors)
             .item_action("intro-avatar");
         }
@@ -801,6 +803,7 @@ export default class Timeline extends View {
                  }
                  if (id.startsWith("open-image:")) { openImage(room, id.slice(11)); return; }
                 if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx, room)) return;
+                if (id === "view-room-picture") { openRoomAvatar(room); return; }
                 if (id === "intro-avatar") {
                   if (info?.access.canEditAvatar) openRoomSettings(room, "avatar");
                   return;

@@ -188,6 +188,8 @@ Use `/myavatar`, `/myroomavatar` or `/roomavatar` to choose a picture for your a
 
 If you don't have an account photo, click the camera on Home to choose one. Check the preview and click **Save picture** to publish it. Click the saved photo to open your profile.
 
+At the start of a group chat, click the room picture to zoom, rotate or download it. If there's no picture and you can change it, click the camera to choose one and select **Save changes**. In a DM, the picture opens the other person's profile.
+
 Enter `/topic` to read the room topic, or `/topic **New topic**` to change it if your role allows. `/ignore @user:server` hides that user's new messages across your account. `/unignore @user:server` shows their new messages again. In an encrypted room, `/discardsession` starts a new outbound encryption session on your next send.
 
 Moderators can type `/kick @user:server reason` or `/remove @user:server reason` to remove someone or withdraw an invitation. `/ban @user:server reason` prevents rejoining until `/unban @user:server`. The reason is optional.

@@ -136,6 +136,8 @@ def capture_chatrix(app, output, until):
                     print("Mention bounds:", message, "highlight pixels:", app.color_area(color, area), flush=True)
                     raise
             if view == "room":
+                x, y, w, h = app.button_bounds("View room picture: Encrypted workshop")
+                assert (w, h) == (52, 52)
                 tx, ty, _, th = app.button_bounds("Add a topic")
                 ix, iy, _, ih = app.button_bounds("Invite to Lab")
                 assert ix == tx and abs(iy - ty - th - 28) <= 1 and ih == 40, (tx, ty, th, ix, iy, ih)
@@ -202,6 +204,15 @@ def capture_chatrix(app, output, until):
                 app.button_bounds("Verify identity")
                 app.press_button("Close profile")
                 app.button_bounds("View profile: bob")
+            if view == "room" and width == 640:
+                app.press_button("View room picture: Encrypted workshop")
+                app.button_bounds("Download image")
+                assert not {"Image options", "View image in room"}.intersection(json.loads(app.accessible_controls()))
+                until("original room photo", lambda: app.color_area((237,74,163), "160x160+240+300") >= 4000)
+                app.press_button("Zoom in")
+                until("enlarged room photo", lambda: app.color_area((237,74,163), "160x160+240+300") > 4500)
+                app.xdo("key", "Escape")
+                app.button_bounds("View room picture: Encrypted workshop")
         app.xdo("windowsize", "--sync", app.window, WIDTHS[0], HEIGHT)
 
     app.click("Close", left=800)

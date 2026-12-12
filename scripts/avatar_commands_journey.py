@@ -108,6 +108,22 @@ def run(alice, bob, server, root, until):
     assert api(bob, state + "m.room.avatar")["url"].startswith("mxc://")
     assert api(bob, profile)["avatar_url"] == bob_picture and api(bob, member)["avatar_url"] == room_picture
     print("PASS: only the owner saw the room camera after removal. Cancellation and preview left the room empty of photos. Saving put the new photo in Bob's header and preserved both profile pictures.", flush=True)
+    view = "View room picture: Encrypted workshop"
+    show_intro(alice)
+    alice.press_button(view)
+    alice.press_button("Download image")
+    saved_photo = root / "room-photo.png"
+    alice.pick_file(saved_photo, save=True)
+    uri = api(bob, state + "m.room.avatar")["url"]
+    media = server + "/_matrix/client/v1/media/download/" + uri.removeprefix("mxc://")
+    with urlopen(Request(media, headers={"Authorization":"Bearer " + bob.session()["session"]["access_token"]})) as result:
+        original_bytes = result.read()
+    until("original room photo on disk", lambda: saved_photo.exists() and saved_photo.read_bytes() == original_bytes)
+    api(alice, state + "m.room.avatar/", original)
+    alice.button_bounds("Send message")
+    assert "Close image" not in json.loads(alice.accessible_controls())
+    until("restored workshop photo", lambda: alice.color_area((237, 74, 163), "60x60+440+0") > 700)
+    print("PASS: the viewer downloaded the original room picture byte for byte and closed when the picture changed.", flush=True)
     alice.send("/myavatar https://example.org/picture.png")
     alice.see("media", left=440)
     assert api(bob, profile)["avatar_url"] == bob_picture
