@@ -743,7 +743,9 @@ impl PinnedEventsCache {
         let mut loaded_events: Vec<Event> =
             stream::iter(pinned_event_ids.clone().into_iter().map(|event_id| {
                 let room = room.clone();
-                let filter = vec![RelationType::Annotation, RelationType::Replacement];
+                // Poll responses and end events use m.reference, including
+                // those sent before this device's initial sync.
+                let filter = vec![RelationType::Annotation, RelationType::Replacement, RelationType::Reference];
                 let request_config = RequestConfig::default().retry_limit(3);
 
                 async move {

@@ -100,6 +100,8 @@ declare module "chatrix" {
     canOpenSpaceSettings: boolean;
     /** Permission to add reactions. Removing your own uses canRedactOwn. */
     canReact: boolean;
+    /** Room power levels permit sending a poll response. */
+    canVote: boolean;
     /** Power level permits m.room.encrypted in encrypted rooms, m.room.message elsewhere. */
     canSendMessages: boolean;
     /** Display name for the preview prefix, including own emotes. Null for ordinary own messages. */
@@ -502,6 +504,7 @@ declare module "chatrix" {
   /** Message actions take the stable timeline row ID, including for local echoes. */
   /** Message writes require a non-guest account, including replies, reactions, votes and reports. */
   export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
+  /** Use the row ID from the originating room, thread or pinnedMessages(). */
   export function voteInPoll(roomId: string, row: string, answers: string[]): Promise<void>;
   export function endPoll(roomId: string, row: string): Promise<void>;
   export function createPoll(roomId: string, question: string, answers: string[], hidden: boolean, threadRoot?: string): Promise<void>;

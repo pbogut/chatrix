@@ -2,6 +2,26 @@ import { div } from "gpui-kit";
 import { Button, h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
 import { createPoll } from "chatrix";
 
+export function pinnedPoll(row, canVote, {colors, fontDelta}, t) {
+  const poll = row.poll;
+  const total = poll.total == null ? t("Results hidden until the poll ends") :
+    poll.total === 1 ? t("1 vote") : t("{count} votes", {count:poll.total});
+  const status = poll.ended ? t("Poll ended") + " · " + total : total;
+  return v_flex().gap(6).text_size(14 + fontDelta)
+    .children(poll.answers.map((answer, i) => {
+      const label = (answer.selected ? "✓ " : "") + answer.text + (answer.votes == null ? "" : ` · ${answer.votes}`);
+      const option = canVote && !poll.ended
+        ? Button.new("answer-" + i).item_action("vote:" + JSON.stringify([row.id, answer.id]))
+          .accessibility_label(label).cursor_pointer().justify_start()
+          .hover(b => b.bg(colors.field)).focus(b => b.border_color(colors.accent))
+        : div();
+      return option.w_full().min_h(34).px(8).py(6).rounded(8).border(1)
+        .border_color(answer.selected ? colors.accent : colors.border)
+        .child(div().min_w(0).child(label));
+    }))
+    .child(div().role("status").accessibility_label(status).text_color(colors.muted).text_size(12 + fontDelta).child(status));
+}
+
 export function pollResults(poll, colors, fontDelta) {
   const voters = poll.total == null ? "Results hidden until the poll ends" :
     `${poll.total} ${poll.total === 1 ? "voter" : "voters"}`;

@@ -21,9 +21,10 @@ pub struct History {
 }
 
 impl History {
-    pub fn page(&self, room: &str) -> Option<serde_json::Value> {
+    pub fn page(&self, room: &str, can_vote: bool) -> Option<serde_json::Value> {
         (room == self.room).then(|| serde_json::json!({
             "atStart": self.at_start,
+            "canVote": can_vote,
             "items": self.rows.iter().rev().filter(|r| r.poll.is_some() && r.event_id.is_some()).collect::<Vec<_>>()
         }))
     }
@@ -74,6 +75,7 @@ impl super::Actor {
         answers: Vec<String>,
     ) -> Result<()> {
         use anyhow::Context;
+        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to vote");
         let timeline = self.history_timeline(room)?;
         let id = matrix_sdk::ruma::EventId::parse(event)?;
         let item = timeline
@@ -81,12 +83,7 @@ impl super::Actor {
             .await
             .context("poll is no longer in the history")?;
         let results = item.content().as_poll().context("not a poll")?.results();
-        timeline
-            .room()
-            .send_queue()
-            .send(response(results, id, answers)?.into())
-            .await?;
-        Ok(())
+        vote(timeline.room(), results, id, answers).await
     }
 
     pub(super) async fn earlier_polls(&self, room: &str) -> Result<()> {
@@ -191,11 +188,12 @@ pub(super) fn start(
     ))
 }
 
-pub(super) fn response(
+pub(super) async fn vote(
+    room: &matrix_sdk::Room,
     results: PollResult,
     root: OwnedEventId,
     choices: Vec<String>,
-) -> Result<UnstablePollResponseEventContent> {
+) -> Result<()> {
     ensure!(results.end_time.is_none(), "this poll has ended");
     ensure!(
         !choices.is_empty() && choices.len() as u64 <= results.max_selections,
@@ -209,7 +207,11 @@ pub(super) fn response(
                 .all(|id| results.answers.iter().any(|answer| &answer.id == *id)),
         "unknown or duplicate poll answer"
     );
-    Ok(UnstablePollResponseEventContent::new(choices, root))
+    ensure!(super::room_access::can_vote(room, &room.power_levels().await?),
+        "your role cannot vote in this room");
+    let response = UnstablePollResponseEventContent::new(choices, root);
+    room.send_queue().send(response.into()).await?;
+    Ok(())
 }
 
 pub(super) fn end(

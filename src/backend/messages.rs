@@ -438,7 +438,7 @@ impl Actor {
                 .filter(|t| t.timeline.room().room_id().as_str() == room)
                 .context("thread is no longer open")?.timeline
         } else if row.starts_with("pin-") {
-            ensure!(matches!(&action, MessageAction::Forward(_) | MessageAction::Remove(_)),
+            ensure!(matches!(&action, MessageAction::Forward(_) | MessageAction::Remove(_) | MessageAction::Vote(_)),
                 "open this message in its timeline first");
             let state = self.handle.state.read().unwrap();
             let pin = state.loaded_pins().find(|r| r.id == row).context("pin is no longer available")?;
@@ -494,8 +494,7 @@ impl Actor {
                     .content()
                     .as_poll()
                     .context("this message is not a poll")?;
-                let response = super::polls::response(poll.results(), event_id()?, answers)?;
-                timeline.room().send_queue().send(response.into()).await?;
+                super::polls::vote(timeline.room(), poll.results(), event_id()?, answers).await?;
             }
             MessageAction::Forward(destination) => {
                 use matrix_sdk::ruma::{

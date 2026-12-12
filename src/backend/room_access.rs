@@ -27,6 +27,15 @@ pub(super) fn can_send_messages(room: &Room, power: &RoomPowerLevels) -> bool {
     power.user_can_send_message(room.own_user_id(), kind)
 }
 
+pub(super) fn can_vote(room: &Room, power: &RoomPowerLevels) -> bool {
+    let kind = if RoomAccess::encryption(room) == Some(true) {
+        matrix_sdk::ruma::events::MessageLikeEventType::RoomEncrypted
+    } else {
+        "org.matrix.msc3381.poll.response".into()
+    };
+    power.user_can_send_message(room.own_user_id(), kind)
+}
+
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomAccess {

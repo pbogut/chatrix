@@ -190,9 +190,12 @@ if sys.argv[5:] == ["--search"]:
 if sys.argv[5:] == ["--polls"]:
     prefix = "rooms/" + quote(dm, safe="") + "/send/"
     kind, text = "org.matrix.msc3381.poll.", "org.matrix.msc1767.text"
-    api("PUT", prefix + kind + "start/oldpoll", {text:"Solstice", kind+"start":{
+    solstice = api("PUT", prefix + kind + "start/oldpoll", {text:"Solstice", kind+"start":{
         "question":{text:"Solstice"}, "kind":kind+"disclosed", "max_selections":1,
-        "answers":[{"id":"a",text:"Morning"}, {"id":"b",text:"Evening"}]}}, tokens[0])
+        "answers":[{"id":"a",text:"Morning"}, {"id":"b",text:"Evening"}]}}, tokens[0])["event_id"]
+    api("PUT", prefix + kind + "response/oldvote", {"m.relates_to":{"rel_type":"m.reference","event_id":solstice},
+        kind+"response":{"answers":["a"]}}, tokens[0])
+    api("PUT", "rooms/" + quote(dm, safe="") + "/state/m.room.pinned_events", {"pinned":[solstice]}, tokens[0])
     for i in range(72):
         api("PUT", prefix + f"m.room.message/history-{i}", {"msgtype":"m.text","body":f"Almanac entry {i}"}, tokens[0])
 for own, peer, token in [(a, b, tokens[0]), (b, a, tokens[1])]:

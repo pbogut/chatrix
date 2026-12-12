@@ -24,7 +24,7 @@ import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./e
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
-import { PollEditor, pollResults, voteChoices } from "./poll.js";
+import { PollEditor, pinnedPoll, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
@@ -236,6 +236,7 @@ export default class Members extends View {
           .child(div().truncate().child(file.name))))
         .when(!!caption, el => el.child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
           .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body)))
+        .when(!!row.poll, el => el.child(pinnedPoll(row, room.canVote && !isGuest(), prefs, t)))
         .when(!!row.threadRoot && !isGuest() && !row.hiddenByPolicy, el => el.child(
           Button.new("pin-thread-" + row.id).accessibility_label(t("Reply to a thread message"))
             .cursor_pointer().justify_start().items_center().gap(8).text_size(13 + fontDelta).text_color(colors.muted)
@@ -564,6 +565,7 @@ export default class Members extends View {
           if (focusEdit) this.editReply.focus();
         }
         if (this.threadMenu?.reacting && !room.canReact) this.threadMenu = null;
+        if (this.threadMenu?.prompt === "Vote" && !room.canVote) this.threadMenu = null;
         const picker = this.reactionPicker.target && this.reactionPicker.render(
           rows.find(row => row.id === this.reactionPicker.target), room, colors);
         const target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
@@ -770,7 +772,7 @@ export default class Members extends View {
              if (row?.hiddenByPolicy && row.eventId) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
               else if (row?.attachment?.audio && row.eventId) toggleAudio(room.id, row.eventId);
                else if (row?.attachment?.video && row.eventId) this.video.open(cx, room.id, row.eventId);
-               else if (row?.poll && !row.poll.ended && row.eventId && !this.busy) {
+               else if (row?.poll && !row.poll.ended && row.eventId && room.canVote && !this.busy) {
                  this.threadMenu = {root:thread.root, key, prompt:"Vote", choices:new Set(row.poll.answers.filter(a => a.selected).map(a => a.id))};
                  cx.notify();
                }
@@ -968,6 +970,14 @@ export default class Members extends View {
             if (selectedRoom() !== room.id || roomPanel() !== "pins") return;
             if (seekWithArrow(room.id, key)) return;
             if (key.startsWith("open-image:")) return openImage(room.id, key.slice(11));
+            if (key.startsWith("vote:")) {
+              const [id, answer] = JSON.parse(key.slice(5));
+              const poll = pins.find(r => r.id === id)?.poll;
+              if (!guest && room.canVote && poll && !poll.ended && poll.answers.some(a => a.id === answer && !a.selected)) {
+                this.run(cx, () => voteInPoll(room.id, id, [answer]));
+              }
+              return;
+            }
             const id = key.slice(key.indexOf(":") + 1);
             const row = pins.find(r => r.id === id);
             if (!row) return;

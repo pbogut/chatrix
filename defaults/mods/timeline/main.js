@@ -959,7 +959,8 @@ export default class Timeline extends View {
       this.input.set_value(edit.text);
       if (focusEdit) this.input.focus();
     }
-    if (this.target && this.mode === "React" && !permissions()?.canReact) {
+    if (this.target && (this.mode === "React" && !permissions()?.canReact
+        || this.mode === "Vote" && !permissions()?.canVote)) {
       this.target = null;
     }
     const pickerIndex = this.reactionPicker.target ? timelineIndex(this.reactionPicker.target) : null;
@@ -1146,8 +1147,9 @@ export default class Timeline extends View {
                  } else if (item?.attachment?.video && item.eventId) {
                    this.video.open(cx, room, item.eventId);
                  } else if (item?.poll && item.eventId && !item.poll.ended) {
-                 if (isGuest()) { openSettings("register"); return; }
-                this.target = id; this.mode = "Vote"; this.error = "";
+                  if (isGuest()) { openSettings("register"); return; }
+                  if (!permissions()?.canVote) return;
+                 this.target = id; this.mode = "Vote"; this.error = "";
                 this.choices = new Set(item.poll.answers.filter(a => a.selected).map(a => a.id));
                 cx.notify();
               } else if (item?.sender && !item.location) cx.spawn(async () => { await openProfile(item.sender); });

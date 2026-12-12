@@ -1905,7 +1905,8 @@ pub fn account(
         .function("roomPollHistory", move |args| {
             let id = args.string(0)?;
             let state = history.read().unwrap();
-            Ok(host(json!(state.poll_history.as_ref().and_then(|h| h.page(id)))))
+            let can_vote = !state.guest && state.rooms.iter().any(|r| r.id == id && r.can_vote);
+            Ok(host(json!(state.poll_history.as_ref().and_then(|h| h.page(id, can_vote)))))
         })
         .function("stageRecoveryKey", move |args| {
             let key = args.boolean(0)?.then(matrix_sdk_crypto::secret_storage::SecretStorageKey::new);

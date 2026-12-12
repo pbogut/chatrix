@@ -1,5 +1,6 @@
 """Exercise poll rendering, voting and disclosure in the two desktop windows."""
 
+import json
 import os
 from urllib.parse import quote
 
@@ -26,6 +27,39 @@ def polls(alice, bob, api, until):
         return next((e["content"][poll_type+"response"]["answers"] for e in history["chunk"]
                      if e["sender"] == "@bob:chatrix.test" and e["type"] == poll_type+"response"
                      and e["content"]["m.relates_to"]["event_id"] == root), None)
+
+    pins = f"rooms/{dm}/state/m.room.pinned_events"
+    solstice, = api(alice, pins)["pinned"]
+    bob.type_message("VoteDraft")
+    bob.press_button("Room info")
+    bob.press_button("Pinned messages")
+    bob.button_bounds("Evening", 800, 1120)
+    until("previous vote loaded with the pinned poll", lambda: "1 vote" in json.loads(bob.accessible_controls("--status")))
+    power = f"rooms/{dm}/state/m.room.power_levels"
+    levels = api(alice, power)
+    restricted = {**levels, "events":{**levels.get("events", {}), poll_type+"response":50}}
+    api(alice, power, "PUT", restricted)
+    until("read-only pinned answers", lambda: "Evening" not in json.loads(bob.accessible_controls()))
+    bob.see("Evening", left=800)
+    assert mine(solstice) is None
+    api(alice, power, "PUT", levels)
+    bob.focus_button("Evening")
+    bob.xdo("key", "Return")
+    until("pinned vote reached Synapse", lambda: mine(solstice) == ["b"])
+    bob.button_bounds("✓ Evening · 1", 800, 1120)
+    x, y, w, h = bob.button_bounds("Morning · 1", 800, 1120)
+    bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+    until("pinned vote changed", lambda: mine(solstice) == ["a"])
+    bob.button_bounds("✓ Morning · 2", 800, 1120)
+    bob.button_bounds("Evening · 0", 800, 1120)
+    bob.see("Almanac", left=440, right=800)
+    bob.see("VoteDraft", left=440, right=800)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/pinned-poll.png")
+    api(alice, pins, "PUT", {"pinned":[]})
+    until("pin controls removed", lambda: "Evening · 0" not in json.loads(bob.accessible_controls()))
+    bob.press_button("Close")
+    print("PASS: the pinned Solstice poll included Alice's earlier vote. Bob lost and regained voting permission, voted by keyboard and changed by pointer. Both votes counted for Morning and VoteDraft survived.", flush=True)
+
     def vote(root, question, answer, answer_id):
         bob.click(question, left=440)
         def choice():
@@ -78,7 +112,13 @@ def polls(alice, bob, api, until):
     assert not sidebar().intersection({"bob:", "Apple", "Pear"})
     vote(hidden, "Supper", "Apple", content["answers"][0]["id"])
     bob.see("hidden", left=440)
-    question = bob.see("Supper", left=440)
+    api(alice, pins, "PUT", {"pinned":[hidden]})
+    bob.press_button("Room info")
+    bob.press_button("Pinned messages")
+    bob.button_bounds("✓ Apple", 800, 1120)
+    bob.see("hidden", left=800)
+    question = until("Supper in the room below the banner", lambda: next((word for word in
+        bob.words(region=(440, 800), enlarged=True) if word["text"] == "Supper" and int(word["top"]) > 128), None))
     bob.xdo("mousemove", "--window", bob.window, int(question["left"])+4, int(question["top"])+4, "click", 3)
     bob.click("End", buttons=True)
     bob.see("reveals", buttons=True)
@@ -89,6 +129,12 @@ def polls(alice, bob, api, until):
                      and e["content"]["m.relates_to"]["event_id"] == hidden), None)
     assert "Apple" in until("peer received the final result", ending)[text_key]
     bob.see("ended", left=440)
+    until("pinned poll ended", lambda: "Poll ended · 1 vote" in json.loads(bob.accessible_controls("--status")))
+    assert "✓ Apple" not in json.loads(bob.accessible_controls())
+    bob.see("Apple", left=800)
+    api(alice, pins, "PUT", {"pinned":[]})
+    bob.press_button("Close")
+    print("PASS: the pinned hidden poll concealed counts until it ended, then showed the final tally without voting controls.", flush=True)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
@@ -143,7 +189,7 @@ def polls(alice, bob, api, until):
     root = message("tree", {"body":"ElmTree"})
     message("leaf", {"body":"Leaf", "m.relates_to":{"rel_type":"m.thread", "event_id":root,
             "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
-    bob.type_message("RoomDraft")
+    bob.see("VoteDraft", left=440)
     bob.press_button("Room info")
     bob.click("Threads", left=800)
     bob.click("ElmTree", left=800)
@@ -164,10 +210,22 @@ def polls(alice, bob, api, until):
     assert content["m.relates_to"]["rel_type"] == "m.thread" and content["m.relates_to"]["event_id"] == root
     bob.see("Understory", left=800)
     bob.see("ThreadDraft", left=800)
-    bob.see("RoomDraft", left=440, right=800)
+    bob.see("VoteDraft", left=440, right=800)
     print("PASS: cancelled one thread poll and posted another. The peer received the question with its thread root and both drafts stayed in place.", flush=True)
 
     bob.click("Understory", left=800)
+    bob.press_button("Fern")
+    bob.button_bounds("Submit vote", 800, 1120)
+    api(alice, power, "PUT", restricted)
+    until("thread vote closed after losing permission", lambda: "Submit vote" not in json.loads(bob.accessible_controls()))
+    assert mine(thread_event["event_id"]) is None
+    bob.see("ThreadDraft", left=800)
+    api(alice, power, "PUT", levels)
+    def reopen_vote():
+        if "Fern" in json.loads(bob.accessible_controls()):
+            return True
+        bob.click("Understory", left=800)
+    until("thread can vote again", reopen_vote)
     bob.press_button("Fern")
     bob.press_button("Submit vote")
     fern = content[poll_type+"start"]["answers"][1]["id"]

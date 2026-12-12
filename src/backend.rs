@@ -185,6 +185,8 @@ pub struct Room {
     pub can_pin: bool,
     #[serde(rename = "canReact")]
     pub can_react: bool,
+    #[serde(rename = "canVote")]
+    pub can_vote: bool,
     #[serde(rename = "canSendMessages")]
     pub can_send_messages: bool,
     #[serde(rename = "canRedactOwn")]
@@ -3936,7 +3938,9 @@ impl Actor {
             navigation::ReadMarker::initial(&timeline).await
         };
         let trust = dm_trust::read(&room).await.unwrap_or_default();
-        let can_send_messages = room_access::can_send_messages(&room, &room.power_levels_or_default().await);
+        let power = room.power_levels_or_default().await;
+        let can_send_messages = room_access::can_send_messages(&room, &power);
+        let can_vote = room_access::can_vote(&room, &power);
         self.active = None;
         self.handle.edit(|s| {
             s.dm_trust = trust;
@@ -3949,6 +3953,7 @@ impl Actor {
             if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id) {
                 summary.access.encrypted = room_access::RoomAccess::encryption(&room);
                 summary.can_send_messages = can_send_messages;
+                summary.can_vote = can_vote;
             }
             if let Some((people, draft, visibility, widgets)) = new_room {
                 s.room_widgets = widgets;
@@ -4233,6 +4238,7 @@ impl Actor {
                     section_tags: crate::sections::room_tags(&room).await?,
                     muted: false,
                     can_send_messages: room_access::can_send_messages(&room, &power),
+                    can_vote: room_access::can_vote(&room, &power),
                     can_react: power.user_can_send_message(
                         room.own_user_id(),
                         matrix_sdk::ruma::events::MessageLikeEventType::Reaction,

@@ -2202,12 +2202,13 @@ export default class Account extends View {
       if (!history) content.child(this.busy ? label("Loading polls…") : button("retry-polls", "Retry", cx => this.run(cx, "openPollHistory", room)));
       else if (poll) {
         const results = poll.poll;
+        const canVote = history.canVote && !results.ended;
         content.child(div().font_semibold().child(poll.body))
           .child(label(poll.name || poll.sender))
           .child(label(results.ended ? "Poll ended" : "Active poll"));
         for (const answer of results.answers) {
           const text = (answer.selected ? "✓ " : "") + answer.text + (answer.votes == null ? "" : ` · ${answer.votes} votes`);
-          content.child(results.ended ? label(text) : button("vote-" + answer.id,
+          content.child(!canVote ? label(text) : button("vote-" + answer.id,
             (this.pollChoices.has(answer.id) ? "Selected: " : "") + text, cx => {
               if (this.busy) return;
               if (!this.pollChoices.delete(answer.id)) {
@@ -2218,7 +2219,7 @@ export default class Account extends View {
             }));
         }
         content.child(label(results.total == null ? "Results hidden until the poll ends" : `Voters: ${results.total}`))
-          .when(!results.ended && this.pollChoices.size > 0, el => el.child(button("submit-vote", "Submit vote",
+          .when(canVote && this.pollChoices.size > 0, el => el.child(button("submit-vote", "Submit vote",
             cx => this.run(cx, "voteFromHistory", room, poll.eventId, [...this.pollChoices]))))
           .child(button("show-poll", "Show in timeline", cx => this.run(cx, "showPollInRoom", room, poll.eventId)));
       } else {
