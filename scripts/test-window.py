@@ -7462,8 +7462,10 @@ with ExitStack() as cleanup:
             alice.click("Listen")
             until("review played the microphone tone", lambda: recorded_tone(alice.audio_capture, 725))
             alice.click("Use")
-            alice.see("Remove", left=440)
-            alice.click("Send", left=440)
+            alice.button_bounds("Remove attachment")
+            alice.press_button("Send message")
+            until("voice left the composer before attaching the video",
+                  lambda: "Remove attachment" not in json.loads(alice.accessible_controls()))
             video = root / "Cobalt.webm"
             subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=480x270:d=5:r=12",
                             "-c:v", "libvpx", str(video)], check=True)
