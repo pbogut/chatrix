@@ -143,7 +143,8 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
             let animation = row.animated_image.as_deref().filter(|_| args.boolean(0).unwrap_or(false));
             let timestamp = row.timestamp.and_then(|ts| timestamp(ts.try_into().ok()?));
             let name = state.contacts.get(&row.sender).unwrap_or(&row.name);
-            Ok(host(json!({"title":row.body, "name":name, "sender":row.sender, "avatar":row.avatar,
+            let title = row.formatted_body.as_deref().map(crate::spoilers::concealed_text);
+            Ok(host(json!({"title":title.as_deref().unwrap_or(&row.body), "name":name, "sender":row.sender, "avatar":row.avatar,
                 "timestamp":timestamp, "canShowActions":state.menu_row(&target.room, event, thread.as_deref()).is_some(),
                 "picture":display_backend.media.viewer_image(&target.image, animation, turns)})))
         })

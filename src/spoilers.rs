@@ -48,7 +48,11 @@ fn masked(source: &str, revealed: &[String]) -> (Html, Vec<Value>) {
 
 pub fn render(source: &str, revealed: &[String]) -> Value {
     let (html, controls) = masked(source, revealed);
-    json!({"html":html.to_string(), "controls":controls})
+    json!({"html":html.to_string(), "text":preview_text(&html), "controls":controls})
+}
+
+pub fn concealed_text(source: &str) -> String {
+    preview_text(&masked(source, &[]).0)
 }
 
 /// Display-only public preview HTML. Only explicitly revealed spoilers reach a mod.
@@ -101,7 +105,7 @@ pub fn room_list_preview(message: &Value, reply: bool) -> String {
         && let Some(source) = message["formatted_body"].as_str().filter(|s| !s.is_empty())
     {
         // Html::sanitize removes mx-reply before we collect text.
-        return preview_text(&masked(source, &[]).0);
+        return concealed_text(source);
     }
     let body = message["body"].as_str().unwrap_or_default();
     let body = if reply {

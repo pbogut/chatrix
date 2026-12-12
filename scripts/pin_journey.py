@@ -253,23 +253,44 @@ def run(app, server, until):
     png = subprocess.check_output(["convert", "-size", "400x300", "xc:#36a26b", "png:-"])
     with urlopen(Request(server + "/_matrix/media/v3/upload", png, {**headers, "Content-Type":"image/png"})) as response:
         uri = json.load(response)["content_uri"]
-    photo = put("/send/m.room.message/fern", {"msgtype":"m.image", "body":"Fern", "filename":"plant.png",
+    photo = put("/send/m.room.message/fern", {"msgtype":"m.image", "body":"Fern Marigold", "filename":"plant.png",
+                "format":"org.matrix.custom.html", "formatted_body":'<b>Fern</b> <span data-mx-spoiler>Marigold</span>',
                 "url":uri, "info":{"w":400, "h":300, "mimetype":"image/png"}})
     pins(first, photo)
     until("photo in banner", lambda: banner("Fern"))
     app.press_button("View all")
-    image = "Open pinned image: Fern"
+    image = "Open pinned image: plant.png"
+    def concealed():
+        assert "Marigold" not in app.accessible_controls("--text")
+        assert not any("Marigold" in w["text"] for w in app.words(enlarged=True))
     x, y, w, h = app.button_bounds(image, 800, 1120)
     assert h == 150, (x, y, w, h)
     green = (54, 162, 107)
     until("200 by 150 photo in the pin tile", lambda: app.color_area(green, f"{w}x{h}+{x}+{y}") == 30000)
     snapshot("pinned-photo")
     app.see("Fern", left=800)
+    app.button_bounds("Open image: plant.png", 440, 800)
+    concealed()
     app.xdo("mousemove", "--window", app.window, x + 80, y + 50, "click", 1)
     app.button_bounds("Close image")
     until("full-size pinned photo", lambda: app.color_area(green) > 110000)
-    app.xdo("key", "Escape")
+    app.see("Fern")
+    concealed()
+    snapshot("pinned-photo-title")
+    app.press_button("Image options")
+    app.button_bounds("Hide preview")
+    concealed()
+    x, y, w, h = app.button_bounds("Close", 440, 800)
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    app.press_button("Back to room info")
+    app.press_button("Files")
+    app.button_bounds("Open image from Files: Fern [Spoiler]", 800, 1120)
+    app.see("Fern", left=800)
+    concealed()
+    app.press_button("Info")
+    app.press_button("Pinned messages")
     app.button_bounds(image)
+    print("PASS: the formatted Fern caption hid Marigold in both image labels, the viewer title, Image options and Files.", flush=True)
     app.see("PinDraft", left=440, right=800)
     def preview_action(label):
         caption = until("Fern in the timeline", lambda: next((word for word in app.words(region=(440,800), enlarged=True)

@@ -10,7 +10,7 @@ import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, r
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
-import { Spoilers, plainMessage } from "./spoilers.js";
+import { Spoilers, messageSummary, plainMessage } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
 import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
@@ -411,7 +411,7 @@ export default class Timeline extends View {
         .on_action("edit-next", (_, cx) => {
           if (editKey(this.input, this.room, null, r.eventId, "next", cx) === "composer") focusComposer(this.room);
         }))
-      .child(h_flex().items_center().gap(8).child(div().flex_1().child(r.body.slice(0, 80)))
+      .child(h_flex().items_center().gap(8).child(div().flex_1().child(messageSummary(r).slice(0, 80)))
           .child(button(this.mode === "Edit" ? "Cancel edit" : "Close", close)));
     if (this.mode === "Vote" && r.poll) {
       return panel.child(voteChoices(r.poll, this.choices, button, cx => {

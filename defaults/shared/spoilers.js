@@ -1,6 +1,11 @@
 import { Button, SelectableText, TextView, v_flex } from "gpui-base";
 import { messageMentionImages, messageSpoilers, plainMatrixLinks } from "chatrix";
 
+// A timeline reveal is local to that message, not its menu or Files preview.
+export function messageSummary(row) {
+  return row.formattedBody ? messageSpoilers(row.formattedBody, []).text : row.body;
+}
+
 // Keep the full text in one selection run, including whitespace around links.
 export function plainMessage(id, body, index, colors) {
   const text = SelectableText.new(id, body, index).min_w(0);

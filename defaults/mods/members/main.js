@@ -4,7 +4,7 @@ import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix
 import { Button, Toggle, Popup, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar, ScrollHandle } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
-import { Spoilers, plainMessage } from "./spoilers.js";
+import { Spoilers, messageSummary, plainMessage } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
@@ -494,12 +494,13 @@ export default class Members extends View {
         .when(!items.length, el => el.child(atStart ? "No files in this room" : "No files in the loaded history"))
         .child(list("files-" + room?.id, items.length, i => items[i].eventId, i => {
           const r = items[i], preview = r.image && mediaPreviewVisible(room.id, r.sender, r.eventId) && thumbnail(r.image);
+          const caption = messageSummary(r);
           return v_flex().id(r.eventId).py(6).gap(4).border_b(1).border_color(colors.border).cursor_pointer()
             .accessibility_label("Download " + r.attachment.name)
             .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
-             .when(!!preview, el => el.child(imageButton(r, image(preview).w(88).h(88), "Open image from Files: " + r.body)))
+             .when(!!preview, el => el.child(imageButton(r, image(preview).w(88).h(88), "Open image from Files: " + caption)))
             .child(div().font_semibold().truncate().child(r.attachment.name))
-            .when(r.body !== r.attachment.name, el => el.child(div().child(r.body)))
+            .when(caption !== r.attachment.name, el => el.child(div().child(caption)))
             .child(div().text_color(colors.accent).child("Download"));
          }).flex_1().min_h(0).on_item_click((id, cx) => {
            if (id.startsWith("open-image:")) openImage(room.id, id.slice(11));
@@ -816,7 +817,7 @@ export default class Members extends View {
                .child(menuAction("Confirm End poll", () => endPoll(room.id, target.id))))
             .when(prompt === "Reply", bar => bar.child(h_flex().items_center().gap(6)
               .when(unencrypted, box => box.child(encryptionWarning("unencrypted-thread-reply", colors, t)))
-              .child(div().min_w(0).truncate().child(target.body))))
+              .child(div().min_w(0).truncate().child(messageSummary(target)))))
             .when(!!promptInput, bar => bar.child(Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)))
             .when(prompt === "Reply" && room.canSendMessages, bar => bar.child(button("confirm-reply", "Confirm Reply",
               cx => this.sendDirectReply(cx)).disabled(!!this.busy)))
