@@ -1579,8 +1579,8 @@ const ELEMENT_METHODS: &str = r#"    /**
      * Pass true to include the button's window bounds as a third argument for anchoring a popup.
      */
     item_action<Self extends Element>(this: Self, key: string, includeBounds?: boolean): Self;
-    /** Send `key` to the list's on_item_click handler when its focused Button receives this keystroke. */
-    item_key_action<Self extends Element>(this: Self, keystroke: string, key: string): Self;
+    /** Send `key` when the focused Button receives this keystroke. Pass true for the same bounds as item_action. */
+    item_key_action<Self extends Element>(this: Self, keystroke: string, key: string, includeBounds?: boolean): Self;
     /** Measured list: the last row whose bottom edge is on screen, after paint in the active window. */
     on_last_visible_item<Self extends Element>(this: Self, handler: (key: string, cx: Context) => void): Self;
     /** Measured list: the first and last painted indices, inclusive. atEnd means the final row's bottom edge is visible. */

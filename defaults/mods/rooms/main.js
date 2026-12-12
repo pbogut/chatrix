@@ -1191,6 +1191,8 @@ export default class Rooms extends View {
         .child(menu ? rowMenu(r) : badges(failed || r.muted ? {failed, muted:r.muted} :
           {invited, mentioned:r.mentions > 0, count, markedUnread:r.markedUnread, activity:!invited && bold}));
       return rowFocus(Button.new(r.id), i).item_action(r.id).relative().w_full()
+        .when(!invited || !guest, el => el.item_key_action("shift-f10", "context:" + r.id, true)
+          .item_key_action("menu", "context:" + r.id, true))
         .pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
         .cursor_pointer().accessibility_label(label).child(content.flex_1().min_w(0))
         .when(active, el => el.child(div().absolute().left(0).top(i && !compact ? 9 : 5)
@@ -1258,6 +1260,8 @@ export default class Rooms extends View {
           })
           .on_focused_item((id, cx) => { this.focusedItem = id; cx.notify(); })
           .on_item_click((id, cx, bounds) => {
+            if (id.startsWith("context:")) return this.roomMenu(id.slice(8), false, cx,
+              {x:bounds.x + 12, y:bounds.y + bounds.height, context:true});
             if (id.startsWith("more:")) return this.roomMenu(id.slice(5), false, cx, bounds);
             if (id.startsWith("notify:")) return this.roomMenu(id.slice(7), true, cx, bounds);
             if (id.startsWith("edit:")) {

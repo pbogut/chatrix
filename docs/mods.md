@@ -31,6 +31,8 @@ Register `.on_item_hover((key, hovered, cx) => …)` on the list to show control
 
 To anchor a popup to a button in a virtual row, use `.item_action(key, true)`. The list's `.on_item_click((key, cx, bounds) => …)` receives the button's `x`, `y`, `width` and `height` in window coordinates, including when activated by keyboard. Save those bounds and render the popup outside the row. Ordinary row clicks and actions without the second argument omit `bounds`.
 
+For a shortcut on a focused button, use `.item_key_action("shift-f10", key, true)` to receive the same bounds. Each shortcut opts in separately. The room list uses this to open the context menu at the focused row even when the pointer is over another room.
+
 Use `.on_focused_item((key, cx) => …)` for keyboard focus. After paint, the list reports a change to the row containing the focused control, or `null` when focus leaves the painted rows. Moving between controls in the same row keeps the same key. The observer adds no tab stops. Clear the stored key when replacing the list.
 
 After `selectRoom(id)` or `selectRoomSearchResult(id)` opens a room, the window sends `focus-chat` to the visible composer. Focus the existing editor so it keeps its selection. After cancelling an inline reply or edit, call `focusComposer(roomId)` to return typing to the room draft. A thread panel should focus its own reply field after cancelling a thread edit.

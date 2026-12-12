@@ -5182,6 +5182,20 @@ with ExitStack() as cleanup:
             focus_key("shift+Tab", "More Options: Encrypted workshop")
             focus_key("shift+Tab", "Encrypted workshop")
             print("PASS: Tab and Shift+Tab reached both room actions and returned to the focused row.", flush=True)
+            alice.xdo("mousemove", "--window", alice.window, 950, 85)
+            for key in ("shift+F10", "Menu"):
+                x, y, w, h = alice.button_bounds("Encrypted workshop", 68, 440)
+                focus_key(key, "Mark Encrypted workshop as unread")
+                mx, my, _, _ = alice.button_bounds("Mark Encrypted workshop as unread")
+                # The prepaint rectangle excludes the row's 2 px focus border.
+                # The popup shifts up if it would extend past the window.
+                assert mx == x + 22 and 0 < my <= y + h + 18, (mx, my, x, y, h)
+                focus_key("End", "Close menu for Encrypted workshop")
+                focus_key("Up", "Leave Encrypted workshop")
+                focus_key("Up", "Settings for Encrypted workshop")
+                focus_key("Escape", "Encrypted workshop")
+                assert alice.selected() == ROOM
+            print("PASS: Shift+F10 and Menu opened the focused room's menu with the pointer over the chat. Escape returned to the same row.", flush=True)
             focus_key("Tab", "More Options: Encrypted workshop")
             focus_key("Return", "Mark Encrypted workshop as unread")
             focus_key("Up", "Leave Encrypted workshop")
@@ -5204,6 +5218,13 @@ with ExitStack() as cleanup:
             for key, i in [("Home", 0), ("Down", 1), ("Up", 0), ("End", -1)]:
                 focus_key(key, labels[displayed[i]])
                 assert alice.selected() == ROOM
+            focus_key("Home", labels[displayed[0]])
+            for name in displayed[1:displayed.index("Invitation") + 1]:
+                focus_key("Down", labels[name])
+            focus_key("shift+F10", "Mark Workshop invitation as read")
+            assert "Settings for Workshop invitation" not in json.loads(alice.accessible_controls())
+            focus_key("Escape", labels["Invitation"])
+            assert alice.selected() == ROOM
             alice.xdo("key", "F6")
             for delta in [1] * len(displayed) + [-1] * len(displayed):
                 index = (index + delta) % len(displayed)

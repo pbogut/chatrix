@@ -353,7 +353,7 @@ struct Behavior {
     /// own, so without this it announces nothing.
     accessibility_label: Option<SharedString>,
     item_action: Option<(SharedString, bool)>,
-    item_key_actions: Vec<(gpui::KeybindingKeystroke, SharedString)>,
+    item_key_actions: Vec<(gpui::KeybindingKeystroke, SharedString, bool)>,
     item_text_actions: Vec<(std::ops::Range<usize>, SharedString, gpui::Hsla)>,
     href: Option<SharedString>,
     on_click: Option<CallbackId>,
@@ -1483,6 +1483,15 @@ fn materialize_button(
         button = button.role(role);
     }
 
+    // Both pointer and keyboard actions can anchor a popup to the same button.
+    // Only install the layout observer when an action requests the rectangle.
+    let measure = behavior.item_action.as_ref().is_some_and(|(_, measure)| *measure)
+        || behavior.item_key_actions.iter().any(|(_, _, measure)| *measure);
+    let bounds = (list_click.is_some() && measure).then(|| Rc::new(Cell::new(None)));
+    if let Some(writer) = bounds.clone() {
+        button = button.on_prepaint(move |rect, _, _| writer.set(Some(rect)));
+    }
+
     if let Some((handle, action)) = edit {
         let callback = behavior.on_click;
         let runtime = Rc::downgrade(runtime);
@@ -1504,12 +1513,7 @@ fn materialize_button(
         });
     } else if let (Some(callback), Some((key, measure))) = (list_click, behavior.item_action.clone()) {
         let runtime = Rc::downgrade(runtime);
-        // Only anchored actions need a layout observer. Capture the trigger,
-        // not the pointer: keyboard and assistive activation have no pointer.
-        let bounds = measure.then(|| Rc::new(Cell::new(None)));
-        if let Some(writer) = bounds.clone() {
-            button = button.on_prepaint(move |rect, _, _| writer.set(Some(rect)));
-        }
+        let bounds = bounds.clone().filter(|_| measure);
         button = button.on_click(move |_, window, cx| {
             cx.stop_propagation();
             if let Some(runtime) = runtime.upgrade() {
@@ -1525,11 +1529,15 @@ fn materialize_button(
         let runtime = Rc::downgrade(runtime);
         let keys = behavior.item_key_actions.clone();
         button = button.on_key_down(move |event, window, cx| {
-            if let Some((_, action)) = keys.iter().find(|(key, _)| event.keystroke.should_match(key))
+            if let Some((_, action, measure)) = keys.iter().find(|(key, _, _)| event.keystroke.should_match(key))
                 && let Some(runtime) = runtime.upgrade()
             {
                 cx.stop_propagation();
-                runtime.dispatch_item_key(callback, action, window, cx);
+                if *measure && let Some(rect) = bounds.as_ref().and_then(|b| b.get()) {
+                    runtime.dispatch_item_button(callback, action, rect, window, cx);
+                } else {
+                    runtime.dispatch_item_key(callback, action, window, cx);
+                }
             }
         });
     }
@@ -4079,10 +4087,11 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
                 .map(|key| (key.into(), matches!(args.get(1), Some(Bridged::Bool(true)))));
         }
         "item_key_action" => {
-            if let [stroke, action] = args && let (Ok(stroke), Ok(action)) = (stroke.as_str(), action.as_str())
+            if let [stroke, action, ..] = args && let (Ok(stroke), Ok(action)) = (stroke.as_str(), action.as_str())
                 && let Ok(key) = gpui::Keystroke::parse(stroke)
             {
-                behavior.item_key_actions.push((gpui::KeybindingKeystroke::from_keystroke(key), action.into()));
+                let measure = matches!(args.get(2), Some(Bridged::Bool(true)));
+                behavior.item_key_actions.push((gpui::KeybindingKeystroke::from_keystroke(key), action.into(), measure));
             }
         }
         "item_text_action" => {
