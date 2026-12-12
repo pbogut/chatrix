@@ -2090,10 +2090,10 @@ const SHELL_TYPES: &str = r#"  /** A path coordinate in pixels or as a percentag
   export type Props = Record<string, any>;
 
   /** Element-local event bounds assembled by the shell. */
-  export interface ElementBounds extends import("gpui-kit").Point {
+  export type ElementBounds = import("gpui-kit").Point & {
     width: number;
     height: number;
-  }
+  };
 
   export interface DialogOptions {
     escape_dismissable?: boolean;
@@ -4018,11 +4018,16 @@ const CAPABILITIES: &str = r#"
 
 const STANDARD_RUNTIME: &str = r#"
 declare module "buffer" {
-  export class Buffer extends Uint8Array {
-    static from(value: string | ArrayBuffer | ArrayLike<number>, encoding?: string): Buffer;
-    static alloc(size: number): Buffer;
+  export interface Buffer extends Uint8Array {
     toString(encoding?: string): string;
   }
+  export const Buffer: {
+    new(length?: number): Buffer;
+    new(array: ArrayLike<number> | Iterable<number>): Buffer;
+    new(buffer: ArrayBuffer, byteOffset?: number, length?: number): Buffer;
+    from(value: string | ArrayBuffer | ArrayLike<number>, encoding?: string): Buffer;
+    alloc(size: number): Buffer;
+  };
 }
 declare module "path" {
   export function join(...parts: string[]): string;
@@ -4031,6 +4036,47 @@ declare module "path" {
   export function basename(path: string, suffix?: string): string;
   const path: { join: typeof join; resolve: typeof resolve; dirname: typeof dirname; basename: typeof basename };
   export default path;
+}
+/** The QuickJS runtime supplies these globals without the browser DOM. */
+declare var URLSearchParams: {
+  new(init?: string | string[][] | Record<string, string> | URLSearchParams): URLSearchParams;
+};
+interface URLSearchParams extends Iterable<[string, string]> {
+  readonly size: number;
+  append(key: string, value: string): void;
+  delete(key: string, value?: string): void;
+  get(key: string): string | null;
+  getAll(key: string): string[];
+  has(key: string, value?: string): boolean;
+  set(key: string, value: string): void;
+  sort(): void;
+  toString(): string;
+  keys(): IterableIterator<string>;
+  values(): IterableIterator<string>;
+  entries(): IterableIterator<[string, string]>;
+  [Symbol.iterator](): IterableIterator<[string, string]>;
+  forEach(callback: (value: string, key: string, params: URLSearchParams) => void, thisArg?: unknown): void;
+}
+declare var URL: {
+  new(input: string | URL, base?: string | URL): URL;
+  canParse(input: string | URL, base?: string | URL): boolean;
+  parse(input: string | URL, base?: string | URL): URL | null;
+};
+interface URL {
+  hash: string;
+  host: string;
+  hostname: string;
+  href: string;
+  readonly origin: string;
+  password: string;
+  pathname: string;
+  port: string;
+  protocol: string;
+  search: string;
+  readonly searchParams: URLSearchParams;
+  username: string;
+  toJSON(): string;
+  toString(): string;
 }
 declare module "url" {
   export const URL: typeof globalThis.URL;
@@ -4041,8 +4087,15 @@ declare module "crypto" {
   export function createHash(algorithm: string): Hash;
   export function randomBytes(size: number): import("buffer").Buffer;
   export function randomUUID(): string;
-  export const webcrypto: Crypto;
+  export const webcrypto: typeof globalThis.crypto;
 }
+declare var crypto: {
+  randomUUID(): string;
+  getRandomValues<T extends Int8Array | Uint8Array | Uint8ClampedArray | Int16Array | Uint16Array | Int32Array | Uint32Array | BigInt64Array | BigUint64Array>(array: T): T;
+  readonly subtle: {
+    digest(algorithm: string | {name: string}, data: ArrayBuffer | ArrayBufferView): Promise<ArrayBuffer>;
+  };
+};
 declare module "zlib" {
   export function deflateSync(data: string | Uint8Array): import("buffer").Buffer;
   export function inflateSync(data: Uint8Array): import("buffer").Buffer;

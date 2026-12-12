@@ -334,3 +334,9 @@ Thread lists and conversations require a non-guest account. A guest mod can show
 Guest message actions can copy permalinks, read event source and cancel pending sends. Writing actions, including reactions, replies, forwards, poll votes, reports and pins, require a non-guest account. Check `isGuest()` and open registration before showing a write form.
 
 The installed `chatrix.d.ts` describes these functions, and `gpui-kit.d.ts` describes the native UI elements. Chat mods can read decrypted messages and send messages as the signed-in user. The host grants no shell, file, or arbitrary network access. It keeps credentials, recovery keys, and device verification actions in a separate JS runtime available only to the app-owned account screen.
+
+Use the ES2022 library when checking a mod. The runtime supplies its own window, storage, URL and crypto globals. To check the installed declarations with TypeScript:
+
+```sh
+tsc --noEmit --strict --target es2022 --lib es2022 "$home/gpui-kit.d.ts" "$home/chatrix.d.ts"
+```
