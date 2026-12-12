@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -11,13 +12,11 @@ def run(app, server, until, other_user):
     def room_menu(word):
         bounds = app.see(word, left=70, right=438)
         app.xdo("mousemove", "--window", app.window, int(bounds["left"]) + 4, int(bounds["top"]) + 4, "click", 3)
-    def compose(text):
-        x, y, _, h = json.loads(app.accessible_controls("--bounds", "Send message"))
-        app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1)
-        app.xdo("type", text)
     def copy(control):
+        # AT-SPI acknowledges the press before the app can claim the clipboard.
+        subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"", env=app.env, check=True)
         app.press_button(control)
-        return app.run("xclip", "-selection", "clipboard", "-o").stdout
+        return until(control, lambda: app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
     def no_quick_tools():
         app.press_button("Quick settings")
         until("quick settings open", lambda: "All settings" in json.loads(app.accessible_controls()))
@@ -37,7 +36,7 @@ def run(app, server, until, other_user):
     app.button_bounds("Space home")
     assert "View timeline for Lab" not in json.loads(app.accessible_controls())
     app.xdo("key", "Escape")
-    compose("/devtools")
+    app.type_message("/devtools")
     app.press_button("Send message")
     assert copy("Copy room ID") == workshop
     assert "Copy thread root ID" not in json.loads(app.accessible_controls())
@@ -45,7 +44,7 @@ def run(app, server, until, other_user):
     session = app.session()["session"]
     until("developer mode on the account", lambda: account_data(server, session, "im.vector.web.settings").get("developerMode") is True)
     app.press_button("Close")
-    compose("Roomdraft")
+    app.type_message("Roomdraft")
     app.press_button("Quick settings")
     app.press_button("Developer tools")
     assert copy("Copy room ID") == workshop
@@ -55,7 +54,7 @@ def run(app, server, until, other_user):
     app.xdo("key", "alt+Left")
     app.see("Roomdraft", left=440)
     print("PASS: Quick settings opened developer tools for the workshop. Home and a room with developer mode off omitted the command. Back restored the workshop draft.", flush=True)
-    space_timeline(app, server, session, workshop, until, compose)
+    space_timeline(app, server, session, workshop, until)
     room_menu("DM")
     app.press_button("Developer tools for Workshop DM")
     dm = copy("Copy room ID")
@@ -83,7 +82,7 @@ def run(app, server, until, other_user):
     root = post("marigold", {"msgtype":"m.text", "body":"Marigold"})
     shoots = post("shoots", {"msgtype":"m.text", "body":"Shoots", "m.relates_to":{"rel_type":"m.thread",
                     "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
-    compose("Peppermint")
+    app.type_message("Peppermint")
     app.open_room_threads()
     app.click("Marigold", left=800)
     app.see("Shoots", left=800)
@@ -99,8 +98,9 @@ def run(app, server, until, other_user):
     if "Dismiss sections announcement" in json.loads(bob.accessible_controls()):
         bob.press_button("Dismiss sections announcement")
     bob.click("DM", left=70, right=438)
-    x, y, _, h = json.loads(bob.accessible_controls("--bounds", "Send message"))
-    bob.xdo("mousemove", "--window", bob.window, x - 40, y + h // 2, "click", 1, "type", "/devtools")
+    bob.button_bounds("Room info: Workshop DM")
+    bob.button_bounds("Choose room emoji")
+    bob.type_message("/devtools")
     bob.press_button("Send message")
     bob.press_button("Explore room state")
     bob.press_button("org.chatrix.garden")
@@ -132,9 +132,10 @@ def run(app, server, until, other_user):
                            "m.relates_to":{"rel_type":"m.replace", "event_id":shoots}})
     post("reaction", {"m.relates_to":{"rel_type":"m.annotation", "key":"Pollen", "event_id":shoots}}, "m.reaction")
     app.see("Nettle", left=800)
-    app.see("Pollen", left=800)
+    reaction = "Remove Pollen reaction, 1"
+    app.button_bounds(reaction, 800, 1120)
     assert not any(contains(app, text, 440, 1120) for text in ("ReplacementFallback", "m.reaction", "Shoots"))
-    assert not contains(app, "Pollen", 440, 780)
+    assert not app.accessible_controls("--bounds", reaction, "440", "800").strip()
     print("PASS: with hidden events shown, an edit replaced Shoots with Nettle and the thread displayed its Pollen reaction. No fallback or separate reaction event appeared.", flush=True)
     app.xdo("key", "ctrl+period")
     headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
@@ -174,7 +175,7 @@ def run(app, server, until, other_user):
     app.see("Peppermint", left=440)
     app.click("Outside", left=70, right=438)
     until("outside room opened", lambda: app.selected() != dm)
-    compose("/devtools")
+    app.type_message("/devtools")
     app.press_button("Send message")
     app.button_bounds("Show hidden events in timeline: on")
     app.press_button("Settings explorer")
@@ -198,7 +199,7 @@ def run(app, server, until, other_user):
     print("PASS: the thread toolbox revealed Heliotrope beside Geranium and kept it visible after restart. A second device saw only Geranium. Explorer null in another room removed the device key, hid the event and kept the DM draft.", flush=True)
 
 
-def space_timeline(app, server, session, workshop, until, compose):
+def space_timeline(app, server, session, workshop, until):
     personal = app.config / "mods/personal-devspaces"
     shutil.copytree(app.config / "shipped/mods/spaces", personal)
     layout = app.config / "layout.json"
@@ -221,7 +222,7 @@ def space_timeline(app, server, session, workshop, until, compose):
                          method="PUT")) as response:
         assert json.load(response)["event_id"]
     app.see("SpaceMarigold", left=440)
-    compose("SpaceDraft")
+    app.type_message("SpaceDraft")
     app.xdo("key", "alt+Left")
     app.see("Roomdraft", left=440)
     assert app.selected() == workshop
@@ -597,7 +598,7 @@ def state_explorer(app, server, session, room, copy):
     saved = copy("Copy sent event ID")
     app.press_button("View sent event")
     current = json.loads(copy("Copy state event"))
-    assert current["event_id"] == saved and current["content"] == {"plant":"fennel"}
+    assert current["event_id"] == saved and current["content"] == {"plant":"fennel"}, (saved, current)
     app.press_button("Back to developer tools")
     print("PASS: the room state explorer showed a custom event type and both state keys. Hiding empty content removed only the retired key. Copied JSON matched the latest event ID and content.", flush=True)
     print("PASS: the state editor rejected invalid JSON and a stale source. After refresh, sending changed only the selected state key. View sent event showed the new Matrix event ID and content.", flush=True)
