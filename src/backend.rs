@@ -260,7 +260,7 @@ pub struct Row {
 
 // The persistent vector moves chunks of 64 elements while growing. Store a
 // pointer per item so loading history doesn't put 64 full rows on the stack.
-type Rows = imbl::Vector<Arc<Row>>;
+pub(crate) type Rows = imbl::Vector<Arc<Row>>;
 
 #[derive(Default)]
 pub struct State {

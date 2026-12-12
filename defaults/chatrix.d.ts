@@ -413,6 +413,7 @@ declare module "chatrix" {
   export function moderationActions(userId: string, roomId: string): Promise<ModerationAction[]>;
   export function moderatePerson(userId: string, roomId: string, action: ModerationAction, reason: string): Promise<void>;
   export function setIgnored(userId: string, ignored: boolean): Promise<void>;
+  /** Row order stays stable during layout. Keep IDs rather than indices across updates. */
   export function timelineLength(): number;
   export function timelineIndex(id: string): number | null;
   export function timelineItem(index: number): Row | null;

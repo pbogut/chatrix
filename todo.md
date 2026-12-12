@@ -270,6 +270,8 @@ The explorer's numeric `autocompleteDelay` control exposes only device editing. 
 
 `--read-markers` checks the two-pixel "Read up to here" line between Rosemary and Welcome. If the room has no `m.fully_read`, the initial divider uses the user's receipt on entry. It stays there when the public receipt advances and disappears when the fully-read marker reaches the live end.
 
+`--timeline-frame` sends 40 messages and moves the marker 20 times while a personal timeline draws. Each row checks its ID, index and list length again after reading its neighbours. Before Chatrix kept one row order per GPUI update, sync could change these values during layout and give two rows the same accessibility ID.
+
 At 3200/7200 ms, the visible and offscreen markers advanced after 4.40/7.55 seconds, independently of receipts. Restart retains both overrides; a second device keeps its defaults. Explorer reset with `null` restores the deployment's 1600/4800 ms values in Preferences and preserves the draft.
 
 All six `--timezone` checks pass with the 15 px day separators. Honolulu split two messages at midnight, Tokyo grouped them on one day and disabling relative dates restored full dates after restart.

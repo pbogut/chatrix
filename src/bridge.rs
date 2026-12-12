@@ -7,6 +7,7 @@ use async_channel::Sender;
 use herdr_shell::{HostArguments, HostError, HostModule, HostValue};
 use serde_json::{Value, json};
 mod image_viewer;
+mod timeline;
 mod audio_seek_bar;
 mod video_preview;
 use image_viewer::ImageTarget;
@@ -551,6 +552,7 @@ pub fn chat(
             };
             Ok(host(json!(asset)))
         });
+    module = timeline::register(module, backend);
     for name in [
         "rooms",
         "otherRooms",
@@ -565,14 +567,8 @@ pub fn chat(
         "selectedSpace",
         "spaceOrder",
         "spaceTreeOverrides",
-        "timelineLength",
         "reportTimelineViewport",
-        "readMarkerRow",
-        "readMarkerPosition",
         "formatTimestamp",
-        "timelineIndex",
-        "timelineNavigation",
-        "timelineItem",
         "profile",
         "contacts",
         "contactLabel",
@@ -726,7 +722,6 @@ pub fn chat(
                 "selectedSpace" => json!(s.selection.space),
                 "spaceOrder" => json!(s.space_order()),
                 "spaceTreeOverrides" => json!(s.selection.space_tree_overrides),
-                "timelineLength" => json!(s.timeline_rows().len()),
                 "reportTimelineViewport" => {
                     if s.window_settings.debug_scroll_panel == Some(true) {
                         let (first, last, at_end) = (args.integer(0)?, args.integer(1)?, args.boolean(2)?);
@@ -734,14 +729,7 @@ pub fn chat(
                     }
                     Value::Null
                 }
-                "readMarkerRow" => json!(s.timeline_rows().iter().find(|r| r.divider == Some("read")).map(|r| &r.id)),
-                "readMarkerPosition" => json!(s.read_marker_position()),
-                "timelineNavigation" => json!(s.navigation),
-                "timelineIndex" => {
-                    let id = args.string(0)?;
-                    json!(s.timeline_rows().iter().position(|row| row.id == id))
-                }
-                _ => json!(s.timeline_rows().get(args.integer(0)? as usize).map(|r| s.display_row(r))),
+                _ => unreachable!(),
             }))
         });
     }

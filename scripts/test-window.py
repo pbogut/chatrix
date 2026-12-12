@@ -1703,6 +1703,10 @@ with ExitStack() as cleanup:
         laptop.login("alice")
         check_delay(alice, laptop, until)
         sys.exit(0)
+    if sys.argv[1:] == ["--timeline-frame"]:
+        from timeline_frame_journey import run
+        run(alice, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--read-markers"]:
         from read_marker_journey import run as check_read_markers
         laptop = Desktop("laptop", root, cleanup)
