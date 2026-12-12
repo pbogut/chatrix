@@ -128,15 +128,19 @@ def exchange_messages(page, output):
     later = page.get_by_role("button", name="Later", exact=True)
     page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
     room = page.locator(".mx_RoomView_body")
-    composer = room.get_by_role("textbox").last
-    composer.fill('/html Petals <span data-mx-spoiler="Bloom"><b>Crocus</b></span> <span data-mx-spoiler="Fruit">Damson</span>')
-    composer.press("Enter")
+    composer = room.locator(".mx_MessageComposer [contenteditable=true]").first
+    expect(composer).to_be_editable()
+    def submit(text):
+        composer.fill(text)
+        expect(composer).to_contain_text(text)
+        room.locator(".mx_MessageComposer_sendMessage").click()
+        # A local echo can appear before the command resets the editor.
+        expect(composer).not_to_contain_text(text)
+    submit('/html Petals <span data-mx-spoiler="Bloom"><b>Crocus</b></span> <span data-mx-spoiler="Fruit">Damson</span>')
     room.locator(".mx_EventTile_content").filter(has_text="Petals").first.wait_for(timeout=60000)
-    composer.fill('/html <font color="#fac148"><strong>Goldenrod</strong> <span data-mx-color="#ee84f3">Orchid</span> Aster</font>')
-    composer.press("Enter")
+    submit('/html <font color="#fac148"><strong>Goldenrod</strong> <span data-mx-color="#ee84f3">Orchid</span> Aster</font>')
     room.locator("strong").filter(has_text="Goldenrod").first.wait_for(timeout=60000)
-    composer.fill("/rainbow Hyacinth")
-    composer.press("Enter")
+    submit("/rainbow Hyacinth")
     def colors(scope, body, text):
         tile = scope.locator(body).filter(has_text=text).first
         tile.wait_for(timeout=90000)
@@ -146,8 +150,7 @@ def exchange_messages(page, output):
         return [color for _, color in glyphs]
     reference = colors(room, ".mx_EventTile_content", "Hyacinth")
     assert len(set(reference)) == len("Hyacinth")
-    composer.fill("Maple")
-    composer.press("Enter")
+    submit("Maple")
     room.locator("strong").filter(has_text="Present").first.wait_for(timeout=60000)
     room.locator("em").filter(has_text="Willow").first.wait_for(timeout=60000)
     plain = room.locator(".mx_EventTile").filter(has_text="PlainOak")

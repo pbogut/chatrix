@@ -7083,6 +7083,7 @@ with ExitStack() as cleanup:
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
+            alice.see("PlainOak", left=440, right=800)
             alice.send("**Literal**")
             alice.see("**Literal**", left=440)
             alice.send("/rainbow Gardenia")
@@ -7108,9 +7109,20 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Escape")
             until("closed message history", lambda: "Close message edits" not in json.loads(alice.accessible_controls()))
             print("PASS: the inline marker opened Element's encrypted Birch edit with the Maple original. Escape closed the history.", flush=True)
-            row = alice.see("Birch", left=440, right=800)
-            alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
-                      int(row["top"]) + 4, "click", 3)
+            def birch_actions(label):
+                # The pin banner repeats the body. Track the edited event by
+                # its inline marker as the banner and notice move the timeline.
+                def hover():
+                    x, y, _, h = alice.edit_marker(440, 800)
+                    assert y > 128, (x, y)
+                    alice.xdo("mousemove", "--window", alice.window, x - 36, y + h // 2)
+                    return label in json.loads(alice.accessible_controls())
+                try:
+                    until("Birch toolbar with " + label, hover)
+                finally:
+                    alice.run("import", "-window", alice.window,
+                              os.environ["CHATRIX_TEST_ARTIFACTS"] + "/birch-" + label + ".png")
+            birch_actions("Pin")
             alice.press_button("Pin")
             alice.press_button("Confirm Pin")
             until("pin saved", lambda: "Confirm Pin" not in json.loads(alice.accessible_controls()))
@@ -7123,13 +7135,8 @@ with ExitStack() as cleanup:
             pinned_badge(440, 800)
             banner = alice.button_bounds("View the pinned message in the timeline and the newest pinned message here")
             assert banner[1] == 64 and banner[3] == 63, banner
-            # The banner also says Birch. Target the text immediately before
-            # the inline edit marker, after the pin notice has moved the row.
             alice.button_bounds("Go to pinned message")
-            x, y, _, h = alice.edit_marker(440, 800)
-            assert y > 128, (x, y)
-            alice.xdo("mousemove", "--window", alice.window, x - 20, y + h // 2, "click", 3)
-            alice.button_bounds("Unpin")
+            birch_actions("Unpin")
             alice.press_button("Reply in thread")
             options = alice.button_bounds("Thread options")
             assert options[0] == 1036 and options[1] in (17, 18) and options[2:] == [28, 28], options
