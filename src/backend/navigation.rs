@@ -925,12 +925,7 @@ impl Actor {
             s.room_search_request = None;
             s.narrow_navigation = false;
         });
-        let needs_chat = {
-            let state = self.handle.state.read().unwrap();
-            state.has_room_panel && state.has_maximised_widget()
-                && !matches!(state.active_room_panel(), Some(super::RoomPanel::Timeline))
-        };
-        if needs_chat {
+        if self.handle.state.read().unwrap().widget_hides_chat() {
             Box::pin(self.show_widget_chat(room)).await?;
         }
         if entering_room {

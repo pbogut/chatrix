@@ -619,6 +619,12 @@ impl State {
             .grouped
             .unwrap_or(self.grouped_notifications_default)
     }
+    pub fn showing_live_chat(&self) -> bool {
+        !matches!(self.room_list_page, RoomListPage::LinkedRoom(_))
+            && self.room_search_request.is_none() && !self.navigation.historical
+            && !self.widget_hides_chat()
+    }
+
     pub fn desktop_banners_enabled(&self) -> bool {
         self.desktop_settings.enabled.or(self.setting_defaults.desktop_notifications)
             .unwrap_or_else(|| self.push_enabled())
@@ -886,6 +892,7 @@ pub enum Command {
     ReviewLogout,
     Logout,
     SelectRoom(String),
+    OpenNotification(String),
     SelectSearchResult(String),
     ClearRoomSearches,
     RecordEmoji(String),
@@ -2509,6 +2516,7 @@ impl Actor {
             ensure!(!account.guest && self.deployment.setting_defaults.widgets != Some(false), "widget screenshots unavailable");
         }
         let record_search = matches!(&c, Command::SelectSearchResult(_));
+        let notification = matches!(&c, Command::OpenNotification(_));
         match c {
             Command::IrcDisplayNameWidth { room, width, require_open } => {
                 if !room.is_empty() {
@@ -2998,12 +3006,19 @@ impl Actor {
                 self.save_selection()?;
             }
             Command::NavigateHistory { forward } => self.navigate_history(forward, client).await?,
-            Command::SelectRoom(id) | Command::SelectSearchResult(id) => {
+            Command::SelectRoom(id) | Command::SelectSearchResult(id) | Command::OpenNotification(id) => {
                 let entering = self.timeline(&id).is_err();
                 self.select(&id).await?;
                 if entering { self.record_room_view(&id); }
+                if notification && self.handle.state.read().unwrap().navigation.historical {
+                    self.open_timeline(&id, None).await?;
+                }
                 self.handle.edit(|s| {
                     s.narrow_navigation = false;
+                    if notification {
+                        s.room_search_request = None;
+                        s.navigation.reveal_end();
+                    }
                     s.focus_draft = Some(crate::media::AttachmentTarget::room(id.clone()));
                     if s.room_switcher_open || matches!(s.room_list_page, RoomListPage::LinkedRoom(_)) {
                         s.room_switcher_open = false;
@@ -3011,6 +3026,9 @@ impl Actor {
                         s.profile = None;
                     }
                 });
+                if notification && self.handle.state.read().unwrap().widget_hides_chat() {
+                    Box::pin(self.show_widget_chat(&id)).await?;
+                }
                 if record_search {
                     self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, Some(&id)).await?);
                 }

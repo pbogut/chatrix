@@ -137,6 +137,12 @@ impl State {
         self.has_widget_panel && self.room_widgets.as_ref().is_some_and(|w| w.maximised.is_some())
     }
 
+    pub fn widget_hides_chat(&self) -> bool {
+        // Event navigation can check this before it dismisses a room preview.
+        self.has_room_panel && self.has_maximised_widget()
+            && !matches!(self.active_room_panel(), Some(RoomPanel::Timeline))
+    }
+
     // A remote placement can arrive while People or another card is open.
     // Keep that card. When chat moves back to the centre, Ctrl+. opens Room info.
     pub(super) fn sync_widget_chat(&mut self) -> bool {

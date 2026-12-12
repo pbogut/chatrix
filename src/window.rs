@@ -137,7 +137,7 @@ impl ChatWindow {
                 || (window.is_window_active()
                     && self.frame.is_none()
                     && self.share_view.is_none()
-                    && !matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_))
+                    && state.showing_live_chat()
                     && notice.room.as_ref() == Some(&state.selection.room)
                     && (!self.narrow || !state.narrow_navigation))
             {
@@ -267,7 +267,7 @@ impl ChatWindow {
                 for_notification
                     .dispatch(Command::ShowRoomListPage(crate::backend::RoomListPage::Invitation(room)));
             } else {
-                for_notification.dispatch(crate::backend::Command::SelectRoom(room));
+                for_notification.dispatch(Command::OpenNotification(room));
             }
             let _ = chat.try_send(bridge::FramePage::Chat);
             let _ = handle.update(cx, |_, window, _| window.activate_window());
@@ -1519,8 +1519,7 @@ impl Render for ChatWindow {
             && !(narrow && state.room_search_request.is_some());
         let maximised = !preview && state.room_search_request.is_none() && state.has_maximised_widget();
         let room = !state.selection.room.is_empty();
-        let timeline = !maximised || !state.has_room_panel
-            || matches!(state.active_room_panel(), Some(crate::backend::RoomPanel::Timeline));
+        let timeline = !maximised || !state.widget_hides_chat();
         let layout = RoomLayout { room, details, maximised, timeline };
         let requested = state.verification["phase"] == "requested";
         let focus_draft = state.focus_draft.is_some();
