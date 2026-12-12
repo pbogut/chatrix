@@ -1173,6 +1173,7 @@ impl ChatWindow {
         let visible = |child: &&Node| match child.when {
             Some(VisibleWhen::RoomDetails) => room && details,
             Some(VisibleWhen::Room) => room,
+            Some(VisibleWhen::MainRoom) => room && !maximised,
             Some(VisibleWhen::MaximisedWidget) => room && maximised,
             Some(VisibleWhen::ChatTimeline) => timeline,
             None => true,

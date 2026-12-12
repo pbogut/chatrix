@@ -69,7 +69,9 @@ To fit a block to its mod's content, use `{"content":{"minPx":84,"maxPx":320}}`.
 
 Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Startup refreshes the shipped files and API declarations. Personal mods and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
 
-Use `"when":"room"` to hide a block on the welcome screen. The default layout uses this on the header and composer. Its timeline mod renders Home when `selectedRoom()` is empty.
+Use `"when":"room"` to hide a block on the welcome screen. The default layout uses this on the composer. Its timeline mod renders Home when `selectedRoom()` is empty.
+
+`"when":"mainRoom"` shows a block in an open room while the timeline occupies the centre. The default layout places the room header there. With a maximised widget, the same header mod appears above the widget, and `chat-header` appears above the conversation. To replace the room header in both positions, change the mod on `header` and `widget-header`.
 
 A horizontal panel with a fixed pixel width can set `"resize":{"min":200,"max":372}`. Drag its right edge to resize. Double-click the edge to collapse the panel and click the 14 px handle to restore its width. Chatrix saves the width and collapsed state with this device's room selection.
 

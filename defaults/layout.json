@@ -3,14 +3,16 @@
     {"id":"spaces","type":"block","size":{"px":68,"expandedRailPx":182},"content":{"mod":"spaces"}},
     {"id":"rooms","type":"block","size":{"px":372},"resize":{"min":200,"max":372},"content":{"mod":"rooms"}},
     {"id":"room-view","type":"row","children":[
-      {"id":"chat","type":"column","children":[
-        {"id":"header","type":"block","when":"room","size":{"px":64},"content":{"mod":"header"}},
-        {"id":"room-content","type":"row","children":[
-          {"id":"widget","type":"block","when":"maximisedWidget","content":{"mod":"widget"}},
-          {"id":"messages","type":"column","when":"chatTimeline","children":[
-            {"id":"timeline","type":"block","content":{"mod":"timeline"}},
-            {"id":"composer","type":"block","when":"room","size":{"content":{"minPx":84,"maxPx":320}},"content":{"mod":"composer"}}
-          ]}
+      {"id":"chat","type":"row","children":[
+        {"id":"widget-view","type":"column","when":"maximisedWidget","children":[
+          {"id":"widget-header","type":"block","size":{"px":64},"content":{"mod":"header"}},
+          {"id":"widget","type":"block","content":{"mod":"widget"}}
+        ]},
+        {"id":"messages","type":"column","when":"chatTimeline","children":[
+          {"id":"header","type":"block","when":"mainRoom","size":{"px":64},"content":{"mod":"header"}},
+          {"id":"chat-header","type":"block","when":"maximisedWidget","size":{"px":64},"content":{"mod":"chat-header"}},
+          {"id":"timeline","type":"block","content":{"mod":"timeline"}},
+          {"id":"composer","type":"block","when":"room","size":{"content":{"minPx":84,"maxPx":320}},"content":{"mod":"composer"}}
         ]}
       ]},
       {"id":"members","type":"block","when":"roomDetails","size":{"px":320},"resize":{"min":320,"max":1920},"content":{"mod":"members"}}

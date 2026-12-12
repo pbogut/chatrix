@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { translator } from "./language.js";
-import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage, selectedRoomEncrypted, selectedRoomCanSendMessages } from "chatrix";
+import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage, roomPanel, selectedRoomEncrypted, selectedRoomCanSendMessages } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -84,6 +84,7 @@ export default class Composer extends View {
     const preview = roomListPage().linkedRoom;
     if (this.room !== room || readOnly || preview) this.composerMenu.form = null;
     const {colors, fontDelta, showStickersButton, language, markdown} = prefs;
+    const chatCard = roomPanel() === "timeline";
     const t = translator(language);
     if (preview) return div().w_full().p(12).bg(colors.background)
       .text_color(colors.text).text_size(14 + fontDelta).child("Join this room from the preview to send messages.");
@@ -100,7 +101,8 @@ export default class Composer extends View {
           .when(registration, el => el.child(action("guest-register", "Create account to chat", "register"))));
     }
     if (readOnly) {
-      return postingNotice(this, prefs, t).id("room-composer").bg(colors.background);
+      return postingNotice(this, prefs, t).id("room-composer").bg(colors.background)
+        .when(chatCard, el => el.border_l(1).border_color(colors.panelDivider));
     }
     const draft = composerDraft();
     const unencrypted = selectedRoomEncrypted() === false;
@@ -116,6 +118,7 @@ export default class Composer extends View {
     return v_flex().id("room-composer").w_full().h_auto().min_h(84).justify_center()
       .on_size_change(({width}, cx) => this.composerMenu.measure(width, 500, cx))
       .bg(colors.background).text_color(colors.text).pl(18).pr(16).py(4).text_size(16 + fontDelta)
+      .when(chatCard, el => el.border_l(1).border_color(colors.panelDivider).pl(0))
       .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
       .when(ready && showStickersButton, el => el.on_action("open-stickers", () => openStickerPicker(room)))
       .when(ready, el => el.on_action("focus-chat", () => this.input.focus()))

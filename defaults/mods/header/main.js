@@ -15,7 +15,7 @@ export default class Header extends View {
       .border_b(1).border_color(colors.border).child(div().font_semibold().child(t("Room preview")))
       .child(div().truncate().text_size(12 + fontDelta).child(linked.room));
     const showMembers = room && !room.direct && hasRoomPanel();
-    const faces = showMembers ? members(3) : [];
+    const faces = showMembers && !this.tight ? members(3) : [];
     const coveringSearch = roomSearchOpen() && window.viewport_size().width <= 768;
     const panel = coveringSearch ? null : roomPanel();
     const toggle = page => {
@@ -46,11 +46,17 @@ export default class Header extends View {
       .when(history === "world_readable", el => el.child(indicator("profile", "Anyone can see history")));
     const title = v_flex().min_w(0).child(heading)
       .when(!!room?.topic, el => el.child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(room.topic)));
-    return h_flex().size_full().items_center().gap(12).pl(18).pr(12).pt(1).bg(colors.background).text_color(colors.text)
+    return h_flex().id("room-header").size_full().items_center().gap(this.tight ? 4 : 12)
+      .pl(this.tight ? 8 : 18).pr(this.tight ? 8 : 12).pt(1).bg(colors.background).text_color(colors.text)
+      .on_size_change(({width}, cx) => {
+        const tight = width < 360;
+        if (tight !== this.tight) { this.tight = tight; cx.notify(); }
+      })
       .border_b(1).border_color(colors.selected).text_size(16 + fontDelta)
       .when(!!room, el => el.child(button("room-avatar", t("Open room settings")).tab_stop(false).flex_none()
         .on_click(() => openRoomSettings(room.id)).child(roomAvatar(room, 40, colors, t))))
       .child(room && hasRoomPanel() ? button("room-name", t("Room info") + ": " + room.name).min_w(0).flex_1().justify_start()
+        .when(this.tight, el => el.tooltip(room.name))
         .hover(el => el.bg(colors.field)).on_click(() => toggle("info")).child(title.w_full()) : title.flex_1())
       .when(!!room, el => el.child(iconButton("search", t("Search this room"), "search", roomSearchOpen(),
         () => showRoomSearch(!roomSearchOpen()))))
@@ -68,9 +74,9 @@ export default class Header extends View {
           .text_color(colors.listMuted).font_medium().hover(b => b.bg(colors.selected).text_color(colors.text))
           .when(panel === "people", b => b.bg(colors.activeMembers).text_color(colors.brand).font_semibold())
           .on_click(() => toggle("people"))
-          .child(div().relative().flex_none().w(faces.length ? 20 + 12 * (faces.length - 1) : 0).h(20)
+          .when(faces.length > 0, pill => pill.child(div().relative().flex_none().w(20 + 12 * (faces.length - 1)).h(20)
             .children(faces.map((member, i) => div().absolute().left(i * 12 - 2).top(-2).p(2).rounded(12).bg(colors.background)
-              .child(avatar(member.avatar, member.name, member.id, 20)))))
+              .child(avatar(member.avatar, member.name, member.id, 20))))))
           .child(div().text_size(13 + fontDelta).child(compactCount(room.activeMemberCount, language))))));
   }
 }

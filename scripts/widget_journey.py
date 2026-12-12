@@ -425,6 +425,10 @@ def run(app, server, until, open_element, other_device):
         return "Unmaximise" in controls and not any(b.startswith("Pinned widget:") for b in controls)
     until("centre placement reached both sessions", lambda: centred(app) and centred(laptop))
     app.see("Birch", left=440, right=800)
+    for label in ("Chat", "Room info", "Threads", "Search this room"):
+        x, y, w, h = app.button_bounds(label, 440, 780)
+        assert x + w <= 780 and (y, w, h) == (16, 32, 32), (label, x, y, w, h)
+    assert app.button_bounds("Close", 780, 1120) == [1076, 17, 28, 28]
     x, y, _, h = json.loads(app.accessible_controls("--bounds", "Send message"))
     assert x - 40 >= 800, "the chat composer should be on the right"
     app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "key", "ctrl+a", "ctrl+c")
@@ -432,7 +436,7 @@ def run(app, server, until, open_element, other_device):
           lambda: app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == "Widgetdraft")
     app.xdo("key", "Right")
     assert "Unmaximise" not in json.loads(bob.accessible_controls()) and card_x(bob, "Alder") is not None
-    app.press_button("Chat")
+    app.xdo("mousemove", "--window", app.window, 1090, 31, "click", 1)
     app.button_bounds("Show chat")
     assert "Send message" not in json.loads(app.accessible_controls())
     laptop.button_bounds("Send message")

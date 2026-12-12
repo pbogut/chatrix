@@ -690,6 +690,8 @@ Maximising Fern kept the same title colours and picture position. Options moved 
 
 Closing Chat beside Fern hid the timeline and composer across restart. Ctrl+. brought back ForestDraft. Searching the room and cancelling restored the closed state. Editing `RightPanel.phases` with `Timeline` closed and reopened Chat. From Pinned messages, View in timeline replaced the list with Chat and highlighted Juniper beside Fern.
 
+At 1120 × 740, the Chat title started at (797, 26) in both clients. Both dividers matched in dark and light themes. The 28 px Close button started at (1076, 17) in Chatrix and (1076, 18) in Element. At 640 × 740 the room controls fit to the left of Chat, the full topic hint wrapped above Invite, and Close and Chat restored the draft. Ctrl+. worked while typing and after clicking Unmaximise at both sizes.
+
 When the moderator revoked posting permission while Iris held a screenshot request, Take screenshot disappeared. Chatrix rejected the late image. Restoring permission brought back Dahlia without an attachment.
 
 `--widget-permissions` also edits remembered OpenID choices and room load approvals in the explorer. Resetting the identity decision restored the prompt without losing the approved message type. Holly loaded on one device after restart. A synced denial closed the viewer and resetting both maps restored the load prompt.

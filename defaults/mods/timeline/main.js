@@ -632,7 +632,9 @@ export default class Timeline extends View {
     const navigation = timelineNavigation();
     const prefs = presentation();
     const t = translator(prefs.language);
-    const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = prefs;
+    const { colors, compact, fontDelta, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = prefs;
+    const chatCard = roomPanel() === "timeline";
+    const layout = chatCard && prefs.layout === "irc" ? "group" : prefs.layout;
     const linked = roomListPage().linkedRoom;
     if (linked) {
       this.reactionPicker.close();
@@ -775,7 +777,7 @@ export default class Timeline extends View {
       this.invite = null;
     }
     // Keep room for timestamps and receipts, but give it back when People is open.
-    const tight = compact || this.listWidth < 520;
+    const tight = chatCard || compact || this.listWidth < 520;
     let unreadThreads;
     const messageHeight = Math.round(22 * (15 + fontDelta) / 15);
     const noticeHeight = Math.max(14, Math.round(16 * (13 + fontDelta) / 13));
@@ -785,8 +787,8 @@ export default class Timeline extends View {
     const row = position => {
       const index = itemAt(position);
       const action = group?.actions.get(index);
-      const inset = compact ? 24 : 82;
-      const trailing = compact ? 16 : 42;
+      const inset = chatCard ? 44 : compact ? 24 : 82;
+      const trailing = chatCard ? 45 : compact ? 16 : 42;
       if (index === "intro-encryption") {
         return v_flex().id(index).w_full().items_center().pl(tight ? 24 : 128).pr(tight ? 16 : 80).pt(compact ? 8 : 40)
           .child(encryptionNotice(null, info, colors, fontDelta, t));
@@ -801,11 +803,12 @@ export default class Timeline extends View {
             .child(svg("shipped/icons/invite-person.svg").flex_none().w(20).h(20))
             .child(div().min_w(0).child(invite.label))));
       }
-      if (action) return h_flex().id(index).pl(inset).pr(trailing).gap(4).flex_wrap()
+      if (action) return h_flex().id(index).pl(inset).pr(trailing).gap_x(4).flex_wrap()
         .text_size(15 + fontDelta).items_center()
         .child(Button.new(index).item_action(index).accessibility_label(action.label).min_h(24).cursor_pointer()
           .focus(el => el.bg(colors.selected)).font_semibold().underline().child(action.label))
-        .when(!info.topic, el => el.child(div().text_color(colors.muted).child(t("to help people know what it is about."))));
+        .when(!info.topic, el => el.children(t("to help people know what it is about.").split(" ")
+          .map(word => div().max_w_full().text_color(colors.muted).child(word))));
       if (group && index === group.summary) {
         const creator = group.creator, name = contactLabel(creator.sender) || creator.name || creator.sender;
         const toggle = t(group.open ? "Collapse" : "Expand");
@@ -866,7 +869,7 @@ export default class Timeline extends View {
       const highlighted = r.highlighted && r.id !== this.highlight;
       const gutter = layout === "group" && !tight;
       const wideGroup = gutter && !stateNotice;
-      const clockSize = Math.max(9, Math.round(10 * (16 + fontDelta) / 16));
+      const clockSize = chatCard ? 12 + fontDelta : Math.max(9, Math.round(10 * (16 + fontDelta) / 16));
       const clockSpace = encryption ? 46 : wideGroup || stateNotice && !compact ? 64 : compact ? 44 : 56;
       const sideClock = layout === "group" && !(stateNotice && compact) && !(encryption && tight)
         && clockSize * (twelveHour ? 4.4 : 3) <= clockSpace;
@@ -881,7 +884,7 @@ export default class Timeline extends View {
         .when(wideGroup, bar => bar.right(showReadReceipts ? 112 : 32).top(bodyTop - 48)));
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
-      const withClock = line => line.relative().child(div().absolute()
+      const withClock = line => chatCard ? line.relative().child(div().absolute().right(18).top(2).child(clock)) : line.relative().child(div().absolute()
         .left(encryption ? 18 : clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
         .top(encryption ? 26 : wideGroup ? bodyTop + 1 : grouped || stateNotice ? 2 : compact ? 23 : 35)
         .when(wideGroup, box => box.h(messageHeight).items_center()).child(clock));
@@ -955,13 +958,14 @@ export default class Timeline extends View {
            .child(h_flex().w(clockWidth).flex_none().justify_end().when(!!clock, box => box.child(clock)))
            .child(senderAvatar(r, name, ircAvatar, colors, t))
            .child(senderName(r, name, fontDelta).w(nameWidth).flex_none().justify_end().text_size(13 + fontDelta)))
-          .when(stateNotice && !encryption, el => el.pl(inset).when(!compact, line => line.pt(3).pb(2)))
+          .when(stateNotice && !encryption, el => el.pl(chatCard ? 26 : inset).when(!compact, line => line.pt(3).pb(2)))
+          .when(chatCard && sideClock && !!clock, el => el.pr(clockSpace + 18))
           .when(encryption, el => el.pl(tight ? 24 : 64).pr(tight ? 16 : 156))
           .when(encryption, el => el.py(compact ? 4 : 10))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size).flex_none()
           : senderAvatar(r, name, size, colors, t)))
         .child(body)
-        .when(sideClock && !grouped && !stateNotice, el => el.min_h((compact ? 23 : 35) + Math.ceil(clockSize * 1.5)))
+        .when(!chatCard && sideClock && !grouped && !stateNotice, el => el.min_h((compact ? 23 : 35) + Math.ceil(clockSize * 1.5)))
         .when(sideClock && !!clock, withClock)
         .when(gutter && !!receipt, el => withReceipt(encryption ? el : el.pr(112)))
         .when(!!tools, withTools);
@@ -1015,6 +1019,7 @@ export default class Timeline extends View {
     }
     const typing = navigation.historical || this.viewport?.atEnd === false ? [] : typingUsers();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
+      .when(chatCard, el => el.border_l(1).border_color(colors.panelDivider))
       .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
       .on_action("oldest-unread", (_, cx) => markerAction(cx, () => openReadMarker(room), false))
       .when(!this.target || !!this.receiptRow, el => el.on_action("dismiss-read-marker", (_, cx) =>

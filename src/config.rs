@@ -356,6 +356,7 @@ pub const MODS: &[(&str, &str)] = &[
     ("rooms", include_str!("../defaults/mods/rooms/main.js")),
     ("spaces", include_str!("../defaults/mods/spaces/main.js")),
     ("header", include_str!("../defaults/mods/header/main.js")),
+    ("chat-header", include_str!("../defaults/mods/chat-header/main.js")),
     (
         "timeline",
         include_str!("../defaults/mods/timeline/main.js"),
@@ -754,6 +755,7 @@ impl SavedPanelWidth {
 pub enum VisibleWhen {
     RoomDetails,
     Room,
+    MainRoom,
     MaximisedWidget,
     ChatTimeline,
 }
