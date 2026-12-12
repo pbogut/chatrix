@@ -226,6 +226,8 @@ pub struct Appearance {
     pub show_hidden_events_in_timeline: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub low_bandwidth: Option<bool>,
+    #[serde(rename = "analyticsOptIn", skip_serializing_if = "Option::is_none")]
+    pub legacy_analytics: Option<bool>,
     #[serde(
         rename = "promptBeforeInviteUnknownUsers",
         skip_serializing_if = "Option::is_none"
@@ -1410,6 +1412,7 @@ impl Appearance {
             | "showTypingNotifications"
             | "showHiddenEventsInTimeline"
             | "lowBandwidth"
+            | "analyticsOptIn"
             | "useCompactLayout"
             | "use_system_theme"
             | "useSystemFont"
@@ -1441,6 +1444,7 @@ impl Appearance {
                     "showTypingNotifications" => &mut next.show_typing,
                     "showHiddenEventsInTimeline" => &mut next.show_hidden_events_in_timeline,
                     "lowBandwidth" => &mut next.low_bandwidth,
+                    "analyticsOptIn" => &mut next.legacy_analytics,
                     "useCompactLayout" => &mut next.compact,
                     "use_system_theme" => &mut next.match_system_theme,
                     "useSystemFont" => &mut next.use_system_font,

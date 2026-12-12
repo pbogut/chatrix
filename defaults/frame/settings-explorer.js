@@ -66,6 +66,8 @@ const settings = [
   ["Spaces.showPeopleInSpace", "Spaces.showPeopleInSpace"],
   ["developerMode", "developerMode"],
   ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
+  ["analyticsOptIn", "analyticsOptIn"],
+  ["pseudonymousAnalyticsOptIn", "pseudonymousAnalyticsOptIn"],
   ["integrationProvisioning", "integrationProvisioning"],
   ["showHiddenEventsInTimeline", "showHiddenEventsInTimeline"],
   ["lowBandwidth", "lowBandwidth"],
@@ -186,6 +188,8 @@ export class SettingsExplorer {
         } else if (desktopNotifications.includes(name)) {
           if (value === null) await perform("desktopNotifications", name);
           else await perform("desktopNotifications", name, value);
+        } else if (name === "pseudonymousAnalyticsOptIn") {
+          await perform("analyticsConsent", value, state.device);
         } else if (name === "integrationProvisioning") {
           await perform(name, stored);
         } else if (name === "Spaces.showPeopleInSpace") {
@@ -243,6 +247,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
         .when(this.setting[0] === "deviceNotificationsEnabled", el => el.child(label("This controls banners and sounds for this session. Other sessions can also change it.")))
         .when(this.setting[0] === "deviceClientInformationOptIn", el => el.child(label("Record each session's application name, version and web address when available. This choice is independent of analytics consent.")))
+        .when(this.setting[0] === "analyticsOptIn", el => el.child(label("Legacy choice. True asks whether to continue and false hides the prompt. Neither sends analytics.")))
+        .when(this.setting[0] === "pseudonymousAnalyticsOptIn" && !!state.analyticsHost, el => el.child(label(`True shares room visits with ${state.analyticsOwner} at ${state.analyticsHost} using a random account ID. False declines. Null clears consent and stops reporting.`)))
         .when(this.setting[0] === "fontSizeDelta", el => el.child(label(`Text size: ${16 + definition.effective} px. Enter a change from the 16 px default.`)))
         .when(this.setting[0] === "systemFont", el => el.child(label("Set useSystemFont to true to apply this list of font families.")))
         .when(this.setting[0] === "userTimezone", el => el.child(label('Enter a timezone such as "Asia/Tokyo". An empty string or null uses the system clock.')))

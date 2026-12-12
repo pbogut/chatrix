@@ -36,7 +36,7 @@ impl Consent {
         Ok(Self::from_data(&data))
     }
 
-    pub(super) async fn save(client: &Client, enabled: bool, prompt: bool) -> Result<Self> {
+    pub(super) async fn save(client: &Client, enabled: Option<bool>, prompt: bool) -> Result<Self> {
         let account = client.account();
         let mut data: Map<String, Value> = account
             .fetch_account_data(EVENT.into())
@@ -48,7 +48,7 @@ impl Consent {
             !prompt || data.get(OPT_IN).and_then(Value::as_bool).is_none(),
             "another session already answered the analytics prompt"
         );
-        if enabled
+        if enabled == Some(true)
             && data
                 .get("id")
                 .and_then(Value::as_str)
@@ -58,11 +58,40 @@ impl Consent {
             getrandom::fill(&mut id).context("creating an analytics ID")?;
             data.insert("id".into(), hex::encode(id).into());
         }
-        data.insert(OPT_IN.into(), enabled.into());
+        if let Some(enabled) = enabled {
+            data.insert(OPT_IN.into(), enabled.into());
+        } else {
+            data.remove(OPT_IN);
+        }
         account
             .set_account_data_raw(EVENT.into(), Raw::new(&data)?.cast_unchecked())
             .await?;
         Ok(Self::from_data(&data))
+    }
+}
+
+impl super::State {
+    // The migration prompt distinguishes an explicit refusal from no decision.
+    pub fn legacy_analytics(&self) -> Option<bool> {
+        self.appearance.legacy_analytics.or(self.setting_defaults.legacy_analytics)
+    }
+
+    pub(super) fn analytics_settings(&self, settings: &mut Value) {
+        let locked = self.guest || self.analytics_host.is_none();
+        let reason = "Analytics require a signed-in account and a configured collector.";
+        settings["analyticsOptIn"] = json!({
+            "type":"boolean", "scopes":["device","config"], "default":false,
+            "device":self.appearance.legacy_analytics, "config":self.setting_defaults.legacy_analytics,
+            "effective":self.legacy_analytics().unwrap_or(false),
+            "locked":locked, "lockReason":reason,
+        });
+        let consent = self.analytics.as_ref().and_then(|c| c.enabled);
+        settings[OPT_IN] = json!({
+            "type":"boolean", "scopes":["account"], "default":null,
+            "account":consent, "effective":consent,
+            "locked":locked || self.analytics.is_none(),
+            "lockReason":if locked { reason } else { "Waiting for analytics consent to sync." },
+        });
     }
 }
 
@@ -73,7 +102,7 @@ impl super::Actor {
         };
         let (device, id, direct) = {
             let s = self.handle.state.read().unwrap();
-            if s.connection != "online" {
+            if s.guest || s.connection != "online" {
                 return;
             }
             let Some(id) = s.analytics.as_ref().and_then(Consent::tracking_id) else {

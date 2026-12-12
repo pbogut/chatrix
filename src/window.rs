@@ -1362,11 +1362,11 @@ impl Render for ChatWindow {
         let update = state.update.clone();
         let session_reminder = state.session_reminders.current();
         let notification_prompt = state.notification_prompt();
-        let analytics_prompt = state.analytics_host.is_some() && state.connection == "online"
-            && state.setting_defaults.legacy_analytics != Some(false)
+        let analytics_prompt = !state.guest && state.analytics_host.is_some() && state.connection == "online"
+            && state.legacy_analytics() != Some(false)
             && state.analytics.as_ref().is_some_and(|c| c.enabled.is_none());
         let analytics_owner = state.analytics_owner.clone();
-        let legacy_analytics = state.setting_defaults.legacy_analytics == Some(true);
+        let legacy_analytics = state.legacy_analytics() == Some(true);
         let dark = state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults);
         let font = state.appearance.ui_font(&self.available_fonts);
         let base_size = 16. + f32::from(state.appearance.font_delta.unwrap_or(0));

@@ -1912,10 +1912,10 @@ pub fn account(
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),
                 "policyLists":(args.string(1).ok() == Some("policies")).then_some(&s.policy_lists),
                 "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
-                "analyticsAvailable":s.analytics_host.is_some(),
+                "analyticsAvailable":!s.guest && s.analytics_host.is_some(),
                 "analyticsConsent":s.analytics.as_ref().and_then(|c| c.enabled),
                 "analyticsPrompt":analytics_prompt, "analyticsHost":s.analytics_host, "analyticsOwner":s.analytics_owner,
-                "legacyAnalytics":s.setting_defaults.legacy_analytics, "privacyPolicyUrl":s.privacy_policy_url,
+                "legacyAnalytics":s.legacy_analytics(), "privacyPolicyUrl":s.privacy_policy_url,
                 "recordClientInfo":s.preferences.record_client_info,
                 "identityServer":s.identity_server,
                 "allowDeactivation":s.setting_defaults.deactivate.unwrap_or(true),
@@ -1976,7 +1976,10 @@ pub fn account(
                     arg(1)?, if args.len() > 2 { Some(args.boolean(2)?) } else { None },
                 )),
                 "analyticsConsent" => Command::SetAnalyticsConsent {
-                    device: arg(2)?, enabled: args.boolean(1)?, prompt: analytics_prompt,
+                    device: arg(2)?, prompt: analytics_prompt,
+                    enabled: if !analytics_prompt && args.get(1).is_some_and(|v| v.is_null()) {
+                        None
+                    } else { Some(args.boolean(1)?) },
                 },
                 "integrationProvisioning" => Command::IntegrationProvisioning(match args.string(1)? {
                     "" => None,

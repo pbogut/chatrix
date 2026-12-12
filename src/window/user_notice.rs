@@ -64,7 +64,7 @@ pub(super) fn analytics(
             .on_click(cx.listener(move |this, _, _, _| {
                 this.backend.dispatch(Command::SetAnalyticsConsent {
                     device: this.device.clone(),
-                    enabled,
+                    enabled: Some(enabled),
                     prompt: true,
                 });
             }))

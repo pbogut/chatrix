@@ -216,6 +216,8 @@ The toolbox and Preferences show separate account and device switches for Develo
 
 `--invites` checks the explorer's Matrix 1.18 and MSC4155 rules separately. Synapse rejected invitations after each block and restart. A nonempty stable policy took priority over the older wildcard. Both editors were locked on Synapse 1.99.
 
+`--analytics` verified both explorer controls with a local collector. Changing the legacy device preference affected only the prompt. Explicit account consent enabled reports after restart. Reset stopped reports while preserving the ID and unrelated fields.
+
 `--bandwidth` checked the toolbox and explorer against Synapse. With `lowBandwidth` enabled, sync requested offline presence and the client skipped avatar downloads, outgoing typing and automatic read updates. Bob could read the encrypted message. An explicit device opt-out restored downloads, typing, receipts and the fully-read marker. Reset followed deployment and the second device kept its own choice.
 
 All 17 `--devtools` checks pass. Turning on hidden events from a thread showed a custom state event in its room after restart. A second device showed only the ordinary message. Setting `showHiddenEventsInTimeline` to `null` from another room removed the override and hid the custom event without losing the draft.

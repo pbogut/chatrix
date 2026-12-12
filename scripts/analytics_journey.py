@@ -54,6 +54,18 @@ def run(alice, server, until, open_element, new_member):
     alice.press_button("Security & Privacy")
     assert "Learn more about analytics" not in controls()
     alice.press_button("Back to chat")
+    alice.enable_device_tools()
+    legacy = "analyticsOptIn"
+    consent = "pseudonymousAnalyticsOptIn"
+    alice.press_button("Quick settings")
+    alice.press_button("Developer tools")
+    alice.press_button("Settings explorer")
+    for key in (legacy, consent):
+        alice.press_button(key)
+        alice.button_bounds("Back to settings list")
+        assert not any(name.startswith("Edit ") for name in controls())
+        alice.press_button("Back to settings list")
+    alice.press_button("Close")
     with ThreadingHTTPServer(("127.0.0.1", 0), Collector) as collector:
         Thread(target=collector.serve_forever, daemon=True).start()
         host = f"http://127.0.0.1:{collector.server_port}"
@@ -141,4 +153,43 @@ def run(alice, server, until, open_element, new_member):
               account_data(server, bob_session, event_type).get("pseudonymousAnalyticsOptIn") is True)
         assert read()["pseudonymousAnalyticsOptIn"] is False
         print("PASS: a legacy opt-out suppressed the prompt. Two accounts with old opt-ins stopped and continued separately; opening the explanation changed neither choice.", flush=True)
+
+        session = alice.session()["session"]
+        alice.edit_device_only(legacy, False, "false")
+        alice.edit_setting(consent, "Account", None, "null", ("Account",))
+        assert read() == original
+        restart()
+        session = alice.session()["session"]
+        assert not {"Continue analytics", "Enable analytics"} & set(controls())
+        alice.edit_device_only(legacy, None, "true")
+        alice.button_bounds("Continue analytics")
+        visit("DM")
+        visit("Encrypted")
+        assert read() == original and len(visits) == count
+        print("PASS: both explorer settings were locked without a collector. A legacy device refusal suppressed the migration prompt across restart. Reset restored the prompt without sending analytics.", flush=True)
+        alice.edit_setting(consent, "Account", True, "true", ("Account",), invalid=1, error_word="true")
+        opted_in = read()
+        assert opted_in[consent] and opted_in["other"] == original["other"]
+        restart()
+        session = alice.session()["session"]
+        # The draft is available offline, before the first sync restores consent.
+        alice.open_settings()
+        alice.press_button("Security & Privacy")
+        alice.button_bounds("Send analytics data: on")
+        alice.press_button("Back to chat")
+        visit("DM")
+        until("collector saw the explorer opt-in", lambda: len(visits) > count and visits[-1][1]["properties"]["distinct_id"] == opted_in["id"])
+        visit("Encrypted")
+        until("collector saw the workshop", lambda: not visits[-1][1]["properties"]["isDM"])
+        alice.edit_setting(consent, "Account", None, "null", ("Account",))
+        alice.button_bounds("Continue analytics")
+        assert read() == {**original, "id":opted_in["id"]}
+        count = len(visits)
+        visit("DM")
+        visit("Encrypted")
+        alice.edit_setting(consent, "Account", False, "false", ("Account",))
+        assert "Continue analytics" not in controls()
+        assert read()[consent] is False and len(visits) == count
+        alice.see("CedarDraft", left=440)
+        print("PASS: the collector received visits after explicit account opt-in and restart. Null stopped reports, retained the ID and unrelated fields, and restored the prompt. False dismissed it.", flush=True)
         collector.shutdown()

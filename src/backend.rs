@@ -583,6 +583,7 @@ impl State {
                 && publish.is_none() && !self.appearance.removing_timezone()),
             "lockReason":"Publishing requires a homeserver that allows timezone profile fields.",
         });
+        self.analytics_settings(&mut settings);
         settings["deviceClientInformationOptIn"] = json!({
             "type":"boolean", "scopes":["account"], "default":false,
             "account":self.preferences.record_client_info,
@@ -719,7 +720,7 @@ pub enum Command {
     },
     SetPin(String, String, bool),
     AccountPreference(String, String),
-    SetAnalyticsConsent { device: String, enabled: bool, prompt: bool },
+    SetAnalyticsConsent { device: String, enabled: Option<bool>, prompt: bool },
     IntegrationProvisioning(Option<bool>),
     LaunchManager { room: String, session: String, reviewed: IntegrationManager, terms: Option<Vec<terms::Term>>, screen:ManagerScreen },
     LaunchPicker { target:crate::media::AttachmentTarget, session:String, picker:stickers::Picker },
@@ -2427,6 +2428,10 @@ impl Actor {
             }
             Command::Room(_) | Command::Message { .. } => unreachable!("dispatched separately"),
             Command::Appearance(key, value) => {
+                if key == "analyticsOptIn" {
+                    ensure!(!account.guest && self.handle.state.read().unwrap().analytics_host.is_some(),
+                        "analytics are unavailable");
+                }
                 if key == "userTimezonePublish" && value == "true" {
                     ensure!(!account.guest && timezone_profile::supported(client).await?,
                         "your homeserver does not allow publishing a timezone");
@@ -2578,7 +2583,7 @@ impl Actor {
             }
             Command::SetAnalyticsConsent { device, enabled, prompt } => {
                 ensure!(self.matches(&device), "account changed");
-                ensure!(self.handle.state.read().unwrap().analytics_host.is_some(), "analytics are not configured");
+                ensure!(!account.guest && self.handle.state.read().unwrap().analytics_host.is_some(), "analytics are unavailable");
                 let consent = analytics::Consent::save(client, enabled, prompt).await?;
                 self.handle.edit(|s| s.analytics = Some(consent));
             }

@@ -164,6 +164,8 @@ Logs are separate. Open **Help & About > Debug logs**, `/bugreport [description]
 
 If your deployment offers usage analytics, **Learn more about analytics** shows who receives room-visit counts and what Chatrix sends. Visits are reported only after you opt in. You can change that account-wide choice in **Security & Privacy** or in Element.
 
+In the settings explorer, set `pseudonymousAnalyticsOptIn` to `false` to decline or `null` to clear the decision. Both stop reports. `analyticsOptIn` controls the older consent prompt on this device. It cannot authorize reporting.
+
 `/query @user:server` opens your DM with that person. `/msg @user:server hello` also sends the supplied text there. To list the current room under People for your account, use `/converttodm`. `/converttoroom` removes it from People without changing membership or history.
 
 Use `/goto #garden` to preview a room on your homeserver, or `/join #garden` to join it. Both accept full aliases, room IDs and Matrix event links. For a room ID, you can list routing servers after the ID. `/view` and `/j` are aliases for `/goto` and `/join`.
