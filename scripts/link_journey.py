@@ -243,7 +243,10 @@ def links(alice, bob, api, until):
         "name":"Clover", "room_alias_name":"clover", "preset":"public_chat",
     })["room_id"]
     alice.send("/view #clover")
-    alice.click("Cancel", right=438)
+    # The directory summary moves Cancel down once the homeserver replies.
+    alice.button_bounds("Continue and join", 68, 440)
+    alice.press_button("Cancel")
+    alice.button_bounds("Choose room emoji")
     assert alice.selected() == dm and clover not in api(alice, "joined_rooms")["joined_rooms"]
     alice.send("/j " + clover + " chatrix.test")
     until("joined Clover by routed ID", lambda: alice.selected() == clover)
