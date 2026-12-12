@@ -438,10 +438,6 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if *name == "timeline" {
             install_shipped(
-                &home.join("shipped/mods/timeline/receipts.js"),
-                include_str!("../defaults/mods/timeline/receipts.js"),
-            )?;
-            install_shipped(
                 &home.join("shipped/mods/timeline/room-preview.js"),
                 include_str!("../defaults/mods/timeline/room-preview.js"),
             )?;
@@ -469,6 +465,10 @@ pub fn install(home: &Path) -> Result<()> {
             )?;
         }
         if matches!(*name, "timeline" | "members") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("receipts.js"),
+                include_str!("../defaults/shared/receipts.js"),
+            )?;
             install_shipped(
                 &home.join("shipped/mods").join(name).join("message-tools.js"),
                 include_str!("../defaults/shared/message-tools.js"),

@@ -18,6 +18,7 @@ import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomE
   messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { continuesMessage, dateDivider, eventClock } from "./timestamp.js";
+import { receiptButton, receiptPanel } from "./receipts.js";
 import { EmojiPicker, EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -40,6 +41,8 @@ export default class Members extends View {
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
     this.optionItems = [cx.focus_handle(), cx.focus_handle()];
     this.threadScroll = ScrollHandle.new();
+    this.closeReaders = cx.focus_handle();
+    cx.bind_keys([{keystroke:"escape", action:"close-thread-readers", context:"ThreadReaders"}]);
     this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
@@ -426,6 +429,7 @@ export default class Members extends View {
           this.expandedReactions = new Set();
           this.linkPreviews = new LinkPreviews();
           this.hoveredReply = this.focusedReply = this.highlightReply = this.revealReply = null;
+          this.receiptRow = null;
         }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
@@ -458,6 +462,11 @@ export default class Members extends View {
         const picker = this.reactionPicker.target && this.reactionPicker.render(
           rows.find(row => row.id === this.reactionPicker.target), room, colors);
         const target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
+        const member = id => people.find(m => m.id === id);
+        const readers = prefs.showReadReceipts && !target && !picker && this.receiptRow
+          && rows.find(row => row.id === this.receiptRow && !row.hiddenByPolicy && row.readReceipts.length);
+        if (!readers) this.receiptRow = null;
+        const closeReaders = cx => { this.receiptRow = null; this.reply.focus(); cx.notify(); };
         const selection = this.threadMenu?.selection;
         const pinAction = target?.message && target.eventId && !target.hiddenByPolicy && room.canPin
           ? room.pinnedEvents.includes(target.eventId) ? "Unpin" : "Pin"
@@ -538,6 +547,8 @@ export default class Members extends View {
            const tools = toolRow === row.id
              && row.message && (row.eventId || row.status) && !row.hiddenByPolicy && !this.threadMenu && !picker;
            const clock = showTime && eventClock(row, sideClock ? clockSize : 12 + fontDelta, colors, t);
+           const receipt = prefs.showReadReceipts && !row.hiddenByPolicy && row.readReceipts.length
+             ? receiptButton(row, member, colors, t).disabled(!!target || !!picker) : null;
            const size = row.emojiOnly && bigEmoji ? 48 : bodySize;
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
@@ -550,7 +561,8 @@ export default class Members extends View {
               .when(!grouped, line => line.child(senderAvatar(row, name, pictureSize, colors, t))
                 .child(senderName(row, name, fontDelta)))
               .when(clock && !sideClock, line => line.child(clock))))
-            .child(v_flex().relative().min_w(0)
+            .child(h_flex().items_end()
+              .child(v_flex().relative().min_w(0).flex_1()
               .when(clock && sideClock, el => el.child(h_flex().absolute().left(-56).top(2).w(48)
                 .h(lineHeight).items_center().justify_center().child(clock)))
                 .when(!!preview, el => el.child(preview))
@@ -567,9 +579,10 @@ export default class Members extends View {
                 .when(!!row.location, el => el.child(mapLink(row, colors)))
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
              .when(!!row.eventId && !row.hiddenByPolicy && row.reactionGroups.length > 0,
-               el => el.child(reactionButtons(row, room, prefs, t, id => people.find(m => m.id === id),
-                 this.expandedReactions, this.reactionPicker.target === row.id)))
+               el => el.child(reactionButtons(row, room, prefs, t, member,
+                  this.expandedReactions, this.reactionPicker.target === row.id)))
              .when(!!row.status, el => el.child(div().text_size(12).child(row.status))))
+              .when(!!receipt, el => el.child(receipt.flex_none().mr(12).mb(1))))
               .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t, this.toolFocus)));
            return v_flex()
              .when(newDay, el => el.child(dateDivider("date-" + row.id, day.dayLabel, colors, fontDelta).min_h(36)))
@@ -628,7 +641,17 @@ export default class Members extends View {
                    cx.notify();
                    return;
                  }
-                if (key.startsWith("sender:")) { this.run(cx, () => openProfile(key.slice(7))); return; }
+                 if (key.startsWith("readers:")) {
+                   const id = key.slice(8);
+                   if (this.receiptRow === id) return closeReaders(cx);
+                   if (!target && !picker && prefs.showReadReceipts) {
+                     this.receiptRow = id;
+                     this.closeReaders.focus();
+                     cx.notify();
+                   }
+                   return;
+                 }
+                 if (key.startsWith("sender:")) { this.run(cx, () => openProfile(key.slice(7))); return; }
                if (key.startsWith("open-image:")) { openImage(room.id, key.slice(11), thread.root); return; }
               if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;
              const row = rows.find(r => r.id === key);
@@ -646,6 +669,8 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
+          .when(!!readers, el => el.child(receiptPanel(readers, member, colors, fontDelta, t, closeReaders, this.closeReaders)
+            .key_context("ThreadReaders").on_action("close-thread-readers", (_, cx) => closeReaders(cx))))
           .when(prompt === "Reported", el => el.child("Report sent to the homeserver")
             .child(menuAction("Done", () => {})))
           .when(!!target && !!prompt && prompt !== "Reported", el => el.child(v_flex().gap(4)

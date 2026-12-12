@@ -24,13 +24,14 @@ export function receiptButton(row, member, colors, t) {
         .child(avatar(p.avatar, p.name, p.id, 14))).reverse()));
 }
 
-export function receiptPanel(row, member, colors, fontDelta, t, close) {
+export function receiptPanel(row, member, colors, fontDelta, t, close, closeFocus) {
   const receipts = row.readReceipts;
   const height = Math.min(240, receipts.length * Math.max(40, 50 + 3 * fontDelta));
   return v_flex().border_t(1).border_color(colors.border).p(8).gap(4)
     .child(h_flex().items_center()
       .child(div().flex_1().font_semibold().child(t("Read receipts: {count}", {count:row.readReceipts.length})))
       .child(Button.new("close-receipts").accessibility_label(t("Close read receipts")).cursor_pointer()
+        .when(!!closeFocus, button => button.track_focus(closeFocus))
         .p(5).rounded(4).bg(colors.field).focus(el => el.bg(colors.selected))
         .on_click((_, cx) => close(cx)).child(t("Close"))))
     .child(list("receipt-list-" + row.id, receipts.length, i => receipts[i].userId, i => {
