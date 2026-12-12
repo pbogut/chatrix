@@ -396,6 +396,8 @@ All 16 `--message-selection` checks pass. A drag inside a linked Matrix ID copie
 
 `--visual` checks Bob's sender color in Element and Chatrix, then opens his profile from his name. In Modern layout at both window sizes the name, message and room introduction line up. The mention highlight extends 64 px into the avatar column. `--timestamps` checks the compact and IRC layouts independently.
 
+The 30 px sender picture ends where the mention highlight starts. `--visual` compares the picture, name, highlight and receipt in each DM capture. The default line is 26 px high, including 1 px above the text and 3 px below.
+
 Opening Saffron by permalink shows Juniper's earlier name and blue picture even though neither membership change is in view. Chatrix reads the member state from the existing `/context` response. Switching back to current profiles shows Sorrel in pink.
 
 `--message-selection` copies parts of two messages in display order. It quotes a word at the saved room caret and a formatted reply in its own thread. The peer receives both edits, and the room draft survives the thread send. Whitespace can be copied but not quoted.

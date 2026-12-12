@@ -655,6 +655,9 @@ export default class Timeline extends View {
     }
     // Keep room for timestamps and receipts, but give it back when People is open.
     const tight = compact || this.listWidth < 520;
+    const messageHeight = Math.round(22 * (15 + fontDelta) / 15);
+    // At small text sizes the 30 px picture still needs the full sender row.
+    const senderHeight = Math.max(26, Math.round(20 * (15 + fontDelta) / 15) + 6);
     const row = position => {
       const index = itemAt(position);
       const action = group?.actions.get(index);
@@ -748,11 +751,13 @@ export default class Timeline extends View {
         || this.hoveredRow === r.id || this.focusedRow === r.id || this.target === r.id;
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
+      const bodyTop = grouped ? 0 : 18 + senderHeight;
       const withClock = line => line.relative().child(div().absolute()
         .left(encryption ? 18 : clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
-        .top(encryption ? 26 : grouped || stateNotice ? 2 : wideGroup ? 44 : compact ? 23 : 35).child(clock));
+        .top(encryption ? 26 : wideGroup ? bodyTop + 1 : grouped || stateNotice ? 2 : compact ? 23 : 35)
+        .when(wideGroup, box => box.h(messageHeight).items_center()).child(clock));
       const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
-      const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(0).child(receipt));
+      const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(wideGroup ? 1 : 0).child(receipt));
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const body = v_flex().min_w(0).max_w_full()
            .when(encryption, el => el.flex_1().items_center())
@@ -760,6 +765,7 @@ export default class Timeline extends View {
           .when(!bubble && highlighted, el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && (!grouped || inlineClock || !!r.status) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
+            .when(wideGroup && !grouped, line => line.min_h(senderHeight).pb(6))
             .when(!grouped, line => line.child(senderName(r, name, fontDelta)))
             .when(inlineClock, line => line.child(clock))
             .when(!!r.status, line => line.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status)))))
@@ -771,13 +777,15 @@ export default class Timeline extends View {
               .when(inlineClock, box => box.child(clock)))
             .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
-             .when(wideGroup && highlighted, line => line.ml(-64).pl(64))
+              .when(wideGroup, line => line.pt(1).pb(3))
+              .when(wideGroup && highlighted, line => line.ml(-64).pl(64).rounded(8))
               .when(r.emote, el => el.child("* " + name))
               .when(stateNotice && inlineClock, el => el.child(clock))
               .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                  .child(stateNoticeContent(r, name, currentName, t, colors, this.revealedBans))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
-                : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
+                 : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
+                   .when(wideGroup && bodySize !== 48, text => text.line_height(`${messageHeight}px`))
                 : div().min_w(0).text_size(bodySize).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
             .when(r.hasPreviewLinks && !!r.eventId, el => el.child(this.linkPreviews.render(room, r, null, colors)))
@@ -792,8 +800,8 @@ export default class Timeline extends View {
         // The name and all continuations line up with the room introduction.
         // Paint the avatar after the highlight, which extends into its gutter.
         return h_flex().id(r.id).relative().pl(inset).pr(showReadReceipts ? 112 : 32)
-          .min_h(grouped ? 0 : 44 + Math.ceil(clockSize * 1.5))
-          .pt(grouped ? 0 : 18).pb(2).when(r.id === this.highlight, el => el.bg(colors.selected))
+          .min_h(bodyTop + messageHeight + 4)
+          .pt(grouped ? 0 : 18).when(r.id === this.highlight, el => el.bg(colors.selected))
           .child(body)
           .when(sideClock && !!clock, withClock)
           .when(!!receipt, withReceipt)

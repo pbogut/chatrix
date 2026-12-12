@@ -26,6 +26,27 @@ def check_encryption_card(reference, actual, theme, view, width):
     assert expected > 300 and abs(measured - expected) <= 6, (reference, actual)
 
 
+def check_sender_line(reference, actual, theme, width):
+    # Compare offsets within the last event. The two timelines can scroll independently.
+    left = 440 if width == 1120 else 82
+    def measure(path):
+        data = subprocess.check_output(["convert", path, "-depth", "8", "rgb:-"])
+        def rows(start, end, color, minimum=1):
+            return [y for y in range(540, 660)
+                    if data[3*(width*y+start):3*(width*y+end)].count(bytes.fromhex(color)) >= minimum]
+        picture = rows(left + 18, left + 66, "2abfce")
+        name = rows(left + 80, left + 130, "fe84a2" if theme == "dark" else "9f0850")
+        line = rows(left + 70, left + 380, "25271f" if theme == "dark" else "fff8e0", 80)
+        receipt = rows(width - 100, width, "2abfce")
+        assert picture and name and line and receipt, path
+        assert picture[-1] < line[0], (path, picture, line)
+        return len(line), line[0] - picture[0], name[0] - picture[0], receipt[0] - line[0]
+    expected, measured = measure(reference), measure(actual)
+    print(f"{theme} {width} DM line height and offsets: Element {expected}, Chatrix {measured}", flush=True)
+    assert measured[:2] == expected[:2] == (26, 29)
+    assert all(abs(a - b) <= 2 for a, b in zip(expected, measured))
+
+
 def capture_element(page, shot):
     from playwright.sync_api import expect
 
@@ -391,6 +412,8 @@ def capture_chatrix(app, output, until):
             subprocess.run(["convert", reference, path, "+append", output / ("pair-" + basename)], check=True)
             if view != "home":
                 check_encryption_card(reference, path, theme, view, width)
+            if view == "dm":
+                check_sender_line(reference, path, theme, width)
             if view == "room":
                 def clock_count():
                     return sum(s.startswith("Go to message: ") for s in json.loads(app.accessible_controls("--text")))
