@@ -521,28 +521,35 @@ export default class Members extends View {
         .when(!!this.error, el => el.child(this.error));
     }
     if (roomPanel() === "files") {
+      root.pt(0).gap(8).child(this.panelHeader(prefs, t, t("Files")));
+      if (guest) return root
+        .child(button("guest-files-login", t("Sign in to view files"), () => openSettings("signIn")))
+        .when(accountMenuActions().registration, el => el.child(
+          button("guest-files-register", t("Create account to view files"), () => openSettings("register"))));
+      if (!room) return root.child(t("You must join the room to see its files"));
       const {items, atStart} = roomFiles();
-      return root.gap(8)
-        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Files"))
-          .child(button("info", "Info", () => showRoomPanel("info")))
-          .child(button("close", "Close", () => closeRoomPanel())))
-        .when(!items.length, el => el.child(atStart ? "No files in this room" : "No files in the loaded history"))
-        .child(list("files-" + room?.id, items.length, i => items[i].eventId, i => {
+      return root
+        .when(!items.length, el => el.child(v_flex().flex_1().min_h(0).justify_center()
+          .child(this.emptyPanel(prefs, "files", t("No files visible in this room"),
+            t("Attach files from chat or just drag and drop them anywhere in a room.")))))
+        .when(!!items.length, el => el.child(list("files-" + room.id, items.length, i => items[i].eventId, i => {
           const r = items[i], preview = r.image && mediaPreviewVisible(room.id, r.sender, r.eventId) && thumbnail(r.image);
           const caption = messageSummary(r);
           return v_flex().id(r.eventId).py(6).gap(4).border_b(1).border_color(colors.border).cursor_pointer()
-            .accessibility_label("Download " + r.attachment.name)
+            .accessibility_label(t("Download") + " " + r.attachment.name)
             .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
-             .when(!!preview, el => el.child(imageButton(r, image(preview).w(88).h(88), "Open image from Files: " + caption)))
+            .when(!!preview, el => el.child(imageButton(r, image(preview).w(88).h(88), t("Open image from Files: {caption}", {caption}))))
             .child(div().font_semibold().truncate().child(r.attachment.name))
             .when(caption !== r.attachment.name, el => el.child(div().child(caption)))
-            .child(div().text_color(colors.accent).child("Download"));
-         }).flex_1().min_h(0).on_item_click((id, cx) => {
-           if (id.startsWith("open-image:")) openImage(room.id, id.slice(11));
-           else this.run(cx, () => downloadAttachment(room.id, id));
-         }))
-        .when(!!room && !atStart, el => el.child(button("earlier-files", "Load earlier files", cx => this.run(cx, () => loadEarlierFiles(room.id)))))
-        .when(this.busy || !!this.error, el => el.child(this.error || "Working…"));
+            .child(div().text_color(colors.accent).child(t("Download")));
+          }).flex_1().min_h(0).on_item_click((id, cx) => {
+            if (selectedRoom() !== room.id || roomPanel() !== "files") return;
+            if (id.startsWith("open-image:")) openImage(room.id, id.slice(11));
+            else this.run(cx, () => downloadAttachment(room.id, id));
+          })))
+        .when(!atStart, el => el.child(button("earlier-files", t("Load earlier files"), cx =>
+          this.run(cx, () => loadEarlierFiles(room.id))).disabled(!!this.busy)))
+        .when(this.busy || !!this.error, el => el.child(this.error || t("Working…")));
     }
     if (roomPanel() === "threads") {
       const registration = guest && accountMenuActions().registration;

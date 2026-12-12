@@ -610,6 +610,7 @@ pub fn install(home: &Path) -> Result<()> {
             "attachment.svg",
             include_str!("../defaults/icons/attachment.svg"),
         ),
+        ("files.svg", include_str!("../defaults/icons/files.svg")),
         ("sticker.svg", include_str!("../defaults/icons/sticker.svg")),
         ("reaction-add.svg", include_str!("../defaults/icons/reaction-add.svg")),
         ("reply.svg", include_str!("../defaults/icons/reply.svg")),

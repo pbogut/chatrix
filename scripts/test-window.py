@@ -7894,7 +7894,15 @@ with ExitStack() as cleanup:
             bob.click("DM", left=70, right=438)
             bob.press_button("Room info")
             bob.press_button("Files")
-            bob.see("No", left=800)
+            until("empty DM gallery", lambda:
+                  "No files visible in this room" in json.loads(bob.accessible_controls("--status")))
+            back = bob.button_bounds("Back to room info", 800, 1120)
+            close = bob.button_bounds("Close", 800, 1120)
+            assert back[0] == 817 and close[0] == 1076 and back[1:] == close[1:], (back, close)
+            assert back[1] in (17, 18) and back[2:] == [28, 28], back
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/empty-files.png")
+            bob.press_button("Back to room info")
+            bob.press_button("Files")
             assert not any(w["text"] == "Hawthorn" for w in bob.words())
             alice.all_rooms()
             alice.press_button("Outside space")

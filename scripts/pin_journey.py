@@ -318,7 +318,7 @@ def run(app, server, until, cleanup):
     app.button_bounds("Open image from Files: Fern [Spoiler]", 800, 1120)
     app.see("Fern", left=800)
     concealed()
-    app.press_button("Info")
+    app.press_button("Back to room info")
     app.press_button("Pinned messages")
     app.button_bounds(image)
     print("PASS: the formatted Fern caption hid Marigold in both image labels, the viewer title, Image options and Files.", flush=True)
