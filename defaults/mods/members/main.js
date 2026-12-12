@@ -19,7 +19,7 @@ import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomE
   messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
-import { messageReceipts, receiptPanel } from "./receipts.js";
+import { messageReceipts, ReaderMenu } from "./receipts.js";
 import { openForward, openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
@@ -60,11 +60,10 @@ export default class Members extends View {
     this.pinTrigger = cx.focus_handle();
     cx.bind_keys([{keystroke:"escape", action:"cancel-pin-action", context:"PinAction"}]);
     this.threadScroll = ScrollHandle.new();
-    this.closeReaders = cx.focus_handle();
+    this.readers = new ReaderMenu(cx);
     this.unpinButton = cx.focus_handle();
     this.cancelUnpin = cx.focus_handle();
     cx.bind_keys([{keystroke:"escape", action:"cancel-unpin-all", context:"UnpinAll"}]);
-    cx.bind_keys([{keystroke:"escape", action:"close-thread-readers", context:"ThreadReaders"}]);
     this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     cx.bind_keys([{keystroke:"secondary-;", action:"thread-stickers", context:"ChatrixThread"}]);
@@ -702,7 +701,7 @@ export default class Members extends View {
           this.linkPreviews = new LinkPreviews();
           this.hoveredReply = this.focusedReply = this.highlightReply = this.revealReply = null;
           this.threadTargetRevision = null;
-          this.receiptRow = null;
+          this.readers.close();
         }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
@@ -747,11 +746,10 @@ export default class Members extends View {
         if (this.threadMenu?.anchor && (target?.eventId !== this.threadMenu.eventId ||
             !messageActions(target, room, true).includes("Options"))) this.threadMenu = target = null;
         const member = id => people.find(m => m.id === id);
-        const receiptFor = messageReceipts(rows.length, i => rows[i], member, prefs, t);
-        const readers = prefs.showReadReceipts && !target && !picker && this.receiptRow
-          && rows.find(row => row.id === this.receiptRow && !row.hiddenByPolicy && row.readReceipts.length);
-        if (!readers) this.receiptRow = null;
-        const closeReaders = cx => { this.receiptRow = null; this.reply.focus(); cx.notify(); };
+        const receiptFor = messageReceipts(rows.length, i => rows[i], member, prefs, t, this.readers);
+        const readers = prefs.showReadReceipts && !target && !picker && this.readers.row
+          && rows.find(row => row.id === this.readers.row && !row.hiddenByPolicy && row.readReceipts.length);
+        if (!readers) this.readers.close();
         const selection = this.threadMenu?.selection;
         const pinAction = (target?.message || target?.poll) && target.eventId && !target.hiddenByPolicy && room.canPin
           ? room.pinnedEvents.includes(target.eventId) ? "Unpin" : "Pin"
@@ -949,18 +947,12 @@ export default class Members extends View {
                  }
                  if (key.startsWith("edits:")) {
                    if (this.replyRoot !== thread.root || selectedRoom() !== room.id || target || picker) return;
-                   this.receiptRow = null;
+                   this.readers.close();
                    openMessageEdits(room.id, key.slice(6));
                    return;
                  }
                  if (key.startsWith("readers:")) {
-                   const id = key.slice(8);
-                   if (this.receiptRow === id) return closeReaders(cx);
-                   if (!target && !picker && prefs.showReadReceipts) {
-                     this.receiptRow = id;
-                     this.closeReaders.focus();
-                     cx.notify();
-                   }
+                   if (!target && !picker && prefs.showReadReceipts) this.readers.open(key.slice(8), bounds, cx);
                    return;
                  }
                  if (key.startsWith("sender:")) { this.run(cx, () => openProfile(key.slice(7))); return; }
@@ -981,8 +973,7 @@ export default class Members extends View {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))
-          .when(!!readers, el => el.child(receiptPanel(readers, member, colors, fontDelta, t, closeReaders, this.closeReaders)
-            .key_context("ThreadReaders").on_action("close-thread-readers", (_, cx) => closeReaders(cx))))
+          .when(!!readers, el => el.child(this.readers.render(readers, member, prefs, t)))
           .when(prompt === "Reported", el => el.child("Report sent to the homeserver")
             .child(menuAction("Done", () => {})))
           .when(!!target && !!prompt && prompt !== "Reported", el => el.child(v_flex().gap(4)

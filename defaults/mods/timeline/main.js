@@ -2,7 +2,7 @@ import { View, div, list, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
-import { messageReceipts, receiptPanel } from "./receipts.js";
+import { messageReceipts, ReaderMenu } from "./receipts.js";
 import { openForward, openMessageEdits } from "chatrix";
 import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
@@ -312,6 +312,7 @@ export default class Timeline extends View {
   init(_, cx) {
     this.effects = cx.new(Effects);
     this.widgetBar = new PinnedWidgets(cx);
+    this.readers = new ReaderMenu(cx);
     this.homeFocus = cx.focus_handle();
     bindEditKeys(cx, "ChatrixMessageEdit", true);
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
@@ -637,6 +638,7 @@ export default class Timeline extends View {
     const layout = chatCard && prefs.layout === "irc" ? "group" : prefs.layout;
     const linked = roomListPage().linkedRoom;
     if (linked) {
+      this.readers.close();
       this.reactionPicker.close();
       this.hoveredRow = this.focusedRow = null;
       if (this.preview?.room !== linked.room || this.preview.event !== linked.event) {
@@ -682,7 +684,7 @@ export default class Timeline extends View {
     if (newTimeline || room !== this.room) {
       this.reactionPicker.close();
       this.revealedBans = new Set();
-      this.receiptRow = null;
+      this.readers.close();
       this.hoveredRow = this.focusedRow = null;
     }
     this.room = room;
@@ -693,6 +695,7 @@ export default class Timeline extends View {
     }
     this.lastSearchRequest = request;
     if (request !== null) {
+      this.readers.close();
       this.reactionPicker.close();
       this.hoveredRow = this.focusedRow = null;
       return this.searchResults(room, colors, fontDelta);
@@ -778,7 +781,7 @@ export default class Timeline extends View {
     }
     // Keep room for timestamps and receipts, but give it back when People is open.
     const tight = chatCard || compact || this.listWidth < 520;
-    const receiptFor = messageReceipts(count, timelineItem, member, prefs, t);
+    const receiptFor = messageReceipts(count, timelineItem, member, prefs, t, this.readers);
     let unreadThreads;
     const messageHeight = Math.round(22 * (15 + fontDelta) / 15);
     const noticeHeight = Math.max(14, Math.round(16 * (13 + fontDelta) / 13));
@@ -1026,10 +1029,9 @@ export default class Timeline extends View {
         run: markerAction,
         prompt: (name, cx) => { this.target = target.id; this.choose(target, name, cx); },
       });
-    const receiptIndex = showReadReceipts && this.receiptRow ? timelineIndex(this.receiptRow) : null;
+    const receiptIndex = showReadReceipts && !target && !picker && this.readers.row ? timelineIndex(this.readers.row) : null;
     const receiptEvent = receiptIndex === null ? null : timelineItem(receiptIndex);
-    if (!receiptEvent?.readReceipts.length) this.receiptRow = null;
-    const closeReceipts = cx => { this.receiptRow = null; cx.notify(); };
+    if (!receiptEvent?.readReceipts.length || receiptEvent.hiddenByPolicy) this.readers.close();
     const widgets = roomWidgets();
     if (!widgets?.pinned.length) this.widgetBar.tiles.open = null;
     const pins = pinnedPreviews();
@@ -1042,8 +1044,8 @@ export default class Timeline extends View {
       .when(chatCard, el => el.border_l(1).border_color(colors.panelDivider))
       .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
       .on_action("oldest-unread", (_, cx) => markerAction(cx, () => openReadMarker(room), false))
-      .when(!this.target || !!this.receiptRow, el => el.on_action("dismiss-read-marker", (_, cx) =>
-        this.receiptRow ? closeReceipts(cx) : markerAction(cx, () => dismissReadMarker(room), false)))
+      .when(!this.target, el => el.on_action("dismiss-read-marker", (_, cx) =>
+        this.readers.row ? this.readers.close(cx, true) : markerAction(cx, () => dismissReadMarker(room), false)))
       .on_action("page-up", (_, cx) => { this.page = (this.page ?? 0) - 1; cx.notify(); })
       .on_action("page-down", (_, cx) => { this.page = (this.page ?? 0) + 1; cx.notify(); })
       .on_action("latest-message", (_, cx) => latest(cx, false))
@@ -1161,14 +1163,12 @@ export default class Timeline extends View {
                   }
                  if (id.startsWith("edits:")) {
                    if (selectedRoom() !== room || target || picker) return;
-                   this.receiptRow = null;
+                   this.readers.close();
                    openMessageEdits(room, id.slice(6));
                    return;
                  }
                  if (id.startsWith("readers:")) {
-                   const key = id.slice(8);
-                   this.receiptRow = this.receiptRow === key ? null : key;
-                   cx.notify();
+                   if (!target && !picker && showReadReceipts) this.readers.open(id.slice(8), bounds, cx);
                    return;
                  }
                  if (id.startsWith("sender:")) {
@@ -1297,6 +1297,6 @@ export default class Timeline extends View {
           .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
        .when(!!target, el => el.child(options || this.actions(target, colors, t)))
        .when(!!picker, el => el.child(picker))
-       .when(!!this.receiptRow, el => el.child(receiptPanel(receiptEvent, member, colors, fontDelta, t, closeReceipts)));
+       .when(!!this.readers.row, el => el.child(this.readers.render(receiptEvent, member, prefs, t)));
   }
 }

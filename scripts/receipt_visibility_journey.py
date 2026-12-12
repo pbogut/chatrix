@@ -72,28 +72,55 @@ def group(app, server, room, until):
     for name in ("bob", "fern", "mint", "sage"):
         mark(name, first)
     four = "Read by sage, mint, fern, bob"
-    _, _, width, _ = app.button_bounds(four)
-    assert width == 54, width  # Four 16 px pictures, spaced 10 px apart, plus padding.
+    trigger = app.button_bounds(four)
+    assert trigger[2] == 54, trigger  # Four 16 px pictures, spaced 10 px apart, plus padding.
     assert sent not in json.loads(app.accessible_controls("--status")), "a check remained on Meadow or Birch"
     print("PASS: the sent check moved from Birch to Meadow and cleared when reader pictures appeared.", flush=True)
     app.press_button(four)
     def names():
         return {s.split(",")[0] for s in json.loads(app.accessible_controls()) if s.startswith("View profile: ")}
+    def focused(name):
+        until("reader focus on " + name, lambda: any(s.startswith("View profile: " + name + ",")
+              for s in json.loads(app.accessible_controls("--focused"))))
     until("all four readers", lambda: len(names()) == 4)
+    assert app.button_bounds(four) == trigger, "opening readers moved the timeline"
+    focused("sage")
+    app.xdo("key", "Down")
+    focused("mint")
     mark("ivy", first)
     five = "Read by ivy, sage, mint +2"
     app.button_bounds(five)
     until("two hidden readers included in the live list", lambda: names() == {"View profile: " + n for n in readers})
+    focused("mint")
+    for key, name in (("End", "bob"), ("Down", "ivy"), ("Up", "bob"), ("Home", "ivy")):
+        app.xdo("key", key)
+        focused(name)
+    app.xdo("key", "Escape")
+    until("focus back on the updated receipt", lambda: five in json.loads(app.accessible_controls("--focused")))
     print("PASS: four readers shared a 54 px button. A fifth moved the newest three to the front, showed +2 and updated the open list.", flush=True)
     app.send("Brook")
     second = until("encrypted Brook", lambda: latest(first))
     status(sent)
+    app.press_button(five)
+    app.button_bounds("Close read receipts")
     for name in readers:
         mark(name, second)
     until("empty receipt list dismissed", lambda: "Close read receipts" not in json.loads(app.accessible_controls()))
     app.press_button(five)
     app.button_bounds("Close read receipts")
     app.click("DM", left=70, right=438)
+    until("outside click dismissed readers", lambda: "Close read receipts" not in json.loads(app.accessible_controls()))
+    assert app.selected() == room, "the dismissal also selected the underlying room"
+    until("receipt regained focus", lambda: five in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
+    focused("ivy")
+    app.xdo("key", "Return")
+    app.button_bounds("Verify identity")
+    app.xdo("key", "Escape")
+    until("return from profile", lambda: five in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
+    app.button_bounds("Close read receipts")
+    app.press_button(next(label for label in json.loads(app.accessible_controls()) if label.split(",")[0] == "Workshop DM"))
     app.button_bounds("Room info: Workshop DM")
     assert "Close read receipts" not in json.loads(app.accessible_controls())
     print("PASS: the list closed when all five read positions advanced. Reopening on the new event and switching rooms cleared it again.", flush=True)

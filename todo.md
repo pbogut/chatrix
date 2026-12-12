@@ -70,6 +70,8 @@ Modern thread messages use the same five-minute grouping rule as the room. A thr
 
 The room and thread share the reader list. `--threads` opened Alice's receipt beside OrchardReply, dismissed the list with Escape and opened her profile from the receipt time. Resetting visibility restored her avatar while Bob's read position stayed private. `--receipts` checked room and device overrides, restart and reset.
 
+The reader list now opens above or below the receipt without moving the conversation. At 1120 and 640 px, Bob's 196 × 46 px row started 63 px above the receipt. `--receipt-group` kept Mint focused when Ivy joined the list, opened Ivy's profile with Enter and returned focus to the receipt with Escape. Clicking outside dismissed the list without activating the room underneath.
+
 **Reply in thread** opened Birch in the side panel before anyone replied. In `--element-messages`, typing immediately sent Branch to the encrypted thread. Element replied with Leaflet and received the forwarded Branch in the DM. In `--send-timing`, Bob received Willow with Marigold as its `m.thread` root. Orchid stayed in the room draft and became the next file's caption.
 
 `--recent-emoji` measured Garden's two-reply summary at x=522 and 267 × 40 px in both apps. Bob's next message started a new sender group. In the narrower timeline, `--threads` opened FigTree from the count beside Harvest. OrchardReply updated the count and preview while the thread was open. A location pin sent after a voice recording reached that same thread without overflowing the worker stack.
