@@ -4,6 +4,14 @@ Baseline: Element Desktop 1.12.25. The [registry](element-settings.md) gives the
 
 The [contextual settings audit](contextual-settings.md) maps all 17 room-scoped registry keys to controls, inheritance, reset and evidence. It also records controller exceptions and unsupported overrides.
 
+### Registry entries without a desktop control
+
+| Key | Baseline behavior | How to check |
+|---|---|---|
+| `Registration.mobileRegistrationHelper` | Deployment boolean, off by default. Only the embedded `mobile_register` route uses it. Normal desktop registration signs in the new account. | [MatrixChat](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/structures/MatrixChat.tsx#L954) checks the flag only on a mobile request. [Registration](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/structures/auth/Registration.tsx#L409) returns credentials to the embedding app by DOM event. Chatrix has no mobile host. `--registration` checks desktop registration and its separate `UIFeature.registration` gate. |
+| `feature_sliding_sync` | Obsolete, default false. Deployment takes priority over device. Enabling this legacy flag prevents Element from starting sync. | [MatrixClientPeg](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/MatrixClientPeg.ts#L276) throws `sliding_sync_legacy_no_longer_supported`. Chatrix has no legacy mode to migrate. The separate `feature_simplified_sliding_sync` belongs to Labs. |
+| `test_setting` | Empty string, no supported storage levels. | [Settings.tsx](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/settings/Settings.tsx#L377) defines it for tests only. |
+
 ## Room and space settings > General
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
