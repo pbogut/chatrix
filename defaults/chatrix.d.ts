@@ -446,7 +446,9 @@ declare module "chatrix" {
   export function revokeThirdPartyInvite(roomId: string, eventId: string): Promise<void>;
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;
-  export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean; timezone: string | null }
+  export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean; timezone: string | null;
+    /** Live membership in the selected room. Null if neither joined nor invited. */
+    roomMembership: "join" | "invite" | null }
   export function profile(): Profile | null;
   /** Pass an empty ID to close the profile. */
   export function openProfile(userId: string): Promise<void>;
@@ -462,7 +464,7 @@ declare module "chatrix" {
   export function invitePerson(userId: string, roomId: string): Promise<void>;
   /** Open the app-owned directory and address review. Only confirmation sends the invite. */
   export function reviewEmailInvite(address: string, roomId: string): Promise<void>;
-  export type ModerationAction = "kick" | "ban" | "unban";
+  export type ModerationAction = "kick" | "withdraw" | "ban" | "unban";
   export function moderationActions(userId: string, roomId: string): Promise<ModerationAction[]>;
   export function moderatePerson(userId: string, roomId: string, action: ModerationAction, reason: string): Promise<void>;
   export function setIgnored(userId: string, ignored: boolean): Promise<void>;

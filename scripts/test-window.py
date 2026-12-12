@@ -941,6 +941,11 @@ with ExitStack() as cleanup:
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-invited.png")
         alice.xdo("mousemove", "--window", alice.window, x - 60, y + h // 2, "click", 1, "type", "@bob:")
         until("filter found just the invitee", lambda: {"bob: Invited", "Results: 1"} <= people_status())
+        alice.open_member("bob")
+        alice.press_button("Room moderation")
+        alice.press_button("Withdraw invitation")
+        alice.button_bounds("Apply action")
+        assert not {"Invite to this room", "Kick"} & set(json.loads(alice.accessible_controls()))
         base = SERVER + "/_matrix/client/v3/"
         headers = {"Content-Type":"application/json"}
         login = {"type":"m.login.password", "identifier":{"type":"m.id.user", "user":"bob"}, "password":"chatrix-test-password"}
@@ -948,12 +953,18 @@ with ExitStack() as cleanup:
             headers["Authorization"] = "Bearer " + json.load(response)["access_token"]
         with urlopen(Request(base + "join/" + quote(alice.selected(), safe=""), b"{}", headers)) as response:
             assert response.status == 200
+        until("acceptance closed the withdrawal prompt", lambda:
+              not {"Apply action", "Withdraw invitation"} & set(json.loads(alice.accessible_controls())))
+        alice.press_button("Room moderation")
+        alice.button_bounds("Kick")
+        alice.press_button("Close profile")
         until("accepted invitation lost its badge", lambda: "bob: Invited" not in people_status() and "Results: 1" in people_status())
         alice.button_bounds("View member profile: bob", 800, 1120)
+        alice.xdo("mousemove", "--window", alice.window, x - 60, y + h // 2, "click", 1)
         alice.xdo("key", "ctrl+a", "BackSpace")
         until("20 joined members", lambda: "20 Members" in people_status())
         alice.button_bounds("View member profile: bob", 800, 1120)
-        print("PASS: inviting Bob moved People from 19 to 20 and exposed search. End reached his invitation. Acceptance cleared Invited, kept the filter and moved Bob into the joined list.", flush=True)
+        print("PASS: inviting Bob moved People from 19 to 20 and exposed search. End reached his invitation. Acceptance closed the withdrawal prompt, kept the filter and moved Bob into the joined list.", flush=True)
         from third_party_invites_journey import run
         run(alice, SERVER, until)
         sys.exit(0)
@@ -4702,16 +4713,17 @@ with ExitStack() as cleanup:
                 alice.xdo("type", "bob")
                 alice.xdo("key", "Return")
             alice.open_member("bob")
-            alice.click("moderation")
-            alice.click(action)
-            alice.xdo("mousemove", "--window", alice.window, 944, 540, "click", "--repeat", 12, 5)
+            alice.press_button("Room moderation")
+            alice.press_button(action)
             if action == "Kick":
-                alice.click("Cancel")
+                alice.press_button("Cancel")
                 assert membership()["membership"] == "join"
-                alice.click(action)
-            alice.click("Optional")
+                alice.press_button(action)
+            alice.xdo("mousemove", "--window", alice.window, 944, 540, "click", "--repeat", 12, 5)
+            x, y, _, _ = alice.button_bounds("Apply action")
+            alice.xdo("mousemove", "--window", alice.window, x + 24, y - 25, "click", 1)
             alice.xdo("type", reason)
-            alice.click("Apply")
+            alice.press_button("Apply action")
             until(action + " membership and reason", lambda: (m := membership())["membership"] == expected and m.get("reason") == reason)
             if action == "Kick":
                 alice.see("removed", left=440, right=800)
@@ -4738,6 +4750,20 @@ with ExitStack() as cleanup:
                                  data=json.dumps({"user_id":"@bob:chatrix.test"}).encode())) as response:
                 assert response.status == 200
             until("new invitation visible to moderator", lambda: membership()["membership"] == "invite")
+        invite_bob()
+        until("room invitation takes precedence over directory match", lambda:
+              "bob: Invited" in json.loads(alice.accessible_controls("--status")))
+        alice.open_member("bob")
+        alice.press_button("Room moderation")
+        alice.press_button("Withdraw invitation")
+        alice.press_button("Apply action")
+        until("withdrawal reached the server", lambda: membership()["membership"] == "leave")
+        until("directory match lost its invitation", lambda:
+              "bob: Invited" not in json.loads(alice.accessible_controls("--status")))
+        alice.open_member("bob")
+        alice.button_bounds("Invite to this room")
+        alice.press_button("Close profile")
+        print("PASS: Bob's pending invitation replaced his directory match. Withdrawing it from his profile restored the directory result and Invite action.", flush=True)
         for command, expected, reason in [
                 ("remove", "leave", "Withdraw invitation"), ("kick", "leave", "Second withdrawal"),
                 ("ban", "ban", "Unsolicited invitations"), ("unban", "leave", "")]:

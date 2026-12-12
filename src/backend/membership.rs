@@ -48,18 +48,7 @@ pub(super) async fn decide(room: &Room, user: &str, event: &str, action: &str) -
         room.state() == RoomState::Joined && member.event().event_id() == Some(event.as_ref()),
         "membership changed; review the current request"
     );
-    // A withdrawn request can still be in the sync cache. In particular,
-    // denying it must not kick someone who has since joined.
-    let request = get_state_event_for_key::v3::Request::new(
-        room.room_id().to_owned(),
-        StateEventType::RoomMember,
-        user.to_string(),
-    );
-    let current = room.client().send(request).await?.into_content();
-    ensure!(
-        current.get_field::<MembershipState>("membership")?.as_ref() == Some(member.membership()),
-        "membership changed; review the current request"
-    );
+    check_current(room, &user, member.membership()).await?;
     let power = room.power_levels_or_default().await;
     let own = room.own_user_id();
     match (action, member.membership()) {
@@ -74,5 +63,20 @@ pub(super) async fn decide(room: &Room, user: &str, event: &str, action: &str) -
         }
         _ => anyhow::bail!("this membership or your role does not permit that action"),
     };
+    Ok(())
+}
+
+// Sync may still show a pending request or invitation after the person joins.
+pub(super) async fn check_current(room: &Room, user: &UserId, expected: &MembershipState) -> Result<()> {
+    let request = get_state_event_for_key::v3::Request::new(
+        room.room_id().to_owned(),
+        StateEventType::RoomMember,
+        user.to_string(),
+    );
+    let current = room.client().send(request).await?.into_content();
+    ensure!(
+        current.get_field::<MembershipState>("membership")?.as_ref() == Some(expected),
+        "membership changed; review the current request"
+    );
     Ok(())
 }

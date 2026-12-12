@@ -50,8 +50,10 @@ export default class Profile extends View {
     const button = (id, title, action) => Button.new(id).rounded(6).px(10).py(6).justify_start()
       .accessibility_label(title).focus(el => el.bg(colors.selected))
       .bg(colors.field).hover(el => el.bg(colors.selected)).cursor_pointer().on_click((_, cx) => action(cx)).child(title);
-    const shared = rooms().filter(r => p.shared.includes(r.id));
-    const room = selectedRoom(), context = room + "/" + p.id;
+    const room = selectedRoom(), joined = p.roomMembership === "join", invited = p.roomMembership === "invite";
+    const allRooms = rooms(), current = allRooms.find(r => r.id === room);
+    const shared = allRooms.filter(r => r.id === room ? joined : p.shared.includes(r.id));
+    const context = `${room}/${p.id}/${p.roomMembership}`;
     if (this.context !== context) {
       this.context = context; this.moderation = null; this.confirm = null; this.reason.set_value("");
     }
@@ -73,8 +75,9 @@ export default class Profile extends View {
       .when(!p.own, el => el
         .child(button("dm", "Message", cx => this.accountAction(cx, () => startDM(p.id))))
         .child(button("verify", "Verify identity", cx => this.accountAction(cx, () => verifyContact(p.id))))
-        .when(!!selectedRoom() && !p.shared.includes(selectedRoom()), row => row.child(
-          button("invite", "Invite to this room", cx => this.accountAction(cx, () => invitePerson(p.id, selectedRoom())))))
+        .when(invited, row => row.child(div().role("status").accessibility_label("Invitation pending").child("Invitation pending")))
+        .when(current?.canInvite && !joined && !invited && !isGuest(), row => row.child(
+          button("invite", "Invite to this room", cx => this.accountAction(cx, () => invitePerson(p.id, room)))))
         .child(button("ignore", p.ignored ? "Unignore user" : "Ignore user",
           cx => this.accountAction(cx, () => setIgnored(p.id, !p.ignored)))))
       .when(p.own, el => el.child(button("account", "Account settings", () => openSettings())))
@@ -84,11 +87,12 @@ export default class Profile extends View {
         if (this.context === context) this.moderation = allowed;
       }))))
       .when(this.moderation?.length === 0, el => el.child(div().text_size(13).child("No moderation actions available")))
-      .when(!!this.moderation?.length, el => el.child(div().text_size(13).child("In " + (rooms().find(r => r.id === room)?.name ?? room)))
-        .children(this.moderation.map(action => button(action, {kick:"Kick", ban:"Ban", unban:"Unban"}[action], cx => {
+      .when(!!this.moderation?.length, el => el.child(div().text_size(13).child("In " + (current?.name ?? room)))
+        .children(this.moderation.map(action => button(action, {kick:"Kick", withdraw:"Withdraw invitation", ban:"Ban", unban:"Unban"}[action], cx => {
           this.confirm = action; this.reason.set_value(""); cx.notify();
         }))))
-      .when(!!this.confirm, el => el.child(div().child(`Confirm ${this.confirm} for ${p.id}?`))
+      .when(!!this.confirm, el => el.child(div().child(this.confirm === "withdraw"
+        ? `Withdraw the invitation for ${p.id}?` : `Confirm ${this.confirm} for ${p.id}?`))
         .child(Input.new(this.reason).w_full().h(36).p(6).bg(colors.field))
         .child(button("apply", "Apply action", cx => this.run(cx, () => moderatePerson(p.id, room, this.confirm, this.reason.value()))))
         .child(button("cancel", "Cancel", cx => { this.confirm = null; this.reason.set_value(""); cx.notify(); })))

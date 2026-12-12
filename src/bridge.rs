@@ -734,7 +734,18 @@ pub fn chat(
                 "threadConversation" => json!(s.conversation.as_ref().map(|c| c.display(&s))),
                 "hasRoomPanel" => json!(s.has_room_panel),
                 "hasWidgetPanel" => json!(s.has_widget_panel),
-                "profile" => json!(s.profile),
+                "profile" => s.profile.as_ref().map_or(Value::Null, |profile| {
+                    let mut data = json!(profile);
+                    let id = &profile.person.id;
+                    data["roomMembership"] = if s.members.iter().any(|m| &m.person.id == id) {
+                        json!("join")
+                    } else if s.invited_members.iter().any(|m| &m.id == id) {
+                        json!("invite")
+                    } else {
+                        Value::Null
+                    };
+                    data
+                }),
                 "contacts" => json!(s.contacts),
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
                 "rooms" => s.display_rooms(),

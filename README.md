@@ -84,9 +84,9 @@ Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises O
 
 Use **Room info** in the header to open the right panel. In a group room, click the member avatars and count to open the people list. In a DM, choose **Room info > People**. Tab into the list, move with Up, Down, Home or End and press Enter to open a profile. You can also click a sender or member to see their profile, open a DM or save a contact name that only this device uses.
 
-Choose **Invite** in People to invite someone to the room. **Search room members** filters by name, contact label or Matrix ID. In rooms with at least 20 members, the search field is already open. Press Enter to search the homeserver directory.
+Choose **Invite** in People to invite someone to the room. **Search room members** filters by name, contact label or Matrix ID. The search field opens automatically when the list reaches 20 rows, including the divider before invitations. Press Enter to search the homeserver directory.
 
-Pending invitations appear below the joined members. Open an email invitation to see who sent it. If you have permission, choose **Revoke invite** to cancel it.
+Pending invitations appear below the joined members. To cancel a Matrix invitation, open the person's profile and choose **Room moderation > Withdraw invitation**. For an email invitation, open it to see who sent it and choose **Revoke invite**. Both actions require permission.
 
 Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 

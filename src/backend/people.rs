@@ -31,6 +31,7 @@ pub enum People {
 #[serde(rename_all = "lowercase")]
 pub enum Moderation {
     Kick,
+    Withdraw,
     Ban,
     Unban,
 }
@@ -81,16 +82,13 @@ impl Actor {
             People::Open(id) if id.is_empty() => self.handle.edit(|s| s.profile = None),
             People::Open(id) => {
                 let user = UserId::parse(&id)?;
-                let mut person = self
-                    .handle
-                    .state
-                    .read()
-                    .unwrap()
-                    .members
-                    .iter()
-                    .map(|member| &member.person)
-                    .find(|p| p.id == id)
-                    .cloned();
+                let mut person = {
+                    let state = self.handle.state.read().unwrap();
+                    state.members.iter().map(|member| &member.person)
+                        .chain(&state.invited_members)
+                        .find(|p| p.id == id)
+                        .cloned()
+                };
                 let mut shared = Vec::new();
                 for room in client.joined_rooms() {
                     if let Some(member) = room.get_member_no_sync(&user).await?
@@ -183,12 +181,17 @@ impl Actor {
                 action,
                 reason,
             } => {
+                ensure!(!account.guest, "sign in to moderate the room");
                 let target = UserId::parse(user)?;
                 let room = self.timeline(&room)?.room();
                 let own = room.own_user_id();
                 let member = room.get_member(&target).await?;
                 let membership = member.as_ref().map(|m| m.membership());
-                let powers = room.power_levels().await?;
+                let powers = if action.is_some() {
+                    super::roles::read_levels(room).await?.1
+                } else {
+                    room.power_levels().await?
+                };
                 let mut allowed = Vec::new();
                 if own != target && room.state() == matrix_sdk::RoomState::Joined {
                     if membership == Some(&MembershipState::Ban) {
@@ -205,7 +208,13 @@ impl Actor {
                             )
                         ) && powers.user_can_kick_user(own, &target)
                         {
-                            allowed.push(Moderation::Kick);
+                            // /kick and /remove also apply to invitations. A profile
+                            // withdrawal must never turn into a kick after acceptance.
+                            if membership == Some(&MembershipState::Invite) {
+                                allowed.push(Moderation::Withdraw);
+                            } else {
+                                allowed.push(Moderation::Kick);
+                            }
                         }
                         if powers.user_can_ban_user(own, &target) {
                             allowed.push(Moderation::Ban);
@@ -215,6 +224,11 @@ impl Actor {
                 let Some(action) = action else {
                     return Ok(json!(allowed));
                 };
+                let action = if action == Moderation::Kick && membership == Some(&MembershipState::Invite) {
+                    Moderation::Withdraw
+                } else {
+                    action
+                };
                 ensure!(
                     allowed.contains(&action),
                     "your role or this person's membership does not permit that action"
@@ -222,6 +236,10 @@ impl Actor {
                 let reason = Some(reason.trim()).filter(|reason| !reason.is_empty());
                 match action {
                     Moderation::Kick => room.kick_user(&target, reason).await?,
+                    Moderation::Withdraw => {
+                        super::membership::check_current(room, &target, &MembershipState::Invite).await?;
+                        room.kick_user(&target, reason).await?;
+                    }
                     Moderation::Ban => room.ban_user(&target, reason).await?,
                     Moderation::Unban => room.unban_user(&target, reason).await?,
                 }
@@ -279,6 +297,7 @@ impl Actor {
         &self, client: &matrix_sdk::Client, user: &str, room: &str, reason: Option<&str>, never_warn: Option<bool>,
     ) -> Result<Value> {
         use matrix_sdk::ruma::api::error::ErrorKind;
+        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to invite people");
         let target = UserId::parse(user)?;
         let room = client.get_room(&matrix_sdk::ruma::RoomId::parse(room)?).context("room not found")?;
         ensure!(room.state() == matrix_sdk::RoomState::Joined, "join the room before inviting people");
