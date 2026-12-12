@@ -1,4 +1,4 @@
-import { div, list } from "gpui-kit";
+import { div, list, svg } from "gpui-kit";
 import { Button, Input, InputState, Popup, VirtualListScrollHandle, h_flex, v_flex } from "gpui-base";
 import { emojiCatalog, frequentEmoji, recordEmojiUse, isGuest, openSettings, toggleReaction, contactLabel } from "chatrix";
 import { emojiForEmoticon } from "./emoticons.js";
@@ -22,12 +22,15 @@ function reactionTooltip(shortcode, senders, member, t) {
   return shortcode ? t("{people} reacted with {key}", {people, key:`:${shortcode}:`}) : people;
 }
 
-export function reactionButtons(row, room, {colors, fontDelta}, t, member, expanded) {
+export function reactionButtons(row, room, {colors, fontDelta}, t, member, expanded, active) {
   const guest = isGuest();
   const groups = row.reactionGroups.slice().sort((a, b) => b.senders.length - a.senders.length);
   // Element shows all nine rather than replacing just one button with Show all.
   const limited = groups.length > 9 && !expanded.has(row.id);
-  return h_flex().flex_wrap().items_center().gap(4).py(4).text_color(colors.text)
+  const add = "add-reaction:" + row.id;
+  // Only the trailing icon inherits the strip's color. Reserve its space so hovering never wraps a line.
+  return h_flex().id("reactions").flex_wrap().items_center().gap(4).py(4)
+    .text_color("#00000000").hover(el => el.text_color(colors.muted))
     .children((limited ? groups.slice(0, 8) : groups).map(({key, shortcode, senders}) => {
       const count = senders.length;
       const own = row.ownReactions.includes(key);
@@ -37,7 +40,7 @@ export function reactionButtons(row, room, {colors, fontDelta}, t, member, expan
       const tooltip = reactionTooltip(shortcode, senders, member, t);
       return Button.new(action).item_action(action).accessibility_label(label)
         .disabled(!allowed).when(allowed, el => el.cursor_pointer())
-        .rounded(10).border(1)
+        .rounded(10).border(1).text_color(colors.text)
         .bg(own ? colors.ownReaction : colors.reaction).border_color(own ? colors.readMarker : colors.selected)
         .hover(el => el.border_color(colors.muted)).focus(el => el.border_color(colors.accent))
         .text_size(15 + fontDelta).line_height(`${20 + fontDelta}px`)
@@ -49,13 +52,54 @@ export function reactionButtons(row, room, {colors, fontDelta}, t, member, expan
     .when(limited, el => el.child(Button.new("show-reactions").item_action("show-reactions:" + row.id)
       .accessibility_label(t("Show all reactions")).cursor_pointer().text_color(colors.muted)
       .text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`)
-      .hover(b => b.text_color(colors.text)).focus(b => b.text_color(colors.text)).child(t("Show all"))));
+      .hover(b => b.text_color(colors.text)).focus(b => b.text_color(colors.text)).child(t("Show all"))))
+    .when(!guest && room?.canReact, el => el.child(Button.new("add-reaction").item_action(add, true)
+      .item_secondary_action(add, true).accessibility_label(t("Add reaction")).tooltip(t("Add reaction"))
+      .cursor_pointer().flex_none().mx(4).w(24).h(24).items_center().justify_center().rounded(4)
+      .when(active, b => b.text_color(colors.text))
+      .hover(b => b.text_color(colors.text)).focus(b => b.text_color(colors.text))
+      .child(svg("shipped/icons/reaction-add.svg").w(16).h(16))));
 }
 
 export function activateReaction(room, action) {
   if (isGuest()) { openSettings("register"); return; }
   const [row, key] = JSON.parse(action.slice("reaction:".length));
   return toggleReaction(room, row, key);
+}
+
+export class ReactionPicker {
+  constructor(cx) {
+    cx.bind_keys([{keystroke:"escape", action:"close-reaction-picker", context:"ChatrixReactionPicker"}]);
+  }
+  open(key, bounds, cx, send) {
+    this.target = key.slice("add-reaction:".length);
+    this.bounds = bounds;
+    this.send = send;
+    this.choices ??= new EmojiChoices((emoji, cx) => {
+      if (!this.target) return;
+      this.send(this.target, emoji, cx);
+      this.close(cx);
+    }, cx);
+    this.choices.start(cx);
+    cx.notify();
+  }
+  close(cx) {
+    this.target = this.send = null;
+    cx?.notify();
+  }
+  render(row, room, colors) {
+    if (!room?.canReact || !row?.eventId || row.hiddenByPolicy || !row.reactionGroups.length) {
+      this.close();
+      return null;
+    }
+    const {x, y, width} = this.bounds;
+    return Popup.new("add-reaction-popup", div()).absolute().anchor("bottom_right").anchor_position(x + width, y - 4)
+      .content(v_flex().id("reaction-choices").w(284).p(8).rounded(6).shadow_lg()
+        .bg(colors.panel).text_color(colors.text).key_context("ChatrixReactionPicker")
+        .on_action("close-reaction-picker", (_, cx) => this.close(cx))
+        .on_mouse_down_out((_, cx) => this.close(cx))
+        .child(this.choices.render(colors, row.ownReactions, room.canRedactOwn)));
+  }
 }
 
 export class EmojiChoices {

@@ -67,6 +67,16 @@ def element(page, server, session, shot):
     show.click()
     expect(reaction("I")).to_be_visible()
     shot("expanded-reactions")
+    sunflower.hover()
+    add = tile.get_by_role("button", name="Add reaction", exact=True)
+    expect(add).to_be_visible()
+    rect = add.bounding_box()
+    assert (rect["width"], rect["height"]) == (24, 24), rect
+    add.click(button="right")
+    expect(page.locator(".mx_EmojiPicker")).to_be_visible()
+    shot("add-reaction")
+    page.keyboard.press("Escape")
+    expect(page.locator(".mx_EmojiPicker")).to_be_hidden()
     for i, event in enumerate(extra):
         bob(f"rooms/{room}/redact/{quote(event, safe='')}/clear-{i}", {})
     expect(item).to_contain_text("You reacted 🌻 to Aster")
@@ -233,6 +243,34 @@ def chatrix(alice, server, until, open_element):
     assert "Show all reactions" not in json.loads(alice.accessible_controls())
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-expanded-reactions.png")
     print("PASS: Chatrix kept all nine groups and folded the tenth. Enter revealed H and I in arrival order.", flush=True)
+    x, y, w, h = alice.button_bounds("Add reaction", 440, 800)
+    assert (w, h) == (24, 24), (x, y, w, h)
+    crop = f"{w}x{h}+{x}+{y}"
+    assert alice.color_area((16, 19, 23), crop) == w * h
+    px, py, pw, ph = alice.button_bounds("React with Pollen, 1")
+    alice.xdo("mousemove", "--window", alice.window, px + pw // 2, py + ph // 2)
+    try:
+        until("hover shows Add reaction", lambda: alice.text_ink((128, 137, 148), crop), timeout=5)
+        alice.xdo("mousemove", "--window", alice.window, x + 12, y + 12, "click", 3)
+        alice.button_bounds("React with red heart")
+        assert "Reply" not in json.loads(alice.accessible_controls())
+    finally:
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-add-reaction.png")
+    alice.xdo("key", "Escape")
+    until("Escape closed reaction popup", lambda: "React with red heart" not in json.loads(alice.accessible_controls()))
+    assert not hearts()
+    alice.xdo("mousemove", "--window", alice.window, x + 12, y + 12, "click", 1)
+    alice.button_bounds("React with red heart")
+    alice.xdo("mousemove", "--window", alice.window, 400, 440, "click", 1)
+    until("outside click closed reaction popup", lambda: "React with red heart" not in json.loads(alice.accessible_controls()))
+    alice.xdo("mousemove", "--window", alice.window, x + 12, y + 12, "click", 1)
+    alice.press_button("React with red heart")
+    until("picker sent a heart to Coneflower", lambda: len(hearts()) == 1)
+    alice.button_bounds("Remove ❤️ reaction, 1", 440, 800)
+    alice.xdo("key", "ctrl+a", "ctrl+c", "End")
+    until("room composer regained focus", lambda:
+          alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == "Room🌻Garden🚀")
+    print("PASS: both apps opened the 24 px Add reaction button on right-click. Escape and outside click cancelled. Clicking sent one heart on Coneflower.", flush=True)
 
     alice.enable_device_tools()
     session = alice.session()["session"]

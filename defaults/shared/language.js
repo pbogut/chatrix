@@ -144,6 +144,7 @@ const polish = {
   "{names} and 1 other":"{names} i jeszcze jedna osoba",
   "{names} and {count} others":"{names} i inni (+{count})",
   "Show all reactions":"Pokaż wszystkie reakcje",
+  "Add reaction":"Dodaj reakcję",
   "Show all":"Pokaż wszystko",
   "{sender} reacted {key} to {message}":"Reakcja {sender} {key} na wiadomość: {message}",
   "Public room":"Pokój publiczny",

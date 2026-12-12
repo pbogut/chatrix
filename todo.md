@@ -178,6 +178,8 @@ The room and thread timelines group reactions by key. `--recent-emoji` compares 
 
 Both apps showed all nine reaction groups. At ten, both showed eight and Show all. Enter expanded the room reactions and a click expanded the thread reactions without disturbing the room draft. In `--mjolnir`, Bob's reaction stayed hidden after revealing Valerian and returned when the publisher removed the rule. In `--privacy`, Bob's heart on Alice's message stayed hidden after the next encrypted send.
 
+`--roles` opens Add reaction with Enter and revokes permission while the picker is open. The picker and button disappear together. In `--message-selection`, searching for a thumbs up and pressing Enter added Alice's reaction to the thread reply. Typing continued in the thread composer, with RoomDraft still in the room. `--visual` captured all 12 window pairs after inline SVGs began following hover and focus colors.
+
 `--themes` measures the collapsed rail's Quick settings button at 32 × 32 px in both clients. Chatrix's 24 px gear changes colour with the theme. The expanded rail adds the Settings label.
 
 `--thread-activity` checks the rail's 32 px Threads button, its green notification, red mention and grey activity indicators, and opening it with Enter or the pointer. After restart, choosing Lantern by its accessible name opens that room's threads. Reading the reply clears both the rail and header indicators.

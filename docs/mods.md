@@ -31,6 +31,10 @@ Register `.on_item_hover((key, hovered, cx) => …)` on the list to show control
 
 To anchor a popup to a button in a virtual row, use `.item_action(key, true)`. The list's `.on_item_click((key, cx, bounds) => …)` receives the button's `x`, `y`, `width` and `height` in window coordinates, including when activated by keyboard. Save those bounds and render the popup outside the row. Ordinary row clicks and actions without the second argument omit `bounds`.
 
+Use `.item_secondary_action(key, true)` on a button to handle a right press through the same list callback. The press stops at the button. Right-clicking elsewhere still calls `on_item_secondary_click` on the row. The second argument is optional and requests the same bounds as `item_action`.
+
+An inline `svg()` without its own `text_color` follows the current text color of its parent, including hover and focus styles. For example, the reactions strip reserves the space for Add reaction, then changes the icon from transparent to the secondary text color on hover.
+
 For drag and drop, pass `reorder: {labels, targets, onDrop}` in the list options. `labels` maps draggable row keys to preview text. `targets` lists the row keys that accept drops. Omit it to use the draggable keys as targets. `onDrop(source, target, cx)` receives two different keys from the same list. The rooms mod lets you drag a room onto a section heading, including a fixed heading such as Favourites.
 
 An optional `onDragChange(source, cx)` receives the row key once the pointer moves more than 5 px. It receives `null` after a drop, Escape or release outside the list. You can update `targets` during the drag. Keep the list ID stable so the new render receives the end of the gesture.

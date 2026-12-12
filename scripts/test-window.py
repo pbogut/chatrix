@@ -1809,7 +1809,13 @@ with ExitStack() as cleanup:
         bob.press_button("React")
         bob.press_button("React with thumbs up")
         alice.button_bounds("React with 👍, 1")
+        bob.focus_button("Add reaction")
+        bob.xdo("key", "Return")
+        bob.button_bounds("Remove thumbs up")
         state(alice, ROOM, "m.room.power_levels", restricted)
+        until("open picker closed when Bob lost permission", lambda:
+              {"Add reaction", "Remove thumbs up", "Emoji category: Flags"}.isdisjoint(json.loads(bob.accessible_controls())))
+        print("PASS: Enter opened Add reaction. Revoking Bob's permission closed the picker and removed its button.", flush=True)
         peony = bob.see("Peony", left=440)
         bob.xdo("mousemove", "--window", bob.window, int(peony["left"]) + 4, int(peony["top"]) + 4, "click", 3)
         until("only removal allowed", reaction_restricted)

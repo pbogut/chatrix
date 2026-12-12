@@ -7590,6 +7590,7 @@ impl ShellRuntime {
                 "on_item_hover",
                 "on_focused_item",
                 "item_action",
+                "item_secondary_action",
                 "item_key_action",
                 "item_text_action",
                 "item_link",
@@ -8689,6 +8690,7 @@ impl ShellRuntime {
             | "track_scroll"
             | "with_item_to_measure_index"
             | "item_action"
+            | "item_secondary_action"
             | "item_key_action"
             | "item_text_action"
             | "item_link"
@@ -8758,6 +8760,7 @@ impl ShellRuntime {
                     "track_scroll" => "track_scroll",
                     "with_item_to_measure_index" => "with_item_to_measure_index",
                     "item_action" => "item_action",
+                    "item_secondary_action" => "item_secondary_action",
                     "item_key_action" => "item_key_action",
                     "item_text_action" => "item_text_action",
                     "item_link" => "item_link",

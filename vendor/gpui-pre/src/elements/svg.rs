@@ -15,6 +15,7 @@ use gpui_util::ResultExt;
 /// An SVG element.
 pub struct Svg {
     interactivity: Interactivity,
+    inherit_color: bool,
     transformation: Option<Transformation>,
     path: Option<SharedString>,
     external_path: Option<SharedString>,
@@ -27,6 +28,7 @@ pub struct Svg {
 pub fn svg() -> Svg {
     Svg {
         interactivity: Interactivity::new(),
+        inherit_color: false,
         transformation: None,
         path: None,
         external_path: None,
@@ -36,6 +38,12 @@ pub fn svg() -> Svg {
 }
 
 impl Svg {
+    /// Use the parent's current text color when this icon has no explicit color.
+    pub fn inherit_color(mut self) -> Self {
+        self.inherit_color = true;
+        self
+    }
+
     /// Set the path to the SVG file for this element.
     pub fn path(mut self, path: impl Into<SharedString>) -> Self {
         self.path = Some(path.into());
@@ -146,22 +154,16 @@ impl Element for Svg {
                     })
                     .unwrap_or_default();
 
+                let Some(color) = style.text.color.or_else(|| {
+                    self.inherit_color.then(|| window.text_style().color)
+                }) else {
+                    return;
+                };
                 if let Some((data, path)) = self.data.as_ref().zip(self.data_path.as_ref()) {
-                    if let Some(color) = style.text.color {
-                        window
-                            .paint_svg(
-                                bounds,
-                                path.clone(),
-                                Some(&**data),
-                                transformation,
-                                color,
-                                cx,
-                            )
-                            .log_err();
-                    }
-                } else if let Some((path, color)) =
-                    self.external_path.as_ref().zip(style.text.color)
-                {
+                    window
+                        .paint_svg(bounds, path.clone(), Some(&**data), transformation, color, cx)
+                        .log_err();
+                } else if let Some(path) = self.external_path.as_ref() {
                     let Some(bytes) = window
                         .use_asset::<SvgAsset>(path, cx)
                         .and_then(|asset| asset.log_err())
@@ -179,7 +181,7 @@ impl Element for Svg {
                             cx,
                         )
                         .log_err();
-                } else if let Some((path, color)) = self.path.as_ref().zip(style.text.color) {
+                } else if let Some(path) = self.path.as_ref() {
                     window
                         .paint_svg(bounds, path.clone(), None, transformation, color, cx)
                         .log_err();

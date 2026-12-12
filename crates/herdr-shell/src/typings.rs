@@ -1579,6 +1579,8 @@ const ELEMENT_METHODS: &str = r#"    /**
      * Pass true to include the button's window bounds as a third argument for anchoring a popup.
      */
     item_action<Self extends Element>(this: Self, key: string, includeBounds?: boolean): Self;
+    /** Forward a right press to on_item_click instead of the row's secondary-click handler. */
+    item_secondary_action<Self extends Element>(this: Self, key: string, includeBounds?: boolean): Self;
     /** Send `key` when the focused Button receives this keystroke. Pass true for the same bounds as item_action. */
     item_key_action<Self extends Element>(this: Self, keystroke: string, key: string, includeBounds?: boolean): Self;
     /** Measured list: the last row whose bottom edge is on screen, after paint in the active window. */
@@ -4275,6 +4277,7 @@ mod tests {
         "on_item_hover",
         "on_focused_item",
         "item_action",
+        "item_secondary_action",
         "item_key_action",
         "on_last_visible_item",
         "on_visible_range",

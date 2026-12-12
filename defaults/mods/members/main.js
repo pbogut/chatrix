@@ -18,7 +18,7 @@ import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomE
   messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { eventClock } from "./timestamp.js";
-import { EmojiPicker, EmojiChoices, reactionButtons, activateReaction } from "./emoji.js";
+import { EmojiPicker, EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
@@ -55,6 +55,7 @@ export default class Members extends View {
     this.replyPreview = new ComposerLinkPreview();
     this.mentions = new MentionCompletion(this.reply, cx);
     this.emoji = new EmojiPicker(this.reply, cx);
+    this.reactionPicker = new ReactionPicker(cx);
     this.reactions = new EmojiChoices((emoji, cx) => {
       const menu = this.threadMenu;
       if (!menu?.reacting || this.busy) return;
@@ -276,6 +277,7 @@ export default class Members extends View {
         const unencrypted = room.access.encrypted === false;
         this.reply.set_placeholder(t(unencrypted ? "Reply to unencrypted thread…" : "Reply to thread…"));
         if (previousRoot !== thread.root || this.replyRoom !== room.id) {
+          this.reactionPicker.close();
           this.spoilers = new Spoilers();
           this.expandedReactions = new Set();
           this.linkPreviews = new LinkPreviews();
@@ -301,6 +303,9 @@ export default class Members extends View {
           this.editReply.set_value(edit.text);
           if (focusEdit) this.editReply.focus();
         }
+        if (this.threadMenu?.reacting && !room.canReact) this.threadMenu = null;
+        const picker = this.reactionPicker.target && this.reactionPicker.render(
+          rows.find(row => row.id === this.reactionPicker.target), room, colors);
         const target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
         const selection = this.threadMenu?.selection;
         const pinAction = target?.message && target.eventId && !target.hiddenByPolicy && room.canPin
@@ -401,7 +406,8 @@ export default class Members extends View {
                 .when(!!row.location, el => el.child(mapLink(row, colors)))
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
              .when(!!row.eventId && !row.hiddenByPolicy && row.reactionGroups.length > 0,
-               el => el.child(reactionButtons(row, room, prefs, t, id => people.find(m => m.id === id), this.expandedReactions)))
+               el => el.child(reactionButtons(row, room, prefs, t, id => people.find(m => m.id === id),
+                 this.expandedReactions, this.reactionPicker.target === row.id)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
@@ -418,12 +424,19 @@ export default class Members extends View {
             this.threadMenu = {root:thread.root, key, selection:event.selection};
             cx.notify();
           })
-              .on_item_click((key, cx) => {
+              .on_item_click((key, cx, bounds) => {
                 if (key.startsWith("https://matrix.to/#/") || key.startsWith("matrix:")) {
                   this.run(cx, () => openMatrixLink(key));
                   return;
                 }
                  if (seekWithArrow(room.id, key)) return;
+                 if (key.startsWith("add-reaction:")) {
+                   if (!this.busy) this.reactionPicker.open(key, bounds, cx, (row, emoji, cx) => {
+                     this.run(cx, () => toggleReaction(room.id, row, emoji));
+                     this.reply.focus();
+                   });
+                   return;
+                 }
                  if (key.startsWith("show-reactions:")) {
                    this.expandedReactions.add(key.slice("show-reactions:".length));
                    cx.notify();
@@ -573,6 +586,7 @@ export default class Members extends View {
                .when(unencrypted, el => el.child(encryptionWarning("unencrypted-thread", colors, t)))
                .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root, cx), colors))
             .child(button("send-reply", "Send", cx => this.sendReply(cx))))
+        .when(!!picker, el => el.child(picker))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }
       const threads = roomThreads();

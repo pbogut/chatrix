@@ -23,7 +23,7 @@ import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
-import { EmojiChoices, reactionButtons, activateReaction } from "./emoji.js";
+import { EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
@@ -233,6 +233,7 @@ export default class Timeline extends View {
       }
     });
     this.input.on("submit", (_, cx) => this.submit(cx));
+    this.reactionPicker = new ReactionPicker(cx);
     this.reactionChoices = new EmojiChoices((emoji, cx) => {
       if (this.mode === "React" && !this.busy) { this.input.set_value(emoji); this.submit(cx); }
     }, cx);
@@ -538,6 +539,7 @@ export default class Timeline extends View {
     const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = prefs;
     const linked = roomListPage().linkedRoom;
     if (linked) {
+      this.reactionPicker.close();
       this.hoveredRow = this.focusedRow = null;
       if (this.preview?.room !== linked.room || this.preview.event !== linked.event) {
         const preview = this.preview = new RoomPreview(linked.room, linked.event);
@@ -579,6 +581,7 @@ export default class Timeline extends View {
       this.viewport = null;
     }
     if (newTimeline || room !== this.room) {
+      this.reactionPicker.close();
       this.revealedBans = new Set();
       this.receiptRow = null;
       this.hoveredRow = this.focusedRow = null;
@@ -591,6 +594,7 @@ export default class Timeline extends View {
     }
     this.lastSearchRequest = request;
     if (request !== null) {
+      this.reactionPicker.close();
       this.hoveredRow = this.focusedRow = null;
       return this.searchResults(room, colors, fontDelta);
     }
@@ -665,6 +669,7 @@ export default class Timeline extends View {
     });
     const info = group?.room;
     let reactionRoom = info;
+    const permissions = () => reactionRoom ??= rooms().find(item => item.id === room);
     if (this.invite) {
       this.hoveredRow = this.focusedRow = null;
       const target = rooms().find(r => r.id === this.invite.roomId);
@@ -815,7 +820,8 @@ export default class Timeline extends View {
             .when(!!r.location, el => el.child(mapLink(r, colors)))
             .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
            .when(!!r.eventId && r.reactionGroups.length > 0, el => el.child(
-             reactionButtons(r, reactionRoom ??= rooms().find(item => item.id === room), prefs, t, member, this.expandedReactions)))
+             reactionButtons(r, permissions(), prefs, t, member,
+               this.expandedReactions, this.reactionPicker.target === r.id)))
           .when(!gutter && !!receipt, el => el.child(h_flex().child(receipt)));
       const size = stateNotice ? 14 : compact ? 22 : 30;
       if (wideGroup) {
@@ -862,6 +868,12 @@ export default class Timeline extends View {
       this.input.set_value(edit.text);
       if (focusEdit) this.input.focus();
     }
+    if (this.target && this.mode === "React" && !permissions()?.canReact) {
+      this.target = null;
+    }
+    const pickerIndex = this.reactionPicker.target ? timelineIndex(this.reactionPicker.target) : null;
+    const picker = this.reactionPicker.target && this.reactionPicker.render(
+      pickerIndex === null ? null : timelineItem(pickerIndex), permissions(), colors);
     const index = this.target ? timelineIndex(this.target) : null;
     const target = index === null ? null : timelineItem(index);
     const receiptIndex = showReadReceipts && this.receiptRow ? timelineIndex(this.receiptRow) : null;
@@ -911,7 +923,7 @@ export default class Timeline extends View {
                 this.hoveredRow = hovered ? key : null;
                 if (!timestamps && layout !== "irc") cx.notify();
               })
-               .on_item_click((id, cx) => {
+                .on_item_click((id, cx, bounds) => {
                  if (id.startsWith("https://matrix.to/#/") || id.startsWith("matrix:")) {
                    cx.spawn(async cx => {
                      try { await openMatrixLink(id); } catch (error) { this.navError = String(error); }
@@ -920,6 +932,13 @@ export default class Timeline extends View {
                    return;
                  }
                   if (seekWithArrow(room, id)) return;
+                  if (id.startsWith("add-reaction:")) {
+                    if (!this.busy) this.reactionPicker.open(id, bounds, cx, (row, emoji, cx) => {
+                      markerAction(cx, () => toggleReaction(room, row, emoji), false);
+                      focusComposer(room);
+                    });
+                    return;
+                  }
                   if (id.startsWith("show-reactions:")) {
                     this.expandedReactions.add(id.slice("show-reactions:".length));
                     cx.notify();
@@ -1062,6 +1081,7 @@ export default class Timeline extends View {
           .child(Button.new("discard-edit").accessibility_label("Discard edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))
           .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
        .when(!!target, el => el.child(this.actions(target, colors, t)))
+       .when(!!picker, el => el.child(picker))
        .when(!!this.receiptRow, el => el.child(receiptPanel(receiptEvent, member, colors, fontDelta, t, closeReceipts)));
   }
 }

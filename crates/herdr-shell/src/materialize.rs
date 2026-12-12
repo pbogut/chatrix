@@ -353,6 +353,7 @@ struct Behavior {
     /// own, so without this it announces nothing.
     accessibility_label: Option<SharedString>,
     item_action: Option<(SharedString, bool)>,
+    item_secondary_action: Option<(SharedString, bool)>,
     item_key_actions: Vec<(gpui::KeybindingKeystroke, SharedString, bool)>,
     item_text_actions: Vec<(std::ops::Range<usize>, SharedString, gpui::Hsla)>,
     href: Option<SharedString>,
@@ -785,12 +786,8 @@ pub(crate) fn try_materialize_subtree(
 
 /// Materializes one node, carrying the text color down the description.
 ///
-/// GPUI resolves inherited text color while painting, but an svg needs the
-/// color on its *own* style before it will paint at all — and by then the
-/// description is gone. So inheritance is resolved here, walking the tree the
-/// script built: each node passes down its own `text_color` if it set one, and
-/// the ambient color otherwise. That is what makes an icon inside a dark button
-/// come out light without the script saying so twice.
+/// Track the inherited color for elements painted outside the tree, such as
+/// hosted spinners. Inline SVGs inherit at paint time to follow hover and focus.
 fn materialize_node(
     runtime: &Rc<ShellRuntime>,
     snapshot: Option<&RenderSnapshot>,
@@ -1486,11 +1483,26 @@ fn materialize_button(
     // Both pointer and keyboard actions can anchor a popup to the same button.
     // Only install the layout observer when an action requests the rectangle.
     let measure = behavior.item_action.as_ref().is_some_and(|(_, measure)| *measure)
+        || behavior.item_secondary_action.as_ref().is_some_and(|(_, measure)| *measure)
         || behavior.item_key_actions.iter().any(|(_, _, measure)| *measure);
     let bounds = (list_click.is_some() && measure).then(|| Rc::new(Cell::new(None)));
     if let Some(writer) = bounds.clone() {
         button = button.on_prepaint(move |rect, _, _| writer.set(Some(rect)));
     }
+    let pointer_action = |callback, key: SharedString, measure| {
+        let runtime = Rc::downgrade(runtime);
+        let bounds = bounds.clone().filter(|_| measure);
+        move |window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            if let Some(runtime) = runtime.upgrade() {
+                if let Some(rect) = bounds.as_ref().and_then(|b| b.get()) {
+                    runtime.dispatch_item_button(callback, &key, rect, window, cx);
+                } else {
+                    runtime.dispatch_item_key(callback, &key, window, cx);
+                }
+            }
+        }
+    };
 
     if let Some((handle, action)) = edit {
         let callback = behavior.on_click;
@@ -1512,18 +1524,14 @@ fn materialize_button(
             dispatch_click(&runtime, callback, event, window, cx);
         });
     } else if let (Some(callback), Some((key, measure))) = (list_click, behavior.item_action.clone()) {
-        let runtime = Rc::downgrade(runtime);
-        let bounds = bounds.clone().filter(|_| measure);
-        button = button.on_click(move |_, window, cx| {
-            cx.stop_propagation();
-            if let Some(runtime) = runtime.upgrade() {
-                if let Some(rect) = bounds.as_ref().and_then(|b| b.get()) {
-                    runtime.dispatch_item_button(callback, &key, rect, window, cx);
-                } else {
-                    runtime.dispatch_item_key(callback, &key, window, cx);
-                }
-            }
-        });
+        let dispatch = pointer_action(callback, key, measure);
+        button = button.on_click(move |_, window, cx| dispatch(window, cx));
+    }
+    if let (Some(callback), Some((key, measure))) = (list_click, behavior.item_secondary_action.clone())
+        && !behavior.disabled
+    {
+        let dispatch = pointer_action(callback, key, measure);
+        button = button.on_mouse_down(MouseButton::Right, move |_, window, cx| dispatch(window, cx));
     }
     if let Some(callback) = list_click.filter(|_| !behavior.disabled && !behavior.item_key_actions.is_empty()) {
         let runtime = Rc::downgrade(runtime);
@@ -1943,12 +1951,6 @@ fn materialize_media_component(
     } = *parts;
     match component {
         Component::Svg(path) => {
-            // GPUI paints an svg only when the element's own style carries a
-            // text color, and an inherited color reaches children as a text
-            // style rather than as this element's style — so an icon with no
-            // color of its own silently draws nothing. `inherited` already
-            // accounts for this node's own `text_color`, so an explicit color
-            // still wins and an icon in a dark button comes out light.
             warn_unhonoured_a11y(&behavior, "svg", &[]);
             let path = crate::AppAssets::cache_key(&path);
             // HERDR: `spin`.
@@ -1958,9 +1960,8 @@ fn materialize_media_component(
             {
                 return spin_slot(window.current_view(), path, inherited, ms, &refinement);
             }
-            let mut image = gpui::svg().path(path);
+            let mut image = gpui::svg().path(path).inherit_color();
             image.style().refine(&refinement);
-            image.style().text.color = Some(inherited);
             if let Some(ms) = behavior.spin {
                 let turn = (loop_clock_ms() % ms) / ms;
                 image = image.with_transformation(gpui::Transformation::rotate(gpui::radians((turn * std::f64::consts::TAU) as f32)));
@@ -4080,11 +4081,16 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         return;
     }
     match name {
-        "item_action" => {
-            behavior.item_action = args
+        "item_action" | "item_secondary_action" => {
+            let action = args
                 .first()
                 .and_then(|value| value.as_str().ok())
                 .map(|key| (key.into(), matches!(args.get(1), Some(Bridged::Bool(true)))));
+            if name == "item_action" {
+                behavior.item_action = action;
+            } else {
+                behavior.item_secondary_action = action;
+            }
         }
         "item_key_action" => {
             if let [stroke, action, ..] = args && let (Ok(stroke), Ok(action)) = (stroke.as_str(), action.as_str())
