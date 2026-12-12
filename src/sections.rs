@@ -199,6 +199,41 @@ pub async fn room_tags(room: &Room) -> anyhow::Result<Vec<String>> {
         .collect())
 }
 
+// Invites carry stripped state in /sync, without m.tag room account data.
+// Cache the last reviewed tags so startup doesn't need a request per invite.
+#[derive(Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationTags {
+    favourite: bool,
+    low_priority: bool,
+    section_tags: Vec<String>,
+}
+
+impl InvitationTags {
+    fn key(room: &Room) -> String {
+        format!("chatrix.invitationTags.{}", room.room_id())
+    }
+
+    pub async fn cached(room: &Room) -> Result<Self> {
+        let value = room.client().state_store().get_custom_value(Self::key(room).as_bytes()).await?;
+        Ok(value.map(|v| serde_json::from_slice(&v)).transpose()?.unwrap_or_default())
+    }
+
+    pub async fn refresh(room: &Room) -> Result<Self> {
+        use matrix_sdk::ruma::{api::client::tag::get_tags, events::tag::TagName};
+        let client = room.client();
+        let request = get_tags::v3::Request::new(room.own_user_id().into(), room.room_id().into());
+        let tags = client.send(request).await?.tags;
+        let current = Self {
+            favourite: tags.contains_key(&TagName::Favorite),
+            low_priority: tags.contains_key(&TagName::LowPriority),
+            section_tags: tags.into_keys().filter(|t| t.as_ref().starts_with(PREFIX)).map(|t| t.to_string()).collect(),
+        };
+        client.state_store().set_custom_value_no_read(Self::key(room).as_bytes(), serde_json::to_vec(&current)?).await?;
+        Ok(current)
+    }
+}
+
 /// Read server tags before a move: a previous request can have succeeded
 /// before its sync echo, or only some of the old tags may have been removed.
 pub async fn move_room(

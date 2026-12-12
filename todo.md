@@ -338,6 +338,8 @@ More Options uses the same anchor and keyboard controls. `--visual` compares the
 
 `--invites` mutes a pending invitation from its bell. After restart the Invites filter shows the saved choice. Match default settings removes the account rule. Both actions leave the invitation pending and the workshop open.
 
+The invitation's More Options menu copies a link, clears a manual unread flag without sending a receipt and opens confirmation before declining. Invitation sync omits room tags, so Rust caches them and refreshes them on menu open and after edits. `--invites` moves Aster through Favourites, Low priority and Wildflowers, checks a remote favourite and preserves an unrelated tag. `--visual` compares both shortcuts and six actions with Element.
+
 `--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show a count of one on the DM and two on the Home rail badge, including the invitation. Opening the DM clears its list badge, reduces Home's count to one and shows the mentioned message on a highlighted background. The test checks the colors and counts in both themes at both widths. Opening the remaining invitation from Chatrix's Home badge and declining clears the badge without losing the workshop draft. The selected room has a separate edge marker in the list.
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.

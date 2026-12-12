@@ -3906,6 +3906,33 @@ with ExitStack() as cleanup:
             assert alice.selected() == ROOM and membership(targets[0]) == "invite"
         invite_bell("Match default settings", "Mute room")
         until("muted the pending invitation", invite_rule)
+        def invite_options():
+            x, y, w, h = alice.button_bounds("Invitation to Aster", 68, 440)
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2)
+            alice.press_button("More Options: Aster")
+            alice.button_bounds("Leave Aster")
+            assert {"Settings for Aster", "Invite to Aster"}.isdisjoint(json.loads(alice.accessible_controls()))
+        def invite_action(label):
+            invite_options()
+            alice.press_button(label)
+            until("closed Aster menu", lambda: "Leave Aster" not in json.loads(alice.accessible_controls()))
+            assert alice.selected() == ROOM and membership(targets[0]) == "invite"
+        def invite_data(path, value=None):
+            url = SERVER + "/_matrix/client/v3/user/" + quote(invitee, safe="") + "/rooms/" + quote(targets[0], safe="") + "/" + path
+            with urlopen(Request(url, None if value is None else json.dumps(value).encode(), own,
+                                 method="GET" if value is None else "PUT")) as response:
+                return json.load(response)
+        invite_action("Copy link to Aster")
+        from urllib.parse import unquote
+        assert targets[0] in unquote(alice.run("xclip", "-selection", "clipboard", "-o").stdout)
+        invite_data("account_data/m.marked_unread", {"unread":True})
+        invite_action("Mark Aster as read")
+        assert not invite_data("account_data/m.marked_unread")["unread"]
+        invite_data("tags/u.botany", {"order":0.41})
+        invite_action("Favourite Aster")
+        alice.button_bounds("Collapse Favourites")
+        assert invite_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.favourite":{}}
+        print("PASS: copying Aster's link, clearing its unread flag and favouriting it kept the invitation pending and preserved u.botany.", flush=True)
         def preview_data(update=None):
             req = Request(account_url, None if update is None else json.dumps(update).encode(), own,
                           method="GET" if update is None else "PUT")
@@ -3939,8 +3966,35 @@ with ExitStack() as cleanup:
         invite_bell("Mute room", "Match default settings")
         until("invitation rule removed", lambda: not invite_rule())
         print("PASS: the invitation bell muted Aster, showed the rule after restart and restored the default without joining or leaving the workshop.", flush=True)
-        alice.click("Aster", left=70, right=438)
-        alice.see("Decline")
+        alice.button_bounds("Collapse Favourites")
+        invite_options()
+        alice.button_bounds("Unfavourite Aster")
+        assert json.loads(alice.accessible_controls("--pressed", "Unfavourite Aster"))
+        alice.press_button("Set low priority for Aster")
+        alice.button_bounds("Collapse Low priority")
+        assert invite_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.lowpriority":{}}
+        invite_action("Restore priority for Aster")
+        assert invite_data("tags")["tags"] == {"u.botany":{"order":0.41}}
+        invite_data("tags/m.favourite", {})
+        invite_action("Unfavourite Aster")
+        assert invite_data("tags")["tags"] == {"u.botany":{"order":0.41}}
+        invite_action("Move Aster to section")
+        alice.press_button("New section for Aster")
+        alice.click("name", left=70, right=438)
+        alice.xdo("type", "Wildflowers")
+        alice.press_button("Create section")
+        alice.button_bounds("Collapse Wildflowers")
+        assert any(tag.startswith("element.io.section.") for tag in invite_data("tags")["tags"])
+        invite_action("Remove Aster from Wildflowers")
+        assert invite_data("tags")["tags"] == {"u.botany":{"order":0.41}}
+        print("PASS: reopening the invitation menu picked up a remote favourite. Aster moved into a new custom section and back without joining.", flush=True)
+        invite_action("Leave Aster")
+        alice.button_bounds("Confirm decline")
+        alice.press_button("Back to rooms")
+        assert membership(targets[0]) == "invite"
+        print("PASS: invitation tags survived restart. Low priority replaced Favourites, reset kept the unrelated tag and cancelling decline kept Aster pending.", flush=True)
+        alice.press_button("Invitation to Aster")
+        alice.button_bounds("Decline")
         assert avatar_pixels() == 0
         preview_data({**baseline, "invite_avatars":"on"})
         until("remote account change restored invitation picture", lambda: avatar_pixels() > 400)

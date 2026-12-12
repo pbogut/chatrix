@@ -172,7 +172,7 @@ declare module "chatrix" {
   export function removeRoomListSection(tag: string): Promise<void>;
   /** Move a custom section or Chats to the position of another unpinned section. */
   export function reorderRoomListSection(sourceTag: string, targetTag: string): Promise<void>;
-  /** Move a joined room to a section, or back to "chats". Room tags always sync. Preserves unrelated tags. */
+  /** Move a joined room or invitation to a section, or back to "chats". Preserves unrelated account tags. */
   export function moveRoomToSection(roomId: string, tag: string): Promise<void>;
   export type RoomListPage = "rooms" | "directory" | "startChat" | "createRoom" | "createSpace" | {invitation: string} | {spacePreferences: string}
     | {spaceContents: string} | {inviteTo: string} | {createRoomIn: string} | {createSpaceIn: string}
@@ -192,7 +192,13 @@ declare module "chatrix" {
   /** Acknowledge the room-list introduction for this account, without changing its sections. */
   export function dismissSectionsAnnouncement(): Promise<void>;
   export function setAllRoomsInHome(enabled?: boolean): Promise<void>;
-  export interface OtherRoom { id: string; name: string; space: boolean; direct: boolean; avatar: MediaRef | null; membership: "invited" | "left" | "knocked" }
+  export interface OtherRoom {
+    id: string; name: string; space: boolean; direct: boolean; avatar: MediaRef | null;
+    membership: "invited" | "left" | "knocked";
+    favourite: boolean; lowPriority: boolean; sectionTags: string[];
+  }
+  /** Refresh the account tags omitted from invitation sync. Updates otherRooms(). */
+  export function refreshInvitationTags(id: string): Promise<void>;
   export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
   export function otherRooms(): OtherRoom[];
   /** Rejects public creation when presentation().allowPublicRooms is false. */

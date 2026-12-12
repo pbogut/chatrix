@@ -465,6 +465,21 @@ def capture_chatrix(app, output, until):
                     app.xdo("mousemove", "--window", app.window, width - 8, 8, "click", 1)
                     until("leaving More Options restored the count", lambda: app.color_area((18, 154, 120), badge_area) > 180)
                     print("PASS: More Options opened below the DM button. All five actions fit without moving the row. Outside dismissal restored its mention.", flush=True)
+                    invitation = "Workshop invitation"
+                    x, y, w, h = app.button_bounds("Invitation to " + invitation)
+                    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2)
+                    mx, my, mw, mh = app.button_bounds("More Options: " + invitation)
+                    assert app.button_bounds("Notification options: " + invitation) == [mx + 28, my, mw, mh]
+                    app.xdo("mousemove", "--window", app.window, mx + mw // 2, my + mh // 2, "click", 1)
+                    for offset, label in [(0, "Mark Workshop invitation as read"), (40, "Favourite Workshop invitation"),
+                                          (80, "Set low priority for Workshop invitation"), (121, "Copy link to Workshop invitation"),
+                                          (161, "Move Workshop invitation to section"), (202, "Leave Workshop invitation")]:
+                        x, y, w, h = app.button_bounds(label)
+                        assert (x, y, h) == (mx + 8, my + mh + 26 + offset, 40), (label, x, y, w, h)
+                    app.run("import", "-window", app.window, str(output / "chatrix-invitation-options.png"))
+                    app.xdo("mousemove", "--window", app.window, width - 8, 8, "click", 1)
+                    until("invitation menu dismissed", lambda: "Leave Workshop invitation" not in json.loads(app.accessible_controls()))
+                    print("PASS: the pending invitation had both shortcuts and six actions, including Copy room link.", flush=True)
                 else:
                     assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
             assert app.button_bounds("Account menu") == [18, 12, 36, 36]

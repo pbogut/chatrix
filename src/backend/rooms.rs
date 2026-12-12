@@ -106,6 +106,8 @@ pub struct OtherRoom {
     pub direct: bool,
     pub avatar: Option<String>,
     pub membership: &'static str,
+    #[serde(flatten)]
+    tags: crate::sections::InvitationTags,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -126,6 +128,7 @@ pub enum RoomAction {
     ReorderSection { source: String, target: String },
     SpacePeople(String, Option<bool>),
     MoveToSection { room: String, tag: String },
+    RefreshInvitationTags(String),
     Favourite(String, bool),
     LowPriority(String, bool),
     MarkUnread(String, bool),
@@ -307,15 +310,33 @@ impl Actor {
                     self.handle.media.avatar(room.avatar_url())
                 },
                 membership,
+                tags: if room.state() == RoomState::Invited {
+                    crate::sections::InvitationTags::cached(&room).await?
+                } else {
+                    Default::default()
+                },
             });
         }
         rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
         Ok(rooms)
     }
 
-    async fn move_to_section(&self, room: &matrix_sdk::Room, tag: &str) -> Result<()> {
-        let device = self.handle.state.read().unwrap().appearance.room_sections.clone();
-        crate::sections::move_room(room, tag, &device, &self.deployment.setting_defaults.room_sections).await
+    async fn set_section_tag(&self, id: String, tag: &str, enabled: bool) -> Result<()> {
+        let account = self.account.as_ref().context("sign in first")?;
+        ensure!(!account.guest, "sign in to change room tags");
+        let room = account.client.get_room(&RoomId::parse(id)?)
+            .filter(|r| matches!(r.state(), RoomState::Joined | RoomState::Invited))
+            .context("room or invitation no longer available")?;
+        if enabled {
+            let device = self.handle.state.read().unwrap().appearance.room_sections.clone();
+            crate::sections::move_room(&room, tag, &device, &self.deployment.setting_defaults.room_sections).await?;
+        } else {
+            room.remove_tag(tag.into()).await?;
+        }
+        if room.state() == RoomState::Invited {
+            crate::sections::InvitationTags::refresh(&room).await?;
+        }
+        Ok(())
     }
 
     async fn change_sections<T>(
@@ -385,8 +406,8 @@ impl Actor {
             RoomAction::Permalink(id) => {
                 let room = client
                     .get_room(&RoomId::parse(id)?)
-                    .filter(|room| room.state() == RoomState::Joined)
-                    .context("join the room first")?;
+                    .filter(|room| matches!(room.state(), RoomState::Joined | RoomState::Invited))
+                    .context("room or invitation no longer available")?;
                 return Ok(json!(room.matrix_to_permalink().await?.to_string()));
             }
             RoomAction::LatestEventLink(id) => {
@@ -678,27 +699,20 @@ impl Actor {
                     }
                 }
             }
-            RoomAction::MoveToSection { room, tag } => {
-                let room = client.get_room(&RoomId::parse(room)?).filter(|r| r.state() == RoomState::Joined)
-                    .context("join the room first")?;
-                self.move_to_section(&room, &tag).await?;
+            RoomAction::RefreshInvitationTags(id) => {
+                let room = client.get_room(&RoomId::parse(&id)?).filter(|r| r.state() == RoomState::Invited)
+                    .context("invitation no longer available")?;
+                let tags = crate::sections::InvitationTags::refresh(&room).await?;
+                self.handle.edit(|s| {
+                    if let Some(entry) = s.other_rooms.iter_mut().find(|r| r.id == id && r.membership == "invited") {
+                        entry.tags = tags;
+                    }
+                });
+                return Ok(Value::Null);
             }
-            RoomAction::Favourite(id, value) => {
-                let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
-                if value {
-                    self.move_to_section(&room, "m.favourite").await?;
-                } else {
-                    room.set_is_favourite(false, None).await?;
-                }
-            }
-            RoomAction::LowPriority(id, value) => {
-                let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
-                if value {
-                    self.move_to_section(&room, "m.lowpriority").await?;
-                } else {
-                    room.set_is_low_priority(false, None).await?;
-                }
-            }
+            RoomAction::MoveToSection { room, tag } => self.set_section_tag(room, &tag, true).await?,
+            RoomAction::Favourite(id, value) => self.set_section_tag(id, "m.favourite", value).await?,
+            RoomAction::LowPriority(id, value) => self.set_section_tag(id, "m.lowpriority", value).await?,
             RoomAction::ReadThrough(room, event, position) => {
                 if account.guest { return Ok(Value::Null); }
                 let event = matrix_sdk::ruma::EventId::parse(event)?;
@@ -730,10 +744,17 @@ impl Actor {
                 return Ok(Value::Null);
             }
             RoomAction::MarkUnread(id, value) => {
+                ensure!(!account.guest, "sign in to change unread status");
                 let room = client
                     .get_room(&RoomId::parse(id)?)
-                    .context("room not found")?;
-                if value {
+                    .filter(|r| matches!(r.state(), RoomState::Joined | RoomState::Invited))
+                    .context("room or invitation no longer available")?;
+                if room.state() == RoomState::Invited {
+                    // Invite sync carries neither the manual flag nor a live
+                    // event to acknowledge. Write the flag without a receipt.
+                    use matrix_sdk::ruma::events::marked_unread::MarkedUnreadEventContent;
+                    room.set_account_data(MarkedUnreadEventContent::new(value)).await?;
+                } else if value {
                     room.set_unread_flag(true).await?;
                 } else {
                     let unread = super::thread_activity::UnreadThreads::load(client).await?;

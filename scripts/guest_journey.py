@@ -749,7 +749,9 @@ def run(app, server, until, stop):
     assert "Notification options: GuestGarden" not in json.loads(app.accessible_controls())
     app.press_button("More Options: GuestGarden")
     app.button_bounds("Leave GuestGarden")
-    assert "Notifications for GuestGarden" not in json.loads(app.accessible_controls())
+    assert {"Notifications for GuestGarden", "Favourite GuestGarden", "Set low priority for GuestGarden",
+            "Move GuestGarden to section", "Mark GuestGarden as unread", "Mark GuestGarden as read"}.isdisjoint(
+                json.loads(app.accessible_controls()))
     app.xdo("key", "Escape")
     until("guest menu closed", lambda: "Leave GuestGarden" not in json.loads(app.accessible_controls()))
     print("PASS: the guest room row and its menu omitted notification settings.", flush=True)
