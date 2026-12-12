@@ -115,10 +115,11 @@ def chatrix(app, server, until, open_element):
     for i in range(70):
         post(str(i), f"Seedling {i}")
     event = "im.vector.web.settings"
-    settings = account_data(server, session, event)
-    account_data(server, session, event, {**settings, "org.example.keep":{"orchid":True}})
     peer = open_element("--send-scroll", CHATRIX_TEST_ROOM=room)
     until("Element disabled jump on send", lambda: account_data(server, session, event).get(KEY) is False, timeout=90)
+    # Element can write initial defaults before it sees existing account data.
+    settings = account_data(server, session, event)
+    account_data(server, session, event, {**settings, "org.example.keep":{"orchid":True}})
     restart()
     app.send("/goto https://matrix.to/#/" + quote(room, safe="") + "/" + quote(reply, safe=""))
     app.see("live", left=440)
