@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
-import { avatar } from "./avatar.js";
+import { avatar, roomAvatar } from "./avatar.js";
 import { compactCount, translator } from "./language.js";
 import { roomListPage, selectedDmTrust } from "chatrix";
 import { rooms, members, selectedRoom, presentation, roomPanel, hasRoomPanel, showRoomPanel, closeRoomPanel, openRoomSettings, roomSearchOpen, showRoomSearch, threadActivity } from "chatrix";
@@ -43,7 +43,7 @@ export default class Header extends View {
     return h_flex().size_full().items_center().gap(12).pl(18).pr(12).pt(1).bg(colors.background).text_color(colors.text)
       .border_b(1).border_color(colors.selected).text_size(16 + fontDelta)
       .when(!!room, el => el.child(button("room-avatar", t("Open room settings")).tab_stop(false).flex_none()
-        .on_click(() => openRoomSettings(room.id)).child(avatar(room.avatar, room.name, room.dmPartner || room.id, 40))))
+        .on_click(() => openRoomSettings(room.id)).child(roomAvatar(room, 40, colors, t))))
       .child(room && hasRoomPanel() ? button("room-name", t("Room info") + ": " + room.name).min_w(0).flex_1().justify_start()
         .hover(el => el.bg(colors.field)).on_click(() => toggle("info")).child(title.w_full()) : title.flex_1())
       .when(!!room, el => el.child(iconButton("search", t("Search this room"), "search", roomSearchOpen(),

@@ -30,6 +30,7 @@ pub(crate) use notifications::{
 };
 mod people;
 mod polls;
+mod presence;
 pub use messages::MessageAction;
 mod profile_editor;
 mod registration;
@@ -171,6 +172,8 @@ pub struct Room {
     pub muted: bool,
     #[serde(rename = "dmPartner")]
     pub dm_partner: Option<String>,
+    #[serde(rename = "dmPresence")]
+    pub dm_presence: Option<presence::Presence>,
     #[serde(rename = "callRoom")]
     pub call_room: bool,
     #[serde(rename = "pinnedEvents")]
@@ -730,7 +733,7 @@ enum Event {
     LoginQr(Result<()>),
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
-    Synced(String, bool),
+    Synced(String, bool, presence::Updates),
     TrustChanged(String),
     LatestRelease(String, Option<crate::updates::Update>),
     VisitsSaved(String, Vec<String>, Result<Vec<String>>),
@@ -1262,9 +1265,12 @@ impl Actor {
                     }
                     result.map(drop)
                 }
-                Event::Synced(device, changed) if self.matches(&device) => {
+                Event::Synced(device, changed, presence) if self.matches(&device) => {
                     let reconnected = self.handle.state.read().unwrap().connection != "online";
-                    self.handle.edit(|s| s.connection = "online");
+                    self.handle.edit(|s| {
+                        s.connection = "online";
+                        presence::apply(&mut s.rooms, presence);
+                    });
                     self.publish_visits();
                     if reconnected && let Err(error) = self.publish_timezone().await {
                         self.handle.edit(|s| s.notice = format!("Updating public timezone: {error:#}"));
@@ -2069,7 +2075,9 @@ impl Actor {
                                 }
                             });
                         first = false;
-                        Event::Synced(device.clone(), changed)
+                        // A room rebuild reads the latest presence from the SDK store in one batch.
+                        let presence = if changed { Default::default() } else { presence::parse(r.presence) };
+                        Event::Synced(device.clone(), changed, presence)
                     }
                     Err(e)
                         if matches!(
@@ -3961,6 +3969,11 @@ impl Actor {
             let account_media_previews = media_policy::account_policy(client).await?;
             let room_creation = room_creation::RoomCreationPolicy::read(client).await?;
             let joined = client.joined_rooms();
+            let homeserver = client.homeserver();
+            let show_presence = !self.deployment.enable_presence_by_hs_url.iter().any(|(url, enabled)| {
+                !enabled && url.trim_end_matches('/') == homeserver.as_str().trim_end_matches('/')
+            });
+            let mut presence_users = Vec::new();
             let partners = joined.iter().flat_map(|room| room.direct_targets())
                 .filter_map(|id| id.as_user_id().map(ToString::to_string)).collect();
             for room in joined {
@@ -4002,12 +4015,17 @@ impl Actor {
                 let direct = room.is_direct().await?;
                 let mut avatar = room.avatar_url();
                 let mut dm_partner = None;
+                let mut dm_presence = None;
                 if direct {
                     let targets = room.direct_targets();
                     if targets.len() == 1
                         && let Some(peer) = targets.iter().next().and_then(|id| id.as_user_id())
                     {
                         dm_partner = Some(peer.to_string());
+                        if show_presence && presence::is_pair(&room, peer).await {
+                            presence_users.push(peer.to_owned());
+                            dm_presence = Some(presence::Presence::Offline);
+                        }
                         if avatar.is_none()
                             && room.active_members_count() <= 2
                             && let Some(member) = room.get_member_no_sync(peer).await?
@@ -4052,6 +4070,7 @@ impl Actor {
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
                     direct,
                     dm_partner,
+                    dm_presence,
                     call_room: room
                         .room_type()
                         .is_some_and(|t| t.as_str() == "org.matrix.msc3417.call"),
@@ -4090,6 +4109,11 @@ impl Actor {
                 });
             }
             rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+            if !presence_users.is_empty()
+                && let Ok(events) = client.state_store().get_presence_events(&presence_users).await
+            {
+                presence::apply(&mut rooms, presence::parse(events));
+            }
             let other_rooms = self.other_rooms(account_media_previews.hide_invite_avatars()).await?;
             let mjolnir_enabled = self.handle.state.read().unwrap().mjolnir_enabled();
             let policies = if mjolnir_enabled {

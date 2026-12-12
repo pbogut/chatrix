@@ -187,6 +187,21 @@ impl CustomTheme {
             ("brand", "accent-color", "--cpd-color-text-action-accent"),
             ("infoIcon", "link-color", "--cpd-color-icon-info-primary"),
             (
+                "onlineIcon",
+                "accent-color",
+                "--cpd-color-icon-accent-primary",
+            ),
+            (
+                "awayIcon",
+                "roomlist-text-secondary-color",
+                "--cpd-color-icon-quaternary",
+            ),
+            (
+                "secondaryIcon",
+                "roomlist-text-secondary-color",
+                "--cpd-color-icon-tertiary",
+            ),
+            (
                 "activeMembers",
                 "roomlist-highlights-color",
                 "--cpd-color-bg-success-subtle",
@@ -1199,6 +1214,16 @@ impl Appearance {
         };
         colors["listText"] = colors["text"].clone();
         colors["verifiedIcon"] = colors["brand"].clone();
+        colors["onlineIcon"] = colors["brand"].clone();
+        let (away, secondary) = if dark {
+            ("#4a4f55", "#656c76")
+        } else if *theme == Theme::HighContrast {
+            ("#878f9b", "#6c737e")
+        } else {
+            ("#a6adb7", "#818a95")
+        };
+        colors["awayIcon"] = away.into();
+        colors["secondaryIcon"] = secondary.into();
         colors["activeMembers"] = if dark {
             "#001f0e"
         } else if *theme == Theme::HighContrast {

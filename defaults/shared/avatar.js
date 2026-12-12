@@ -1,6 +1,6 @@
 import { div, image, svg } from "gpui-kit";
 import { Button } from "gpui-base";
-import { thumbnail, avatarFallback } from "chatrix";
+import { thumbnail, avatarFallback, connection } from "chatrix";
 
 export function avatar(ref, name, id, size, square = false) {
   const asset = ref && thumbnail(ref, size);
@@ -11,6 +11,24 @@ export function avatar(ref, name, id, size, square = false) {
   const fallback = avatarFallback(id, name || id);
   return box.bg(fallback.background).text_color(fallback.foreground).font_bold()
     .text_size(Math.min(60, Math.round(size * 0.5625))).child(fallback.initial);
+}
+
+export function roomAvatar(room, size, colors, t, rowBackground) {
+  const picture = avatar(room.avatar, room.name, room.dmPartner || room.id, size, room.space);
+  const state = room.dmPresence;
+  if (!state || connection() !== "online") return picture;
+  const label = t({online:"Online", unavailable:"Away", offline:"Offline", busy:"Busy"}[state]);
+  const color = state === "online" ? colors.onlineIcon : state === "unavailable" ? colors.awayIcon : colors.secondaryIcon;
+  const icon = div().id("presence-" + room.id).role("image").accessibility_label(label).tooltip(label)
+    .w(8).h(8).rounded(4)
+    .when(state === "offline", el => el.border(1).border_color(color))
+    .when(state !== "offline", el => el.bg(color))
+    .when(state === "busy", el => el.flex().items_center().justify_center()
+      .child(div().w(4).h(2).bg(rowBackground || colors.background)));
+  // The list cuts a 12 px circle out of the picture. The header keeps the dot inside it.
+  return div().relative().flex_none().w(size).h(size).child(picture)
+    .child(rowBackground ? div().absolute().right(-6).bottom(0).rounded(6).p(2).bg(rowBackground).child(icon)
+      : div().absolute().right(0).bottom(2).rounded(4).bg(colors.background).child(icon));
 }
 
 // A row can have another primary action, such as playing a recording or voting.

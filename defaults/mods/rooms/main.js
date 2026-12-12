@@ -1,6 +1,6 @@
 import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Toggle, Input, InputState, Popup, Popover, Scrollbar } from "gpui-base";
-import { avatar } from "./avatar.js";
+import { avatar, roomAvatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
 import { DirectChatForm } from "./direct-chat.js";
@@ -881,7 +881,7 @@ export default class Rooms extends View {
         .items_center().gap(12).rounded(8).text_size(14 + fontDelta)
         .bg(active ? colors.selected : colors.panel).text_color(active || bold ? colors.listText : colors.listMuted)
         .hover(el => el.bg(active ? colors.selected : colors.field).text_color(colors.listText))
-        .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32, r.space))
+        .child(roomAvatar(r, 32, colors, t, active ? colors.selected : colors.panel))
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().when(bold, el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)

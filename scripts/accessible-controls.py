@@ -40,7 +40,7 @@ def visit(node):
     if actual == role or (role == Atspi.Role.PUSH_BUTTON and actual == Atspi.Role.TOGGLE_BUTTON):
         # Optional horizontal bounds disambiguate a rail avatar from a child
         # with the same name in the contents panel.
-        if sys.argv[2:3] != ["--bounds"] or len(sys.argv) < 6:
+        if len(sys.argv) < 6 or sys.argv[2] not in ("--bounds", "--image-bounds"):
             buttons[node.get_name()] = node
         else:
             rect = node.get_extents(Atspi.CoordType.WINDOW)
