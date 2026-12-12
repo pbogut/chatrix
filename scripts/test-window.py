@@ -7060,6 +7060,27 @@ with ExitStack() as cleanup:
             until("room composer expanded after closing the thread", lambda:
                   json.loads(alice.accessible_controls("--bounds", "Send message") or "[0]")[0] > 800)
             assert alice.selected() == ROOM
+            x, y, w, h = alice.button_bounds("Create poll", 440, 1120)
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+            for placeholder, text in [("Question", "Orchard"), ("First", "Plum"), ("Second", "Apricot")]:
+                alice.click(placeholder, left=440)
+                alice.xdo("type", text)
+            alice.press_button("Post poll")
+            row = alice.see("Orchard", left=440)
+            alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 5)
+            x, y, w, h = alice.button_bounds("Pin", 440, 1120)
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+            alice.press_button("Confirm Pin")
+            alice.press_button("View all")
+            x, y, w, h = alice.button_bounds("Option 1, Plum", 800, 1120)
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+            alice.button_bounds("Option 1, Plum, selected, 1 vote", 800, 1120)
+            until("Element's encrypted response in the pinned poll", lambda:
+                  alice.accessible_controls("--bounds", "Option 2, Apricot, 1 vote", "800", "1120").strip(), timeout=65)
+            print("Chatrix pin poll option:", (x, y, w, h), flush=True)
+            assert (x, w, h) == (865, 229, 54) and abs(y - 247.5) <= 2, (x, y, w, h)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-pin-poll.png")
+            print("PASS: Chatrix pinned Orchard from its toolbar and counted Element's encrypted Apricot vote beside Plum.", flush=True)
             assert peer.wait(timeout=70) == 0
             sys.exit(0)
         def received_from_element():

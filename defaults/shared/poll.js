@@ -3,7 +3,7 @@ import { Button, h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
 import { createPoll, isGuest, openSettings, voteInPoll } from "chatrix";
 
 function pollStatus(poll, t) {
-  const count = poll.total;
+  const count = poll.voteCount;
   if (poll.ended) return t(count === 1 ? "Final result based on 1 vote" : "Final result based on {count} votes", {count});
   if (count == null) return t("Results will be visible when the poll is ended");
   if (!count) return t("No votes cast");
@@ -24,18 +24,18 @@ export function pollCard(row, canVote, {colors, fontDelta}, t) {
     .child(v_flex().gap(16).max_w(550).children(poll.answers.map((answer, i) => {
       const winner = poll.ended && highest > 0 && answer.votes === highest;
       const checked = poll.ended ? winner : answer.selected;
-      const color = winner ? colors.accent : colors.text;
+      const color = winner ? colors.accent : colors.activityDot;
       const votes = answer.votes == null ? "" : t(answer.votes === 1 ? "1 vote" : "{count} votes", {count:answer.votes});
-      const percent = poll.total ? Math.round((answer.votes ?? 0) * 100 / poll.total) : 0;
+      const percent = poll.voteCount ? Math.round((answer.votes ?? 0) * 100 / poll.voteCount) : 0;
       const label = t("Option {number}, {answer}", {number:i+1, answer:answer.text})
         + (winner ? ", " + t("winning option") : checked ? ", " + t("selected") : "") + (votes ? ", " + votes : "");
       const option = canVote && !poll.ended
         ? Button.new("answer-" + i).item_action("vote:" + JSON.stringify([row.id, answer.id]))
-          .accessibility_label(label).cursor_pointer()
-          .hover(b => b.bg(colors.field)).focus(b => b.border_color(colors.accent))
-        : div().flex().accessibility_label(label);
-      return option.flex_col().w_full().px(12).py(6).gap(8).rounded(8).border(1).border_color(colors.border)
-        .child(h_flex().w_full().items_center().gap(8).min_h(24)
+          .accessibility_label(label).disabled(checked)
+          .when(!checked, b => b.cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.border_color(colors.accent)))
+        : div().flex().role("status").accessibility_label(label);
+      return option.flex_col().w_full().px(12).py(6).gap(8).rounded(8).border(1).border_color(colors.selected)
+        .child(h_flex().w_full().pl(2).items_center().gap(8).min_h(24)
           .child(h_flex().flex_none().w(16).h(16).rounded(8).border(1).border_color(checked ? color : colors.muted)
             .when(checked, el => el.bg(color).text_color(colors.background).items_center().justify_center()
               .child(div().text_size(12).line_height("14px").child("✓"))))
@@ -43,7 +43,7 @@ export function pollCard(row, canVote, {colors, fontDelta}, t) {
           .when(!!votes, el => el.child(h_flex().flex_none().gap(4).items_center().text_color(colors.muted).text_size(12 + fontDelta)
             .when(winner, el => el.child(svg("shipped/icons/trophy.svg").w(12).h(12).text_color(color)))
             .child(votes))))
-        .child(div().w_full().h(8).rounded(8).bg(colors.selected)
+        .child(div().w_full().h(8).rounded(8).bg(colors.eventCard)
           .when(percent > 0, el => el.child(div().w(percent + "%").h(8).rounded(8).bg(color))));
     })))
     .child(div().role("status").accessibility_label(status).text_color(colors.muted).text_size(12 + fontDelta).child(status));

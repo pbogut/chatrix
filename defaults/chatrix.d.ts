@@ -137,7 +137,7 @@ declare module "chatrix" {
     reactionGroups: {key: string; shortcode: string | null; senders: string[]}[];
     /** A thread root can have a count even when its latest reply is unavailable or hidden. */
     threadSummary: {count: number; latest: {sender: string; name: string | null; avatar: string | null; body: string} | null} | null;
-    poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
+    poll: {ended: boolean; maxSelections: number; total: number | null; voteCount: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
     readBy: string[];
     /** Newest first, including the sender's implicit receipt. Excludes the current user. */

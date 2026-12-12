@@ -236,7 +236,7 @@ export default class Members extends View {
           .child(div().truncate().child(file.name))))
         .when(!!caption && !row.poll, el => el.child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
           .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body)))
-        .when(!!row.poll, el => el.child(pollCard(row, room.canVote && !isGuest(), prefs, t)))
+        .when(!!row.poll, el => el.child(pollCard(row, room.canVote && !isGuest(), prefs, t).mr(10)))
         .when(!!row.threadRoot && !isGuest() && !row.hiddenByPolicy, el => el.child(
           Button.new("pin-thread-" + row.id).accessibility_label(t("Reply to a thread message"))
             .cursor_pointer().justify_start().items_center().gap(8).text_size(13 + fontDelta).text_color(colors.muted)

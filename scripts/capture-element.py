@@ -119,6 +119,8 @@ def exchange_image(page, root, output):
 
 
 def exchange_messages(page, output):
+    later = page.get_by_role("button", name="Later", exact=True)
+    page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
     room = page.locator(".mx_RoomView_body")
     composer = room.get_by_role("textbox").last
     composer.fill('/html Petals <span data-mx-spoiler="Bloom"><b>Crocus</b></span> <span data-mx-spoiler="Fruit">Damson</span>')
@@ -215,6 +217,17 @@ def exchange_messages(page, output):
     details.get_by_text("Birch", exact=True).first.wait_for()
     page.screenshot(path=str(output / "element-pins.png"))
     print("PASS: Element shows Chatrix's pin in the room's pinned messages", flush=True)
+    poll = details.locator(".mx_MPollBody", has_text="Orchard")
+    poll.get_by_text("Apricot", exact=True).wait_for(timeout=90000)
+    expect(poll).to_contain_text("1 vote cast", timeout=60000)
+    poll.get_by_text("Apricot", exact=True).click()
+    expect(poll).to_contain_text("Based on 2 votes", timeout=60000)
+    options = [option.bounding_box() for option in poll.locator(".mx_PollOption").all()]
+    print("Element pin poll options:", options, flush=True)
+    assert len(options) == 2 and options[0]["width"] == 229
+    assert options[1]["y"] - options[0]["y"] - options[0]["height"] == 16
+    page.screenshot(path=str(output / "element-pin-poll.png"))
+    print("PASS: Element voted in Chatrix's encrypted pinned poll and counted both votes.", flush=True)
     page.locator(".mx_LeftPanel").get_by_text("Workshop DM", exact=True).first.click()
     expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
     forward = page.locator(".mx_RoomView_body .mx_EventTile").filter(has_text="Branch")

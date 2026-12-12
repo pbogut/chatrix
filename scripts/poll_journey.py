@@ -49,7 +49,7 @@ def polls(alice, bob, api, until):
     until("pinned vote reached Synapse", lambda: mine(solstice) == ["b"])
     other = bob.button_bounds("Option 2, Evening, selected, 1 vote", 800, 1120)
     x, y, w, h = bob.button_bounds("Option 1, Morning, 1 vote", 800, 1120)
-    assert other[1] - y - h == 16 and w == 239, (x, y, w, h, other)
+    assert other[1] - y - h == 16 and w == 229, (x, y, w, h, other)
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/pinned-poll-tie.png")
     bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
     until("pinned vote changed", lambda: mine(solstice) == ["a"])
@@ -264,3 +264,30 @@ def polls(alice, bob, api, until):
     bob.see("ThreadDraft", left=800)
     bob.see("VoteDraft", left=440, right=800)
     print("PASS: a role change enabled Pin in the thread poll menu. The badge appeared and keyboard Unpin removed the ended poll without disturbing either draft.", flush=True)
+
+    bob.press_button("Close")
+    multiple = event(alice, "start", "multiple", {text_key:"Meadow", poll_type+"start":{
+        "question":{text_key:"Meadow"}, "kind":poll_type+"disclosed", "max_selections":2,
+        "answers":[{"id":"a",text_key:"Clover"}, {"id":"b",text_key:"Poppy"}],
+    }})
+    bob.click("Meadow", left=440)
+    bob.press_button("Clover")
+    bob.press_button("Poppy")
+    bob.press_button("Submit vote")
+    until("two selections in one response", lambda: mine(multiple) == ["a", "b"])
+    until("two votes from one voter", lambda: "Based on 2 votes" in json.loads(bob.accessible_controls("--status")))
+    for label in ("Option 1, Clover, selected, 1 vote", "Option 2, Poppy, selected, 1 vote"):
+        x, y, w, h = bob.button_bounds(label, 440, 1120)
+        assert bob.accessible_controls("--can-press", label).strip() == "false"
+        # Measure the middle of the rounded bar, excluding the 12 px padding and border.
+        filled = bob.color_area((235, 238, 242), f"{w-26}x2+{x+13}+{y+h-12}")
+        assert abs(filled - (w-26)) <= 4, (label, filled, w)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-multiple.png")
+    event(alice, "end", "finish", {text_key:"Tie", poll_type+"end":{},
+          "m.relates_to":{"rel_type":"m.reference", "event_id":multiple}})
+    until("both winners in the final tally", lambda: {"Final result based on 2 votes",
+        "Option 1, Clover, winning option, 1 vote", "Option 2, Poppy, winning option, 1 vote"}
+        <= set(json.loads(bob.accessible_controls("--status"))))
+    bob.see("VoteDraft", left=440)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-multiple-ended.png")
+    print("PASS: one voter chose Clover and Poppy. Both answers showed half bars, rejected repeat activation and shared first place when the poll ended.", flush=True)

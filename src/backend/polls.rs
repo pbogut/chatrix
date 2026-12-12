@@ -104,6 +104,7 @@ pub struct Poll {
     max_selections: u64,
     ended: bool,
     total: Option<usize>,
+    vote_count: Option<usize>,
 }
 
 #[derive(Clone, Serialize)]
@@ -126,6 +127,8 @@ impl Poll {
             .collect();
         let show = ended || (disclosed && voters.contains(user));
         let total = (ended || disclosed).then_some(voters.len());
+        // Poll history counts people. Element's result bars count each selected answer.
+        let vote_count = total.map(|_| results.votes.values().map(Vec::len).sum());
         let answers = results
             .answers
             .into_iter()
@@ -147,6 +150,7 @@ impl Poll {
             answers,
             ended,
             total,
+            vote_count,
             max_selections: results.max_selections,
         }
     }
