@@ -38,6 +38,41 @@ fn display_name(content: &Value) -> Option<&str> {
     content["display_name"].as_str()
 }
 
+#[derive(Clone, Serialize)]
+pub(super) struct Notice {
+    pub revoked: bool,
+    pub name: Option<String>,
+}
+
+impl Notice {
+    pub(super) fn read(event: &matrix_sdk_ui::timeline::EventTimelineItem) -> Option<Self> {
+        let raw = event.original_json()?;
+        // Empty content revokes an invitation and can fail typed event parsing.
+        // Read the name from this event's history, never from current room state.
+        let content = raw.get_field::<Value>("content").ok()??;
+        if let Some(name) = display_name(&content) {
+            return Some(Self {
+                revoked: false,
+                name: Some(name.into()),
+            });
+        }
+        let name = raw
+            .get_field::<Value>("unsigned")
+            .ok()
+            .flatten()
+            .and_then(|unsigned| {
+                unsigned["prev_content"]["display_name"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+            });
+        Some(Self {
+            revoked: true,
+            name,
+        })
+    }
+}
+
 pub(super) async fn pending(room: &Room, members: &[RoomMember]) -> Result<Vec<Invitation>> {
     let events = room
         .get_state_events(StateEventType::RoomThirdPartyInvite)
@@ -49,7 +84,9 @@ pub(super) async fn pending(room: &Room, members: &[RoomMember]) -> Result<Vec<I
     let redeemed: HashSet<_> = members
         .iter()
         .filter_map(|member| {
-            let MemberEvent::Sync(event) = member.event().as_ref() else { return None };
+            let MemberEvent::Sync(event) = member.event().as_ref() else {
+                return None;
+            };
             let invite = event.as_original()?.content.third_party_invite.as_ref()?;
             invite.signed.get_field::<String>("token").ok().flatten()
         })

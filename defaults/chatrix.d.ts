@@ -124,6 +124,7 @@ declare module "chatrix" {
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
     encryptionChange: "enabled" | "changed" | "unsupported" | null;
     pinChange: {kind: "pinned" | "unpinned"; eventId: string} | {kind: "changed"} | null;
+    thirdPartyInvite: {revoked: boolean; name: string | null} | null;
     selfJoin: boolean;
     /** The affected member can differ from the sender, for example on an invitation. */
     membership: {kind: "join" | "invite" | "leave" | "kick" | "ban" | "unban" | "reject" | "revoke" | "other";

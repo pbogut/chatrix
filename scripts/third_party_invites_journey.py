@@ -49,3 +49,27 @@ def run(app, server, until):
     assert state(endpoint + "incomplete") == {"display_name":"Incomplete"}
     until("revoked invitation left the filtered list", lambda: "No matches" in statuses())
     print("PASS: People filtered an outstanding third-party invite, showed the inviter and followed live permissions. Replacement closed the old review. Revoking the new invite cleared only its state.", flush=True)
+    until("historical names in the invitation notices", lambda: {
+        "alice sent an invitation to Orchid to join the room.",
+        "alice sent an invitation to Orchard to join the room.",
+        "alice revoked the invitation for Orchard to join the room.",
+    } <= statuses())
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/third-party-notices.png")
+    print("PASS: the timeline kept both invitation names and identified Orchard on revocation.", flush=True)
+
+    # A signed exchange leaves the original state key in place. The signature
+    # covers exactly the canonical JSON of mxid and token, using the key below.
+    signed = {"mxid":"@yarrow:chatrix.test", "token":"yarrow-pending", "signatures":{"example.org":{
+        "ed25519:1":"+rlge4bpdmMigPRsktBC9VVpXGZwvUmtMentKwN+AdISUbOKCdI3yev4nBoHS5u+mIp+GCNQhOBTXBNuswbNCQ"}}}
+    original = {**invite, "display_name":"Yarrow", "public_key":"HHC6t8j+ldJslndnKBm0HbN30rTe+XKfZ1+5yFAJisY"}
+    state(endpoint + signed["token"], original)
+    app.xdo("mousemove", "--window", app.window, x - 60, y + h // 2, "click", 1,
+            "key", "ctrl+a", "type", "yarrow")
+    app.button_bounds("View invitation: Yarrow")
+    state("m.room.member/" + quote(signed["mxid"], safe=""), {
+        "membership":"invite", "third_party_invite":{"display_name":"Yarrow", "signed":signed}})
+    app.button_bounds("View member profile: yarrow")
+    assert "View invitation: Yarrow" not in json.loads(app.accessible_controls())
+    assert {"yarrow: Invited", "Results: 1"} <= statuses()
+    assert state(endpoint + signed["token"]) == original
+    print("PASS: Yarrow's signed Matrix invitation replaced the email result while the original state remained.", flush=True)

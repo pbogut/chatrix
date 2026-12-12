@@ -240,6 +240,7 @@ pub struct Row {
     profile_change: Option<Arc<sender_profiles::Change>>,
     pub self_join: bool,
     membership: Option<MembershipNotice>,
+    third_party_invite: Option<third_party_invites::Notice>,
     pin_change: Option<messages::PinChange>,
     #[serde(skip)]
     pin_preview: Option<String>,
@@ -4681,6 +4682,15 @@ pub(crate) fn row(
                 row.notice = timeline_filter::Notice::Removed;
             }
             "Message removed".into()
+        } else if e.content().event_type_str().as_deref() == Some("m.room.third_party_invite")
+            && let Some(invite) = third_party_invites::Notice::read(e)
+        {
+            row.state_event_type = Some("m.room.third_party_invite".into());
+            let action = if invite.revoked { "revoked the invitation for" } else { "sent an invitation to" };
+            let name = invite.name.as_deref().unwrap_or("someone");
+            let body = format!("{} {action} {name} to join the room.", row.sender);
+            row.third_party_invite = Some(invite);
+            body
         } else {
             use matrix_sdk_ui::timeline::MembershipChange;
             match e.content() {

@@ -186,6 +186,12 @@ function pinNotice({kind, eventId}, sender, t, colors) {
 
 function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
   if (row.pinChange) return pinNotice(row.pinChange, sender, t, colors);
+  if (row.thirdPartyInvite) {
+    const {revoked, name} = row.thirdPartyInvite;
+    const text = t(revoked ? "{sender} revoked the invitation for {target} to join the room."
+      : "{sender} sent an invitation to {target} to join the room.", {sender, target:name || t("someone")});
+    return div().role("status").accessibility_label(text).child(text);
+  }
   if (row.stateEventType === "m.room.tombstone") return t("{sender} upgraded this room.", {sender});
   const change = row.membership;
   const template = membershipText[change?.kind];
