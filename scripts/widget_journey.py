@@ -273,8 +273,10 @@ def run(app, server, until, open_element, other_device):
     app.see("Widgetdraft", left=440)
     print("PASS: with three widgets pinned, the fourth Pin was disabled. Unpinning Maple made room for Birch, and the same three titles appeared above chat after restart.", flush=True)
     def order():
-        return sorted(("Alder", "Birch", "Custom"), key=lambda name: card_x(app, name))
-    first, middle, last = order()
+        positions = {name: card_x(app, name) for name in ("Alder", "Birch", "Custom")}
+        if None not in positions.values():
+            return sorted(positions, key=positions.get)
+    first, middle, last = until("three visible pinned cards", order)
     app.press_button("Widget options: " + middle)
     app.press_button("Move right")
     until("middle widget moved to the right", lambda: order() == [first, last, middle])
@@ -288,8 +290,7 @@ def run(app, server, until, open_element, other_device):
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     app.start()
-    until("reordered cards reappeared", lambda: all(card_x(app, name) is not None for name in (first, middle, last)))
-    assert order() == [middle, first, last]
+    assert until("reordered cards reappeared", order) == [middle, first, last]
     app.press_button("Widget options: " + middle)
     until("leftmost widget menu opened", lambda: "Move right" in json.loads(app.accessible_controls()))
     assert "Move left" not in json.loads(app.accessible_controls())
