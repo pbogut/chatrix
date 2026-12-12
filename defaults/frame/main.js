@@ -1550,8 +1550,8 @@ export default class Account extends View {
         .when(s.timezonePublishingSupported || s.timezonePublishing === true, el => el.child(
           button("publish-zone", "Publish timezone on public profile: " + (s.timezonePublishing ? "on" : "off"),
             cx => this.run(cx, "appearance", "userTimezonePublish", String(!s.timezonePublishing))).disabled(!!this.busy)))
-        .when(s.timezonePublishing === false, el => el.child(button("remove-zone", "Retry timezone removal",
-          cx => this.run(cx, "appearance", "userTimezonePublish", "false")).disabled(!!this.busy)))
+        .when(s.timezoneRemovalPending, el => el.child(button("remove-zone", "Retry timezone removal",
+          cx => this.run(cx, "appearance", "userTimezonePublish", s.timezonePublishing == null ? "" : "false")).disabled(!!this.busy)))
         .when(s.timezonePublishingSupported === false, el => el.child(label("Your homeserver does not allow publishing a timezone.")))
         .child(field("Search timezones", this.zoneSearch))
         .child(button("system-zone", "Use system timezone", cx => this.run(cx, "appearance", "userTimezone", "")))

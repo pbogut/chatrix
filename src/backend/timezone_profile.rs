@@ -28,11 +28,14 @@ pub(super) async fn supported(client: &Client) -> Result<bool> {
 impl Actor {
     pub(super) async fn publish_timezone(&self) -> Result<()> {
         let account = self.account.as_ref().context("sign in first")?;
-        let (choice, zone) = {
+        let (publish, zone) = {
             let s = self.handle.state.read().unwrap();
-            (s.appearance.user_timezone_publish, s.appearance.timezone())
+            let publish = s.appearance.user_timezone_publish == Some(true);
+            if !publish && !s.appearance.removing_timezone() {
+                return Ok(());
+            }
+            (publish, s.appearance.timezone())
         };
-        let Some(publish) = choice else { return Ok(()) };
         let client = &account.client;
         let api = client.account();
         let profile = api.fetch_user_profile().await?;
@@ -68,11 +71,7 @@ impl Actor {
                 }
             }
             // A restart retries either deletion if the server failed partway.
-            let settings = crate::appearance::Appearance::change(
-                &account.directory,
-                "userTimezonePublish",
-                "",
-            )?;
+            let settings = crate::appearance::Appearance::confirm_timezone_removal(&account.directory)?;
             self.handle.edit(|s| s.appearance = settings);
         }
         Ok(())

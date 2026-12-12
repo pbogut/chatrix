@@ -210,9 +210,10 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub twelve_hour: Option<bool>,
-    /// False means the user switched off publishing but removal has not yet been confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_timezone_publish: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timezone_removal_pending: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub autocomplete_delay: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -408,6 +409,30 @@ pub enum RoomListSort {
 #[cfg(test)]
 mod migration_tests {
     use super::*;
+
+    #[test]
+    fn timezone_removal_survives_restart_but_does_not_repeat_after_confirmation() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path();
+        std::fs::write(
+            path.join("appearance.json"),
+            r#"{"userTimezonePublish":false}"#,
+        )?;
+        assert!(Appearance::load(path)?.removing_timezone());
+        Appearance::confirm_timezone_removal(path)?;
+        let off = Appearance::load(path)?;
+        assert_eq!(off.user_timezone_publish, Some(false));
+        assert!(!off.removing_timezone());
+
+        Appearance::change(path, "userTimezonePublish", "true")?;
+        Appearance::change(path, "userTimezonePublish", "")?;
+        let reset = Appearance::load(path)?;
+        assert_eq!(reset.user_timezone_publish, None);
+        assert!(reset.removing_timezone());
+        Appearance::confirm_timezone_removal(path)?;
+        assert!(!Appearance::load(path)?.removing_timezone());
+        Ok(())
+    }
 
     #[test]
     fn resetting_switches_after_upgrade_keeps_the_remembered_theme_and_font() -> Result<()> {
@@ -869,6 +894,18 @@ impl Appearance {
         self.user_timezone.as_deref()?.parse().ok()
     }
 
+    pub fn removing_timezone(&self) -> bool {
+        // Old stores only kept false while waiting for profile deletion.
+        self.timezone_removal_pending
+            .unwrap_or(self.user_timezone_publish == Some(false))
+    }
+
+    pub fn confirm_timezone_removal(directory: &Path) -> Result<Self> {
+        let mut next = Self::load(directory)?;
+        next.timezone_removal_pending = next.user_timezone_publish.map(|_| false);
+        next.save(directory)
+    }
+
     pub fn send_public_receipts(
         &self,
         account: &crate::preferences::AccountPreferences,
@@ -1219,17 +1256,24 @@ impl Appearance {
                 };
             }
             "userTimezonePublish" => {
-                next.user_timezone_publish = if value.is_empty() {
-                    None
-                } else {
-                    Some(value.parse()?)
+                let choice = (!value.is_empty()).then(|| value.parse()).transpose()?;
+                let remove = next.user_timezone_publish == Some(true) || next.removing_timezone();
+                next.timezone_removal_pending = match choice {
+                    Some(true) => None,
+                    _ if remove => Some(true),
+                    Some(false) => Some(false),
+                    None => None,
                 };
+                next.user_timezone_publish = choice;
             }
             "userTimezone" => {
                 next.user_timezone = if value.is_empty() {
                     None
                 } else {
-                    Some(value.parse::<chrono_tz::Tz>()?.name().into())
+                    let zone = value.parse::<chrono_tz::Tz>().map_err(|_| {
+                        anyhow::anyhow!("Unknown timezone. Enter an IANA name such as Asia/Tokyo.")
+                    })?;
+                    Some(zone.name().into())
                 };
             }
             "autocompleteDelay"

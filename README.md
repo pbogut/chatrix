@@ -202,6 +202,8 @@ In the IRC layout, drag the divider between sender names and message text. Each 
 
 **Preferences > Set timezone** changes the clocks and date dividers on this device. To share the zone with people who can read your Matrix profile, turn on **Publish timezone on public profile**. Turning it off removes the public timezone and keeps your local clock.
 
+In the settings explorer, use an IANA name such as `"Pacific/Honolulu"` for `userTimezone`. Reset `userTimezonePublish` on the publishing device to withdraw the public zone. Resetting that switch on a device that never published leaves the profile alone.
+
 On Linux, **Preferences > Enable spell check** checks room and thread drafts using installed Enchant dictionaries. Choose one or more **Spell check languages** for this device. Right-click an underlined word, or put the caret in it and press Shift+F10, to choose a correction. Corrections support Undo and Redo. **Restore default spell check** enables checking with the system language, falling back to an installed dictionary. Restart after installing dictionaries.
 
 Choose **Add to dictionary** in the correction menu to accept a word on this device. This keeps the draft as written. **Preferences > Personal dictionary** lets you remove learned words. Resetting spellcheck preferences keeps the personal dictionary.

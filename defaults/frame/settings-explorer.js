@@ -15,6 +15,8 @@ const settings = [
   ["Notifications.tac_only_notifications", "Notifications.tac_only_notifications"],
   ["alwaysShowTimestamps", "alwaysShowTimestamps"],
   ["showTwelveHourTimestamps", "showTwelveHourTimestamps"],
+  ["userTimezone", "userTimezone"],
+  ["userTimezonePublish", "userTimezonePublish"],
   ["ircDisplayNameWidth", "ircDisplayNameWidth"],
   ["layout", "layout"],
   ["theme", "theme"],
@@ -128,7 +130,7 @@ export class SettingsExplorer {
         } else if (desktopNotifications.includes(name)) {
           if (value === null) await perform("desktopNotifications", name);
           else await perform("desktopNotifications", name, value);
-        } else if (definition?.type === "string") {
+        } else if (name === "systemFont") {
           await perform("appearance", key, JSON.stringify(value));
         } else if (definition) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
@@ -174,6 +176,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "deviceClientInformationOptIn", el => el.child(label("Record each session's application name, version and web address when available. This choice is independent of analytics consent.")))
         .when(this.setting[0] === "fontSizeDelta", el => el.child(label(`Text size: ${16 + definition.effective} px. Enter a change from the 16 px default.`)))
         .when(this.setting[0] === "systemFont", el => el.child(label("Set useSystemFont to true to apply this list of font families.")))
+        .when(this.setting[0] === "userTimezone", el => el.child(label('Enter a timezone such as "Asia/Tokyo". An empty string or null uses the system clock.')))
+        .when(this.setting[0] === "userTimezonePublish", el => el.child(label("Turning this on shares this device's timezone on your public Matrix profile. Turning it off or resetting it withdraws that publication.")))
         .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))

@@ -1826,6 +1826,7 @@ pub fn account(
                 "managerHost":s.integration_manager.as_ref().map(|m| m.ui_host()),
                 "managerApiHost":s.integration_manager.as_ref().map(|m| m.api_host()),
                 "timezonePublishing":s.appearance.user_timezone_publish,"timezonePublishingSupported":s.timezone_publishing_supported,
+                "timezoneRemovalPending":s.appearance.removing_timezone(),
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
                 "privateReceiptsSupported":s.private_receipts_supported,
                 "desktopNotifications":{

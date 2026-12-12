@@ -501,6 +501,19 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         );
         self.add_preview_settings(&mut settings, room);
+        let zone = self.appearance.user_timezone.as_deref();
+        let publish = self.appearance.user_timezone_publish;
+        settings["userTimezone"] = json!({
+            "type":"string", "scopes":["device"], "default":"",
+            "device":zone, "effective":zone.unwrap_or_default(),
+        });
+        settings["userTimezonePublish"] = json!({
+            "type":"boolean", "scopes":["device"], "default":false,
+            "device":publish, "effective":publish.unwrap_or(false),
+            "locked":self.guest || (self.timezone_publishing_supported != Some(true)
+                && publish.is_none() && !self.appearance.removing_timezone()),
+            "lockReason":"Publishing requires a homeserver that allows timezone profile fields.",
+        });
         settings["deviceClientInformationOptIn"] = json!({
             "type":"boolean", "scopes":["account"], "default":false,
             "account":self.preferences.record_client_info,
@@ -2264,8 +2277,8 @@ impl Actor {
             }
             Command::Room(_) | Command::Message { .. } => unreachable!("dispatched separately"),
             Command::Appearance(key, value) => {
-                if key == "userTimezonePublish" && value != "false" {
-                    ensure!(value == "true" && timezone_profile::supported(client).await?,
+                if key == "userTimezonePublish" && value == "true" {
+                    ensure!(!account.guest && timezone_profile::supported(client).await?,
                         "your homeserver does not allow publishing a timezone");
                 }
                 ensure!(
