@@ -3351,15 +3351,16 @@ with ExitStack() as cleanup:
                              and e["content"].get("body") == "Chestnut"), None)
             received = until("captioned image in the thread", thread_image)
             assert received["m.relates_to"]["event_id"] == tree and received["m.relates_to"]["rel_type"] == "m.thread"
-            until("thread picture in the conversation", lambda: bob.color_area((161, 102, 57), "320x600+800+80") > 500)
+            # The staged 26 px thumbnail can still be on screen at server acceptance.
+            until("thread picture in the conversation", lambda: bob.color_area((161, 102, 57), "320x600+800+80") > 3000)
             def picture_action(action):
-                row = bob.see("Chestnut", left=800)
-                x, y = int(row["left"]) + 4, int(row["top"]) + 4
                 if action == "Use room setting":
-                    bob.xdo("mousemove", "--window", bob.window, x, y, "click", 3)
+                    row = bob.see("Chestnut", left=800)
+                    bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
                     bob.press_button(action)
                 else:
-                    bob.media_tool(x, y, action, thread=True, can_hide=True)
+                    x, y, w, h = bob.button_bounds("Open image: Chestnut", 800, 1120)
+                    bob.media_tool(x + w // 2, y + h // 2, action, thread=True, can_hide=True)
             picture_action("Hide")
             until("thread preview hidden", lambda: bob.color_area((161, 102, 57), "320x600+800+80") < 20)
             picture_action("Use room setting")
