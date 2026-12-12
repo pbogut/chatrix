@@ -12,6 +12,13 @@ def desktop_prompt(alice, bob, new_device, api, until):
     def buttons(device):
         return json.loads(device.accessible_controls())
 
+    def open_mentioned_dm():
+        # A sync can replace the accessible name between reading and pressing it.
+        def press():
+            name = next((b for b in buttons(laptop) if b.startswith("Workshop DM,") and "mentions" in b), None)
+            return name and laptop.accessible_controls("--press-if-present", name).strip() == "pressed"
+        until("open DM with mentions", press)
+
     def close(device):
         device.xdo("key", "alt+F4")
         assert device.app.wait(timeout=15) == 0
@@ -129,9 +136,7 @@ def desktop_prompt(alice, bob, new_device, api, until):
     event = notify("Nightshade")
     until("Nightshade reached the account notification feed", lambda: any(
         n["event"]["event_id"] == event for n in api(bob, "notifications?limit=20")["notifications"]))
-    dm = until("DM row with the new mention", lambda: next((b for b in buttons(laptop)
-               if b.startswith("Workshop DM,") and "mentions" in b), None))
-    laptop.press_button(dm)
+    open_mentioned_dm()
     laptop.see("Nightshade", left=440)
     assert enable not in buttons(laptop) and "Nightshade" not in history()
     print("PASS: Dismiss survived restart without losing the draft. The second session showed the prompt after a send during the registration grace period. Enable preserved its extra target field and delivered Snowbell. After disabling banners and restarting, Nightshade reached the account feed without a desktop banner or another prompt.", flush=True)
@@ -188,8 +193,7 @@ def desktop_prompt(alice, bob, new_device, api, until):
     muted = notify("MutedPeony")
     until("muted mention in the account feed", lambda: any(
         n["event"]["event_id"] == muted for n in api(bob, "notifications?limit=20")["notifications"]))
-    laptop.press_button(until("muted DM synced", lambda: next((b for b in buttons(laptop)
-        if b.startswith("Workshop DM,") and "mentions" in b), None)))
+    open_mentioned_dm()
     laptop.see("MutedPeony", left=440)
     assert "MutedPeony" not in history() and not laptop.audio_capture.exists()
     laptop.press_button(until("back to workshop", lambda: next((b for b in buttons(laptop)
