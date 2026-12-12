@@ -98,6 +98,14 @@ impl Activity {
             "m.room.message" => {
                 crate::spoilers::room_list_preview(message, relation["m.in_reply_to"].is_object())
             }
+            "m.sticker" => message["body"].as_str().unwrap_or_default().trim().to_owned(),
+            "org.matrix.msc3381.poll.start" => {
+                use matrix_sdk::ruma::events::poll::unstable_start::UnstablePollStartEventContent;
+                use serde::Deserialize;
+                UnstablePollStartEventContent::deserialize(&content)
+                    .map(|poll| poll.poll_start().question.text.trim().to_owned())
+                    .unwrap_or_default()
+            }
             "m.room.encrypted" => "Encrypted message".into(),
             _ => String::new(),
         };

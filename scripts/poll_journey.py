@@ -1,18 +1,23 @@
 """Exercise poll rendering, voting and disclosure in the two desktop windows."""
 
+import os
 from urllib.parse import quote
 
 
 def polls(alice, bob, api, until):
     bob.click("DM", left=70, right=438)
     bob.see("Almanac", left=440)
+    bob.press_button("Room Options")
+    bob.press_button("Show message previews: off")
+    def sidebar():
+        return {word["text"] for word in bob.words(enlarged=True, region=(68, 438))}
     dm = quote(bob.selected(), safe="")
     poll_type = "org.matrix.msc3381.poll."
     text_key = "org.matrix.msc1767.text"
     def event(app, kind, txn, content):
         return api(app, f"rooms/{dm}/send/{poll_type}{kind}/{txn}", "PUT", content)["event_id"]
     def start(question, kind):
-        return event(alice, "start", question, {text_key:question, poll_type+"start":{
+        return event(alice, "start", question, {text_key:"Fallback", poll_type+"start":{
             "question":{text_key:question}, "kind":poll_type + kind, "max_selections":1,
             "answers":[{"id":"a",text_key:"Apple"}, {"id":"p",text_key:"Pear"}],
         }})
@@ -32,9 +37,15 @@ def polls(alice, bob, api, until):
         until("only the selected answer was sent", lambda: mine(root) == [answer_id])
     disclosed = start("Harvest", "disclosed")
     bob.see("Pear", left=440)
+    until("sender and poll question in the DM preview", lambda: {"alice:", "Harvest"} <= sidebar())
+    assert not sidebar().intersection({"Apple", "Pear", "Fallback"})
+    print("PASS: the DM preview showed alice: Harvest, without the fallback or the answer choices.", flush=True)
     x, y, w, h = bob.button_bounds("View sender profile: alice", 440, 800)
     question = bob.see("Harvest", left=440)
-    assert 0 < int(question["top"]) - y < h + 8
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-preview.png")
+    # In a wide Modern room the message line starts at the avatar's bottom.
+    assert (w, h) == (30, 30) and 0 <= int(question["top"]) - y - h <= 12, (question, x, y, w, h)
+    assert abs(int(question["left"]) - x - 56) <= 2, (question, x)
     bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
     bob.button_bounds("Verify identity")
     bob.xdo("mousemove", "--window", bob.window, 1, 1)
@@ -63,6 +74,8 @@ def polls(alice, bob, api, until):
     assert [answer[text_key] for answer in content["answers"]] == ["Apple", "Pear"]
     hidden = created["event_id"]
     bob.see("hidden", left=440)
+    until("own poll question in the DM preview", lambda: "Supper" in sidebar())
+    assert not sidebar().intersection({"bob:", "Apple", "Pear"})
     vote(hidden, "Supper", "Apple", content["answers"][0]["id"])
     bob.see("hidden", left=440)
     question = bob.see("Supper", left=440)
@@ -81,6 +94,8 @@ def polls(alice, bob, api, until):
     bob.start()
     bob.see("ended", left=440)
     bob.see("Supper", left=440)
+    until("poll question after restart", lambda: "Supper" in sidebar())
+    print("PASS: voting, ending the poll and restarting kept Supper in the room list.", flush=True)
     print("PASS: voted and changed the vote in an open poll. Created a hidden poll, voted and ended it. The other account received the winning answer, and the closed poll survived restart.", flush=True)
     original = alice.selected()
     alice.type_message("Sorrel")

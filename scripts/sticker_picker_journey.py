@@ -135,6 +135,11 @@ def run(app, peer, server, until):
             def sticker_visible(area):
                 return 3950 <= app.color_area(color, area) <= 64 * 64
             until("one 64 px sticker in each conversation", lambda: sticker_visible(thread_area) and sticker_visible(room_area))
+            app.press_button("Room Options")
+            app.press_button("Show message previews: off")
+            until("room sticker description in the sidebar", lambda:
+                  any(w["text"] == "Marigold" for w in app.words(enlarged=True, region=(68, 438))))
+            print("PASS: the room list showed Marigold while the timeline displayed the sticker image.", flush=True)
             pixels = subprocess.check_output(["import", "-window", app.window, "-crop", thread_area, "-depth", "8", "rgb:-"], env=app.env)
             y, x = divmod(pixels.index(bytes(color) * 4) // 3, 320)
             app.xdo("mousemove", "--window", app.window, 800 + x + 3, 70 + y + 3, "click", 3)
