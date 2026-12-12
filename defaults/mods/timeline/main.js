@@ -90,19 +90,27 @@ function stateNoticeContent(row, sender, currentName, t, clock, colors, revealed
 }
 
 function encryptionNotice(row, room, colors, fontDelta, t) {
-  const unsupported = row.encryptionChange === "unsupported";
-  let detail = t("Messages in this room are end-to-end encrypted. When people join, you can verify them in their profile.");
-  if (unsupported) detail = t("This room requested an encryption algorithm that Chatrix does not support.");
+  const warning = !row, unsupported = row?.encryptionChange === "unsupported";
+  const title = warning ? t("End-to-end encryption isn't enabled") : unsupported ? row.body : t("Encryption enabled");
+  let detail = t("Messages in this room are end-to-end encrypted. When people join, you can verify them in their profile. Click their picture to open it.");
+  if (warning) detail = t("Messages in this private room are sent without encryption. This can happen when you invite someone by email.");
+  else if (unsupported) detail = t("This room requested an encryption algorithm that Chatrix does not support.");
   else if (row.encryptionChange === "changed") detail = t("The room's encryption settings have changed.");
   else if (room?.dmPartner) {
     const peer = contactLabel(room.dmPartner) || members().find(m => m.id === room.dmPartner)?.name || room.dmPartner;
     detail = t("Messages here are end-to-end encrypted. Open {peer}'s profile to verify them.", {peer});
   }
-  return h_flex().max_w(460).items_start().gap(8).rounded(8).p(12).bg(colors.field)
-    .child(unsupported ? div().font_bold().child("!") : svg("shipped/icons/lock.svg").w(16).h(16).flex_none())
-    .child(v_flex().min_w(0).gap(4)
-      .child(div().font_semibold().text_size(15 + fontDelta).child(unsupported ? row.body : t("Encryption enabled")))
-      .child(div().text_size(14 + fontDelta).child(detail)));
+  const alert = warning || unsupported;
+  const enable = t("Enable encryption in settings");
+  return h_flex().w_full().max_w(600).items_start().gap(8).rounded(8).p(12).bg(colors.eventCard)
+    .child(svg(alert ? "shipped/icons/alert.svg" : "shipped/icons/lock.svg").w(16).h(16).mt(4).flex_none()
+      .text_color(alert ? colors.critical : colors.text))
+    .child(v_flex().flex_1().min_w(0)
+      .child(div().font_semibold().text_size(15 + fontDelta).child(title))
+      .child(div().text_size(14 + fontDelta).child(detail))
+      .when(warning && room.access.canEnableEncryption, el => el.child(Button.new("intro-enable").item_action("intro-enable")
+        .accessibility_label(enable).justify_start().cursor_pointer().underline().font_semibold().text_size(14 + fontDelta)
+        .focus(b => b.bg(colors.selected)).child(enable))));
 }
 
 // Only inspect the initial state events. The rest of the list remains lazy.
@@ -594,22 +602,16 @@ export default class Timeline extends View {
         .child(this.invite.render(target, colors, cx => { this.invite = null; cx.notify(); }));
       this.invite = null;
     }
+    // Keep room for timestamps and receipts, but give it back when People is open.
+    const tight = compact || this.listWidth < 520;
     const row = position => {
       const index = itemAt(position);
       const action = group?.actions.get(index);
       const inset = compact ? 24 : 82;
       const trailing = compact ? 16 : 42;
       if (index === "intro-encryption") {
-        const editable = info.access.canEnableEncryption;
-        return v_flex().id(index).w_full().items_center().px(16).pt(12)
-          .child(h_flex().w_full().max_w(460).items_start().gap(8).rounded(8).p(12).bg(colors.field)
-            .child(div().flex_none().font_bold().text_color(colors.critical).child("!"))
-            .child(v_flex().flex_1().min_w(0).gap(4)
-              .child(div().font_semibold().text_size(15 + fontDelta).child("End-to-end encryption isn't enabled"))
-              .child(div().text_size(14 + fontDelta).child("Messages in this private room are sent without encryption."))
-              .when(editable, el => el.child(Button.new("intro-enable").item_action("intro-enable")
-                .accessibility_label("Enable encryption in settings").justify_start().cursor_pointer().underline().text_size(14 + fontDelta)
-                .child("Enable encryption in settings")))));
+        return v_flex().id(index).w_full().items_center().pl(tight ? 24 : 128).pr(tight ? 16 : 80).pt(compact ? 8 : 40)
+          .child(encryptionNotice(null, info, colors, fontDelta, t));
       }
       if (index === "intro-invites") {
         return h_flex().id(index).pl(inset).pr(trailing).pt(compact ? 8 : 28).gap(12).flex_wrap()
@@ -654,7 +656,8 @@ export default class Timeline extends View {
           face = addPhotoButton("intro-avatar", t("Add a photo, so people can easily spot your room."), face, colors)
             .item_action("intro-avatar");
         }
-        return v_flex().id(r.id).pl(inset).pr(trailing).pt(compact ? 12 : 40)
+        const afterWarning = group.at(position - 1) === "intro-encryption";
+        return v_flex().id(r.id).pl(inset).pr(trailing).pt(afterWarning ? 10 : compact ? 12 : 40)
           .child(face)
           .child(div().pt(compact ? 8 : 24).pb(compact ? 6 : 16).font_semibold().text_size(23 + fontDelta).child(info.name))
           .child(div().text_size(15 + fontDelta).text_color(colors.muted).child(detail))
@@ -686,6 +689,7 @@ export default class Timeline extends View {
       const highlighted = r.highlighted && r.id !== this.highlight;
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const body = v_flex().min_w(0).max_w_full()
+           .when(encryption, el => el.flex_1().items_center())
            .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
           .when(!bubble && highlighted, el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
@@ -731,7 +735,7 @@ export default class Timeline extends View {
            .child(avatar(r.avatar, name, r.sender, ircAvatar))
            .child(div().w(nameWidth).flex_none().truncate().text_right().text_size(13 + fontDelta).text_color(colors.accent).child(name)))
           .when(stateNotice && !encryption, el => el.pl(inset))
-          .when(encryption, el => el.pl(compact ? 24 : 64))
+          .when(encryption, el => el.pl(tight ? 24 : 64).pr(tight ? 16 : 156))
          .when(encryption, el => el.py(compact ? 4 : 12))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
         .child(body);
@@ -769,9 +773,9 @@ export default class Timeline extends View {
         .cursor_pointer().justify_start().px(16).py(5).text_size(12).focus(d => d.bg(colors.selected))
          .on_click(() => loadEarlier(room)).child(t("Load earlier messages"))))
       .child(div().flex_1().min_h(0).relative()
-        .when(layout === "irc", el => el.id("irc-timeline").on_size_change(({width}, cx) => {
+        .id("timeline-viewport").on_size_change(({width}, cx) => {
           if (width !== this.listWidth) { this.listWidth = width; cx.notify(); }
-        }))
+        })
         .child(list(id, length, i => {
           const index = itemAt(i);
           return typeof index === "number" ? timelineItem(index)?.id ?? String(index) : index;

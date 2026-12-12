@@ -167,6 +167,11 @@ impl CustomTheme {
                 "timeline-highlights-color",
                 "--cpd-color-bg-subtle-primary",
             ),
+            (
+                "eventCard",
+                "timeline-highlights-color",
+                "--cpd-color-bg-subtle-secondary",
+            ),
             ("accent", "accent-color", "--cpd-color-text-action-accent"),
             ("brand", "accent-color", "--cpd-color-text-action-accent"),
             (
@@ -1107,6 +1112,7 @@ impl Appearance {
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
         colors["rail"] = colors["panel"].clone();
+        colors["eventCard"] = if dark { "#1d1f24" } else { "#f0f2f5" }.into();
         colors["messageHighlight"] = if dark { "#25271f" } else { "#fff8e0" }.into();
         colors["critical"] = if dark { "#ff5b65" } else { "#bd0713" }.into();
         colors["brand"] = if dark {

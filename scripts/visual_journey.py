@@ -1,12 +1,29 @@
 """Capture the same three conversations and window sizes on both clients."""
 import os
 import json
+import re
 import subprocess
 
 
 WIDTHS = (1120, 640)
 HEIGHT = 740
 ADD_PHOTO = "Add a photo so people know it's you."
+
+
+def check_encryption_card(reference, actual, theme, view, width):
+    # Measure a solid scanline through the card padding above the room avatar.
+    color = bytes((29, 31, 36) if theme == "dark" else (240, 242, 245))
+    run = re.compile(b"(?:" + re.escape(color) + b")+")
+    left = 440 if width == 1120 else 84
+    def card_width(path):
+        crop = f"{width-left}x175+{left}+65"
+        data = subprocess.check_output(["convert", path, "-crop", crop, "-depth", "8", "rgb:-"])
+        stride = 3 * (width - left)
+        return max((len(match[0]) // 3 for i in range(0, len(data), stride)
+                    for match in run.finditer(data[i:i+stride])), default=0)
+    expected, measured = card_width(reference), card_width(actual)
+    print(f"{theme} {width} {view} encryption card: Element {expected} px, Chatrix {measured} px", flush=True)
+    assert expected > 300 and abs(measured - expected) <= 6, (reference, actual)
 
 
 def capture_element(page, shot):
@@ -199,6 +216,8 @@ def capture_chatrix(app, output, until):
             for image in (path, reference):
                 assert subprocess.check_output(["identify", "-format", "%wx%h", image]).decode() == f"{width}x{HEIGHT}"
             subprocess.run(["convert", reference, path, "+append", output / ("pair-" + basename)], check=True)
+            if view != "home":
+                check_encryption_card(reference, path, theme, view, width)
             if view == "dm" and width == 640:
                 app.press_button("View profile: bob")
                 app.button_bounds("Verify identity")
