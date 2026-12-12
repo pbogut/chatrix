@@ -833,31 +833,36 @@ export default class Rooms extends View {
       labels: Object.fromEntries(movable.map(section => [section.id, section.title])),
       onDrop: (source, target, cx) => this.run(cx, () => reorderRoomListSection(source.slice(8), target.slice(8))),
     } : undefined;
-    const badges = (invited, mentioned, count, dot = false) => h_flex().items_center().gap(4).text_color(colors.brand)
+    const badges = (invited, mentioned, count, marked = false, activity = false) => h_flex().items_center().gap(4).text_color(colors.brand)
       .when(invited, el => el.child(svg("shipped/icons/invitation.svg").w(20).h(20)))
       .when(mentioned, el => el.child(div().font_semibold().text_size(18 + fontDelta).child("@")))
-      .when(count > 0, el => el.child(h_flex().min_w(20).min_h(20).px(4).justify_center().items_center()
+      .when(count > 0 || marked, el => el.child(h_flex().min_w(20).min_h(20).px(4).justify_center().items_center()
         .rounded(12).bg(colors.brand).text_color(colors.background).font_semibold().text_size(12 + fontDelta)
-        .child(count > 99 ? "99+" : String(count))))
-      .when(dot, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted)));
+        .when(count > 0, counter => counter.child(count > 99 ? "99+" : String(count)))))
+      .when(activity && !marked && !count, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted)));
     const row = i => {
       const r = visible[i];
       if (r.key) {
         const collapsed = this.collapsed.has(r.key);
-        let label = (collapsed ? "Expand " : "Collapse ") + r.title;
+        const title = r.custom ? r.title : t(r.title);
+        let label = t(collapsed ? "Expand {section}" : "Collapse {section}", {section:title});
         if (collapsed && r.unread) {
           if (r.invited) label += ", invitation";
           if (r.mentioned) label += ", mentions";
           label += r.count ? `, ${r.count} unread` : ", unread";
         }
-        const header = rowFocus(Button.new(r.id), i).item_action(r.id).flex_1().min_w(0).items_center().justify_start().px(16).py(5)
-          .cursor_pointer().accessibility_label(label).text_size(14 + fontDelta)
-          .text_color(r.unread ? colors.listText : colors.listMuted).hover(el => el.bg(colors.field))
-          .child(div().min_w(0).flex_1().truncate().when(r.unread, el => el.font_semibold()).child((collapsed ? "▸ " : "▾ ") + r.title))
+        const header = rowFocus(Button.new(r.id), i).item_action(r.id).flex_1().min_w(0).items_center()
+          .min_h(36).pl(4).pr(8).gap(2).rounded(8).cursor_pointer().accessibility_label(label).text_size(13 + fontDelta)
+          .text_color(r.unread ? colors.listText : colors.listMuted).hover(el => el.bg(colors.field).text_color(colors.listText))
+          .child(svg(`shipped/icons/chevron-${collapsed ? "right" : "down"}.svg`).w(24).h(24).flex_none().text_color(colors.listMuted))
+          .child(div().min_w(0).flex_1().truncate().when(r.unread, el => el.font_semibold()).child(title))
           .when(collapsed, el => el.child(badges(r.invited, r.mentioned, r.count)));
-        return h_flex().w_full().child(header).when(r.custom, el => el.child(Button.new("edit-" + r.tag)
+        return h_flex().w_full().px(12).pt(i ? 4 : 0).pb(i < visible.length - 1 ? 4 : 0).items_center()
+          .child(header).when(r.custom, el => el.child(Button.new("edit-" + r.tag)
           .item_action("edit:" + r.tag).accessibility_label("Edit section " + r.title).tooltip("Edit section")
-          .px(8).cursor_pointer().hover(d => d.bg(colors.field)).child("⋯")));
+          .w(24).h(24).items_center().justify_center().rounded(12).cursor_pointer()
+          .hover(d => d.bg(colors.field)).focus(d => d.bg(colors.selected))
+          .child(svg("shipped/icons/more.svg").w(20).h(20))));
       }
       const invited = invitedIds.has(r.id);
       const active = r.id === selected, bold = invited || showUnread(r);
@@ -873,7 +878,7 @@ export default class Rooms extends View {
           .child(div().truncate().when(bold, el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
             .text_color(colors.listMuted).child(r.preview))))
-        .child(badges(invited, r.mentions > 0, count, !count && !invited && bold));
+        .child(badges(invited, r.mentions > 0, count, r.markedUnread, !invited && bold));
       return rowFocus(Button.new(r.id), i).item_action(r.id).relative().w_full()
         .pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
         .cursor_pointer().accessibility_label(label).child(content.flex_1().min_w(0))

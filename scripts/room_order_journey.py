@@ -107,11 +107,17 @@ def element_sections(page, server, session):
     page.get_by_role("treeitem", name="Home").get_by_role("button", name="Home", exact=True).click()
     header = page.get_by_role("button", name=re.compile("Favourites", re.I)).first
     expect(header).to_have_attribute("aria-expanded", "true")
+    willow = page.locator(".mx_RoomListItemView").filter(has=page.get_by_test_id("room-name").filter(has_text="Willow"))
+    expect(willow).to_be_visible()
+    assert header.bounding_box()["height"] == 40
+    assert willow.bounding_box()["y"] == header.bounding_box()["y"] + 40
+    badge = willow.get_by_test_id("notification-decoration")
+    expect(badge).to_have_text("")
+    assert badge.bounding_box()["width"] == badge.bounding_box()["height"] == 20
     header.press("ArrowLeft")
     expect(page.get_by_test_id("room-name").filter(has_text="Willow")).to_have_count(0)
     expect(header.get_by_test_id("notification-decoration")).to_have_text("1")
     header.press("ArrowRight")
-    willow = page.locator(".mx_RoomListItemView").filter(has=page.get_by_test_id("room-name").filter(has_text="Willow"))
     expect(willow).to_be_visible()
     header.press("ArrowRight")
     expect(willow).to_be_focused()
@@ -215,6 +221,16 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     except AssertionError:
         alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "section-order.png"))
         raise AssertionError(f"room order: {trees()}; accessible buttons: {controls()}")
+    favourite = alice.button_bounds("Collapse Favourites")
+    willow = alice.button_bounds("Willow")
+    chats = alice.button_bounds("Collapse Chats")
+    assert favourite[3] == chats[3] == 36 and willow[3] == 52, (favourite, willow, chats)
+    assert willow[1] - favourite[1] == 40 and chats[1] - willow[1] == 56, (favourite, willow, chats)
+    def badge_area(label):
+        x, y, w, h = alice.button_bounds(label)
+        return alice.color_area((18, 154, 120), f"{w // 2}x{h}+{x + w // 2}+{y}")
+    assert badge_area("Willow") > 265
+    print("PASS: Willow's marked-unread badge was a solid 20 px counter. The first heading took 40 px and Willow took 52 px in both clients.", flush=True)
     alice.type_message("", left=440)
     alice.xdo("key", "shift+F6")
     def focus(key, name):
@@ -223,9 +239,6 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     focus("Home", "Collapse Favourites")
     focus("Left", "Expand Favourites, 1 unread")
     until("hidden favourite", lambda: trees() == ["Maple", "Larch"])
-    def badge_area(label):
-        x, y, w, h = json.loads(alice.accessible_controls("--bounds", label))
-        return alice.color_area((18, 154, 120), f"{w // 2}x{h}+{x + w // 2}+{y}")
     assert badge_area("Expand Favourites, 1 unread") > 120
     focus("Right", "Collapse Favourites")
     assert badge_area("Collapse Favourites") == 0
@@ -392,8 +405,10 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.press_button("Expand Hazel")
     larch_menu()
     alice.press_button("Remove Larch from Hazel")
+    until("Larch menu closed after removal", lambda: "Close menu for Larch" not in controls())
     alice.press_button("Collapse Chats")
-    until("Larch and Maple are in Chats", lambda: trees() == ["Willow"])
+    until("Larch and Maple are in Chats", lambda:
+          {b.split(",")[0] for b in controls()}.intersection(TREES) == {"Willow"})
     expand_chats()
     alice.see("SectionDraft", left=440)
     print("PASS: Larch moved to the new Hazel section without opening its chat. Removing it returned it to Chats and kept the workshop draft.", flush=True)
@@ -415,6 +430,8 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.favourite":{}}
     room_action("Set low priority for Larch")
     assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.lowpriority":{}}
+    # With Hazel and Grove still present, Low priority extends below the fold.
+    alice.xdo("mousemove", "--window", alice.window, 230, 680, "click", "--repeat", 3, 5)
     room_action("Restore priority for Larch")
     assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}}
     larch_menu()
@@ -425,13 +442,17 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.press_button("Mark Larch as unread")
     until("Larch menu closed", lambda: "Close menu for Larch" not in controls())
     assert room_data("account_data/m.marked_unread")["unread"]
+    until("Mark as unread drew a counter", lambda: badge_area("Larch") > 265)
     room_action("Mark Larch as read")
     assert not room_data("account_data/m.marked_unread")["unread"]
+    until("Mark as read cleared the counter", lambda: badge_area("Larch") == 0)
     alice.see("SectionDraft", left=440)
     print("PASS: the room menu copied Larch's link, switched its tags and marked it unread then read. Synapse kept the unrelated botany tag and the workshop stayed open.", flush=True)
     alice.press_button("Filter by People")
-    row = alice.see("DM", left=74, right=438)
-    alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+    until("only direct chats", lambda: "Collapse Chats" not in controls() and "Willow" not in controls())
+    dm = until("DM row", lambda: next((b for b in controls() if b.split(",")[0] == "Workshop DM"), None))
+    x, y, w, h = alice.button_bounds(dm, 68, 440)
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
     until("direct chat menu", lambda: "Close menu for Workshop DM" in controls())
     assert {"Copy link to Workshop DM", "Invite to Workshop DM"}.isdisjoint(controls())
     alice.press_button("Close menu for Workshop DM")

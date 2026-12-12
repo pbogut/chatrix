@@ -292,6 +292,8 @@ The explorer also edits `showCodeLineNumbers`, `expandCodeByDefault` and `enable
 
 `--code-blocks` sets each device override in the explorer and checks the rendered gutter, block height or keyword colour after restart. Resetting the account in the explorer restores the default in both clients. Copy preserves the original code, and the 4096 UTF-16-unit highlighting limit still passes.
 
+`--sections` compares the first 40 px heading and 52 px room row in both clients. Willow's manual unread mark shows a solid 20 px counter. Collapsing Favourites moves the count to its heading. Marking Larch unread and then read adds and removes its counter without opening the room.
+
 `--sections` checks Favourites, Chats and Low priority, collapsing headings and switching spaces with an unsent draft. Turning sections off in Element replaces the headings with tag filters in Chatrix. Resetting the choice in Chatrix restores the headings in Element. The same test creates Orchard in Element and moves Maple into it. Renaming Orchard in Chatrix keeps Maple in its section across restart. Cancelling removal keeps the heading; confirming removes it in both clients without losing Maple or the draft. Dragging an empty section below Chats in Chatrix changes its order in Element. Moving Larch there removes its Low priority tag and keeps its unrelated tag.
 
 The room menu can also create a section for a room without opening its chat. In `--sections`, choosing the checked Grove section sends Larch back to Chats. Creating Hazel moves Larch into it. Removing Larch from Hazel leaves the workshop draft in place.
