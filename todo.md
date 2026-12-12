@@ -330,6 +330,8 @@ All five `--element-sidebar` checks pass. A local `Spaces.enabledMetaSpaces` map
 
 The room list drops quoted text from replies and reads the replacement content of edits. In `--previews` the plain reply shows Seedling. The edited HTML reply shows Dogwood and a spoiler placeholder, without the quote, the old reply or the concealed word.
 
+Element showed `bob: Welcome` even in the two-person DM. Its room name and preview used 15 px and 13 px text with 1.5 line spacing. The shipped list uses those measurements and formats `previewSender` and `previewEmote` separately from `Room.preview`. `--timeline-frame` checks that the personal mod still receives the message body alone.
+
 The open room keeps its position within its section while other rooms change order. Opening another room, switching spaces, moving the room between sections or filtering it out releases that position. The position belongs to the room-list mod, so each device can keep a different room in place.
 
 Hovering or focusing a joined room shows More Options and Notification options in place of its badge. `--keyboard` tabs through both controls in the shipped and personal lists. `--room-notifications` opens each menu with a pointer and mutes a DM without switching away from the workshop draft.

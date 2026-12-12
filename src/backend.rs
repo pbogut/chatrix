@@ -1296,7 +1296,7 @@ impl Actor {
                     let client = &self.account.as_ref().unwrap().client;
                     if let Some(id) = id {
                         if let Some(room) = client.get_room(&id) {
-                            let activity = rooms::Activity::read(&room);
+                            let activity = rooms::Activity::read(&room).await;
                             self.handle.edit(|s| {
                                 if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id.as_str()) {
                                     summary.activity = activity;
@@ -1306,8 +1306,10 @@ impl Actor {
                     } else {
                         // The SDK broadcast lagged. Refresh all activity without
                         // rebuilding membership or reopening the timeline.
-                        let mut activities: std::collections::HashMap<_, _> = client.joined_rooms().into_iter()
-                            .map(|r| (r.room_id().to_owned(), rooms::Activity::read(&r))).collect();
+                        let mut activities = std::collections::HashMap::new();
+                        for room in client.joined_rooms() {
+                            activities.insert(room.room_id().to_owned(), rooms::Activity::read(&room).await);
+                        }
                         self.handle.edit(|s| {
                             for summary in &mut s.rooms {
                                 if let Some(activity) = activities.remove(summary.id.as_str()) {
@@ -4125,7 +4127,7 @@ impl Actor {
                         room.own_user_id(),
                         matrix_sdk::ruma::events::StateEventType::RoomPinnedEvents,
                     ),
-                    activity: rooms::Activity::read(&room),
+                    activity: rooms::Activity::read(&room).await,
                     section_tags: crate::sections::room_tags(&room).await?,
                     muted: false,
                     can_redact_own: power.user_can_redact_own_event(room.own_user_id()),

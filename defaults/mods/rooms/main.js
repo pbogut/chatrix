@@ -1237,6 +1237,8 @@ export default class Rooms extends View {
       const invited = invitedIds.has(r.id), failed = failures.has(r.id);
       const menu = (!invited || !guest) && (this.hoveredRoom === r.id || this.focusedItem === r.id || target?.id === r.id);
       const active = r.id === selected, bold = invited || showUnread(r);
+      const preview = !messagePreviews || !r.preview ? "" : !r.previewSender ? r.preview
+        : r.previewEmote ? `* ${r.previewSender} ${r.preview}` : `${r.previewSender}: ${r.preview}`;
       const background = active ? colors.selected : menu ? colors.field : colors.panel;
       const count = r.muted ? 0 : Math.max(r.mentions || 0, r.notificationCount || 0);
       let label = failed ? r.name + t(", failed sends") : invited ? "Invitation to " + r.name : !r.muted && r.mentions ? `${r.name}, ${r.mentions} mentions`
@@ -1249,8 +1251,8 @@ export default class Rooms extends View {
         .child(roomAvatar(r, 32, colors, t, background))
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().line_height(`${nameHeight}px`).when(bold, el => el.font_semibold()).child(r.name))
-          .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(13 + fontDelta)
-            .line_height(`${previewHeight}px`).text_color(active || menu ? colors.listText : colors.listMuted).child(r.preview))))
+          .when(!!preview, el => el.child(div().truncate().text_size(13 + fontDelta)
+            .line_height(`${previewHeight}px`).text_color(active || menu ? colors.listText : colors.listMuted).child(preview))))
         .child(menu ? rowMenu(r) : badges(failed || r.muted ? {failed, muted:r.muted} :
           {invited, mentioned:r.mentions > 0, count, markedUnread:r.markedUnread, activity:!invited && bold}));
       return rowFocus(Button.new(r.id), i).item_action(r.id).relative().w_full()

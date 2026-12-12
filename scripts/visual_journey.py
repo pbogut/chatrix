@@ -535,9 +535,13 @@ def capture_chatrix(app, output, until):
                     app.press_button("Show message previews: off")
                     def preview_words():
                         return {r["text"]:r for r in app.words(enlarged=True, region=(68, 438))}
-                    until("DM preview in the room list", lambda: "Welcome" in preview_words())
+                    until("DM preview in the room list", lambda: {"bob:", "Welcome"} <= preview_words().keys())
                     app.run("import", "-window", app.window, str(output / "chatrix-room-previews.png"))
                     assert app.button_bounds("Workshop DM, 1 mentions") == before
+                    words = preview_words()
+                    assert 18 <= int(words["bob:"]["top"]) - int(words["DM"]["top"]) <= 23, words
+                    assert abs(int(words["bob:"]["left"]) - 133) <= 2
+                    print("PASS: both lists showed bob: Welcome below Workshop DM. Turning previews on kept the same row bounds.", flush=True)
                     app.press_button("Room Options")
                     app.press_button("Show message previews: on")
                     until("DM preview hidden", lambda: "Welcome" not in preview_words())

@@ -98,6 +98,9 @@ declare module "chatrix" {
     dmPresence: "online" | "unavailable" | "offline" | "busy" | null;
     /** Joined space where this user can change its avatar, name, topic or join rule. */
     canOpenSpaceSettings: boolean;
+    /** Display name for the preview prefix, including own emotes. Null for ordinary own messages. */
+    previewSender: string | null;
+    previewEmote: boolean;
     canManageChildren: boolean; canInvite: boolean; canInviteByEmail: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; muted: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }

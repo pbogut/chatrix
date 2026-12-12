@@ -38,6 +38,8 @@ pub struct Activity {
     low_priority: bool,
     timestamp: u64,
     preview: String,
+    preview_sender: Option<String>,
+    preview_emote: bool,
 }
 
 impl Activity {
@@ -45,11 +47,25 @@ impl Activity {
         self.marked_unread || self.unread > 0 || self.pending_notifications > 0
     }
 
-    pub(super) fn read(room: &matrix_sdk::Room) -> Self {
-        use matrix_sdk::latest_events::LatestEventValue::*;
+    async fn sender_name(room: &matrix_sdk::Room, id: &UserId) -> String {
+        // Reading a preview must never fetch members over the network.
+        let Ok(Some(member)) = room.get_member_no_sync(id).await else {
+            return id.to_string();
+        };
+        match member.display_name().map(str::trim) {
+            None | Some("") => id.to_string(),
+            Some(name) if member.name_ambiguous() => format!("{name} ({id})"),
+            Some(name) => name.to_owned(),
+        }
+    }
+
+    pub(super) async fn read(room: &matrix_sdk::Room) -> Self {
+        use matrix_sdk::latest_events::LatestEventValue::{
+            LocalCannotBeSent, LocalHasBeenSent, LocalIsSending, Remote,
+        };
         let latest = room.latest_event();
         let timestamp = latest.timestamp().map_or(0, |ts| ts.0.into());
-        let preview = match latest {
+        let (kind, content, sender) = match latest {
             Remote(event) => {
                 let raw = event.raw();
                 let kind = raw
@@ -62,23 +78,37 @@ impl Activity {
                     .ok()
                     .flatten()
                     .unwrap_or_default();
-                match kind.as_str() {
-                    "m.room.message" => crate::spoilers::room_list_preview(&content),
-                    "m.room.encrypted" => "Encrypted message".into(),
-                    _ => String::new(),
-                }
+                (kind, content, event.sender())
             }
             LocalCannotBeSent(value) | LocalHasBeenSent { value, .. } | LocalIsSending(value) => {
-                value
-                    .content
-                    .raw()
-                    .0
-                    .deserialize_as_unchecked::<Value>()
-                    .ok()
-                    .map(|content| crate::spoilers::room_list_preview(&content))
-                    .unwrap_or_default()
+                let (raw, kind) = value.content.raw();
+                let content = raw.deserialize_as_unchecked::<Value>().unwrap_or_default();
+                let sender = room.own_user_id().to_owned();
+                (kind.to_owned(), content, Some(sender))
             }
+            _ => Default::default(),
+        };
+        let relation = &content["m.relates_to"];
+        let message = if relation["rel_type"] == "m.replace" {
+            &content["m.new_content"]
+        } else {
+            &content
+        };
+        let preview = match kind.as_str() {
+            "m.room.message" => {
+                crate::spoilers::room_list_preview(message, relation["m.in_reply_to"].is_object())
+            }
+            "m.room.encrypted" => "Encrypted message".into(),
             _ => String::new(),
+        };
+        let preview_emote = kind == "m.room.message" && message["msgtype"] == "m.emote";
+        let preview_sender = if !preview.is_empty()
+            && kind != "m.room.encrypted"
+            && let Some(id) = sender.filter(|id| preview_emote || id != room.own_user_id())
+        {
+            Some(Self::sender_name(room, &id).await)
+        } else {
+            None
         };
         let counts = room.unread_notification_counts();
         Self {
@@ -89,6 +119,8 @@ impl Activity {
             favourite: room.is_favourite(),
             low_priority: room.is_low_priority(),
             timestamp,
+            preview_sender,
+            preview_emote,
             preview: preview
                 .chars()
                 .take(160)

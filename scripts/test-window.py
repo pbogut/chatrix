@@ -4349,13 +4349,17 @@ with ExitStack() as cleanup:
         def replies():
             return {r["text"] for r in alice.words(enlarged=True, region=(68, 438))}
         alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "reply-previews.png"))
-        until("plain and formatted reply previews", lambda: {"Seedling", "Dogwood"} <= replies())
-        assert {"Sprout", "Willow", "Birch", "Secret"}.isdisjoint(replies())
+        until("plain and formatted reply previews", lambda: {"Seedling", "bob:", "Dogwood"} <= replies())
+        assert {"Sprout", "Willow", "Birch", "Secret", "alice:"}.isdisjoint(replies())
         print("PASS: the room list omitted quoted text from a plain reply and displayed the edited DM reply without its spoiler.", flush=True)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
         until("message previews after restart", lambda: sidebar_has(alice, "Clematis"))
+        alice.send("/me waves")
+        until("own emote includes the sender", lambda: {"alice", "waves"} <= replies())
+        alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "emote-preview.png"))
+        print("PASS: Bob's DM preview included his name. Alice's own message omitted it and her emote showed it after restart.", flush=True)
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice")
         laptop.all_rooms()
