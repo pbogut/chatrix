@@ -6,9 +6,7 @@ function change(deleted, added) {
 
 // Keep whitespace and emoji sequences together. Trim common ends before
 // looking for unchanged words between edits. Bound the work for long pastes.
-function words(before, after) {
-  if (before === after) return after;
-  const left = before.match(/\s+|\S+/g) || [], right = after.match(/\s+|\S+/g) || [];
+function words(left, right) {
   let start = 0, m = left.length, n = right.length;
   while (start < m && left[start] === right[start]) start++;
   while (m > start && n > start && left[m - 1] === right[n - 1]) { m--; n--; }
@@ -51,14 +49,43 @@ function markup(version) {
     .replace(/>/g, "&gt;").replace(/\n/g, "<br>");
 }
 
+function tokens(text) {
+  return text.match(/\s+|\S+/g) || [];
+}
+
+// Treat each complete child element as a single word. Never match an opening
+// tag on one side of a change and leave its closing tag on the other.
+function siblings(parts) {
+  const result = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (i % 2 === 0) {
+      if (!depth) for (const word of tokens(part)) result.push(word);
+      continue;
+    }
+    if (!depth) start = i;
+    if (part.startsWith("</")) depth--;
+    else if (!/^<(br|hr)\b/.test(part)) depth++;
+    if (!depth) result.push(parts.slice(start, i + 1).join(""));
+  }
+  return result;
+}
+
+function structure(a, b) {
+  const old = siblings(a), next = siblings(b);
+  // Compare inside a shared enclosing paragraph or other wrapper.
+  if (old.length === 1 && next.length === 1 && a[1] === b[1] && a.at(-2)?.startsWith("</")) {
+    return a[1] + structure(a.slice(2, -2), b.slice(2, -2)) + a.at(-2);
+  }
+  return words(old, next);
+}
+
 export function changedText(before, after) {
   const left = markup(before), right = markup(after);
   if (left === right) return null;
   const tags = /(<(?:[^">]|"[^"]*")*>)/g;
   const a = left.split(tags), b = right.split(tags);
-  if (a.length !== b.length || a.some((part, i) => i % 2 && part !== b[i])) {
-    // A changed link target or formatting is a change even for identical text.
-    return change(left, right);
-  }
-  return b.map((part, i) => i % 2 ? part : words(a[i], part)).join("");
+  if (a.length !== b.length || a.some((part, i) => i % 2 && part !== b[i])) return structure(a, b);
+  return b.map((part, i) => i % 2 || a[i] === part ? part : words(tokens(a[i]), tokens(part))).join("");
 }

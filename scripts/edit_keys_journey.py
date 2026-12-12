@@ -220,11 +220,11 @@ def run(app, bob, until, server):
         print("PASS: a remote redaction refreshed the open history and removed the intermediate version.", flush=True)
         replace(bob, "Red Evergreen Fox Secret", '<b>Red</b> Evergreen <i>Fox</i> <span data-mx-spoiler>Secret</span>')
         latest = replace(bob, "Blue Evergreen Jay Hidden", '<b>Blue</b> Evergreen <i>Jay</i> <span data-mx-spoiler>Hidden</span>')
-        def marked_changes():
+        def marked_changes(unchanged):
             # The top line has two separately highlighted edits around
-            # the unchanged word Evergreen, not a single replaced sentence.
+            # the unchanged word, not a single replaced sentence.
             words = app.words(region=(290, 810), enlarged=True)
-            center = next((w for w in words if w["text"] == "Evergreen"), None)
+            center = next((w for w in words if w["text"] == unchanged), None)
             if not center:
                 return False
             x, y, width = (int(center[k]) for k in ("left", "top", "width"))
@@ -232,7 +232,7 @@ def run(app, bob, until, server):
                     all(app.text_ink(color, f"{w}x20+{left}+{y}")
                         for color in [(255, 76, 85), (26, 169, 123)]
                         for left, w in [(305, x - 305), (x + width, 65)]))
-        until("both live formatted changes highlighted", marked_changes)
+        until("both live formatted changes highlighted", lambda: marked_changes("Evergreen"))
         app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-formatted.png")
         assert not {"Secret", "Hidden"}.intersection(w["text"] for w in app.words(region=(240, 890), enlarged=True))
         print("PASS: two live formatted edits highlighted Red to Blue and Fox to Jay separately. Evergreen stayed unmarked and both spoilers stayed hidden.", flush=True)
@@ -245,6 +245,11 @@ def run(app, bob, until, server):
         app.button_bounds("Earlier edits")
         app.see("Evergreen", left=305, right=810)
         print("PASS: redacting the newest edit restored the previous formatted message and its history.", flush=True)
+        replace(bob, "Amber Pinecone Wren", "<p><b>Amber</b> Pinecone <i>Wren</i></p>")
+        replace(bob, "Gold Pinecone Owl", "<p><i>Gold</i> Pinecone <b>Owl</b></p>")
+        until("formatting changes leave Pinecone unmarked", lambda: marked_changes("Pinecone"))
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-structure.png")
+        print("PASS: swapping bold and italic on both sides of Pinecone left the unchanged word in its normal color.", flush=True)
         api(bob, "redact/" + quote(original, safe="") + "/removed", {})
         until("redaction closed history", lambda: "Close message edits" not in json.loads(app.accessible_controls()))
         app.see("RoomDraft", left=440)
