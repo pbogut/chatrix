@@ -43,9 +43,18 @@ pub(super) async fn run(client: &Client, id: &str, tool: Tool) -> Result<Value> 
                 matches!(scope.as_str(), "read" | "account" | "personal"),
                 "unsupported badge-count scope"
             );
-            let mut account = server_settings(client).await?;
-            let mut personal = super::media_policy::room_account_content(&room, EVENT).await?;
-            if scope != "read" {
+            // Opening the explorer must work offline. Fetch fresh content only
+            // when merging an edit, so we keep other clients' fields.
+            let (account, personal) = if scope == "read" {
+                let account = client.account().account_data_raw(EVENT.into()).await?
+                    .and_then(|event| event.get_field::<bool>(KEY).ok().flatten());
+                let personal = room.account_data(EVENT.into()).await?
+                    .and_then(|event| event.get_field::<Value>("content").ok().flatten())
+                    .and_then(|content| content[KEY].as_bool());
+                (account, personal)
+            } else {
+                let mut account = server_settings(client).await?;
+                let mut personal = super::media_policy::room_account_content(&room, EVENT).await?;
                 let content = if scope == "account" {
                     &mut account
                 } else {
@@ -62,9 +71,8 @@ pub(super) async fn run(client: &Client, id: &str, tool: Tool) -> Result<Value> 
                     room.set_account_data_raw(EVENT.into(), Raw::new(&personal)?.cast_unchecked())
                         .await?;
                 }
-            }
-            let account = account.get(KEY).and_then(Value::as_bool);
-            let personal = personal.get(KEY).and_then(Value::as_bool);
+                (account.get(KEY).and_then(Value::as_bool), personal.get(KEY).and_then(Value::as_bool))
+            };
             // Element's pinned renderer does not use this flag. Keep the stored
             // setting interoperable without changing notification badge rules.
             Ok(json!({"account":{KEY:account}, "personal":{KEY:personal},

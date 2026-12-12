@@ -515,6 +515,13 @@ impl State {
         settings["ircDisplayNameWidth"] = self.appearance.irc_width_setting(
             room.filter(|id| self.rooms.iter().any(|r| r.id == *id)),
         );
+        settings["crawlerSleepTime"] = json!({
+            "type":"integer", "minimum":0, "maximum":u32::MAX, "scopes":["device"],
+            "default":search::DEFAULT_DELAY_MS, "device":self.crawler_delay_ms,
+            "effective":self.crawler_delay_ms.unwrap_or(search::DEFAULT_DELAY_MS),
+            "locked":!self.persistent_search,
+            "lockReason":"Enable the encrypted search index in Security & Privacy first.",
+        });
         settings
     }
 }

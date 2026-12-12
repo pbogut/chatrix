@@ -25,6 +25,7 @@ const settings = [
   ["MessageComposerInput.insertTrailingColon", "MessageComposerInput.insertTrailingColon"],
   ["scrollToBottomOnMessageSent", "scrollToBottomOnMessageSent"],
   ["autocompleteDelay", "autocompleteDelay"],
+  ["crawlerSleepTime", "crawlerSleepTime"],
   ["readMarkerInViewThresholdMs", "readMarkerInViewThresholdMs"],
   ["readMarkerOutOfViewThresholdMs", "readMarkerOutOfViewThresholdMs"],
   ["autoplayGifs", "autoplayGifs"],
@@ -105,6 +106,9 @@ export class SettingsExplorer {
           const room = scope === "roomDevice" ? this.room : "";
           if (value === null) await perform(name, room);
           else await perform(name, room, value);
+        } else if (name === "crawlerSleepTime") {
+          if (value === null) await perform("crawlerDelay");
+          else await perform("crawlerDelay", stored);
         } else if (desktopNotifications.includes(name)) {
           if (value === null) await perform("desktopNotifications", name);
           else await perform("desktopNotifications", name, value);
@@ -149,6 +153,7 @@ export class SettingsExplorer {
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
+        .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"
           ? (state.privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")
           : "Widgets are disabled by this deployment."))))
