@@ -120,6 +120,7 @@ const polish = {
   "Read receipts: {count}":"Potwierdzenia przeczytania: {count}",
   "Close read receipts":"Zamknij potwierdzenia przeczytania",
   "Go to message: {time}":"Przejdź do wiadomości: {time}",
+  "Read up to here":"Przeczytano do tego miejsca",
   "View room picture: {name}":"Zobacz zdjęcie pokoju: {name}",
   "Add a photo so people know it's you.":"Dodaj zdjęcie, żeby inni mogli Cię rozpoznać.",
   "Add a photo, so people can easily spot your room.":"Dodaj zdjęcie, żeby inni mogli łatwo rozpoznać ten pokój.",

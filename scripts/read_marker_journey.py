@@ -73,10 +73,16 @@ def run(app, laptop, until, server):
     app.press_button("Back to chat")
     until("receipt before fully-read", lambda: near in receipt())
     assert marker() == base
+    until("accessible read marker", lambda: "Read up to here" in json.loads(app.accessible_controls("--status")))
+    # Element draws a continuous two-pixel green line across the timeline.
+    width = 680 if app.button_bounds("Send message")[0] > 800 else 360
+    pixels = app.color_area((0, 122, 98), f"{width}x570+440+65")
+    assert pixels == 2 * (width - 20 - 35), (width, pixels)
     app.see("Lavender", left=440)
     until("visible read marker advanced", lambda: marker() == near)
     near_time = time.monotonic() - start
     assert 3.0 <= near_time < 6.7, near_time
+    until("marker disappeared at the live end", lambda: "Read up to here" not in json.loads(app.accessible_controls("--status")))
     print(f"PASS: the public receipt arrived first. With Clover's divider visible, m.fully_read advanced to Lavender after {near_time:.2f}s.", flush=True)
 
     # Hide the list after its timer has started.

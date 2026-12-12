@@ -57,11 +57,15 @@ function searchRows(hits) {
   return groups.sort((a, b) => a.newest - b.newest).flatMap(group => group.rows);
 }
 
-function divider(row, colors, fontDelta) {
-  const text = row.divider === "date" ? formatTimestamp(row.timestamp)?.dayLabel || row.body : row.body;
-  const line = () => div().h(1).flex_1().bg(row.divider === "read" ? colors.accent : colors.border);
-  return h_flex().id(row.id).items_center().px(18).py(5).gap(16)
-    .child(line()).child(div().text_size(13 + fontDelta).child(text)).child(line());
+function divider(row, colors, fontDelta, t) {
+  if (row.divider === "read") {
+    return div().id(row.id).role("status").accessibility_label(t("Read up to here"))
+      .ml(20).mr(35).h(2).bg(colors.readMarker);
+  }
+  const text = formatTimestamp(row.timestamp)?.dayLabel || row.body;
+  const line = () => div().h(1).flex_1().bg(colors.selected);
+  return h_flex().id(row.id).items_center().pl(18).pr(32).py(4).gap(25)
+    .child(line()).child(div().text_size(15 + fontDelta).child(text)).child(line());
 }
 
 const membershipText = {
@@ -673,7 +677,7 @@ export default class Timeline extends View {
             TextView.html("intro-topic-" + info.id, info.formattedTopic).scrollable(false).text_size(16 + fontDelta).text_color(colors.text) :
             div().child(info.topic)));
       }
-      if (r.divider) return divider(r, colors, fontDelta);
+      if (r.divider) return divider(r, colors, fontDelta, t);
       if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12 + fontDelta).text_color(colors.muted).child(r.body);
       const name = contactLabel(r.sender) || r.name || r.sender;
       if (r.hiddenByPolicy) return v_flex().id(r.id).px(16).py(5).cursor_pointer()
