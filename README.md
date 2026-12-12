@@ -172,7 +172,7 @@ Use `/invite @user:server [reason]` in the room composer to invite someone by Ma
 
 **Preferences > Prompt before inviting unknown users** controls this warning for your account or just this device. **Invite anyway** sends one invitation. **Invite anyway and never warn me again** turns off the account warning. A device override takes priority until you choose **Use account invitation warning**.
 
-To invite someone by email, enter `/invite guest@example.org`. Review the address, identity server and its terms before sending. If you have disconnected your identity server, Chatrix asks before connecting to the default one. Email invitations do not support reasons.
+To invite someone by email, choose **Invite** in the room menu and enter their address, or type `/invite guest@example.org` in the room. Review the destination, address, identity server and its terms before sending. If you disconnected your identity server, Chatrix asks before connecting to the default one. Email invitations require both `UIFeature.identityServer` and `UIFeature.thirdPartyId` and do not support reasons.
 
 If your role can manage room widgets, `/addwidget https://example.org/widget` adds a custom widget. You can also paste an iframe embed after the command. Chatrix stores its `src` URL in room state. Element users can find it under **Room info > Extensions**.
 

@@ -1,6 +1,8 @@
 import { div } from "gpui-kit";
 import { Button, Input, InputState, v_flex } from "gpui-base";
-import { contactLabel, invitePerson, searchPeople } from "chatrix";
+import { contactLabel, invitePerson, reviewEmailInvite, searchPeople } from "chatrix";
+
+const email = value => /^[^\s@]+@[^\s@]+$/.test(value);
 
 export class InviteForm {
   constructor(roomId) {
@@ -14,7 +16,7 @@ export class InviteForm {
   }
   search(cx) {
     const query = this.query.value().trim();
-    if (!query || this.sending) return;
+    if (!query || this.sending || email(query)) return;
     cx.spawn(async cx => {
       try {
         const results = await searchPeople(query);
@@ -33,7 +35,18 @@ export class InviteForm {
     return v_flex().gap(6).id("room-invite").overflow_y_scrollbar()
       .child(div().font_semibold().child("Invite to " + room.name))
       .child(Input.new(this.query).h(36).px(6).disabled(!!this.sending).bg(colors.field))
-      .child(button("search-invitees", "Find people", cx => this.search(cx)))
+      .when(!email(id), el => el.child(button("search-invitees", "Find people", cx => this.search(cx))))
+      .when(room.canInviteByEmail && !id, el => el.child("You can also enter an email address."))
+      .when(room.canInvite && email(id) && !room.canInviteByEmail, el => el.child("Email invitations are disabled. Enter a Matrix ID."))
+      .when(room.canInviteByEmail && email(id), el => el.child(button("invite-email", "Review email invitation", cx => {
+        if (this.sending) return;
+        this.sending = true; this.notice = ""; cx.notify();
+        cx.spawn(async cx => {
+          try { await reviewEmailInvite(id, room.id); }
+          catch (e) { if (this.roomId === room.id) this.notice = String(e); }
+          this.sending = false; cx.notify();
+        });
+      })))
       .children(this.results.filter(p => p.id !== id).map(p => {
         const name = contactLabel(p.id) || p.name;
         return button(p.id, name && name !== p.id ? `${name} · ${p.id}` : p.id, () => {

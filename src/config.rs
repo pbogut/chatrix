@@ -185,6 +185,8 @@ pub struct SettingDefaults {
     pub show_room_activity: Option<bool>,
     #[serde(rename = "UIFeature.thirdPartyId")]
     pub third_party_id: Option<bool>,
+    #[serde(rename = "UIFeature.identityServer")]
+    pub identity_server: Option<bool>,
     #[serde(rename = "UIFeature.locationSharing")]
     pub location_sharing: Option<bool>,
     #[serde(rename = "UIFeature.allowCreatingPublicSpaces")]
@@ -285,6 +287,12 @@ pub struct SettingDefaults {
 pub struct ElementCall {
     pub guest_spa_url: Option<String>,
     pub disable: bool,
+}
+
+impl SettingDefaults {
+    pub fn email_invites(&self) -> bool {
+        self.third_party_id != Some(false) && self.identity_server != Some(false)
+    }
 }
 
 impl Deployment {

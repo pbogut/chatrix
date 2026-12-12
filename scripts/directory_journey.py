@@ -125,7 +125,7 @@ def run(app, root, server, until):
                 return self.reply(200, {"mappings":{hashed(key):mxid for key, mxid in published.items()}})
             if self.path.endswith("/store-invite") and auth == "Bearer " + token:
                 email_invitations.append(body)
-                return self.reply(200, {"token":"garden-invitation", "display_name":"Guest",
+                return self.reply(200, {"token":"garden-invitation-" + str(len(email_invitations)), "display_name":"Guest",
                                        "public_key":base64.b64encode(secrets.token_bytes(32)).decode().rstrip("=")})
             if self.path.endswith("/requestToken") and auth == "Bearer " + token:
                 medium = self.path.split("/")[-2]
@@ -311,7 +311,7 @@ def run(app, root, server, until):
             assert len(email_invitations) == 1
             invite = email_invitations[0]
             assert invite["room_id"] == garden and invite["address"] == "guest@chatrix.test" and invite["medium"] == "email"
-            endpoint = "rooms/" + quote(garden, safe="") + "/state/m.room.third_party_invite/garden-invitation"
+            endpoint = "rooms/" + quote(garden, safe="") + "/state/m.room.third_party_invite/garden-invitation-1"
             with urlopen(Request(server + "/_matrix/client/v3/" + endpoint, headers=headers)) as response:
                 assert json.load(response)["display_name"] == "Guest"
             app.press_button("Close")
@@ -321,6 +321,52 @@ def run(app, root, server, until):
             app.see("Snowdrop", left=440)
             assert app.selected() == workshop
             print("PASS: cancelling an email invitation kept the default directory disconnected. Agree and invite connected it, delivered the address to that directory, and created a third-party invitation in the chosen room. The workshop draft survived.", flush=True)
+
+            def open_room_invite():
+                row = app.see("Potting", left=70, right=438)
+                app.xdo("mousemove", "--window", app.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+                app.press_button("Invite to Potting shed")
+                app.click("Name", left=70, right=438)
+                app.xdo("type", "orchid@chatrix.test")
+            open_room_invite()
+            counts = len(registrations), len(lookups)
+            app.press_button("Review email invitation")
+            app.button_bounds("Agree and invite")
+            app.see("orchid@chatrix.test")
+            app.press_button("Cancel")
+            app.button_bounds("Review email invitation")
+            assert counts == (len(registrations), len(lookups)) and len(email_invitations) == 1
+            app.press_button("Review email invitation")
+            app.press_button("Agree and invite")
+            app.see("sent")
+            app.press_button("Close")
+            assert len(email_invitations) == 2
+            assert email_invitations[-1]["room_id"] == garden and email_invitations[-1]["address"] == "orchid@chatrix.test"
+            assert app.selected() == workshop
+            app.see("Snowdrop", left=440)
+            print("PASS: the room menu invited Orchid to Potting shed while the encrypted workshop stayed open. Cancel sent nothing and confirmation kept Snowdrop in the composer.", flush=True)
+
+            app.xdo("key", "alt+F4")
+            assert app.app.wait(timeout=15) == 0
+            config.setdefault("setting_defaults", {})["UIFeature.identityServer"] = False
+            config_file.write_text(json.dumps(config))
+            app.start()
+            app.see("Snowdrop", left=440)
+            open_room_invite()
+            app.see("disabled", left=70, right=438)
+            assert "Review email invitation" not in json.loads(app.accessible_controls())
+            app.xdo("key", "ctrl+a", "type", "@bob:chatrix.test")
+            app.button_bounds("Send invitation")
+            x, y, w, h = app.button_bounds("Close", 70, 438)
+            app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+            app.click("Potting", left=70, right=438)
+            app.button_bounds("Room info: Potting shed")
+            app.type_room_draft("/invite blocked@chatrix.test")
+            app.press_button("Send message")
+            app.see("disabled", left=440)
+            assert len(email_invitations) == 2
+            assert get("m.identity_server") == {"base_url":base, "custom":1}
+            print("PASS: UIFeature.identityServer=false blocked email invites in the form and composer. Matrix ID invites remained available and the directory stayed connected.", flush=True)
         finally:
             directory.shutdown()
             thread.join()

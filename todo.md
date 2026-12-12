@@ -366,6 +366,8 @@ All ten `--link-previews` checks pass. The explorer showed different global and 
 
 `--invite-warning` cancels `/invite` for a private profile and checks no invitation arrived. Sending the retained command again and confirming delivers the reason in the membership event. Returning to the encrypted workshop restores its draft. `--discovery` cancels an email invitation with the identity server disconnected. Confirming connects to the reviewed server and creates `m.room.third_party_invite` in the chosen room.
 
+`--discovery` also invites Orchid from the Potting shed menu while the workshop stays open. The directory receives the selected room ID and address only after confirmation. The workshop draft survives. With `UIFeature.identityServer` off, the menu and `/invite` reject email addresses but the form still accepts Matrix IDs.
+
 Element saw Chatrix's account opt-out for invitation warnings and turned warnings back on. With a local opt-out, only the first device invited Mint without prompting after restart. Resetting that override restored the prompt for Sage. The test checks the actual invitations on Synapse.
 
 `--avatar-commands` changes the account picture on the rail and the room picture on a peer's screen. Cancelling the native chooser leaves the room picture alone. Changing the room profile by media URL preserves its name, a custom membership field and the account picture.

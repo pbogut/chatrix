@@ -107,6 +107,7 @@ pub enum FramePage {
     Image(ImageTarget),
     MessageSource { room: String, row: String, session: String, source: Value },
     RoomExport { room: String, session: String, name: String },
+    EmailInvite { room: String, session: String, info: Value },
     ComposerInfo { room: String, session: String, info: Value },
 }
 
@@ -192,6 +193,27 @@ pub fn chat(
         .declarations(declarations)
         .component("AudioSeekBar", move |args, _, _| audio_seek_bar::build(args, &seek_bar))
         .component("VideoPreview", move |args, _, _| video_preview::build(args, &video_preview))
+        .async_function("reviewEmailInvite", {
+            let backend = backend.clone();
+            let frame = frame.clone();
+            move |args| {
+                let backend = backend.clone();
+                let frame = frame.clone();
+                let address = args.string(0)?.to_owned();
+                let room = args.string(1)?.to_owned();
+                let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+                Ok(async move {
+                    let info = backend.request(Command::ReviewEmailInvite { room:room.clone(), address })
+                        .await.map_err(|e| HostError::new(format!("{e:#}")))?;
+                    if backend.media.session_id().as_ref() != Some(&session) {
+                        return Err(HostError::new("session changed"));
+                    }
+                    frame.try_send(FramePage::EmailInvite { room, session, info })
+                        .map_err(|_| HostError::new("window closed"))?;
+                    Ok(HostValue::Null)
+                })
+            }
+        })
         .async_function("invitePerson", {
             let backend = backend.clone();
             move |args| {
@@ -1578,7 +1600,7 @@ pub fn account(
     let manager_dest = manager_launch.as_ref().map(|(_, _, m, screen)| json!({"api":m.api_host(),"ui":m.ui_host(),
         "widget":match screen { crate::backend::ManagerScreen::Edit { name,.. } => Some(name), _ => None }}));
     let composer_info = match &initial_page {
-        FramePage::ComposerInfo { info, .. } => host(info.clone()),
+        FramePage::ComposerInfo { info, .. } | FramePage::EmailInvite { info, .. } => host(info.clone()),
         _ => HostValue::Null,
     };
     let fingerprint_review = match &initial_page {
@@ -1588,9 +1610,10 @@ pub fn account(
     };
     let verification_backend = backend.clone();
     let email_invite = match &initial_page {
+        FramePage::EmailInvite { room, session, info } |
         FramePage::ComposerInfo { room, session, info } if info["emailInvite"].is_object() =>
-            serde_json::from_value(info["emailInvite"].clone()).ok().zip(info["command"].as_str())
-                .map(|(invite, body)| (room.clone(), session.clone(), invite, body.to_owned())),
+            serde_json::from_value(info["emailInvite"].clone()).ok()
+                .map(|invite| (room.clone(), session.clone(), invite, info["command"].as_str().map(str::to_owned))),
         _ => None,
     };
     let invite_backend = backend.clone();

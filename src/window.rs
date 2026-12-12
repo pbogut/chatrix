@@ -739,6 +739,13 @@ impl ChatWindow {
             self.frame_page = bridge::FramePage::WidgetPermission(id);
             window.activate_window();
         }
+        // A room-list invitation may target a different room than the open chat.
+        if let bridge::FramePage::EmailInvite { room, session, .. } = &self.frame_page
+            && (self.backend.media.session_id().as_ref() != Some(session)
+                || !self.backend.state.read().unwrap().rooms.iter().any(|r| r.id == *room && r.can_invite_by_email))
+        {
+            self.frame_page = bridge::FramePage::Chat;
+        }
         if let bridge::FramePage::MessageSource { room, session, .. } | bridge::FramePage::RoomExport { room, session, .. }
             | bridge::FramePage::Integrations { room, session, .. }
             | bridge::FramePage::ComposerInfo { room, session, .. } = &self.frame_page
@@ -752,6 +759,7 @@ impl ChatWindow {
                 bridge::FramePage::Image(_) => "Chatrix · Image viewer",
                 bridge::FramePage::MessageSource { .. } => "Chatrix · View source",
                 bridge::FramePage::RoomExport { .. } => "Chatrix · Export chat",
+                bridge::FramePage::EmailInvite { .. } => "Chatrix · Email invitation",
                 bridge::FramePage::ComposerInfo { .. } => "Chatrix · Command",
                 bridge::FramePage::Integrations { .. } => "Chatrix · Integrations",
                 bridge::FramePage::Stickers { .. } => "Chatrix · Stickers",

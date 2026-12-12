@@ -29,9 +29,10 @@ impl EmailInvitation {
         deployment: &crate::config::Deployment,
     ) -> Result<(String, bool)> {
         ensure!(
-            deployment.setting_defaults.third_party_id != Some(false),
+            deployment.setting_defaults.email_invites(),
             "email invitations disabled by deployment"
         );
+        ensure!(room.state() == matrix_sdk::RoomState::Joined, "join the room before inviting people");
         let (_, powers) = super::roles::read_levels(room).await?;
         ensure!(
             powers.user_can_invite(room.own_user_id()),
@@ -52,14 +53,14 @@ impl EmailInvitation {
         address: String,
         room: &matrix_sdk::Room,
         deployment: &crate::config::Deployment,
-    ) -> Result<Self> {
+    ) -> Result<Value> {
+        ensure!(is_email(&address), "enter an email address");
         let (url, connect) = Self::destination(room, deployment).await?;
         let directory = review(&url).await?;
-        Ok(Self {
-            address,
-            directory,
-            connect,
-        })
+        Ok(json!({
+            "title":format!("Email invitation to {}", room.display_name().await?),
+            "emailInvite":Self { address, directory, connect },
+        }))
     }
 
     pub(super) async fn send(
@@ -96,6 +97,11 @@ impl EmailInvitation {
         .await?;
         Ok(())
     }
+}
+
+pub(super) fn is_email(address: &str) -> bool {
+    linkify::LinkFinder::new().links(address).any(|link|
+        link.kind() == &linkify::LinkKind::Email && link.as_str() == address)
 }
 
 pub(super) struct SharingRequest {

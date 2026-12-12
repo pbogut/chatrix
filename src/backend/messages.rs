@@ -254,8 +254,7 @@ pub(super) fn composer_action(
         "invite" => {
             room_context.context("use this command in the room composer")?;
             let (user, reason) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
-            if linkify::LinkFinder::new().links(user).any(|link|
-                link.kind() == &linkify::LinkKind::Email && link.as_str() == user) {
+            if super::identity_directory::is_email(user) {
                 ensure!(reason.trim().is_empty(), "Matrix email invitations do not support a reason");
                 return Ok(ComposerAction::InviteEmail(user.into()));
             }

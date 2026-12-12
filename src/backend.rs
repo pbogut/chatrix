@@ -146,6 +146,8 @@ pub struct Room {
     pub can_open_space_settings: bool,
     #[serde(rename = "canInvite")]
     pub can_invite: bool,
+    #[serde(rename = "canInviteByEmail")]
+    pub can_invite_by_email: bool,
     pub avatar: Option<String>,
     pub topic: String,
     #[serde(rename = "formattedTopic")]
@@ -549,6 +551,7 @@ impl State {
             ("UIFeature.shareQrCode", defaults.share_qr_code),
             ("UIFeature.shareSocial", defaults.share_social),
             ("UIFeature.thirdPartyId", defaults.third_party_id),
+            ("UIFeature.identityServer", defaults.identity_server),
             ("UIFeature.advancedSettings", defaults.advanced_settings),
             ("UIFeature.timelineEnableRelativeDates", defaults.relative_dates),
             ("UIFeature.allowCreatingPublicSpaces", defaults.allow_public_spaces),
@@ -777,7 +780,8 @@ pub enum Command {
     NotificationTargets(Option<(String, bool)>),
     AccountIdentifiers(matrix_sdk::ruma::thirdparty::Medium, IdentifierEdit),
     ReviewIdentityServer(String),
-    ConfirmEmailInvite { room: String, session: String, body: String, invitation: identity_directory::EmailInvitation },
+    ReviewEmailInvite { room: String, address: String },
+    ConfirmEmailInvite { room: String, session: String, body: Option<String>, invitation: identity_directory::EmailInvitation },
     AddressSharingStatus(DirectoryReview),
     RequestAddressSharing { review: DirectoryReview, medium: matrix_sdk::ruma::thirdparty::Medium, address: String, country: String },
     PublishAddress { medium: matrix_sdk::ruma::thirdparty::Medium, address: String, code: String },
@@ -2265,7 +2269,7 @@ impl Actor {
                         dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some(),
                             "canChangeRoles":can_change_roles,
                             "widgets":self.deployment.setting_defaults.widgets != Some(false),
-                            "emailInvites":self.deployment.setting_defaults.third_party_id != Some(false),
+                            "emailInvites":self.deployment.setting_defaults.email_invites(),
                             "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty())});
                     }
                     messages::ComposerAction::DeveloperTools => {
@@ -2308,10 +2312,9 @@ impl Actor {
                         }
                     }
                     messages::ComposerAction::InviteEmail(address) => {
-                        let context = timeline.room();
-                        let invitation = identity_directory::EmailInvitation::review(address, context, &self.deployment).await?;
-                        return Ok(json!({"title":format!("Email invitation to {}", context.display_name().await?),
-                            "emailInvite":invitation, "command":body}));
+                        let mut info = identity_directory::EmailInvitation::review(address, timeline.room(), &self.deployment).await?;
+                        info["command"] = json!(body);
+                        return Ok(info);
                     }
                     messages::ComposerAction::Topic => {
                         let room = timeline.room();
@@ -3007,10 +3010,23 @@ impl Actor {
                 ensure!(self.deployment.setting_defaults.third_party_id != Some(false), "discovery disabled by deployment");
                 return Ok(serde_json::to_value(identity_directory::review(&url).await?)?);
             }
+            Command::ReviewEmailInvite { room, address } => {
+                ensure!(!account.guest, "sign in to invite people");
+                let context = client.get_room(&RoomId::parse(&room)?).context("room not found")?;
+                return identity_directory::EmailInvitation::review(address, &context, &self.deployment).await;
+            }
             Command::ConfirmEmailInvite { room, session, body, invitation } => {
+                ensure!(!account.guest, "sign in to invite people");
                 ensure!(self.handle.media.session_id().as_ref() == Some(&session), "session changed");
-                invitation.send(self.timeline(&room)?.room(), &self.deployment).await?;
-                self.record_sent_text(&room, body, None).await;
+                let context = if body.is_some() {
+                    self.timeline(&room)?.room().clone()
+                } else {
+                    client.get_room(&RoomId::parse(&room)?).context("room not found")?
+                };
+                invitation.send(&context, &self.deployment).await?;
+                if let Some(body) = body {
+                    self.record_sent_text(&room, body, None).await;
+                }
             }
             Command::AddressSharingStatus(review) => {
                 return identity_directory::sharing_status(client, &self.current_directory(client).await?, &review).await;
@@ -3802,6 +3818,8 @@ impl Actor {
                     },
                     child_links,
                     can_invite: power.user_can_invite(room.own_user_id()),
+                    can_invite_by_email: !account.guest && self.deployment.setting_defaults.email_invites()
+                        && power.user_can_invite(room.own_user_id()),
                     can_open_space_settings: room.is_space()
                         && [
                             matrix_sdk::ruma::events::StateEventType::RoomAvatar,

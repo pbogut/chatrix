@@ -91,7 +91,7 @@ declare module "chatrix" {
     activeMemberCount: number;
     /** Joined space where this user can change its avatar, name, topic or join rule. */
     canOpenSpaceSettings: boolean;
-    canManageChildren: boolean; canInvite: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
+    canManageChildren: boolean; canInvite: boolean; canInviteByEmail: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; muted: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   /** Render Matrix HTML with unrevealed spoiler spans masked. Keys belong to this version of the HTML. */
@@ -380,6 +380,8 @@ declare module "chatrix" {
   export function verifyContact(userId: string): Promise<void>;
   /** Resolves after sending. If the profile is unknown the app asks before inviting, unless warnings are disabled. */
   export function invitePerson(userId: string, roomId: string): Promise<void>;
+  /** Open the app-owned directory and address review. Only confirmation sends the invite. */
+  export function reviewEmailInvite(address: string, roomId: string): Promise<void>;
   export type ModerationAction = "kick" | "ban" | "unban";
   export function moderationActions(userId: string, roomId: string): Promise<ModerationAction[]>;
   export function moderatePerson(userId: string, roomId: string, action: ModerationAction, reason: string): Promise<void>;
