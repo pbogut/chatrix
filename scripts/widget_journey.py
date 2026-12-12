@@ -91,6 +91,28 @@ def check_chat_width(app, laptop, server, until):
     print("PASS: a maximised widget gave chat 420 px or half the available width. Dragging to 360 px survived restart. People kept its 320 px width, the second device kept its chat width and the draft survived.", flush=True)
 
 
+def check_chat_messages(app, until):
+    app.button_bounds("Choose room emoji")
+    app.send("Juniper Willow Acorn Maple")
+    app.see("Juniper", left=780)
+    app.send("Cedar")
+    app.see("Cedar", left=780)
+    name = "alice (@alice:chatrix.test)"
+    for width, start in ((1120, 780), (640, 361)):
+        app.xdo("windowsize", "--sync", app.window, width, 740)
+        app.xdo("mousemove", "--window", app.window, 140, 320)
+        until("Chat header resized", lambda: app.button_bounds("Close")[0] == width - 44)
+        x, y, _, _ = app.button_bounds(name)
+        assert x == start + 45
+        assert app.button_bounds("View sender profile: alice") == [start + 6, y + 12, 30, 30]
+        app.xdo("mousemove", "--window", app.window, x + 24, y + 33)
+        app.button_bounds("Reply")
+        assert app.button_bounds(name)[1] == y, "showing a clock rewrapped the hovered message"
+        app.xdo("mousemove", "--window", app.window, 140, 320)
+    app.xdo("windowsize", "--sync", app.window, 1120, 740)
+    print("PASS: the Chat sender and avatar used 45 px and 6 px insets at both widths. Hovering Juniper kept the message in place.", flush=True)
+
+
 def run(app, server, until, open_element, other_device):
     room = app.selected()
     headers = {"Authorization": "Bearer " + app.session()["session"]["access_token"]}
@@ -439,7 +461,7 @@ def run(app, server, until, open_element, other_device):
     app.xdo("mousemove", "--window", app.window, 1090, 31, "click", 1)
     app.button_bounds("Show chat")
     assert "Send message" not in json.loads(app.accessible_controls())
-    laptop.button_bounds("Send message")
+    check_chat_messages(laptop, until)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     app.start()

@@ -692,6 +692,8 @@ Closing Chat beside Fern hid the timeline and composer across restart. Ctrl+. br
 
 At 1120 × 740, the Chat title started at (797, 26) in both clients. Both dividers matched in dark and light themes. The 28 px Close button started at (1076, 17) in Chatrix and (1076, 18) in Element. At 640 × 740 the room controls fit to the left of Chat, the full topic hint wrapped above Invite, and Close and Chat restored the draft. Ctrl+. worked while typing and after clicking Unmaximise at both sizes.
 
+The Chat sender picture started at x=786, the name and message at x=825, and the 24 px reader button at x=1084 in both clients. At 640 px, hovering Juniper used to wrap the message onto another line. Reserving the timestamp gutter kept the sender in place. Clicking the reader picture opened Bob's receipt at both widths.
+
 When the moderator revoked posting permission while Iris held a screenshot request, Take screenshot disappeared. Chatrix rejected the late image. Restoring permission brought back Dahlia without an attachment.
 
 `--widget-permissions` also edits remembered OpenID choices and room load approvals in the explorer. Resetting the identity decision restored the prompt without losing the approved message type. Holly loaded on one device after restart. A synced denial closed the viewer and resetting both maps restored the load prompt.

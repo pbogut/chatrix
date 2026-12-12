@@ -869,29 +869,35 @@ export default class Timeline extends View {
       const highlighted = r.highlighted && r.id !== this.highlight;
       const gutter = layout === "group" && !tight;
       const wideGroup = gutter && !stateNotice;
+      const cardGroup = chatCard && layout === "group" && !encryption;
+      const cardMessage = cardGroup && !stateNotice;
       const clockSize = chatCard ? 12 + fontDelta : Math.max(9, Math.round(10 * (16 + fontDelta) / 16));
-      const clockSpace = encryption ? 46 : wideGroup || stateNotice && !compact ? 64 : compact ? 44 : 56;
-      const sideClock = layout === "group" && !(stateNotice && compact) && !(encryption && tight)
+      const clockSpace = cardGroup ? Math.max(46, Math.ceil(clockSize * (twelveHour ? 5.5 : 3.5)))
+        : encryption ? 46 : wideGroup || stateNotice && !compact ? 64 : compact ? 44 : 56;
+      const sideClock = cardGroup || layout === "group" && !(stateNotice && compact) && !(encryption && tight)
         && clockSize * (twelveHour ? 4.4 : 3) <= clockSpace;
       const hovered = this.hoveredRow === r.id || this.hoveredRow === "tools:" + r.id;
       const showTime = timestamps || layout === "irc" || index === count - 1
         || hovered || this.focusedRow === r.id || this.target === r.id;
-      const bodyTop = grouped ? 0 : 18 + senderHeight;
+      const bodyTop = grouped || stateNotice ? 0 : senderHeight + (cardMessage ? 0 : 18);
       const tools = toolRow === r.id
         && (r.message || r.poll) && (r.eventId || r.status) && (!this.target || this.mode === "Options")
         && !this.reactionPicker.target && !isGuest() && permissions();
       const withTools = line => line.relative().child(messageTools(r, tools, false, colors, t, this.toolFocus)
-        .when(wideGroup, bar => bar.right(showReadReceipts ? 112 : 32).top(bodyTop - 48)));
+        .when(wideGroup, bar => bar.right(showReadReceipts ? 112 : 32).top(bodyTop - 48))
+        .when(cardMessage, bar => bar.top(bodyTop - 48)));
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
-      const withClock = line => chatCard ? line.relative().child(div().absolute().right(18).top(2).child(clock)) : line.relative().child(div().absolute()
+      const withClock = line => cardGroup ? line.relative().child(h_flex().absolute().right(12).top(bodyTop + 2)
+        .w(clockSpace).h(stateNotice ? noticeHeight : messageHeight).items_center().justify_center().child(clock)) : line.relative().child(div().absolute()
         .left(encryption ? 18 : clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
         .top(encryption ? 26 : wideGroup ? bodyTop + 1 : grouped || stateNotice ? 2 : compact ? 23 : 35)
         .when(wideGroup, box => box.h(messageHeight).items_center()).child(clock));
       const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
       // Centre the receipt's 14 px picture on the last line of a membership notice.
       const receiptBottom = encryption ? 0 : stateNotice && !compact ? (noticeHeight - 18) / 2 : 1;
-      const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(receiptBottom).child(receipt));
+      const withReceipt = line => line.relative().child(div().absolute().right(cardGroup ? 12 : 42)
+        .bottom(cardGroup ? 0 : receiptBottom).child(receipt));
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const footer = messageFooter(r, permissions(), prefs, t, member, this.expandedReactions, this.reactionPicker.target === r.id);
       const body = v_flex().min_w(0).max_w_full()
@@ -900,7 +906,7 @@ export default class Timeline extends View {
           .when(!bubble && (highlighted || wideGroup && tools || !!r.poll), el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && (!grouped || inlineClock || !!r.status) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
-            .when(wideGroup && !grouped, line => line.min_h(senderHeight).pb(6))
+            .when((wideGroup || cardMessage) && !grouped, line => line.min_h(senderHeight).pb(6))
             .when(!grouped, line => line.child(senderName(r, name, fontDelta)))
             .when(inlineClock, line => line.child(clock))
             .when(!!r.status, line => line.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status)))))
@@ -914,6 +920,7 @@ export default class Timeline extends View {
               .when(r.edited, line => line.items_end())
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
               .when(wideGroup, line => line.pt(1).pb(3))
+              .when(cardMessage, line => line.py(2))
               .when(wideGroup && (highlighted || tools), line => line.ml(-64).pl(64).rounded(8))
               .when(wideGroup && !!tools && !highlighted, line => line.bg(colors.eventCard))
               .when(r.emote, el => el.child("* " + name))
@@ -923,7 +930,7 @@ export default class Timeline extends View {
                  .child(stateNoticeContent(r, name, currentName, t, colors, this.revealedBans))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
                  : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
-                   .when(wideGroup && bodySize !== 48, text => text.line_height(`${messageHeight}px`))
+                    .when((wideGroup || cardMessage) && bodySize !== 48, text => text.line_height(`${messageHeight}px`))
                   : div().min_w(0).text_size(bodySize).child(r.stateEventType === "m.room.tombstone" ? t("Upgraded this room.") : r.body))
               .when(r.edited, line => line.child(editedMarker(r, prefs, t)))))
             .when(r.hasPreviewLinks && !!r.eventId, el => el.child(this.linkPreviews.render(room, r, null, colors)))
@@ -936,8 +943,21 @@ export default class Timeline extends View {
             unreadThreads ??= threadActivity().find(a => a.room === room)?.roots ?? {};
             return el.child(threadSummary(r, member, unreadThreads[r.eventId], this.listWidth < 520, prefs, t));
           })
-          .when(!gutter && !!receipt, el => el.child(h_flex().child(receipt)));
+          .when(!cardGroup && !gutter && !!receipt, el => el.child(h_flex().child(receipt)));
       const size = stateNotice ? 14 : compact ? 22 : 30;
+      if (cardGroup) {
+        // Keep the right gutter even when the timestamp only appears on hover.
+        // The receipt sits below the clock, inside the row's clickable bounds.
+        return h_flex().id(r.id).relative().pl(inset).pr(12 + clockSpace)
+          .pt(stateNotice ? 3 : 0).pb((stateNotice ? 4 : 1) + (receipt ? 20 : 0))
+          .when(r.id === this.highlight, el => el.bg(colors.selected))
+          .child(body)
+          .when(!!clock, withClock)
+          .when(!!receipt, withReceipt)
+          .when(!grouped, el => el.child(div().absolute().left(stateNotice ? 26 : 20 - size / 2)
+            .top(stateNotice ? 3 : 14).child(senderAvatar(r, name, size, colors, t))))
+          .when(!!tools, withTools);
+      }
       if (wideGroup) {
         // The name and all continuations line up with the room introduction.
         // Paint the avatar after the highlight, which extends into its gutter.
@@ -958,8 +978,7 @@ export default class Timeline extends View {
            .child(h_flex().w(clockWidth).flex_none().justify_end().when(!!clock, box => box.child(clock)))
            .child(senderAvatar(r, name, ircAvatar, colors, t))
            .child(senderName(r, name, fontDelta).w(nameWidth).flex_none().justify_end().text_size(13 + fontDelta)))
-          .when(stateNotice && !encryption, el => el.pl(chatCard ? 26 : inset).when(!compact, line => line.pt(3).pb(2)))
-          .when(chatCard && sideClock && !!clock, el => el.pr(clockSpace + 18))
+           .when(stateNotice && !encryption, el => el.pl(chatCard ? 26 : inset).when(!compact, line => line.pt(3).pb(2)))
           .when(encryption, el => el.pl(tight ? 24 : 64).pr(tight ? 16 : 156))
           .when(encryption, el => el.py(compact ? 4 : 10))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size).flex_none()
