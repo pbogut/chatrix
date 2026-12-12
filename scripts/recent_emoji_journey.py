@@ -1,6 +1,7 @@
 """Use the room and thread emoji pickers and compare their account history in Element."""
 import json
 import os
+import re
 import time
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -50,6 +51,26 @@ def element(page, server, session, shot):
     expect(sunflower).to_have_css("background-color", "rgb(0, 37, 19)")
     expect(sunflower).to_have_css("border-color", "rgb(0, 122, 98)")
     assert sunflower.bounding_box()["height"] == 24
+    bob = peer_login(server)
+    tile = page.locator(".mx_EventTile").filter(has_text="Aster")
+    def reaction(key):
+        return tile.get_by_role("button").filter(has_text=re.compile(rf"^{key}\s*1$"))
+    extra = []
+    for key in "ABCDEFGHI":
+        extra.append(bob(f"rooms/{room}/send/m.reaction/extra-{key}", {"m.relates_to":{**relation, "key":key}})["event_id"])
+        if key == "H":
+            expect(tile.get_by_role("button", name="Show all", exact=True)).to_have_count(0)
+            expect(reaction("H")).to_be_visible()
+    show = tile.get_by_role("button", name="Show all", exact=True)
+    expect(show).to_be_visible()
+    expect(reaction("H")).to_have_count(0)
+    show.click()
+    expect(reaction("I")).to_be_visible()
+    shot("expanded-reactions")
+    for i, event in enumerate(extra):
+        bob(f"rooms/{room}/redact/{quote(event, safe='')}/clear-{i}", {})
+    expect(item).to_contain_text("You reacted 🌻 to Aster")
+    print("PASS: Element showed nine reactions, then eight and Show all at ten. Show all revealed the last two.", flush=True)
 
 
 def chatrix(alice, server, until, open_element):
@@ -80,6 +101,7 @@ def chatrix(alice, server, until, open_element):
     alice.xdo("key", "Escape")
     until("Escape closed the emoji picker", lambda: "Emoji category: Flags" not in json.loads(alice.accessible_controls()))
     alice.press_button("Choose room emoji")
+    until("emoji picker reopened before typing", lambda: choice("frequently used sunflower"))
     alice.xdo("type", ":-)")
     until("emoticon found a smiling face", lambda: choice("slightly smiling face"))
     alice.xdo("key", "ctrl+a")
@@ -127,6 +149,9 @@ def chatrix(alice, server, until, open_element):
     assert h == 24 and 35 <= w <= 45, (x, y, w, h)
     assert alice.color_area((0, 37, 19), f"{w}x{h}+{x}+{y}") > 300
     assert alice.color_area((0, 122, 98), f"{w}x{h}+{x}+{y}") > 25
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2)
+    alice.see("sunflower", left=440)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/sunflower-tooltip.png")
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     alice.start()
@@ -177,11 +202,37 @@ def chatrix(alice, server, until, open_element):
         events = bob(path + "/relations/" + quote(event, safe="") + "/m.annotation/m.reaction", version="v1")["chunk"]
         return {r["sender"] for r in events if r["content"]["m.relates_to"]["key"] == "Pollen"}
     until("both senders on the original message", lambda: pollen() == {session["user_id"], "@bob:chatrix.test"})
+    x, y, w, h = alice.button_bounds("Remove Pollen reaction, 2")
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2 + 2, y + h // 2)
+    def both_names():
+        words = [r["text"].lower() for r in alice.words(enlarged=True, region=(440, 800))
+                 if int(r["top"]) >= y]
+        return "bob and alice" in " ".join(words) or "alice and bob" in " ".join(words)
+    try:
+        until("Pollen tooltip names both senders", both_names)
+    finally:
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/reaction-tooltip.png")
+    alice.xdo("mousemove", "--window", alice.window, 12, 12)
     alice.focus_button("Remove Pollen reaction, 2")
     alice.xdo("key", "Return")
     until("only Bob's reaction remains", lambda: pollen() == {"@bob:chatrix.test"})
     alice.button_bounds("React with Pollen, 1")
     print("PASS: both sunflower buttons were 24 px high with the selected colors. Clicking Pollen added a second reaction. Return removed only Alice's.", flush=True)
+    for key in "ABCDEFGHI":
+        bob(path + "/send/m.reaction/pollen-" + key, {"m.relates_to":{"rel_type":"m.annotation", "event_id":event, "key":key}})
+        if key == "H":
+            alice.button_bounds("React with H, 1")
+            assert "Show all reactions" not in json.loads(alice.accessible_controls())
+    alice.button_bounds("Show all reactions")
+    choices = json.loads(alice.accessible_controls())
+    assert "React with Pollen, 1" in choices and "React with G, 1" in choices
+    assert "React with H, 1" not in choices and "React with I, 1" not in choices
+    alice.focus_button("Show all reactions")
+    alice.xdo("key", "Return")
+    alice.button_bounds("React with I, 1")
+    assert "Show all reactions" not in json.loads(alice.accessible_controls())
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-expanded-reactions.png")
+    print("PASS: Chatrix kept all nine groups and folded the tenth. Enter revealed H and I in arrival order.", flush=True)
 
     alice.enable_device_tools()
     session = alice.session()["session"]

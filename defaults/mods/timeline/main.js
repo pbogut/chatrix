@@ -566,6 +566,7 @@ export default class Timeline extends View {
     if (room !== this.room) {
       this.receivedAtEnd = navigation.received;
       this.spoilers = new Spoilers();
+      this.expandedReactions = new Set();
       this.linkPreviews = new LinkPreviews();
       this.firstIndex = 0; this.target = null; this.highlight = null; this.reveal = null;
       this.showCreation = false;
@@ -813,8 +814,8 @@ export default class Timeline extends View {
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
             .when(!!r.location, el => el.child(mapLink(r, colors)))
             .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
-           .when(!!r.eventId && Object.keys(r.reactions).length > 0, el => el.child(
-             reactionButtons(r, reactionRoom ??= rooms().find(item => item.id === room), prefs, t)))
+           .when(!!r.eventId && r.reactionGroups.length > 0, el => el.child(
+             reactionButtons(r, reactionRoom ??= rooms().find(item => item.id === room), prefs, t, member, this.expandedReactions)))
           .when(!gutter && !!receipt, el => el.child(h_flex().child(receipt)));
       const size = stateNotice ? 14 : compact ? 22 : 30;
       if (wideGroup) {
@@ -919,6 +920,11 @@ export default class Timeline extends View {
                    return;
                  }
                   if (seekWithArrow(room, id)) return;
+                  if (id.startsWith("show-reactions:")) {
+                    this.expandedReactions.add(id.slice("show-reactions:".length));
+                    cx.notify();
+                    return;
+                  }
                   if (id.startsWith("reaction:")) {
                     markerAction(cx, () => activateReaction(room, id), false);
                     return;

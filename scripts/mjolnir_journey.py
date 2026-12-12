@@ -22,6 +22,11 @@ def policies(alice, bob, api, until):
     bob.send("Valerian")
     alice.see("Valerian", left=440)
     until("encrypted preview before applying the rule", lambda: "Valerian" in sidebar())
+    valerian = bob.see("Valerian", left=440)
+    bob.xdo("mousemove", "--window", bob.window, int(valerian["left"]) + 4, int(valerian["top"]) + 4, "click", 3)
+    bob.press_button("React")
+    bob.press_button("React with thumbs up")
+    alice.button_bounds("React with 👍, 1")
 
     def labs():
         alice.xdo("key", "ctrl+comma")
@@ -54,6 +59,7 @@ def policies(alice, bob, api, until):
     until("matching body hidden", lambda: hidden("Valerian"))
     alice.click("Reveal", left=440)
     alice.see("Valerian", left=440)
+    assert "React with 👍, 1" not in json.loads(alice.accessible_controls())
     assert {"Valerian", "Welcome", "bob:"}.isdisjoint(sidebar())
     bob.send("Horehound")
     bob.see("Horehound", left=440)
@@ -68,6 +74,8 @@ def policies(alice, bob, api, until):
     assert "Horehound" not in sidebar()
     api(bob, rule, "PUT", {})
     alice.see("Horehound", left=440)
+    alice.button_bounds("React with 👍, 1")
+    print("PASS: revealing Valerian kept Bob's reaction hidden until the publisher removed the rule.", flush=True)
     until("preview restored on remote rule removal", lambda: "Horehound" in sidebar())
     print("PASS: the room list kept the moderated message hidden after a timeline reveal and restart. Removing the rule restored the latest preview.", flush=True)
     server_rule = rule.replace("m.policy.rule.user", "org.matrix.mjolnir.rule.server")

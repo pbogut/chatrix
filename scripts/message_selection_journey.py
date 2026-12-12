@@ -207,6 +207,15 @@ def run(alice, bob, until, server):
     alice.button_bounds("React with 👍, 1", 800, 1120)
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: the thread button toggled Alice's reaction on the reply and kept Bob's reaction and the room draft.", flush=True)
+    for key in "ABCDEFGHI":
+        api("/send/m.reaction/group-" + key, {"m.relates_to":{"rel_type":"m.annotation", "event_id":reply_id, "key":key}})
+    x, y, w, h = alice.button_bounds("Show all reactions", 800, 1120)
+    assert "React with I, 1" not in json.loads(alice.accessible_controls())
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+    alice.button_bounds("React with I, 1", 800, 1120)
+    assert "Show all reactions" not in json.loads(alice.accessible_controls())
+    alice.see("RoomDraft", left=440, right=800)
+    print("PASS: Show all expanded the reply's ten reactions in the thread without changing the room draft.", flush=True)
     thread_menu("View source")
     alice.press_button("Copy event ID")
     assert clipboard() == reply_id

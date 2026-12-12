@@ -207,6 +207,13 @@ struct Reader {
     timestamp: Option<u64>,
 }
 
+#[derive(Clone, Serialize)]
+struct ReactionGroup {
+    key: String,
+    shortcode: Option<&'static str>,
+    senders: Vec<String>,
+}
+
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
@@ -254,6 +261,7 @@ pub struct Row {
     pub thread_root: Option<String>,
     pub poll: Option<polls::Poll>,
     pub reactions: std::collections::BTreeMap<String, usize>,
+    reaction_groups: Vec<ReactionGroup>,
     pub own_reactions: Vec<String>,
     pub failed_reaction_count: usize,
     pub read_by: Vec<String>,
@@ -4372,15 +4380,19 @@ pub(crate) fn row(
         row.read_receipts.sort_by_key(|r| std::cmp::Reverse(r.timestamp));
         row.event_id = e.event_id().map(ToString::to_string);
         row.failed_reaction_count = messages::failed_reactions(e, user).count();
-        row.own_reactions = e.reactions().iter()
-            .filter(|(_, users)| users.contains_key(user))
-            .map(|(key, _)| key.clone())
-            .collect();
-        row.reactions = e
-            .reactions()
-            .iter()
-            .map(|(key, users)| (key.clone(), users.len()))
-            .collect();
+        // Keep the SDK's insertion order for equal counts. A JS object can
+        // reorder keys that look like integers, even with ordered JSON.
+        for (key, users) in e.reactions().iter() {
+            if users.contains_key(user) {
+                row.own_reactions.push(key.clone());
+            }
+            row.reactions.insert(key.clone(), users.len());
+            row.reaction_groups.push(ReactionGroup {
+                key: key.clone(),
+                shortcode: emojis::get(key).and_then(|emoji| emoji.shortcode()),
+                senders: users.keys().map(ToString::to_string).collect(),
+            });
+        }
         row.reply_to = e.content().in_reply_to().map(|r| r.event_id.to_string());
         row.thread_root = e.content().thread_root().map(|id| id.to_string());
         row.related_event = e.original_json().and_then(messages::related_event);

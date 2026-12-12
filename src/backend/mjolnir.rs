@@ -42,23 +42,41 @@ impl State {
     }
 
     pub fn display_row_in<'a>(&self, room: &str, row: &'a Row) -> Cow<'a, Row> {
-        if !(row.message || row.poll.is_some() || matches!(row.notice, super::timeline_filter::Notice::HiddenEvent))
-            || !self.hidden_by_policy(room, &row.sender, row.event_id.as_deref())
+        if (row.message || row.poll.is_some() || matches!(row.notice, super::timeline_filter::Notice::HiddenEvent))
+            && self.hidden_by_policy(room, &row.sender, row.event_id.as_deref())
         {
+            return Cow::Owned(Row {
+                id: row.id.clone(),
+                event_id: row.event_id.clone(),
+                sender: row.sender.clone(),
+                name: row.name.clone(),
+                timestamp: row.timestamp,
+                thread_root: row.thread_root.clone(),
+                own: row.own,
+                hidden_by_policy: true,
+                body: "Message hidden by a moderation rule".into(),
+                ..Default::default()
+            });
+        }
+        if row.reaction_groups.is_empty() || (self.ignored_users.is_empty() && !self.mjolnir_enabled()) {
             return Cow::Borrowed(row);
         }
-        Cow::Owned(Row {
-            id: row.id.clone(),
-            event_id: row.event_id.clone(),
-            sender: row.sender.clone(),
-            name: row.name.clone(),
-            timestamp: row.timestamp,
-            thread_root: row.thread_root.clone(),
-            own: row.own,
-            hidden_by_policy: true,
-            body: "Message hidden by a moderation rule".into(),
-            ..Default::default()
-        })
+        // Revealing the message does not reveal other people's reactions.
+        let hidden = |id: &String| self.ignored_users.contains(id) || self.hidden_by_policy(room, id, None);
+        if !row.reaction_groups.iter().any(|g| g.senders.iter().any(hidden)) {
+            return Cow::Borrowed(row);
+        }
+        let mut visible = row.clone();
+        visible.reaction_groups.retain_mut(|group| {
+            group.senders.retain(|id| !hidden(id));
+            !group.senders.is_empty()
+        });
+        visible.reactions = visible.reaction_groups.iter()
+            .map(|group| (group.key.clone(), group.senders.len())).collect();
+        if hidden(&self.user) {
+            visible.own_reactions.clear();
+        }
+        Cow::Owned(visible)
     }
 }
 

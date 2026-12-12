@@ -277,6 +277,7 @@ export default class Members extends View {
         this.reply.set_placeholder(t(unencrypted ? "Reply to unencrypted thread…" : "Reply to thread…"));
         if (previousRoot !== thread.root || this.replyRoom !== room.id) {
           this.spoilers = new Spoilers();
+          this.expandedReactions = new Set();
           this.linkPreviews = new LinkPreviews();
           this.hoveredReply = this.focusedReply = this.highlightReply = this.revealReply = null;
         }
@@ -399,8 +400,8 @@ export default class Members extends View {
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
                 .when(!!row.location, el => el.child(mapLink(row, colors)))
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
-             .when(!!row.eventId && !row.hiddenByPolicy && Object.keys(row.reactions).length > 0,
-               el => el.child(reactionButtons(row, room, prefs, t)))
+             .when(!!row.eventId && !row.hiddenByPolicy && row.reactionGroups.length > 0,
+               el => el.child(reactionButtons(row, room, prefs, t, id => people.find(m => m.id === id), this.expandedReactions)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
@@ -423,6 +424,11 @@ export default class Members extends View {
                   return;
                 }
                  if (seekWithArrow(room.id, key)) return;
+                 if (key.startsWith("show-reactions:")) {
+                   this.expandedReactions.add(key.slice("show-reactions:".length));
+                   cx.notify();
+                   return;
+                 }
                  if (key.startsWith("reaction:")) { this.run(cx, () => activateReaction(room.id, key)); return; }
                  if (key.startsWith("time:")) {
                    this.highlightReply = this.revealReply = key.slice(5);
