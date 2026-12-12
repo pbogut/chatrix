@@ -1066,9 +1066,11 @@ def run(app, server, until, stop):
                    ("Send message", "Attach a file", "Room info", "Open room settings", "Search this room")), controls
     app.xdo("windowsize", "--sync", app.window, 640, 740)
     app.button_bounds("Play preview video: AutoplayReturnClip.mp4")
+    grip = json.loads(app.accessible_controls("--splitter-bounds", "Resize rooms"))
+    assert grip == [68, 0, 14, 740], grip
     for label in ("Refresh preview history", "Close room preview", "Load earlier preview messages"):
         x, _, width, _ = app.button_bounds(label)
-        assert 84 <= x and x + width <= 640, (label, x, width)
+        assert grip[0] + grip[2] <= x and x + width <= 640, (label, x, width)
     app.press_button("Refresh preview history")
     app.button_bounds("Play preview video: AutoplayReturnClip.mp4")
     app.run("import", "-window", app.window, str(artifacts / "narrow-preview.png"))
