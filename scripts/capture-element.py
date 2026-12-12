@@ -517,7 +517,8 @@ def capture(root, output, mode):
                         return
                     if mode == "--keyboard":
                         later = page.get_by_role("button", name="Later", exact=True)
-                        page.add_locator_handler(later, lambda: later.click())
+                        # Dismiss the session toast without moving focus out of the F6 cycle.
+                        page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
                         composer.focus()
                         landmarks = [
