@@ -40,6 +40,30 @@ pub struct Activity {
     preview: String,
     preview_sender: Option<String>,
     preview_emote: bool,
+    #[serde(skip)]
+    preview_author: Option<matrix_sdk::ruma::OwnedUserId>,
+}
+
+impl super::State {
+    pub fn display_rooms(&self) -> Value {
+        if self.ignored_users.is_empty() && !self.mjolnir_enabled() {
+            return json!(self.rooms);
+        }
+        // Check at the mod boundary: a rule can change without another message.
+        // A reveal in the timeline doesn't reveal anything in the sidebar.
+        self.rooms.iter().map(|room| {
+            let mut summary = json!(room);
+            if let Some(author) = &room.activity.preview_author
+                && (self.ignored_users.iter().any(|id| id == author.as_str())
+                    || self.hidden_by_policy(&room.id, author.as_str(), None))
+            {
+                summary["preview"] = json!("");
+                summary["previewSender"] = Value::Null;
+                summary["previewEmote"] = json!(false);
+            }
+            summary
+        }).collect()
+    }
 }
 
 impl Activity {
@@ -112,9 +136,9 @@ impl Activity {
         let preview_emote = kind == "m.room.message" && message["msgtype"] == "m.emote";
         let preview_sender = if !preview.is_empty()
             && kind != "m.room.encrypted"
-            && let Some(id) = sender.filter(|id| preview_emote || id != room.own_user_id())
+            && let Some(id) = sender.as_deref().filter(|id| preview_emote || *id != room.own_user_id())
         {
-            Some(Self::sender_name(room, &id).await)
+            Some(Self::sender_name(room, id).await)
         } else {
             None
         };
@@ -127,6 +151,7 @@ impl Activity {
             favourite: room.is_favourite(),
             low_priority: room.is_low_priority(),
             timestamp,
+            preview_author: sender,
             preview_sender,
             preview_emote,
             preview: preview

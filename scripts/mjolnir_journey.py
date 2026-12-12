@@ -14,8 +14,14 @@ def policies(alice, bob, api, until):
     content = {"recommendation":"m.ban","reason":"Orchard list","entity":"@b?b:*"}
     api(bob, rule, "PUT", content)
     api(alice, settings, "PUT", {"org.example.keep":7})
+    alice.all_rooms()
+    alice.press_button("Room Options")
+    alice.press_button("Show message previews: off")
+    def sidebar():
+        return {r["text"] for r in alice.words(enlarged=True, region=(68, 438))}
     bob.send("Valerian")
     alice.see("Valerian", left=440)
+    until("encrypted preview before applying the rule", lambda: "Valerian" in sidebar())
 
     def labs():
         alice.xdo("key", "ctrl+comma")
@@ -48,6 +54,7 @@ def policies(alice, bob, api, until):
     until("matching body hidden", lambda: hidden("Valerian"))
     alice.click("Reveal", left=440)
     alice.see("Valerian", left=440)
+    assert {"Valerian", "Welcome", "bob:"}.isdisjoint(sidebar())
     bob.send("Horehound")
     bob.see("Horehound", left=440)
     alice.see("Reveal", left=440)
@@ -58,8 +65,11 @@ def policies(alice, bob, api, until):
     alice.see("Valerian", left=440)
     alice.see("Reveal", left=440)
     assert hidden("Horehound")
+    assert "Horehound" not in sidebar()
     api(bob, rule, "PUT", {})
     alice.see("Horehound", left=440)
+    until("preview restored on remote rule removal", lambda: "Horehound" in sidebar())
+    print("PASS: the room list kept the moderated message hidden after a timeline reveal and restart. Removing the rule restored the latest preview.", flush=True)
     server_rule = rule.replace("m.policy.rule.user", "org.matrix.mjolnir.rule.server")
     api(bob, server_rule, "PUT", {**content, "entity":"*.test","recommendation":"org.matrix.mjolnir.ban"})
     alice.see("Reveal", left=440)

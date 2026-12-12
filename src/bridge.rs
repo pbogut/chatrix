@@ -686,7 +686,7 @@ pub fn chat(
                 "profile" => json!(s.profile),
                 "contacts" => json!(s.contacts),
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
-                "rooms" => json!(s.rooms),
+                "rooms" => s.display_rooms(),
                 "otherRooms" => json!(s.other_rooms),
                 "members" => {
                     let limit = if args.len() == 0 { s.members.len() } else {
