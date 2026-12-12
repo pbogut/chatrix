@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use tokio::{sync::mpsc, task::JoinHandle};
 
 const EVENT: &str = "im.vector.room.read_pins";
+pub(super) const PIN_LIMIT: usize = 100;
 
 enum Read {
     List(Vec<OwnedEventId>),
@@ -37,7 +38,7 @@ impl PinReads {
     }
 
     pub(super) fn opened(&self, room: &Room) {
-        let ids: Vec<_> = room.pinned_event_ids().unwrap_or_default().into_iter().take(100).collect();
+        let ids: Vec<_> = room.pinned_event_ids().unwrap_or_default().into_iter().take(PIN_LIMIT).collect();
         if !ids.is_empty() {
             let _ = self.tx.send((room.clone(), Read::List(ids)));
         }

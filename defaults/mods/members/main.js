@@ -1,7 +1,7 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix";
-import { Button, Toggle, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar, ScrollHandle } from "gpui-base";
+import { Button, Toggle, Popup, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar, ScrollHandle } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
 import { Spoilers, plainMessage } from "./spoilers.js";
@@ -42,6 +42,7 @@ export default class Members extends View {
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
     this.optionItems = Array.from({length:4}, () => cx.focus_handle());
     this.pinCancel = cx.focus_handle();
+    this.pinTrigger = cx.focus_handle();
     cx.bind_keys([{keystroke:"escape", action:"cancel-pin-action", context:"PinAction"}]);
     this.threadScroll = ScrollHandle.new();
     this.closeReaders = cx.focus_handle();
@@ -138,12 +139,21 @@ export default class Members extends View {
     }
     actions.push(["Copy link to thread", "permalink", cx => this.run(cx, async task =>
       task.write_to_clipboard(await threadLink(room, root)))]);
-    return this.panelMenu("thread-options", t("Thread options"), open, toggle, actions, prefs, t);
+    return Popover.new("thread-options").open(open).on_open_change(toggle).anchor("top_right").track_focus(this.optionItems[0])
+      .trigger(this.panelButton("more", t("Thread options"), prefs.colors, (cx, event) => {
+        if (event.source !== "mouse") toggle(!open, cx);
+      }, "open-thread-options").when(open, el => el.bg(prefs.colors.field)))
+      .content(this.panelChoices(actions, cx => toggle(false, cx), prefs, t));
   }
-  panelMenu(id, label, open, toggle, actions, {colors, fontDelta}, t, size = 28) {
-    const menu = v_flex().min_w(191).rounded(12).shadow_lg().bg(colors.panel).text_color(colors.text)
+  panelChoices(actions, close, {colors, fontDelta}, t) {
+    return v_flex().min_w(191).rounded(12).shadow_lg().bg(colors.panel).text_color(colors.text)
       .border(1).border_color(colors.border)
       .on_key_down((event, cx) => {
+        if (event.key === "escape" || event.key === "tab") {
+          close(cx);
+          cx.stop_propagation();
+          return;
+        }
         if (!["home", "end", "up", "down"].includes(event.key)) return;
         const last = actions.length - 1;
         const current = this.optionItems.findIndex(item => item.is_focused());
@@ -157,21 +167,15 @@ export default class Members extends View {
         .when(i === 0, el => el.rounded_t(11)).when(i === actions.length - 1, el => el.rounded_b(11))
         .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
         .when(icon === "delete", el => el.border_t(1).border_color(colors.border).text_color(colors.critical))
-        .on_click((_, cx) => { toggle(false, cx); action(cx); })
+        .on_click((_, cx) => { close(cx); action(cx); })
         .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16)).child(t(label))));
-    return Popover.new(id).open(open).on_open_change(toggle).anchor("top_right").track_focus(this.optionItems[0])
-      .trigger(this.panelButton("more", label, colors, (cx, event) => {
-        if (event.source !== "mouse") toggle(!open, cx);
-      }, "open-" + id).w(size).h(size).when(open, el => el.bg(colors.field)))
-      .content(menu);
   }
-  pinTile(room, row, canUnpin, prefs, t) {
-    const {colors, fontDelta, lowBandwidth} = prefs;
-    const name = contactLabel(row.sender) || row.name || row.sender;
-    const open = this.pinOptions === row.eventId;
-    const toggle = (show, cx) => {
-      if (!show && this.pinOptions !== row.eventId) return;
-      this.pinOptions = show ? row.eventId : null;
+  pinMenu(room, row, canUnpin, prefs, t) {
+    const anchor = this.pinOptions;
+    const close = (cx, restore = true) => {
+      if (this.pinOptions !== anchor) return;
+      this.pinOptions = null;
+      if (restore) this.pinTrigger.focus();
       cx.notify();
     };
     const actions = [["View in timeline", "visible", cx => this.run(cx, () => openTimelineEvent(room.id, row.eventId))]];
@@ -191,6 +195,13 @@ export default class Members extends View {
         }]);
       }
     }
+    return Popup.new("pin-menu", div()).absolute().anchor("top_right")
+      .anchor_position(anchor.x + anchor.width, anchor.y + anchor.height + 4)
+      .content(this.panelChoices(actions, close, prefs, t).on_mouse_down_out((_, cx) => close(cx, false)));
+  }
+  pinTile(room, row, prefs, t) {
+    const {colors, fontDelta, lowBandwidth} = prefs;
+    const name = contactLabel(row.sender) || row.name || row.sender;
     const html = row.formattedBody;
     const asset = row.image && (row.sticker || row.attachment && !row.attachment.video)
       && mediaPreviewVisible(room.id, row.sender, row.eventId) && pictureAsset(row, false, prefs.autoplayGifs);
@@ -201,23 +212,27 @@ export default class Members extends View {
         .child(h_flex().items_center().gap(4)
           .child(div().id("pin-sender-" + row.id).tooltip(name).truncate().min_w(0).flex_1()
             .font_semibold().text_color(avatarFallback(row.sender, name).foreground).child(name))
-          .child(this.panelMenu("pin-options-" + row.id, t("Open menu"), open, toggle, actions, prefs, t, 24)))
-        .when(!!asset, el => el.child(picture(asset, row, false, {
-          label:t("Open pinned image: {name}", {name:row.body}), accent:colors.accent,
-          open:() => openImage(room.id, row.eventId),
-        })))
+          .child(Button.new("pin-options-" + row.id).item_action("options:" + row.id, true)
+            .accessibility_label(t("Open menu")).tooltip(t("Open menu")).cursor_pointer()
+            .w(24).h(24).flex_none().rounded(12).items_center().justify_center().text_color(colors.muted)
+            .when(this.pinFocus === row.id, el => el.track_focus(this.pinTrigger))
+            .when(this.pinOptions?.id === row.id, el => el.bg(colors.field))
+            .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
+            .child(svg("shipped/icons/more.svg").w(20).h(20))))
+        .when(!!asset, el => el.child(picture(asset, row, false,
+          t("Open pinned image: {name}", {name:html ? row.attachment.name : row.body}))))
         .when(!!caption, el => el.child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
           .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body)))
         .when(!!row.threadRoot && !isGuest() && !row.hiddenByPolicy, el => el.child(
           Button.new("pin-thread-" + row.id).accessibility_label(t("Reply to a thread message"))
             .cursor_pointer().justify_start().items_center().gap(8).text_size(13 + fontDelta).text_color(colors.muted)
             .focus(b => b.bg(colors.selected)).hover(b => b.text_color(colors.text))
-            .on_click((_, cx) => this.run(cx, () => openTimelineEvent(room.id, row.eventId)))
+            .item_action("thread:" + row.id)
             .child(svg("shipped/icons/threads.svg").w(20).h(20))
             .child(div().underline().child(t("Reply to a thread message")))))
         .when(row.hiddenByPolicy, el => el.child(Button.new("reveal-" + row.id).accessibility_label("Reveal message")
           .cursor_pointer().text_color(colors.accent).child("Reveal message")
-          .on_click((_, cx) => this.run(cx, () => revealPolicyMessage(room.id, row.eventId))))));
+          .item_action("reveal:" + row.id))));
   }
   emptyPanel({colors, fontDelta}, icon, title, hint) {
     return v_flex().flex_none().items_center().gap(16).px(4).py(16)
@@ -366,7 +381,7 @@ export default class Members extends View {
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     if (roomListPage().linkedRoom) return root.child("Join the previewed room to view its details.");
     const room = rooms().find(r => r.id === selectedRoom());
-    if (roomPanel() !== "pins" || !room?.pinnedEvents.includes(this.pinOptions)) this.pinOptions = null;
+    if (roomPanel() !== "pins") this.pinOptions = this.pinFocus = null;
     if (roomPanel() !== "pins" || this.pinAction?.room !== room?.id || guest) this.pinAction = null;
     if (roomPanel() !== "pins" || this.unpinReview?.room !== room?.id || !room?.canPin || guest) this.unpinReview = null;
     if (roomPanel() !== "extensions" || room?.id !== this.removeWidget?.room) this.removeWidget = null;
@@ -912,9 +927,8 @@ export default class Members extends View {
         .when(!threads.loading && threads.more, el => el.child(button("more-threads", threads.error ? "Retry" : "More threads", () => loadMoreThreads(room.id))));
     }
     if (roomPanel() === "pins" && room) {
-      const pins = pinnedMessages().filter(r => r.eventId && room.pinnedEvents.includes(r.eventId))
-        .sort((a, b) => a.timestamp - b.timestamp);
-      const count = room.pinnedEvents.length;
+      const pins = pinnedMessages().sort((a, b) => a.timestamp - b.timestamp);
+      const count = Math.min(room.pinnedEvents.length, 100);
       const title = count === 0 ? t("Pinned messages") : count === 1 ? t("1 Pinned message") : t("{count} Pinned messages", {count});
       const canUnpin = !guest && room.canPin;
       const target = pins.find(r => r.id === this.pinAction?.id);
@@ -923,18 +937,35 @@ export default class Members extends View {
       const action = this.pinAction;
       const dismiss = cx => { this.pinAction = null; cx.notify(); };
       const review = this.unpinReview;
+      const menu = pins.find(r => r.id === this.pinOptions?.id);
+      if (!menu) this.pinOptions = null;
       const cancel = cx => { this.unpinReview = null; this.unpinButton.focus(); cx.notify(); };
       return root.pt(0).pb(0)
         .child(this.panelHeader(prefs, t, title))
-        .child(v_flex().id("pins-scroll").flex_1().min_h(0).overflow_y_scrollbar().p(4)
+        .when(!pins.length, root => root.child(v_flex().flex_1().min_h(0).p(4)
           .when(!count, el => el.child(div().flex_1()).child(this.emptyPanel(prefs, "pin",
             t("Pin important messages so that they can be easily discovered"),
             t("Select a message and choose “{action}” to include it here.", {action:t("Pin")}))).child(div().flex_1()))
-          .when(count > 0 && !pins.length, el => el.child(div().text_color(colors.muted).child(t("Loading pinned messages…"))))
-          .when(!!pins.length, el => el.py(16).gap(24).children(pins.flatMap((r, i) => {
-            const tile = this.pinTile(room, r, canUnpin && !review, prefs, t);
-            return i ? [div().flex_none().h(1).bg(colors.border), tile] : [tile];
-          }))))
+          .when(count > 0, el => el.child(div().text_color(colors.muted).child(t("Loading pinned messages…"))))))
+        .when(!!pins.length, el => el.child(list("pins-" + room.id, pins.length, i => pins[i].id, i =>
+          v_flex().px(4).pt(i ? 24 : 16).pb(i + 1 === pins.length ? 16 : 0)
+            .when(i > 0, tile => tile.child(div().flex_none().h(1).mb(24).bg(colors.border)))
+            .child(this.pinTile(room, pins[i], prefs, t)))
+          .flex_1().min_h(0).on_item_click((key, cx, bounds) => {
+            if (selectedRoom() !== room.id || roomPanel() !== "pins") return;
+            if (key.startsWith("open-image:")) return openImage(room.id, key.slice(11));
+            const id = key.slice(key.indexOf(":") + 1);
+            const row = pins.find(r => r.id === id);
+            if (!row) return;
+            if (key.startsWith("options:")) {
+              this.pinFocus = id;
+              this.pinOptions = {id, ...bounds};
+              this.optionItems[0].focus();
+              cx.notify();
+            } else if (key.startsWith("thread:")) this.run(cx, () => openTimelineEvent(room.id, row.eventId));
+            else if (key.startsWith("reveal:")) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
+          })))
+        .when(!!menu, el => el.child(this.pinMenu(room, menu, canUnpin && !review, prefs, t)))
         .when(!!this.error, el => el.child(div().text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))
         .when(!!action, el => el.child(v_flex().flex_none().p(12).gap(8).bg(colors.eventCard)
           .key_context("PinAction").on_action("cancel-pin-action", (_, cx) => dismiss(cx))
@@ -1007,7 +1038,7 @@ export default class Members extends View {
             }))))
           .child(section().child(entry("people", t("People"), () => showRoomPanel("people"), people.length))
             .child(entry("threads", t("Threads"), () => showRoomPanel("threads")))
-            .child(entry("pins", t("Pinned messages"), () => showRoomPanel("pins"), room.pinnedEvents.length))
+            .child(entry("pins", t("Pinned messages"), () => showRoomPanel("pins"), Math.min(room.pinnedEvents.length, 100)))
             .child(entry("files", t("Files"), () => showRoomPanel("files")))
             .when(!!roomWidgets(), el => el.child(entry("extensions", t("Extensions"), () => showRoomPanel("extensions"), roomWidgets().items.length))))
           .child(section().child(entry("copy-link", "Copy link", cx =>

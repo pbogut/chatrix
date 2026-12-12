@@ -71,6 +71,11 @@ def run(app, server, until):
     # There is a separate menu for each pin. The oldest message is first.
     x, _, w, h = app.button_bounds("Open menu", 800, 1120)
     assert (w, h) == (24, 24), (x, w, h)
+    app.focus_button("Open menu")
+    app.xdo("key", "Return")
+    app.button_bounds("View in timeline", 800, 1120)
+    app.xdo("key", "Escape")
+    until("pin menu restored focus", lambda: "Open menu" in json.loads(app.accessible_controls("--focused")))
     app.xdo("mousemove", "--window", app.window, x + w // 2, 92, "click", 1)
     app.button_bounds("View in timeline", 800, 1120)
     snapshot("pin-menu")
@@ -279,3 +284,37 @@ def run(app, server, until):
     assert image not in json.loads(app.accessible_controls())
     app.see("PinDraft", left=440, right=800)
     print("PASS: the 200 by 150 pin opened the original photo. Hide preview and reset applied to both panels. Redaction closed the viewer and kept PinDraft.", flush=True)
+
+    missing = "$inaccessible:chatrix.test"
+    pins(missing)
+    until("missing pin cleared the old list and banner", lambda:
+          {newest, older, "Open menu", "Unpin all messages"}.isdisjoint(json.loads(app.accessible_controls())))
+    app.see("Loading", left=800)
+    assert state()["pinned"] == [missing]
+    print("PASS: an inaccessible pin cleared the old banner and tiles without changing room state.", flush=True)
+    def plant(name):
+        return put("/send/m.room.message/" + name, {"msgtype":"m.text", "body":name})
+    ids = [first, missing] + [plant("Bud" + str(i)) for i in range(97)] + [plant("Yarrow")]
+    extra = plant("Zinnia")
+    pins(*ids, extra)
+    until("first 100 state IDs marked read", lambda: seen() == {"event_ids":ids, **keep})
+    until("last included pin is newest in banner", lambda: banner("Yarrow"))
+    app.see("100", left=800)
+    app.see("Juniper", left=800)
+    snapshot("pin-limit")
+    app.xdo("mousemove", "--window", app.window, 975, 390, "click", "--repeat", 240, "--delay", 15, 5)
+    app.see("Yarrow", left=800)
+    assert not any(w["text"] == "Zinnia" for w in app.words(region=(800,1120)))
+    snapshot("pin-limit-end")
+    app.press_button("Unpin all messages")
+    app.button_bounds("Continue")
+    pins(*ids, late)
+    assert state()["pinned"] == ids + [late]
+    app.press_button("Continue")
+    app.see("changed", left=800)
+    assert state()["pinned"] == ids + [late]
+    app.button_bounds("Unpin all messages")
+    pins(*ids[1:], extra)
+    until("Zinnia entered the first 100", lambda: banner("Zinnia") and seen()["event_ids"] == ids[1:] + [extra])
+    app.see("PinDraft", left=440, right=800)
+    print("PASS: the panel counted the first 100 IDs including a missing pin. Changing ID 101 invalidated Unpin all. Removing Juniper brought Zinnia into the banner and read list.", flush=True)

@@ -422,9 +422,19 @@ pub enum RoomPanel {
 }
 
 impl State {
+    // The pinned timeline can lag behind room state during a fetch, or
+    // retain its previous rows if none of the new pins can be loaded.
+    pub fn loaded_pins(&self) -> impl Iterator<Item = &Arc<Row>> {
+        let ids = self.rooms.iter().find(|room| room.id == self.selection.room)
+            .map(|room| room.pinned_events.as_slice()).unwrap_or_default();
+        let ids = &ids[..ids.len().min(pin_reads::PIN_LIMIT)];
+        self.pinned_rows.iter().filter(move |r| r.event_id.as_ref().is_some_and(|id| ids.contains(id))
+            && !self.ignored_users.contains(&r.sender))
+    }
+
     pub fn pinned_previews(&self) -> Value {
-        let mut pins: Vec<_> = self.pinned_rows.iter().filter(|row| row.event_id.is_some()
-            && !self.hidden_preview_sender(&self.selection.room, &row.sender)).collect();
+        let mut pins: Vec<_> = self.loaded_pins()
+            .filter(|row| !self.hidden_by_policy(&self.selection.room, &row.sender, None)).collect();
         pins.sort_by_key(|row| row.timestamp);
         Value::Array(pins.into_iter().map(|row| json!({
             "eventId": row.event_id, "body": row.pin_preview, "threadRoot": row.thread_root,
@@ -542,10 +552,10 @@ impl State {
         }
         self.rows
             .iter()
-            .chain(&self.pinned_rows)
+            .chain(self.loaded_pins())
             .chain(self.conversation.iter().flat_map(|c| &c.rows))
             .find(|r| r.event_id.as_deref() == Some(event))
-            .filter(|r| !self.hidden_by_policy(room, &r.sender, Some(event)))
+            .filter(|r| !self.ignored_users.contains(&r.sender) && !self.hidden_by_policy(room, &r.sender, Some(event)))
             .map(AsRef::as_ref)
     }
 
@@ -1554,6 +1564,11 @@ impl Actor {
     async fn attach(&mut self, account: Arc<Account>) {
         let guest = account.guest;
         let client = account.client.clone();
+        if let Some(cache) = client.event_cache() {
+            let mut config = cache.config_mut();
+            config.max_pinned_events_to_load = pin_reads::PIN_LIMIT;
+            config.max_pinned_events_concurrent_requests = 10;
+        }
         // Keep local echoes in the SDK store until the first successful sync,
         // including messages composed before an offline restart.
         client.send_queue().set_enabled(false).await;

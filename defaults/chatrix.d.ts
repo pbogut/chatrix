@@ -363,6 +363,7 @@ declare module "chatrix" {
   export function openStickerPicker(roomId: string, threadRoot?: string | null): void;
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
+  /** Available rows among the first 100 IDs in Room.pinnedEvents. */
   export function pinnedMessages(): Row[];
   /** Fails if the room's pin list changed after confirmation was requested. */
   export function unpinAllMessages(roomId: string, expectedEventIds: string[]): Promise<void>;

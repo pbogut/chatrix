@@ -189,7 +189,7 @@ impl Actor {
                 s.selection.room == room
                     && s.rows
                         .iter()
-                        .chain(&s.pinned_rows)
+                        .chain(s.loaded_pins())
                         .chain(s.conversation.iter().flat_map(|c| &c.rows))
                         .any(|r| r.event_id.as_ref() == Some(&event)
                             && s.hidden_by_policy(&room, &r.sender, Some(&event))),

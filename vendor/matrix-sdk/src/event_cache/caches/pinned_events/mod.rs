@@ -641,6 +641,10 @@ impl PinnedEventsCache {
             }
         };
 
+        // Subscribe before the first fetch so a pin change during that fetch
+        // doesn't have to wait for another room update.
+        let mut stream = room.pinned_event_ids_stream();
+
         // Reload the pinned events from the storage first.
         match inner.state.write().await {
             Ok(mut guard) => {
@@ -669,8 +673,6 @@ impl PinnedEventsCache {
         }
 
         let weak_room = WeakRoom::new(room.client().downgrade(), room.room_id().to_owned());
-
-        let mut stream = room.pinned_event_ids_stream();
 
         drop(room);
 
@@ -805,14 +807,15 @@ impl fmt::Debug for PinnedEventsCache {
 /// Returns the IDs of the pinned events that this cache loads
 /// from the given list of all the room's pinned events.
 ///
-/// This will include only the most recently pinned ones, up to the limit of
-/// the chosen `max_pinned_events_to_load` cfg value.
+/// Match Element's room panel and read-pin account data: limit the list in
+/// state order before sorting the loaded events by timestamp.
 #[inline]
 fn pinned_event_ids_to_load(
     max_events_to_load: usize,
-    pinned_event_ids: Vec<OwnedEventId>,
+    mut pinned_event_ids: Vec<OwnedEventId>,
 ) -> Vec<OwnedEventId> {
-    pinned_event_ids.into_iter().rev().take(max_events_to_load).rev().collect()
+    pinned_event_ids.truncate(max_events_to_load);
+    pinned_event_ids
 }
 
 fn compare_pinned_items(a: &Event, b: &Event) -> Ordering {
