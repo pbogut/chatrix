@@ -888,8 +888,11 @@ with ExitStack() as cleanup:
         container = os.environ["CHATRIX_TEST_CONTAINER"]
         subprocess.run(["docker", "pause", container], check=True)
         try:
-            alice.xdo("mousemove", "--window", alice.window, 990, 493, "click", "--repeat", 80, "--delay", 30, 5)
-            last = alice.button_bounds("View member profile: zinnia", 800, 1120)
+            alice.focus_button("View member profile: alice")
+            alice.xdo("key", "End")
+            last_label = "View member profile: zinnia"
+            until("End focused the last member", lambda: last_label in json.loads(alice.accessible_controls("--focused")))
+            last = alice.button_bounds(last_label, 800, 1120)
             assert alice.color_area((183, 121, 67), "320x650+800+90") == 0
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
