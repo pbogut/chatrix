@@ -224,7 +224,9 @@ To invite someone by email, choose **Invite** in the room menu and enter their a
 
 If your role can manage room widgets, `/addwidget https://example.org/widget` adds a custom widget. You can also paste an iframe embed after the command. Chatrix stores its `src` URL in room state. Element users can find it under **Room info > Extensions**.
 
-Choose **Pin** in Extensions to show a widget's name and origin above the chat. You can pin up to three in a room. This layout follows your Matrix account. Pinning does not contact the widget.
+In **Room info > Extensions**, select a widget to see its site and who added or updated it. Choose **Pin** to show its name and origin above the chat. You can pin up to three in a room. This layout follows your Matrix account. Pinning does not contact the widget.
+
+If you can manage room widgets, choose **Options > Remove for everyone** on its row. Check the name and site before choosing **Delete widget**. Escape cancels. **Set layout for everyone** shares your arrangement with the room.
 
 The settings explorer shows `Widgets.layout` and the older `Widgets.pinned` map. Each room can override either account map. Enter `{}` to ignore the account map in this room or `null` to inherit it again. A personal layout takes precedence over a shared layout only when `overrides` matches the shared layout's event ID.
 

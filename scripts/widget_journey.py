@@ -119,8 +119,8 @@ def run(app, server, until, open_element, other_device):
         device.press_button("Room info: Encrypted workshop")
         device.press_button("Extensions")
         device.see("Custom", left=800)
-    assert not any(name.startswith("Remove Custom ") for name in json.loads(bob.accessible_controls()))
-    assert "Set room layout" not in json.loads(bob.accessible_controls())
+    assert not any(name.startswith("Extension options: Custom ") for name in json.loads(bob.accessible_controls()))
+    assert "Set layout for everyone" not in json.loads(bob.accessible_controls())
     def unpin_button():
         return next((name for name in json.loads(bob.accessible_controls()) if name.startswith("Unpin Custom ")), None)
     unpin = until("Element pin reached Bob's other window", unpin_button)
@@ -191,7 +191,7 @@ def run(app, server, until, open_element, other_device):
     pinned(False)
     assert account_settings() == original
     app.see("Widgetdraft", left=440)
-    app.button_bounds("Remove Custom " + selected)
+    app.button_bounds("Extension options: Custom " + selected)
     print("PASS: an empty room map overrode the account pin. Layout beat the legacy pin, the personal placement survived restart, and independent resets restored each fallback and the draft.", flush=True)
     content = settings()
     content["garden"] = "Dahlia"
@@ -216,21 +216,31 @@ def run(app, server, until, open_element, other_device):
     assert "Unpin Custom " + other in json.loads(bob.accessible_controls())
     print("PASS: a new shared layout superseded Bob's unpin. His next unpin referenced the new layout and kept the other widget pinned, the nested field and the unrelated setting.", flush=True)
     target = next(i for i, widget in saved.items() if widget["url"] == url)
-    remove = "Remove Custom " + target
-    app.press_button(remove)
-    app.press_button("Cancel removal")
+    options = "Extension options: Custom " + target
+    x, y, w, h = app.button_bounds(options, 800, 1120)
+    assert (x, w, h) == (1038, 24, 40) and y in (173, 213), (x, y, w, h)
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    app.press_button("Remove for everyone")
+    app.button_bounds("Cancel removal")
+    app.xdo("key", "Escape")
+    until("Escape cancelled removal", lambda: "Delete widget" not in json.loads(app.accessible_controls()))
     assert widgets() == saved
-    app.press_button(remove)
+    until("Escape returned focus to Options", lambda: options in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
+    app.button_bounds("Remove for everyone")
+    app.xdo("key", "End", "Return")
+    app.button_bounds("Delete widget")
     # Replace the definition while its removal question is on screen.
     path = "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/state/im.vector.modular.widgets/" + quote(target, safe="")
     changed = {**saved[target], "name":"Rose"}
     with urlopen(Request(server + path, json.dumps(changed).encode(), {**headers, "Content-Type":"application/json"}, method="PUT")):
         pass
     app.see("Rose", left=800)
-    assert "Confirm removal" not in json.loads(app.accessible_controls())
+    assert "Delete widget" not in json.loads(app.accessible_controls())
     bob.see("Rose", left=800)
-    app.press_button("Remove Rose " + target)
-    app.press_button("Confirm removal")
+    app.press_button("Extension options: Rose " + target)
+    app.press_button("Remove for everyone")
+    app.press_button("Delete widget")
     del saved[target]
     until("only the chosen definition was removed", lambda: widgets() == saved)
     until("peer's open card updated", lambda: "Rose" not in [w["text"] for w in bob.words(region=(800,1120))])
@@ -337,7 +347,7 @@ def run(app, server, until, open_element, other_device):
     laptop.xdo("windowsize", "--sync", laptop.window, 1120, 740)
     until("original height restored at original window size", lambda: abs(drawer_height(laptop) - 240) < 2)
     print("PASS: the pinned strip started at the configured 216 px and at 280 px on another device. Dragging and pressing Up set a shared personal height; the shorter window scaled it and restored it at the original size.", flush=True)
-    app.press_button("Set room layout")
+    app.press_button("Set layout for everyone")
     def published():
         with urlopen(Request(server + shared + "?format=event", headers=member_headers)) as response:
             event = json.load(response)
@@ -357,7 +367,7 @@ def run(app, server, until, open_element, other_device):
     until("Birch disappeared only for Bob", lambda: card_x(bob, "Birch") is None)
     assert card_x(app, "Birch") is not None
     app.see("Widgetdraft", left=440)
-    print("PASS: Set room layout published Alice's card order and widths to Bob and kept the room's extra fields. Bob had no publish button. His next unpin referenced the new event and left Alice's cards and draft in place.", flush=True)
+    print("PASS: Set layout for everyone published Alice's card order and widths to Bob and kept the room's extra fields. Bob had no publish button. His next unpin referenced the new event and left Alice's cards and draft in place.", flush=True)
     app.press_button("Widget options: Birch")
     app.press_button("Maximise")
     def centred(device):
