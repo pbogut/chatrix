@@ -1,9 +1,10 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, Button, InputState, Input } from "gpui-base";
-import { profile, openProfile, openProfileShare, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
+import { profile, openProfile, openProfileShare, jumpToReadReceipt, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
   startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson, isGuest } from "chatrix";
 import { avatar } from "./avatar.js";
 import { translator } from "./language.js";
+import { roomPanel, closeRoomPanel } from "chatrix";
 
 export default class Profile extends View {
   init(_, cx) {
@@ -33,6 +34,15 @@ export default class Profile extends View {
   accountAction(cx, operation) {
     if (isGuest()) { openSettings("register"); return; }
     this.run(cx, operation);
+  }
+  async showConversation(user, room, operation) {
+    const narrow = window.viewport_size().width <= 768;
+    await operation();
+    if (selectedRoom() !== room || profile()?.id !== user) return;
+    // Floating details and a maximised widget's Chat occupy the same space as the profile.
+    const panel = roomPanel();
+    if (narrow && panel && panel !== "timeline") closeRoomPanel();
+    if (narrow || panel === "timeline") await openProfile("");
   }
   render(cx) {
     const p = profile();
@@ -101,6 +111,8 @@ export default class Profile extends View {
         .child(button("ignore", p.ignored ? "Unignore user" : "Ignore user",
           cx => this.accountAction(cx, () => setIgnored(p.id, !p.ignored)))))
       .when(p.own, el => el.child(button("account", "Account settings", () => openSettings())))
+      .when(!p.own && !!room, el => el.child(button("receipt", t("Jump to read receipt"),
+        cx => this.run(cx, () => this.showConversation(p.id, room, () => jumpToReadReceipt(p.id, room)))).disabled(!p.hasReadReceipt)))
       .child(button("share", t("Share profile"), cx => this.run(cx, () => openProfileShare(p.id))))
       .when(!p.own && !!room, el => el.child(button("moderate", "Room moderation", cx => this.accountAction(cx, async () => {
         this.confirm = null;

@@ -1,9 +1,15 @@
 """Check personal receipt visibility without changing receipt delivery."""
 import json
+import os
 import socket
 import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+
+def highlighted(app, word):
+    body = next((w for w in app.words(region=(440, 800), enlarged=True) if w["text"] == word), None)
+    return body and app.color_area((38, 40, 45), f"80x10+645+{body['top']}") > 700
 
 
 def group(app, server, room, until):
@@ -101,6 +107,10 @@ def group(app, server, room, until):
     app.send("Brook")
     second = until("encrypted Brook", lambda: latest(first))
     status(sent)
+    app.send("Willow")
+    third = until("encrypted Willow", lambda: latest(second))
+    app.type_message("AlderDraft", left=440)
+    app.see("AlderDraft", left=440)
     app.press_button(five)
     app.button_bounds("Close read receipts")
     for name in readers:
@@ -119,6 +129,35 @@ def group(app, server, room, until):
     app.xdo("key", "Escape")
     until("return from profile", lambda: five in json.loads(app.accessible_controls("--focused")))
     app.xdo("key", "Return")
+    focused("ivy")
+    app.xdo("key", "Return")
+    jump = "Jump to read receipt"
+    until("Ivy has a public receipt", lambda: app.accessible_controls("--can-press", jump).strip() == "true")
+    x, y, w, h = app.button_bounds(jump)
+    app.xdo("mousemove", "--window", app.window, x+w//2, y+h//2, "click", 1)
+    until("Ivy read Brook", lambda: highlighted(app, "Brook"))
+    assert not highlighted(app, "Willow")
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/profile-brook.png")
+    old_y = app.button_bounds(five)[1]
+    for name in readers:
+        mark(name, third)
+    until("readers advanced to Willow", lambda: (bounds := app.accessible_controls("--bounds", five).strip())
+          and json.loads(bounds)[1] > old_y)
+    app.focus_button(jump)
+    app.xdo("key", "Return")
+    until("Ivy read Willow", lambda: highlighted(app, "Willow"))
+    assert not highlighted(app, "Brook")
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/profile-willow.png")
+    app.see("AlderDraft", left=440)
+    print("PASS: Jump to read receipt highlighted Brook. Ivy's profile stayed open, Enter followed her receipt to Willow and the draft survived.", flush=True)
+    app.xdo("windowsize", "--sync", app.window, 640, 740)
+    until("narrow profile", lambda: app.button_bounds(jump)[0] < 640)
+    app.press_button(jump)
+    until("narrow profile uncovered the message", lambda: "Close profile" not in json.loads(app.accessible_controls()))
+    app.see("Willow", left=82)
+    app.xdo("windowsize", "--sync", app.window, 1120, 740)
+    until("wide room restored", lambda: app.button_bounds(five)[0] > 800)
+    app.press_button(five)
     app.button_bounds("Close read receipts")
     app.press_button(next(label for label in json.loads(app.accessible_controls()) if label.split(",")[0] == "Workshop DM"))
     app.button_bounds("Room info: Workshop DM")

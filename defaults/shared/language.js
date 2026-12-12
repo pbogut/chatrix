@@ -426,6 +426,7 @@ const polish = {
   "Back to People":"Wróć do listy osób",
   "Profile":"Profil",
   "Share profile":"Udostępnij profil",
+  "Jump to read receipt":"Przejdź do potwierdzenia przeczytania",
   "Copy Matrix ID":"Kopiuj identyfikator Matrix",
   "Matrix ID copied":"Skopiowano identyfikator Matrix",
   "Invited by {sender}":"Zaproszenie od: {sender}",

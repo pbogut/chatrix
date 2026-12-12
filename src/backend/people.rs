@@ -12,6 +12,7 @@ use std::{collections::BTreeMap, path::Path};
 
 pub enum People {
     Open(String),
+    JumpToReceipt { user: String, room: String },
     Search(String),
     Label(String, String),
     Message(String),
@@ -46,6 +47,8 @@ pub struct Profile {
     pub timezone: Option<String>,
     #[serde(skip)]
     lookup: matrix_sdk::ruma::OwnedTransactionId,
+    #[serde(skip)]
+    receipt_room: Option<String>,
 }
 
 pub(super) fn labels(dir: &Path) -> Result<BTreeMap<String, String>> {
@@ -57,6 +60,11 @@ pub(super) fn labels(dir: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 impl super::State {
+    pub fn profile_has_receipt(&self, profile: &Profile) -> bool {
+        profile.receipt_room.as_ref() == Some(&self.selection.room)
+            && !matches!(self.room_list_page, super::RoomListPage::LinkedRoom(_))
+    }
+
     pub fn prompt_before_invite(&self) -> bool {
         self.appearance.prompt_before_invite
             .or(self.preferences.prompt_before_invite)
@@ -66,6 +74,27 @@ impl super::State {
 }
 
 impl Actor {
+    // Once a receipt exists, moving it doesn't affect availability. Read its
+    // current target on activation, even if the card has been open for a while.
+    pub(super) async fn check_profile_receipt(&self) {
+        let Some(active) = &self.active else { return };
+        let room = active.timeline.room();
+        let user = {
+            let state = self.handle.state.read().unwrap();
+            let Some(card) = &state.profile else { return };
+            if card.own || card.receipt_room.as_deref() == Some(room.room_id().as_str()) || room.is_space() { return; }
+            card.person.id.clone()
+        };
+        let Ok(id) = UserId::parse(&user) else { return };
+        if let Ok(Some(_)) = super::navigation::room_receipt(&active.timeline, &id).await {
+            self.handle.edit(|s| {
+                if let Some(card) = s.profile.as_mut().filter(|p| p.person.id == user) {
+                    card.receipt_room = Some(room.room_id().to_string());
+                }
+            });
+        }
+    }
+
     pub(super) async fn select_direct_chat(&mut self, room: &matrix_sdk::Room) -> Result<()> {
         self.select(room.room_id().as_str()).await?;
         self.handle.edit(|s| {
@@ -129,8 +158,10 @@ impl Actor {
                     ignored: client.is_user_ignored(&user).await,
                     timezone,
                     lookup: lookup.clone(),
+                    receipt_room: None,
                 };
                 self.handle.edit(|s| s.profile = Some(profile));
+                self.check_profile_receipt().await;
                 // Cached room profiles open immediately, even when the public profile is unavailable.
                 if fetch_timezone && self.handle.state.read().unwrap().connection == "online" {
                     let handle = self.handle.clone();
@@ -147,6 +178,16 @@ impl Actor {
                         }
                     });
                 }
+            }
+            People::JumpToReceipt { user, room } => {
+                {
+                    let state = self.handle.state.read().unwrap();
+                    ensure!(state.selection.room == room && state.profile.as_ref().is_some_and(|p|
+                        p.person.id == user && state.profile_has_receipt(p)), "no read receipt for this profile");
+                }
+                let event = super::navigation::room_receipt(self.timeline(&room)?, &UserId::parse(user)?).await?
+                    .context("no read receipt in this room")?;
+                Box::pin(self.open_event(&room, event.as_str())).await?;
             }
             People::RevokeThirdPartyInvite(room, event) => {
                 ensure!(!account.guest, "sign in to revoke invitations");

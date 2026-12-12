@@ -963,6 +963,8 @@ with ExitStack() as cleanup:
         alice.xdo("mousemove", "--window", alice.window, x - 60, y + h // 2, "click", 1, "type", "@bob:")
         until("filter found just the invitee", lambda: {"bob: Invited", "Results: 1"} <= people_status())
         alice.open_member("bob")
+        jump = "Jump to read receipt"
+        until("no receipt before joining", lambda: alice.accessible_controls("--can-press", jump).strip() == "false")
         alice.press_button("Room moderation")
         alice.press_button("Withdraw invitation")
         alice.button_bounds("Apply action")
@@ -976,6 +978,8 @@ with ExitStack() as cleanup:
             assert response.status == 200
         until("acceptance closed the withdrawal prompt", lambda:
               not {"Apply action", "Withdraw invitation"} & set(json.loads(alice.accessible_controls())))
+        until("the join supplied an implicit receipt", lambda: alice.accessible_controls("--can-press", jump).strip() == "true")
+        print("PASS: Jump to read receipt was disabled for the invitee and became available when Bob joined.", flush=True)
         alice.press_button("Room moderation")
         alice.button_bounds("Kick")
         alice.press_button("Close profile")
@@ -2808,6 +2812,13 @@ with ExitStack() as cleanup:
         bob.see("Coriander", left=440)
         until("private position advanced", lambda: receipt_positions().get("m.read.private") == private)
         assert receipt_positions()["m.read"] == event and not seen("Coriander")
+        from receipt_visibility_journey import highlighted
+        alice.open_member("bob")
+        alice.press_button("Jump to read receipt")
+        until("only Bob's public position highlighted", lambda: highlighted(alice, "Marigold"))
+        assert not highlighted(alice, "Coriander")
+        alice.press_button("Close profile")
+        print("PASS: Bob read Coriander privately. Jump to read receipt still highlighted Marigold for Alice.", flush=True)
         bob.xdo("key", "alt+F4")
         assert bob.app.wait(timeout=15) == 0
         bob.start()

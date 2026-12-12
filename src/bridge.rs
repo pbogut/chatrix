@@ -760,6 +760,7 @@ pub fn chat(
                 "profile" => s.profile.as_ref().map_or(Value::Null, |profile| {
                     let mut data = json!(profile);
                     let id = &profile.person.id;
+                    data["hasReadReceipt"] = json!(s.profile_has_receipt(profile));
                     data["roomMembership"] = if s.members.iter().any(|m| &m.person.id == id) {
                         json!("join")
                     } else if s.invited_members.iter().any(|m| &m.id == id) {
@@ -825,6 +826,7 @@ pub fn chat(
     }
     for name in [
         "openProfile",
+        "jumpToReadReceipt",
         "searchPeople",
         "revokeThirdPartyInvite",
         "setContactLabel",
@@ -838,6 +840,7 @@ pub fn chat(
             let id = args.string(0)?.to_owned();
             let action = match name {
                 "openProfile" => People::Open(id),
+                "jumpToReadReceipt" => People::JumpToReceipt { user: id, room: args.string(1)?.into() },
                 "searchPeople" => People::Search(id),
                 "revokeThirdPartyInvite" => People::RevokeThirdPartyInvite(id, args.string(1)?.into()),
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),

@@ -333,16 +333,21 @@ async fn fully_read_event(room: &Room) -> Result<Option<OwnedEventId>> {
 }
 
 async fn latest_room_receipt(timeline: &super::Timeline) -> Result<Option<OwnedEventId>> {
+    room_receipt(timeline, timeline.room().own_user_id()).await
+}
+
+pub(super) async fn room_receipt(timeline: &super::Timeline, user: &matrix_sdk::ruma::UserId) -> Result<Option<OwnedEventId>> {
     use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
     let room = timeline.room();
-    let user = room.own_user_id();
-    // The SDK timeline tracks `main`, including implicit receipts for our
-    // own messages. /read_markers also writes unthreaded receipts.
+    // The SDK tracks `main`, including implicit receipts on a sender's own
+    // messages. /read_markers also writes unthreaded receipts.
     let mut receipts = Vec::new();
     receipts.extend(timeline.latest_user_read_receipt(user).await);
-    for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
-        receipts.extend(room.load_user_receipt(kind, &ReceiptThread::Unthreaded, user).await?);
+    receipts.extend(room.load_user_receipt(ReceiptType::Read, &ReceiptThread::Unthreaded, user).await?);
+    if user == room.own_user_id() {
+        receipts.extend(room.load_user_receipt(ReceiptType::ReadPrivate, &ReceiptThread::Unthreaded, user).await?);
     }
+    if receipts.len() < 2 { return Ok(receipts.pop().map(|(event, _)| event)); }
     let items = timeline.items().await;
     let position = |id: &OwnedEventId| items.iter().position(|item| {
         item.as_event().and_then(|event| event.event_id()) == Some(id.as_ref())

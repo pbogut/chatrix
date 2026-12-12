@@ -4123,6 +4123,7 @@ impl Actor {
                 .await,
         );
         if !same_room {
+            self.check_profile_receipt().await;
             self.load_pins();
             self.save_selection()?;
             Box::pin(self.restore_room_panel()).await?;
@@ -4500,6 +4501,7 @@ impl Actor {
                 self.close_timeline();
             }
         }
+        self.check_profile_receipt().await;
         self.load_space_members(client);
         use matrix_sdk::encryption::VerificationState;
         let verification = client.encryption().verification_state().get();

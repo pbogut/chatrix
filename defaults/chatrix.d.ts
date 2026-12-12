@@ -452,11 +452,15 @@ declare module "chatrix" {
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;
   export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean; timezone: string | null;
+    /** A public or implicit read receipt for another user in the selected room. */
+    hasReadReceipt: boolean;
     /** Live membership in the selected room. Null if neither joined nor invited. */
     roomMembership: "join" | "invite" | null }
   export function profile(): Profile | null;
   /** Pass an empty ID to close the profile. */
   export function openProfile(userId: string): Promise<void>;
+  /** Highlight the open profile's latest read position in the selected room. */
+  export function jumpToReadReceipt(userId: string, roomId: string): Promise<void>;
   export function contacts(): Record<string, string>;
   export function contactLabel(userId: string): string | null;
   export function searchPeople(query: string): Promise<Member[]>;
