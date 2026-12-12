@@ -89,7 +89,7 @@ def run(app, server, workshop, forced_private, until):
     app.button_bounds("New conversation")
     print("PASS: selecting the open DM again at 640 px closed the sidebar and kept its draft.", flush=True)
 
-    app.click("Manage", left=70, right=438)
+    app.open_directory()
     until("private room creation form", lambda: "Private" in json.loads(app.accessible_controls()))
     assert "Encryption: on" not in json.loads(app.accessible_controls())
     assert "Encryption: off" not in json.loads(app.accessible_controls())

@@ -35,8 +35,9 @@ def element(page):
 
     check(RECENT)
     for choice, order in [("Unread first", UNREAD), ("A-Z", ALPHABETIC), ("Latest activity", RECENT)]:
-        page.get_by_role("button", name="Room Options", exact=True).click()
-        page.get_by_role("menuitemradio", name=choice, exact=True).click()
+        # A session notification can cover the header on a fresh Element login.
+        page.get_by_role("button", name="Room Options", exact=True).press("Enter")
+        page.get_by_role("menuitemradio", name=choice, exact=True).press("Enter")
         check(order)
     print("PASS: Element sorted six rooms by activity, unread state and name, including muted and low-priority rooms.", flush=True)
 
@@ -228,10 +229,9 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.click("All", right=68)
     alice.press_button("Expand Favourites, 1 unread")
     print("PASS: collapsing Favourites put Willow's unread count in the heading. Expanding it cleared the heading badge and restored Willow.", flush=True)
-    alice.press_button("Room Options")
+    assert alice.button_bounds("Collapse all sections")[2:] == [28, 28]
     alice.press_button("Collapse all sections")
     until("all rows collapsed", lambda: not trees())
-    alice.press_button("Room Options")
     alice.press_button("Expand all sections")
     until("all rows restored", lambda: len(trees()) == 3)
     peer = open_element()
@@ -239,6 +239,12 @@ def chatrix_sections(alice, until, open_element, new_desktop):
         assert peer.poll() is None, "Element exited before disabling sections"
         return "Filter by Favourites" in controls()
     until("Element disabled room sections", flat_list, timeout=100)
+    assert "Collapse all sections" not in controls()
+    alice.press_button("New conversation")
+    alice.button_bounds("Start chat")
+    assert "New section" not in controls()
+    alice.xdo("key", "Escape")
+    until("closed compose menu", lambda: "Start chat" not in controls())
     assert "Dismiss sections announcement" not in controls()
     alice.press_button("Filter by Favourites")
     until("favourites filter with sections off", lambda: trees() == ["Willow"])
@@ -275,7 +281,7 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.press_button("Expand Orchard")
     alice.see("SectionDraft", left=440)
     def new_section(name):
-        alice.press_button("Room Options")
+        alice.press_button("New conversation")
         alice.press_button("New section")
         alice.click("name", left=70, right=438)
         alice.xdo("type", name)

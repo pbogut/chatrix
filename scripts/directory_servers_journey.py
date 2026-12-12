@@ -63,6 +63,11 @@ def element(page):
     from playwright.sync_api import expect
 
     page.evaluate("location.hash = '/home'")
+    # Let Element finish its first-login settings writes before seeding the
+    # account. The join follows the directory update in the sync stream.
+    page.get_by_role("treeitem", name="Home").get_by_role("button", name="Home", exact=True).click()
+    Path(os.environ["CHATRIX_DIRECTORY_READY"]).touch()
+    expect(page.get_by_test_id("room-name").filter(has_text="Botanical exchange")).to_be_visible(timeout=120000)
     page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").click()
     picker = page.locator(".mx_GenericDropdownMenu_button")
     expect(picker).not_to_contain_text(REMOTE)
@@ -84,8 +89,12 @@ def run(app, server, until, open_element):
     original = app.selected()
     session = app.session()["session"]
     event = "im.vector.web.settings"
-    account_data(server, session, event, {"room_directory_servers":["other.test","configured.test"],"other":{"keep":True}})
-    app.click("Manage", left=70, right=438)
+    ready = app.config / "element-directory-ready"
+    peer = open_element("--directory-servers", CHATRIX_DIRECTORY_READY=str(ready))
+    until("Element ready for directory changes", ready.exists, timeout=60)
+    account_data(server, session, event, {**account_data(server, session, event),
+                 "room_directory_servers":["other.test","configured.test"],"other":{"keep":True}})
+    app.open_directory()
     app.press_button("Network: Matrix")
     def controls(device):
         return json.loads(device.accessible_controls())
@@ -117,7 +126,7 @@ def run(app, server, until, open_element):
     assert app.app.wait(timeout=15) == 0
     app.start()
     app.see("DirectoryDraft", left=440)
-    app.click("Manage", left=70, right=438)
+    app.open_directory()
     app.press_button("Search public rooms")
     both_pages()
     app.press_button("Seed bank")
@@ -127,10 +136,9 @@ def run(app, server, until, open_element):
     until("joined the remote room via the directory server", lambda: app.selected() == remote_room)
     app.send("WelcomeFromChatrix")
     app.see("WelcomeFromChatrix", left=440)
-    peer = open_element("--directory-servers")
     assert peer.wait(timeout=90) == 0
     until("removed on the server", lambda: REMOTE not in account_data(server, session, event)["room_directory_servers"])
-    app.click("Manage", left=70, right=438)
+    app.open_directory()
     app.press_button("Network: Matrix")
     until("fallback directory and remaining server", lambda: "Remove other.test" in controls(app))
     assert "Remove " + REMOTE not in controls(app)
@@ -157,7 +165,7 @@ def run(app, server, until, open_element):
     assert app.app.wait(timeout=15) == 0
     app.start()
     app.see("DirectoryDraft", left=440)
-    app.click("Manage", left=70, right=438)
+    app.open_directory()
     until("directory restored", lambda: "Search public rooms" in controls(app))
     assert "Forget" not in controls(app) and original in joined() and remote_room not in joined()
     print("PASS: after joining Botanical exchange through the remote directory, Chatrix left and forgot it. Restart kept the original room and draft and did not restore the forgotten room.", flush=True)
@@ -173,7 +181,7 @@ def run(app, server, until, open_element):
     assert app.app.wait(timeout=15) == 0
     app.start()
     app.see("DirectoryDraft", left=440)
-    app.click("Manage", left=70, right=438)
+    app.open_directory()
     app.press_button("Network: Matrix")
     app.press_button("Search " + REMOTE)
     until("explorer directory works after restart", lambda: "Botanical exchange" in controls(app))
@@ -181,7 +189,7 @@ def run(app, server, until, open_element):
     app.edit_setting(key, "Account", None, "[]", ("Account",), invalid=[REMOTE, REMOTE], error_word="distinct")
     after = account_data(server, app.session()["session"], event)
     assert key not in after and after["other"] == {"keep":True}
-    app.click("Manage", left=70, right=438)
+    app.open_directory()
     app.press_button("Network: Matrix")
     app.button_bounds("Search configured.test")
     assert "Search " + REMOTE not in controls(app)

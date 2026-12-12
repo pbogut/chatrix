@@ -136,6 +136,8 @@ The settings explorer lets you replace custom headings in `RoomList.CustomSectio
 
 Use **Room Options** to sort rooms or show the latest message below each room name. These choices apply to this device. In the settings explorer, `RoomList.preferredSorting` accepts `"Recency"`, `"Unread"` or `"Alphabetic"`. Enter `null` to return to Latest activity.
 
+When the list has section headings, the button beside **Room Options** collapses or expands all sections in the current space.
+
 **Show all rooms in Home** includes rooms inside spaces. Set it for your account or just this device in **Sidebar** or **Preferences**. The Home menu changes the account choice and shows when this device has its own setting.
 
 To pick different sidebar groups on one device, edit `Spaces.enabledMetaSpaces` in the settings explorer. For example, `{"orphans-space":true}` shows the Other group and hides Home. The JSON object replaces the full list at the selected scope. **Use account sidebar groups** in Sidebar removes the device override.
@@ -338,7 +340,9 @@ In **Developer tools > Settings explorer**, `notificationSound` accepts the uplo
 
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.
 
-Choose **Attach**, drop a file onto the chat, or paste an image or copied file into the composer. Add a caption and send, or choose **Remove** to discard the attachment. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left.
+Choose **Attach**, drop a file onto the chat, or paste an image or copied file into the composer. Add a caption and send, or choose **Remove** to discard the attachment. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms.
+
+**Room Options > Manage rooms and invitations** opens the room directory from any space. You can join by ID or alias, request to join, leave rooms and forget rooms you've left.
 
 The plus button below the spaces opens **Create space**. Deployments can set `UIFeature.allowCreatingPublicSpaces` to `false` in `config.json` under `setting_defaults` to offer only private spaces. Removing the key restores public creation.
 
@@ -368,7 +372,7 @@ To fix export options for a deployment, set `force_chat_export_parameters` in `c
 
 Choose **View source** on a sent message to inspect or copy its Matrix event. For an encrypted message, you can compare the decrypted JSON with the original encrypted event. For an edit, the viewer shows the replacement event and its ID.
 
-In **Manage > Network**, choose a directory on your homeserver, or enter another homeserver's name and choose **Add directory server**. Your saved servers follow your account. Each device remembers which server you last browsed.
+In the room directory, open **Network** to choose a directory on your homeserver, or enter another homeserver's name and choose **Add directory server**. Your saved servers follow your account. Each device remembers which server you last browsed.
 
 To replace your saved directories, enter a JSON list of server names in `room_directory_servers` in the settings explorer. Chatrix checks new directories through your homeserver before saving. Reset with `null` to keep only your homeserver and the directories your deployment provides.
 
@@ -434,7 +438,7 @@ Right-click a room in the list and choose **Room settings > Poll history** to se
 
 Click a Matrix ID such as `@bob:example.org` in a message to open the profile. A room alias such as `#garden:example.org` opens the room or previews it before you join. Drag across a link to select its text.
 
-You can also paste a `matrix:` URI or `https://matrix.to/` link into **Manage** and press Enter. Event links show the message in its room.
+You can also paste a `matrix:` URI or `https://matrix.to/` link into the room directory and press Enter. Event links show the message in its room.
 
 You can also launch `chatrix 'matrix:u/alice:example.org'`. On Unix, a second launch opens the link in the window using the same data directory. On Linux, put `chatrix` on your `PATH` and install its Matrix URI handler with:
 

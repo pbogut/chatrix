@@ -13,7 +13,7 @@ def links(alice, bob, api, until):
     alice.click("Close", left=800)
 
     def visit(link):
-        alice.click("Manage", right=438)
+        alice.open_directory()
         field = alice.see("Name", right=438)
         alice.xdo("mousemove", "--window", alice.window, int(field["left"])+4, int(field["top"])+4, "click", 1)
         alice.xdo("type", link)

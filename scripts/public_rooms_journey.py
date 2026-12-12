@@ -50,7 +50,7 @@ def chatrix(app, server, workshop, until, other):
         app.start()
         app.see("HeatherDraft", left=440)
     def directory():
-        app.click("Manage", left=70, right=438)
+        app.open_directory()
         app.see("Private", left=70, right=438)
     def room_state(room):
         return {e["type"]:e["content"] for e in api(server, token, "rooms/" + quote(room, safe="") + "/state")
@@ -99,7 +99,7 @@ def chatrix(app, server, workshop, until, other):
     source.write_text(original)
     peer = other()
     peer.sign_in("alice")
-    peer.click("Manage", left=70, right=438)
+    peer.open_directory()
     peer.press_button("Private")
     peer.see("Public", left=70, right=438)
     restart(None)

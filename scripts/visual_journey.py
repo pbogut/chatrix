@@ -45,6 +45,12 @@ def capture_element(page, shot):
                 expect(search).to_have_css("min-height", "64px")
                 expect(search.locator("kbd")).to_have_text("Ctrl K")
                 expect(search.get_by_role("button")).to_have_count(1 if view == "room" else 2)
+                compose = page.get_by_role("button", name="New conversation", exact=True)
+                options = page.get_by_role("button", name="Room Options", exact=True)
+                for control in (options, compose):
+                    box = control.bounding_box()
+                    assert box["height"] == box["width"] == 28 and box["y"] == 84, box
+                assert compose.bounding_box()["x"] - options.bounding_box()["x"] == 36
                 filters = page.get_by_test_id("primary-filters")
                 expect(filters.get_by_role("button", name="Expand filter list")).to_have_css("width", "28px")
                 expect(filters.get_by_role("option")).to_have_text(["Unreads", "People", "Rooms", "Mentions"])
@@ -129,6 +135,9 @@ def capture_element(page, shot):
         capture_sizes(theme, "home")
         if theme == "dark":
             page.locator(".mx_Separator").first.click()
+            page.get_by_role("button", name="New conversation", exact=True).click()
+            expect(page.get_by_role("menuitem")).to_have_text(["Start chat", "New room", "New section"])
+            page.keyboard.press("Escape")
             filters = page.get_by_test_id("primary-filters")
             filters.get_by_role("button", name="Expand filter list").click()
             filters.get_by_role("option", name="Invites").click()
@@ -160,6 +169,9 @@ def capture_chatrix(app, output, until):
             if width == 1120:
                 jump = app.button_bounds("Jump to room")
                 assert jump[0] == 80 and abs(jump[1] - 14) <= 1 and jump[3] == 36, jump
+                compose = app.button_bounds("New conversation")
+                options = app.button_bounds("Room Options")
+                assert compose == [395, 84, 28, 28] and options == [359, 84, 28, 28], (compose, options)
                 more = app.button_bounds("Expand filter list")
                 assert more[2:] == [28, 28], more
                 chips = [app.button_bounds("Filter by " + name) for name in ("Unreads", "People", "Rooms", "Mentions")]
@@ -321,6 +333,8 @@ def capture_chatrix(app, output, until):
         app.xdo("windowsize", "--sync", app.window, WIDTHS[0], HEIGHT)
 
     app.click("Close", left=800)
+    if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
+        app.press_button("Dismiss sections announcement")
     for theme in ("dark", "light"):
         if theme == "light":
             app.xdo("key", "ctrl+comma")

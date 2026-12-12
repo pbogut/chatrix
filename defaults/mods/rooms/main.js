@@ -155,19 +155,24 @@ export default class Rooms extends View {
         .on_click((_, cx) => { this.filtersExpanded = !expanded; cx.notify(); })
         .child(svg(`shipped/icons/chevron-${expanded ? "up" : "down"}.svg`).w(18).h(18))));
   }
+  headerButton(id, label, icon, colors, action) {
+    return Button.new(id).accessibility_label(label).tooltip(label)
+      .w(28).h(28).rounded(14).cursor_pointer().items_center().justify_center().text_color(colors.listMuted)
+      .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
+      .on_click(action).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
+  }
   composeMenu(space, showSections, colors, t) {
-    const items = [["Start chat", "chat", () => showRoomListPage("startChat")]];
+    const start = () => isGuest() ? openSettings("register") : showRoomListPage("startChat");
+    const items = [["Start chat", "chat", start]];
     if (!space || space.canManageChildren) items.push(["New room", "room",
       () => showRoomListPage(space ? {createRoomIn:space.id} : "createRoom")]);
     if (showSections && !isGuest()) items.push(["New section", "section", () => this.newSection(null)]);
+    if (items.length === 1) return this.headerButton("start", t("Start chat"), "chat", colors, start);
     return Popover.new("compose-menu").open(!!this.composeOpen).track_focus(this.composeItems[0])
       .on_open_change((open, cx) => { this.composeOpen = open; cx.notify(); })
-      .trigger(Button.new("compose").accessibility_label(t("New conversation")).tooltip(t("New conversation"))
-        .w(28).h(28).rounded(14).cursor_pointer().items_center().justify_center().text_color(colors.listMuted)
-        .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
-        .on_click((event, cx) => {
-          if (event.source !== "mouse") { this.composeOpen = !this.composeOpen; cx.notify(); }
-        }).child(svg("shipped/icons/add.svg").w(20).h(20)))
+      .trigger(this.headerButton("compose", t("New conversation"), "add", colors, (event, cx) => {
+        if (event.source !== "mouse") { this.composeOpen = !this.composeOpen; cx.notify(); }
+      }))
       .content(v_flex().w(210).p(8).rounded(8).bg(colors.field).text_color(colors.listText)
         .on_key_down((event, cx) => {
           if (!["up", "down", "home", "end"].includes(event.key)) return;
@@ -186,23 +191,32 @@ export default class Rooms extends View {
             else action();
           }).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20)).child(t(label)))));
   }
-  roomOptions(colors, previews, sort, sections, showSections, deviceCustomSections, t) {
+  sectionToggle(sections, colors, t) {
+    const collapsed = sections.every(section => this.collapsed.has(section.key));
+    const label = t(collapsed ? "Expand all sections" : "Collapse all sections");
+    return this.headerButton("toggle-sections", label, collapsed ? "expand-all" : "collapse-all", colors, (_, cx) => {
+      for (const section of sections) {
+        if (collapsed) this.collapsed.delete(section.key);
+        else this.collapsed.add(section.key);
+      }
+      cx.notify();
+    });
+  }
+  roomOptions({colors, messagePreviews:previews, roomListSort:sort, showSections, deviceCustomSections}, sections, t, directory) {
     const previewLabel = "Show message previews: " + (previews ? "on" : "off");
-    const allCollapsed = sections.length && sections.every(section => this.collapsed.has(section.key));
-    const option = (id, title, active, action) => Button.new(id).accessibility_label(title)
+    const invites = otherRooms().filter(r => r.membership === "invited").length;
+    const option = (id, title, active, action, suffix = "") => Button.new(id).accessibility_label(title)
       .justify_start().rounded(4).p(4).hover(el => el.bg(colors.selected)).cursor_pointer()
       .disabled(!!this.busy).on_click((_, cx) => this.run(cx, async () => {
         await action();
         this.optionsOpen = false;
-      })).child((active ? "✓ " : "") + title);
+      })).child((active ? "✓ " : "") + title + suffix);
     return Popover.new("room-options").open(!!this.optionsOpen)
       .on_open_change((open, cx) => { this.optionsOpen = open; cx.notify(); })
-      .trigger(Button.new("options").accessibility_label("Room Options").tooltip("Room Options")
-        .px(6).rounded(6).cursor_pointer().hover(el => el.bg(colors.field))
-        .on_click((event, cx) => {
-          if (event.source !== "mouse") { this.optionsOpen = !this.optionsOpen; cx.notify(); }
-        }).child("⋯"))
-      .content(v_flex().w(220).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.listText)
+      .trigger(this.headerButton("options", t("Room Options"), "more", colors, (event, cx) => {
+        if (event.source !== "mouse") { this.optionsOpen = !this.optionsOpen; cx.notify(); }
+      }))
+      .content(v_flex().w(260).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.listText)
         .child(div().font_semibold().child("Sort"))
         .children([["Recency", "Latest activity"], ["Unread", "Unread first"], ["Alphabetic", "A-Z"]].map(
           ([order, title]) => option(order, title, sort === order, () => setRoomListSort(order))))
@@ -212,18 +226,11 @@ export default class Rooms extends View {
           this.filterOpen = true;
           this.find.focus();
         }))
+        .child(option("directory", t("Manage rooms and invitations"), false, directory, invites ? ` (${invites})` : ""))
         .when(showSections && deviceCustomSections, el => el.child(div().child("Section edits stay on this device. Room moves sync.")))
-        .when(showSections, el => el.child(option("new-section", "New section", false, () => this.newSection(null))))
         .when(sections.filter(section => section.custom || section.tag === "chats").length > 1, el => el.child(option("reorder-sections", "Reorder sections", false, () => {
           this.reordering = {space:selectedSpace()};
         })))
-        .when(sections.length > 0, el => el.child(option("toggle-sections",
-          allCollapsed ? "Expand all sections" : "Collapse all sections", false, () => {
-            for (const section of sections) {
-              if (allCollapsed) this.collapsed.delete(section.key);
-              else this.collapsed.add(section.key);
-            }
-          })))
         .when(!!this.notice, el => el.child(this.notice)));
   }
   search(cx, more) {
@@ -432,7 +439,7 @@ export default class Rooms extends View {
   render(cx) {
     const joined = rooms();
     const prefs = presentation();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, deviceCustomSections, developerMode, language, shortcutModifier } = prefs;
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, developerMode, language, shortcutModifier } = prefs;
     const t = translator(language);
     if (showSections !== this.showSections) {
       this.filter = "";
@@ -697,7 +704,6 @@ export default class Rooms extends View {
           () => showRoomListPage("rooms")))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
-    const invites = otherRooms().filter(r => r.membership === "invited").length;
     const target = joined.find(r => r.id === this.contextRoom);
     if (page === "createSpace" || page.createSpaceIn) {
       const {allowPublicSpaces} = presentation();
@@ -858,13 +864,14 @@ export default class Rooms extends View {
           .items_center().justify_center().border(1).border_color(colors.border)
           .hover(el => el.bg(colors.field)).focus(el => el.border_color(colors.accent))
           .on_click(directory).child(svg("shipped/icons/explore.svg").w(20).h(20)))))
-      .child(h_flex().items_center().gap(4).min_h(60).pt(8).flex_none()
-      .child(space ? div().flex_1().child(Popover.new("space-menu-" + space.id)
+      .child(h_flex().items_center().gap(8).mr(4).min_h(60).pt(8).flex_none()
+      .child(space ? div().flex_1().min_w(0).child(Popover.new("space-menu-" + space.id)
         .open(this.spaceMenu === space.id).on_open_change((open, cx) => { this.spaceMenu = open ? space.id : null; cx.notify(); })
         .trigger(Button.new("space-title").accessibility_label("Open space menu").tooltip("Open space menu")
           .justify_start().font_semibold().text_size(20 + fontDelta).cursor_pointer().on_click((event, cx) => {
             if (event.source !== "mouse") { this.spaceMenu = this.spaceMenu ? null : space.id; cx.notify(); }
-          }).child(space.name + " ▾"))
+          }).max_w_full().items_center().gap(4).child(div().min_w(0).truncate().child(space.name))
+          .child(svg("shipped/icons/chevron-down.svg").flex_none().w(18).h(18)))
         .content(v_flex().w(180).p(6).gap(4).rounded(6).bg(colors.field).text_color(colors.listText)
           .child(chip("Preferences", false, cx => {
             this.spaceMenu = null; this.notice = ""; cx.notify(); showRoomListPage({spacePreferences:space.id});
@@ -873,11 +880,9 @@ export default class Rooms extends View {
           .child(chip("Leave space", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id, "leave"); }, "Leave " + space.name))))
         : div().flex_1().min_w(0).truncate().font_semibold().text_size(20 + fontDelta).child(t(group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
           : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
-      .child(this.roomOptions(colors, messagePreviews, roomListSort, sections, showSections, deviceCustomSections, t))
-      .child(this.composeMenu(space, showSections, colors, t))
-      .child(Button.new("directory").accessibility_label(t("Manage")).cursor_pointer().text_size(13).text_color(colors.accent)
-          .focus(el => el.bg(colors.selected)).on_click(directory)
-        .child(t("Manage") + (invites ? ` (${invites})` : ""))))
+      .child(this.roomOptions(prefs, sections, t, directory))
+      .when(sections.length > 0, el => el.child(this.sectionToggle(sections, colors, t)))
+      .child(this.composeMenu(space, showSections, colors, t)))
       .when(this.filterOpen, el => el.child(h_flex().items_center().gap(4)
         .child(Input.new(this.find).flex_1().min_w(0).h(searchHeight).px(8).rounded(6).bg(colors.field))
         .child(Button.new("close-filter").accessibility_label(t("Close room filter")).tooltip(t("Close room filter"))
@@ -958,7 +963,7 @@ export default class Rooms extends View {
         el.child(v_flex().p(8).gap(4).rounded(6).bg(colors.field)
           .child(div().font_semibold().child("Introducing Sections"))
           .child(div().text_size(13 + fontDelta).child(showSections
-            ? "Group your chats into sections. Choose New section in Room Options."
+            ? "Group your chats into sections. Choose New section in New conversation."
             : "Group your chats into sections. Turn on Show sections in Preferences."))
           .child(chip("Ok", false, cx => this.run(cx, () => dismissSectionsAnnouncement()), "Dismiss sections announcement"))
           .when(!!this.notice, box => box.child(this.notice))));

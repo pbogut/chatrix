@@ -62,7 +62,7 @@ def run(alice, bob, until):
     alice.see("MapleDraft", left=440)
     until("original room info", lambda: "Share room" in json.loads(alice.accessible_controls()))
     print("PASS: Room info shared the room by default. Selecting the most recent message copied Larkspur's event link; closing kept the panel and draft.", flush=True)
-    bob.click("Manage", right=438)
+    bob.open_directory()
     field = bob.see("Name", right=438)
     bob.xdo("mousemove", "--window", bob.window, int(field["left"]) + 4, int(field["top"]) + 4, "click", 1)
     bob.xdo("type", event_link)

@@ -68,7 +68,7 @@ def desktop_prompt(alice, bob, new_device, api, until):
                            "content": {"history_visibility": "world_readable"}}]})["room_id"]
     api(alice, f"rooms/{quote(preview, safe='')}/send/m.room.message/preview", "PUT",
         {"msgtype": "m.text", "body": "BellPreview"})
-    laptop.click("Manage", left=70, right=438)
+    laptop.open_directory()
     laptop.click("Name", left=70, right=438)
     laptop.xdo("type", "https://matrix.to/#/" + preview)
     laptop.press_button("Open Matrix link")

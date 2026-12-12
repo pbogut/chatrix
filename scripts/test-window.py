@@ -448,6 +448,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("key", "ctrl+comma")
         self.see("Appearance", buttons=True)
 
+    def open_directory(self):
+        self.press_button("Room Options")
+        self.press_button("Manage rooms and invitations")
+        self.button_bounds("Search public rooms")
+
     def sign_in(self, user=None, server=SERVER):
         self.click("Homeserver", 30)
         self.xdo("type", server)
@@ -3908,7 +3913,7 @@ with ExitStack() as cleanup:
         assert membership(space) == "invite"
         alice.click("chat")
         assert alice.selected() == ROOM
-        alice.click("Manage")
+        alice.open_directory()
         alice.click("Accept")
         until("separate space invitation accepted", lambda: membership(space) == "join")
         print("PASS: bulk rejection and acceptance changed room memberships, kept the chat open and left space invitations pending", flush=True)
@@ -5658,7 +5663,7 @@ with ExitStack() as cleanup:
         if element_directory:
             alice.click("Close", left=800)
             def directory(device=alice):
-                device.click("Manage", left=70, right=438)
+                device.open_directory()
                 device.press_button("Search public rooms")
                 device.button_bounds("Garden Fern")
             def directory_names(device=alice):

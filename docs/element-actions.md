@@ -13,8 +13,9 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Space menu → Manage and explore / Add | Add existing room, new room, video room or subspace; suggest and reorder children | Child-management power level; video rooms require the feature | 4. Verify the hierarchy as another member. |
 | Space menu → Invite / Settings / Preferences / Leave | Invite by ID or link; configure the space; manage which child rooms to leave | Membership, power for shared settings | 4, 5. Leave one child joined and confirm it is still on Home. |
 | Sidebar → Search | Find rooms, people and messages, open a result | Joined rooms or visible directory entries | 2, 4. Open a result with the keyboard and get back to the composer. |
-| Room list → Create | Start DM/group conversation, create room, explore public directory | A second user or discoverable room | 4. Join using the other account and exchange messages. |
-| Room list → filters / sections | Unreads, People, Rooms, Mentions; expand/collapse, sort and manage sections | Matching room types; unread DM mention | 2. Check which fixture rooms remain under each filter. |
+| Room list → New conversation | Start chat, New room or New section | A second user, permission to create rooms or sections enabled | 4. Select an existing DM, create a private room and compare the new section on a second device. |
+| Home → Explore public rooms | Browse or search public rooms | A discoverable room | 4. Join using the other account and exchange messages. |
+| Room list → filters / sections | Unreads, People, Rooms, Mentions, Invites, plus Favourites and Low priority when sections are off. Expand, collapse, sort and manage sections. | Matching room types; unread DM mention | 2. Check which fixture rooms remain under each filter. |
 | Room context menu → Favourite / Low priority | Add or remove room tag | Joined room | 2, 4. Compare the tag on another signed-in device, then remove it. |
 | Room context menu → Mark read / unread | Change the room's read state | Unread event or joined room | 2, 4. Check badge and read position after restart. |
 | Room context menu → Notifications | Choose room notification level or inherit default | Joined room, push rules | 5. Trigger a mention and ordinary message under both settings. |
