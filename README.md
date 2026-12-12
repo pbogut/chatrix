@@ -232,7 +232,7 @@ To forget remembered identity decisions on this device, set `widgetOpenIDPermiss
 
 Under **Room info > Extensions**, choose **Add extensions** to review the integration manager for that room. **Connect to manager** shares proof of your Matrix ID with the displayed service. **Security & Privacy > Manage integrations** shows the selected service and lets you disable it for your account.
 
-Choose **Stickers** in the room or thread composer, or press Ctrl+; (Cmd+; on macOS). If you have no picker, **Add some now** opens the integration manager's sticker screen after confirmation. With a picker installed, **Choose a sticker** opens its site. Choosing an image posts it to that composer and keeps your draft.
+Choose **… > Stickers** in the room or thread composer, or press Ctrl+; (Cmd+; on macOS). If you have no picker, **Add some now** opens the integration manager's sticker screen after confirmation. With a picker installed, **Choose a sticker** opens its site. Choosing an image posts it to that composer and keeps your draft.
 
 Open a pinned widget's options and choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions.
 
@@ -346,7 +346,7 @@ In **Developer tools > Settings explorer**, `notificationSound` accepts the uplo
 
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.
 
-Choose **Attach**, drop a file onto the chat, or paste an image or copied file into the composer. Add a caption and send, or choose **Remove** to discard the attachment. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms.
+Click the paperclip, drop a file onto the chat, or paste an image or copied file into the composer. In a narrow chat, choose **… > Attach a file**. Add a caption and send, or choose **Remove** to discard the attachment. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms.
 
 **Room Options > Manage rooms and invitations** opens the room directory from any space. You can join by ID or alias, request to join, leave rooms and forget rooms you've left.
 
@@ -402,7 +402,7 @@ Choose **Reply in thread** to start typing in the side panel. Your room draft st
 
 **Threads** in the spaces rail shows rooms with thread notifications. To include quiet unread replies, turn off **Only show notifications in the thread activity centre** in account notification settings.
 
-Choose **Attach** in the thread to reply there with a file or picture. The room composer keeps its own attachment and caption. Ctrl+Shift+U, or Cmd+Shift+U on macOS, opens the picker for the composer you're typing in.
+Choose **… > Attach a file to thread** to reply there with a file or picture. Wider threads show the paperclip beside Emoji. The room composer keeps its own attachment and caption. Ctrl+Shift+U, or Cmd+Shift+U on macOS, opens the picker for the composer you're typing in.
 
 Type `:sunflower` in a room or thread and press Tab to insert 🌻. Use the arrow keys to choose another match or Escape to keep the shortcode. Under **Preferences > Composer**, you can turn off emoji suggestions or change whether a mention at the start of a message adds a colon.
 
@@ -460,7 +460,7 @@ Open **Manage message search** to see which room is being indexed, how many mess
 
 With the encrypted index enabled, you can also edit `crawlerSleepTime` in the settings explorer, even offline. Enter a whole number of milliseconds or `null` to restore 3000 ms. The downloader waits at least 100 ms between pages.
 
-Choose **Poll** beside the message field to post a question with up to 20 answers. In a room, thread or pinned message, click an answer or focus it and press Enter to vote. Choose another answer to change your vote. For polls that allow multiple answers, click the question in the room or thread, select your answers and choose **Submit vote**.
+Choose **… > Create poll** in a room or **… > Create thread poll** in a thread to post a question with up to 20 answers. In a room, thread or pinned message, click an answer or focus it and press Enter to vote. Choose another answer to change your vote. For polls that allow multiple answers, click the question in the room or thread, select your answers and choose **Submit vote**.
 
 Open polls show the tally after you vote. Hidden polls show your choice but keep the tally private until the author or a moderator chooses **End poll** in the message menu. A trophy marks each winning answer.
 

@@ -115,11 +115,13 @@ def run(app, peer, server, until):
             app.xdo("mousemove", "--window", window, 95, 44, "click", 1)
             until("picker installed and manager closed", lambda: "garden-picker" in account_data(server, session, "m.widgets") and not viewer())
             assert not loads and not stickers()
+            app.composer_menu(thread=True)
             app.press_button("Thread stickers")
             app.press_button("Cancel")
             assert not loads
             for entry, name in (("Thread stickers", "Hibiscus"), ("Stickers", "Marigold")):
                 flower = name
+                app.composer_menu(thread=entry == "Thread stickers")
                 app.press_button(entry)
                 app.press_button("Choose a sticker")
                 window = until("picker displayed", viewer)
@@ -178,6 +180,7 @@ def run(app, peer, server, until):
             def peer_viewer():
                 return peer.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix widget", check=False).stdout.strip()
             for load in (False, True):
+                peer.composer_menu()
                 peer.press_button("Stickers")
                 peer.button_bounds("Choose a sticker")
                 if load:

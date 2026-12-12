@@ -63,7 +63,8 @@ def run(alice, bob, api, until, server, cleanup):
                 bob.accessible_controls("--status-bounds", notice, str(left), str(right)).strip())
             assert json.loads(bounds)[3] == 60, bounds
         assert {"Send", "Send message", "Attach a file", "Attach a file to thread",
-                "Choose room emoji", "Choose thread emoji"}.isdisjoint(json.loads(bob.accessible_controls()))
+                "Choose room emoji", "Choose thread emoji", "More message options",
+                "More thread reply options"}.isdisjoint(json.loads(bob.accessible_controls()))
 
     def menu(word, left, right, action, press=True):
         row = bob.see(word, left=left, right=right)

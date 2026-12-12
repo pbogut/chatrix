@@ -380,6 +380,8 @@ def capture_chatrix(app, output, until):
                 send = app.button_bounds("Send message")
                 emoji = app.button_bounds("Choose room emoji")
                 attach = app.button_bounds("Attach a file")
+                more = app.button_bounds("More message options")
+                assert more == [attach[0] + 32, *attach[1:]], (attach, more)
                 assert send[0] < emoji[0] and attach[0] - emoji[0] == 32, (send, emoji, attach)
                 assert emoji[1:] == attach[1:] and attach[2:] == [26, 26], (emoji, attach)
                 assert abs(attach[1] + 13 - (HEIGHT - 42)) <= 2, attach

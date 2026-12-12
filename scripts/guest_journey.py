@@ -922,7 +922,7 @@ def run(app, server, until, stop):
     assert app.session()["guest"] is False
     assert app.session()["session"]["user_id"] == "@alice:chatrix.test"
     app.button_bounds("Send message")
-    app.button_bounds("Attach a file")
+    app.button_bounds("More message options")
     print("PASS: ordinary sign-in after the guest flow stored Alice's authenticated session.", flush=True)
     bob = api("login", {"type": "m.login.password", "identifier": {
         "type": "m.id.user", "user": "bob"}, "password": "chatrix-test-password"})["access_token"]

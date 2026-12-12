@@ -330,18 +330,28 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         until(f"thread list preview: {text}", lambda: text in " ".join(
             w["text"] for w in self.words(enlarged=True, region=(942, 1120))))
 
-    def composer_menu(self, thread=False):
+    def composer_menu(self, thread=False, first="Voice message"):
         label = "More thread reply options" if thread else "More message options"
         x, y, w, h = self.button_bounds(label)
         assert (w, h) == (26, 26), (label, x, y, w, h)
         self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
-        self.button_bounds("Voice message")
+        self.button_bounds(first)
+
+    def close_composer_menu(self):
+        self.xdo("key", "Escape")
+        until("closed composer menu", lambda: "Voice message" not in json.loads(self.accessible_controls()), timeout=6)
 
     def click_attachment(self, thread=False):
         name = "Attach a file to thread" if thread else "Attach a file"
-        bounds = until(name, lambda: self.accessible_controls("--bounds", name).strip())
-        x, y, w, h = json.loads(bounds)
-        assert (w, h) == (26, 26), (name, bounds)
+        self.button_bounds("Choose thread emoji" if thread else "Choose room emoji")
+        direct = name in json.loads(self.accessible_controls())
+        if not direct:
+            self.composer_menu(thread, name)
+        x, y, w, h = self.button_bounds(name)
+        if direct:
+            assert (w, h) == (26, 26), (name, w, h)
+        else:
+            assert w >= 180 and h >= 38, (name, w, h)
         self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
 
     def drop_file(self, path, thread=False):
@@ -1513,7 +1523,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--accessibility"]:
         expected = {"Open room settings", "Room info", "Room info: Encrypted workshop", "Search this room", "2 members",
-                    "Send message", "Attach a file", "Threads"}
+                    "Send message", "More message options", "Threads"}
         until("named header buttons in the screen reader tree", lambda: expected <= set(json.loads(alice.accessible_controls())))
         x, y, w, h = json.loads(alice.accessible_controls("--bounds", "2 members"))
         until("Bob's photo inside the header's member control",
@@ -1522,6 +1532,13 @@ with ExitStack() as cleanup:
             x, y, w, h = alice.button_bounds(label, 440, 800)
             until("active header control: " + label, lambda: alice.color_area(color, f"{w}x{h}+{x}+{y}") > 50)
         active_header("2 members", (0, 31, 14))
+        assert "Attach a file" not in json.loads(alice.accessible_controls())
+        alice.composer_menu()
+        actions = ["Attach a file", "Stickers", "Voice message", "Create poll", "Location pin", "Current location"]
+        bounds = [alice.button_bounds(label) for label in actions]
+        assert all(38 <= b[1] - a[1] <= 40 for a, b in zip(bounds, bounds[1:])), bounds
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/narrow-composer-menu.png")
+        alice.close_composer_menu()
         for label in ("Search this room", "Room info", "Threads"):
             x, y, w, h = json.loads(alice.accessible_controls("--bounds", label))
             assert w == h == 32, (label, w, h)
@@ -1544,7 +1561,17 @@ with ExitStack() as cleanup:
         alice.press_button("Open room settings")
         alice.see("General")
         alice.press_button("Back to chat")
-        alice.type_message("Calendula")
+        alice.type_message("Calen")
+        for width, upload in ((940, False), (941, True), (1120, True)):
+            alice.xdo("windowsize", "--sync", alice.window, width, 740)
+            until(f"upload visibility at {width - 440} px", lambda:
+                  ("Attach a file" in json.loads(alice.accessible_controls())) == upload)
+            more = alice.button_bounds("More message options")
+            emoji = alice.button_bounds("Choose room emoji")
+            assert more[0] - emoji[0] == (64 if upload else 32), (width, more, emoji)
+        alice.xdo("type", "dula")
+        alice.see("Calendula", left=440)
+        print("PASS: Attach moved into the menu at 500 px and returned beside Emoji at 501 px. The composer kept focus and the draft through both resizes.", flush=True)
         alice.xdo("key", "ctrl+comma")
         alice.press_button("My profile")
         alice.press_button("Copy username")
@@ -6596,7 +6623,7 @@ with ExitStack() as cleanup:
                 alice.xdo("key", "End")
             def composer_ready():
                 until("send finished and draft cleared", lambda:
-                      alice.accessible_controls("--can-press", "Attach a file").strip() == "true" and
+                      alice.accessible_controls("--can-press", "More message options").strip() == "true" and
                       alice.accessible_controls("--can-press", "Send message").strip() == "false")
                 alice.button_bounds("Send message")
             alice.type_message("  Ivy  ", left=440)
@@ -7175,10 +7202,13 @@ with ExitStack() as cleanup:
             branch = alice.see("Branch", left=800)
             send = alice.button_bounds("Send", 800, 1120)
             emoji = alice.button_bounds("Choose thread emoji")
-            attach = alice.button_bounds("Attach a file to thread")
-            print("Chatrix thread draft, Send, emoji and paperclip:", branch, send, emoji, attach, flush=True)
-            assert abs(int(branch["left"]) - 809) <= 2 and send[1] < emoji[1], (branch, send, emoji)
-            assert emoji[1:] == attach[1:] and attach[0] - emoji[0] == 32 and attach[2:] == [26, 26]
+            more = alice.button_bounds("More thread reply options")
+            print("Chatrix thread draft, Send, emoji and menu:", branch, send, emoji, more, flush=True)
+            assert abs(int(branch["left"]) - 809) <= 2 and abs(send[1] + send[3] / 2 - emoji[1] - 13) <= 1, (branch, send, emoji)
+            assert emoji[1:] == more[1:] and more[0] - emoji[0] == 32 and more[2:] == [26, 26]
+            alice.composer_menu(thread=True)
+            alice.button_bounds("Attach a file to thread")
+            alice.close_composer_menu()
             assert alice.accessible_controls("--can-press", "Send").strip() == "true"
             alice.xdo("mousemove", "--window", alice.window, send[0] + send[2] // 2, send[1] + send[3] // 2, "click", 1)
             leaf = alice.see("Leaflet", left=800)
@@ -7267,6 +7297,7 @@ with ExitStack() as cleanup:
             until("room composer expanded after closing the thread", lambda:
                   json.loads(alice.accessible_controls("--bounds", "Send message") or "[0]")[0] > 800)
             assert alice.selected() == ROOM
+            alice.composer_menu()
             x, y, w, h = alice.button_bounds("Create poll", 440, 1120)
             alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
             for placeholder, text in [("Question", "Orchard"), ("First", "Plum"), ("Second", "Apricot")]:
@@ -7341,7 +7372,7 @@ with ExitStack() as cleanup:
         alice.type_message("WorkshopDraft")
         alice.focus_button("More message options")
         alice.xdo("key", "Return")
-        until("first composer action focused", lambda: "Voice message" in json.loads(alice.accessible_controls("--focused")))
+        until("first composer action focused", lambda: "Stickers" in json.loads(alice.accessible_controls("--focused")))
         alice.xdo("key", "Up")
         until("composer options wrapped", lambda: "Current location" in json.loads(alice.accessible_controls("--focused")))
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/composer-options.png")

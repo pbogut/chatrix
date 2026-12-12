@@ -1,5 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { actionMenu } from "./action-menu.js";
+import { PollEditor } from "./poll.js";
 import { Button, Input, InputState, Link, Popover, Textarea, TextView, h_flex, v_flex } from "gpui-base";
 import { openStickerPicker, openVoiceRecorder, openLocationShare, openReplacementRoom, presentation,
   selectedRoom, selectedRoomTombstone, sendAttachment, sendText, shareLocationPin } from "chatrix";
@@ -64,14 +65,15 @@ export function postingNotice(owner, {colors, compact, fontDelta}, t) {
         .text_size(15 + fontDelta).text_color(colors.muted)));
 }
 
-export function composerControls(cx, {formatting, mentions, emoji, pollEditor, shareMenu, busy}, prefs, t,
+export function composerControls(cx, {formatting, mentions, emoji, composerMenu, busy}, prefs, t,
   {room, thread = null, input, draft, file, unencrypted, send, sendLabel, choose}) {
-  const {colors, fontDelta, markdown, showPollsButton, showStickersButton} = prefs;
+  const {colors, fontDelta, markdown} = prefs;
   const ready = !!room && draft !== null;
+  const attach = thread ? "Attach a file to thread" : "Attach a file";
   const editor = Textarea.new(input).disabled(!ready).min_h(40 + Math.max(0, fontDelta) * 2)
     .max_h(220).px(4).py(8).text_size(15 + fontDelta).bg(thread ? colors.panel : colors.background);
   return h_flex().flex_wrap().items_center().justify_end().gap(6).text_size(13 + fontDelta)
-    .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
+    .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(175 + 6 * fontDelta).min_w(0)
       .when(!thread || unencrypted, row => row.child(div().w(16).flex_none()
         .when(unencrypted, el => el.child(encryptionWarning(thread ? "unencrypted-thread" : "unencrypted-room", colors, t)))))
       .child(formatting.editor(mentions.editor(editor, colors, ready, thread, cx), colors))
@@ -81,15 +83,10 @@ export function composerControls(cx, {formatting, mentions, emoji, pollEditor, s
         .on_click((_, cx) => send(cx)).child(sendLabel)))
     .child(h_flex().items_center().justify_end().gap(6).max_w_full().flex_wrap().text_color(colors.muted)
       .when(ready && markdown, el => el.child(formatting.render(colors)))
-      .when(ready && showPollsButton, el => el.child(pollEditor.render(room, thread, colors)))
-      .when(ready && showStickersButton, el => el.child(Button.new(thread ? "thread-stickers" : "stickers")
-        .accessibility_label(t(thread ? "Thread stickers" : "Stickers")).tooltip(t("Stickers")).p(4).cursor_pointer()
-        .on_click(() => thread ? openStickerPicker(room, thread) : openStickerPicker(room))
-        .child(svg("shipped/icons/sticker.svg").w(18).h(18))))
       .when(ready, el => el.child(emoji.render(room, thread, colors)))
-      .child(attachButton(thread ? "attach-thread-file" : "attach", t(thread ? "Attach a file to thread" : "Attach a file"),
-        colors, !!busy || !ready, choose))
-      .when(ready && !file, el => el.child(shareMenu.render(room, thread, prefs, t))));
+      .when(!composerMenu.narrow, el => el.child(attachButton(thread ? "attach-thread-file" : "attach",
+        t(attach), colors, !!busy || !ready, choose)))
+      .when(ready, el => el.child(composerMenu.render(room, thread, prefs, t, {attach, choose, file, busy}))));
 }
 
 export function mapUrl([lat, lon]) {
@@ -103,40 +100,64 @@ export function mapLink(row, colors) {
     .accessibility_label(`Open ${lat}, ${lon} in OpenStreetMap`).child(`Open map · ${lat}, ${lon}`);
 }
 
-export class ShareMenu {
+export class ComposerMenu {
   constructor(cx) {
-    this.focus = Array.from({length:3}, () => cx.focus_handle());
+    this.narrow = true;
+    this.focus = Array.from({length:6}, () => cx.focus_handle());
+    this.trigger = cx.focus_handle();
+    cx.bind_keys(["escape", "tab", "shift-tab"].map(keystroke =>
+      ({keystroke, action:"dismiss-composer-menu", context:"ChatrixComposerMenu"})));
   }
-  render(room, thread, prefs, t) {
-    const {colors, locationSharing} = prefs;
-    if (this.room !== room || this.thread !== thread) {
-      this.room = room; this.thread = thread; this.form = null;
+  measure(width, breakpoint, cx) {
+    if (width > 0 && this.narrow !== (width <= breakpoint)) {
+      this.narrow = width <= breakpoint;
+      cx.notify();
     }
+  }
+  render(room, thread, prefs, t, {attach, choose, file, busy}) {
+    const {colors, locationSharing, showStickersButton, showPollsButton} = prefs;
+    if ((this.form?.pin && (file || !locationSharing)) || (this.form?.poll && !showPollsButton)) this.form = null;
     const form = this.form;
     const toggle = (open, cx) => { this.form = open ? {} : null; cx.notify(); };
     const title = t(thread ? "More thread reply options" : "More message options");
     const popup = Popover.new("share-menu").anchor("bottom_right").open(!!form)
       .on_open_change(toggle).track_focus(this.focus[0])
-      .trigger(composerIcon("share", "more", title, colors)
+      .trigger(composerIcon("share", "more", title, colors).track_focus(this.trigger)
         .when(!!form, el => el.bg(colors.field))
         .on_click((event, cx) => { if (event.source !== "mouse") toggle(!form, cx); }));
-    if (!form?.pin) {
-      const actions = [["Voice message", "microphone", () => {
-        if (thread) openVoiceRecorder(room, thread); else openVoiceRecorder(room);
-      }]];
-      if (locationSharing) {
-        actions.push(["Location pin", "location", cx => {
-          this.form = {pin:true, coords:InputState.new({placeholder:"Latitude, longitude"}),
-            label:InputState.new({placeholder:"Optional description"})};
-          this.form.coords.focus();
-          cx.notify();
-        }], ["Current location", "locate", () => {
-          if (thread) openLocationShare(room, thread); else openLocationShare(room);
-        }]);
-      }
-      return popup.content(actionMenu(actions, this.focus, cx => toggle(false, cx), prefs, t));
+    if (form?.pin) return popup.content(this.pinForm(room, thread, form, colors));
+    if (form?.poll) return popup.content(form.poll.render(room, thread, colors, cx => {
+      if (this.form === form) toggle(false, cx);
+    }));
+    const actions = [];
+    if (this.narrow && !busy) actions.push([attach, "attachment", choose]);
+    if (showStickersButton) actions.push([thread ? "Thread stickers" : "Stickers", "sticker", () => {
+      if (thread) openStickerPicker(room, thread); else openStickerPicker(room);
+    }]);
+    if (!file) actions.push(["Voice message", "microphone", () => {
+      if (thread) openVoiceRecorder(room, thread); else openVoiceRecorder(room);
+    }]);
+    if (showPollsButton) actions.push([thread ? "Create thread poll" : "Create poll", "poll", cx => {
+      this.form = {poll:new PollEditor()};
+      this.form.poll.question.focus();
+      cx.notify();
+    }]);
+    if (!file && locationSharing) {
+      actions.push(["Location pin", "location", cx => {
+        this.form = {pin:true, coords:InputState.new({placeholder:"Latitude, longitude"}),
+          label:InputState.new({placeholder:"Optional description"})};
+        this.form.coords.focus();
+        cx.notify();
+      }], ["Current location", "locate", () => {
+        if (thread) openLocationShare(room, thread); else openLocationShare(room);
+      }]);
     }
-    return popup.content(this.pinForm(room, thread, form, colors));
+    if (!actions.length) { this.form = null; return div(); }
+    return popup.content(actionMenu(actions, this.focus, cx => toggle(false, cx), prefs, t)
+      .key_context("ChatrixComposerMenu").on_action("dismiss-composer-menu", (_, cx) => {
+        toggle(false, cx);
+        this.trigger.focus();
+      }));
   }
   pinForm(room, thread, form, colors) {
     const button = (label, action) => Button.new(label).justify_start().cursor_pointer().px(6).py(4).rounded(5).bg(colors.button)

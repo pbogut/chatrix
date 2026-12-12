@@ -33,7 +33,7 @@ def chatrix(app, server, workshop, until, other):
     app.click("Encrypted", left=70, right=438)
     until("selected the seeded workshop", lambda: app.selected() == workshop)
     original_room = workshop
-    until("workshop composer loaded", lambda: app.accessible_controls("--can-press", "Attach a file").strip() == "true")
+    app.button_bounds("More message options")
     app.type_room_draft("HeatherDraft")
     app.see("HeatherDraft", left=440)
     deployment = app.config / "config.json"

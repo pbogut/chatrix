@@ -235,6 +235,8 @@ const polish = {
   "Thread stickers":"Naklejki w wątku",
   "More message options":"Więcej opcji wiadomości",
   "More thread reply options":"Więcej opcji odpowiedzi w wątku",
+  "Create poll":"Utwórz ankietę",
+  "Create thread poll":"Utwórz ankietę w wątku",
   "Voice message":"Wiadomość głosowa",
   "Location pin":"Pinezka na mapie",
   "Current location":"Bieżąca lokalizacja",

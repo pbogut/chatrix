@@ -23,8 +23,8 @@ import { openForward, openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, composerControls, encryptionWarning, mapLink, mapUrl, postingNotice, submitComposer } from "./share.js";
-import { PollEditor, activatePollVote, pollCard, voteChoices } from "./poll.js";
+import { ComposerMenu, composerControls, encryptionWarning, mapLink, mapUrl, postingNotice, submitComposer } from "./share.js";
+import { activatePollVote, pollCard, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
@@ -38,7 +38,7 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 
 export default class Members extends View {
   init(_, cx) {
-    this.shareMenu = new ShareMenu(cx);
+    this.composerMenu = new ComposerMenu(cx);
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
     this.optionItems = Array.from({length:4}, () => cx.focus_handle());
     this.pinCancel = cx.focus_handle();
@@ -50,7 +50,6 @@ export default class Members extends View {
     this.cancelUnpin = cx.focus_handle();
     cx.bind_keys([{keystroke:"escape", action:"cancel-unpin-all", context:"UnpinAll"}]);
     cx.bind_keys([{keystroke:"escape", action:"close-thread-readers", context:"ThreadReaders"}]);
-    this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
     cx.bind_keys([{keystroke:"secondary-;", action:"thread-stickers", context:"ChatrixThread"}]);
@@ -391,6 +390,9 @@ export default class Members extends View {
     if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
     const previousRoot = this.replyRoot;
     this.replyRoot = null;
+    if (panel !== "threads" || !room?.canSendMessages || threadConversation()?.root !== previousRoot) {
+      this.composerMenu.form = null;
+    }
     if (roomPanel() !== "threads" || threadConversation()?.root !== this.threadOptions) this.threadOptions = null;
     if (roomPanel() !== "threads" || previousRoot || this.filterMenu !== room?.id) this.filterMenu = null;
     if (this.threadMenu && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadMenu.root)) {
@@ -632,7 +634,8 @@ export default class Members extends View {
           });
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
-        return root.pt(0).gap(8).key_context("ChatrixThread")
+        return root.id("thread-conversation").pt(0).gap(8).key_context("ChatrixThread")
+          .on_size_change(({width}, cx) => this.composerMenu.measure(width, 400, cx))
           .when(room.canSendMessages, el => el.on_action("attach-thread-file", (_, cx) => choose(cx))
             .on_action("focus-chat", () => { if (!this.threadMenu) this.reply.focus(); })
             .when(prefs.markdown, el => this.formatting.bind(el))

@@ -68,7 +68,8 @@ def run(alice, bob, server, request, state, until):
             x, y, w, h = bob.button_bounds(link, left, right)
             assert x + w <= right and y + h <= 740, (x, y, w, h)
             assert bob.accessible_controls("--status-bounds", notice, str(left), str(right)).strip()
-        assert {"Send message", "Send", "Attach a file", "Attach a file to thread"}.isdisjoint(
+        assert {"Send message", "Send", "Attach a file", "Attach a file to thread",
+                "More message options", "More thread reply options"}.isdisjoint(
             json.loads(bob.accessible_controls()))
     replaced()
     bob.see("upgraded", left=440, right=800)

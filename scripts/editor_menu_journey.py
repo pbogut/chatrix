@@ -7,7 +7,7 @@ from pathlib import Path
 
 def run(app, until):
     app.login()
-    until("ready composer", lambda: app.accessible_controls("--can-press", "Attach a file").strip() == "true")
+    app.button_bounds("More message options")
     app.type_message("alpha beta")
 
     def clipboard():

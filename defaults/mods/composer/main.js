@@ -4,8 +4,7 @@ import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListP
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, composerControls, postingNotice, submitComposer } from "./share.js";
-import { PollEditor } from "./poll.js";
+import { ComposerMenu, composerControls, postingNotice, submitComposer } from "./share.js";
 import { ComposerLinkPreview } from "./link-previews.js";
 import { Formatting } from "./formatting.js";
 import { Button, h_flex, v_flex, TextareaState } from "gpui-base";
@@ -13,8 +12,7 @@ import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, reme
 
 export default class Composer extends View {
   init(_, cx) {
-    this.shareMenu = new ShareMenu(cx);
-    this.pollEditor = new PollEditor();
+    this.composerMenu = new ComposerMenu(cx);
     this.linkPreview = new ComposerLinkPreview();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);
     cx.bind_keys([{keystroke:"secondary-;", action:"open-stickers", context:"ChatrixRoomComposer"}]);
@@ -82,9 +80,12 @@ export default class Composer extends View {
   render(cx) {
     const room = selectedRoom();
     const prefs = presentation();
+    const readOnly = room && selectedRoomCanSendMessages() === false;
+    const preview = roomListPage().linkedRoom;
+    if (this.room !== room || readOnly || preview) this.composerMenu.form = null;
     const {colors, fontDelta, showStickersButton, language, markdown} = prefs;
     const t = translator(language);
-    if (roomListPage().linkedRoom) return div().w_full().p(12).bg(colors.background)
+    if (preview) return div().w_full().p(12).bg(colors.background)
       .text_color(colors.text).text_size(14 + fontDelta).child("Join this room from the preview to send messages.");
     if (room && isGuest()) {
       const { registration } = accountMenuActions();
@@ -98,7 +99,7 @@ export default class Composer extends View {
           .child(action("guest-sign-in", "Sign in to send messages", "signIn"))
           .when(registration, el => el.child(action("guest-register", "Create account to chat", "register"))));
     }
-    if (room && selectedRoomCanSendMessages() === false) {
+    if (readOnly) {
       return postingNotice(this, prefs, t).id("room-composer").bg(colors.background);
     }
     const draft = composerDraft();
@@ -110,16 +111,17 @@ export default class Composer extends View {
       this.lastDraft = draft;
       this.mentions.restore(draft ?? "", cx, room ? takeComposerCaret(room) : null);
     }
-    const file = attachment(room), preview = file && thumbnail(file.id);
+    const file = attachment(room), imagePreview = file && thumbnail(file.id);
     const ready = !!room && draft !== null;
     return v_flex().id("room-composer").w_full().h_auto().min_h(84).justify_center()
+      .on_size_change(({width}, cx) => this.composerMenu.measure(width, 500, cx))
       .bg(colors.background).text_color(colors.text).pl(18).pr(16).py(4).text_size(16 + fontDelta)
       .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
       .when(ready && showStickersButton, el => el.on_action("open-stickers", () => openStickerPicker(room)))
       .when(ready, el => el.on_action("focus-chat", () => this.input.focus()))
       .when(ready && markdown, el => this.formatting.bind(el))
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
-        .when(!!preview, row => row.child(image(preview).w(26).h(26)))
+        .when(!!imagePreview, row => row.child(image(imagePreview).w(26).h(26)))
         .child(div().text_size(12).child(file.name))
         .child(Button.new("discard").accessibility_label(t("Remove attachment")).cursor_pointer().text_size(12).child(t("Remove"))
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))

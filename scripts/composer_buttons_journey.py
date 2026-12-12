@@ -58,13 +58,30 @@ def chatrix(app, server, until, open_element, root, stickers):
     app.click("Threads", left=800)
     app.click("Beech", left=800)
     app.type_message("Thyme", left=800)
+    if not stickers:
+        # Collapse rooms so the right panel's half-width limit exceeds 400 px.
+        app.xdo("mousemove", "--window", app.window, 437, 360, "click", "--repeat", 2, 1)
+        until("rooms collapsed", lambda: json.loads(app.accessible_controls("--splitter-bounds", "Resize rooms"))[2] == 14)
+        previous = 320
+        for width in (401, 405, 400, 320):
+            app.xdo("mousemove", "--window", app.window, 1122 - previous, 360, "mousedown", 1,
+                    "mousemove", "--window", app.window, 1122 - width, 360, "mouseup", 1)
+            until(f"thread panel width {width}", lambda:
+                  json.loads(app.accessible_controls("--splitter-bounds", "Resize members"))[0] == 1120 - width)
+            until(f"thread upload visibility at {width} px", lambda:
+                  ("Attach a file to thread" in json.loads(app.accessible_controls())) == (width > 400))
+            previous = width
+        app.xdo("mousemove", "--window", app.window, 76, 360, "click", 1)
+        app.see("Thyme", left=800)
+        app.see("Sorrel", left=440, right=800)
+        print("PASS: the thread paperclip appeared at 401 px and moved into the menu at 400 px. Both drafts survived resizing.", flush=True)
     def shown(expected):
-        def check():
-            buttons = json.loads(app.accessible_controls())
-            entries = ("Stickers", "Thread stickers") if stickers else ("Create poll", "Create thread poll")
-            return "Send message" in buttons and "Choose thread emoji" in buttons and all(
-                (entry in buttons) == expected for entry in entries)
-        until(f"both composers show {kind} button: {expected}", check)
+        entries = ("Stickers", "Thread stickers") if stickers else ("Create poll", "Create thread poll")
+        for thread, entry in enumerate(entries):
+            app.composer_menu(thread=bool(thread))
+            until(f"{entry} visibility: {expected}", lambda:
+                  (entry in json.loads(app.accessible_controls())) == expected)
+            app.close_composer_menu()
     def change(button):
         app.xdo("key", "ctrl+comma")
         app.press_button("Preferences")

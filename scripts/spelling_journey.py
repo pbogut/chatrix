@@ -16,7 +16,7 @@ def underline_pixels(app, region):
 
 def run(app, other, until):
     app.login()
-    until("ready composer", lambda: app.accessible_controls("--can-press", "Attach a file").strip() == "true")
+    app.button_bounds("More message options")
     def draft(expected):
         app.type_message("")
         def copy():
@@ -121,7 +121,7 @@ def thread(app, server, until):
             return json.load(response)["event_id"]
     root = post("root", "Botany")
     post("reply", "Leaves", root)
-    until("ready DM composer", lambda: app.accessible_controls("--can-press", "Attach a file").strip() == "true")
+    app.button_bounds("More message options")
     app.type_message("hello")
     app.press_button("Threads")
     app.click("Botany", left=800)
@@ -174,7 +174,7 @@ def thread(app, server, until):
 
 def dictionary(app, other, until):
     app.login()
-    until("ready composer", lambda: app.accessible_controls("--can-press", "Attach a file").strip() == "true")
+    app.button_bounds("More message options")
     app.type_message("hello wrld")
     ink = lambda device: underline_pixels(device, "680x120+440+620")
     until("misspelled wrld", lambda: ink(app) > 0)
