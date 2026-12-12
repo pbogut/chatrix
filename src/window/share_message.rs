@@ -32,6 +32,8 @@ pub(super) struct ShareMessage {
     space: bool,
     copied: bool,
     focus: FocusHandle,
+    first: FocusHandle,
+    last: FocusHandle,
     close: async_channel::Sender<FramePage>,
 }
 
@@ -59,6 +61,8 @@ impl ShareMessage {
             space,
             copied: false,
             focus,
+            first: cx.focus_handle(),
+            last: cx.focus_handle(),
             close,
         }
     }
@@ -77,6 +81,8 @@ impl Render for ShareMessage {
         let button = |id: &'static str, label: &'static str| {
             Button::new(id)
                 .accessibility_label(label)
+                .cursor_pointer()
+                .focus(|style| style.border_color(rgb(0x1aa97b)))
                 .border_1()
                 .rounded_md()
                 .py_1()
@@ -90,14 +96,32 @@ impl Render for ShareMessage {
             (false, false) => "Link to most recent message: off",
         };
         div()
-            .flex()
-            .size_full()
-            .items_center()
-            .justify_center()
+            .id("share-card")
+            .max_h_full()
+            .overflow_y_scroll()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                let _ = this.close.try_send(FramePage::Chat);
+            }))
             .track_focus(&self.focus)
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
                     let _ = this.close.try_send(FramePage::Chat);
+                    cx.stop_propagation();
+                } else if event.keystroke.key == "tab" {
+                    let backwards = event.keystroke.modifiers.shift;
+                    let (edge, wrap) = if backwards {
+                        (&this.first, &this.last)
+                    } else {
+                        (&this.last, &this.first)
+                    };
+                    if this.focus.is_focused(window) || edge.is_focused(window) {
+                        wrap.focus(window, cx);
+                    } else if backwards {
+                        window.focus_prev(cx);
+                    } else {
+                        window.focus_next(cx);
+                    }
                     cx.stop_propagation();
                 }
             }))
@@ -107,8 +131,6 @@ impl Render for ShareMessage {
                     .flex_col()
                     .p_5()
                     .gap_3()
-                    .w(px(480.))
-                    .max_w_full()
                     .child(div().text_xl().child(if self.from_message {
                         "Share message"
                     } else if self.space {
@@ -124,13 +146,15 @@ impl Render for ShareMessage {
                     })
                     .child(self.link().url.clone())
                     .when(self.event_link.is_some(), |el| {
-                        el.child(button("link-target", choice).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.specific_event = !this.specific_event;
-                                this.copied = false;
-                                cx.notify();
-                            },
-                        )))
+                        el.child(
+                            button("link-target", choice)
+                                .track_focus(&self.first)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.specific_event = !this.specific_event;
+                                    this.copied = false;
+                                    cx.notify();
+                                })),
+                        )
                     })
                     .child(
                         button(
@@ -141,6 +165,9 @@ impl Render for ShareMessage {
                                 "Copy link"
                             },
                         )
+                        .when(self.event_link.is_none(), |button| {
+                            button.track_focus(&self.first)
+                        })
                         .on_click(cx.listener(|this, _, _, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(
                                 this.link().url.clone(),
@@ -177,9 +204,11 @@ impl Render for ShareMessage {
                         )))
                     })
                     .child(
-                        button("close", "Close").on_click(cx.listener(|this, _, _, _| {
-                            let _ = this.close.try_send(FramePage::Chat);
-                        })),
+                        button("close", "Close")
+                            .track_focus(&self.last)
+                            .on_click(cx.listener(|this, _, _, _| {
+                                let _ = this.close.try_send(FramePage::Chat);
+                            })),
                     ),
             )
     }

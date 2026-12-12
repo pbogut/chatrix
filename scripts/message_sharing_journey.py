@@ -10,7 +10,9 @@ def run(alice, bob, until):
     alice.see("Welcome", left=440)
     room = alice.selected()
     alice.send("Larkspur")
+    until("Larkspur in the timeline", lambda: int(alice.see("Larkspur", left=440)["top"]) < 665)
     alice.type_message("MapleDraft", left=440)
+    alice.see("MapleDraft", left=440)
 
     def share():
         event = alice.see("Larkspur", left=440)
@@ -19,7 +21,9 @@ def run(alice, bob, until):
         until("share dialog", lambda: "Link to this message: on" in json.loads(alice.accessible_controls()))
 
     def copy_link():
-        alice.press_button("Copy link")
+        # Room info also offers Copy link behind the dialog.
+        x, y, w, h = alice.button_bounds("Copy link", 280, 780)
+        alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2, "click", 1)
         until("copy confirmed", lambda: "Link copied" in json.loads(alice.accessible_controls()))
         return alice.run("xclip", "-selection", "clipboard", "-o").stdout
 
@@ -36,6 +40,14 @@ def run(alice, bob, until):
         assert parse_qs(urlsplit(url).query)[key] == [expected], url
 
     share()
+    alice.xdo("key", "Tab")
+    until("Share focused the link choice", lambda:
+          "Link to this message: on" in json.loads(alice.accessible_controls("--focused")))
+    alice.xdo("key", "shift+Tab")
+    until("Share wrapped back to Close", lambda: "Close" in json.loads(alice.accessible_controls("--focused")))
+    alice.xdo("key", "Tab")
+    until("Share wrapped to the first option", lambda:
+          "Link to this message: on" in json.loads(alice.accessible_controls("--focused")))
     event_link = copy_link()
     until("scannable message permalink", lambda: scan() == event_link)
     assert not opened.exists()
@@ -52,15 +64,18 @@ def run(alice, bob, until):
     open_service("Email", "mailto:?", "body", room_link)
     assert unquote(urlsplit(room_link).fragment.partition("?")[0]) == "/" + room, room_link
     alice.xdo("key", "Escape")
+    until("Share dismissed", lambda: "Link to this message: off" not in json.loads(alice.accessible_controls()))
     alice.see("MapleDraft", left=440)
     alice.press_button("Room info")
     alice.press_button("Share room")
+    alice.button_bounds("Link to most recent message: off")
     assert copy_link() == room_link
     alice.press_button("Link to most recent message: off")
     assert copy_link() == event_link
     alice.press_button("Close")
     alice.see("MapleDraft", left=440)
-    until("original room info", lambda: "Share room" in json.loads(alice.accessible_controls()))
+    until("room dialog closed", lambda: "Link to most recent message: on" not in json.loads(alice.accessible_controls()))
+    alice.button_bounds("Share room")
     print("PASS: Room info shared the room by default. Selecting the most recent message copied Larkspur's event link; closing kept the panel and draft.", flush=True)
     bob.open_directory()
     field = bob.see("Name", right=438)
@@ -81,6 +96,8 @@ def run(alice, bob, until):
         controls = json.loads(alice.accessible_controls())
         assert all((name in controls) == social for name in ("Facebook", "Twitter", "LinkedIn", "Reddit", "Email")), controls
         assert copy_link() == event_link
-        alice.press_button("Close")
+        alice.xdo("mousemove", "--window", alice.window, 100, 34, "click", 1)
+        until("outside click dismissed Share", lambda: "Link to this message: on" not in json.loads(alice.accessible_controls()))
+        assert alice.selected() == room
         alice.see("MapleDraft", left=440)
     print("PASS: both QR codes decoded to the copied links. Four social buttons opened the event URL; email opened a draft with the room URL. Disabling either set of controls left the other available after restart.", flush=True)

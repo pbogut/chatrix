@@ -724,6 +724,7 @@ impl ChatWindow {
                 && (state.selection.room == *room || (!*from_message && space))
             {
                 if self.share_view.is_none() {
+                    self.focus_before_viewer = window.focused(cx);
                     let view = cx.new(|cx| share_message::ShareMessage::new(
                         event_link.clone(), room_link.clone(), *from_message, space, &state.setting_defaults,
                         self.frame_tx.clone(), window, cx,
@@ -736,7 +737,9 @@ impl ChatWindow {
             }
             self.frame_page = bridge::FramePage::Chat;
         }
-        self.share_view = None;
+        if self.share_view.take().is_some() && let Some(previous) = self.focus_before_viewer.take() {
+            previous.focus(window, cx);
+        }
         if let bridge::FramePage::Image(target) = &self.frame_page && !target.is_visible(&self.backend)
         {
             self.frame_page = bridge::FramePage::Chat;
@@ -1513,7 +1516,7 @@ impl Render for ChatWindow {
                 }
             });
         }
-        if let Some(view) = &self.share_view {
+        if let Some(view) = &self.share_view && !matches!(self.frame_page, bridge::FramePage::Share { .. }) {
             let content = div()
                 .size_full()
                 .font(font)
@@ -1591,7 +1594,7 @@ impl Render for ChatWindow {
             .flex()
             .flex_col()
             .size_full()
-            .font(font)
+            .font(font.clone())
             .text_size(px(base_size))
             .bg(rgb(if dark { 0x101317 } else { 0xffffff }))
             .text_color(rgb(if dark { 0xecedef } else { 0x17191c }))
@@ -1645,6 +1648,21 @@ impl Render for ChatWindow {
                         })
                     }),
             });
+        // Keep the measured lists mounted while sharing a permalink. Removing
+        // the chat for even one frame loses its scroll position.
+        let content = if let Some(view) = &self.share_view {
+            div().size_full().relative().child(content).child(
+                div().absolute().inset_0().occlude().bg(black().opacity(0.45))
+                    .flex().items_center().justify_center().p(px(8.))
+                    .font(font).text_size(px(base_size))
+                    .text_color(rgb(if dark { 0xecedef } else { 0x17191c }))
+                    .child(div().w(px(480.)).max_w_full().max_h_full().rounded(px(24.))
+                        .bg(rgb(if dark { 0x101317 } else { 0xffffff }))
+                        .child(view.clone())),
+            )
+        } else {
+            content
+        };
         self.with_menus(content, dark, cx)
     }
 }
