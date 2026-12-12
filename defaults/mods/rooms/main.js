@@ -1250,8 +1250,9 @@ export default class Rooms extends View {
         .hover(el => el.bg(active ? colors.selected : colors.field).text_color(colors.listText))
         .child(roomAvatar(r, 32, colors, t, background))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().line_height(`${nameHeight}px`).when(bold, el => el.font_semibold()).child(r.name))
-          .when(!!preview, el => el.child(div().truncate().text_size(13 + fontDelta)
+          .child(div().id("name-" + r.id).truncate().tooltip(r.name)
+            .line_height(`${nameHeight}px`).when(bold, el => el.font_semibold()).child(r.name))
+          .when(!!preview, el => el.child(div().id("preview-" + r.id).truncate().tooltip(preview).text_size(13 + fontDelta)
             .line_height(`${previewHeight}px`).text_color(active || menu ? colors.listText : colors.listMuted).child(preview))))
         .child(menu ? rowMenu(r) : badges(failed || r.muted ? {failed, muted:r.muted} :
           {invited, mentioned:r.mentions > 0, count, markedUnread:r.markedUnread, activity:!invited && bold}));
