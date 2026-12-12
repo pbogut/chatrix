@@ -438,7 +438,7 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/direct-chat.js"),
             )?;
         }
-        if matches!(*name, "rooms" | "timeline" | "spaces") {
+        if matches!(*name, "rooms" | "timeline" | "spaces" | "forward" | "switcher") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("spaces.js"),
                 include_str!("../defaults/shared/spaces.js"),

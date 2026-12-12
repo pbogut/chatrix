@@ -1,3 +1,9 @@
+export function matchesChat(room, query) {
+  if (room.space || room.access.tombstone?.replaced) return false;
+  return !query || [room.name, room.id, room.canonicalAlias, room.dmPartner, ...room.altAliases]
+    .some(value => value?.toLowerCase().includes(query));
+}
+
 export function descendantsOf(space, spaces) {
   const descendants = new Set(), pending = space ? [...space.children] : [];
   while (pending.length) {

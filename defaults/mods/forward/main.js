@@ -4,11 +4,15 @@ import { rooms, forwardMessage, presentation, selectRoom, forwardTarget, closeFo
   avatarFallback, messageSpoilers, myProfile } from "chatrix";
 import { avatar, roomAvatar } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
+import { matchesChat } from "./spaces.js";
 import { translator } from "./language.js";
 
-function matches(room, query) {
-  return !room.space && !room.access.tombstone?.replaced &&
-    [room.name, room.canonicalAlias, room.id, room.dmPartner].some(value => value?.toLowerCase().includes(query));
+function roomDetail(room, parents, t) {
+  if (room.dmPartner && room.activeMemberCount <= 2) return room.dmPartner;
+  if (!parents) return room.canonicalAlias;
+  if (parents.length === 1) return parents[0];
+  if (parents.length === 2) return t("{names} and {last}", {names:parents[0], last:parents[1]});
+  return t("{space} and {count} other spaces", {space:parents[0], count:parents.length - 1});
 }
 
 export default class Forward extends View {
@@ -34,7 +38,7 @@ export default class Forward extends View {
     if (!target || target.row.id !== this.row || target.room !== this.room) return;
     const query = this.search.value().trim().toLowerCase();
     if (this.sending.has(destination) || this.queued.has(destination)
-        || query !== this.query || !rooms().some(r => r.id === destination && r.canSendMessages && matches(r, query))) return;
+        || query !== this.query || !rooms().some(r => r.id === destination && r.canSendMessages && matchesChat(r, query))) return;
     this.sending.add(destination); this.errors.delete(destination);
     this.search.focus();
     cx.notify();
@@ -79,10 +83,16 @@ export default class Forward extends View {
     }
     const t = this.t;
     const query = this.search.value().trim().toLowerCase();
-    const chats = rooms().filter(r => matches(r, ""));
-    const names = new Map();
+    const all = rooms(), chats = all.filter(r => matchesChat(r, ""));
+    const names = new Map(), parents = new Map();
+    for (const space of all) if (space.space) {
+      for (const id of space.children) {
+        if (!parents.has(id)) parents.set(id, []);
+        parents.get(id).push(space.name);
+      }
+    }
     for (const chat of chats) names.set(chat.name, (names.get(chat.name) || 0) + 1);
-    const destinations = chats.filter(r => matches(r, query)).sort((a, b) => b.timestamp - a.timestamp);
+    const destinations = chats.filter(r => matchesChat(r, query)).sort((a, b) => b.timestamp - a.timestamp);
     // The input can notify after the new results have painted. Reset only
     // when the displayed query changes, never on a late change notification.
     if (this.query !== query) {
@@ -142,7 +152,7 @@ export default class Forward extends View {
       .child(list("forward-destinations", destinations.length, i => destinations[i].id, i => {
         const to = destinations[i];
         const duplicate = names.get(to.name) > 1;
-        const detail = to.canonicalAlias || (!duplicate && to.dmPartner) || to.id;
+        const detail = duplicate ? to.canonicalAlias || to.id : roomDetail(to, parents.get(to.id), t);
         const name = duplicate ? `${to.name} (${detail})` : to.name;
         const error = this.errors.get(to.id);
         const status = this.queued.has(to.id) ? "Queued" : this.sending.has(to.id) ? "Sending…" : null;
@@ -161,7 +171,7 @@ export default class Forward extends View {
               .child(error ? div().role("status").accessibility_label(error).tooltip(error)
                 .truncate().text_size(11).text_color(colors.critical).child(error)
                 : div().flex_1().min_w(0).truncate().text_size(12 + fontDelta).text_color(colors.muted)
-                  .child(duplicate || to.canonicalAlias || to.dmPartner ? detail : ""))))
+                  .child(detail || ""))))
           .child(Button.new("send-" + to.id).item_action("send:" + to.id).disabled(denied || !!status)
             .tab_stop(i === index)
             .when(i === index, el => el.track_focus(this.sendFocus))

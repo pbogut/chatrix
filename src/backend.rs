@@ -165,6 +165,8 @@ pub struct Room {
     pub formatted_topic: Option<String>,
     #[serde(rename = "canonicalAlias")]
     pub canonical_alias: Option<String>,
+    #[serde(rename = "altAliases")]
+    pub alt_aliases: Vec<matrix_sdk::ruma::OwnedRoomAliasId>,
     #[serde(rename = "activeMemberCount")]
     pub active_member_count: u64,
     #[serde(skip)]
@@ -4295,6 +4297,7 @@ impl Actor {
                     topic,
                     formatted_topic,
                     canonical_alias: room.canonical_alias().map(|alias| alias.to_string()),
+                    alt_aliases: room.alt_aliases(),
                     active_member_count: room.active_members_count(),
                     id: room.room_id().to_string(),
                     name: room.display_name().await?.to_string(),

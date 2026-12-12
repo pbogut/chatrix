@@ -546,6 +546,8 @@ Room messages, thread replies and pins share the replaceable `mods/forward` dial
 
 At 1120 × 740, Forward on Branch placed Close at `(816,58)` in both clients. Chatrix's first Send measured 74 × 32 at `(732,285)`. Element's measured 73.94 × 32 at `(732.06,284.5)`. Clicking Clear search restored Workshop DM.
 
+In `--addresses`, Bob found Encrypted workshop by its alternative address in Ctrl+K and Forward after Alice cleared its main address. Deleting the address removed the result from the open dialog. In `--roles`, the same room showed Lab beside its name while Send was disabled.
+
 `--location` forwarded two locations from the encrypted workshop into a DM. Synapse stored both as `m.pin` without a source relation. The named pin kept `Sundial`. The device location kept its coordinates and dropped the original sender's `My location` description.
 
 `--code-blocks` measures the indentation and blank lines of a formatted Python block in the room. A thread reply without a language label keeps its indentation through nested HTML. Copying either block preserves its original text, including angle brackets, emoji and the final newline.

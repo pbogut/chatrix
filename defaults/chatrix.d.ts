@@ -94,6 +94,8 @@ declare module "chatrix" {
     spacePeople: {enabled: boolean; inherited: boolean; dmPartners: string[]} | null;
     access: RoomAccess;
     canonicalAlias: string | null;
+    /** Alternative addresses published in m.room.canonical_alias. */
+    altAliases: string[];
     formattedTopic: string | null;
     activeMemberCount: number;
     /** Presence of the other joined person in a DM, when enabled for the homeserver. */

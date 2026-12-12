@@ -2,6 +2,7 @@ import { View, div, list } from "gpui-kit";
 import { Button, Input, InputState, h_flex, v_flex } from "gpui-base";
 import { rooms, selectedRoom, selectRoom, recentRoomSearches, recentlyViewedRooms, selectRoomSearchResult, clearRecentRoomSearches, showRoomSwitcher, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
+import { matchesChat } from "./spaces.js";
 
 export default class Switcher extends View {
   init(_, cx) {
@@ -18,8 +19,7 @@ export default class Switcher extends View {
   }
   results() {
     const query = this.input.value().trim().toLowerCase(), current = selectedRoom();
-    const available = rooms().filter(r => !r.space && !r.access.tombstone?.replaced && [r.name, r.id, r.canonicalAlias, r.dmPartner]
-      .some(value => value && value.toLowerCase().includes(query)))
+    const available = rooms().filter(r => matchesChat(r, query))
       .sort((a, b) => Number(a.id === current) - Number(b.id === current) || b.timestamp - a.timestamp);
     if (query) return {rows:available, recentCount:0, viewed:[]};
     const recent = recentRoomSearches();

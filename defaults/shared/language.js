@@ -141,6 +141,7 @@ const polish = {
   "React with {key}, {count}":"Zareaguj {key}, {count}",
   "{people} reacted with {key}":"Reakcja {key}: {people}",
   "{names} and {last}":"{names} i {last}",
+  "{space} and {count} other spaces":"{space} i inne przestrzenie (+{count})",
   "{names} and 1 other":"{names} i jeszcze jedna osoba",
   "{names} and {count} others":"{names} i inni (+{count})",
   "Show all reactions":"Pokaż wszystkie reakcje",
