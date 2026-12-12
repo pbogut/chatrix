@@ -312,6 +312,22 @@ def capture_element(page, shot):
             assert (avatar["x"], avatar["y"]) == (18, 120), avatar
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
+            if view == "room":
+                receipt.click()
+                popup = page.locator(".mx_ReadReceiptGroup_popup")
+                person = popup.locator(".mx_ReadReceiptGroup_person")
+                expect(person).to_contain_text("bob")
+                trigger, box = receipt.bounding_box(), person.bounding_box()
+                assert (box["width"], box["height"]) == (196, 46), box
+                assert abs(box["x"] + 209 - trigger["x"] - trigger["width"]) <= 1, box
+                assert abs(box["y"] + 63 - trigger["y"]) <= 1, box
+                page.mouse.move(width - 8, 8)
+                shot(f"{theme}-{width}-readers")
+                page.keyboard.press("Escape")
+                expect(popup).to_be_hidden()
+                # The white focus ring covers the outer pixels of the picture.
+                # Start the next comparison with both timelines at rest.
+                composer.locator("[contenteditable=true]").first.focus()
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
 
     for theme in ("dark", "light"):
@@ -330,6 +346,8 @@ def capture_element(page, shot):
             page.locator(".mx_Separator").first.click()
             page.get_by_role("button", name="New conversation", exact=True).click()
             expect(page.get_by_role("menuitem")).to_have_text(["Start chat", "New room", "New section"])
+            # Its hover tooltip can cover Expand filter list after Escape.
+            page.mouse.move(600, 300)
             page.keyboard.press("Escape")
             filters = page.get_by_test_id("primary-filters")
             filters.get_by_role("button", name="Expand filter list").click()
@@ -723,6 +741,19 @@ def capture_chatrix(app, output, until):
                 app.xdo("mousemove", "--window", app.window, width - 8, 8)
                 until("leaving hides only the encryption clock", lambda: clock_count() == 1)
                 assert app.color_area(background, area) == blank
+                app.xdo("mousemove", "--window", app.window, rx + rw // 2, ry + rh // 2, "click", 1)
+                reader = until("Bob's receipt time", lambda: next((s for s in json.loads(app.accessible_controls())
+                               if s.startswith("View profile: bob, ")), None))
+                assert app.button_bounds(reader) == [rx + rw - 209, ry - 63, 196, 46]
+                assert app.button_bounds("Read by bob") == [rx, ry, rw, rh]
+                app.xdo("mousemove", "--window", app.window, width - 8, 8)
+                basename = f"{theme}-{width}-readers.png"
+                path = output / ("chatrix-" + basename)
+                app.run("import", "-window", app.window, str(path))
+                subprocess.run(["convert", output / ("element-" + basename), path, "+append", output / ("pair-" + basename)], check=True)
+                app.xdo("key", "Escape")
+                until("focus back on Bob's receipt", lambda: "Read by bob" in json.loads(app.accessible_controls("--focused")))
+                app.type_message("")
             if view == "dm" and width == 640:
                 app.press_button("bob (@bob:chatrix.test)")
                 app.button_bounds("Verify identity")
