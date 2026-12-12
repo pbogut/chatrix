@@ -95,7 +95,7 @@ def run(alice, bob, until):
     checked(selected, None)
     alice.see("MapleDraft", left=440)
     alice.press_button("Room info")
-    alice.press_button("Share room")
+    alice.click_room_action("Share room")
     checked(latest, False)
     assert copy_link() == room_link
     click_choice(latest)

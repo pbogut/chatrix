@@ -1,7 +1,7 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { actionMenu } from "./action-menu.js";
-import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix";
+import { accountMenuActions, isGuest, openSettings, roomListPage, selectedDmTrust } from "chatrix";
 import { Button, Toggle, Popup, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar, ScrollHandle } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
@@ -561,9 +561,13 @@ export default class Members extends View {
       if (!room) return root.child(t("You must join the room to see its files"));
       const {items, atStart} = roomFiles();
       return root
-        .when(!items.length, el => el.child(v_flex().flex_1().min_h(0).justify_center()
+        // Element centres the empty state inside the file timeline's content
+        // column. Leave room for its end gutter and the history control.
+        .when(!items.length, el => el.child(v_flex().id("files-empty").flex_1().min_h(0)
+          .overflow_y_scrollbar().items_center().pr(40).pb(atStart ? 96 : 60).child(div().flex_1())
           .child(this.emptyPanel(prefs, "files", t("No files visible in this room"),
-            t("Attach files from chat or just drag and drop them anywhere in a room.")))))
+            t("Attach files from chat or just drag and drop them anywhere in a room.")).w(207).max_w_full())
+          .child(div().flex_1())))
         .when(!!items.length, el => el.child(list("files-" + room.id, items.length, i => items[i].eventId, i =>
           v_flex().px(4).pt(i ? 24 : 8).pb(i + 1 === items.length ? 16 : 0)
             .when(i > 0, tile => tile.child(div().flex_none().h(1).mb(24).bg(colors.panelDivider)))
@@ -1121,54 +1125,80 @@ export default class Members extends View {
       if (this.report) return root.child(this.reportForm(this.report, room, colors));
       const history = {shared: "New members see history", joined: "New members don't see history",
         invited: "New members don't see history", world_readable: "Anyone can see history"}[room.access.history];
-      const badge = (label, secure = false) => h_flex().role("status").accessibility_label(label)
-        .items_center().gap(4).px(12).py(4).rounded(16)
-        .bg(secure ? colors.successBadge : colors.infoBadge).text_color(secure ? colors.successText : colors.infoText)
-        .text_size(13 + fontDelta).when(secure, el => el.child(svg("shipped/icons/lock.svg").w(14).h(14))).child(label);
+      const historyIcon = {shared:"history", world_readable:"profile"}[room.access.history] || "hide";
+      const warning = room.direct && selectedDmTrust() === "untrusted";
+      const badge = (label, icon) => h_flex().role("status").accessibility_label(t(label))
+        .items_center().gap(4).px(12).py(4).rounded(16).max_w_full()
+        .bg(icon === "lock" ? colors.successBadge : icon === "alert" ? colors.eventCard : colors.infoBadge)
+        .text_color(icon === "lock" ? colors.successText : icon === "alert" ? colors.critical : colors.infoText)
+        .text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`)
+        .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16).flex_none()).child(t(label));
       const control = (id, name, action) => Button.new(id).cursor_pointer().accessibility_label(name)
-        .rounded(6).px(6).py(7).focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
-        .on_click((_, cx) => action(cx)).child(name);
-      const entry = (id, name, action, trailing) => control(id, name, action).w_full().justify_start()
-        .when(trailing !== undefined, el => el.child(div().flex_1()).child(div().text_color(colors.muted).child(String(trailing))));
-      const section = () => v_flex().border_t(1).border_color(colors.border).py(8);
+        .rounded(6).focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
+        .on_click((_, cx) => action(cx));
+      const icons = {invite:"invite-person", people:"people", threads:"threads-outline", pins:"pin", files:"files",
+        extensions:"extensions", "copy-link":"permalink", polls:"poll", "export-chat":"download",
+        "room-settings":"settings", "report-room":"alert-outline", "leave-room":"leave"};
+      const menuRow = (item, icon, name) => item.mx(-16).px(16).min_h(40).flex_none().gap(12)
+        .justify_start().items_center().text_size(15 + fontDelta).font_medium()
+        .child(svg(`shipped/icons/${icon}.svg`).w(24).h(24).flex_none())
+        .child(div().flex_1().min_w(0).child(name));
+      const entry = (id, name, action, trailing) => menuRow(control(id, name, action), icons[id], name)
+        .when(trailing !== undefined, el => el.child(div().text_color(colors.muted).text_size(13 + fontDelta).child(String(trailing))));
+      const section = () => v_flex().flex_none().mt(16).pt(16).border_t(1).border_color(colors.panelDivider);
       const picture = avatar(room.avatar, room.name, room.dmPartner || room.id, 80);
       const pictureLabel = t("View room picture: {name}", {name:room.name});
-      return root.gap(4)
-        .child(h_flex().items_center().gap(8).border_b(1).border_color(colors.border).pb(12)
-          .child(control("search-messages", "Search messages…", () => showRoomSearch(true))
-            .flex_1().justify_start().rounded(18).border(1).border_color(colors.border))
-          .child(control("close", t("Close"), () => closeRoomPanel())))
-        .child(v_flex().id("room-info-" + room.id).flex_1().min_h(0).overflow_y_scrollbar()
-          .child(v_flex().items_center().gap(8).py(16)
+      return root.pt(0).pb(0)
+        .child(h_flex().flex_none().mx(-12).px(16).h(64).items_center().gap(12).border_b(1).border_color(colors.panelDivider)
+          .child(control("search-messages", t("Search messages…"), () => showRoomSearch(true))
+            .flex_1().min_w(0).items_center().justify_start().gap(12).px(12).h(36).rounded(18).border(1)
+            .border_color(colors.buttonBorder).text_color(colors.muted).text_size(15 + fontDelta)
+            .child(svg("shipped/icons/search.svg").w(18).h(18).flex_none())
+            .child(div().min_w(0).truncate().child(t("Search messages…"))))
+          .child(this.panelButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard)))
+        .child(v_flex().id("room-info-" + room.id).flex_1().min_h(0).ml(-12).mr(-2).px(16).pb(32).overflow_y_scrollbar()
+          .child(v_flex().flex_none().items_center().pt(20)
             .child(room.avatar ? Button.new("room-info-picture").accessibility_label(pictureLabel).tooltip(pictureLabel)
               .w(80).h(80).rounded(40).cursor_pointer().focus(el => el.border(2).border_color(colors.accent))
               .on_click(() => openRoomAvatar(room.id)).child(picture) : picture)
-            .child(div().font_semibold().text_size(23 + fontDelta).child(room.name))
-            .when(!!room.canonicalAlias, el => el.child(div().text_color(colors.muted).child(room.canonicalAlias)))
-            .child(h_flex().justify_center().flex_wrap().gap(6)
-              .when(!room.direct && room.access.join === "public", el => el.child(badge("Public room")))
-              .when(room.access.encrypted != null, el => el.child(room.access.encrypted ? badge("Encrypted", true) : badge("Unencrypted")))
-              .when(!!history, el => el.child(badge(history))))
-            .when(!!room.topic, el => el.child(room.formattedTopic ?
+            .child(div().mt(16).mb(4).text_center().font_semibold().text_size(23 + fontDelta)
+              .line_height(`${32 + fontDelta}px`).child(room.name))
+            .when(!!room.canonicalAlias, el => el.child(div().text_center().text_size(13 + fontDelta).text_color(colors.muted).child(room.canonicalAlias)))
+            .child(h_flex().w_full().mt(16).justify_center().flex_wrap().gap(8)
+              .when(!room.direct && room.access.join === "public", el => el.child(badge("Public room", "public")))
+              .when(room.access.encrypted && !warning, el => el.child(badge("Encrypted", "lock")))
+              .when(room.access.encrypted === false, el => el.child(badge("Unencrypted", "unencrypted")))
+              .when(warning, el => el.child(badge("Untrusted", "alert")))
+              .when(!!history, el => el.child(badge(history, historyIcon))))
+            .when(!!room.topic, el => el.child(div().mt(16).child(room.formattedTopic ?
               TextView.html("room-topic-" + room.id, room.formattedTopic).scrollable(false).text_size(14 + fontDelta).text_color(colors.text) :
-              div().text_size(14 + fontDelta).child(room.topic)))
-            .when(room.access.canEditTopic, el => el.child(control("topic", room.topic ? "Edit topic" : "Add topic",
-              () => openRoomSettings(room.id, "topic")).text_size(13 + fontDelta))))
-          .child(section().child(entry("favourite", room.favourite ? "Remove from favourites" : "Add to favourites",
-            cx => this.run(cx, () => setFavourite(room.id, !room.favourite))))
-            .when(!guest && room.canInvite, el => el.child(entry("invite", "Invite", cx => {
+              div().text_size(14 + fontDelta).child(room.topic))))
+            .when(!guest && room.access.canEditTopic, el => {
+              const label = t(room.topic ? "Edit topic" : "Add topic");
+              return el.child(control("topic", label, () => openRoomSettings(room.id, "topic"))
+                .mt(16).min_h(22).items_center().text_size(13 + fontDelta).child(div().underline().child(label)));
+            }))
+          .when(!guest, el => el.child(section()
+            .child(menuRow(Toggle.new("favourite").pressed(room.favourite).accessibility_label(t("Favourite"))
+              .cursor_pointer().hover(b => b.bg(colors.field)).focus(b => b.bg(colors.selected))
+              .on_change((_, cx) => this.run(cx, () => setFavourite(room.id, !room.favourite))), "favourite", t("Favourite"))
+              .child(h_flex().w(36).h(20).rounded(10).border(1).p(1).border_color(room.favourite ? colors.brand : colors.listMuted)
+                .when(room.favourite, b => b.bg(colors.brand).justify_end())
+                .child(div().w(16).h(16).rounded(8).bg(room.favourite ? colors.panel : colors.listMuted))))
+            .child(entry("invite", t("Invite"), cx => {
               this.invite = new InviteForm(room.id); cx.notify();
-            }))))
-          .child(section().child(entry("people", t("People"), () => showRoomPanel("people"), room.activeMemberCount + thirdParty.length))
+            }).disabled(!room.canInvite).when(!room.canInvite, b => b.text_color(colors.muted)))))
+          .child(section().child(entry("people", t("People"), () => showRoomPanel("people")))
             .child(entry("threads", t("Threads"), () => showRoomPanel("threads")))
             .child(entry("pins", t("Pinned messages"), () => showRoomPanel("pins"), Math.min(room.pinnedEvents.length, 100)))
             .child(entry("files", t("Files"), () => showRoomPanel("files")))
-            .when(!!roomWidgets(), el => el.child(entry("extensions", t("Extensions"), () => showRoomPanel("extensions"), roomWidgets().items.length))))
-          .child(section().child(entry("copy-link", "Copy link", cx =>
-            this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
-            .child(entry("share-room", "Share room", cx => this.run(cx, () => openRoomShare(room.id))))
+            .when(!!roomWidgets(), el => el.child(entry("extensions", t("Extensions"), () => showRoomPanel("extensions")))))
+          .child(section().child(h_flex().items_center()
+            .child(entry("copy-link", t("Copy link"), cx =>
+              this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))).mr(0).flex_1())
+            .child(this.panelButton("share", t("Share room"), colors, cx => this.run(cx, () => openRoomShare(room.id)))))
             .child(entry("polls", t("Polls"), () => openRoomSettings(room.id, "polls")))
-            .child(entry("export-chat", "Export chat", () => openRoomExport(room.id)))
+            .child(entry("export-chat", t("Export chat"), () => openRoomExport(room.id)))
             .child(entry("room-settings", t("Room settings"), () => openRoomSettings(room.id))))
           .child(section().child(entry("report-room", t("Report room"), cx => {
               const reason = TextareaState.new({placeholder:"Reason"});

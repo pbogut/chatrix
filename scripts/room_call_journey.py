@@ -31,7 +31,7 @@ def call_permissions(alice, bob, api, room):
 
     for app in (alice, bob):
         app.press_button("Room info")
-        app.click("settings", left=800)
+        app.click_room_action("Room settings")
         app.click("Video", buttons=True)
     bob.see("permissions")
     write_as_member(member, False)
@@ -64,7 +64,7 @@ def call_permissions(alice, bob, api, room):
     (bob.config / "config.json").write_text(json.dumps({"element_call":{"disable":True}}))
     bob.start()
     bob.press_button("Room info")
-    bob.click("settings", left=800)
+    bob.click_room_action("Room settings")
     bob.see("General")
     assert not any(w["text"] == "Video" for w in bob.words(True, enlarged=True))
     assert api(bob, powers)["events"][member] == 0

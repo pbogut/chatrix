@@ -64,12 +64,17 @@ def check_join_line(reference, actual, theme, width):
     assert abs(measured[2] - expected[2]) <= 1
 
 
-def pair_people(output, theme):
+def pair_panel(output, theme, view):
     # Element keeps the room list collapsed after the 640 px capture. Compare
-    # the People panels alone, which have the same right edge and width.
-    panels = [output / f"{client}-{theme}-people.png" for client in ("element", "chatrix")]
-    pair = output / f"pair-{theme}-people.png"
+    # the panels alone, which have the same right edge and width.
+    panels = [output / f"{client}-{theme}-{view}.png" for client in ("element", "chatrix")]
+    pair = output / f"pair-{theme}-{view}.png"
     subprocess.run(["convert", *panels, "-crop", "320x740+800+0", "+repage", "+append", pair], check=True)
+    return pair
+
+
+def pair_people(output, theme):
+    pair = pair_panel(output, theme, "people")
     pixels = subprocess.check_output(["convert", pair, "-depth", "8", "rgb:-"])
     def borders(offset):
         # Header, Invite, member count, both member rows and the left edge.
@@ -324,6 +329,25 @@ def capture_element(page, shot):
         shot(f"{theme}-people")
         page.locator(".mx_MemberListView .mx_BaseCard_header").get_by_role("button", name="Close", exact=True).click()
         expect(members).to_have_count(0)
+        page.locator(".mx_RoomHeader").get_by_role("button", name="Room info", exact=True).first.click()
+        details = page.locator(".mx_RightPanel")
+        files = details.get_by_role("menuitem", name="Files", exact=True)
+        expect(files).to_be_visible()
+        page.mouse.move(150, 300)
+        assert files.bounding_box() == {"x":801, "y":600, "width":309, "height":40}, files.bounding_box()
+        shot(f"{theme}-info")
+        files.click()
+        panel = page.locator(".mx_FilePanel")
+        title = panel.get_by_text("No files visible in this room", exact=True)
+        expect(title).to_be_visible()
+        expect(panel.locator(".mx_BaseCard_header")).to_have_css("height", "64px")
+        bounds = title.bounding_box()
+        assert bounds["x"] == 841 and abs(bounds["y"] - 311) <= 1, bounds
+        assert bounds["width"] == 199 and bounds["height"] == 51, bounds
+        page.mouse.move(150, 300)
+        shot(f"{theme}-files")
+        panel.get_by_role("button", name="Close", exact=True).click()
+        expect(panel).to_be_hidden()
     page.locator(".mx_Separator").first.click()
     page.evaluate("location.hash = '/home'")
     page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").wait_for()
@@ -696,6 +720,31 @@ def capture_chatrix(app, output, until):
         pair_people(output, theme)
         app.press_button("2 members")
         until("closed People", lambda: "View member profile: bob" not in json.loads(app.accessible_controls()))
+        app.press_button("Room info")
+        picture = app.button_bounds("View room picture: Encrypted workshop", 800, 1120)
+        assert picture == [915, 84, 80, 80], picture
+        search = app.button_bounds("Search messages…", 800, 1120)
+        assert search[0] == 817 and search[1] in (13, 14) and search[2:] == [247, 36], search
+        for action, top in (("Favourite", 367), ("Invite", 407), ("People", 480), ("Threads", 520),
+                            ("Pinned messages", 560), ("Files", 600), ("Extensions", 640),
+                            ("Polls", 753), ("Export chat", 793), ("Room settings", 833),
+                            ("Report room", 906), ("Leave room", 946)):
+            bounds = app.button_bounds(action, 800, 1120)
+            assert bounds == [801, top, 309, 40], (action, bounds)
+        print(f"PASS: {theme} Room info matched Element's picture, 40 px actions and section spacing.", flush=True)
+        app.xdo("mousemove", "--window", app.window, 150, 300)
+        app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-info.png"))
+        pair_panel(output, theme, "info")
+        app.click_room_action("Files")
+        title = "No files visible in this room"
+        bounds = until("empty Files", lambda: app.accessible_controls("--status-bounds", title, "800", "1120").strip())
+        x, y, w, h = json.loads(bounds)
+        assert abs(x + w / 2 - 940.5) <= 1 and abs(y - 311) <= 2 and h == 52, bounds
+        print(f"PASS: {theme} empty Files title wrapped to two lines at {bounds}. Element used [841, 310.75, 199, 51].", flush=True)
+        app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-files.png"))
+        pair_panel(output, theme, "files")
+        app.press_button("Close")
+        until("closed Files", lambda: title not in json.loads(app.accessible_controls("--status")))
     print("Captured 12 pairs: Home, DM and encrypted room in both themes at 1120 and 640 px.", flush=True)
     app.click("Home", right=68)
     app.press_button("Filter by Mentions")

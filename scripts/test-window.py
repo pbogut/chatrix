@@ -602,7 +602,15 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
 
     def open_room_people(self):
         self.press_button("Room info")
-        x, y, w, h = self.button_bounds("People", 710, 1120)
+        self.click_room_action("People")
+
+    def click_room_action(self, name):
+        x, y, w, h = self.button_bounds(name, 710, 1120)
+        if y < 64 or y + h > 740:
+            self.xdo("mousemove", "--window", self.window, x + w // 2, 400,
+                     "click", "--repeat", 10, "--delay", 25, 4 if y < 64 else 5)
+            x, y, w, h = self.button_bounds(name, 710, 1120)
+        assert 64 <= y and y + h <= 740, (name, x, y, w, h)
         self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
 
     def member_text_x(self):
@@ -1663,6 +1671,20 @@ with ExitStack() as cleanup:
         alice.press_button("Room info")
         alice.see("Pinned", left=800)
         active_header("Room info", (18, 154, 120))
+        session = alice.session()["session"]
+        tags_url = (SERVER + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="")
+                    + "/rooms/" + quote(ROOM, safe="") + "/tags")
+        def favourite(enabled):
+            with urlopen(Request(tags_url, headers={"Authorization":"Bearer " + session["access_token"]})) as response:
+                saved = "m.favourite" in json.load(response)["tags"]
+            return saved == enabled and alice.accessible_controls("--pressed", "Favourite").strip() == json.dumps(enabled)
+        assert favourite(False)
+        alice.click_room_action("Favourite")
+        until("Favourite persisted in Matrix", lambda: favourite(True))
+        alice.focus_button("Favourite")
+        alice.xdo("key", "space")
+        until("Space removed Favourite", lambda: favourite(False))
+        print("PASS: clicking Favourite added the Matrix tag. Space cleared it. The Room info switch followed both changes.", flush=True)
         alice.press_button("2 members")
         alice.button_bounds("View member profile: bob", 800, 1120)
         alice.press_button("Threads")
@@ -1729,7 +1751,16 @@ with ExitStack() as cleanup:
         bob.press_button("Close")
         until("disabled Invite after demotion", lambda: bob.accessible_controls("--can-press", "Invite").strip() == "false")
         until("removed Bob's badge", lambda: not {"bob: Moderator", "bob: Admin"}.intersection(roles()))
+        bob.press_button("Back to room info")
+        bob.button_bounds("Favourite", 800, 1120)
+        assert bob.accessible_controls("--can-press", "Invite").strip() == "false"
         powers(original)
+        until("Room info restored Invite", lambda: bob.accessible_controls("--can-press", "Invite").strip() == "true")
+        bob.click_room_action("Invite")
+        bob.button_bounds("Find people")
+        bob.press_button("Close")
+        bob.button_bounds("Favourite", 800, 1120)
+        print("PASS: Room info disabled Invite after demotion and opened the invitation form when permission returned.", flush=True)
         print("PASS: People kept Alice's Owner label. Bob's custom level 75 showed Moderator with Invite disabled. At 100 he saw Admin and could invite. Demoting him removed Send invitation from the open form and cleared his badge.", flush=True)
         alice.click("DM", left=70, right=438)
         until("DM header", lambda: "Room info: Workshop DM" in json.loads(alice.accessible_controls()))
@@ -2132,7 +2163,7 @@ with ExitStack() as cleanup:
         state(alice, ROOM, "m.room.power_levels", original)
         print("PASS: Bob's open menu followed the reaction permission. Losing it still let him remove his own thumbs up.", flush=True)
         alice.press_button("Room info")
-        alice.click("settings", left=800)
+        alice.click_room_action("Room settings")
         alice.click("Roles")
         levels = state(alice, ROOM, "m.room.power_levels")
         levels["com.example.setting"] = {"keep": True}
@@ -2379,7 +2410,7 @@ with ExitStack() as cleanup:
             return get("directory/room/" + quote(alias, safe="")).get("room_id")
         for desktop in [alice, bob]:
             desktop.press_button("Room info")
-            desktop.click("settings", left=800)
+            desktop.click_room_action("Room settings")
             desktop.click("addresses")
         bob.press_button("Show local addresses")
         alice.see("Create", buttons=True)
@@ -3734,7 +3765,7 @@ with ExitStack() as cleanup:
         api(bob, push + "override/special", "PUT", custom)
         def open_notifications():
             bob.press_button("Room info")
-            bob.click("settings", left=800)
+            bob.click_room_action("Room settings")
             bob.see("General")
             bob.click("Notifications", buttons=True)
         def send(text, mention=False):
@@ -4127,7 +4158,7 @@ with ExitStack() as cleanup:
               set(header_icons(bob)) == {"New members see history"})
         alice.type_message("Unsaved")
         alice.press_button("Room info")
-        alice.click("settings", left=800)
+        alice.click_room_action("Room settings")
         alice.see("General")
         alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
         alice.click("topic", 28)
@@ -4158,7 +4189,7 @@ with ExitStack() as cleanup:
         until("room info confirms the shared history icon", lambda:
               "New members see history" in json.loads(bob.accessible_controls("--status")))
         assert not any(w["text"] == "Edit" and int(w["left"]) >= 800 for w in bob.words(True, enlarged=True))
-        bob.click("settings", left=800)
+        bob.click_room_action("Room settings")
         bob.see("General")
         bob.see("Wildflowers")
         assert not any(w["text"] == "Save" for w in bob.words(True, enlarged=True))
@@ -4168,7 +4199,7 @@ with ExitStack() as cleanup:
         bob.press_button("Learn about history sharing")
         until("member opened history help", lambda: opened_help.exists() and
               opened_help.read_text().strip() == "https://element.io/en/help#e2ee-history-sharing")
-        alice.click("settings", left=800)
+        alice.click_room_action("Room settings")
         alice.click("Privacy")
         alice.click("Since")
         bob.see("invited")
@@ -4266,7 +4297,7 @@ with ExitStack() as cleanup:
         alice.click("chat")
         alice.see("Unsaved", left=440)
         assert alice.selected() == ROOM
-        alice.click("settings", left=800)
+        alice.click_room_action("Room settings")
         alice.click("Privacy")
         alice.click("members", buttons=True)
         alice.click("Apply")
@@ -6613,7 +6644,7 @@ with ExitStack() as cleanup:
             until("both images displayed", lambda: alice.swatch(violet) and alice.swatch(sienna))
         if element_notifications:
             alice.press_button("Room info")
-            alice.click("settings", left=800)
+            alice.click_room_action("Room settings")
             alice.click("Notifications", buttons=True)
         if element_sidebar:
             def sidebar_names(device=alice):
@@ -7990,9 +8021,9 @@ with ExitStack() as cleanup:
     alice.see("Draft", left=440)
     x, y, w, h = json.loads(alice.accessible_controls("--bounds", "Room info"))
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
-    alice.see("favourites", left=800)
+    alice.button_bounds("Favourite", 800, 1120)
     alice.click("Close", left=800)
-    until("room info closed", lambda: not any(r["text"] == "Close" for r in alice.words()))
+    until("room info closed", lambda: "Favourite" not in json.loads(alice.accessible_controls()))
     alice.xdo("type", " preserved")
     alice.xdo("key", "Return")
     bob.see("preserved")

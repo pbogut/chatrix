@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 def bridges(alice, bob, api, room):
     def general(app):
-        app.click("Settings", left=800)
+        app.click_room_action("Room settings")
         app.see("General")
 
     def labs():

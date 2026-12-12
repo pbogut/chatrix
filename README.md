@@ -382,7 +382,7 @@ In **View source**, **Edit source** opens the event type and JSON content for an
 
 Choose **Share** from the message menu to copy its link or scan a QR code. Clear **Link to selected message** to share the room instead. Press Escape or click outside the dialog to return to the same place in the conversation.
 
-**Room info > Share room** starts with the room link. Select **Link to most recent message** to share the latest event instead.
+In **Room info**, choose **Copy link** to copy the room link or use the **Share room** icon beside it for the QR code and sharing options. Select **Link to most recent message** to share the latest event instead.
 
 **Room info > Export chat** saves the current timeline, the last N messages, or the room history from the beginning. Choose HTML, plain text or JSON. The file contains readable copies of messages this device can decrypt. Unsent drafts stay in the composer. Stopping an export leaves the destination untouched.
 

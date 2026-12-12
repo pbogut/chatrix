@@ -84,7 +84,7 @@ def links(alice, bob, api, until):
         return result.stdout if result.returncode == 0 and result.stdout.startswith("https://matrix.to/#/") else None
 
     alice.xdo("mousemove", "--window", alice.window, 555, 30, "click", 1)
-    alice.click("Copy", left=800)
+    alice.click_room_action("Copy link")
     source_link = until("room info copied the encrypted room link", lambda: copied(alice))
     room_path, _, routing = urlsplit(source_link).fragment.partition("?")
     assert unquote(room_path) == "/" + source and "chatrix.test" in parse_qs(routing)["via"], source_link
