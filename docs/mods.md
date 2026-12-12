@@ -274,6 +274,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `messageLink`, `retryMessage`, `cancelMessage` | Get a routable Matrix permalink, retry a rejected send or cancel an unsent message by room and row ID. Chat mods can write a permalink to the clipboard. |
 | `retryReactions(roomId, row)` | Retry the signed-in user's failed reactions on one room or thread row. `failedReactionCount` excludes successful reactions and sends that the SDK is still retrying. |
 | `forwardMessage(roomId, row, destinationRoomId)` | Queue a standalone copy in a joined chat without changing the open room. Check the destination's `canSendMessages` to enable Send. Rust checks the role against `m.room.encrypted` in encrypted rooms, and also checks the event type for plaintext sends. |
+| Forwarded locations | A device location becomes a static `m.pin` with the same coordinates. The copy omits the original sender's description and text fallback. An existing pin keeps its label. |
 | `reportMessage(roomId, row, reason)` | Report a server event to the homeserver administrator. Supply a nonempty reason. Ignoring the sender is a separate account action. |
 | `reportRoom(roomId, reason)` | Report a joined room to your homeserver administrator. Requires a nonblank reason and leaves membership unchanged. |
 | `reportNotice()` | Read the deployment's instructions for reporting a room or message, as sanitized HTML. Returns `null` when no notice is configured. |

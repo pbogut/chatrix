@@ -14,6 +14,27 @@ use serde_json::{Value, json};
 
 mod rainbow;
 
+fn forwarded_message(message: &MessageType) -> MessageType {
+    use matrix_sdk::ruma::{
+        MilliSecondsSinceUnixEpoch,
+        events::{location::AssetType, room::message::LocationMessageEventContent},
+    };
+
+    // “My location” belongs to the original sender. Forward only a static
+    // pin, without their description or the old text fallback.
+    if let MessageType::Location(location) = message
+        && location.asset_type() == AssetType::Self_
+    {
+        let uri = location.geo_uri();
+        return MessageType::Location(
+            LocationMessageEventContent::new(format!("Location: {uri}"), uri.to_owned())
+                .with_asset_type(AssetType::Pin)
+                .with_ts(location.ts.unwrap_or_else(MilliSecondsSinceUnixEpoch::now)),
+        );
+    }
+    message.clone()
+}
+
 #[derive(Clone, serde::Serialize)]
 #[serde(tag = "kind", content = "eventId", rename_all = "lowercase")]
 pub(super) enum PinChange {
@@ -516,7 +537,7 @@ impl Actor {
                             .content()
                             .as_message()
                             .context("this event cannot be forwarded")?;
-                        let mut content = RoomMessageEventContent::new(message.msgtype().clone());
+                        let mut content = RoomMessageEventContent::new(forwarded_message(message.msgtype()));
                         content.mentions = Some(Default::default());
                         content.into()
                     };

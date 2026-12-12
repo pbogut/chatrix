@@ -540,6 +540,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 Forward lists recent chats first. Search narrows the list by name, alias or room ID. In `--roles`, restricting encrypted sends disabled Send while the picker was open. Clicking the room name after the restriction lifted opened the destination without forwarding. Enter on Send in `--pins` queued one copy and disabled that destination.
 
+`--location` forwarded two locations from the encrypted workshop into a DM. Synapse stored both as `m.pin` without a source relation. The named pin kept `Sundial`. The device location kept its coordinates and dropped the original sender's `My location` description.
+
 `--code-blocks` measures the indentation and blank lines of a formatted Python block in the room. A thread reply without a language label keeps its indentation through nested HTML. Copying either block preserves its original text, including angle brackets, emoji and the final newline.
 
 `--send-queue` makes Synapse reject new messages in a room and its thread. Cancel removes the failed message locally. Once the owner restores sending permission, Retry delivers the other message once, with its original thread relation or as an ordinary room message.

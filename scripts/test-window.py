@@ -7270,6 +7270,34 @@ with ExitStack() as cleanup:
         bob.click("Cancel")
         bob.see("Sundial", left=440)
         print("PASS: disabling location sharing removed both sending choices. The peer could still open a received pin and open the voice recorder.", flush=True)
+        bob.click("DM", left=70, right=438)
+        bob.see("Welcome", left=440)
+        dm = bob.selected()
+        def forward_location(word):
+            row = alice.see(word, left=440)
+            alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+            alice.press_button("Forward")
+            alice.button_bounds("Send: Workshop DM")
+            alice.xdo("type", "workshop dm")
+            alice.press_button("Send: Workshop DM")
+            alice.button_bounds("Queued: Workshop DM")
+            alice.press_button("Close")
+            alice.see("WorkshopDraft", left=440)
+            assert alice.selected() == ROOM
+        forward_location("Sundial")
+        bob.see("Sundial", left=440)
+        forward_location("My")
+        until("forwarded device location arrived", lambda: has_fix(bob))
+        url = SERVER + "/_matrix/client/v3/rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=10"
+        with urlopen(Request(url, headers={"Authorization":"Bearer " + bob.session()["session"]["access_token"]})) as response:
+            locations = [e["content"] for e in json.load(response)["chunk"] if e["content"].get("msgtype") == "m.location"]
+        assert len(locations) == 2, locations
+        device, pin = locations
+        assert all(c["org.matrix.msc3488.asset"]["type"] == "m.pin" and "m.relates_to" not in c for c in locations)
+        assert pin["org.matrix.msc3488.location"]["description"] == "Sundial"
+        assert device["geo_uri"] == "geo:48.125,11.625" and "My location" not in json.dumps(device), device
+        assert "description" not in device["org.matrix.msc3488.location"]
+        print("PASS: Forward kept the Sundial pin label. The device location arrived as a static pin at the same coordinates without the original sender's description.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--video"]:
         sample = root / "Harbour.mp4"
