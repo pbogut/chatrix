@@ -114,3 +114,56 @@ def chatrix(alice, until, open_element):
     alice.see("RecentDraft", left=440)
     print("PASS: Chatrix restored Element's search order after restart. Clearing recent results kept the room and its draft.", flush=True)
     print("PASS: Element showed Chatrix's visits in a different order from searches. Offline visits survived restart.", flush=True)
+
+    alice.enable_device_tools()
+    key = "SpotlightSearch.recentSearches"
+    settings = "im.vector.web.settings"
+    session = alice.session()["session"]
+    before = account_data(server, session, settings)
+    assert before[key] == []
+    account_data(server, session, settings, {**before, "other":{"keep":True}})
+    rooms = [outside, dm]
+    alice.edit_setting(key, "Account", rooms, json.dumps(rooms, separators=(",", ":")), ("Account",),
+                       invalid=[dm, dm], error_word="distinct")
+    open_picker()
+    until("explorer reordered searches", outside_first)
+    alice.xdo("key", "Escape", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("RecentDraft", left=440)
+    open_picker()
+    until("saved searches after restart", outside_first)
+    alice.xdo("key", "Escape")
+    alice.edit_setting(key, "Account", None, "[]", ("Account",), invalid=["Workshop DM"], error_word="array")
+    after = account_data(server, alice.session()["session"], settings)
+    assert key not in after and after["other"] == {"keep":True}
+    open_picker()
+    assert "Clear recent searches" not in json.loads(alice.accessible_controls())
+    assert "Recently viewed: Workshop DM" in viewed()
+    print("PASS: explorer edits rejected duplicates and names. The saved search order survived restart. Reset removed only the search key and kept visits and nested settings.", flush=True)
+    alice.xdo("key", "Escape")
+    session = alice.session()["session"]
+    key = "breadcrumb_rooms"
+    legacy = "im.vector.riot.breadcrumb_rooms"
+    account_data(server, session, legacy, {"rooms":[dm, workshop]})
+    alice.edit_setting(key, "Account", [outside], json.dumps([outside]), ("Account",),
+                       invalid=[outside, outside], error_word="distinct")
+    open_picker()
+    until("only the chosen visit appears", lambda: viewed() == ["Recently viewed: Outside space"])
+    alice.xdo("key", "Escape")
+    alice.edit_setting(key, "Account", [], "[]", ("Account",))
+    assert history()["recent_rooms"] == []
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("RecentDraft", left=440)
+    session = alice.session()["session"]
+    open_picker()
+    assert "Recently viewed: Workshop DM" not in viewed()
+    alice.xdo("key", "Escape")
+    alice.edit_setting(key, "Account", None, json.dumps([dm, workshop], separators=(",", ":")), ("Account",))
+    assert "recent_rooms" not in history() and history()["other"] == {"keep":True}
+    open_picker()
+    until("legacy history restored", lambda: viewed() == ["Recently viewed: Workshop DM"])
+    assert "Clear recent searches" not in json.loads(alice.accessible_controls())
+    print("PASS: the explorer replaced only visits, then cleared the list through restart. Reset restored the legacy DM and preserved unrelated account data without recreating searches.", flush=True)

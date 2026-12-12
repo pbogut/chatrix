@@ -308,7 +308,7 @@ pub struct State {
     pub setting_defaults: crate::config::SettingDefaults,
     pub configured_directories: Vec<String>,
     pub preferences: crate::preferences::AccountPreferences,
-    pub recently_viewed: Vec<String>,
+    recently_viewed: breadcrumbs::History,
     pub frequent_emoji: Vec<String>,
     pub system_dark: bool,
     pub avatar_upload: Option<(usize, usize)>,
@@ -611,6 +611,13 @@ impl State {
             });
         }
         let inspected = room.and_then(|id| self.rooms.iter().find(|r| r.id == id));
+        settings["breadcrumb_rooms"] = self.visit_setting();
+        settings[crate::preferences::RECENT_SEARCHES] = json!({
+            "type":"roomIds", "scopes":["account"], "default":[],
+            "account":self.preferences.recent_room_searches,
+            "effective":self.preferences.recent_room_searches.as_deref().unwrap_or_default(),
+            "locked":self.guest, "lockReason":"Sign in to edit recent searches.",
+        });
         settings["mediaPreviewConfig"] = self.account_media_previews.setting(
             inspected.filter(|r| !r.space).map(|r| &r.media_preview_override), self.guest,
         );
@@ -2514,7 +2521,12 @@ impl Actor {
                 url_previews::save_account_setting(client, enabled).await?;
                 self.handle.edit(|s| s.account_url_previews = enabled);
             }
+            Command::AccountPreference(key, value) if key == "breadcrumb_rooms" => {
+                ensure!(!account.guest, "sign in to edit recently viewed rooms");
+                self.replace_visits(client, &value).await?;
+            }
             Command::AccountPreference(key, value) => {
+                ensure!(!account.guest || key != crate::preferences::RECENT_SEARCHES, "sign in to edit recent searches");
                 if key == "deviceClientInformationOptIn" {
                     ensure!(!account.guest && self.handle.state.read().unwrap().analytics_host.is_some(),
                         "session recording is unavailable");

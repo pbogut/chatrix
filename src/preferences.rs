@@ -7,11 +7,20 @@ mod timeline;
 pub use timeline::TimelineVisibility;
 
 pub const EVENT: &str = "im.vector.web.settings";
-const RECENT_SEARCHES: &str = "SpotlightSearch.recentSearches";
+pub const RECENT_SEARCHES: &str = "SpotlightSearch.recentSearches";
 pub type SettingFlags = std::collections::BTreeMap<String, bool>;
 
 pub fn default_meta_spaces() -> SettingFlags {
     SettingFlags::from([("home-space".into(), true)])
+}
+
+pub(crate) fn room_ids(value: &str, limit: usize) -> Result<Vec<matrix_sdk::ruma::OwnedRoomId>> {
+    let rooms: Vec<matrix_sdk::ruma::OwnedRoomId> = serde_json::from_str(value)
+        .context("enter an array of Matrix room IDs")?;
+    if rooms.len() > limit || rooms.iter().enumerate().any(|(i, id)| rooms[..i].contains(id)) {
+        bail!("enter at most {limit} distinct room IDs");
+    }
+    Ok(rooms)
 }
 
 fn recent_rooms(settings: &Map<String, Value>) -> Vec<String> {
@@ -123,7 +132,7 @@ pub struct AccountPreferences {
     pub show_nsfw_public_rooms: Option<bool>,
     pub show_sections: Option<bool>,
     pub room_sections: Vec<crate::sections::Section>,
-    pub recent_room_searches: Vec<String>,
+    pub recent_room_searches: Option<Vec<String>>,
     pub image_size: Option<ImageSize>,
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
@@ -180,7 +189,7 @@ impl AccountPreferences {
             show_nsfw_public_rooms: read("SpotlightSearch.showNsfwPublicRooms").as_bool(),
             show_sections: read("RoomList.showSections").as_bool(),
             room_sections: crate::sections::ordered(content),
-            recent_room_searches: recent_rooms(content),
+            recent_room_searches: content.get(RECENT_SEARCHES).filter(|v| v.is_array()).map(|_| recent_rooms(content)),
             theme: serde_json::from_value(read("theme")).ok(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
                 .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),
@@ -302,6 +311,8 @@ impl AccountPreferences {
                 Some(json!(serde_json::from_value::<MessageLayout>(value.into())?))
             }
             ("theme", value) => Some(json!(serde_json::from_value::<crate::appearance::Theme>(value.into())?)),
+            (RECENT_SEARCHES, "") => None,
+            (RECENT_SEARCHES, value) => Some(json!(room_ids(value, 10)?)),
             ("Spaces.allRoomsInHome" | "Spaces.enabledMetaSpaces" | "releaseAnnouncementData", "") => None,
             ("Spaces.enabledMetaSpaces" | "releaseAnnouncementData", value) => Some(json!(serde_json::from_str::<SettingFlags>(value)?)),
             (

@@ -190,6 +190,8 @@ On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without 
 
 `--recent-searches` opens two rooms from Element's search. After a Chatrix restart, Ctrl+K opens their saved order. Element shows the DM first in Recent searches and the last room opened in Recently viewed. Clearing searches keeps the visits and workshop draft. Opening two rooms offline and restarting publishes their visit order after reconnect.
 
+The same journey edits `SpotlightSearch.recentSearches` and `breadcrumb_rooms` independently in the explorer. An empty visit list survives restart. Reset restores the older list without changing searches or unrelated account data.
+
 `--space-people` checks a DM with someone in a nested space. Changing People in Lab's preferences hides the DM in Lab while leaving it on Home. A subspace member can change their own preference without admin rights. Resetting Lab in Chatrix restores the DM in Element.
 
 The same journey opens preferences by right-clicking Lab while another group is selected. The shared `showRoomListPage({spacePreferences: id})` route preserves that group and the chat. Reloading personal rail and room-list mods keeps the preferences open. Shift+F10 and Menu open the menu, arrows focus Preferences, Escape restores the avatar, and Enter opens the choice after restart.

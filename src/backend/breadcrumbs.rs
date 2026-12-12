@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use matrix_sdk::{
     Client, RoomState,
     ruma::{RoomId, serde::Raw},
@@ -23,16 +23,22 @@ fn newest_first<'a>(ids: impl Iterator<Item = &'a String>) -> Vec<String> {
     rooms
 }
 
-pub(super) async fn cached(client: &Client) -> Result<Vec<String>> {
+#[derive(Default)]
+pub(super) struct History {
+    rooms: Vec<String>,
+    inherited: bool,
+}
+
+pub(super) async fn cached(client: &Client) -> Result<History> {
     let account = client.account();
     for (event, field) in [(EVENT, "recent_rooms"), (LEGACY, "rooms")] {
         if let Some(raw) = account.account_data_raw(event.into()).await?
             && let Some(entries) = raw.get_field::<Vec<String>>(field)?
         {
-            return Ok(newest_first(entries.iter()));
+            return Ok(History { rooms:newest_first(entries.iter()), inherited:event == LEGACY });
         }
     }
-    Ok(Vec::new())
+    Ok(History { rooms:Vec::new(), inherited:true })
 }
 
 // Follow only reciprocal upgrade links to joined rooms.
@@ -58,14 +64,18 @@ fn replacement(client: &Client, id: &str) -> String {
     latest
 }
 
-async fn publish(client: &Client, visits: &[String]) -> Result<Vec<String>> {
-    let account = client.account();
-    let mut data: Map<String, Value> = account
+async fn server_data(client: &Client) -> Result<Map<String, Value>> {
+    Ok(client.account()
         .fetch_account_data(EVENT.into())
         .await?
         .map(|raw| raw.deserialize_as_unchecked())
         .transpose()?
-        .unwrap_or_default();
+        .unwrap_or_default())
+}
+
+async fn publish(client: &Client, visits: &[String]) -> Result<Vec<String>> {
+    let account = client.account();
+    let mut data = server_data(client).await?;
     let previous: Vec<String> = match data.get("recent_rooms") {
         Some(entries) if !entries.is_null() => serde_json::from_value(entries.clone())?,
         _ => account
@@ -92,17 +102,42 @@ async fn publish(client: &Client, visits: &[String]) -> Result<Vec<String>> {
 }
 
 impl State {
+    pub(super) fn visit_setting(&self) -> Value {
+        let visits = &self.recently_viewed;
+        json!({
+            "type":"roomIds", "scopes":["account"], "default":[],
+            "account":(!visits.inherited).then_some(&visits.rooms), "effective":self.viewed_rooms(),
+            "locked":self.guest || !self.selection.pending_visits.is_empty(),
+            "lockReason":"Sign in and wait for pending room visits to sync before editing.",
+        })
+    }
+
     pub fn viewed_rooms(&self) -> Vec<String> {
         newest_first(
             self.selection
                 .pending_visits
                 .iter()
-                .chain(&self.recently_viewed),
+                .chain(&self.recently_viewed.rooms),
         )
     }
 }
 
 impl Actor {
+    pub(super) async fn replace_visits(&self, client: &Client, value: &str) -> Result<()> {
+        ensure!(self.publishing_visits.is_none()
+            && self.handle.state.read().unwrap().selection.pending_visits.is_empty(),
+            "wait for pending room visits to sync");
+        let rooms = (!value.is_empty()).then(|| crate::preferences::room_ids(value, 20)).transpose()?;
+        let mut data = server_data(client).await?;
+        if let Some(rooms) = rooms {
+            data.insert("recent_rooms".into(), json!(rooms));
+        } else {
+            data.remove("recent_rooms");
+        }
+        client.account().set_account_data_raw(EVENT.into(), Raw::new(&data)?.cast_unchecked()).await?;
+        Ok(())
+    }
+
     pub(super) fn record_visit(&mut self, id: &str) -> Result<()> {
         let id = id.to_owned();
         self.handle.edit(|s| {
@@ -141,7 +176,7 @@ impl Actor {
         self.publishing_visits = None;
         let rooms = result?;
         self.handle.edit(|s| {
-            s.recently_viewed = rooms;
+            s.recently_viewed = History { rooms, inherited:false };
             // A new visit can arrive during the request. Replay the bounded list
             // against the server copy rather than losing a re-visit of the same room.
             if s.selection.pending_visits == visits {

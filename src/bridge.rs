@@ -644,7 +644,7 @@ pub fn chat(
                 "linkedRoomPreviewUpdate" => json!(s.preview_update),
                 "roomCreationPolicy" => json!(s.room_creation),
                 "roomListSections" => json!(s.preferences.room_sections),
-                "recentRoomSearches" => json!(s.preferences.recent_room_searches),
+                "recentRoomSearches" => json!(s.preferences.recent_room_searches.as_deref().unwrap_or_default()),
                 "recentlyViewedRooms" => json!(s.viewed_rooms()),
                 "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
                 "roomWidgets" => json!(s.room_widgets),

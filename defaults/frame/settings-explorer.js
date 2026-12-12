@@ -47,6 +47,8 @@ const settings = [
   ["showTypingNotifications", "showTypingNotifications"],
   ["ctrlFForSearch", "ctrlFForSearch"],
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
+  ["SpotlightSearch.recentSearches", "SpotlightSearch.recentSearches"],
+  ["breadcrumb_rooms", "breadcrumb_rooms"],
   ["RoomList.showSections", "RoomList.showSections"],
   ["RoomList.panelSize", "RoomList.panelSize"],
   ["RoomList.isPanelCollapsed", "RoomList.isPanelCollapsed"],
@@ -116,6 +118,8 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "roomIds") {
+        if (!Array.isArray(value) || value.some(id => typeof id !== "string")) throw new Error("Enter an array of strings or null to inherit");
       } else if (value !== null && definition?.type === "mediaPolicy") {
         if (typeof value !== "object" || Array.isArray(value)) throw new Error("Enter a media policy object or null to inherit");
       } else if (value !== null && definition?.type === "booleanMap") {
@@ -214,6 +218,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(this.setting[0] === "showMediaEventIds", el => el.child(label("Replace this device’s media choices by event ID. True shows a preview, false hides it. Use null to clear all choices.")))
+        .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))
+        .when(this.setting[0] === "breadcrumb_rooms", el => el.child(label("Enter up to twenty distinct room IDs, newest first. Use [] to clear visits or null to inherit any legacy list.")))
         .when(this.setting[0] === "mediaPreviewConfig", el => el.child(label('Use "on" or "off" for invite_avatars and "on", "private" or "off" for media_previews. Omitted fields inherit. These choices sync across devices.')))
         .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"
