@@ -52,16 +52,21 @@ def group(app, server, room, until):
         typing(name, False)
     until("typing stopped", lambda: not any(" typing " in s for s in json.loads(app.accessible_controls("--status"))))
     print("PASS: three typing pictures overlapped at 14 px intervals. Four typists showed two names and +2. Opening Fern's profile and ignoring or restoring Fern updated the live group.", flush=True)
-    app.send("Meadow")
-    app.see("Meadow", left=440)
     def latest(previous=None):
         req = Request(server + "/_matrix/client/v3/" + path + "messages?dir=b&limit=10",
                       headers={"Authorization":"Bearer " + owner})
         with urlopen(req) as response:
-            return next((e["event_id"] for e in json.load(response)["chunk"] if e["type"] == "m.room.encrypted"
-                         and e["event_id"] != previous), None)
+            event = next((e["event_id"] for e in json.load(response)["chunk"] if e["type"] == "m.room.encrypted"), None)
+            return event if event != previous else None
 
-    first = until("encrypted Meadow", latest)
+    sent = "Your message was sent"
+    app.send("Birch")
+    status(sent)
+    birch = until("encrypted Birch", latest)
+    app.send("Meadow")
+    app.see("Meadow", left=440)
+    first = until("encrypted Meadow", lambda: latest(birch))
+    status(sent)
     def mark(name, event):
         post(path + "receipt/m.read/" + quote(event, safe=""), {}, readers[name])
     for name in ("bob", "fern", "mint", "sage"):
@@ -69,6 +74,8 @@ def group(app, server, room, until):
     four = "Read by sage, mint, fern, bob"
     _, _, width, _ = app.button_bounds(four)
     assert width == 54, width  # Four 16 px pictures, spaced 10 px apart, plus padding.
+    assert sent not in json.loads(app.accessible_controls("--status")), "a check remained on Meadow or Birch"
+    print("PASS: the sent check moved from Birch to Meadow and cleared when reader pictures appeared.", flush=True)
     app.press_button(four)
     def names():
         return {s.split(",")[0] for s in json.loads(app.accessible_controls()) if s.startswith("View profile: ")}
@@ -80,6 +87,7 @@ def group(app, server, room, until):
     print("PASS: four readers shared a 54 px button. A fifth moved the newest three to the front, showed +2 and updated the open list.", flush=True)
     app.send("Brook")
     second = until("encrypted Brook", lambda: latest(first))
+    status(sent)
     for name in readers:
         mark(name, second)
     until("empty receipt list dismissed", lambda: "Close read receipts" not in json.loads(app.accessible_controls()))
@@ -189,6 +197,11 @@ def widget_chat(alice, bob, server, latest, positions, until):
     alice.send("Foxglove")
     bob.press_button("Late callbacks")
     bob.button_bounds("Delivered")
+    sent = "Your message was sent"
+    bounds = until("sent check under the Chat clock", lambda: alice.accessible_controls("--status-bounds", sent).strip())
+    x, y, w, h = json.loads(bounds)
+    # Bob's typing indicator can still be visible below the last message.
+    assert (x, w, h) == (1084, 24, 24) and 630 <= y <= 644, bounds
     event = latest()
     assert event not in positions().values(), "a hidden timeline advanced the receipt"
     session = bob.session()["session"]
@@ -199,6 +212,8 @@ def widget_chat(alice, bob, server, latest, positions, until):
     bob.press_button("Show chat")
     bob.see("Foxglove", left=780)
     until("visible Chat advanced the receipt", lambda: positions().get("m.read") == event)
+    alice.button_bounds("Read by bob", 780, 1120)
+    until("Bob replaced the check", lambda: sent not in json.loads(alice.accessible_controls("--status")))
     bob.see("PrivateDraft", left=780)
     with urlopen(Request(api + room + "/state/io.element.widgets.layout/", b"{}", headers, method="PUT")):
         pass

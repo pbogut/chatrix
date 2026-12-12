@@ -23,7 +23,8 @@ export function encryptionWarning(id, colors, t) {
 export function composerIcon(id, icon, label, colors) {
   return Button.new(id).accessibility_label(label).tooltip(label)
     .w(26).h(26).flex_none().items_center().justify_center().rounded(13).cursor_pointer()
-    .text_color(colors.text).hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+    .text_color(colors.secondaryIcon).hover(el => el.bg(colors.field).text_color(colors.text))
+    .focus(el => el.bg(colors.selected).text_color(colors.text))
     .child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
 }
 
@@ -90,7 +91,7 @@ export function composerControls(cx, {formatting, mentions, emoji, composerMenu,
         attach, choose, file, busy, formatting:chatCard && markdown ? formatting : null,
       })))
       .when(chatCard, row => row.child(sendButton.w(32).h(32).flex_none().items_center().justify_center()
-        .rounded(16).tooltip(sendLabel).bg(colors.brand).text_color(colors.background)
+        .rounded(16).tooltip(sendLabel).bg(colors.readMarker).text_color(colors.background)
         .focus(b => b.border(2).border_color(colors.text))
         .child(svg("shipped/icons/send.svg").w(16).h(16)))));
 }

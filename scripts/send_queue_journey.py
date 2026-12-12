@@ -84,6 +84,14 @@ def run(alice, bob, api, until, server, cleanup):
         return [e["content"] for e in api(alice, path + "messages?dir=b&limit=30")["chunk"]
                 if e["content"].get("body") == word]
 
+    def status(label, left, right):
+        bounds = until(label, lambda: bob.accessible_controls(
+            "--status-bounds", label, str(left), str(right or 1120)).strip())
+        x, y, w, h = json.loads(bounds)
+        assert (w, h) == (24, 24), bounds
+        if label == "Failed to send":
+            until("red send failure", lambda: bob.color_area((255, 91, 101), f"{w}x{h}+{x}+{y}") > 60)
+
     def failed_action(word, left, right, action):
         bob.xdo("mousemove", "--window", bob.window, 1, 1)
         row = bob.see(word, left=left, right=right)
@@ -105,10 +113,12 @@ def run(alice, bob, api, until, server, cleanup):
             bob.type_message(word, left=left, right=right)
             bob.xdo("key", "Return")
             assert pending.wait(15)
+            status("Sending your message…", left, right)
             send_permission(False)
             release.set()
             bob.see("Failed", left=left, right=right)
             read_only()
+            status("Failed to send", left, right)
             failed(True)
             assert not messages(word)
             if word == "Privet":
@@ -158,12 +168,14 @@ def run(alice, bob, api, until, server, cleanup):
                 failed_action(word, left, right, "Delete")
                 until("cancelled local echo removed", lambda: not any(
                     w["text"] == word for w in bob.words() if int(w["left"]) >= left))
+                assert "Failed to send" not in json.loads(bob.accessible_controls("--status"))
                 send_permission(True)
             else:
                 send_permission(True)
                 failed_action(word, left, right, "Retry")
                 sent = until("retried message delivered", lambda: messages(word))
                 assert len(sent) == 1
+                status("Your message was sent", left, right)
                 if in_thread:
                     assert sent[0]["m.relates_to"]["event_id"] == thread and sent[0]["m.relates_to"]["rel_type"] == "m.thread"
                 else:
@@ -189,8 +201,10 @@ def run(alice, bob, api, until, server, cleanup):
     bob.see("RoomQueueDraft", left=440, right=800)
     assert not typing[-1], typing
     print("PASS: losing permission cancelled the active typing notice. Restoring the unsent draft did not announce new typing.", flush=True)
-    bob.type_message("ThreadQueueDraft", left=800)
-    bob.see("ThreadQueueDraft", left=800)
+    # Keep the draft on one line beside the unencrypted-room indicator so
+    # the same word is visible before and after the permission change.
+    bob.type_message("Willow", left=800)
+    bob.see("Willow", left=800)
     menu("Mulberry", 440, 800, "Reply")
     bob.button_bounds("Confirm Reply", 440, 800)
     bob.xdo("type", "RoomAnswer")
@@ -212,8 +226,8 @@ def run(alice, bob, api, until, server, cleanup):
     x, y, w, h = bob.button_bounds("Close", 440, 800)
     bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
     bob.see("RoomQueueDraft", left=440, right=800)
-    bob.see("ThreadQueueDraft", left=800)
-    assert not messages("RoomQueueDraft") and not messages("ThreadQueueDraft")
+    bob.see("Willow", left=800)
+    assert not messages("RoomQueueDraft") and not messages("Willow")
     print("PASS: both composers showed 60 px notices and both open replies lost Confirm. Restoring permission recovered both replies and both unsent drafts.", flush=True)
     def reacted(target):
         events = api(alice, path + "messages?dir=b&limit=60")["chunk"]
@@ -239,6 +253,6 @@ def run(alice, bob, api, until, server, cleanup):
         failed(False)
     assert len(reacted(reply)) == len(reacted(thread)) == 1
     bob.see("RoomQueueDraft", left=440, right=800)
-    bob.see("ThreadQueueDraft", left=800)
+    bob.see("Willow", left=800)
     print("PASS: the peer received one thumbs up on Orchard and one on Mulberry after retrying each rejected reaction in its own menu. Both drafts survived.", flush=True)
     print("PASS: failed room and thread sends lit the rail even in a muted room. A personal rail and restart retained the error. The badge reopened the failed room; cancel and successful retry cleared it, including rejected reactions.", flush=True)

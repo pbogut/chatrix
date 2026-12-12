@@ -2,7 +2,7 @@ import { View, div, list, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
-import { receiptButton, receiptPanel } from "./receipts.js";
+import { messageReceipts, receiptPanel } from "./receipts.js";
 import { openForward, openMessageEdits } from "chatrix";
 import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
@@ -778,6 +778,7 @@ export default class Timeline extends View {
     }
     // Keep room for timestamps and receipts, but give it back when People is open.
     const tight = chatCard || compact || this.listWidth < 520;
+    const receiptFor = messageReceipts(count, timelineItem, member, prefs, t);
     let unreadThreads;
     const messageHeight = Math.round(22 * (15 + fontDelta) / 15);
     const noticeHeight = Math.max(14, Math.round(16 * (13 + fontDelta) / 13));
@@ -893,7 +894,7 @@ export default class Timeline extends View {
         .left(encryption ? 18 : clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
         .top(encryption ? 26 : wideGroup ? bodyTop + 1 : grouped || stateNotice ? 2 : compact ? 23 : 35)
         .when(wideGroup, box => box.h(messageHeight).items_center()).child(clock));
-      const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
+      const receipt = receiptFor(r);
       // Centre the receipt's 14 px picture on the last line of a membership notice.
       const receiptBottom = encryption ? 0 : stateNotice && !compact ? (noticeHeight - 18) / 2 : 1;
       const withReceipt = line => line.relative().child(div().absolute().right(cardGroup ? 12 : 42)
@@ -961,7 +962,7 @@ export default class Timeline extends View {
       if (wideGroup) {
         // The name and all continuations line up with the room introduction.
         // Paint the avatar after the highlight, which extends into its gutter.
-        return h_flex().id(r.id).relative().pl(inset).pr(showReadReceipts ? 112 : 32)
+        return h_flex().id(r.id).relative().pl(inset).pr(showReadReceipts ? 112 : receipt ? 72 : 32)
           .min_h(bodyTop + messageHeight + 4)
           .pt(grouped ? 0 : 18).when(r.id === this.highlight, el => el.bg(colors.selected))
           .child(body)

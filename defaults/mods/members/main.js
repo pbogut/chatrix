@@ -19,7 +19,7 @@ import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomE
   messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
-import { receiptButton, receiptPanel } from "./receipts.js";
+import { messageReceipts, receiptPanel } from "./receipts.js";
 import { openForward, openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
@@ -747,6 +747,7 @@ export default class Members extends View {
         if (this.threadMenu?.anchor && (target?.eventId !== this.threadMenu.eventId ||
             !messageActions(target, room, true).includes("Options"))) this.threadMenu = target = null;
         const member = id => people.find(m => m.id === id);
+        const receiptFor = messageReceipts(rows.length, i => rows[i], member, prefs, t);
         const readers = prefs.showReadReceipts && !target && !picker && this.receiptRow
           && rows.find(row => row.id === this.receiptRow && !row.hiddenByPolicy && row.readReceipts.length);
         if (!readers) this.receiptRow = null;
@@ -845,8 +846,7 @@ export default class Members extends View {
            const tools = toolRow === row.id
              && (row.message || row.poll) && (row.eventId || row.status) && !row.hiddenByPolicy && (!this.threadMenu || !!options) && !picker;
            const clock = showTime && eventClock(row, sideClock ? clockSize : 12 + fontDelta, colors, t);
-           const receipt = prefs.showReadReceipts && !row.hiddenByPolicy && row.readReceipts.length
-             ? receiptButton(row, member, colors, t).disabled(!!target || !!picker) : null;
+           const receipt = receiptFor(row, !!target || !!picker);
            const size = row.emojiOnly && bigEmoji ? 48 : bodySize;
            const footer = messageFooter(row, room, prefs, t, member, this.expandedReactions, this.reactionPicker.target === row.id);
            const large = imageSize === "large", media = large ? row.largeImage : row.image;

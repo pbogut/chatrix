@@ -1,4 +1,4 @@
-import { div, list } from "gpui-kit";
+import { div, list, svg } from "gpui-kit";
 import { Button, h_flex, v_flex } from "gpui-base";
 import { contactLabel, formatTimestamp, openProfile } from "chatrix";
 import { avatar } from "./avatar.js";
@@ -8,7 +8,36 @@ function reader(id, member) {
   return {id, name:contactLabel(id) || person?.name || id, avatar:person?.avatar};
 }
 
-export function receiptButton(row, member, colors, t) {
+// Resolve this once per list render, only when a visible message needs a check.
+// Notices and queued sends don't displace the last successful message. A reply
+// from someone else does, even if reader pictures are hidden.
+export function messageReceipts(count, item, member, {colors, showReadReceipts}, t) {
+  let latest;
+  const lastSent = () => {
+    for (let i = count - 1; i >= 0; i--) {
+      const row = item(i);
+      if (row?.eventId && !row.status && (row.message || row.poll)) return row.id;
+    }
+    return null;
+  };
+  return (row, disabled = false) => {
+    if (row.hiddenByPolicy) return null;
+    if (showReadReceipts && row.readReceipts.length) return receiptButton(row, member, colors, t).disabled(disabled);
+    if (!row.own || !(row.message || row.poll)) return null;
+    if (!row.status) {
+      if (latest === undefined) latest = lastSent();
+      if (row.id !== latest) return null;
+    }
+    const failed = row.status.startsWith("Failed:");
+    const icon = failed ? "alert" : row.status ? "sending" : "sent";
+    const label = t(failed ? "Failed to send" : row.status ? "Sending your message…" : "Your message was sent");
+    return div().id(icon + "-" + row.id).role("status").accessibility_label(label).tooltip(label)
+      .w(24).h(24).p(4).text_color(failed ? colors.critical : colors.secondaryIcon)
+      .child(svg("shipped/icons/" + icon + ".svg").w(16).h(16));
+  };
+}
+
+function receiptButton(row, member, colors, t) {
   const receipts = row.readReceipts;
   const people = receipts.slice(0, receipts.length > 4 ? 3 : 4).map(r => reader(r.userId, member));
   const more = receipts.length - people.length;

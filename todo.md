@@ -491,6 +491,8 @@ With **Send public receipts on this device** off, Synapse advanced only Bob's pr
 
 With Fern hiding Chat, a replacement mod submitted both read callbacks for Foxglove. Neither the Synapse receipt nor `m.fully_read` moved to that message. Opening Chat restored PrivateDraft and sent the public receipt.
 
+The room and thread now show a hollow circle during a send, a red exclamation on failure and a check on the latest successful outgoing message. `--send-queue` held each request before rejection and checked all three states on retry. `--receipt-group` saw four readers replace the check on Meadow. In Chat beside Fern, the check sat at x=1084 at 1120 px and x=604 at 640 px. A later widget notice left it on Cedar.
+
 `--receipts` also runs against Synapse advertising only Matrix 1.3. With no private receipt support, Preferences hides both switches and the explorer reports public delivery with no editors, even when the deployment requests private receipts.
 
 ### 3. Avatars, room images and editable contacts
