@@ -743,6 +743,15 @@ def run(app, server, until, stop):
     app.button_bounds("Sign in to send messages")
     controls = json.loads(app.accessible_controls())
     assert "Send message" not in controls and "Attach a file" not in controls, controls
+    x, y, w, h = app.button_bounds("GuestGarden", 68, 440)
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2)
+    app.button_bounds("More Options: GuestGarden")
+    assert "Notification options: GuestGarden" not in json.loads(app.accessible_controls())
+    app.press_button("More Options: GuestGarden")
+    app.button_bounds("Close menu for GuestGarden")
+    assert "Notifications for GuestGarden" not in json.loads(app.accessible_controls())
+    app.press_button("Close menu for GuestGarden")
+    print("PASS: the guest room row and its menu omitted notification settings.", flush=True)
     for action, continuation in (("Sign in to send messages", "Continue to sign in"),
                                  ("Create account to chat", "Continue to create an account")):
         app.press_button(action)

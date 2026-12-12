@@ -105,6 +105,29 @@ def capture_element(page, shot):
             if theme == "dark" and width == 1120 and view == "home":
                 item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
                 expect(item.get_by_test_id("notification-decoration")).to_contain_text("1")
+                # Dismissing a session reminder in shot() moves the pointer.
+                later = page.get_by_role("button", name="Later", exact=True)
+                if later.is_visible():
+                    later.click()
+                item.hover()
+                more = item.get_by_role("button", name="More Options")
+                bell = item.get_by_role("button", name="Notification options")
+                expect(more).to_be_visible()
+                expect(bell).to_be_visible()
+                expect(item.get_by_test_id("notification-decoration")).to_be_hidden()
+                for button in (more, bell):
+                    box = button.bounding_box()
+                    assert box["height"] == box["width"] == 24, box
+                assert bell.bounding_box()["x"] - more.bounding_box()["x"] == 28
+                shot("room-actions")
+                bell.click()
+                expect(page.get_by_role("menuitem")).to_have_text([
+                    "Match default settings", "All messages", "Mentions and keywords", "Mute room",
+                ])
+                shot("room-notification-options")
+                page.keyboard.press("Escape")
+                page.mouse.move(width - 1, HEIGHT - 1)
+                expect(bell).to_be_hidden()
             if view == "home":
                 camera = page.get_by_role("button", name=ADD_PHOTO, exact=True).locator("svg")
                 expect(camera).to_be_visible()
@@ -397,6 +420,12 @@ def capture_chatrix(app, output, until):
                 if theme == "dark":
                     until("unread DM has the green notification counter",
                           lambda: app.color_area((18, 154, 120), badge_area) > 180)
+                    app.xdo("mousemove", "--window", app.window, int(dm["left"]), int(dm["top"]))
+                    app.button_bounds("Notification options: Workshop DM")
+                    until("hover replaced the unread count", lambda: app.color_area((18, 154, 120), badge_area) == 0)
+                    app.run("import", "-window", app.window, str(output / "chatrix-room-actions.png"))
+                    app.xdo("mousemove", "--window", app.window, width - 8, 8)
+                    until("leaving the row restored its count", lambda: app.color_area((18, 154, 120), badge_area) > 180)
                 else:
                     assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
             assert app.button_bounds("Account menu") == [18, 12, 36, 36]

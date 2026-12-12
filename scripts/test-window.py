@@ -3258,11 +3258,30 @@ with ExitStack() as cleanup:
         bob.button_bounds("Room info: Encrypted workshop")
         bob.type_room_draft("Chervil")
         bob.see("Chervil", left=440)
-        bob.room_notification_menu("DM", "Workshop DM")
+        more = "More Options: Workshop DM"
+        bell = "Notification options: Workshop DM"
+        assert bell not in json.loads(bob.accessible_controls())
+        def hover_dm():
+            x, y, w, h = bob.button_bounds("Workshop DM")
+            bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2)
+            mx, my, mw, mh = bob.button_bounds(more)
+            bx, by, bw, bh = bob.button_bounds(bell)
+            assert (mw, mh, bw, bh, bx - mx, by - my) == (24, 24, 24, 24, 28, 0)
+            return (mx + 12, my + 12), (bx + 12, by + 12)
+        options, _ = hover_dm()
+        bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "row-menu.png"))
+        bob.xdo("mousemove", "--window", bob.window, *options, "click", 1)
+        bob.press_button("Close menu for Workshop DM")
+        assert bob.selected() == ROOM
+        bob.xdo("mousemove", "--window", bob.window, 560, 400)
+        until("room actions hidden", lambda: more not in json.loads(bob.accessible_controls()))
+        _, notifications = hover_dm()
+        bob.xdo("mousemove", "--window", bob.window, *notifications, "click", 1)
         bob.press_button("Mute")
         until("mute override", lambda: any(r["rule_id"] == dm for r in api(bob, "pushrules/")["global"]["override"]))
         assert bob.selected() == ROOM
         bob.see("Chervil", left=440)
+        print("PASS: both hover shortcuts opened their own menu. Muting the DM kept the workshop and its draft open.", flush=True)
         muted = send("Silent", True)
         until("mute menu closed", lambda: "Back to room menu" not in json.loads(bob.accessible_controls()))
         def select_dm():
@@ -5079,6 +5098,12 @@ with ExitStack() as cleanup:
             index = displayed.index("Encrypted")
             alice.type_message("")
             focus_key("shift+F6", "Encrypted workshop")
+            alice.button_bounds("More Options: Encrypted workshop")
+            focus_key("Tab", "More Options: Encrypted workshop")
+            focus_key("Tab", "Notification options: Encrypted workshop")
+            focus_key("shift+Tab", "More Options: Encrypted workshop")
+            focus_key("shift+Tab", "Encrypted workshop")
+            print("PASS: Tab and Shift+Tab reached both room actions and returned to the focused row.", flush=True)
             labels = {"Encrypted": "Encrypted workshop", "Outside": "Outside space",
                       "Meadow": "Meadow", "Invitation": "Invitation to Workshop invitation"}
             for key, i in [("Home", 0), ("Down", 1), ("Up", 0), ("End", -1)]:

@@ -69,6 +69,13 @@ export default class Rooms extends View {
       this.busy = false; cx.notify();
     });
   }
+  roomMenu(id, notifications, cx) {
+    this.contextRoom = id;
+    this.notificationRoom = notifications ? id : null;
+    this.movingRoom = null;
+    this.notice = "";
+    cx.notify();
+  }
   notifications(room, colors) {
     const modes = {default:"Default", all:"All messages", mentions:"Mentions & keywords", mute:"Mute"};
     const current = roomNotificationMode(room.id);
@@ -1015,6 +1022,17 @@ export default class Rooms extends View {
         .when(count > 0, counter => counter.child(count > 99 ? "99+" : String(count)))))
       .when(activity && !markedUnread && !count, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted)))
       .when(muted, el => el.child(svg("shipped/icons/muted.svg").w(20).h(20).text_color(colors.listMuted)));
+    const guest = isGuest();
+    const rowMenu = room => {
+      const option = (action, label, icon) => Button.new(action + room.id).item_action(action + room.id)
+        .accessibility_label(t(label) + ": " + room.name).tooltip(t(label))
+        .w(24).h(24).rounded(12).items_center().justify_center().cursor_pointer()
+        .hover(b => b.bg(colors.selected)).focus(b => b.border(2).border_color(colors.accent))
+        .child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
+      return h_flex().flex_none().gap(4).text_color(colors.listText)
+        .child(option("more:", "More Options", "more"))
+        .when(!guest, el => el.child(option("notify:", "Notification options", room.muted ? "muted" : "notifications")));
+    };
     const row = i => {
       const r = visible[i];
       if (r.key) {
@@ -1041,21 +1059,23 @@ export default class Rooms extends View {
           .child(svg("shipped/icons/more.svg").w(20).h(20))));
       }
       const invited = invitedIds.has(r.id), failed = failures.has(r.id);
+      const menu = !invited && (this.hoveredRoom === r.id || this.focusedItem === r.id || target?.id === r.id);
       const active = r.id === selected, bold = invited || showUnread(r);
+      const background = active ? colors.selected : menu ? colors.field : colors.panel;
       const count = r.muted ? 0 : Math.max(r.mentions || 0, r.notificationCount || 0);
       let label = failed ? r.name + t(", failed sends") : invited ? "Invitation to " + r.name : !r.muted && r.mentions ? `${r.name}, ${r.mentions} mentions`
         : count ? `${r.name}, ${count} unread notifications` : r.name;
       if (r.muted) label += t(", muted");
       const content = h_flex().mx(12).px(8).py(compact ? 3 : 6).min_h(compact ? 36 : 44)
         .items_center().gap(12).rounded(8).text_size(14 + fontDelta)
-        .bg(active ? colors.selected : colors.panel).text_color(active || bold ? colors.listText : colors.listMuted)
+        .bg(background).text_color(active || bold || menu ? colors.listText : colors.listMuted)
         .hover(el => el.bg(active ? colors.selected : colors.field).text_color(colors.listText))
-        .child(roomAvatar(r, 32, colors, t, active ? colors.selected : colors.panel))
+        .child(roomAvatar(r, 32, colors, t, background))
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().when(bold, el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
             .text_color(colors.listMuted).child(r.preview))))
-        .child(badges(failed || r.muted ? {failed, muted:r.muted} :
+        .child(menu ? rowMenu(r) : badges(failed || r.muted ? {failed, muted:r.muted} :
           {invited, mentioned:r.mentions > 0, count, markedUnread:r.markedUnread, activity:!invited && bold}));
       return rowFocus(Button.new(r.id), i).item_action(r.id).relative().w_full()
         .pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
@@ -1117,9 +1137,9 @@ export default class Rooms extends View {
           "Remove " + target.name + " from " + currentSection.name)))
         .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target)),
           "Mark " + target.name + (unread(target) ? " as read" : " as unread")))
-        .child(Button.new("notifications").accessibility_label("Notifications for " + target.name).p(4).rounded(5)
+        .when(!guest, el => el.child(Button.new("notifications").accessibility_label("Notifications for " + target.name).p(4).rounded(5)
           .cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-          .on_click((_, cx) => { this.notificationRoom = target.id; this.notice = ""; cx.notify(); }).child("Notifications"))
+          .on_click((_, cx) => this.roomMenu(target.id, true, cx)).child("Notifications")))
         .when(!target.direct, el => el.child(action("Copy link", async cx => cx.write_to_clipboard(await roomLink(target.id)),
           "Copy link to " + target.name)))
         .when(target.canInvite && !target.direct, el => el.child(chip("Invite", false, cx => {
@@ -1142,7 +1162,15 @@ export default class Rooms extends View {
             this.visibleEnds.set(id, last);
             cx.notify();
           })
+          .on_item_hover((id, hovered, cx) => {
+            if (!hovered && this.hoveredRoom !== id) return;
+            this.hoveredRoom = hovered ? id : null;
+            cx.notify();
+          })
+          .on_focused_item((id, cx) => { this.focusedItem = id; cx.notify(); })
           .on_item_click((id, cx) => {
+            if (id.startsWith("more:")) return this.roomMenu(id.slice(5), false, cx);
+            if (id.startsWith("notify:")) return this.roomMenu(id.slice(7), true, cx);
             if (id.startsWith("edit:")) {
               const section = sections.find(s => s.tag === id.slice(5));
               if (!section?.custom) return;
@@ -1168,7 +1196,7 @@ export default class Rooms extends View {
           })
           .on_item_secondary_click((id, _, cx) => {
             if (id.startsWith("section:")) return;
-            if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.movingRoom = null; this.notice = ""; cx.notify(); }
+            if (!invitedIds.has(id)) this.roomMenu(id, false, cx);
           }))
         .child(Scrollbar.vertical(id).absolute().inset_0())))
       .when(!!this.confirmation || below >= 0, el => el.child(this.listToast(prefs, t, visible[below])));

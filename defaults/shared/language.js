@@ -27,6 +27,8 @@ const polish = {
   "Encryption":"Szyfrowanie",
   "Security & Privacy":"Bezpieczeństwo i prywatność",
   "Notifications":"Powiadomienia",
+  "More Options":"Więcej opcji",
+  "Notification options":"Opcje powiadomień",
   "Help & About":"Pomoc i informacje",
   "My profile":"Mój profil",
   "My room profile":"Mój profil w pokoju",

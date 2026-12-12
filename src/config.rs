@@ -542,6 +542,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("alert.svg", include_str!("../defaults/icons/alert.svg")),
         ("alert-outline.svg", include_str!("../defaults/icons/alert-outline.svg")),
         ("muted.svg", include_str!("../defaults/icons/muted.svg")),
+        ("notifications.svg", include_str!("../defaults/icons/notifications.svg")),
         ("unencrypted.svg", include_str!("../defaults/icons/unencrypted.svg")),
         (
             "permalink.svg",
