@@ -158,6 +158,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 `--long-list` adds 24 rooms and sorts by name. In Element and Chatrix, Unread messages skips the manual mark on Grove 12 and centres Grove 14 at y=457, within 2 px. The next jump reveals Workshop DM. The button respects the People and Rooms filters. If the DM is inside a collapsed section, the button reveals its heading without expanding it, opening the DM or marking it read.
 
+Clearing People starts at the top of Home when the open room belongs to Lab. With Grove 13 open, clearing People places its row at the top instead. `--long-list` measures the row centre at y=200 in both clients and checks that returning from Lab restores the same position and draft.
+
 Creating a section scrolls to its heading. Section created and Chat moved replace Unread messages for 15 seconds or until dismissed. `--sections` checks that changes made in Element don't trigger a local confirmation. `--long-list` checks the timeout and clicks Close over a room row without opening it.
 
 `--creation-policy` and `--account` open New conversation by keyboard, cancel New section, find Bob by name and return to Charlie's draft by Matrix ID. Both check the encryption state of a room created through New room. `--space-people` checks the same menu in a personal room list with and without permission to add rooms. `--guest` checks registration and cancellation for Start chat and New room.

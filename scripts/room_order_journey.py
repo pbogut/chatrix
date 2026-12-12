@@ -39,6 +39,31 @@ def element_long_list(page, shot):
     expect(notice).to_be_hidden()
     assert page.url == before
     print("PASS: Element scrolled to the DM mention and kept the current view.", flush=True)
+    people = page.get_by_test_id("primary-filters").get_by_role("option", name="People")
+    people.click()
+    expect(people).to_have_attribute("aria-selected", "true")
+    expect(rows.filter(has_text="Grove 23")).to_have_count(0)
+    expect(first).to_be_in_viewport()
+    people.click()
+    expect(rows.filter(has_text="Grove 00")).to_be_in_viewport()
+    shot("filter-reset")
+    page.keyboard.press("Control+k")
+    spotlight = page.locator(".mx_SpotlightDialog")
+    expect(spotlight.get_by_role("textbox")).to_be_focused()
+    page.keyboard.type("Grove 13")
+    spotlight.locator(".mx_SpotlightDialog_option").filter(has_text="Grove 13").first.wait_for()
+    page.keyboard.press("Enter")
+    expect(page.locator(".mx_RoomHeader")).to_contain_text("Grove 13")
+    active = rows.filter(has_text="Grove 13")
+    shot("switcher-target")
+    people.click()
+    expect(active).to_have_count(0)
+    people.click()
+    expect(active).to_be_in_viewport()
+    shot("filter-target")
+    box = active.bounding_box()
+    assert abs(box["y"] + box["height"] / 2 - 200) < 2, box
+    print("PASS: clearing People in Element revealed the top of Home, then the open Grove 13 at the top of the list.", flush=True)
 
 
 def long_list(app, server, until):
@@ -57,7 +82,9 @@ def long_list(app, server, until):
     def capture(name):
         app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / name))
 
-    app.all_rooms()
+    # Match Element's Home. The open workshop belongs to Lab, so the list
+    # should start at the top rather than following it into All rooms.
+    app.press_button("Home")
     app.press_button("Room Options")
     app.press_button("A-Z")
     app.button_bounds("Grove 00")
@@ -147,6 +174,28 @@ def long_list(app, server, until):
     assert app.selected() == original
     app.see("AcaciaDraft", left=440)
     print(f"PASS: creating Alder scrolled to its heading. Unread messages returned after {elapsed:.1f}s and after clicking Close on Chat moved. The draft stayed open.", flush=True)
+
+    app.xdo("key", "ctrl+k")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", "Grove 13")
+    app.xdo("key", "Return")
+    app.button_bounds("Room info: Grove 13")
+    app.type_message("GroveDraft")
+    app.press_button("Filter by People")
+    app.button_bounds("Grove 14")
+    until("People hid the selected room", lambda: "Grove 13" not in buttons())
+    app.press_button("Filter by People")
+    x, y, w, h = app.button_bounds("Grove 13")
+    capture("filter-target.png")
+    assert abs(y + h / 2 - 200) < 2, (x, y, w, h)
+    app.see("GroveDraft", left=440)
+    print("PASS: clearing People restored the selected room at the top, including the heading offsets. Its draft stayed in place.", flush=True)
+    app.click("Lab", right=68)
+    app.button_bounds("Encrypted workshop", 68, 440)
+    app.press_button("Home")
+    assert app.button_bounds("Grove 13") == [x, y, w, h]
+    app.see("GroveDraft", left=440)
+    print("PASS: returning from Lab to Home revealed Grove 13 at the same position.", flush=True)
 
 
 def element(page):
@@ -628,9 +677,12 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.press_button("Mark Larch as unread")
     until("Larch menu closed", lambda: "Close menu for Larch" not in controls())
     assert room_data("account_data/m.marked_unread")["unread"]
+    # Leave the row so the action buttons give way to the counter.
+    alice.type_message("", left=440)
     until("Mark as unread drew a counter", lambda: badge_area("Larch") > 265)
     room_action("Mark Larch as read")
     assert not room_data("account_data/m.marked_unread")["unread"]
+    alice.type_message("", left=440)
     until("Mark as read cleared the counter", lambda: badge_area("Larch") == 0)
     alice.see("SectionDraft", left=440)
     print("PASS: the room menu copied Larch's link, switched its tags and marked it unread then read. Synapse kept the unrelated botany tag and the workshop stayed open.", flush=True)

@@ -1001,7 +1001,9 @@ export default class Rooms extends View {
         .child(chip("Back", false, cx => { this.movingRoom = null; cx.notify(); }, "Back to room menu"))
         .when(!!this.notice, el => el.child(this.notice)));
     }
-    const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
+    const id = "room-scroll-" + group + "-" + this.filter;
+    const changedList = this.listContext !== id;
+    this.listContext = id;
     const selectedIndex = visible.findIndex(r => r.id === selected && !r.key);
     const landmarkIndex = selectedIndex >= 0 ? selectedIndex : visible.findIndex(r => !r.key);
     const cursor = visible.findIndex(r => r.id === this.focusedRow);
@@ -1010,6 +1012,7 @@ export default class Rooms extends View {
     const below = end === undefined ? -1 : visible.findIndex((r, i) => i > end &&
       (r.key ? this.collapsed.has(r.key) && r.hasBadge : hasBadge(r)));
     const revealIndex = this.scrollTarget ? visible.findIndex(r => r.id === this.scrollTarget.id)
+      : changedList && visible.length ? Math.max(0, selectedIndex)
       : this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
     // The list positions the top of the row. Leave half a row above centre.
     const rowHeight = visible[revealIndex]?.key ? 44 : compact ? 38 : 52;
