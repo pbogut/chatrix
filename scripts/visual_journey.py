@@ -60,6 +60,9 @@ def capture_element(page, shot):
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_contain_text("2")
             if view != "home":
                 expect(page.locator(".mx_RoomView_body")).to_contain_text("alice invited bob")
+                receipt = page.locator(".mx_ReadReceiptGroup_button").filter(has=page.locator(".mx_BaseAvatar")).last
+                expect(receipt).to_be_visible()
+                expect(receipt).to_have_accessible_name("bob")
                 intro = page.locator(".mx_NewRoomIntro")
                 expect(intro).to_have_css("margin-left", "64px")
                 expect(intro).to_have_css("margin-bottom", "48px")
@@ -139,6 +142,10 @@ def capture_chatrix(app, output, until):
                                        w["text"].lower() == "alice" and int(w["top"]) < int(sender["top"])
                                        for w in words)
                 until("invitation names aligned with the creator", invitation)
+                rx, ry, rw, rh = app.button_bounds("Read by bob")
+                assert (rw, rh) == (24, 24) and width - rx - rw == 42, (rx, ry, rw, rh)
+                until("Bob's implicit receipt on his latest event",
+                      lambda: app.color_area((42,191,206), f"{rw}x{rh}+{rx}+{ry}") > 100)
             if view == "dm":
                 x, y, w, h = app.button_bounds("View profile: bob")
                 assert (w, h) == (52, 52) and abs(x - (522 if width == 1120 else 166)) <= 2, (x, y, w, h)

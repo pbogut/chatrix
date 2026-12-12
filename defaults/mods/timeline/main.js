@@ -2,6 +2,7 @@ import { View, div, list, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
+import { receiptButton, receiptPanel } from "./receipts.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
@@ -519,7 +520,10 @@ export default class Timeline extends View {
       this.firstIndex = 0; this.highlight = null; this.target = null; this.generation = navigation.generation;
       this.viewport = null;
     }
-    if (newTimeline || room !== this.room) this.revealedBans = new Set();
+    if (newTimeline || room !== this.room) {
+      this.revealedBans = new Set();
+      this.receiptRow = null;
+    }
     this.room = room;
     const request = roomSearchRequest();
     if (request !== null && request !== this.lastSearchRequest) {
@@ -687,7 +691,10 @@ export default class Timeline extends View {
       const stateNotice = r.stateEventType && layout !== "irc";
       const encryption = !!r.encryptionChange && layout !== "irc";
       const highlighted = r.highlighted && r.id !== this.highlight;
-      const wideGroup = layout === "group" && !tight && !stateNotice;
+      const gutter = layout === "group" && !tight;
+      const wideGroup = gutter && !stateNotice;
+      const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
+      const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(0).child(receipt));
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const body = v_flex().min_w(0).max_w_full()
            .when(encryption, el => el.flex_1().items_center())
@@ -719,17 +726,7 @@ export default class Timeline extends View {
             .when(!!r.location, el => el.child(mapLink(r, colors)))
             .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
           .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
-          .when(showReadReceipts && r.readBy.length > 0, el => {
-            const readers = r.readBy.slice(0, 3).map(id => {
-              const reader = member(id);
-              return { id, name: contactLabel(id) || reader?.name || id, avatar: reader?.avatar };
-            });
-            const more = r.readBy.length - readers.length;
-            return el.child(h_flex().items_center().gap(3)
-              .children(readers.map(m => avatar(m.avatar, m.name, m.id, 16)))
-              .child(div().text_size(11 + fontDelta).text_color(colors.muted)
-                .child("Seen by " + readers.map(m => m.name).join(", ") + (more ? ` and ${more} more` : ""))));
-          });
+          .when(!gutter && !!receipt, el => el.child(h_flex().child(receipt)));
       const size = stateNotice ? 16 : compact ? 22 : 30;
       if (wideGroup) {
         // The name and all continuations line up with the room introduction.
@@ -737,6 +734,7 @@ export default class Timeline extends View {
         return h_flex().id(r.id).relative().pl(inset).pr(showReadReceipts ? 112 : 32)
           .pt(grouped ? 0 : 18).pb(2).when(r.id === this.highlight, el => el.bg(colors.selected))
           .child(body)
+          .when(!!receipt, withReceipt)
           .when(!grouped, el => el.child(div().absolute().left(26).top(14)
             .child(senderAvatar(r, name, size, colors, t))));
       }
@@ -752,7 +750,8 @@ export default class Timeline extends View {
          .when(encryption, el => el.py(compact ? 4 : 12))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size).flex_none()
           : stateNotice ? avatar(r.avatar, name, r.sender, size) : senderAvatar(r, name, size, colors, t)))
-        .child(body);
+        .child(body)
+        .when(gutter && !!receipt, el => withReceipt(encryption ? el : el.pr(112)));
     };
     const menuRow = takeMessageMenuRequest(room);
     if (menuRow) {
@@ -771,12 +770,16 @@ export default class Timeline extends View {
     }
     const index = this.target ? timelineIndex(this.target) : null;
     const target = index === null ? null : timelineItem(index);
+    const receiptIndex = showReadReceipts && this.receiptRow ? timelineIndex(this.receiptRow) : null;
+    const receiptEvent = receiptIndex === null ? null : timelineItem(receiptIndex);
+    if (!receiptEvent?.readReceipts.length) this.receiptRow = null;
+    const closeReceipts = cx => { this.receiptRow = null; cx.notify(); };
     const widgets = roomWidgets();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
       .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
       .on_action("oldest-unread", (_, cx) => markerAction(cx, () => openReadMarker(room), false))
-      .when(!this.target, el => el.on_action("dismiss-read-marker", (_, cx) =>
-        markerAction(cx, () => dismissReadMarker(room), false)))
+      .when(!this.target || !!this.receiptRow, el => el.on_action("dismiss-read-marker", (_, cx) =>
+        this.receiptRow ? closeReceipts(cx) : markerAction(cx, () => dismissReadMarker(room), false)))
       .on_action("page-up", (_, cx) => { this.page = (this.page ?? 0) - 1; cx.notify(); })
       .on_action("page-down", (_, cx) => { this.page = (this.page ?? 0) + 1; cx.notify(); })
       .on_action("latest-message", (_, cx) => latest(cx, false))
@@ -812,11 +815,17 @@ export default class Timeline extends View {
                    });
                    return;
                  }
-                  if (seekWithArrow(room, id)) return;
-                  if (id.startsWith("sender:")) {
-                    cx.spawn(async () => { await openProfile(id.slice(7)); });
-                    return;
-                  }
+                 if (seekWithArrow(room, id)) return;
+                 if (id.startsWith("readers:")) {
+                   const key = id.slice(8);
+                   this.receiptRow = this.receiptRow === key ? null : key;
+                   cx.notify();
+                   return;
+                 }
+                 if (id.startsWith("sender:")) {
+                   cx.spawn(async () => { await openProfile(id.slice(7)); });
+                   return;
+                 }
                  if (id.startsWith("ban-name:")) {
                    const key = id.slice(9);
                    if (!this.revealedBans.delete(key)) this.revealedBans.add(key);
@@ -931,6 +940,7 @@ export default class Timeline extends View {
           }))
           .child(Button.new("discard-edit").accessibility_label("Discard edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))
           .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
-       .when(!!target, el => el.child(this.actions(target, colors, t)));
+       .when(!!target, el => el.child(this.actions(target, colors, t)))
+       .when(!!this.receiptRow, el => el.child(receiptPanel(receiptEvent, member, colors, fontDelta, t, closeReceipts)));
   }
 }

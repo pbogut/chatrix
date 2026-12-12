@@ -2198,6 +2198,10 @@ with ExitStack() as cleanup:
         assert alice.selected() == ROOM
         print("PASS: changed the space avatar and name, cancelled leaving, kept one space's child and left another space with its selected room", flush=True)
         sys.exit(0)
+    if sys.argv[1:] == ["--receipt-group"]:
+        from receipt_visibility_journey import group
+        group(alice, SERVER, ROOM, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--receipts"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()
@@ -2228,6 +2232,18 @@ with ExitStack() as cleanup:
             until("Bob's read receipt rendered under Marigold", seen)
         finally:
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "receipt.png"))
+        alice.press_button("Read by bob")
+        alice.button_bounds("Close read receipts")
+        reader = until("Bob and his receipt time", lambda: next((label for label in json.loads(alice.accessible_controls())
+                       if re.fullmatch(r"View profile: bob, Today \d{1,2}:\d\d", label)), None))
+        alice.press_button(reader)
+        alice.button_bounds("Verify identity")
+        alice.press_button("Close profile")
+        alice.press_button("Read by bob")
+        alice.button_bounds("Close read receipts")
+        alice.xdo("key", "Escape")
+        until("Escape closed receipt details", lambda: "Close read receipts" not in json.loads(alice.accessible_controls()))
+        print("PASS: Bob's receipt showed the local day and time. His name opened his profile, and Escape closed the reopened list.", flush=True)
         alice.open_settings()
         alice.click("Preferences")
         alice.press_button("Show read receipts: on")

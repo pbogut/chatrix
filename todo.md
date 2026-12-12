@@ -310,6 +310,8 @@ Chatrix reveals Element's two spoilers independently, with their reasons. Elemen
 
 `--receipts` also checks receipt-avatar visibility through device, room-device, personal-room and account overrides. Restart keeps the device choice; resetting each scope restores the next level without losing unrelated fields. A second device stays independent, and shared room state cannot control personal receipt visibility. Public/private receipt delivery remains separately tested.
 
+`--visual` checks Bob's implicit read position on his latest event in both clients. `--receipts` opens his profile from the list of readers and checks the local time. `--receipt-group` shows four overlapping pictures, then three pictures and +2 when a fifth person reads the message. The open list updates and closes when everyone reads the next message.
+
 With **Send public receipts on this device** off, Synapse advanced only Bob's private position after restart. His laptop sent a public receipt that Alice could see. Resetting the first device restored public delivery and kept the draft. `--settings-explorer` checks `sendReadReceipts` in both directions with Element.
 
 `--receipts` also runs against Synapse advertising only Matrix 1.3. With no private receipt support, Preferences hides both switches and the explorer reports public delivery with no editors, even when the deployment requests private receipts.

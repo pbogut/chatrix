@@ -120,7 +120,9 @@ declare module "chatrix" {
     edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
-    readBy: string[] }
+    readBy: string[];
+    /** Newest first, including the sender's implicit receipt. Excludes the current user. */
+    readReceipts: {userId: string; timestamp: number | null}[] }
   /** Asset name for gpui-kit image(), or null until loaded. Updates the view when ready. */
   export function thumbnail(ref: MediaRef, avatarSize?: number): string | null;
   /** Save the original attachment through a native dialog. False if cancelled. */

@@ -6,6 +6,65 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
+def group(app, server, room, until):
+    owner = app.session()["session"]["access_token"]
+    def post(path, data, token=None):
+        headers = {"Content-Type":"application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        with urlopen(Request(server + "/_matrix/client/v3/" + path, json.dumps(data).encode(), headers)) as response:
+            return json.load(response)
+
+    path = "rooms/" + quote(room, safe="") + "/"
+    readers = {}
+    for name in ("bob", "fern", "mint", "sage", "ivy"):
+        user = post("login", {"type":"m.login.password", "identifier":{"type":"m.id.user", "user":name},
+                              "password":"chatrix-test-password"})
+        readers[name] = user["access_token"]
+        if name != "bob":
+            post(path + "invite", {"user_id":user["user_id"]}, owner)
+            post(path + "join", {}, readers[name])
+
+    app.press_button("Close")
+    app.send("Meadow")
+    app.see("Meadow", left=440)
+    def latest(previous=None):
+        req = Request(server + "/_matrix/client/v3/" + path + "messages?dir=b&limit=10",
+                      headers={"Authorization":"Bearer " + owner})
+        with urlopen(req) as response:
+            return next((e["event_id"] for e in json.load(response)["chunk"] if e["type"] == "m.room.encrypted"
+                         and e["event_id"] != previous), None)
+
+    first = until("encrypted Meadow", latest)
+    def mark(name, event):
+        post(path + "receipt/m.read/" + quote(event, safe=""), {}, readers[name])
+    for name in ("bob", "fern", "mint", "sage"):
+        mark(name, first)
+    four = "Read by sage, mint, fern, bob"
+    _, _, width, _ = app.button_bounds(four)
+    assert width == 54, width  # Four 16 px pictures, spaced 10 px apart, plus padding.
+    app.press_button(four)
+    def names():
+        return {s.split(",")[0] for s in json.loads(app.accessible_controls()) if s.startswith("View profile: ")}
+    until("all four readers", lambda: len(names()) == 4)
+    mark("ivy", first)
+    five = "Read by ivy, sage, mint +2"
+    app.button_bounds(five)
+    until("two hidden readers included in the live list", lambda: names() == {"View profile: " + n for n in readers})
+    print("PASS: four readers shared a 54 px button. A fifth moved the newest three to the front, showed +2 and updated the open list.", flush=True)
+    app.send("Brook")
+    second = until("encrypted Brook", lambda: latest(first))
+    for name in readers:
+        mark(name, second)
+    until("empty receipt list dismissed", lambda: "Close read receipts" not in json.loads(app.accessible_controls()))
+    app.press_button(five)
+    app.button_bounds("Close read receipts")
+    app.click("DM", left=70, right=438)
+    app.button_bounds("Room info: Workshop DM")
+    assert "Close read receipts" not in json.loads(app.accessible_controls())
+    print("PASS: the list closed when all five read positions advanced. Reopening on the new event and switching rooms cleared it again.", flush=True)
+
+
 def public_only(new_desktop, server, root, cleanup, stop, until):
     # Keep Synapse login and sync. Advertise a server predating private receipts.
     with socket.socket() as sock:
@@ -81,13 +140,20 @@ def run(alice, bob, new_desktop, server, until):
                                       "Content-Type":"application/json"})) as response:
             return json.load(response)
 
-    def visible(app):
-        text = app.see("Sedge", left=440)
-        y = int(text["top"]) + int(text["height"])
-        return app.color_area((42, 191, 206), f"355x29+440+{y}") > 62
-
     def check(shown, app=alice):
-        until(f"{app.name} receipt visible={shown}", lambda: visible(app) == shown)
+        def matches():
+            text = app.see("Sedge", left=440)
+            y = int(text["top"]) + int(text["height"]) // 2
+            bounds = app.accessible_controls("--bounds", "Read by bob").strip()
+            if not shown:
+                return not bounds
+            if not bounds:
+                return False
+            x, top, w, h = json.loads(bounds)
+            # Narrow timelines put the receipt below the message instead.
+            return (top <= y + 16 and top + h >= y and
+                    app.color_area((42, 191, 206), f"{w}x{h}+{x}+{top}") > 100)
+        until(f"{app.name} receipt visible={shown}", matches)
 
     def edit(scope, choice):
         if scope == "device":

@@ -396,7 +396,9 @@ In **Preferences > Moderation and safety**, choose whether to show other people'
 
 Under **Room settings > Timeline visibility**, choose **Show**, **Hide** or **Inherit** for removed messages, joins and leaves, and changes to a member's name or picture. These choices apply to your account in that room. If your role can change the room defaults, choose **Edit shared room defaults** to change what members see when they have no preference of their own.
 
-The same page controls **Read receipts** for your account or just this room on this device. **Preferences > Device timeline overrides** takes priority across all rooms on this device. Inherit restores the next level. Receipt visibility cannot be set for other members and does not change whether you send public receipts.
+Click the small pictures beside or below a message to see who read it and when. Select a reader to open their profile. The list updates as people read newer messages. Press Escape to close it.
+
+**Timeline visibility** controls **Read receipts** for your account or just this room on this device. **Preferences > Device timeline overrides** takes priority across all rooms on this device. Inherit restores the next level. Receipt visibility cannot be set for other members and does not change whether you send public receipts.
 
 To keep your own reading position private, turn off **Preferences > Send public receipts** for your account or just this device. **Use account receipt sharing** removes the device override. Homeservers without private receipts only support public delivery.
 

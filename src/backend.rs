@@ -192,6 +192,13 @@ struct MembershipNotice {
     name: Option<String>,
     reason: Option<String>,
 }
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Reader {
+    user_id: String,
+    timestamp: Option<u64>,
+}
+
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
@@ -242,6 +249,7 @@ pub struct Row {
     pub own_reactions: Vec<String>,
     pub failed_reaction_count: usize,
     pub read_by: Vec<String>,
+    read_receipts: Vec<Reader>,
 }
 
 // The persistent vector moves chunks of 64 elements while growing. Store a
@@ -4209,12 +4217,21 @@ pub(crate) fn row(
         }
         row.sender = e.sender().to_string();
         row.own = e.is_own();
-        row.read_by = e
-            .read_receipts()
-            .keys()
-            .filter(|id| id.as_str() != e.sender().as_str())
-            .map(ToString::to_string)
-            .collect();
+        for (id, receipt) in e.read_receipts() {
+            if id.as_str() == user.as_str() {
+                continue;
+            }
+            // Preserve readBy's original contract for personal timelines. Element
+            // also shows the SDK's implicit receipt on a sender's latest event.
+            if id.as_str() != e.sender().as_str() {
+                row.read_by.push(id.to_string());
+            }
+            row.read_receipts.push(Reader {
+                user_id: id.to_string(),
+                timestamp: receipt.ts.map(|ts| ts.0.into()),
+            });
+        }
+        row.read_receipts.sort_by_key(|r| std::cmp::Reverse(r.timestamp));
         row.event_id = e.event_id().map(ToString::to_string);
         row.failed_reaction_count = messages::failed_reactions(e, user).count();
         row.own_reactions = e.reactions().iter()
