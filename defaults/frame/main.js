@@ -913,6 +913,7 @@ export default class Account extends View {
     } else if (this.appearance) {
       const set = (cx, key, value) => this.run(cx, "appearance", key, String(value));
       const synced = (cx, key, value) => this.run(cx, "accountPreference", key, String(value));
+      const images = s.scopedSettings["Images.size"];
       const sizes = [9,10,11,12,13,14,15,16,17,18,20,22,24,26,28,30,32,34,36];
       content.child(button("back-settings", "Back to settings", cx => { this.appearance = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
@@ -931,8 +932,10 @@ export default class Account extends View {
         .when(p.layout === "group", el => el.child(button("density", p.compact ? "Compact layout: on" : "Compact layout: off", cx => set(cx, "compact", !p.compact))))
         .child(label("Timeline image size · account"))
         .child(h_flex().gap(8).children([["Default", "normal"], ["Large", "large"]].map(([name, value]) =>
-          button(value, (p.imageSize === value ? "✓ " : "") + name, cx => synced(cx, "Images.size", value)))))
+          button(value, (images.accountEffective === value ? "✓ " : "") + name, cx => synced(cx, "Images.size", value)))))
         .when(!p.imageSizeInherited, el => el.child(button("inherit-image-size", "Use deployment image size", cx => synced(cx, "Images.size", ""))))
+        .when(images.device != null, el => el.child(label("Image size on this device: " + (images.device === "large" ? "Large" : "Default")))
+          .child(button("reset-device-images", "Use account image size", cx => set(cx, "Images.size", ""))))
         .child(button("choose-size", `Text size: ${16 + p.fontDelta} px`, cx => {
           this.showSizes = !this.showSizes; cx.notify();
         }))

@@ -238,7 +238,10 @@ pub struct Appearance {
     pub font: String,
     pub use_system_font: Option<bool>,
     pub use_bundled_emoji_font: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::preferences::MessageLayout>,
+    #[serde(rename = "Images.size", skip_serializing_if = "Option::is_none")]
+    pub image_size: Option<crate::preferences::ImageSize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub irc_display_name_widths: BTreeMap<String, u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -399,6 +402,26 @@ impl Appearance {
         private_receipts_supported: Option<bool>,
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
+        let layout = account.layout.or(defaults.layout).unwrap_or_default();
+        let images = account
+            .image_size
+            .or(defaults.image_size)
+            .unwrap_or_default();
+        settings.insert(
+            "layout".into(),
+            serde_json::json!({
+                "type":"enum", "choices":["group","bubble","irc"], "default":"group",
+                "scopes":["device","account","config"], "device":self.layout,
+                "account":account.layout, "config":defaults.layout, "accountEffective":layout,
+                "effective":self.layout.unwrap_or(layout),
+            }),
+        );
+        settings.insert("Images.size".into(), serde_json::json!({
+            "type":"enum", "choices":["normal","large"], "default":"normal",
+            "scopes":["device","account","config"], "device":self.image_size,
+            "account":account.image_size, "config":defaults.image_size, "accountEffective":images,
+            "effective":self.image_size.unwrap_or(images),
+        }));
         for (key, device, account, config, default, locked) in [
             (
                 "alwaysShowTimestamps",
@@ -928,7 +951,16 @@ impl Appearance {
         let mut names: Vec<_> = themes.iter().map(|t| &t.name).collect();
         names.sort();
         names.dedup();
-        let layout = self.layout.or(account.layout).unwrap_or(defaults.layout);
+        let layout = self
+            .layout
+            .or(account.layout)
+            .or(defaults.layout)
+            .unwrap_or_default();
+        let image_size = self
+            .image_size
+            .or(account.image_size)
+            .or(defaults.image_size)
+            .unwrap_or_default();
         let account_polls_button = account
             .show_polls_button
             .or(defaults.show_polls_button)
@@ -941,7 +973,7 @@ impl Appearance {
             "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),
             "ircDisplayNameWidth":self.irc_width(room),
-            "imageSize":account.image_size.unwrap_or(defaults.image_size),"imageSizeInherited":account.image_size.is_none(),
+            "imageSize":image_size,"imageSizeInherited":account.image_size.is_none(),
             "timestamps":self.timestamps.or(account.timestamps).or(defaults.timestamps).unwrap_or(false),
             "twelveHour":self.twelve_hour(account, defaults),
             "timestampsInherited":account.timestamps.is_none(),"twelveHourInherited":account.twelve_hour.is_none(),
@@ -1255,6 +1287,13 @@ impl Appearance {
                     Some(value.parse()?)
                 };
             }
+            "Images.size" => {
+                next.image_size = if value.is_empty() {
+                    None
+                } else {
+                    Some(serde_json::from_value(value.into())?)
+                }
+            }
             "layout" => {
                 next.layout = if value.is_empty() {
                     None
@@ -1286,6 +1325,7 @@ impl Appearance {
                     use_system_font: None,
                     use_bundled_emoji_font: None,
                     layout: None,
+                    image_size: None,
                     ..next
                 }
             }

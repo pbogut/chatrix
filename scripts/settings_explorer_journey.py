@@ -46,6 +46,11 @@ BOOLEAN_SETTINGS = [
 # Element initializes mention punctuation and Chatrix opens the toolbox by
 # enabling developer mode. Avoid waiting for a sync echo of an unchanged write.
 ALREADY_ENABLED = {"MessageComposerInput.insertTrailingColon", "developerMode"}
+# Key, Element's choice, Chatrix's choice, inherited value.
+APPEARANCE_SETTINGS = [
+    ("layout", "bubble", "irc", "group"),
+    ("Images.size", "large", "normal", "normal"),
+]
 
 def element(page):
     from playwright.sync_api import expect
@@ -88,6 +93,13 @@ def element(page):
         page.get_by_role("button", name="Save setting values").click()
         expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
         close()
+    for key, chosen, _, default in APPEARANCE_SETTINGS:
+        inputs = fields(key)
+        inputs.nth(0).fill(json.dumps({"account":default}))
+        inputs.nth(1).fill(json.dumps({"account":chosen}))
+        page.get_by_role("button", name="Save setting values").click()
+        expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
+        close()
     for key, _, _ in BOOLEAN_SETTINGS:
         print("Element setting:", key, flush=True)
         inputs = fields(key)
@@ -106,6 +118,11 @@ def element(page):
         assert explicit["account"] is True and explicit["room-account"] is False, (key, explicit)
         print(f"PASS: Element's explorer wrote account and personal-room {key}, then read the opposite values set through Chatrix's explorer.", flush=True)
         close()
+    for key, _, chosen, _ in APPEARANCE_SETTINGS:
+        inputs = fields(key, ctrl_enter=True)
+        assert json.loads(inputs.nth(1).input_value())["account"] == chosen, key
+        close()
+    print("PASS: Element's explorer set Bubbles and Large, then read IRC and normal image size from Chatrix.", flush=True)
     for key, _, _ in BOOLEAN_SETTINGS:
         inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(0).input_value())["account"] is (key not in ALREADY_ENABLED), key
@@ -182,6 +199,14 @@ def chatrix(app, server, until, open_element, root):
         edit("Your account in this room", "false")
         effective(True, False)
         app.press_button("Back to settings list")
+    for key, initial, chosen, _ in APPEARANCE_SETTINGS:
+        app.press_button(key)
+        effective(initial, initial, refresh=True)
+        assert api(paths[0])[key] == initial
+        edit("Account", json.dumps(chosen))
+        effective(chosen, chosen)
+        assert api(paths[0])[key] == chosen
+        app.press_button("Back to settings list")
     for key, stored, _ in BOOLEAN_SETTINGS:
         app.press_button(key)
         initial = key in ALREADY_ENABLED
@@ -194,6 +219,12 @@ def chatrix(app, server, until, open_element, root):
         app.press_button("Back to settings list")
     api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
     assert peer.wait(timeout=60) == 0
+    for key, _, _, default in APPEARANCE_SETTINGS:
+        app.press_button(key)
+        edit("Account", "null")
+        effective(default, default)
+        assert key not in api(paths[0])
+        app.press_button("Back to settings list")
     for key, stored, default in BOOLEAN_SETTINGS:
         app.press_button(key)
         edit("Account", "null")

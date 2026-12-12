@@ -396,7 +396,7 @@ Use `scripts/test-synapse --visual` for side-by-side screenshots of Home, the DM
 
 `scripts/test-synapse --element-messages` edits a message in Element, checks the update in Chatrix, and sends a thread reply from Chatrix. It checks the reply and its original message in Element's thread panel, then forwards the reply to a DM and checks the copy in Element. Use **Forward** in the message menu to choose a destination without leaving the original room.
 
-In **Account > Appearance**, theme, font and message layout apply to this device. Timeline image size follows the Matrix account across devices. **Preferences** controls timestamps and the 12-hour clock. `scripts/test-synapse --element-appearance` changes image size in Element, measures the rendered picture in Chatrix, then restores the default from Chatrix and checks Element again.
+In **Account > Appearance**, theme, font and message layout apply to this device. Timeline image size follows the Matrix account. The settings explorer lets you override `Images.size` on one device or set `layout` for the whole account. Enter `null` to remove one override. **Use account image size** restores the synced choice without changing it.
 
 **Account > Sidebar** controls whether Home includes rooms in spaces and whether the rail shows a separate group for rooms outside spaces. Home includes DMs. The outside group excludes them. Set `{"features":{"feature_video_rooms":true}}` in `config.json` beside `layout.json` and restart to offer a third group for joined call rooms. `scripts/test-synapse --element-sidebar` checks all four controls against Element Desktop and verifies that saving them preserves other account settings.
 

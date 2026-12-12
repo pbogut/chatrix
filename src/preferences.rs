@@ -249,6 +249,7 @@ impl AccountPreferences {
         let next = match (key, value) {
             (
                 "Images.size"
+                | "layout"
                 | "developerMode"
                 | "promptBeforeInviteUnknownUsers"
                 | "deviceClientInformationOptIn"
@@ -287,6 +288,9 @@ impl AccountPreferences {
             ) => None,
             ("Images.size", value) => {
                 Some(json!(serde_json::from_value::<ImageSize>(value.into())?))
+            }
+            ("layout", value) => {
+                Some(json!(serde_json::from_value::<MessageLayout>(value.into())?))
             }
             ("Spaces.allRoomsInHome", "") => None,
             (

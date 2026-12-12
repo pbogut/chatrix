@@ -255,9 +255,9 @@ pub struct SettingDefaults {
     pub detect_code_language: Option<bool>,
     #[serde(rename = "ctrlFForSearch")]
     pub ctrl_f_for_search: Option<bool>,
-    pub layout: crate::preferences::MessageLayout,
+    pub layout: Option<crate::preferences::MessageLayout>,
     #[serde(rename = "Images.size")]
-    pub image_size: crate::preferences::ImageSize,
+    pub image_size: Option<crate::preferences::ImageSize>,
     #[serde(rename = "alwaysShowTimestamps")]
     pub timestamps: Option<bool>,
     #[serde(rename = "showTwelveHourTimestamps")]

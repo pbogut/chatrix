@@ -15,6 +15,8 @@ const settings = [
   ["alwaysShowTimestamps", "alwaysShowTimestamps"],
   ["showTwelveHourTimestamps", "showTwelveHourTimestamps"],
   ["ircDisplayNameWidth", "ircDisplayNameWidth"],
+  ["layout", "layout"],
+  ["Images.size", "Images.size"],
   ["MessageComposerInput.showPollsButton", "MessageComposerInput.showPollsButton"],
   ["MessageComposerInput.showStickersButton", "MessageComposerInput.showStickersButton"],
   ["MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown"],
