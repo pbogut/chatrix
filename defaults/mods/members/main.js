@@ -39,6 +39,9 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 export default class Members extends View {
   init(_, cx) {
     this.composerMenu = new ComposerMenu(cx);
+    this.memberFocus = cx.focus_handle();
+    cx.bind_keys(["up", "down", "home", "end"].map(keystroke =>
+      ({keystroke, action:"member-" + keystroke, context:"ChatrixPeople"})));
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
     this.optionItems = Array.from({length:4}, () => cx.focus_handle());
     this.pinCancel = cx.focus_handle();
@@ -1101,18 +1104,37 @@ export default class Members extends View {
     const visible = [...candidates.values()].filter(p => resultIds.has(p.id) ||
       [p.id, p.name, contactLabel(p.id) ?? ""].some(value => value.toLowerCase().includes(query)));
     const listId = "members-" + room?.id;
+    const cursor = Math.max(0, visible.findIndex(p => p.id === this.focusedMember));
+    const move = (index, cx) => {
+      if (!visible[index]) return;
+      this.focusedMember = visible[index].id;
+      this.memberFocus.focus();
+      cx.notify();
+    };
     return root.child(h_flex().items_center()
       .child(div().font_semibold().flex_1().py(12).child(`${t("Members")} · ${people.length}`))
       .when(roomPanel() === "people", el => el.child(button("details", "Info", () => showRoomPanel("info")))
         .child(button("close", t("Close"), () => closeRoomPanel()))))
       .child(Input.new(this.search).w_full().h(32).px(5).bg(colors.field))
-      .child(div().relative().flex_1().min_h(0)
+      .child(div().relative().flex_1().min_h(0).mx(-12).key_context("ChatrixPeople")
+        .on_action("member-up", (_, cx) => move(cursor - 1, cx))
+        .on_action("member-down", (_, cx) => move(cursor + 1, cx))
+        .on_action("member-home", (_, cx) => move(0, cx))
+        .on_action("member-end", (_, cx) => move(visible.length - 1, cx))
         .child(list(listId, visible.length, i => visible[i].id, i => {
-          const p = visible[i];
-          return h_flex().id(p.id).items_center().gap(8).py(compact ? 1 : 4)
-            .cursor_pointer().hover(el => el.bg(colors.selected))
-            .child(avatar(p.avatar, p.name, p.id, 28)).child(contactLabel(p.id) ?? p.name);
-        }).size_full().on_item_click((id, cx) => this.run(cx, () => openProfile(id))))
+          const p = visible[i], name = contactLabel(p.id) || p.name || p.id;
+          return Button.new(p.id).item_action(p.id).accessibility_label(t("View member profile: {name}", {name}))
+            .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.memberFocus))
+            .w_full().min_h(56).pl(16).pr(12).items_center().justify_start().gap(8)
+            .border_b(1).border_color(colors.border).cursor_pointer()
+            .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+            .child(avatar(p.avatar, name, p.id, 32).id("picture").tooltip(p.id))
+            .child(div().min_w(0).truncate().font_medium().text_size(15 + fontDelta).child(name));
+        }, {scrollTo:this.memberFocus.is_focused() ? cursor : null}).size_full()
+          .on_item_click((id, cx) => {
+            this.focusedMember = id;
+            this.run(cx, () => openProfile(id));
+          }))
         .child(Scrollbar.vertical(listId).absolute().inset_0()))
       .child(div().text_size(12).child(this.error || ""));
   }

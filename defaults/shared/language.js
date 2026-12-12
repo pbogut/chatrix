@@ -338,6 +338,7 @@ const polish = {
   "Add a topic":"Dodaj temat",
   "to help people know what it is about.":"aby inni wiedzieli, o czym jest ten pokój.",
   "View profile: {name}":"Zobacz profil: {name}",
+  "View member profile: {name}":"Zobacz profil uczestnika: {name}",
   "View sender profile: {name}":"Zobacz profil nadawcy: {name}",
   "Read by {names}":"Przeczytali: {names}",
   "Read receipts: {count}":"Potwierdzenia przeczytania: {count}",

@@ -1532,6 +1532,21 @@ with ExitStack() as cleanup:
             x, y, w, h = alice.button_bounds(label, 440, 800)
             until("active header control: " + label, lambda: alice.color_area(color, f"{w}x{h}+{x}+{y}") > 50)
         active_header("2 members", (0, 31, 14))
+        first, second = "View member profile: alice", "View member profile: bob"
+        ax, ay, aw, ah = alice.button_bounds(first, 800, 1120)
+        bx, by, bw, bh = alice.button_bounds(second, 800, 1120)
+        assert (ax, aw, ah) == (bx, bw, bh) == (801, 319, 56) and by - ay == 56, (ax, ay, aw, ah, bx, by, bw, bh)
+        until("32 px member photo", lambda: alice.color_area((42, 191, 206), f"32x32+817+{by+12}") > 720)
+        alice.focus_button(first)
+        for key, name in (("Down", second), ("Home", first), ("End", second), ("Up", first), ("Down", second)):
+            alice.xdo("key", key)
+            until(key + " focused " + name, lambda: name in json.loads(alice.accessible_controls("--focused")))
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-focused.png")
+        alice.xdo("key", "Return")
+        alice.button_bounds("Verify identity")
+        alice.press_button("Close profile")
+        alice.button_bounds(second)
+        print("PASS: People showed 56 px rows with a 32 px picture. Arrows, Home and End moved focus and Enter opened Bob's profile.", flush=True)
         assert "Attach a file" not in json.loads(alice.accessible_controls())
         alice.composer_menu()
         actions = ["Attach a file", "Stickers", "Voice message", "Create poll", "Location pin", "Current location"]
