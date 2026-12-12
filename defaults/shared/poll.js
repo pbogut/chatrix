@@ -1,34 +1,60 @@
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { Button, h_flex, v_flex, InputState, Input, Popover } from "gpui-base";
-import { createPoll } from "chatrix";
+import { createPoll, isGuest, openSettings, voteInPoll } from "chatrix";
 
-export function pinnedPoll(row, canVote, {colors, fontDelta}, t) {
+function pollStatus(poll, t) {
+  const count = poll.total;
+  if (poll.ended) return t(count === 1 ? "Final result based on 1 vote" : "Final result based on {count} votes", {count});
+  if (count == null) return t("Results will be visible when the poll is ended");
+  if (!count) return t("No votes cast");
+  if (poll.answers.some(a => a.selected)) return t(count === 1 ? "Based on 1 vote" : "Based on {count} votes", {count});
+  return t(count === 1 ? "1 vote cast. Vote to see the results" : "{count} votes cast. Vote to see the results", {count});
+}
+
+export function pollCard(row, canVote, {colors, fontDelta}, t) {
   const poll = row.poll;
-  const total = poll.total == null ? t("Results hidden until the poll ends") :
-    poll.total === 1 ? t("1 vote") : t("{count} votes", {count:poll.total});
-  const status = poll.ended ? t("Poll ended") + " · " + total : total;
-  return v_flex().gap(6).text_size(14 + fontDelta)
-    .children(poll.answers.map((answer, i) => {
-      const label = (answer.selected ? "✓ " : "") + answer.text + (answer.votes == null ? "" : ` · ${answer.votes}`);
+  const status = pollStatus(poll, t);
+  const highest = Math.max(...poll.answers.map(a => a.votes ?? 0));
+  const icon = poll.ended ? "poll-ended" : "poll";
+  return v_flex().mt(8).gap(8).text_size(15 + fontDelta).min_w(0)
+    .child(h_flex().gap(12).items_center().font_semibold().line_height(`${24 + fontDelta}px`)
+      .child(svg(`shipped/icons/${icon}.svg`).w(20).h(20).flex_none())
+      .child(div().min_w(0).child(row.body))
+      .when(row.edited, el => el.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(t("(edited)")))))
+    .child(v_flex().gap(16).max_w(550).children(poll.answers.map((answer, i) => {
+      const winner = poll.ended && highest > 0 && answer.votes === highest;
+      const checked = poll.ended ? winner : answer.selected;
+      const color = winner ? colors.accent : colors.text;
+      const votes = answer.votes == null ? "" : t(answer.votes === 1 ? "1 vote" : "{count} votes", {count:answer.votes});
+      const percent = poll.total ? Math.round((answer.votes ?? 0) * 100 / poll.total) : 0;
+      const label = t("Option {number}, {answer}", {number:i+1, answer:answer.text})
+        + (winner ? ", " + t("winning option") : checked ? ", " + t("selected") : "") + (votes ? ", " + votes : "");
       const option = canVote && !poll.ended
         ? Button.new("answer-" + i).item_action("vote:" + JSON.stringify([row.id, answer.id]))
-          .accessibility_label(label).cursor_pointer().justify_start()
+          .accessibility_label(label).cursor_pointer()
           .hover(b => b.bg(colors.field)).focus(b => b.border_color(colors.accent))
-        : div();
-      return option.w_full().min_h(34).px(8).py(6).rounded(8).border(1)
-        .border_color(answer.selected ? colors.accent : colors.border)
-        .child(div().min_w(0).child(label));
-    }))
+        : div().flex().accessibility_label(label);
+      return option.flex_col().w_full().px(12).py(6).gap(8).rounded(8).border(1).border_color(colors.border)
+        .child(h_flex().w_full().items_center().gap(8).min_h(24)
+          .child(h_flex().flex_none().w(16).h(16).rounded(8).border(1).border_color(checked ? color : colors.muted)
+            .when(checked, el => el.bg(color).text_color(colors.background).items_center().justify_center()
+              .child(div().text_size(12).line_height("14px").child("✓"))))
+          .child(div().min_w(0).flex_1().child(answer.text))
+          .when(!!votes, el => el.child(h_flex().flex_none().gap(4).items_center().text_color(colors.muted).text_size(12 + fontDelta)
+            .when(winner, el => el.child(svg("shipped/icons/trophy.svg").w(12).h(12).text_color(color)))
+            .child(votes))))
+        .child(div().w_full().h(8).rounded(8).bg(colors.selected)
+          .when(percent > 0, el => el.child(div().w(percent + "%").h(8).rounded(8).bg(color))));
+    })))
     .child(div().role("status").accessibility_label(status).text_color(colors.muted).text_size(12 + fontDelta).child(status));
 }
 
-export function pollResults(poll, colors, fontDelta) {
-  const voters = poll.total == null ? "Results hidden until the poll ends" :
-    `${poll.total} ${poll.total === 1 ? "voter" : "voters"}`;
-  return v_flex().children(poll.answers.map(a =>
-    div().text_size(14 + fontDelta).child((a.selected ? "✓ " : "") + a.text + (a.votes == null ? "" : ` · ${a.votes}`))))
-    .child(div().text_color(colors.muted).text_size(12 + fontDelta)
-      .child(`${poll.ended ? "Poll ended" : "Choose an answer"} · ${voters}`));
+export function activatePollVote(room, key, findRow) {
+  if (isGuest()) return openSettings("register");
+  const [id, answer] = JSON.parse(key.slice("vote:".length));
+  const poll = findRow(id)?.poll;
+  if (!room?.canVote || !poll || poll.ended || !poll.answers.some(a => a.id === answer && !a.selected)) return;
+  return voteInPoll(room.id, id, [answer]);
 }
 
 export function voteChoices(poll, selected, button, submit) {

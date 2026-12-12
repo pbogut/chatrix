@@ -458,7 +458,9 @@ Open **Manage message search** to see which room is being indexed, how many mess
 
 With the encrypted index enabled, you can also edit `crawlerSleepTime` in the settings explorer, even offline. Enter a whole number of milliseconds or `null` to restore 3000 ms. The downloader waits at least 100 ms between pages.
 
-Choose **Poll** beside the message field to post a question with up to 20 answers. Click a poll in the timeline to vote or change your vote. Open polls show results after voting. Hidden polls wait until the author or a moderator chooses **End poll** in the message menu.
+Choose **Poll** beside the message field to post a question with up to 20 answers. In a room, thread or pinned message, click an answer or focus it and press Enter to vote. Choose another answer to change your vote. For polls that allow multiple answers, click the question in the room or thread, select your answers and choose **Submit vote**.
+
+Open polls show the tally after you vote. Hidden polls show your choice but keep the tally private until the author or a moderator chooses **End poll** in the message menu. A trophy marks each winning answer.
 
 Right-click a room in the list and choose **Room settings > Poll history** to see its active and past polls. You can vote there without switching chats. **Show in timeline** opens the poll alongside its original messages.
 

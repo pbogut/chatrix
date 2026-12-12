@@ -24,7 +24,7 @@ import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./e
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
-import { PollEditor, pinnedPoll, pollResults, voteChoices } from "./poll.js";
+import { PollEditor, activatePollVote, pollCard, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
@@ -234,9 +234,9 @@ export default class Members extends View {
           .justify_start().text_color(colors.accent).focus(b => b.bg(colors.selected))
           .child(svg("shipped/icons/download.svg").w(16).h(16).flex_none())
           .child(div().truncate().child(file.name))))
-        .when(!!caption, el => el.child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
+        .when(!!caption && !row.poll, el => el.child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
           .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body)))
-        .when(!!row.poll, el => el.child(pinnedPoll(row, room.canVote && !isGuest(), prefs, t)))
+        .when(!!row.poll, el => el.child(pollCard(row, room.canVote && !isGuest(), prefs, t)))
         .when(!!row.threadRoot && !isGuest() && !row.hiddenByPolicy, el => el.child(
           Button.new("pin-thread-" + row.id).accessibility_label(t("Reply to a thread message"))
             .cursor_pointer().justify_start().items_center().gap(8).text_size(13 + fontDelta).text_color(colors.muted)
@@ -675,7 +675,7 @@ export default class Members extends View {
               .when(clock && sideClock, el => el.child(h_flex().absolute().left(-56).top(2).w(48)
                 .h(lineHeight).items_center().justify_center().child(clock)))
                 .when(!!preview, el => el.child(preview))
-              .when(!row.sticker || !preview, el => el.child(h_flex().gap(4).items_start().py(2)
+              .when(!row.poll && (!row.sticker || !preview), el => el.child(h_flex().gap(4).items_start().py(2)
                 .when(row.edited, line => line.items_end())
                 .when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
                 .when(row.emote, el => el.child("* " + name))
@@ -688,7 +688,7 @@ export default class Members extends View {
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, room.id, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
                 .when(!!row.location, el => el.child(mapLink(row, colors)))
-                .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
+                .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollCard(row, room.canVote, prefs, t)))
              .when(!!footer, el => el.child(footer))
              .when(!!row.status, el => el.child(div().text_size(12).child(row.status))))
               .when(!!receipt, el => el.child(receipt.flex_none().mr(12).mb(1))))
@@ -717,6 +717,11 @@ export default class Members extends View {
                   return;
                 }
                  if (seekWithArrow(room.id, key)) return;
+                 if (key.startsWith("vote:")) {
+                   if (!this.threadMenu && this.replyRoot === thread.root && selectedRoom() === room.id)
+                     this.run(cx, () => activatePollVote(room, key, id => rows.find(r => r.id === id)));
+                   return;
+                 }
                  if (this.toolFocus.move(key, cx)) return;
                  if (key.startsWith("message-tool:")) {
                    if (this.busy || this.threadMenu || this.replyRoot !== thread.root || selectedRoom() !== room.id) return;
@@ -972,11 +977,7 @@ export default class Members extends View {
             if (seekWithArrow(room.id, key)) return;
             if (key.startsWith("open-image:")) return openImage(room.id, key.slice(11));
             if (key.startsWith("vote:")) {
-              const [id, answer] = JSON.parse(key.slice(5));
-              const poll = pins.find(r => r.id === id)?.poll;
-              if (!guest && room.canVote && poll && !poll.ended && poll.answers.some(a => a.id === answer && !a.selected)) {
-                this.run(cx, () => voteInPoll(room.id, id, [answer]));
-              }
+              this.run(cx, () => activatePollVote(room, key, id => pins.find(r => r.id === id)));
               return;
             }
             const id = key.slice(key.indexOf(":") + 1);

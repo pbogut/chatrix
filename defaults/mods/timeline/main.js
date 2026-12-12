@@ -29,7 +29,7 @@ import { immediateAction, messageActions, messageFooter, messageTools, MessageTo
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
-import { pollResults, voteChoices } from "./poll.js";
+import { activatePollVote, pollCard, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
 import { toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, focusComposer, openMessageShare, openMessageSource } from "chatrix";
 import { pinnedPreviews, roomPanel, closeRoomPanel } from "chatrix";
@@ -872,7 +872,7 @@ export default class Timeline extends View {
       const body = v_flex().min_w(0).max_w_full()
            .when(encryption, el => el.flex_1().items_center())
            .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
-          .when(!bubble && (highlighted || wideGroup && tools), el => el.flex_1())
+          .when(!bubble && (highlighted || wideGroup && tools || !!r.poll), el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && (!grouped || inlineClock || !!r.status) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
             .when(wideGroup && !grouped, line => line.min_h(senderHeight).pb(6))
@@ -885,7 +885,7 @@ export default class Timeline extends View {
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
             .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta, t))
               .when(inlineClock, box => box.child(clock)))
-            .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
+            .when(!encryption && !r.poll && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
               .when(r.edited, line => line.items_end())
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
               .when(wideGroup, line => line.pt(1).pb(3))
@@ -905,7 +905,7 @@ export default class Timeline extends View {
              .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, room, colors)))
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
             .when(!!r.location, el => el.child(mapLink(r, colors)))
-            .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
+            .when(!!r.poll, el => el.child(pollCard(r, isGuest() || permissions()?.canVote, prefs, t)))
            .when(!!footer, el => el.child(footer))
           .when(!!r.eventId && !!r.threadSummary && hasRoomPanel(), el => {
             unreadThreads ??= threadActivity().find(a => a.room === room)?.roots ?? {};
@@ -1035,6 +1035,14 @@ export default class Timeline extends View {
                    return;
                  }
                   if (seekWithArrow(room, id)) return;
+                  if (id.startsWith("vote:")) {
+                    if (this.busy || this.target || selectedRoom() !== room) return;
+                    markerAction(cx, () => activatePollVote(permissions(), id, key => {
+                      const index = timelineIndex(key);
+                      return index === null ? null : timelineItem(index);
+                    }), false);
+                    return;
+                  }
                   if (this.toolFocus.move(id, cx)) return;
                   if (id.startsWith("message-tool:")) {
                     if (this.busy || this.target || selectedRoom() !== room) return;

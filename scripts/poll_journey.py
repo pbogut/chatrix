@@ -33,30 +33,33 @@ def polls(alice, bob, api, until):
     bob.type_message("VoteDraft")
     bob.press_button("Room info")
     bob.press_button("Pinned messages")
-    bob.button_bounds("Evening", 800, 1120)
-    until("previous vote loaded with the pinned poll", lambda: "1 vote" in json.loads(bob.accessible_controls("--status")))
+    evening = "Option 2, Evening"
+    bob.button_bounds(evening, 800, 1120)
+    until("previous vote loaded with the pinned poll", lambda: "1 vote cast. Vote to see the results" in json.loads(bob.accessible_controls("--status")))
     power = f"rooms/{dm}/state/m.room.power_levels"
     levels = api(alice, power)
     restricted = {**levels, "events":{**levels.get("events", {}), poll_type+"response":50}}
     api(alice, power, "PUT", restricted)
-    until("read-only pinned answers", lambda: "Evening" not in json.loads(bob.accessible_controls()))
+    until("read-only pinned answers", lambda: evening not in json.loads(bob.accessible_controls()))
     bob.see("Evening", left=800)
     assert mine(solstice) is None
     api(alice, power, "PUT", levels)
-    bob.focus_button("Evening")
+    bob.focus_button(evening)
     bob.xdo("key", "Return")
     until("pinned vote reached Synapse", lambda: mine(solstice) == ["b"])
-    bob.button_bounds("✓ Evening · 1", 800, 1120)
-    x, y, w, h = bob.button_bounds("Morning · 1", 800, 1120)
+    other = bob.button_bounds("Option 2, Evening, selected, 1 vote", 800, 1120)
+    x, y, w, h = bob.button_bounds("Option 1, Morning, 1 vote", 800, 1120)
+    assert other[1] - y - h == 16 and w == 239, (x, y, w, h, other)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/pinned-poll-tie.png")
     bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
     until("pinned vote changed", lambda: mine(solstice) == ["a"])
-    bob.button_bounds("✓ Morning · 2", 800, 1120)
-    bob.button_bounds("Evening · 0", 800, 1120)
+    bob.button_bounds("Option 1, Morning, selected, 2 votes", 800, 1120)
+    bob.button_bounds("Option 2, Evening, 0 votes", 800, 1120)
     bob.see("Almanac", left=440, right=800)
     bob.see("VoteDraft", left=440, right=800)
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/pinned-poll.png")
     api(alice, pins, "PUT", {"pinned":[]})
-    until("pin controls removed", lambda: "Evening · 0" not in json.loads(bob.accessible_controls()))
+    until("pin controls removed", lambda: "Option 2, Evening, 0 votes" not in json.loads(bob.accessible_controls()))
     bob.press_button("Close")
     print("PASS: the pinned Solstice poll included Alice's earlier vote. Bob lost and regained voting permission, voted by keyboard and changed by pointer. Both votes counted for Morning and VoteDraft survived.", flush=True)
 
@@ -77,9 +80,9 @@ def polls(alice, bob, api, until):
     x, y, w, h = bob.button_bounds("View sender profile: alice", 440, 800)
     question = bob.see("Harvest", left=440)
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-preview.png")
-    # In a wide Modern room the message line starts at the avatar's bottom.
-    assert (w, h) == (30, 30) and 0 <= int(question["top"]) - y - h <= 12, (question, x, y, w, h)
-    assert abs(int(question["left"]) - x - 56) <= 2, (question, x)
+    # The 20 px icon and its 12 px gap precede the question.
+    assert (w, h) == (30, 30) and 8 <= int(question["top"]) - y - h <= 20, (question, x, y, w, h)
+    assert abs(int(question["left"]) - x - 88) <= 2, (question, x)
     bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
     bob.button_bounds("Verify identity")
     bob.xdo("mousemove", "--window", bob.window, 1, 1)
@@ -87,9 +90,14 @@ def polls(alice, bob, api, until):
     bob.see("Harvest", left=440)
     assert mine(disclosed) is None
     print("PASS: the poll avatar opened Alice's profile without voting.", flush=True)
-    vote(disclosed, "Harvest", "Apple", "a")
-    bob.see("voter", left=440)
-    vote(disclosed, "Harvest", "Pear", "p")
+    x, y, w, h = bob.button_bounds("Option 1, Apple", 440, 1120)
+    bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+    until("direct room vote", lambda: mine(disclosed) == ["a"])
+    bob.button_bounds("Option 1, Apple, selected, 1 vote", 440, 1120)
+    bob.focus_button("Option 2, Pear, 0 votes")
+    bob.xdo("key", "Return")
+    until("keyboard changed the room vote", lambda: mine(disclosed) == ["p"])
+    bob.button_bounds("Option 2, Pear, selected, 1 vote", 440, 1120)
     bob.click("Poll", left=440)
     bob.click("Post", buttons=True)
     bob.see("question", buttons=True)
@@ -107,19 +115,20 @@ def polls(alice, bob, api, until):
     assert content["kind"] == poll_type+"undisclosed" and content["question"][text_key] == "Supper"
     assert [answer[text_key] for answer in content["answers"]] == ["Apple", "Pear"]
     hidden = created["event_id"]
-    bob.see("hidden", left=440)
+    bob.see("visible", left=440)
     until("own poll question in the DM preview", lambda: "Supper" in sidebar())
     assert not sidebar().intersection({"bob:", "Apple", "Pear"})
     vote(hidden, "Supper", "Apple", content["answers"][0]["id"])
-    bob.see("hidden", left=440)
+    bob.button_bounds("Option 1, Apple, selected", 440, 1120)
     api(alice, pins, "PUT", {"pinned":[hidden]})
     bob.press_button("Room info")
     bob.press_button("Pinned messages")
-    bob.button_bounds("✓ Apple", 800, 1120)
-    bob.see("hidden", left=800)
-    question = until("Supper in the room below the banner", lambda: next((word for word in
-        bob.words(region=(440, 800), enlarged=True) if word["text"] == "Supper" and int(word["top"]) > 128), None))
-    bob.xdo("mousemove", "--window", bob.window, int(question["left"])+4, int(question["top"])+4, "click", 3)
+    bob.button_bounds("Option 1, Apple, selected", 800, 1120)
+    bob.see("visible", left=800)
+    # The question is on the 24 px line above the first answer, with an 8 px gap.
+    x, y, w, h = bob.button_bounds("Option 1, Apple, selected", 440, 800)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/pinned-poll-hidden.png")
+    bob.xdo("mousemove", "--window", bob.window, x + 36, y - 20, "click", 3)
     bob.click("End", buttons=True)
     bob.see("reveals", buttons=True)
     bob.click("Confirm", buttons=True)
@@ -128,17 +137,18 @@ def polls(alice, bob, api, until):
         return next((e["content"] for e in history if e["type"] == poll_type+"end"
                      and e["content"]["m.relates_to"]["event_id"] == hidden), None)
     assert "Apple" in until("peer received the final result", ending)[text_key]
-    bob.see("ended", left=440)
-    until("pinned poll ended", lambda: "Poll ended · 1 vote" in json.loads(bob.accessible_controls("--status")))
-    assert "✓ Apple" not in json.loads(bob.accessible_controls())
+    for left, right in [(440, 800), (800, 1120)]:
+        until("final poll result", lambda: bob.accessible_controls("--status-bounds", "Final result based on 1 vote", str(left), str(right)).strip())
+    assert "Option 1, Apple, selected" not in json.loads(bob.accessible_controls())
     bob.see("Apple", left=800)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/pinned-poll-ended.png")
     api(alice, pins, "PUT", {"pinned":[]})
     bob.press_button("Close")
     print("PASS: the pinned hidden poll concealed counts until it ended, then showed the final tally without voting controls.", flush=True)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
-    bob.see("ended", left=440)
+    bob.see("Final", left=440)
     bob.see("Supper", left=440)
     until("poll question after restart", lambda: "Supper" in sidebar())
     print("PASS: voting, ending the poll and restarting kept Supper in the room list.", flush=True)
@@ -221,16 +231,11 @@ def polls(alice, bob, api, until):
     assert mine(thread_event["event_id"]) is None
     bob.see("ThreadDraft", left=800)
     api(alice, power, "PUT", levels)
-    def reopen_vote():
-        if "Fern" in json.loads(bob.accessible_controls()):
-            return True
-        bob.click("Understory", left=800)
-    until("thread can vote again", reopen_vote)
-    bob.press_button("Fern")
-    bob.press_button("Submit vote")
+    bob.focus_button("Option 2, Fern")
+    bob.xdo("key", "Return")
     fern = content[poll_type+"start"]["answers"][1]["id"]
     until("thread vote received", lambda: mine(thread_event["event_id"]) == [fern])
-    bob.see("voter", left=800)
+    bob.button_bounds("Option 2, Fern, selected, 1 vote", 800, 1120)
     row = bob.see("Understory", left=800)
     bob.xdo("mousemove", "--window", bob.window, int(row["left"])+4, int(row["top"])+4, "click", 3)
     bob.button_bounds("End poll", 800, 1120)
@@ -245,7 +250,7 @@ def polls(alice, bob, api, until):
     bob.button_bounds("Unpin", 800, 1120)
     bob.press_button("End poll")
     bob.press_button("Confirm End poll")
-    bob.see("ended", left=800)
+    bob.see("Final", left=800)
     assert any(e["type"] == poll_type+"end" and e["content"]["m.relates_to"]["event_id"] == thread_event["event_id"]
                and "Fern" in e["content"][text_key] for e in api(alice, f"rooms/{dm}/messages?dir=b&limit=10")["chunk"])
     bob.see("ThreadDraft", left=800)

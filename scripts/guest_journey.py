@@ -59,13 +59,13 @@ def run(app, server, until, stop):
         {"msgtype": "m.text", "body": "GuestClover", "m.relates_to": {
             "rel_type": "m.thread", "event_id": root, "is_falling_back": True,
             "m.in_reply_to": {"event_id": root}}}, owner, "PUT")
-    api(f"rooms/{room}/send/org.matrix.msc3381.poll.start/guest-poll", {
+    poll = api(f"rooms/{room}/send/org.matrix.msc3381.poll.start/guest-poll", {
         "org.matrix.msc3381.poll.start": {
             "question": {"org.matrix.msc1767.text": "GuestPrimrose"},
             "kind": "org.matrix.msc3381.poll.disclosed", "max_selections": 1,
             "answers": [{"id": "yes", "org.matrix.msc1767.text": "Yes"},
                         {"id": "no", "org.matrix.msc1767.text": "No"}]},
-        "org.matrix.msc1767.text": "GuestPrimrose"}, owner, "PUT")
+        "org.matrix.msc1767.text": "GuestPrimrose"}, owner, "PUT")["event_id"]
     knock_room = api("createRoom", {"name": "GuestKnockGarden", "preset": "private_chat",
         "visibility": "public", "initial_state": [
             {"type": "m.room.join_rules", "state_key": "", "content": {"join_rule": "knock"}},
@@ -786,6 +786,27 @@ def run(app, server, until, stop):
     app.press_button("Cancel")
     app.see("GuestPrimrose")
     print("PASS: guest message actions opened registration without sending; cancellation kept the message menu and copying its permalink still worked.", flush=True)
+    app.focus_button("Option 1, Yes")
+    app.xdo("key", "Return")
+    app.button_bounds("Continue to create an account")
+    app.press_button("Cancel")
+    api(f"rooms/{room}/state/m.room.pinned_events", {"pinned":[poll]}, owner, "PUT")
+    app.press_button("Room info")
+    app.press_button("Pinned messages")
+    app.see("GuestPrimrose", left=800)
+    app.see("Yes", left=800)
+    assert not app.accessible_controls("--bounds", "Option 1, Yes", "800", "1120").strip()
+    app.press_button("Open menu")
+    app.button_bounds("View in timeline", 800, 1120)
+    assert {"Unpin", "Unpin all messages", "Delete", "Forward"}.isdisjoint(json.loads(app.accessible_controls()))
+    app.run("import", "-window", app.window, str(artifacts / "guest-pinned-poll.png"))
+    app.xdo("key", "Escape")
+    app.press_button("Close")
+    history = api(f"rooms/{room}/messages?dir=b&limit=10", None, owner, "GET")
+    assert not any(e["type"] == "org.matrix.msc3381.poll.response" for e in history["chunk"])
+    assert json.loads(session_file.read_text())["session"] == original["session"]
+    api(f"rooms/{room}/state/m.room.pinned_events", {"pinned":[]}, owner, "PUT")
+    print("PASS: Enter on a poll answer offered registration. The guest could read the pinned poll and open its menu without voting or changing pins.", flush=True)
     assert "Dismiss sections announcement" not in json.loads(app.accessible_controls())
     app.open_room_people()
     app.click("alice", left=app.member_text_x())
