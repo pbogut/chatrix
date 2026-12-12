@@ -1136,12 +1136,11 @@ export default class Members extends View {
         invited: "New members don't see history", world_readable: "Anyone can see history"}[room.access.history];
       const historyIcon = {shared:"history", world_readable:"profile"}[room.access.history] || "hide";
       const warning = room.direct && selectedDmTrust() === "untrusted";
-      const badge = (label, icon) => h_flex().role("status").accessibility_label(t(label))
+      const badge = (label, icon, kind = "info", tint = colors.infoIcon) => h_flex().role("status").accessibility_label(t(label))
         .items_center().gap(4).px(12).py(4).rounded(16).max_w_full()
-        .bg(icon === "lock" ? colors.successBadge : icon === "alert" ? colors.eventCard : colors.infoBadge)
-        .text_color(icon === "lock" ? colors.successText : icon === "alert" ? colors.critical : colors.infoText)
+        .bg(colors[kind + "Badge"]).text_color(colors[kind + "Text"])
         .text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`)
-        .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16).flex_none()).child(t(label));
+        .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16).flex_none().text_color(tint)).child(t(label));
       const control = (id, name, action) => Button.new(id).cursor_pointer().accessibility_label(name)
         .rounded(6).focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
         .on_click((_, cx) => action(cx));
@@ -1219,9 +1218,9 @@ export default class Members extends View {
               .line_clamp(2).text_ellipsis().tooltip(room.canonicalAlias).text_color(colors.muted).child(room.canonicalAlias)))
             .child(h_flex().w_full().mt(16).justify_center().flex_wrap().gap(8)
               .when(!room.direct && room.access.join === "public", el => el.child(badge("Public room", "public")))
-              .when(room.access.encrypted && !warning, el => el.child(badge("Encrypted", "lock")))
+              .when(room.access.encrypted && !warning, el => el.child(badge("Encrypted", "lock", "success", colors.verifiedIcon)))
               .when(room.access.encrypted === false, el => el.child(badge("Unencrypted", "unencrypted")))
-              .when(warning, el => el.child(badge("Untrusted", "alert")))
+              .when(warning, el => el.child(badge("Untrusted", "alert", "critical", colors.untrustedIcon)))
               .when(!!history, el => el.child(badge(history, historyIcon))))
             .when(!!room.topic, el => el.child(topic()))
             .when(!guest && room.access.canEditTopic && !collapsed, el => {

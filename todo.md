@@ -621,7 +621,7 @@ The header uses 32 px buttons with 24 px icons and 12 px gaps. `--accessibility`
 
 `--room-settings` checks that Bob sees Alice change the join rule and history visibility independently. `--visual` compares the size and colour of the shared-history icon beside the encrypted room name.
 
-`--identity` checks the DM shield before and after an identity reset and a fresh verification. `--recipients` checks that a verified contact's new unsigned session replaces the shield with a warning and that the group header has neither icon.
+`--identity` checks the DM shield before and after an identity reset and a fresh verification. `--recipients` checks that a verified contact's new unsigned session replaces the shield with a warning and that the group header has neither icon. In the open DM details the red Untrusted badge appeared alongside Unencrypted.
 
 `--presence` checks the 8 px dot on the room list and header avatars. It follows the other person's Online, Away, Busy and Offline states. The deployment can hide both indicators for a specific homeserver with `enable_presence_by_hs_url`.
 

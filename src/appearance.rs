@@ -202,6 +202,32 @@ impl CustomTheme {
             ("brand", "accent-color", "--cpd-color-text-action-accent"),
             ("infoIcon", "link-color", "--cpd-color-icon-info-primary"),
             (
+                "infoBadge",
+                "roomlist-highlights-color",
+                "--cpd-color-bg-badge-info",
+            ),
+            ("infoText", "link-color", "--cpd-color-text-badge-info"),
+            (
+                "successBadge",
+                "roomlist-highlights-color",
+                "--cpd-color-bg-badge-accent",
+            ),
+            (
+                "successText",
+                "accent-color",
+                "--cpd-color-text-badge-accent",
+            ),
+            (
+                "criticalBadge",
+                "roomlist-highlights-color",
+                "--cpd-color-bg-badge-critical",
+            ),
+            (
+                "criticalText",
+                "warning-color",
+                "--cpd-color-text-critical-primary",
+            ),
+            (
                 "onlineIcon",
                 "accent-color",
                 "--cpd-color-icon-accent-primary",
@@ -1183,19 +1209,22 @@ impl Appearance {
                 "muted":"#808994","border":"#383c42","field":"#202329","selected":"#26282d",
                 "panelDivider":"#26282d","rowDivider":"#1d1f24","buttonBorder":"#3c3f44",
                 "accent":"#66dbc2","button":"#215c50","buttonText":"#ffffff",
-                "infoBadge":"#001e6f","infoText":"#7aacf4","successBadge":"#002e1b","successText":"#1fc090"})
+                "infoBadge":"#001e6f","infoText":"#7aacf4","successBadge":"#002e1b","successText":"#1fc090",
+                "criticalBadge":"#470000","criticalText":"#fd3e3c"})
         } else if *theme == Theme::HighContrast {
             serde_json::json!({"background":"#ffffff","panel":"#f7f9fa","text":"#1a1c21",
                 "muted":"#474a51","border":"#6c737e","field":"#f0f2f5","selected":"#d7dce3",
                 "panelDivider":"#6c737e","rowDivider":"#6c737e","buttonBorder":"#6c737e",
                 "accent":"#00553d","button":"#1a1c21","buttonText":"#ffffff",
-                "infoBadge":"#e9f2ff","infoText":"#043088","successBadge":"#e3f7ed","successText":"#004d36"})
+                "infoBadge":"#c8ddfd","infoText":"#043088","successBadge":"#afe8ce","successText":"#00402b",
+                "criticalBadge":"#ffdfda","criticalText":"#99001a"})
         } else {
             serde_json::json!({"background":"#ffffff","panel":"#ffffff","text":"#17191c",
                 "muted":"#656d77","border":"#d3d7db","field":"#eef0f2","selected":"#e1e6ec",
                 "panelDivider":"#e1e6ec","rowDivider":"#f0f2f5","buttonBorder":"#bdc4cc",
                 "accent":"#007660","button":"#006b56","buttonText":"#ffffff",
-                "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
+                "infoBadge":"#d8e7fe","infoText":"#064ab1","successBadge":"#c6eedb","successText":"#005c45",
+                "criticalBadge":"#ffefec","criticalText":"#d51928"})
         };
         colors["rail"] = colors["panel"].clone();
         colors["railTile"] = if dark {

@@ -85,6 +85,18 @@ def pair_people(output, theme):
     print(f"PASS: {theme} People panel, Invite and member dividers matched Element: {actual[:2] + actual[3:4]}", flush=True)
 
 
+def pair_info(output, theme):
+    pair = pair_panel(output, theme, "info")
+    pixels = subprocess.check_output(["convert", pair, "-depth", "8", "rgb:-"])
+    def samples(offset):
+        # Inside each badge, clear of the icon, text and rounded corners.
+        points = [(110, 246), (61, 282), (100, 350), (100, 463), (100, 696)]
+        return [pixels[i:i+3].hex() for x, y in points for i in [3 * (640*y + x + offset)]]
+    reference, actual = samples(0), samples(320)
+    assert len(set(reference)) == 3 and reference == actual, (theme, reference, actual)
+    print(f"PASS: {theme} Room info matched Element's encryption and history badges and dividers: {actual[:3]}", flush=True)
+
+
 def capture_element(page, shot):
     from playwright.sync_api import expect
 
@@ -734,7 +746,7 @@ def capture_chatrix(app, output, until):
         print(f"PASS: {theme} Room info matched Element's picture, 40 px actions and section spacing.", flush=True)
         app.xdo("mousemove", "--window", app.window, 150, 300)
         app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-info.png"))
-        pair_panel(output, theme, "info")
+        pair_info(output, theme)
         app.click_room_action("Files")
         title = "No files visible in this room"
         bounds = until("empty Files", lambda: app.accessible_controls("--status-bounds", title, "800", "1120").strip())

@@ -4247,16 +4247,15 @@ with ExitStack() as cleanup:
         alice.press_button("Invitation only")
         bob.see("invite")
         alice.click("chat")
+        # Returning from settings retains the scroll offset of the menu item.
+        alice.button_bounds("Room settings", 800, 1120)
+        alice.xdo("mousemove", "--window", alice.window, 960, 400, "click", "--repeat", 12, 4)
+        badge = "New members don't see history"
         def restricted_history_badge():
-            image = subprocess.check_output(["import", "-window", alice.window, "-crop", "320x350+800+100",
-                                             "png:-"], env=alice.env)
-            panel = subprocess.run(["convert", "png:-", "-resize", "300%", "-colorspace", "gray",
-                                    "-threshold", "44%", "-negate", "png:-"], input=image,
-                                   capture_output=True, check=True).stdout
-            return "New members don't see history" in subprocess.run(
-                ["tesseract", "stdin", "stdout", "--psm", "11"], input=panel, capture_output=True, check=True
-            ).stdout.decode()
+            bounds = alice.accessible_controls("--status-bounds", badge, "800", "1120").strip()
+            return bounds and 64 <= json.loads(bounds)[1] <= 400
         until("room info shows invited history visibility", restricted_history_badge)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/restricted-history.png")
         assert not header_icons(alice)
         print("PASS: the member's encrypted header followed shared, invited and world-readable history. The public room icon followed the join rule independently.", flush=True)
         alice.click("Lab", right=70)
