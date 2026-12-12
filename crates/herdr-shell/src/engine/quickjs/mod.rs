@@ -9624,10 +9624,12 @@ fn list_constructor(
                         let labels: Object = options.get("labels")?;
                         let labels = labels.props::<String, String>().collect::<JsResult<_>>()?;
                         let targets: Option<Vec<String>> = options.get("targets")?;
+                        let drag_change: Option<entity_api::Handler> = options.get("onDragChange")?;
                         let handler: entity_api::Handler = options.get("onDrop")?;
                         Ok(Rc::new(crate::spec::ListReorder {
                             labels,
                             targets: targets.map(|keys| keys.into_iter().collect()),
+                            drag_change: drag_change.map(|handler| list_callback(&store, handler.0)),
                             callback: list_callback(&store, handler.0),
                         }))
                     })

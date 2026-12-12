@@ -627,6 +627,7 @@ impl Interactivity {
         );
         self.drag_listener = Some(DragListener {
             value: Arc::new(value),
+            threshold: DRAG_THRESHOLD,
             render: Box::new(move |value, offset, window, cx| {
                 constructor(value.downcast_ref().unwrap(), offset, window, cx).into()
             }),
@@ -1637,6 +1638,15 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    /// Set how far the pointer must move in logical pixels before `on_drag` starts.
+    /// Call this after registering the drag listener.
+    fn drag_threshold(mut self, distance: Pixels) -> Self {
+        if let Some(listener) = self.interactivity().drag_listener.as_mut() {
+            listener.threshold = f32::from(distance).max(0.) as f64;
+        }
+        self
+    }
+
     /// Registers a callback resolving a payload to offer the platform if a drag started by this
     /// element leaves the window. It is invoked at most once per drag gesture, when the pointer
     /// exits the viewport. Must be called after [`Self::on_drag`], with the same dragged value
@@ -1767,6 +1777,7 @@ impl HoverListenerMode {
 
 pub(crate) struct DragListener {
     value: Arc<dyn Any>,
+    threshold: f64,
     render: Box<dyn Fn(&dyn Any, Point<Pixels>, &mut Window, &mut App) -> AnyView + 'static>,
     external_payload: Option<ExternalDragPayloadResolver>,
 }
@@ -3029,7 +3040,8 @@ impl Interactivity {
                         let mut pending_mouse_down = pending_mouse_down.borrow_mut();
                         if let Some(mouse_down) = pending_mouse_down.clone()
                             && !cx.has_active_drag()
-                            && (event.position - mouse_down.position).magnitude() > DRAG_THRESHOLD
+                            && let Some(listener) = &drag_listener
+                            && (event.position - mouse_down.position).magnitude() > listener.threshold
                             && let Some(listener) = drag_listener.take()
                             && mouse_down.button == MouseButton::Left
                         {

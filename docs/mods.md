@@ -33,6 +33,8 @@ To anchor a popup to a button in a virtual row, use `.item_action(key, true)`. T
 
 For drag and drop, pass `reorder: {labels, targets, onDrop}` in the list options. `labels` maps draggable row keys to preview text. `targets` lists the row keys that accept drops. Omit it to use the draggable keys as targets. `onDrop(source, target, cx)` receives two different keys from the same list. The rooms mod lets you drag a room onto a section heading, including a fixed heading such as Favourites.
 
+An optional `onDragChange(source, cx)` receives the row key once the pointer moves more than 5 px. It receives `null` after a drop, Escape or release outside the list. You can update `targets` during the drag. Keep the list ID stable so the new render receives the end of the gesture.
+
 For a shortcut on a focused button, use `.item_key_action("shift-f10", key, true)` to receive the same bounds. Each shortcut opts in separately. The room list uses this to open the context menu at the focused row even when the pointer is over another room.
 
 Use `.on_focused_item((key, cx) => …)` for keyboard focus. After paint, the list reports a change to the row containing the focused control, or `null` when focus leaves the painted rows. Moving between controls in the same row keeps the same key. The observer adds no tab stops. Clear the stored key when replacing the list.

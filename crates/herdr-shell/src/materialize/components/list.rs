@@ -103,8 +103,11 @@ pub(in crate::materialize) fn list(
             (callback, boundary.entity_id())
         }),
         reorder: spec.reorder.as_ref().map(|reorder| {
-            let list = window.use_keyed_state((identity.clone(), "reorder"), cx, |_, _| ());
-            (list.entity_id(), reorder.clone())
+            // End the drag through the latest render's callback. Folding the list
+            // at drag start retires the callback that began it.
+            let list = window.use_keyed_state((identity.clone(), "reorder"), cx, |_, _| Cell::new(None));
+            list.read(cx).set(reorder.drag_change);
+            (list, reorder.clone())
         }),
         visible: None,
         range: None,

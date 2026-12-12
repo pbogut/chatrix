@@ -945,6 +945,7 @@ export default class Rooms extends View {
     const page = roomListPage();
     const id = "room-scroll-" + group + "-" + this.filter;
     if (page !== "rooms" || this.keyboardDrag?.list !== id || !this.dragFocus.is_focused()) this.keyboardDrag = null;
+    if (page !== "rooms" || this.pointerDrag?.list !== id) this.pointerDrag = null;
     if (this.rowAnchor && (page !== "rooms" || id !== this.rowAnchor.list || !visible.some(r => r.id === this.contextRoom))) {
       this.rowAnchor = null;
       this.contextRoom = null;
@@ -1178,7 +1179,9 @@ export default class Rooms extends View {
     const destination = this.keyboardDrag && destinations.find(s => s.id === this.keyboardDrag.target);
     if (!source || !canDrag(source) || !destination) this.keyboardDrag = null;
     const drag = this.keyboardDrag;
-    const fold = !!drag?.heading;
+    const pointer = this.pointerDrag && visible.find(r => r.id === this.pointerDrag.source);
+    if (!pointer || !canDrag(pointer)) this.pointerDrag = null;
+    const fold = !!(drag?.heading || this.pointerDrag && pointer.key);
     if (fold) visible = sections;
     const title = r => r.key ? (r.custom ? r.title : t(r.title)) : r.name;
     const selectedIndex = visible.findIndex(r => r.id === selected && !r.key);
@@ -1229,7 +1232,13 @@ export default class Rooms extends View {
       .focus(el => el.border(2).border_color(colors.accent));
     const reorder = !guest && sections.length > 1 ? {
       labels: Object.fromEntries(visible.filter(canDrag).map(r => [r.id, title(r)])),
-      targets: sections.map(section => section.id),
+      targets: (pointer?.key ? movable : sections)
+        .filter(section => pointer?.id !== section.id && roomSections.get(pointer?.id) !== section.tag)
+        .map(section => section.id),
+      onDragChange: (source, cx) => {
+        this.pointerDrag = source ? {list:id, source} : null;
+        cx.notify();
+      },
       onDrop: (source, target, cx) => {
         const destination = sections.find(section => section.id === target);
         if (!destination) return;

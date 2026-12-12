@@ -2232,7 +2232,13 @@ const ELEMENTS: &str = r#"
        dwell?: { watchKey?: string | null; visibleMs: number; offscreenMs: number; idleMs?: number;
          onElapsed(key: string, cx: Context): void };
       /** Labels identify draggable rows and name their drag previews. Drop targets default to the same keys. */
-      reorder?: { labels: Record<string, string>; targets?: string[]; onDrop(source: string, target: string, cx: Context): void };
+      reorder?: {
+        labels: Record<string, string>;
+        targets?: string[];
+        /** The source key when dragging starts, null after release or cancellation. */
+        onDragChange?(source: string | null, cx: Context): void;
+        onDrop(source: string, target: string, cx: Context): void;
+      };
     },
   ): NativeElement;
 

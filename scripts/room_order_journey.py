@@ -471,6 +471,51 @@ def section_keys(alice, server, until):
     assert alice.selected() == workshop
     alice.see("SectionDraft", left=440)
     print("PASS: cancelling kept Outside space in Chats. Dropping moved it to collapsed Grove and kept the workshop draft.", flush=True)
+    def pick_up(label, distance=9):
+        x, y, w, h = alice.button_bounds(label, 68, 440)
+        alice.xdo("mousemove", "--window", alice.window, x + 80, y + h // 2, "mousedown", 1,
+                  "mousemove", "--window", alice.window, x + 80, y + h // 2 - distance)
+    def over_chats():
+        target = until("folded Chats", lambda: next((b for b in buttons() if b.startswith("Expand Chats")), None))
+        x, y, w, h = alice.button_bounds(target)
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2)
+        try:
+            until("highlight on Chats", lambda: alice.color_area((38, 40, 45), f"{w}x{h}+{x}+{y}") > 4000, timeout=5)
+        finally:
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/drag-section.png")
+    pick_up("Collapse Grove", distance=4)
+    alice.see("SectionDraft", left=440)
+    assert "Outside space" in buttons() and "Encrypted workshop" in buttons()
+    alice.xdo("mouseup", 1)
+    alice.button_bounds("Expand Grove")
+    pick_up("Expand Grove")
+    over_chats()
+    assert "Encrypted workshop" not in buttons()
+    alice.xdo("key", "Escape")
+    alice.button_bounds("Collapse Chats")
+    alice.xdo("mouseup", 1)
+    alice.button_bounds("Encrypted workshop")
+    assert "Expand Grove" in buttons() and "Outside space" not in buttons()
+    assert settings()[order] == ["chats", tag]
+    pick_up("Expand Grove")
+    over_chats()
+    alice.xdo("mouseup", 1)
+    until("Grove before Chats", lambda: settings()[order] == [tag, "chats"])
+    alice.button_bounds("Encrypted workshop")
+    assert "Expand Grove" in buttons()
+    pick_up("Collapse Chats")
+    until("Chats folded", lambda: "Encrypted workshop" not in buttons())
+    alice.xdo("mousemove", "--window", alice.window, 560, 400, "mouseup", 1)
+    alice.button_bounds("Encrypted workshop")
+    assert "Expand Grove" in buttons() and settings()[order] == [tag, "chats"]
+    alice.press_button("Expand Grove")
+    pick_up("Outside space", distance=6)
+    alice.xdo("key", "Escape", "mouseup", 1)
+    alice.button_bounds("Room info: Encrypted workshop")
+    assert alice.selected() == workshop
+    alice.see("SectionDraft", left=440)
+    print("PASS: 4 px of pointer motion clicked the heading. Escape cancelled a 6 px drag without opening the chat under the pointer.", flush=True)
+    print("PASS: dragging Grove highlighted Chats. Escape and an outside drop restored the list. Dropping on Chats moved Grove and kept only Grove collapsed.", flush=True)
 
 
 def chatrix_sections(alice, until, open_element, new_desktop):
@@ -670,8 +715,10 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     tx, ty = until("Chats drop target", lambda: header_center("Chats"))
     assert gy < ty
     alice.xdo("mousemove", "--window", alice.window, gx, gy, "mousedown", 1,
-              "mousemove", "--window", alice.window, gx, gy + 8,
-              "mousemove", "--window", alice.window, tx, ty, "mouseup", 1)
+              "mousemove", "--window", alice.window, gx, gy + 8)
+    folded = until("Chats folded while dragging Grove", lambda: next((b for b in controls() if b.startswith("Expand Chats")), None))
+    tx, ty, tw, th = alice.button_bounds(folded)
+    alice.xdo("mousemove", "--window", alice.window, tx + tw // 2, ty + th // 2, "mouseup", 1)
     def grove_follows_chats():
         grove, chats = header_center("Grove"), header_center("Chats")
         return grove and chats and grove[1] > chats[1]

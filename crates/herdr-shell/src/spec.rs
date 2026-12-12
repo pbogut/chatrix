@@ -634,6 +634,7 @@ pub(crate) struct ListDwell {
 pub(crate) struct ListReorder {
     pub labels: std::collections::BTreeMap<String, String>,
     pub targets: Option<std::collections::BTreeSet<String>>,
+    pub drag_change: Option<CallbackId>,
     pub callback: CallbackId,
 }
 

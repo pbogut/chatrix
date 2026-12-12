@@ -307,7 +307,7 @@ pub(in crate::materialize) struct ItemHandlers {
     pub(super) visible: Option<VisibleItem>,
     pub(super) range: Option<VisibleRange>,
     pub(super) dwell: Option<super::list_dwell::Observation>,
-    pub(super) reorder: Option<(EntityId, Rc<crate::spec::ListReorder>)>,
+    pub(super) reorder: Option<(gpui::Entity<Cell<Option<CallbackId>>>, Rc<crate::spec::ListReorder>)>,
 }
 
 impl ItemHandlers {
@@ -459,12 +459,38 @@ fn clickable(
             "gpui-shell-virtual-item:{key}"
         ))))
         .size_full();
-    if let Some((list, reorder)) = &handlers.reorder {
-        let list = *list;
+    if let Some((state, reorder)) = &handlers.reorder {
+        let list = state.entity_id();
         let label = reorder.labels.get(&key);
         if let Some(label) = label {
             let drag = DraggedRow { list, key: key.clone(), label: label.clone().into() };
-            row = row.on_drag(drag, |item, _, _, cx| cx.new(|_| item.clone()));
+            let state = state.clone();
+            let runtime = Rc::downgrade(runtime);
+            row = row.on_drag(drag, move |item, _, window, cx| {
+                if let Some(callback) = state.read(cx).get() && let Some(runtime) = runtime.upgrade() {
+                    runtime.dispatch_host_event(callback, item.key.clone().into(), window, cx);
+                }
+                let origin = window.window_handle();
+                let escape = cx.intercept_keystrokes(move |event, window, cx| {
+                    if event.keystroke.key == "escape" && window.window_handle() == origin && cx.stop_active_drag(window) {
+                        cx.stop_propagation();
+                    }
+                });
+                let state = state.downgrade();
+                let runtime = runtime.clone();
+                cx.new(|cx| {
+                    cx.on_release_in(window, move |_, window, cx| {
+                        drop(escape);
+                        if let Some(state) = state.upgrade()
+                            && let Some(callback) = state.read(cx).get()
+                            && let Some(runtime) = runtime.upgrade()
+                        {
+                            runtime.dispatch_host_event(callback, crate::HostValue::Null, window, cx);
+                        }
+                    }).detach();
+                    item.clone()
+                })
+            }).drag_threshold(gpui::px(5.));
         }
         if reorder.targets.as_ref().map_or(label.is_some(), |keys| keys.contains(&key)) {
             let target = key.clone();
@@ -474,6 +500,7 @@ fn clickable(
                 .can_drop(move |drag, _, _| {
                     drag.downcast_ref::<DraggedRow>().is_some_and(|r| r.list == list)
                 })
+                .drag_over::<DraggedRow>(|style, _, _, cx| style.bg(gpui_base::Theme::global(cx).tokens.colors.secondary))
                 .on_drop(move |source: &DraggedRow, window, cx| {
                     if source.list == list && source.key != target && let Some(runtime) = runtime.upgrade() {
                         runtime.dispatch_item_reorder(callback, &source.key, &target, window, cx);
