@@ -1,22 +1,11 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { translator } from "./language.js";
+import { compactCount, translator } from "./language.js";
 import { descendantsOf } from "./spaces.js";
 import { openRoomSettings, openRoomShare, selectedRoom, setDeviceTheme, isGuest } from "chatrix";
 import { rooms, otherRooms, failedSendRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, accountMenuActions, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
-
-// QuickJS has no Intl.NumberFormat. Keep the full count in the accessible label.
-function compactCount(count, language) {
-  if (count < 1000) return String(count);
-  const polish = language === "pl";
-  const units = polish ? ["tys.", "mln", "mld", "bln"] : ["K", "M", "B", "T"];
-  let value = count / 1000, unit = 0;
-  while (value >= 999.5 && unit < units.length - 1) { value /= 1000; unit++; }
-  const number = String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value));
-  return (polish ? number.replace(".", ",") + "\u00a0" : number) + units[unit];
-}
 
 export default class Spaces extends View {
   init(_, cx) {

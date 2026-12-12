@@ -432,7 +432,7 @@ Element saw Chatrix's account opt-out for invitation warnings and turned warning
 
 The Threads button in the room header opens and closes the right panel. `--thread-activity` checks the header's red indicator and screen-reader label for an unread mention. Reading the reply clears both.
 
-The header uses named icon buttons for Search, Threads and Room info. `--accessibility` measures the Search and Room info buttons at 36 × 36 px, opens search with the mouse and opens Room info by its screen-reader action. `--visual` captures the header at both widths in light and dark.
+The header uses 32 px buttons with 24 px icons and 12 px gaps. `--accessibility` opens Search with the mouse, opens Room info by its screen-reader action and checks the active colours for People, Room info and Threads. `--visual` measures the header at both widths in light and dark. The member count uses the same compact numbers as the rail and keeps the full number in its accessible label.
 
 `--room-settings` checks that Bob sees Alice change the join rule and history visibility independently. `--visual` compares the size and colour of the shared-history icon beside the encrypted room name.
 

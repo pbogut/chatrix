@@ -170,6 +170,17 @@ const polish = {
   "Expand":"Rozwiń",
 };
 
+// QuickJS has no Intl.NumberFormat. Keep the full count in the accessible label.
+export function compactCount(count, language) {
+  if (count < 1000) return String(count);
+  const polish = language === "pl";
+  const units = polish ? ["tys.", "mln", "mld", "bln"] : ["K", "M", "B", "T"];
+  let value = count / 1000, unit = 0;
+  while (value >= 999.5 && unit < units.length - 1) { value /= 1000; unit++; }
+  const number = String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value));
+  return (polish ? number.replace(".", ",") + "\u00a0" : number) + units[unit];
+}
+
 export function translator(language) {
   return (key, values) => {
     const text = language === "pl" && Object.hasOwn(polish, key) ? polish[key] : key;

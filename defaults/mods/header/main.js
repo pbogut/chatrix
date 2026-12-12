@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
 import { avatar } from "./avatar.js";
-import { translator } from "./language.js";
+import { compactCount, translator } from "./language.js";
 import { roomListPage, selectedDmTrust } from "chatrix";
 import { rooms, members, selectedRoom, presentation, roomPanel, hasRoomPanel, showRoomPanel, closeRoomPanel, openRoomSettings, roomSearchOpen, showRoomSearch, threadActivity } from "chatrix";
 
@@ -22,10 +22,10 @@ export default class Header extends View {
     const button = (id, label) => Button.new(id).cursor_pointer().rounded(6)
       .accessibility_label(label).focus(el => el.bg(colors.selected));
     const iconButton = (id, label, icon, active, action) => button(id, label)
-      .tooltip(label).relative().w(36).h(36).flex_none().items_center().justify_center()
-      .bg(active ? colors.selected : colors.panel).hover(el => el.bg(colors.field))
-      .text_color(active ? colors.text : colors.muted).on_click(action)
-      .child(svg("shipped/icons/" + icon + ".svg").w(20).h(20));
+      .tooltip(label).relative().w(32).h(32).rounded(16).flex_none().items_center().justify_center()
+      .hover(el => el.bg(colors.selected))
+      .text_color(active ? colors.brand : colors.listMuted).on_click(action)
+      .child(svg("shipped/icons/" + icon + ".svg").w(24).h(24));
     const indicator = (icon, label, color = colors.infoIcon) => div().id("room-" + icon).role("image")
       .accessibility_label(t(label)).tooltip(t(label)).w(16).h(16).flex_none().text_color(color)
       .child(svg("shipped/icons/" + icon + ".svg").w(16).h(16));
@@ -40,8 +40,8 @@ export default class Header extends View {
       .when(history === "world_readable", el => el.child(indicator("profile", "Anyone can see history")));
     const title = v_flex().min_w(0).child(heading)
       .when(!!room?.topic, el => el.child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(room.topic)));
-    return h_flex().size_full().items_center().gap(12).px(16).bg(colors.background).text_color(colors.text)
-      .border_b(1).border_color(colors.border).text_size(16 + fontDelta)
+    return h_flex().size_full().items_center().gap(12).pl(18).pr(12).pt(1).bg(colors.background).text_color(colors.text)
+      .border_b(1).border_color(colors.selected).text_size(16 + fontDelta)
       .when(!!room, el => el.child(button("room-avatar", t("Open room settings")).tab_stop(false).flex_none()
         .on_click(() => openRoomSettings(room.id)).child(avatar(room.avatar, room.name, room.dmPartner || room.id, 40))))
       .child(room && hasRoomPanel() ? button("room-name", t("Room info") + ": " + room.name).min_w(0).flex_1().justify_start()
@@ -54,12 +54,13 @@ export default class Header extends View {
             .bg(activity.level === "highlight" ? colors.critical : activity.level === "notification" ? colors.brand : colors.muted))))
         .child(iconButton("info", t("Room info"), "room-info", roomPanel() === "info", () => toggle("info")))
         .when(showMembers, header => header.child(button("people", language === "pl" ? `${t("Members")}: ${room.activeMemberCount}` : `${room.activeMemberCount} ${room.activeMemberCount === 1 ? "member" : "members"}`)
-          .tooltip(t("View room members")).flex_none().h(36).px(4).gap(6).items_center().justify_center()
-          .when(roomPanel() === "people", b => b.bg(colors.selected))
-          .hover(b => b.bg(colors.field)).on_click(() => toggle("people"))
-          .child(div().relative().flex_none().w(faces.length ? 24 + 12 * (faces.length - 1) : 0).h(24)
-            .children(faces.map((member, i) => div().absolute().left(i * 12).top(0).p(2).rounded(12).bg(colors.background)
+          .tooltip(t("View room members")).flex_none().min_h(32).rounded(16).px(6).gap(8).items_center().justify_center()
+          .text_color(colors.listMuted).font_medium().hover(b => b.bg(colors.selected).text_color(colors.text))
+          .when(roomPanel() === "people", b => b.bg(colors.activeMembers).text_color(colors.brand).font_semibold())
+          .on_click(() => toggle("people"))
+          .child(div().relative().flex_none().w(faces.length ? 20 + 12 * (faces.length - 1) : 0).h(20)
+            .children(faces.map((member, i) => div().absolute().left(i * 12 - 2).top(-2).p(2).rounded(12).bg(colors.background)
               .child(avatar(member.avatar, member.name, member.id, 20)))))
-          .child(div().text_size(13 + fontDelta).text_color(colors.muted).child(String(room.activeMemberCount))))));
+          .child(div().text_size(13 + fontDelta).child(compactCount(room.activeMemberCount, language))))));
   }
 }

@@ -1433,20 +1433,26 @@ with ExitStack() as cleanup:
         x, y, w, h = json.loads(alice.accessible_controls("--bounds", "2 members"))
         until("Bob's photo inside the header's member control",
               lambda: alice.color_area((42,191,206), f"{w}x{h}+{x}+{y}") > 120)
-        for label in ("Search this room", "Room info"):
+        def active_header(label, color):
+            x, y, w, h = alice.button_bounds(label, 440, 800)
+            until("active header control: " + label, lambda: alice.color_area(color, f"{w}x{h}+{x}+{y}") > 50)
+        active_header("2 members", (0, 31, 14))
+        for label in ("Search this room", "Room info", "Threads"):
             x, y, w, h = json.loads(alice.accessible_controls("--bounds", label))
-            assert w == 36 and h == 36, (label, w, h)
-            assert alice.color_area((163, 170, 178), f"{w}x{h}+{x}+{y}") >= 12, label
+            assert w == h == 32, (label, w, h)
+            assert alice.color_area((128, 137, 148), f"{w}x{h}+{x}+{y}") >= 12, label
         x, y, w, h = json.loads(alice.accessible_controls("--bounds", "Search this room"))
         alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
         alice.see("all", left=440)
         alice.press_button("Search this room")
         alice.press_button("Room info")
         alice.see("Pinned", left=800)
+        active_header("Room info", (18, 154, 120))
         alice.press_button("2 members")
         alice.see("Members", left=800)
         alice.press_button("Threads")
         alice.see("threads", left=800)
+        active_header("Threads", (18, 154, 120))
         alice.press_button("Threads")
         until("header closed the thread panel", lambda: not any(
               w["text"].lower() == "threads" and int(w["left"]) > 800 for w in alice.words()))

@@ -84,6 +84,16 @@ def capture_element(page, shot):
                 assert history.bounding_box()["width"] == history.bounding_box()["height"] == 16
                 expect(history).to_have_css("color", "rgb(122, 172, 244)" if theme == "dark" else "rgb(6, 74, 177)")
             if view != "home":
+                header = page.locator(".mx_RoomHeader")
+                expect(header).to_have_css("padding-left", "18px")
+                expect(header).to_have_css("padding-right", "12px")
+                expect(header).to_have_css("gap", "12px")
+                actions = [header.locator(f'button[aria-label="{name}"]').last for name in ("Threads", "Room info")]
+                for action in actions:
+                    box = action.bounding_box()
+                    assert box["width"] == box["height"] == 32, box
+                    expect(action.locator("svg").first).to_have_css("width", "24px")
+                assert actions[1].bounding_box()["x"] - actions[0].bounding_box()["x"] == 44
                 expect(page.locator(".mx_RoomView_body")).to_contain_text("alice invited bob")
                 receipt = page.locator(".mx_ReadReceiptGroup_button").filter(has=page.locator(".mx_BaseAvatar")).last
                 expect(receipt).to_be_visible()
@@ -222,6 +232,16 @@ def capture_chatrix(app, output, until):
                     explore = app.button_bounds("Explore public rooms")
                     assert explore[0] - jump[0] - jump[2] == 8 and explore[1:] == [jump[1], 36, 36], (jump, explore)
             if view != "home":
+                left = 440 if width == 1120 else 82
+                assert app.button_bounds("Open room settings") == [left + 18, 12, 40, 40]
+                controls = [app.button_bounds(label) for label in ("Search this room", "Threads", "Room info")]
+                assert all(rect[1:] == [16, 32, 32] for rect in controls), controls
+                assert all(b[0] - a[0] == 44 for a, b in zip(controls, controls[1:])), controls
+                if view == "room":
+                    people = app.button_bounds("2 members")
+                    assert people[0] - controls[-1][0] == 44 and people[1] == 16 and people[3] == 32, people
+                    controls.append(people)
+                assert controls[-1][0] + controls[-1][2] == width - 12, controls
                 warning = "Messages in this room are not end-to-end encrypted"
                 until("composer encryption status", lambda:
                       (warning in json.loads(app.accessible_controls("--status"))) == (view == "dm"))

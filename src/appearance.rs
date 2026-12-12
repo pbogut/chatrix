@@ -187,6 +187,11 @@ impl CustomTheme {
             ("brand", "accent-color", "--cpd-color-text-action-accent"),
             ("infoIcon", "link-color", "--cpd-color-icon-info-primary"),
             (
+                "activeMembers",
+                "roomlist-highlights-color",
+                "--cpd-color-bg-success-subtle",
+            ),
+            (
                 "verifiedIcon",
                 "accent-color",
                 "--cpd-color-icon-success-primary",
@@ -1194,6 +1199,14 @@ impl Appearance {
         };
         colors["listText"] = colors["text"].clone();
         colors["verifiedIcon"] = colors["brand"].clone();
+        colors["activeMembers"] = if dark {
+            "#001f0e"
+        } else if *theme == Theme::HighContrast {
+            "#e3f7ed"
+        } else {
+            "#f1fbf6"
+        }
+        .into();
         colors["untrustedIcon"] = if dark {
             "#fd3e3c"
         } else if *theme == Theme::HighContrast {

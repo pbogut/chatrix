@@ -218,6 +218,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `presentation().colors.railTile` | Background behind the Home, Other and Video icons. Custom themes can set `--cpd-color-alpha-gray-300` or `roomlist-highlights-color`. |
 | `presentation().colors.infoIcon` | Room access and history icons. Custom themes can set `--cpd-color-icon-info-primary` or `link-color`. |
 | `presentation().colors.verifiedIcon`, `untrustedIcon` | DM trust icons. Custom themes can set `--cpd-color-icon-success-primary` and `--cpd-color-icon-critical-primary`. |
+| `presentation().colors.activeMembers` | Background for the header's member count while People is open. Custom themes can set `--cpd-color-bg-success-subtle` or `roomlist-highlights-color`. |
 | `presentation().colors.activityDot`, `notificationBadge`, `highlightBadge` | Rail activity, ordinary counters and highlighted counters use the Compound tokens `--cpd-color-icon-primary`, `--cpd-color-icon-secondary` and `--cpd-color-icon-critical-primary`. Both counters use the light palette by default so white digits stay legible. |
 | `presentation().showCodeLineNumbers` | Pass the effective preference to `TextView.html(id, body).code_line_numbers(show)`. The gutter numbers source lines; wrapped continuations get no extra number. |
 | `presentation().expandCodeByDefault` | Pass to `TextView.html(id, body).expandable_code_blocks(expandedByDefault)` to let the reader expand or collapse each long block. Collapsed blocks scroll within 30% of the window height. |
