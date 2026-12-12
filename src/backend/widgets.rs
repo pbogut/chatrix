@@ -14,6 +14,54 @@ const PINNED: &str = "Widgets.pinned";
 const LAYOUT: &str = "Widgets.layout";
 pub(super) const PROVISIONING_EVENT: &str = "im.vector.setting.integration_provisioning";
 
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "kind", content = "name", rename_all = "lowercase")]
+pub(super) enum Notice {
+    Added(String),
+    Modified(String),
+    Removed(String),
+    Layout,
+}
+
+impl Notice {
+    pub(super) fn text(&self, sender: &str) -> String {
+        match self {
+            Self::Added(name) => format!("{name} widget added by {sender}"),
+            Self::Modified(name) => format!("{name} widget modified by {sender}"),
+            Self::Removed(name) => format!("{name} widget removed by {sender}"),
+            Self::Layout => format!("{sender} has updated the room layout"),
+        }
+    }
+
+    pub(super) fn read(kind: Option<&str>, event: &matrix_sdk_ui::timeline::EventTimelineItem) -> Option<Self> {
+        let kind = kind?;
+        if !matches!(kind, STATE_TYPE | LAYOUT_EVENT) { return None; }
+        let raw = event.original_json()?;
+        let unsigned = raw.get_field::<Value>("unsigned").ok().flatten().unwrap_or_default();
+        if unsigned.get("redacted_because").is_some() { return None; }
+        if kind == LAYOUT_EVENT { return Some(Self::Layout); }
+        let content = raw.get_field::<Value>("content").ok()??;
+        // A removal has empty content. The current room state might already
+        // describe a different widget using the same state key.
+        let previous = &unsigned["prev_content"];
+        let present = |v: &Value| v["url"].as_str().is_some_and(|s| !s.is_empty());
+        let name = [&content["name"], &previous["name"], &content["type"], &previous["type"]]
+            .into_iter()
+            .filter_map(Value::as_str)
+            .find(|s| !s.is_empty())
+            .unwrap_or_default();
+        let mut chars = name.chars();
+        let name = chars.next().into_iter().flat_map(char::to_uppercase).chain(chars).collect();
+        Some(if !present(&content) {
+            Self::Removed(name)
+        } else if present(previous) {
+            Self::Modified(name)
+        } else {
+            Self::Added(name)
+        })
+    }
+}
+
 pub(super) async fn provisioning(client: &matrix_sdk::Client) -> Result<Option<bool>> {
     let data = client.account().account_data_raw(PROVISIONING_EVENT.into()).await?;
     Ok(data.map(|raw| raw.deserialize_as_unchecked::<Value>()).transpose()?

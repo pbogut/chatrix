@@ -103,6 +103,7 @@ def run(app, server, until, open_element, other_device):
     saved = widgets()
     assert {v["url"] for v in saved.values()} == {url, "https://widgets.example/plant?a=1&b=2"}
     assert all(v["type"] == "m.custom" and v["name"] == "Custom" and v["data"] == {} for v in saved.values())
+    until("widget addition in the timeline", lambda: "Custom widget added by alice" in json.loads(app.accessible_controls("--status")))
     app.type_message("Widgetdraft")
     peer = open_element("--widgets")
     bob = other_device()
@@ -233,6 +234,9 @@ def run(app, server, until, open_element, other_device):
     del saved[target]
     until("only the chosen definition was removed", lambda: widgets() == saved)
     until("peer's open card updated", lambda: "Rose" not in [w["text"] for w in bob.words(region=(800,1120))])
+    notices = {"alice has updated the room layout", "Rose widget modified by alice", "Rose widget removed by alice"}
+    until("historical widget names on the peer", lambda: notices <= set(json.loads(bob.accessible_controls("--status"))))
+    print("PASS: the timeline named the creator, shared layout change and both Rose events after removal.", flush=True)
     print("PASS: Extensions showed both widgets to the member without removal controls. Cancelling preserved the definition. Replacing it cancelled a stale confirmation. Removing the replacement kept the other widget.", flush=True)
     remaining = next(iter(saved))
     for label in ("Maple", "Alder", "Birch"):

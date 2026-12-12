@@ -692,6 +692,10 @@ When the moderator revoked posting permission while Iris held a screenshot reque
 
 The Chatrix Extensions panel lists both definitions. `--widgets` checks that cancelling a removal preserves the widget, a replacement invalidates the displayed confirmation, and removing one widget updates the other member's open panel. Disabling widgets restores Room info instead of the saved Extensions panel.
 
+The empty Extensions, Pins and Threads panels use the same header as Files. At 1120 × 740 in both themes, Add extensions measured 277 × 36 at x=817, y=88 in both clients. The three titles started at y=377, 367 and 354. `--integration-provisioning` opened Add extensions, checked the disabled and unconfigured states and connected to the reviewed manager.
+
+The timeline names the widget and the person who added, changed or removed it. A Synapse run added Fern, renamed it Iris, published the room layout and removed Iris. Reusing the widget ID for Mint and restarting preserved all four notices and ForestDraft.
+
 The explorer edits `Widgets.layout` and `Widgets.pinned` at account and personal room scope. `--widgets` checks that a room map replaces the account map, personal placements survive restart and resetting each value restores its fallback without changing the draft.
 
 ### 5. Implement Element settings for this release

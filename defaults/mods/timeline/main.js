@@ -186,6 +186,16 @@ function pinNotice({kind, eventId}, sender, t, colors) {
 
 function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
   if (row.pinChange) return pinNotice(row.pinChange, sender, t, colors);
+  if (row.widgetChange) {
+    const {name, kind} = row.widgetChange;
+    const text = t({
+      added:"{name} widget added by {sender}",
+      modified:"{name} widget modified by {sender}",
+      removed:"{name} widget removed by {sender}",
+      layout:"{sender} has updated the room layout",
+    }[kind], {name, sender});
+    return div().role("status").accessibility_label(text).child(text);
+  }
   if (row.thirdPartyInvite) {
     const {revoked, name} = row.thirdPartyInvite;
     const text = t(revoked ? "{sender} revoked the invitation for {target} to join the room."
@@ -905,7 +915,7 @@ export default class Timeline extends View {
               .when(wideGroup && !!tools && !highlighted, line => line.bg(colors.eventCard))
               .when(r.emote, el => el.child("* " + name))
               .when(stateNotice && inlineClock, el => el.child(clock))
-               .child(stateNotice || r.pinChange || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
+               .child(stateNotice || r.pinChange || r.widgetChange || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                   .when(stateNotice && !compact, text => text.line_height(`${noticeHeight}px`))
                  .child(stateNoticeContent(r, name, currentName, t, colors, this.revealedBans))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)

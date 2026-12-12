@@ -242,6 +242,7 @@ pub struct Row {
     pub self_join: bool,
     membership: Option<MembershipNotice>,
     third_party_invite: Option<third_party_invites::Notice>,
+    widget_change: Option<widgets::Notice>,
     pin_change: Option<messages::PinChange>,
     #[serde(skip)]
     pin_preview: Option<String>,
@@ -4775,6 +4776,13 @@ pub(crate) fn row(
                     } else {
                         format!("State event: {kind} · {}", state.state_key())
                     }
+                }
+                TimelineItemContent::OtherState(_)
+                    if let Some(change) = widgets::Notice::read(row.state_event_type.as_deref(), e) =>
+                {
+                    let body = change.text(&row.sender);
+                    row.widget_change = Some(change);
+                    body
                 }
                 TimelineItemContent::OtherState(state)
                     if let AnyOtherStateEventContentChange::RoomPinnedEvents(
