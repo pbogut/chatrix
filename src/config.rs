@@ -534,6 +534,10 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/emoji.js"),
             )?;
             install_shipped(
+                &home.join("shipped/mods").join(name).join("action-menu.js"),
+                include_str!("../defaults/shared/action-menu.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("share.js"),
                 include_str!("../defaults/shared/share.js"),
             )?;
@@ -590,6 +594,9 @@ pub fn install(home: &Path) -> Result<()> {
         ("room.svg", include_str!("../defaults/icons/room.svg")),
         ("section.svg", include_str!("../defaults/icons/section.svg")),
         ("more.svg", include_str!("../defaults/icons/more.svg")),
+        ("microphone.svg", include_str!("../defaults/icons/microphone.svg")),
+        ("location.svg", include_str!("../defaults/icons/location.svg")),
+        ("locate.svg", include_str!("../defaults/icons/locate.svg")),
         ("expand-all.svg", include_str!("../defaults/icons/expand-all.svg")),
         ("collapse-all.svg", include_str!("../defaults/icons/collapse-all.svg")),
         ("announcement-pointer.svg", include_str!("../defaults/icons/announcement-pointer.svg")),

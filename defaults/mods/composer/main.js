@@ -13,7 +13,7 @@ import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, reme
 
 export default class Composer extends View {
   init(_, cx) {
-    this.shareMenu = new ShareMenu();
+    this.shareMenu = new ShareMenu(cx);
     this.pollEditor = new PollEditor();
     this.linkPreview = new ComposerLinkPreview();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);

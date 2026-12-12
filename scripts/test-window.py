@@ -330,6 +330,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         until(f"thread list preview: {text}", lambda: text in " ".join(
             w["text"] for w in self.words(enlarged=True, region=(942, 1120))))
 
+    def composer_menu(self, thread=False):
+        label = "More thread reply options" if thread else "More message options"
+        x, y, w, h = self.button_bounds(label)
+        assert (w, h) == (26, 26), (label, x, y, w, h)
+        self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
+        self.button_bounds("Voice message")
+
     def click_attachment(self, thread=False):
         name = "Attach a file to thread" if thread else "Attach a file"
         bounds = until(name, lambda: self.accessible_controls("--bounds", name).strip())
@@ -3222,8 +3229,8 @@ with ExitStack() as cleanup:
             bob.see("Ledger", left=440, right=800)
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: a thread image arrived with its caption and thread relation. Removing and sending thread attachments left the room file and caption intact.", flush=True)
-            bob.click("Share", left=800)
-            bob.click("Voice", buttons=True)
+            bob.composer_menu(thread=True)
+            bob.press_button("Voice message")
             bob.see("Thread")
             bob.click("Start")
             until("thread microphone samples", lambda: any(re.fullmatch(r"0:0[1-9]", w["text"]) for w in bob.words()))
@@ -3241,8 +3248,8 @@ with ExitStack() as cleanup:
             bob.see("Ledger", left=440, right=800)
             bob.see("UnsentDraft", left=440, right=800)
             print("PASS: the thread recording had Opus audio, a duration, a waveform, and the original thread root. The room kept its staged file and text.", flush=True)
-            bob.click("Share", left=800)
-            bob.click("Location", buttons=True)
+            bob.composer_menu(thread=True)
+            bob.press_button("Location pin")
             bob.click("Latitude")
             bob.xdo("type", "12.25, -45.5")
             bob.click("Post", buttons=True)
@@ -7332,8 +7339,17 @@ with ExitStack() as cleanup:
         alice.click("Close", left=800)
         bob.click("Close", left=800)
         alice.type_message("WorkshopDraft")
-        alice.click("Share", left=440)
-        alice.click("Location", buttons=True)
+        alice.focus_button("More message options")
+        alice.xdo("key", "Return")
+        until("first composer action focused", lambda: "Voice message" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "Up")
+        until("composer options wrapped", lambda: "Current location" in json.loads(alice.accessible_controls("--focused")))
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/composer-options.png")
+        alice.xdo("key", "Escape")
+        until("closed composer menu", lambda: "Voice message" not in json.loads(alice.accessible_controls()))
+        alice.see("WorkshopDraft", left=440)
+        alice.composer_menu()
+        alice.press_button("Location pin")
         alice.click("Latitude", left=440)
         alice.xdo("type", "95, -0.127")
         alice.click("Post", buttons=True)
@@ -7364,8 +7380,8 @@ with ExitStack() as cleanup:
         print("PASS: Chatrix rejected a latitude outside ±90, delivered a labelled encrypted pin, and opened the peer's map at the chosen coordinates. Sharing kept the room draft.", flush=True)
         mode, events = root / "location-mode", root / "location-events"
         def open_location():
-            alice.click("Share", left=440)
-            alice.click("Current", buttons=True)
+            alice.composer_menu()
+            alice.press_button("Current location")
             alice.see("Locate")
         def has_fix(desktop):
             text = " ".join(r["text"] for r in desktop.words())
@@ -7397,7 +7413,7 @@ with ExitStack() as cleanup:
         until("reviewed location in the recipient's room", lambda: has_fix(bob))
         alice.see("WorkshopDraft", left=440)
         print("PASS: the device location form requested permission only after Locate. It handled denial, ignored a different session's coordinates, closed the location session before review, and sent the reviewed location to the encrypted room.", flush=True)
-        bob.click("Share", left=440)
+        bob.composer_menu()
         until("voice recorder available without location sharing", lambda: "Voice message" in json.loads(bob.accessible_controls()))
         assert not {"Current location", "Location pin"}.intersection(json.loads(bob.accessible_controls()))
         bob.press_button("Voice message")
@@ -7586,12 +7602,9 @@ with ExitStack() as cleanup:
             until("heard Element's microphone tone", lambda: recorded_tone(alice.audio_capture, 810))
             alice.send("Heard")
             def open_recorder():
-                alice.click("Share", left=440)
-                location = alice.see("Location", buttons=True)
-                voice = next(w for w in alice.words(True, enlarged=True) if w["text"] == "Voice"
-                             and abs(int(w["left"]) - int(location["left"])) < 12
-                             and 0 < int(location["top"]) - int(w["top"]) < 48)
-                alice.xdo("mousemove", "--window", alice.window, int(voice["left"]) + 4, int(voice["top"]) + 4, "click", 1)
+                alice.composer_menu()
+                x, y, w, h = alice.button_bounds("Voice message")
+                alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
                 alice.see("microphone")
             open_recorder()
             alice.click("Start")
@@ -7733,7 +7746,7 @@ with ExitStack() as cleanup:
                 until("Bob lost posting permission", lambda: "You do not have permission to post to this room"
                       in json.loads(bob.accessible_controls("--status")))
             for action, button in (("Voice message", "Start recording"), ("Current location", "Locate me")):
-                bob.click("Share", left=440, right=800)
+                bob.composer_menu()
                 bob.press_button(action)
                 bob.button_bounds(button)
                 restrict_posting()

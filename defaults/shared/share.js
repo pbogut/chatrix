@@ -1,4 +1,5 @@
 import { div, svg } from "gpui-kit";
+import { actionMenu } from "./action-menu.js";
 import { Button, Input, InputState, Link, Popover, Textarea, TextView, h_flex, v_flex } from "gpui-base";
 import { openStickerPicker, openVoiceRecorder, openLocationShare, openReplacementRoom, presentation,
   selectedRoom, selectedRoomTombstone, sendAttachment, sendText, shareLocationPin } from "chatrix";
@@ -88,7 +89,7 @@ export function composerControls(cx, {formatting, mentions, emoji, pollEditor, s
       .when(ready, el => el.child(emoji.render(room, thread, colors)))
       .child(attachButton(thread ? "attach-thread-file" : "attach", t(thread ? "Attach a file to thread" : "Attach a file"),
         colors, !!busy || !ready, choose))
-      .when(ready && !file, el => el.child(shareMenu.render(room, thread, colors))));
+      .when(ready && !file, el => el.child(shareMenu.render(room, thread, prefs, t))));
 }
 
 export function mapUrl([lat, lon]) {
@@ -103,17 +104,46 @@ export function mapLink(row, colors) {
 }
 
 export class ShareMenu {
-  render(room, thread, colors) {
+  constructor(cx) {
+    this.focus = Array.from({length:3}, () => cx.focus_handle());
+  }
+  render(room, thread, prefs, t) {
+    const {colors, locationSharing} = prefs;
     if (this.room !== room || this.thread !== thread) {
       this.room = room; this.thread = thread; this.form = null;
     }
     const form = this.form;
+    const toggle = (open, cx) => { this.form = open ? {} : null; cx.notify(); };
+    const title = t(thread ? "More thread reply options" : "More message options");
+    const popup = Popover.new("share-menu").anchor("bottom_right").open(!!form)
+      .on_open_change(toggle).track_focus(this.focus[0])
+      .trigger(composerIcon("share", "more", title, colors)
+        .when(!!form, el => el.bg(colors.field))
+        .on_click((event, cx) => { if (event.source !== "mouse") toggle(!form, cx); }));
+    if (!form?.pin) {
+      const actions = [["Voice message", "microphone", () => {
+        if (thread) openVoiceRecorder(room, thread); else openVoiceRecorder(room);
+      }]];
+      if (locationSharing) {
+        actions.push(["Location pin", "location", cx => {
+          this.form = {pin:true, coords:InputState.new({placeholder:"Latitude, longitude"}),
+            label:InputState.new({placeholder:"Optional description"})};
+          this.form.coords.focus();
+          cx.notify();
+        }], ["Current location", "locate", () => {
+          if (thread) openLocationShare(room, thread); else openLocationShare(room);
+        }]);
+      }
+      return popup.content(actionMenu(actions, this.focus, cx => toggle(false, cx), prefs, t));
+    }
+    return popup.content(this.pinForm(room, thread, form, colors));
+  }
+  pinForm(room, thread, form, colors) {
     const button = (label, action) => Button.new(label).justify_start().cursor_pointer().px(6).py(4).rounded(5).bg(colors.button)
       .text_color(colors.buttonText).accessibility_label(label).child(label).on_click((_, cx) => action(cx));
-    const content = v_flex().w(260).max_w_full().gap(6).p(8).bg(colors.panel).text_color(colors.text);
-    if (form?.pin) {
-      const field = state => Input.new(state).w_full().h(34).px(6).bg(colors.field);
-      content.child(div().font_semibold().child("Share location pin"))
+    const field = state => Input.new(state).w_full().h(34).px(6).bg(colors.field);
+    return v_flex().w(260).max_w_full().gap(6).p(8).bg(colors.panel).text_color(colors.text)
+        .child(div().font_semibold().child("Share location pin"))
         .child(field(form.coords)).child(field(form.label))
         .when(!!form.error, el => el.child(form.error))
         .child(h_flex().gap(6).child(button("Cancel", cx => { this.form = null; cx.notify(); }))
@@ -134,26 +164,5 @@ export class ShareMenu {
               form.sending = false; cx.notify();
             });
           })));
-    } else if (form) {
-      content.child(button("Voice message", cx => {
-        this.form = null; cx.notify();
-        if (thread) openVoiceRecorder(room, thread); else openVoiceRecorder(room);
-      }));
-      if (presentation().locationSharing) {
-        content.child(button("Location pin", cx => {
-          form.pin = true;
-          form.coords = InputState.new({placeholder: "Latitude, longitude"});
-          form.label = InputState.new({placeholder: "Optional description"});
-          cx.notify();
-        })).child(button("Current location", cx => {
-          this.form = null; cx.notify();
-          if (thread) openLocationShare(room, thread); else openLocationShare(room);
-        }));
-      }
-    }
-    return Popover.new("share-menu").anchor("bottom_left").open(!!form)
-      .on_open_change((open, cx) => { this.form = open ? {} : null; cx.notify(); })
-      .trigger(div().id("share").p(5).cursor_pointer().accessibility_label("Share media or location").child("Share"))
-      .content(content);
   }
 }

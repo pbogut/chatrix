@@ -1,5 +1,6 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
+import { actionMenu } from "./action-menu.js";
 import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix";
 import { Button, Toggle, Popup, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar, ScrollHandle } from "gpui-base";
 import { Formatting } from "./formatting.js";
@@ -37,7 +38,7 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 
 export default class Members extends View {
   init(_, cx) {
-    this.shareMenu = new ShareMenu();
+    this.shareMenu = new ShareMenu(cx);
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
     this.optionItems = Array.from({length:4}, () => cx.focus_handle());
     this.pinCancel = cx.focus_handle();
@@ -145,32 +146,7 @@ export default class Members extends View {
       .trigger(this.panelButton("more", t("Thread options"), prefs.colors, (cx, event) => {
         if (event.source !== "mouse") toggle(!open, cx);
       }, "open-thread-options").when(open, el => el.bg(prefs.colors.field)))
-      .content(this.panelChoices(actions, cx => toggle(false, cx), prefs, t));
-  }
-  panelChoices(actions, close, {colors, fontDelta}, t) {
-    return v_flex().min_w(191).rounded(12).shadow_lg().bg(colors.panel).text_color(colors.text)
-      .border(1).border_color(colors.border)
-      .on_key_down((event, cx) => {
-        if (event.key === "escape" || event.key === "tab") {
-          close(cx);
-          cx.stop_propagation();
-          return;
-        }
-        if (!["home", "end", "up", "down"].includes(event.key)) return;
-        const last = actions.length - 1;
-        const current = this.optionItems.findIndex(item => item.is_focused());
-        const index = event.key === "home" ? 0 : event.key === "end" ? last :
-          (Math.max(current, 0) + (event.key === "up" ? -1 : 1) + actions.length) % actions.length;
-        this.optionItems[index].focus();
-        cx.stop_propagation();
-      })
-      .children(actions.map(([label, icon, action], i) => Button.new(icon).accessibility_label(t(label))
-        .track_focus(this.optionItems[i]).cursor_pointer().justify_start().gap(14).px(12).min_h(38.5).text_size(15 + fontDelta)
-        .when(i === 0, el => el.rounded_t(11)).when(i === actions.length - 1, el => el.rounded_b(11))
-        .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-        .when(icon === "delete", el => el.border_t(1).border_color(colors.border).text_color(colors.critical))
-        .on_click((_, cx) => { close(cx); action(cx); })
-        .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16)).child(t(label))));
+      .content(actionMenu(actions, this.optionItems, cx => toggle(false, cx), prefs, t));
   }
   pinMenu(room, row, canUnpin, prefs, t) {
     const anchor = this.pinOptions;
@@ -194,7 +170,7 @@ export default class Members extends View {
     }
     return Popup.new("pin-menu", div()).absolute().anchor("top_right")
       .anchor_position(anchor.x + anchor.width, anchor.y + anchor.height + 4)
-      .content(this.panelChoices(actions, close, prefs, t).on_mouse_down_out((_, cx) => close(cx, false)));
+      .content(actionMenu(actions, this.optionItems, close, prefs, t).on_mouse_down_out((_, cx) => close(cx, false)));
   }
   pinTile(room, row, prefs, t) {
     const {colors, fontDelta, lowBandwidth} = prefs;
