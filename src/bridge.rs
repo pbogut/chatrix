@@ -1383,6 +1383,7 @@ pub fn chat(
                     "security" => "security",
                     "general" => "general",
                     "avatar" => "avatar",
+                    "topic" => "topic",
                     "leave" => "leave",
                     "developer" => "developer",
                     _ => return Err(HostError::new("unknown room settings tab")),

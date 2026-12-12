@@ -157,17 +157,23 @@ export default class Account extends View {
     }
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
     else if (room?.tab === "developer") this.toolbox = {room:room.id};
-    else if (room && room.tab !== "avatar") this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab === "security");
+    else if (room && room.tab !== "avatar") this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab);
   }
   login(cx) {
     this.run(cx, "login", this.server.value(), this.user.value(), this.password.value());
   }
-  edit(cx, target, id, title, security = false) {
+  edit(cx, target, id, title, tab = "general") {
     if (this.busy) return;
     this.loadingEditor = title;
     this.busy = true; this.error = ""; this.info = ""; cx.notify();
     cx.spawn(async cx => {
-      try { await this.loadEditor(target, id, title, security); }
+      try {
+        await this.loadEditor(target, id, title, tab === "security");
+        if (tab === "topic" && this.fields.canTopic) {
+          this.editor.topicFirst = true;
+          this.topic.focus();
+        }
+      }
       catch (e) { this.error = String(e); }
       this.loadingEditor = null;
       this.busy = false; cx.notify();
@@ -2471,11 +2477,22 @@ export default class Account extends View {
       if (f.canName && this.displayName.value().trim() !== (f.name || "")) changes.push(["name", this.displayName.value()]);
       if (f.canTopic && this.topic.value() !== (f.topic || "")) changes.push(["topic", this.topic.value()]);
       if (this.draft !== null && f.canAvatar) changes.push(["avatar", this.draft]);
+      const topicAndSave = el => el
+        .when(f.canTopic, el => el.child(field("Room topic", this.topic)))
+        .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
+        .when(roomProfile && changes.length > 0, el => el.child(h_flex().gap(6)
+          .child(button("save-profile", "Save changes", cx => this.update(cx, ...changes)))
+          .child(button("cancel-profile", "Cancel", cx => {
+            if (this.busy) return;
+            this.displayName.set_value(f.name || ""); this.topic.set_value(f.topic || "");
+            this.draft = null; this.info = ""; this.error = ""; cx.notify();
+          }))));
       content.child(button("back-settings", "Back to settings", cx => {
         if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
        })).when(roomProfile || s.avatarSettings, el => el.child(button("back-chat",
          s.avatarSettings && !s.room ? "Back to Home" : "Back to chat", () => closeSettings())))
          .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
+         .when(this.editor.topicFirst, topicAndSave)
          .when(this.editor.target === "room", el => el.child(h_flex().flex_wrap().gap(5).when(s.advancedSettings, d => d.child(button("advanced", "Advanced", cx => {
            if (this.busy) return;
            this.version = null; this.versionPage = true; this.confirmUpgrade = false;
@@ -2538,15 +2555,7 @@ export default class Account extends View {
          .when(f.canName, el => el.child(field("Display name", this.displayName))
            .when(!roomProfile, d => d.child(button("save-name", "Save name", cx => this.update(cx, ["name", this.displayName.value()])))))
          .when(!f.canName, el => el.child(label(f.name)))
-         .when(f.canTopic, el => el.child(field("Room topic", this.topic)))
-         .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
-         .when(roomProfile && changes.length > 0, el => el.child(h_flex().gap(6)
-           .child(button("save-profile", "Save changes", cx => this.update(cx, ...changes)))
-           .child(button("cancel-profile", "Cancel", cx => {
-            if (this.busy) return;
-            this.displayName.set_value(f.name || ""); this.topic.set_value(f.topic || "");
-            this.draft = null; this.info = ""; this.error = ""; cx.notify();
-          }))))
+         .when(!this.editor.topicFirst, topicAndSave)
         .when(this.editor.target === "room", el => el.child(button("leave", f.space ? "Leave space" : "Leave room",
           cx => this.run(cx, "leaveOptions", this.editor.id))))
         .when(f.showIdentifiers && s.thirdPartyId, el => el.child(h_flex().gap(6)

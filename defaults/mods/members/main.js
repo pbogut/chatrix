@@ -637,7 +637,7 @@ export default class Members extends View {
               TextView.html("room-topic-" + room.id, room.formattedTopic).scrollable(false).text_size(14 + fontDelta).text_color(colors.text) :
               div().text_size(14 + fontDelta).child(room.topic)))
             .when(room.access.canEditTopic, el => el.child(control("topic", room.topic ? "Edit topic" : "Add topic",
-              () => openRoomSettings(room.id)).text_size(13 + fontDelta))))
+              () => openRoomSettings(room.id, "topic")).text_size(13 + fontDelta))))
           .child(section().child(entry("favourite", room.favourite ? "Remove from favourites" : "Add to favourites",
             cx => this.run(cx, () => setFavourite(room.id, !room.favourite))))
             .when(room.canInvite, el => el.child(entry("invite", "Invite", cx => {

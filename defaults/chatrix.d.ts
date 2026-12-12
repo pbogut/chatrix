@@ -492,7 +492,7 @@ declare module "chatrix" {
   export function isGuest(): boolean;
   /** Conditional account-menu actions offered by the deployment and account provider. */
   export function accountMenuActions(): { feedback: boolean; manageAccount: boolean; registration: boolean };
-  export function openRoomSettings(roomId: string, tab?: "general" | "avatar" | "security" | "leave" | "developer"): void;
+  export function openRoomSettings(roomId: string, tab?: "general" | "avatar" | "topic" | "security" | "leave" | "developer"): void;
   export function roomLink(roomId: string): Promise<string>;
   export function threadLink(roomId: string, rootEventId: string): Promise<string>;
 }

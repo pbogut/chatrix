@@ -815,7 +815,7 @@ export default class Timeline extends View {
               const action = group?.actions.get(id);
               if (action) {
                 if (action.target) { this.invite = new InviteForm(action.target); cx.notify(); }
-                else openRoomSettings(room);
+                else openRoomSettings(room, "topic");
                 return;
               }
               if (group && id === group.summary) {
