@@ -895,6 +895,7 @@ impl ChatWindow {
         self.backend.set_panel_availability(
             layout.has_condition(config::VisibleWhen::RoomDetails),
             layout.has_condition(config::VisibleWhen::MaximisedWidget),
+            layout.room_list_size(),
         );
         self.layout = layout;
         Ok(())
@@ -1199,11 +1200,8 @@ impl ChatWindow {
                     .widths
                     .get(&id)
                     .copied()
-                    .unwrap_or(PanelWidth {
-                        width,
-                        collapsed: false,
-                    });
-                size.width = size.width.clamp(range.min, range.max);
+                    .unwrap_or_default()
+                    .resolve(width, range);
                 if from_right {
                     size.collapsed = false;
                 } else if self.narrow {
@@ -1244,6 +1242,7 @@ impl ChatWindow {
                             if !from_right && event.click_count == 2 && !size.collapsed {
                                 this.finish_resize(
                                     id.clone(),
+                                    size,
                                     PanelWidth {
                                         collapsed: true,
                                         ..size
@@ -1288,12 +1287,15 @@ impl ChatWindow {
             None => element.flex_1(),
         }
     }
-    fn finish_resize(&mut self, id: String, width: PanelWidth) {
+    fn finish_resize(&mut self, id: String, initial: PanelWidth, width: PanelWidth) {
         if self.narrow {
             self.backend.narrow_navigation(!width.collapsed);
         } else {
-            self.backend
-                .dispatch(crate::backend::Command::PanelWidth(id, width));
+            let changes = config::SavedPanelWidth {
+                width: (initial.width != width.width).then_some(width.width),
+                collapsed: (initial.collapsed != width.collapsed).then_some(width.collapsed),
+            };
+            self.backend.dispatch(crate::backend::Command::PanelWidth(id, changes));
         }
     }
     fn drag_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -1331,7 +1333,9 @@ impl ChatWindow {
             if drag.initial.collapsed && (event.position.x - drag.start).abs() < px(2.) {
                 drag.current.collapsed = false;
             }
-            self.finish_resize(drag.id, drag.current);
+            if drag.current != drag.initial {
+                self.finish_resize(drag.id, drag.initial, drag.current);
+            }
             cx.notify();
         }
     }

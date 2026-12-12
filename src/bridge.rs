@@ -1913,6 +1913,12 @@ pub fn account(
                     password: if args.len() > 3 { Some(arg(3)?) } else { None } },
                 "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
+                "RoomList.panelSize" => Command::RoomListWidth(if args.len() > 1 {
+                    Some(u32::try_from(args.integer(1)?).map_err(|_| HostError::new("invalid room list width"))?)
+                } else { None }),
+                "RoomList.isPanelCollapsed" => Command::RoomListCollapsed(if args.len() > 1 {
+                    Some(args.boolean(1)?)
+                } else { None }),
                 "ircDisplayNameWidth" => Command::IrcDisplayNameWidth {
                     room: arg(1)?,
                     width: if args.len() > 2 {

@@ -48,6 +48,8 @@ const settings = [
   ["ctrlFForSearch", "ctrlFForSearch"],
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
   ["RoomList.showSections", "RoomList.showSections"],
+  ["RoomList.panelSize", "RoomList.panelSize"],
+  ["RoomList.isPanelCollapsed", "RoomList.isPanelCollapsed"],
   ["RoomList.preferredSorting", "RoomList.preferredSorting"],
   ["RoomList.showMessagePreview", "RoomList.showMessagePreview"],
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
@@ -123,6 +125,9 @@ export class SettingsExplorer {
           const room = scope === "roomDevice" ? this.room : "";
           if (value === null) await perform(name, room);
           else await perform(name, room, value);
+        } else if (name === "RoomList.panelSize" || name === "RoomList.isPanelCollapsed") {
+          if (value === null) await perform(name);
+          else await perform(name, value);
         } else if (name === "crawlerSleepTime") {
           if (value === null) await perform("crawlerDelay");
           else await perform("crawlerDelay", stored);
@@ -176,7 +181,9 @@ export class SettingsExplorer {
       const badges = this.setting[0] === "Notifications.alwaysShowBadgeCounts";
       const definition = this.definitions[this.setting[0]];
       const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
-      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition?.default ?? !badges)))
+      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition ? definition.default : !badges)))
+        .when(this.setting[0] === "RoomList.panelSize" && !definition.locked, el => el.child(label(`Expanded width in pixels, from ${definition.minimum} to ${definition.maximum}. Use null for the layout width.`)))
+        .when(this.setting[0] === "RoomList.isPanelCollapsed", el => el.child(label("Narrow windows collapse the room list temporarily without changing this choice.")))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
         .when(this.setting[0] === "deviceNotificationsEnabled", el => el.child(label("This controls banners and sounds for this session. Other sessions can also change it.")))

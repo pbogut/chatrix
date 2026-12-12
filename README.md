@@ -198,6 +198,8 @@ The settings explorer takes `fontSizeDelta` in pixels relative to 16 px. For exa
 
 Set `theme` for the account or this device in the explorer. While **Match system theme** is on, Chatrix remembers that choice and follows the desktop. Turn matching off to see the saved palette. Reset `use_system_theme` to follow the desktop again.
 
+Drag the room list divider to resize it. Double-click to collapse the list and click the arrow to reopen it. The settings explorer lets you reset `RoomList.panelSize` and `RoomList.isPanelCollapsed` separately on this device. Enter `null` for the width to follow `layout.json` again. The shipped layout uses 372 pixels and allows 200 to 372.
+
 In the IRC layout, drag the divider between sender names and message text. Each room remembers its width on this device. Double-click to use the device default. In the settings explorer, set `ircDisplayNameWidth` to 20 through 600 pixels for this device or a single room. Enter `null` to remove that override. The built-in width is 80 pixels.
 
 **Preferences > Set timezone** changes the clocks and date dividers on this device. To share the zone with people who can read your Matrix profile, turn on **Publish timezone on public profile**. Turning it off removes the public timezone and keeps your local clock.

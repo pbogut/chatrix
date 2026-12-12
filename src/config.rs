@@ -564,16 +564,33 @@ pub struct Node {
     pub kind: Kind,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq)]
 pub struct Resize {
     pub min: f32,
     pub max: f32,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct PanelWidth {
     pub width: f32,
     pub collapsed: bool,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+pub struct SavedPanelWidth {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collapsed: Option<bool>,
+}
+
+impl SavedPanelWidth {
+    pub fn resolve(self, default: f32, range: Resize) -> PanelWidth {
+        PanelWidth {
+            width: self.width.unwrap_or(default).clamp(range.min, range.max),
+            collapsed: self.collapsed.unwrap_or(false),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq)]
@@ -630,6 +647,25 @@ pub struct Content {
 }
 
 impl Node {
+    pub fn room_list_size(&self) -> Option<(f32, Resize)> {
+        let children = match &self.kind {
+            Kind::Block { .. } => return None,
+            Kind::Row { children } | Kind::Column { children } => children,
+        };
+        for child in children {
+            if matches!(self.kind, Kind::Row { .. }) && child.id == "rooms"
+                && child.when != Some(VisibleWhen::RoomDetails)
+                && let (Some(Size::Px { px }), Some(range)) = (child.size, child.resize)
+            {
+                return Some((px, range));
+            }
+            if let Some(size) = child.room_list_size() {
+                return Some(size);
+            }
+        }
+        None
+    }
+
     pub fn has_condition(&self, condition: VisibleWhen) -> bool {
         self.when == Some(condition)
             || match &self.kind {
@@ -723,7 +759,7 @@ pub struct Selection {
     pub space: String,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub space_tree_overrides: BTreeSet<Vec<String>>,
-    pub widths: BTreeMap<String, PanelWidth>,
+    pub widths: BTreeMap<String, SavedPanelWidth>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub room_panels: BTreeMap<String, SavedRoomPanel>,
 }

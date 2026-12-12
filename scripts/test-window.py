@@ -4307,8 +4307,8 @@ with ExitStack() as cleanup:
         alice.see("AshTree", left=440)
         assert alice.selected() == ROOM
         print("PASS: Ctrl+. reopened People and returned focus to the same draft. Ctrl+/ from the composer opened keyboard settings.", flush=True)
-        def sidebar_end():
-            bounds = alice.accessible_controls("--splitter-bounds", "Resize rooms").strip()
+        def sidebar_end(device=alice):
+            bounds = device.accessible_controls("--splitter-bounds", "Resize rooms").strip()
             if bounds:
                 x, _, width, _ = json.loads(bounds)
                 return x + width
@@ -4401,6 +4401,78 @@ with ExitStack() as cleanup:
         alice.see("BookmarkHere", left=335)
         assert alice.selected() == outside
         print("PASS: opening room info from the header and closing it kept the same archive message at the same height and restored typing to the draft.", flush=True)
+        alice.enable_device_tools()
+        width_key, collapse_key = "RoomList.panelSize", "RoomList.isPanelCollapsed"
+        alice.edit_device_only(collapse_key, True, "true")
+        until("collapsed by the explorer", lambda: sidebar_end() == 84)
+        alice.edit_device_only(width_key, 314, 314, invalid=199, error_word="integer")
+        assert sidebar_end() == 84 and sidebar_end(laptop) == 440
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        until("collapsed after restart", lambda: sidebar_end() == 84)
+        alice.edit_device_only(collapse_key, None, "false")
+        until("new width restored after expansion", lambda: sidebar_end() == 382)
+        alice.see("BookmarkHere", left=382)
+        alice.edit_device_only(width_key, None, 372)
+        until("default room list width", lambda: sidebar_end() == 440)
+        selection = alice.data / alice.session()["store"] / "selection.json"
+        widths = json.loads(selection.read_text())["widths"]
+        assert "rooms" not in widths and "members" in widths
+        print("PASS: the explorer rejected 199 px and saved 314 px while collapsed. Restart kept the list closed. Resetting collapse revealed 314 px and resetting width restored 372 px. The other device and draft stayed intact.", flush=True)
+        alice.xdo("mousemove", "--window", alice.window, 437, 360, "click", "--repeat", 2, 1)
+        until("collapsed at inherited width", lambda: sidebar_end() == 84)
+        alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
+        until("reopened at inherited width", lambda: sidebar_end() == 440)
+        assert json.loads(selection.read_text())["widths"]["rooms"] == {"collapsed":False}
+        custom = json.loads(original_layout)
+        rooms = next(n for n in custom["children"] if n["id"] == "rooms")
+        rooms["size"]["px"] = 310
+        rooms["resize"] = {"min":240, "max":340}
+        layout.write_text(json.dumps(custom))
+        until("personal room list width", lambda: sidebar_end() == 378)
+        alice.press_button("Quick settings")
+        alice.press_button("Developer tools")
+        alice.press_button("Settings explorer")
+        alice.press_button(width_key)
+        alice.press_button("Edit Device")
+        alice.click("JSON", dy=34)
+        alice.xdo("key", "ctrl+a", "type", "275")
+        backup = selection.with_suffix(".backup")
+        selection.rename(backup)
+        selection.mkdir()
+        try:
+            alice.press_button("Save setting value")
+            alice.see("panel")
+            alice.button_bounds("Cancel setting edit")
+        finally:
+            selection.rmdir()
+            backup.rename(selection)
+        alice.press_button("Cancel setting edit")
+        until("failed save kept inherited width", lambda: "Value: 310" in json.loads(alice.accessible_controls("--status")))
+        alice.press_button("Close")
+        assert sidebar_end() == 378
+        print("PASS: when the device store rejected the save, the editor stayed open and cancelling kept the inherited 310 px width.", flush=True)
+        alice.edit_device_only(width_key, 285, 285, invalid=350, error_word="integer")
+        until("device width within custom limits", lambda: sidebar_end() == 353)
+        alice.edit_device_only(width_key, None, 310)
+        until("personal default restored", lambda: sidebar_end() == 378)
+        del rooms["resize"]
+        layout.write_text(json.dumps(custom))
+        until("fixed room list", lambda: sidebar_end() is None)
+        alice.press_button("Quick settings")
+        alice.press_button("Developer tools")
+        alice.press_button("Settings explorer")
+        for key in [width_key, collapse_key]:
+            alice.press_button(key)
+            alice.button_bounds("Back to settings list")
+            assert "Edit Device" not in json.loads(alice.accessible_controls())
+            alice.press_button("Back to settings list")
+        alice.press_button("Close")
+        layout.write_text(original_layout)
+        until("shipped width restored", lambda: sidebar_end() == 440)
+        alice.see("BookmarkHere", left=440)
+        print("PASS: the explorer followed the personal layout's 240 to 340 px limits and reset to 310 px. Removing the divider locked both editors. Restoring the layout brought back the original width.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--keyboard"]:
         alice.click("Close", left=800)

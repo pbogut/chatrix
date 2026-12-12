@@ -297,6 +297,7 @@ pub struct State {
     pub room_panel: Option<RoomPanel>,
     pub has_room_panel: bool,
     pub has_widget_panel: bool,
+    room_list_size: Option<(f32, crate::config::Resize)>,
     pub pinned_rows: Rows,
     pub room_widgets: Option<widgets::RoomWidgets>,
     pub threads: threads::ThreadPage,
@@ -370,6 +371,16 @@ pub enum RoomPanel {
 }
 
 impl State {
+    fn saved_selection(&self) -> SavedSelection {
+        SavedSelection {
+            selection: self.selection.clone(),
+            preview: match &self.room_list_page {
+                RoomListPage::LinkedRoom(link) => Some(link.clone()),
+                _ => None,
+            },
+        }
+    }
+
     fn sends_typing(&self) -> bool {
         !self.appearance.dont_send_typing
             .or(self.preferences.dont_send_typing)
@@ -552,6 +563,21 @@ impl State {
             });
         }
         let inspected = room.and_then(|id| self.rooms.iter().find(|r| r.id == id));
+        let saved = self.selection.widths.get("rooms").copied().unwrap_or_default();
+        let size = self.room_list_size.map(|(default, range)| saved.resolve(default, range));
+        let reason = "The current layout has no resizable room list.";
+        settings["RoomList.panelSize"] = json!({
+            "type":"integer", "scopes":["device"], "default":null,
+            "minimum":self.room_list_size.map(|(_, range)| range.min.ceil()),
+            "maximum":self.room_list_size.map(|(_, range)| range.max.floor()),
+            "device":saved.width, "effective":size.map(|size| size.width),
+            "locked":size.is_none(), "lockReason":reason,
+        });
+        settings["RoomList.isPanelCollapsed"] = json!({
+            "type":"boolean", "scopes":["device"], "default":false,
+            "device":saved.collapsed, "effective":saved.collapsed.unwrap_or(false),
+            "locked":size.is_none(), "lockReason":reason,
+        });
         settings["ircDisplayNameWidth"] = self.appearance.irc_width_setting(inspected.map(|r| r.id.as_str()));
         settings["Spaces.showPeopleInSpace"] = space_people::SpacePeople::setting(
             inspected.and_then(|r| r.space_people.as_ref()),
@@ -588,7 +614,9 @@ enum Event {
 pub enum Command {
     DismissSessionReminder { device: String, reminder: SessionReminder, later: bool },
     OpenHome,
-    PanelWidth(String, crate::config::PanelWidth),
+    PanelWidth(String, crate::config::SavedPanelWidth),
+    RoomListWidth(Option<u32>),
+    RoomListCollapsed(Option<bool>),
     IrcDisplayNameWidth { room: String, width: Option<u16>, require_open: bool },
     ShowRoomPanel(Option<RoomPanel>),
     OpenRoomWidget(String, matrix_sdk::ruma::OwnedEventId),
@@ -902,10 +930,11 @@ impl Backend {
             s.narrow_navigation = true;
         });
     }
-    pub fn set_panel_availability(&self, available: bool, widget: bool) {
+    pub fn set_panel_availability(&self, available: bool, widget: bool, rooms: Option<(f32, crate::config::Resize)>) {
         let mut state = self.state.write().unwrap();
-        if state.has_widget_panel != widget {
+        if state.has_widget_panel != widget || state.room_list_size != rooms {
             state.has_widget_panel = widget;
+            state.room_list_size = rooms;
             let _ = self.wake.try_send(());
         }
         if state.has_room_panel == available {
@@ -2049,12 +2078,24 @@ impl Actor {
                 let settings = crate::appearance::Appearance::change_irc_width(&account.directory, room, width)?;
                 self.handle.edit(|s| s.appearance = settings);
             }
-            Command::PanelWidth(id, width) => {
-                self.handle.edit(|s| {
-                    s.selection.widths.insert(id, width);
-                });
-                self.save_selection()?;
-            }
+            Command::PanelWidth(id, changes) => self.save_panel_width(&id, |saved, _| {
+                saved.width = changes.width.or(saved.width);
+                saved.collapsed = changes.collapsed.or(saved.collapsed);
+                Ok(())
+            })?,
+            Command::RoomListWidth(width) => self.save_panel_width("rooms", |saved, state| {
+                let (_, range) = state.room_list_size.context("no resizable room list")?;
+                let width = width.map(|w| w as f32);
+                ensure!(width.is_none_or(|w| (range.min..=range.max).contains(&w)),
+                    "room list width is outside the layout's resize range");
+                saved.width = width;
+                Ok(())
+            })?,
+            Command::RoomListCollapsed(choice) => self.save_panel_width("rooms", |saved, state| {
+                ensure!(state.room_list_size.is_some(), "no resizable room list");
+                saved.collapsed = choice;
+                Ok(())
+            })?,
             Command::SetPin(room, event, pin) => self.set_pin(&room, &event, pin).await?,
             Command::ChangePassword(current, new) => account.change_password(current, new).await?,
             Command::RoomKeys {
@@ -3323,22 +3364,30 @@ impl Actor {
             }
         });
     }
+    fn save_panel_width(&self, id: &str, change: impl FnOnce(&mut crate::config::SavedPanelWidth, &State) -> Result<()>) -> Result<()> {
+        let state = self.handle.state.read().unwrap();
+        let mut next = state.saved_selection();
+        let size = next.selection.widths.entry(id.into()).or_default();
+        change(size, &state)?;
+        if size.width.is_none() && size.collapsed.is_none() {
+            next.selection.widths.remove(id);
+        }
+        self.write_selection(&next).context("Could not save the panel size")?;
+        drop(state);
+        self.handle.edit(|s| s.selection.widths = next.selection.widths);
+        Ok(())
+    }
     fn save_selection(&self) -> Result<()> {
+        self.write_selection(&self.handle.state.read().unwrap().saved_selection())
+    }
+    fn write_selection(&self, saved: &SavedSelection) -> Result<()> {
         let path = self
             .account
             .as_ref()
             .unwrap()
             .directory
             .join("selection.json");
-        let state = self.handle.state.read().unwrap();
-        let saved = SavedSelection {
-            selection: state.selection.clone(),
-            preview: match &state.room_list_page {
-                RoomListPage::LinkedRoom(link) => Some(link.clone()),
-                _ => None,
-            },
-        };
-        write_file(&path, &serde_json::to_vec(&saved)?)
+        write_file(&path, &serde_json::to_vec(saved)?)
     }
     async fn select(&mut self, id: &str) -> Result<()> {
         if self.timeline(id).is_err() {
