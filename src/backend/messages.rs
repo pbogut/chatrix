@@ -529,11 +529,14 @@ impl Actor {
                     !target.is_space() && target.state() == matrix_sdk::RoomState::Joined,
                     "choose a joined chat room"
                 );
+                if target.encryption_state().is_unknown() {
+                    target.request_encryption_state().await?;
+                }
+                let power = target.power_levels().await?;
                 ensure!(
-                    target
-                        .power_levels()
-                        .await?
-                        .user_can_send_message(target.own_user_id(), content.event_type()),
+                    super::room_access::can_send_messages(&target, &power)
+                        && (super::room_access::RoomAccess::encryption(&target) == Some(true)
+                            || power.user_can_send_message(target.own_user_id(), content.event_type())),
                     "your role cannot send to this room"
                 );
                 target.send_queue().send(content).await?;

@@ -186,9 +186,10 @@ def run(alice, bob, until, server):
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: cancelled reporting a reply with Ignore sender selected, then reported without ignoring. Synapse stored the reply ID and reason.", flush=True)
     thread_menu("Forward")
-    alice.click("Encrypted", left=800)
+    x, y, w, h = alice.button_bounds("Send: Encrypted workshop", 800, 1120)
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     bob.see("fern", left=440, right=800)
-    alice.see("Queued", left=800)
+    alice.button_bounds("Queued: Encrypted workshop", 800, 1120)
     close_thread_prompt("Cancel thread Forward")
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: Bob received the forwarded thread reply in the encrypted workshop. Alice stayed in the DM thread with her room draft.", flush=True)
@@ -206,7 +207,7 @@ def run(alice, bob, until, server):
     assert reply_id not in before
     from session_record_journey import account_data
     def read_pins(content=None):
-        return account_data(server, session, "im.vector.room.read_pins", content, room=alice.selected())
+        return account_data(server, alice.session()["session"], "im.vector.room.read_pins", content, room=alice.selected())
     keep = {"org.example.ext":{"enabled":True}}
     read_pins({"event_ids":[first], **keep})
     def thread_badge():

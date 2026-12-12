@@ -427,7 +427,7 @@ export default class Timeline extends View {
         }))
         .when(!!this.error, el => el.child(this.error));
     }
-    if (this.mode === "Forward") return panel.child(this.forwardPicker.render(colors));
+    if (this.mode === "Forward") return panel.child(this.forwardPicker.render(colors, close));
     if (this.mode === "Reported") return panel.child("Report sent to the homeserver")
       .when(!!this.error, el => el.child("Could not ignore this sender: " + this.error));
     return panel

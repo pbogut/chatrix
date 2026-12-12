@@ -185,8 +185,10 @@ def run(app, server, until, cleanup):
     app.button_bounds("Forward")
     snapshot("pin-actions")
     app.xdo("key", "End", "Up", "Return")
-    app.click("DM", left=800)
-    app.see("Queued", left=800)
+    app.focus_button("Send: Workshop DM")
+    app.xdo("key", "Return")
+    app.button_bounds("Queued: Workshop DM")
+    assert app.accessible_controls("--can-press", "Queued: Workshop DM").strip() == "false"
     app.press_button("Cancel")
 
     def linden_events():

@@ -1855,6 +1855,33 @@ with ExitStack() as cleanup:
             alice.click("bob", buttons=True)
             alice.click(label, buttons=True)
             alice.click("Cancel" if cancel else "Confirm", buttons=True)
+        bob.click("DM", left=70, right=438)
+        welcome = bob.see("Welcome", left=440)
+        bob.xdo("mousemove", "--window", bob.window, int(welcome["left"]) + 4, int(welcome["top"]) + 4, "click", 3)
+        bob.press_button("Forward")
+        bob.button_bounds("Send: Encrypted workshop")
+        bob.xdo("type", "Encrypted")
+        until("filtered out the DM", lambda: "Open room: Workshop DM" not in json.loads(bob.accessible_controls()))
+        original = state(alice, ROOM, "m.room.power_levels")
+        state(alice, ROOM, "m.room.power_levels", {**original, "events":{**original["events"], "m.room.encrypted":50}})
+        denied = "You don't have permission to do this: Encrypted workshop"
+        x, y, w, h = bob.button_bounds(denied)
+        assert bob.accessible_controls("--can-press", denied).strip() == "false"
+        bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+        bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/forward-restricted.png")
+        state(alice, ROOM, "m.room.power_levels", original)
+        bob.button_bounds("Send: Encrypted workshop")
+        x, y, w, h = bob.button_bounds("Open room: Encrypted workshop")
+        bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+        until("opened the destination", lambda: bob.selected() == ROOM)
+        assert "Queued: Encrypted workshop" not in json.loads(bob.accessible_controls())
+        url = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/messages?dir=b&limit=30"
+        with urlopen(Request(url, headers={"Authorization":"Bearer " + alice.session()["session"]["access_token"]})) as response:
+            assert not any(e["type"] == "m.room.encrypted" and e["sender"] == "@bob:chatrix.test"
+                           for e in json.load(response)["chunk"])
+        if "Info" not in json.loads(bob.accessible_controls()):
+            bob.open_room_people()
+        print("PASS: filtering Forward kept the encrypted destination. Revoking permission disabled Send. Clicking the room name after restoration opened the room without forwarding.", flush=True)
         alice.send("Peony")
         bob.see("Peony", left=440)
         bob.type_message("PeonyDraft", left=440, right=800)
@@ -1991,8 +2018,10 @@ with ExitStack() as cleanup:
         print("PASS: cancelling a group promotion left both roles alone. A stale selection changed neither role; retry promoted both members and preserved other power levels.", flush=True)
         alice.click("chat")
         alice.click("Lab", right=70)
-        space = until("Lab selection saved", lambda:
-            json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"])
+        def selected_lab():
+            space = json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
+            return space if space.startswith("!") else None
+        space = until("Lab selection saved", selected_lab)
         alice.space_menu("Space settings")
         alice.click("Roles")
         change_role("Moderator")
@@ -6979,6 +7008,8 @@ with ExitStack() as cleanup:
             print("PASS: Reset device appearance removed the local image override, restored the deployment's large image and kept FernDraft.", flush=True)
             sys.exit(0)
         if element_messages:
+            until("Element opened the encrypted workshop", lambda:
+                  (Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "element-room.png").exists(), timeout=90)
             alice.see("Petals", left=440, right=800)
             def spoiler_words():
                 return {w["text"] for w in alice.words() if 440 < int(w["left"]) < 800}
@@ -7112,8 +7143,8 @@ with ExitStack() as cleanup:
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
             alice.press_button("Forward")
-            alice.click("DM", left=800)
-            alice.see("Queued", left=800)
+            alice.press_button("Send: Workshop DM")
+            alice.button_bounds("Queued: Workshop DM", 800, 1120)
             alice.press_button("Cancel thread Forward")
             alice.press_button("Close")
             until("room composer expanded after closing the thread", lambda:
@@ -7371,10 +7402,9 @@ with ExitStack() as cleanup:
             y, x = divmod(index, 1120)
             alice.xdo("mousemove", "--window", alice.window, x + 3, y + 3, "click", 3)
             alice.click("Forward", left=440)
-            alice.click("destination", left=440)
             alice.xdo("type", "Encrypted workshop")
-            alice.click("here", left=440)
-            alice.see("Queued", left=440)
+            alice.press_button("Send: Encrypted workshop")
+            alice.button_bounds("Queued: Encrypted workshop", 440, 1120)
             alice.all_rooms()
             alice.click("Encrypted", left=70, right=438)
             alice.see("voice", left=440)

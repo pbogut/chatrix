@@ -187,7 +187,6 @@ export default class Members extends View {
       if (row.message) actions.push(["Forward", "forward", cx => {
         const forward = new ForwardPicker(room.id, row.id);
         this.pinAction = {room:room.id, id:row.id, forward};
-        forward.search.focus();
         cx.notify();
       }]);
       if ((row.message || row.poll) && (row.own ? room.canRedactOwn : room.canRedactOthers)) {
@@ -825,7 +824,9 @@ export default class Members extends View {
               .child(Button.new("ignore-reported").accessibility_label("Ignore sender: " + (this.threadMenu.ignore ? "on" : "off"))
                 .p(6).cursor_pointer().on_click((_, cx) => { this.threadMenu.ignore = !this.threadMenu.ignore; cx.notify(); })
                 .child(this.threadMenu.ignore ? "✓ Ignore sender" : "Ignore sender")))
-             .when(prompt === "Forward", bar => bar.child(this.threadMenu.forward.render(colors)))
+             .when(prompt === "Forward", bar => bar.child(this.threadMenu.forward.render(colors, cx => {
+               this.threadMenu = null; cx.notify();
+             })))
              .when(prompt === "Vote" && !!target.poll, bar => {
                const menu = this.threadMenu;
                return bar.child(voteChoices(target.poll, menu.choices, (label, action) =>
@@ -1014,7 +1015,7 @@ export default class Members extends View {
           .text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))
         .when(!!action, el => el.child(v_flex().flex_none().p(12).gap(8).bg(colors.eventCard)
           .key_context("PinAction").on_action("cancel-pin-action", (_, cx) => dismiss(cx))
-          .when(!!action.forward, box => box.child(action.forward.render(colors)))
+          .when(!!action.forward, box => box.child(action.forward.render(colors, dismiss)))
           .when(!!action.reason, box => box.child(div().font_semibold().child(t("Delete this message?")))
             .child(Textarea.new(action.reason).h(62).px(6).bg(colors.field)))
           .child(h_flex().justify_end().gap(8)
