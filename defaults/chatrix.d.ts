@@ -101,6 +101,8 @@ declare module "chatrix" {
     /** Display name for the preview prefix, including own emotes. Null for ordinary own messages. */
     previewSender: string | null;
     previewEmote: boolean;
+    /** A newer reaction to a cached message. A null sender means you reacted. */
+    previewReaction: {sender: string | null; key: string; message: string} | null;
     canManageChildren: boolean; canInvite: boolean; canInviteByEmail: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; muted: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }

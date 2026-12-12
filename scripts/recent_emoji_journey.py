@@ -1,5 +1,6 @@
 """Use the room and thread emoji pickers and compare their account history in Element."""
 import json
+import os
 import time
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -10,9 +11,14 @@ EVENT = "m.recent_emoji"
 LEGACY = "io.element.recent_emoji"
 
 
-def element(page, server, session):
+def element(page, server, session, shot):
     from playwright.sync_api import expect
 
+    page.get_by_role("button", name="Room Options", exact=True).press("Enter")
+    page.get_by_role("menuitemcheckbox", name="Show message previews").press("Enter")
+    page.keyboard.press("Escape")
+    item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
+    expect(item).to_contain_text("bob: Aster")
     button = page.get_by_role("button", name="Emoji", exact=True)
     bounds = button.bounding_box()
     assert (bounds["width"], bounds["height"]) == (26, 26), bounds
@@ -27,6 +33,19 @@ def element(page, server, session):
     else:
         raise AssertionError("Element did not publish the rocket selection")
     print("PASS: Element opened Chatrix's frequent emoji in order and incremented the rocket count.", flush=True)
+    page.keyboard.press("Escape")
+    expect(recent).to_be_hidden()
+    room = quote(os.environ["CHATRIX_TEST_ROOM"], safe="")
+    relation = {"rel_type":"m.annotation", "event_id":os.environ["CHATRIX_REACTION_TARGET"], "key":"🌻"}
+    request = Request(server + f"/_matrix/client/v3/rooms/{room}/send/m.reaction/sunflower",
+                      headers={"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"},
+                      method="PUT", data=json.dumps({"m.relates_to":relation}).encode())
+    with urlopen(request, timeout=10) as response:
+        assert json.load(response)["event_id"]
+    expect(item).to_contain_text("reacted")
+    shot("reaction-preview")
+    print("Element reaction preview:", item.inner_text(), flush=True)
+    expect(item).to_contain_text("You reacted 🌻 to Aster")
 
 
 def chatrix(alice, server, until, open_element):
@@ -89,10 +108,22 @@ def chatrix(alice, server, until, open_element):
     data = account_data(server, session, EVENT)
     assert data == {"other":"keep", "recent_emoji":[{"emoji":"🚀","total":3}, {"emoji":"🌻","total":4}]}, data
     assert account_data(server, session, LEGACY) == legacy
-    assert open_element("--recent-emoji", CHATRIX_TEST_ROOM=alice.selected()).wait(timeout=120) == 0
+    bob = peer_login(server)
+    path = "rooms/" + quote(alice.selected(), safe="")
+    target = bob(path + "/send/m.room.message/aster", {"msgtype":"m.text", "body":"Aster"})["event_id"]
+    alice.press_button("Room Options")
+    alice.press_button("Show message previews: off")
+    def sidebar():
+        return {r["text"] for r in alice.words(enlarged=True, region=(68, 438))}
+    until("Aster before reacting", lambda: {"bob:", "Aster"} <= sidebar())
+    assert open_element("--recent-emoji", CHATRIX_TEST_ROOM=alice.selected(), CHATRIX_REACTION_TARGET=target).wait(timeout=120) == 0
+    until("reaction from Element", lambda: {"You", "reacted", "Aster"} <= sidebar())
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-reaction-preview.png")
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     alice.start()
+    until("own reaction after restart", lambda: {"You", "reacted", "Aster"} <= sidebar())
+    print("PASS: both lists showed You reacted to Aster. The reaction survived restart.", flush=True)
     alice.press_button("Choose room emoji")
     def displayed():
         def left(name):
@@ -105,30 +136,28 @@ def chatrix(alice, server, until, open_element):
     until("picked favourite stays unique", lambda: account_data(server, session, EVENT).get("recent_emoji") ==
           [{"emoji":"🚀","total":5}, {"emoji":"🌻","total":4}])
     print("PASS: Chatrix merged the legacy counts, inserted a sunflower at the room cursor and sent a rocket in a thread. Element's choice broke the tie after restart.", flush=True)
-    def peer(path, body=None, method=None, token=None, version="v3"):
-        req = Request(server + "/_matrix/client/" + version + "/" + path,
-                      data=None if body is None else json.dumps(body).encode(), method=method,
-                      headers={"Content-Type":"application/json", **({"Authorization":"Bearer " + token} if token else {})})
-        with urlopen(req, timeout=10) as response:
-            return json.load(response)
-    bob = peer("login", {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"bob"},
-                         "password":"chatrix-test-password"})["access_token"]
-    path = "rooms/" + quote(alice.selected(), safe="")
-    event = peer(path + "/send/m.room.message/coneflower", {"msgtype":"m.text", "body":"Coneflower"}, "PUT", bob)["event_id"]
+    event = bob(path + "/send/m.room.message/coneflower", {"msgtype":"m.text", "body":"Coneflower"})["event_id"]
     def react():
         target = alice.see("Coneflower", left=440)
         alice.xdo("mousemove", "--window", alice.window, int(target["left"]) + 4, int(target["top"]) + 4, "click", 3)
         alice.click("React", left=440)
     def hearts():
-        events = peer(path + "/relations/" + quote(event, safe="") + "/m.annotation/m.reaction", token=bob, version="v1")["chunk"]
+        events = bob(path + "/relations/" + quote(event, safe="") + "/m.annotation/m.reaction", version="v1")["chunk"]
         return [r for r in events if r["sender"] == session["user_id"] and r["content"]["m.relates_to"]["key"] == "❤️"]
     react()
     alice.press_button("React with red heart")
     until("Bob received one heart on Coneflower", lambda: len(hearts()) == 1)
     until("Alice closed the reaction picker", lambda: "Emoji category: Flags" not in json.loads(alice.accessible_controls()))
+    until("reaction on Coneflower", lambda: {"You", "reacted", "Coneflower"} <= sidebar())
     react()
     alice.press_button("Remove red heart")
     until("Bob saw the heart removed", lambda: not hearts())
+    until("message preview restored", lambda: {"bob:", "Coneflower"} <= sidebar() and "reacted" not in sidebar())
+    bob(path + "/send/m.reaction/older", {"m.relates_to":{"rel_type":"m.annotation", "event_id":target, "key":"🌷"}})
+    until("Bob reacted to an older message", lambda: {"bob", "reacted", "Aster"} <= sidebar())
+    bob(path + "/redact/" + quote(target, safe="") + "/remove", {})
+    until("redacting the target restored Coneflower", lambda: {"bob:", "Coneflower"} <= sidebar() and "reacted" not in sidebar())
+    print("PASS: removing the heart and redacting the target of Bob's later reaction each restored Coneflower.", flush=True)
     counts = account_data(server, session, EVENT)["recent_emoji"]
     assert counts == [{"emoji":"❤️","total":1}, {"emoji":"🚀","total":5}, {"emoji":"🌻","total":4}], counts
     print("PASS: selecting the heart added a reaction on Bob's message. The picker marked it for removal; removing it cleared Bob's reaction count and kept a single use in account history.", flush=True)
@@ -162,3 +191,17 @@ def chatrix(alice, server, until, open_element):
     until("legacy emoji after reset", lambda: choice("frequently used rocket") and choice("frequently used sunflower"))
     assert not choice("frequently used cherries")
     print("PASS: the explorer rejected duplicate emoji and a negative total. Cherries survived restart. Reset restored the legacy counts and kept unrelated data.", flush=True)
+
+
+def peer_login(server):
+    headers = {"Content-Type":"application/json"}
+    def peer(path, body=None, version="v3", method=None):
+        req = Request(server + "/_matrix/client/" + version + "/" + path, headers=headers,
+                      data=None if body is None else json.dumps(body).encode(),
+                      method=method or ("PUT" if body is not None else "GET"))
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
+    login = peer("login", {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"bob"},
+                           "password":"chatrix-test-password"}, method="POST")
+    headers["Authorization"] = "Bearer " + login["access_token"]
+    return peer

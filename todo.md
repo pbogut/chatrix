@@ -334,6 +334,8 @@ Element showed `bob: Welcome` even in the two-person DM. Its room name and previ
 
 `--polls` checks incoming and outgoing questions in the room list. Neither the fallback nor the answers appeared. Ending the poll and restarting kept Supper visible. `--stickers` checks the Marigold description in the list and the sticker image in the DM.
 
+`--recent-emoji` captured "You reacted 🌻 to Aster" in both lists. Removing a heart and redacting an older message that Bob reacted to each restored Coneflower. The reaction preview uses the room cache and leaves SDK activity timestamps alone. `--previews` showed Dogwood after the edit, without the quote or spoiler. `--privacy` hid the reaction to Campion when Alice ignored Bob.
+
 The open room keeps its position within its section while other rooms change order. Opening another room, switching spaces, moving the room between sections or filtering it out releases that position. The position belongs to the room-list mod, so each device can keep a different room in place.
 
 Hovering or focusing a joined room shows More Options and Notification options in place of its badge. `--keyboard` tabs through both controls in the shipped and personal lists. `--room-notifications` opens each menu with a pointer and mutes a DM without switching away from the workshop draft.

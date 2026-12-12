@@ -1152,7 +1152,7 @@ export default class Rooms extends View {
     const nameHeight = 1.5 * (15 + fontDelta);
     const previewHeight = 1.5 * (13 + fontDelta);
     const roomHeight = room => Math.max(compact ? 38 : 44,
-      nameHeight + (messagePreviews && room?.preview ? previewHeight : 0));
+      nameHeight + (messagePreviews && (room?.preview || room?.previewReaction) ? previewHeight : 0));
     const rowHeight = visible[revealIndex]?.key ? 44 : roomHeight(visible[revealIndex]) + (compact ? 0 : 8);
     const viewportFraction = this.scrollTarget?.center && this.listHeight
       ? Math.max(0, (1 - rowHeight / this.listHeight) / 2) : 0;
@@ -1237,7 +1237,10 @@ export default class Rooms extends View {
       const invited = invitedIds.has(r.id), failed = failures.has(r.id);
       const menu = (!invited || !guest) && (this.hoveredRoom === r.id || this.focusedItem === r.id || target?.id === r.id);
       const active = r.id === selected, bold = invited || showUnread(r);
-      const preview = !messagePreviews || !r.preview ? "" : !r.previewSender ? r.preview
+      const reaction = r.previewReaction;
+      const preview = !messagePreviews ? "" : reaction
+        ? t(reaction.sender ? "{sender} reacted {key} to {message}" : "You reacted {key} to {message}", reaction)
+        : !r.preview || !r.previewSender ? r.preview
         : r.previewEmote ? `* ${r.previewSender} ${r.preview}` : `${r.previewSender}: ${r.preview}`;
       const background = active ? colors.selected : menu ? colors.field : colors.panel;
       const count = r.muted ? 0 : Math.max(r.mentions || 0, r.notificationCount || 0);

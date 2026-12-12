@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     RoomState,
     ruma::{
-        OwnedEventId, OwnedServerName, RoomId, RoomOrAliasId, ServerName, UserId,
+        OwnedEventId, OwnedServerName, OwnedUserId, RoomId, RoomOrAliasId, ServerName, UserId,
         api::client::{
             directory::get_public_rooms_filtered,
             room::{Visibility, create_room},
@@ -40,8 +40,20 @@ pub struct Activity {
     preview: String,
     preview_sender: Option<String>,
     preview_emote: bool,
+    preview_reaction: Option<ReactionPreview>,
     #[serde(skip)]
-    preview_author: Option<matrix_sdk::ruma::OwnedUserId>,
+    preview_author: Option<OwnedUserId>,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+struct ReactionPreview {
+    key: String,
+    sender: Option<String>,
+    message: String,
+    #[serde(skip)]
+    reactor: OwnedUserId,
+    #[serde(skip)]
+    author: OwnedUserId,
 }
 
 impl super::State {
@@ -53,13 +65,19 @@ impl super::State {
         // A reveal in the timeline doesn't reveal anything in the sidebar.
         self.rooms.iter().map(|room| {
             let mut summary = json!(room);
-            if let Some(author) = &room.activity.preview_author
-                && (self.ignored_users.iter().any(|id| id == author.as_str())
-                    || self.hidden_by_policy(&room.id, author.as_str(), None))
-            {
+            let hidden = |author: &OwnedUserId| {
+                self.ignored_users.iter().any(|id| id == author.as_str())
+                    || self.hidden_by_policy(&room.id, author.as_str(), None)
+            };
+            if room.activity.preview_author.as_ref().is_some_and(hidden) {
                 summary["preview"] = json!("");
                 summary["previewSender"] = Value::Null;
                 summary["previewEmote"] = json!(false);
+            }
+            if let Some(reaction) = &room.activity.preview_reaction
+                && (hidden(&reaction.reactor) || hidden(&reaction.author))
+            {
+                summary["previewReaction"] = Value::Null;
             }
             summary
         }).collect()
@@ -83,12 +101,43 @@ impl Activity {
         }
     }
 
+    fn preview_text(kind: &str, content: &Value) -> (String, bool) {
+        let relation = &content["m.relates_to"];
+        let message = if relation["rel_type"] == "m.replace" {
+            &content["m.new_content"]
+        } else {
+            content
+        };
+        let preview = match kind {
+            "m.room.message" => {
+                crate::spoilers::room_list_preview(message, relation["m.in_reply_to"].is_object())
+            }
+            "m.sticker" => message["body"].as_str().unwrap_or_default().trim().to_owned(),
+            "org.matrix.msc3381.poll.start" => {
+                use matrix_sdk::ruma::events::poll::unstable_start::UnstablePollStartEventContent;
+                use serde::Deserialize;
+                UnstablePollStartEventContent::deserialize(content)
+                    .map(|poll| poll.poll_start().question.text.trim().to_owned())
+                    .unwrap_or_default()
+            }
+            "m.room.encrypted" => "Encrypted message".into(),
+            _ => String::new(),
+        };
+        let emote = kind == "m.room.message" && message["msgtype"] == "m.emote";
+        let text = preview.chars().take(160).map(|c| if c.is_whitespace() { ' ' } else { c }).collect();
+        (text, emote)
+    }
+
     pub(super) async fn read(room: &matrix_sdk::Room) -> Self {
         use matrix_sdk::latest_events::LatestEventValue::{
             LocalCannotBeSent, LocalHasBeenSent, LocalIsSending, Remote,
         };
         let latest = room.latest_event();
         let timestamp = latest.timestamp().map_or(0, |ts| ts.0.into());
+        let preview_reaction = match &latest {
+            Remote(event) => ReactionPreview::read(room, event).await,
+            _ => None,
+        };
         let (kind, content, sender) = match latest {
             Remote(event) => {
                 let raw = event.raw();
@@ -112,28 +161,7 @@ impl Activity {
             }
             _ => Default::default(),
         };
-        let relation = &content["m.relates_to"];
-        let message = if relation["rel_type"] == "m.replace" {
-            &content["m.new_content"]
-        } else {
-            &content
-        };
-        let preview = match kind.as_str() {
-            "m.room.message" => {
-                crate::spoilers::room_list_preview(message, relation["m.in_reply_to"].is_object())
-            }
-            "m.sticker" => message["body"].as_str().unwrap_or_default().trim().to_owned(),
-            "org.matrix.msc3381.poll.start" => {
-                use matrix_sdk::ruma::events::poll::unstable_start::UnstablePollStartEventContent;
-                use serde::Deserialize;
-                UnstablePollStartEventContent::deserialize(&content)
-                    .map(|poll| poll.poll_start().question.text.trim().to_owned())
-                    .unwrap_or_default()
-            }
-            "m.room.encrypted" => "Encrypted message".into(),
-            _ => String::new(),
-        };
-        let preview_emote = kind == "m.room.message" && message["msgtype"] == "m.emote";
+        let (preview, preview_emote) = Self::preview_text(&kind, &content);
         let preview_sender = if !preview.is_empty()
             && kind != "m.room.encrypted"
             && let Some(id) = sender.as_deref().filter(|id| preview_emote || *id != room.own_user_id())
@@ -154,12 +182,72 @@ impl Activity {
             preview_author: sender,
             preview_sender,
             preview_emote,
-            preview: preview
-                .chars()
-                .take(160)
-                .map(|c| if c.is_whitespace() { ' ' } else { c })
-                .collect(),
+            preview,
+            preview_reaction,
         }
+    }
+}
+
+impl ReactionPreview {
+    // Reactions aren't SDK latest events. Read only the newer end of the cache
+    // so they don't change room ordering or displace a pending local message.
+    async fn read(
+        room: &matrix_sdk::Room,
+        latest: &matrix_sdk::deserialized_responses::TimelineEvent,
+    ) -> Option<Self> {
+        use matrix_sdk::ruma::events::{reaction::ReactionEventContent, relation::RelationType};
+        let client = room.client();
+        let (cache, _handle) = client.event_cache()?.room(room.room_id()).await.ok()?;
+        let mut scanned = 0;
+        let (reactor, relation) = cache.rfind_map_event_in_memory_by(|event| {
+            scanned += 1;
+            if scanned > 50 || event.event_id() == latest.event_id() {
+                return Some(None);
+            }
+            if event.timestamp() < latest.timestamp()
+                || event.raw().get_field::<String>("type").ok()?? != "m.reaction"
+            {
+                return None;
+            }
+            let reaction = event.raw().get_field::<ReactionEventContent>("content").ok()??;
+            if reaction.relates_to.key.trim().is_empty() {
+                return None;
+            }
+            Some(Some((event.sender()?, reaction.relates_to)))
+        }).await.ok()?.flatten()?;
+        let (original, edits) = cache.find_event_with_relations(
+            &relation.event_id, Some(vec![RelationType::Replacement]),
+        ).await.ok()??;
+        let author = original.sender()?;
+        let kind = original.raw().get_field::<String>("type").ok()??;
+        let content = original.raw().get_field::<Value>("content").ok()??;
+        if content["m.relates_to"]["rel_type"] == "m.replace" || content.as_object()?.is_empty() {
+            return None;
+        }
+        let edit = edits.iter().rev().find(|edit| {
+            matrix_sdk::check_validity_of_replacement_events(
+                original.raw(), original.encryption_info().map(AsRef::as_ref),
+                edit.raw(), edit.encryption_info().map(AsRef::as_ref),
+            ).is_ok()
+        });
+        let content = match edit {
+            Some(edit) => edit.raw().get_field("content").ok()??,
+            None => content,
+        };
+        let (mut message, emote) = Activity::preview_text(&kind, &content);
+        if message.is_empty() || kind == "m.room.encrypted" {
+            return None;
+        }
+        if emote {
+            message = format!("* {} {message}", Activity::sender_name(room, &author).await);
+        }
+        let sender = if reactor == room.own_user_id() {
+            None
+        } else {
+            Some(Activity::sender_name(room, &reactor).await)
+        };
+        let key = relation.key.chars().take(160).filter(|c| !c.is_control()).collect();
+        Some(Self { key, sender, message, reactor, author })
     }
 }
 

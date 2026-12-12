@@ -485,7 +485,7 @@ def capture(root, output, mode):
                         return
                     if mode == "--recent-emoji":
                         from recent_emoji_journey import element
-                        element(page, server, session)
+                        element(page, server, session, shot)
                         return
                     if mode == "--sections":
                         from room_order_journey import element_sections

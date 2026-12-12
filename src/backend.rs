@@ -2123,6 +2123,18 @@ impl Actor {
                                     }
                                 }
                             });
+                        if !changed {
+                            // The SDK updates the event cache before yielding sync.
+                            // Reactions and their removal don't change its latest event.
+                            for (id, update) in &r.rooms.joined {
+                                if update.timeline.events.iter().any(|e| matches!(
+                                    e.raw().get_field::<String>("type").ok().flatten().as_deref(),
+                                    Some("m.reaction" | "m.room.redaction")
+                                )) {
+                                    let _ = tx.send(Event::RoomActivity(device.clone(), Some(id.clone())));
+                                }
+                            }
+                        }
                         first = false;
                         // A room rebuild reads the latest presence from the SDK store in one batch.
                         let presence = if changed { Default::default() } else { presence::parse(r.presence) };

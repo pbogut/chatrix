@@ -132,6 +132,8 @@ const polish = {
   "This room is a video room":"To jest pokój wideo",
   "This room is public":"Ten pokój jest publiczny",
   "Room preview":"Podgląd pokoju",
+  "You reacted {key} to {message}":"Twoja reakcja {key} na wiadomość: {message}",
+  "{sender} reacted {key} to {message}":"Reakcja {sender} {key} na wiadomość: {message}",
   "Public room":"Pokój publiczny",
   "New members see history":"Nowi uczestnicy widzą historię",
   "Anyone can see history":"Każdy może zobaczyć historię",
