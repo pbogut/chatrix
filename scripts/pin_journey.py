@@ -152,6 +152,8 @@ def run(app, server, until):
     extra = {"org.example.keep": {"nested": True}}
     put("/state/m.room.pinned_events", {"pinned": [second, first, third], **extra})
     until("pin changed during confirmation", lambda: banner("Linden"))
+    read_list = {"event_ids":[second, first, third], **keep}
+    until("all three pins recorded before clearing the list", lambda: seen() == read_list)
     app.press_button("Continue")
     app.see("changed", left=800)
     assert state() == {"pinned": [second, first, third], **extra}
@@ -212,6 +214,8 @@ def run(app, server, until):
         return False
 
     app.press_button("Close")
+    until("pin panel closed before restart", lambda: "Open menu" not in json.loads(app.accessible_controls()))
+    assert seen() == read_list, seen()
     # Leave a gap in sync: the earliest reply must come from thread pagination.
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
@@ -222,7 +226,7 @@ def run(app, server, until):
     pins(late, early)
     app.start()
     until("latest pinned reply", lambda: banner("Pear"))
-    assert seen() == {"event_ids":[second, first, third], **keep}
+    assert seen() == read_list, seen()
     app.press_button(newest)
     app.focus_button("Thread options")
     try:
@@ -302,7 +306,12 @@ def run(app, server, until):
     app.see("100", left=800)
     app.see("Juniper", left=800)
     snapshot("pin-limit")
-    app.xdo("mousemove", "--window", app.window, 975, 390, "click", "--repeat", 240, "--delay", 15, 5)
+    # X11 can coalesce wheel events while the lazy list measures new rows.
+    app.xdo("mousemove", "--window", app.window, 975, 390)
+    for _ in range(10):
+        app.xdo("click", "--repeat", 60, "--delay", 20, 5)
+        if any(w["text"] == "Yarrow" for w in app.words(region=(800,1120), enlarged=True)):
+            break
     app.see("Yarrow", left=800)
     assert not any(w["text"] == "Zinnia" for w in app.words(region=(800,1120)))
     snapshot("pin-limit-end")
