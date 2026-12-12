@@ -161,7 +161,7 @@ const polish = {
   "Threads":"Wątki",
   "Back to room info":"Wróć do informacji o pokoju",
   "Threads help keep your conversations on-topic and easy to track.":"Wątki ułatwiają śledzenie rozmów na konkretny temat.",
-  "Right-click a message and choose {action}.":"Kliknij wiadomość prawym przyciskiem myszy i wybierz „{action}”.",
+  "Use “{action}” when hovering over a message.":"Najedź na wiadomość i wybierz „{action}”.",
   "Mark all as read":"Oznacz wszystkie jako przeczytane",
   "Show: {filter}":"Pokaż: {filter}",
   "All threads":"Wszystkie wątki",

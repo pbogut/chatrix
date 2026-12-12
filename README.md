@@ -360,7 +360,7 @@ Right-click a timeline message to reply, start a thread, react or copy its link.
 
 Select message text and right-click to copy it. If the selection is within one message, **Quote** inserts it at the cursor in the room or thread draft. You can edit the quote before sending.
 
-Right-click a thread reply to copy its link, share it, inspect its source or forward it to another room. You can edit your own text and remove messages your role permits. Both actions keep your thread draft. The source viewer shows the reply's event ID and thread root ID.
+In an open thread, hover over a message and choose **Reply** to answer that message. Your room and thread drafts stay in their composers. Right-click a reply to copy its link, share it, inspect its source or forward it to another room. You can edit your own text and remove messages your role permits. The source viewer shows the reply's event ID and thread root ID.
 
 In **View source**, **Edit source** opens the event type and JSON content for an editable message or state event. Sending a message edit creates a replacement event; the original event ID stays in its relation. Changing room state requires permission for the chosen state event type.
 

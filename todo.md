@@ -72,6 +72,8 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--timestamps` tabbed from the earlier sender to React without moving either message. Focusing Room info hid the bar. In `--roles`, restricting `m.room.encrypted` removed both reply buttons from Bob's toolbar while React stayed available. Enter opened Options and restoring permission brought both replies back in the open menu.
 
+`--message-selection` pinned, unpinned and reacted to Green fern leaf from its thread toolbar. Reply sent Woodland with Willow as the thread root and Green fern leaf as the direct reply target. RoomDraft and NextReply stayed in their composers. `--edit-keys` walked the room and thread edits independently and delivered one replacement in each.
+
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
 All 50 `--guest` checks pass. Synapse recorded guest sync across registration and restart without requests for the secret-storage key or backup version. `--guest-session` restored guest membership and read public history. With `UIFeature.registration` off, Create space offers sign-in instead. `--registration` checks registration and password reset independently, and `--registration-token` restores the newly registered device.

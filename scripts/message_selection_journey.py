@@ -1,5 +1,6 @@
 """Use the message menu on a real mouse selection."""
 import json
+import os
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -25,6 +26,22 @@ def run(alice, bob, until, server):
     def close_menu_with(action):
         alice.press_button(action)
         until("message menu closed", lambda: "Copy link" not in json.loads(alice.accessible_controls()))
+
+    def toolbar(word, action, thread=False):
+        alice.xdo("mousemove", "--window", alice.window, 1, 1)
+        x, y = edge(word, thread=thread)
+        alice.xdo("mousemove", "--window", alice.window, x + 3, y)
+        # The DM opens full width until we open Threads.
+        left, right = (800, 1120) if thread else (440, 1120)
+        try:
+            alice.button_bounds("Options", left, right)
+            x, y, w, h = alice.button_bounds(action, left, right)
+            assert (w, h) == (28, 28)
+        except AssertionError:
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/toolbar-failure.png")
+            print(word, action, x, y, alice.accessible_controls(), flush=True)
+            raise
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
 
     def restart():
         alice.xdo("key", "alt+F4")
@@ -109,8 +126,8 @@ def run(alice, bob, until, server):
     assert "m.relates_to" not in ordinary and not sent("Unsent")
     print("PASS: Escape discarded the reply and edit. Typing resumed at the room draft's caret and the peer received an ordinary message.", flush=True)
     alice.type_message("RoomDraft")
-    alice.xdo("mousemove", "--window", alice.window, *edge("MapleLeafAsh"), "click", 3)
-    alice.press_button("Edit")
+    toolbar("MapleLeafAsh", "Edit")
+    alice.button_bounds("Confirm Edit", 440, 1120)
     alice.xdo("key", "ctrl+a", "type", "Alderberry")
     alice.see("Alderberry", left=440)
     restart()
@@ -143,7 +160,6 @@ def run(alice, bob, until, server):
         x, y, width, _ = until("thread prompt", lambda: json.loads(alice.accessible_controls("--bounds", label).strip() or "null"))
         alice.xdo("mousemove", "--window", alice.window, x + width // 2, y - 18, "click", 1)
     def reports():
-        import os
         import subprocess
         return json.loads(subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
             "import json,sqlite3; print(json.dumps(sqlite3.connect('/data/homeserver.db').execute("
@@ -180,14 +196,14 @@ def run(alice, bob, until, server):
             raise
     before = pins()
     assert reply_id not in before
-    thread_menu("Pin")
+    toolbar("fern", "Pin", thread=True)
     alice.press_button("Confirm Pin")
     until("thread reply pinned by its own event ID", lambda: pins() == before + [reply_id])
-    thread_menu("Unpin")
+    toolbar("fern", "Unpin", thread=True)
     alice.press_button("Confirm Unpin")
     until("thread reply unpinned", lambda: pins() == before)
     print("PASS: cancelled pinning a thread reply, then pinned and unpinned its event ID without changing the other pins.", flush=True)
-    thread_menu("React")
+    toolbar("fern", "React", thread=True)
     alice.press_button("React with thumbs up")
     def reactions():
         return [e for e in api("/relations/" + quote(reply_id, safe="") + "/m.annotation/m.reaction", version="v1")["chunk"]
@@ -258,7 +274,7 @@ def run(alice, bob, until, server):
     assert {"Copy","Quote"}.isdisjoint(json.loads(alice.accessible_controls()))
     # Both the room message actions and the thread pane have a Close button.
     alice.click("Close", buttons=True, left=440, right=800)
-    until("room actions closed beside thread", lambda: "Reply" not in json.loads(alice.accessible_controls()))
+    until("room actions closed beside thread", lambda: "Copy link" not in json.loads(alice.accessible_controls()))
     select("fern", "fern", thread=True)
     alice.press_button("Copy thread selection")
     assert clipboard() == "fern", repr(clipboard())
@@ -275,7 +291,19 @@ def run(alice, bob, until, server):
     print("PASS: Copy and Quote used rendered text from a formatted thread reply. Sending the quote left the room draft intact.", flush=True)
     thread_id = next(e["event_id"] for e in api("/messages?dir=b&limit=12")["chunk"] if e["content"].get("body") == threaded["body"])
     alice.type_message("NextReply", left=800)
-    thread_menu("Edit", "Frond")
+    toolbar("fern", "Reply", thread=True)
+    alice.button_bounds("Confirm Reply", 800, 1120)
+    alice.xdo("type", "Woodland")
+    alice.see("Woodland", left=800)
+    alice.xdo("key", "Return")
+    relation = until("direct reply in thread", lambda: sent("Woodland"))["m.relates_to"]
+    assert relation["rel_type"] == "m.thread" and relation["event_id"] == first, relation
+    assert relation["m.in_reply_to"]["event_id"] == reply_id and not relation.get("is_falling_back"), relation
+    alice.see("NextReply", left=800)
+    alice.see("RoomDraft", left=440, right=800)
+    print("PASS: Reply in the thread addressed fern under Willow, with both composer drafts intact.", flush=True)
+    toolbar("Frond", "Edit", thread=True)
+    alice.button_bounds("Confirm Edit", 800, 1120)
     alice.xdo("type", "Unsent")
     alice.xdo("key", "Escape")
     until("thread edit cancelled", lambda: "Confirm Edit" not in json.loads(alice.accessible_controls()))

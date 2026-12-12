@@ -15,10 +15,11 @@ import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
-  messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
+  messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { eventClock } from "./timestamp.js";
 import { EmojiPicker, EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
+import { messageTools } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
@@ -47,6 +48,13 @@ export default class Members extends View {
     this.reply = TextareaState.new();
     this.formatting = new Formatting(this.reply, cx, "Thread text formatting");
     this.editReply = TextareaState.new({rows:2, placeholder:"Edit reply…"});
+    this.directReply = TextareaState.new({rows:2});
+    this.directReply.set_submit_on_enter(true);
+    this.directReply.on("submit", (event, cx) => {
+      if (event.shift || this.threadMenu?.prompt !== "Reply") return;
+      if (!event.secondary && presentation().ctrlEnterToSend) this.directReply.replace("\n");
+      else this.sendDirectReply(cx);
+    });
     this.editReply.on("change", (_, cx) => {
       const menu = this.threadMenu;
       if (menu?.prompt === "Edit" && menu.root === this.replyRoot && this.replyRoom === selectedRoom()) {
@@ -102,7 +110,7 @@ export default class Members extends View {
   }
   emptyThreads({colors, fontDelta}, t) {
     const title = t("Threads help keep your conversations on-topic and easy to track.");
-    const hint = t("Right-click a message and choose {action}.", {action:t("Reply in thread")});
+    const hint = t("Use “{action}” when hovering over a message.", {action:t("Reply in thread")});
     return v_flex().flex_none().items_center().gap(16).px(4).py(16)
       .child(div().w(56).h(56).rounded(8).p(12).bg(colors.eventCard).text_color(colors.text)
         .child(svg("shipped/icons/threads.svg").size_full()))
@@ -175,6 +183,17 @@ export default class Members extends View {
           .when(!!replyName, el => el.child(div().id("reply-" + replyName).flex_none().mr(8).tooltip(replyName)
             .child(avatar(lowBandwidth ? null : latest?.avatar, replyName, item.latestSender, 24))))
           .when(!!item.latest, el => el.child(div().min_w(0).truncate().child(item.latest)))));
+  }
+  sendDirectReply(cx) {
+    const menu = this.threadMenu, room = this.replyRoom, text = this.directReply.value();
+    if (menu?.prompt !== "Reply" || !text.trim() || menu.root !== this.replyRoot || room !== selectedRoom()) return;
+    this.run(cx, async () => {
+      await replyTo(room, menu.key, text, presentation().markdown);
+      if (this.threadMenu === menu) {
+        this.threadMenu = null;
+        this.reply.focus();
+      }
+    });
   }
   sendReply(cx) {
     const room = this.replyRoom, thread = this.replyRoot;
@@ -411,11 +430,15 @@ export default class Members extends View {
           }
         };
         const mayRemove = target?.own ? room.canRedactOwn : room.canRedactOthers;
-        const openPrompt = (label, text) => Button.new("thread-" + label).accessibility_label(label)
-          .p(6).cursor_pointer().child(label).on_click((_, cx) => {
+        const promptFor = (target, label, text, cx) => {
             this.threadMenu.prompt = label;
             if (label === "Forward") this.threadMenu.forward = new ForwardPicker(room.id, target.id);
-            if (label === "Edit") {
+            if (label === "Reply") {
+              this.threadMenu.input = this.directReply;
+              this.directReply.set_placeholder(t(unencrypted ? "Send an unencrypted reply…" : "Send a reply…"));
+              this.directReply.set_value("");
+              this.directReply.focus();
+            } else if (label === "Edit") {
               this.threadMenu.eventId = target.eventId;
               setMessageEditDraft(room.id, target.eventId, text, thread.root);
               this.threadMenu.input = this.editReply;
@@ -428,7 +451,9 @@ export default class Members extends View {
               this.threadMenu.input.focus();
             }
             cx.notify();
-          });
+        };
+        const openPrompt = (label, text) => Button.new("thread-" + label).accessibility_label(label)
+          .p(6).cursor_pointer().child(label).on_click((_, cx) => promptFor(target, label, text, cx));
         const menuAction = (label, action, accessible = label) => Button.new("thread-" + label).accessibility_label(accessible)
           .disabled(!!this.busy)
           .cursor_pointer().p(6).child(label).on_click((_, cx) => {
@@ -467,8 +492,11 @@ export default class Members extends View {
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
            const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
+           const hovered = this.hoveredReply === row.id || this.hoveredReply === "tools:" + row.id;
            const showTime = timestamps || layout === "irc" || i === rows.length - 1
-             || this.hoveredReply === row.id || this.focusedReply === row.id || target?.id === row.id;
+             || hovered || this.focusedReply === row.id || target?.id === row.id;
+           const tools = (hovered || !this.hoveredReply && this.focusedReply === row.id)
+             && row.message && row.eventId && !row.hiddenByPolicy && !this.threadMenu && !picker;
            const clock = showTime && eventClock(row, 12 + fontDelta, colors, t);
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
@@ -493,16 +521,17 @@ export default class Members extends View {
              .when(!!row.eventId && !row.hiddenByPolicy && row.reactionGroups.length > 0,
                el => el.child(reactionButtons(row, room, prefs, t, id => people.find(m => m.id === id),
                  this.expandedReactions, this.reactionPicker.target === row.id)))
-            .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
+             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)))
+             .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t)));
         }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
             this.focusedReply = key;
-            if (!timestamps && layout !== "irc") cx.notify();
+            cx.notify();
           })
           .on_item_hover((key, hovered, cx) => {
             if (!hovered && key !== this.hoveredReply) return;
             this.hoveredReply = hovered ? key : null;
-            if (!timestamps && layout !== "irc") cx.notify();
+            cx.notify();
           })
           .on_item_secondary_click((key, event, cx) => {
             if (this.busy) return;
@@ -515,7 +544,19 @@ export default class Members extends View {
                   return;
                 }
                  if (seekWithArrow(room.id, key)) return;
+                 if (key.startsWith("message-tool:")) {
+                   if (this.busy || this.threadMenu || this.replyRoot !== thread.root || selectedRoom() !== room.id) return;
+                   const [id, name] = JSON.parse(key.slice("message-tool:".length));
+                   const row = rows.find(row => row.id === id);
+                   if (!row?.eventId || !row.message || row.hiddenByPolicy) return;
+                   this.hoveredReply = null;
+                   this.threadMenu = {root:thread.root, key:id};
+                   if (name === "Options") cx.notify();
+                   else promptFor(row, name, name === "Edit" ? row.body : undefined, cx);
+                   return;
+                 }
                  if (key.startsWith("add-reaction:")) {
+                   this.hoveredReply = null;
                    if (!this.busy) this.reactionPicker.open(key, bounds, cx, (row, emoji, cx) => {
                      this.run(cx, () => toggleReaction(room.id, row, emoji));
                      this.reply.focus();
@@ -554,9 +595,9 @@ export default class Members extends View {
           .when(prompt === "Reported", el => el.child("Report sent to the homeserver")
             .child(menuAction("Done", () => {})))
           .when(!!target && !!prompt && prompt !== "Reported", el => el.child(v_flex().gap(4)
-             .when(prompt === "Edit", bar => bar.key_context("ChatrixThreadEdit").on_action("cancel-thread-edit", (_, cx) => {
+             .when(prompt === "Edit" || prompt === "Reply", bar => bar.key_context("ChatrixThreadEdit").on_action("cancel-thread-edit", (_, cx) => {
               if (this.busy) return;
-              setMessageEditDraft(room.id, target.eventId, null, thread.root);
+              if (prompt === "Edit") setMessageEditDraft(room.id, target.eventId, null, thread.root);
               this.threadMenu = null; this.reply.focus(); cx.notify();
              }))
              .when(prompt === "Edit" && !this.busy, bar => bar
@@ -580,10 +621,15 @@ export default class Members extends View {
              })
              .when(prompt === "End poll" && !!target.poll, bar => bar.child("Ending this poll reveals the final results and closes voting.")
                .child(menuAction("Confirm End poll", () => endPoll(room.id, target.id))))
+            .when(prompt === "Reply", bar => bar.child(h_flex().items_center().gap(6)
+              .when(unencrypted, box => box.child(encryptionWarning("unencrypted-thread-reply", colors, t)))
+              .child(div().min_w(0).truncate().child(target.body))))
             .when(!!promptInput, bar => bar.child(Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)))
+            .when(prompt === "Reply" && room.canSendMessages, bar => bar.child(button("confirm-reply", "Confirm Reply",
+              cx => this.sendDirectReply(cx)).disabled(!!this.busy)))
             .when(prompt === pinAction, bar => bar.child(menuAction("Confirm " + pinAction,
               () => setMessagePinned(room.id, target.eventId, pinAction === "Pin"))))
-            .when(prompt === "Edit" && target.editable, bar => bar.child(menuAction("Confirm Edit",
+            .when(prompt === "Edit" && target.editable && room.canSendMessages, bar => bar.child(menuAction("Confirm Edit",
               () => editText(room.id, target.id, promptInput.value(), presentation().markdown))))
             .when(prompt === "Remove" && mayRemove, bar => bar.child(menuAction("Confirm Remove",
               () => redactMessage(room.id, target.id, promptInput.value()))))
@@ -620,6 +666,7 @@ export default class Members extends View {
                 this.reply.replace(quotedSelection(selection.text)); this.reply.focus();
               }, "Quote thread selection")))
             .when(!!target.eventId && !target.hiddenByPolicy, bar => bar
+              .when(target.message && room.canSendMessages, b => b.child(openPrompt("Reply")))
               .when(target.message && room.canReact, b => b.child(Button.new("thread-react").accessibility_label("React")
                 .p(6).cursor_pointer().child("React").on_click((_, cx) => {
                   this.threadMenu.reacting = true;
@@ -639,7 +686,7 @@ export default class Members extends View {
                   .when(mediaPreviewOverride(target.eventId) !== null, bar => bar.child(menuAction("Use room setting",
                     () => setMediaPreview(room.id, target.id))));
               })
-               .when(target.editable, b => b.child(openPrompt("Edit", target.body)))
+               .when(target.editable && room.canSendMessages, b => b.child(openPrompt("Edit", target.body)))
                .when(target.poll && !target.poll.ended && mayRemove, b => b.child(openPrompt("End poll")))
               .when(!target.own, b => b.child(openPrompt("Report", "")))
               .when((target.message || target.poll) && mayRemove, b => b.child(openPrompt("Remove", "")))
