@@ -763,8 +763,28 @@ def run(app, server, until, stop):
     assert "Load earlier files" not in json.loads(app.accessible_controls())
     app.press_button("Back to room info")
     app.button_bounds("Files")
-    app.press_button("Close")
     print("PASS: both guest authentication prompts returned to Files on cancellation. Back reopened Room info.", flush=True)
+    api(f"rooms/{room}/state/im.vector.modular.widgets/fern",
+        {"type":"m.custom", "name":"Fern", "url":"https://widgets.example/fern"}, owner, "PUT")
+    api(f"rooms/{room}/state/io.element.widgets.layout/",
+        {"widgets":{"fern":{"container":"center"}}}, owner, "PUT")
+    until("guest saw shared layout notice", lambda:
+          "alice has updated the room layout" in json.loads(app.accessible_controls("--status")))
+    app.press_button("Extensions")
+    app.button_bounds("Sign in to use extensions")
+    assert {"Add extensions", "Open Fern fern", "Unmaximise", "Load widget", "Set layout for everyone"}.isdisjoint(
+        json.loads(app.accessible_controls()))
+    for action, continuation in (("Sign in to use extensions", "Continue to sign in"),
+                                 ("Create account to use extensions", "Continue to create an account")):
+        app.press_button(action)
+        app.button_bounds(continuation)
+        app.press_button("Cancel")
+        app.button_bounds("Sign in to use extensions")
+    assert json.loads(session_file.read_text())["session"] == original["session"]
+    app.press_button("Back to room info")
+    app.button_bounds("Extensions")
+    app.press_button("Close")
+    print("PASS: the shared widget did not replace guest chat. Both authentication cancellations kept Extensions and the guest session.", flush=True)
     x, y, w, h = app.button_bounds("GuestGarden", 68, 440)
     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2)
     app.button_bounds("More Options: GuestGarden")
@@ -894,6 +914,11 @@ def run(app, server, until, stop):
     app.press_button(threads)
     app.button_bounds("Sign in to view threads")
     assert "Create account to view threads" not in json.loads(app.accessible_controls())
+    app.press_button("Close")
+    app.press_button("Room info")
+    app.press_button("Extensions")
+    app.button_bounds("Sign in to use extensions")
+    assert "Create account to use extensions" not in json.loads(app.accessible_controls())
     app.press_button("Close")
     app.press_button("Create space")
     app.button_bounds("Continue to sign in")

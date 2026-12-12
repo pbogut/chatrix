@@ -548,6 +548,15 @@ export default class Members extends View {
     if (this.threadMenu && (roomPanel() !== "threads" || threadConversation()?.root !== this.threadMenu.root)) {
       this.threadMenu = null;
     }
+    if (guest && (panel === "files" || panel === "extensions")) {
+      const files = panel === "files";
+      return root.pt(0).gap(8).child(this.panelHeader(prefs, t, t(files ? "Files" : "Extensions")))
+        .child(button("guest-login", t(files ? "Sign in to view files" : "Sign in to use extensions"),
+          () => openSettings("signIn")))
+        .when(accountMenuActions().registration, el => el.child(
+          button("guest-register", t(files ? "Create account to view files" : "Create account to use extensions"),
+            () => openSettings("register"))));
+    }
     if (roomPanel() === "extensions" && room) {
       const widgets = roomWidgets();
       const control = (id, name, text, action) => Button.new(id).accessibility_label(name).justify_start().p(6)
@@ -636,10 +645,6 @@ export default class Members extends View {
     }
     if (roomPanel() === "files") {
       root.pt(0).gap(8).child(this.panelHeader(prefs, t, t("Files")));
-      if (guest) return root
-        .child(button("guest-files-login", t("Sign in to view files"), () => openSettings("signIn")))
-        .when(accountMenuActions().registration, el => el.child(
-          button("guest-files-register", t("Create account to view files"), () => openSettings("register"))));
       if (!room) return root.child(t("You must join the room to see its files"));
       const {items, atStart} = roomFiles();
       // Check one older page before calling the gallery empty. A room can

@@ -253,6 +253,8 @@ const polish = {
   "You must join the room to see its files":"Dołącz do pokoju, aby zobaczyć jego pliki.",
   "Sign in to view files":"Zaloguj się, aby zobaczyć pliki",
   "Create account to view files":"Utwórz konto, aby zobaczyć pliki",
+  "Sign in to use extensions":"Zaloguj się, aby używać rozszerzeń",
+  "Create account to use extensions":"Utwórz konto, aby używać rozszerzeń",
   "Load earlier files":"Wczytaj starsze pliki",
   "Open image from Files: {caption}":"Otwórz obraz z plików: {caption}",
   "Working…":"Przetwarzanie…",

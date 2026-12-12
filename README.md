@@ -32,6 +32,8 @@ In a guest room, the composer offers the same authentication flows. Creating a D
 
 Threads require a signed-in account. The guest Threads panel offers sign-in and registration while keeping the room open.
 
+Guests can open Files and Extensions to sign in or create an account. A shared widget layout cannot replace guest chat.
+
 For guests, **Request to join** and directory entries for rooms that require approval open registration. Cancelling returns to the directory without sending a membership request.
 
 The linked-room **Continue and join** action also opens registration for guests. Cancelling keeps the link open and leaves membership unchanged.

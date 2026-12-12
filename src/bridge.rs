@@ -1479,6 +1479,7 @@ pub fn chat(
         .function("openIntegrationManager", move |args| {
             let room = args.string(0)?;
             let state = manager_backend.state.read().unwrap();
+            if state.guest { return Err(HostError::new("sign in to manage integrations")); }
             if room != state.selection.room || state.setting_defaults.widgets == Some(false) {
                 return Err(HostError::new("choose an open room with widgets enabled"));
             }

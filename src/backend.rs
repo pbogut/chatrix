@@ -2498,6 +2498,12 @@ impl Actor {
 
     async fn signed_in_command(&mut self, c: Command, account: Arc<Account>) -> Result<Value> {
         let client = &account.client;
+        if account.guest && matches!(&c, Command::LaunchManager { .. } | Command::LoadWidget { .. }
+            | Command::RevokeWidgetLoad { .. } | Command::RemoveWidget { .. }
+            | Command::ChangeWidgetLayout { .. } | Command::PublishWidgetLayout(_))
+        {
+            anyhow::bail!("sign in to use room extensions");
+        }
         if matches!(&c, Command::Appearance(key, _) | Command::AccountPreference(key, _) if key == "enableWidgetScreenshots") {
             ensure!(!account.guest && self.deployment.setting_defaults.widgets != Some(false), "widget screenshots unavailable");
         }

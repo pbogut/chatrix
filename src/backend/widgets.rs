@@ -81,7 +81,7 @@ pub(super) async fn set_provisioning(client: &matrix_sdk::Client, enabled: Optio
     Ok(())
 }
 
-#[derive(serde::Serialize)]
+#[derive(Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomWidgets {
     can_edit: bool,
@@ -454,6 +454,11 @@ pub(super) async fn list(
     if deployment.setting_defaults.widgets == Some(false) {
         return Ok(None);
     }
+    let default_height_px = deployment.default_widget_container_height.unwrap_or(280);
+    // Keep the Extensions entry available for sign-in, without applying a shared layout.
+    if backend.state.read().unwrap().guest {
+        return Ok(Some(RoomWidgets { default_height_px, ..Default::default() }));
+    }
     let items = definitions(room, Some(&backend.media)).await?;
     let (pinned, pinned_widths, pinned_height, maximised) = if items.is_empty() {
         (Vec::new(), Vec::new(), None, None)
@@ -485,7 +490,7 @@ pub(super) async fn list(
         maximised,
         pinned_widths,
         pinned_height,
-        default_height_px: deployment.default_widget_container_height.unwrap_or(280),
+        default_height_px,
     };
     if !widgets.items.is_empty() {
         widgets.apply_approvals(room.own_user_id().as_str(), &backend.approvals(room, cached_approvals(room).await?));
