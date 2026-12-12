@@ -2,6 +2,7 @@
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 import json
+import os
 
 
 def policies(alice, bob, api, until):
@@ -131,6 +132,31 @@ def policies(alice, bob, api, until):
     assert hidden("Lavender") and preview not in json.loads(alice.accessible_controls())
     assert "Lavender" not in list_preview()
     assert alice.color_area((42, 191, 206), "24x24+911+694") == 0
+    hawthorn = api(bob, send + "hawthorn", "PUT", {"msgtype":"m.text", "body":"Hawthorn"})["event_id"]
+    pins = "rooms/" + dm + "/state/m.room.pinned_events"
+    api(alice, pins, "PUT", {"pinned":[hawthorn]})
+    alice.press_button("Back to room info")
+    alice.press_button("Pinned messages")
+    alice.button_bounds("Reveal message", 800, 1120)
+    assert hidden("Hawthorn") and "Hawthorn" not in alice.accessible_controls("--text")
+    alice.press_button("Open menu")
+    alice.button_bounds("Unpin", 800, 1120)
+    assert {"Forward", "Delete"}.isdisjoint(json.loads(alice.accessible_controls()))
+    alice.xdo("key", "Escape")
+    x, y, w, h = alice.button_bounds("Reveal message", 800, 1120)
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+    alice.see("Hawthorn", left=800)
+    alice.see("Hawthorn", left=440, right=800)
+    assert "Hawthorn" not in json.loads(alice.accessible_controls("--status"))
+    assert "Hawthorn" not in sidebar()
+    alice.press_button("Open menu")
+    alice.button_bounds("Forward", 800, 1120)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/revealed-pin.png")
+    alice.xdo("key", "Escape")
+    alice.press_button("Back to room info")
+    alice.press_button("Threads")
+    alice.button_bounds("Open thread: Rosemary", 800, 1120)
+    print("PASS: the hidden pin allowed Unpin but withheld Forward and Delete. Reveal showed Hawthorn in the tile and timeline while the banner and sidebar still concealed it.", flush=True)
     alice.xdo("key", "ctrl+comma")
     alice.click("Ignored", buttons=True)
     alice.click("Unsubscribe")
@@ -139,6 +165,8 @@ def policies(alice, bob, api, until):
     assert api(bob, member)["membership"] == "leave"
     alice.click("chat")
     until("unsubscribing revealed the same custom event", diagnostic)
+    until("pin banner restored after unsubscribe", lambda: "Hawthorn" in json.loads(alice.accessible_controls("--status")))
+    api(alice, pins, "PUT", {"pinned":[]})
     alice.button_bounds(preview)
     visible_reply()
     print("PASS: Rosemary returned when the server rule cleared. Both thread previews hid Bob's reply until unsubscribe, then showed Lavender with its spoiler concealed.", flush=True)
