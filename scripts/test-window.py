@@ -7279,8 +7279,13 @@ with ExitStack() as cleanup:
             alice.see("Gardenia", left=440, right=800)
             alice.type_message("/html <strong>Dogwood</strong>", left=440)
             alice.press_button("Send message")
-            row = alice.see("Birch", left=440)
-            x, y, w, h = alice.edit_marker(440, 800)
+            def stable_edit():
+                # Typing and receipt updates can move Birch between OCR and AT-SPI reads.
+                marker = alice.edit_marker(440, 800)
+                row = alice.see("Birch", left=440, right=800)
+                if marker == alice.edit_marker(440, 800):
+                    return row, marker
+            row, (x, y, w, h) = until("stable Birch edit", stable_edit)
             print("Chatrix edited marker:", (x, y, w, h), flush=True)
             assert 4 <= x - int(row["left"]) - int(row["width"]) < 12 and abs(y + h // 2 - int(row["top"]) - 6) < 6, (row, x, y, w, h)
             assert not any(r["text"] == "Maple" for r in alice.words())

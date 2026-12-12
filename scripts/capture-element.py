@@ -174,7 +174,8 @@ def exchange_messages(page, output):
     # for that round trip so Element doesn't inspect its pending local echo.
     page.locator(".mx_PinnedMessageBanner", has_text="Birch").wait_for(timeout=60000)
     summary = edited.locator(".mx_ThreadSummary", has_text="Branch")
-    summary.wait_for(timeout=60000)
+    # The other window measures the pin banner and the draft toolbar before sending.
+    summary.wait_for(timeout=120000)
     marker.press("Enter")
     history = page.locator(".mx_MessageEditHistoryDialog")
     history.locator(".mx_EditHistoryMessage_insertion", has_text="Birch").wait_for()
@@ -238,12 +239,15 @@ def exchange_messages(page, output):
             expect(share.get_by_role("checkbox")).to_be_checked()
             copy = share.get_by_role("button", name="Copy link", exact=True)
             social = share.locator(".mx_ShareDialog_social a")
-            print("Element Share:", share.bounding_box(), "copy:", copy.bounding_box(),
+            copy_box = copy.bounding_box()
+            print("Element Share:", share.bounding_box(), "copy:", copy_box,
                   "social:", social.first.bounding_box(), flush=True)
-            assert copy.bounding_box() == {"x":352, "y":493.25, "width":416, "height":48}
+            # The centered dialog lands on either side of y=493 by a quarter pixel.
+            assert abs(copy_box["y"] - 493) <= 0.25, copy_box
+            assert (copy_box["x"], copy_box["width"], copy_box["height"]) == (352, 416, 48), copy_box
             assert social.count() == 5
             for i in range(5):
-                assert social.nth(i).bounding_box() == {"x":416+i*60, "y":565.25, "width":48, "height":48}
+                assert social.nth(i).bounding_box() == {"x":416+i*60, "y":copy_box["y"]+72, "width":48, "height":48}
             page.screenshot(path=str(output / "element-share-message.png"))
             share.get_by_text("Link to selected message", exact=True).click()
             expect(share.get_by_role("checkbox")).not_to_be_checked()
@@ -253,10 +257,13 @@ def exchange_messages(page, output):
     reply = panel.get_by_role("textbox").last
     reply.fill("Leaflet")
     reply.press("Enter")
-    panel.get_by_text("Blossom", exact=True).wait_for(timeout=90000)
+    # Chatrix opens the root menu, follows View in room and sends three replies.
+    # Wait for each delivery rather than timing all of those interactions together.
+    panel.locator(".mx_MEmoteBody").filter(has_text="sprouts!").wait_for(timeout=90000)
     assert colors(panel, ".mx_MEmoteBody", "sprouts!") == reference
     spoiler = panel.locator("button.mx_EventTile_spoiler").filter(has_text="Elderberry")
-    expect(spoiler).to_have_count(1)
+    expect(spoiler).to_have_count(1, timeout=60000)
+    panel.get_by_text("Blossom", exact=True).wait_for(timeout=60000)
     assert spoiler.text_content().strip() == "Elderberry <Bud>"
     expect(spoiler).not_to_have_class(re.compile(r"\bvisible\b"))
     spoiler.click()
