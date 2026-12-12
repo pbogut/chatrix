@@ -1558,6 +1558,17 @@ with ExitStack() as cleanup:
         assert all(38 <= b[1] - a[1] <= 40 for a, b in zip(bounds, bounds[1:])), bounds
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/narrow-composer-menu.png")
         alice.close_composer_menu()
+        trigger = "More message options"
+        until("Escape returned focus to More", lambda: trigger in json.loads(alice.accessible_controls("--focused")))
+        for key in ("Tab", "shift+Tab"):
+            alice.xdo("key", "Return")
+            until("first composer action focused", lambda: actions[0] in json.loads(alice.accessible_controls("--focused")))
+            alice.xdo("key", "Up")
+            until("wrapped to Current location", lambda: actions[-1] in json.loads(alice.accessible_controls("--focused")))
+            alice.xdo("key", key)
+            until(key + " returned focus to More", lambda: trigger in json.loads(alice.accessible_controls("--focused")))
+            assert "Voice message" not in json.loads(alice.accessible_controls())
+        print("PASS: Escape, Tab and Shift+Tab restored focus to More. Enter reopened the menu and Up wrapped to Current location.", flush=True)
         for label in ("Search this room", "Room info", "Threads"):
             x, y, w, h = json.loads(alice.accessible_controls("--bounds", label))
             assert w == h == 32, (label, w, h)
