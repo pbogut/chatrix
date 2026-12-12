@@ -1,7 +1,7 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix";
-import { Button, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
+import { Button, Toggle, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
 import { Spoilers, plainMessage } from "./spoilers.js";
@@ -36,6 +36,7 @@ import { members, openProfile, contacts, contactLabel, searchPeople, presentatio
 export default class Members extends View {
   init(_, cx) {
     this.shareMenu = new ShareMenu();
+    this.filterItems = [cx.focus_handle(), cx.focus_handle()];
     this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
@@ -91,6 +92,59 @@ export default class Members extends View {
         cx.notify();
       });
     });
+  }
+  threadButton(icon, label, colors, action) {
+    return Button.new("threads-" + icon).accessibility_label(label).tooltip(label)
+      .w(28).h(28).flex_none().rounded(14).items_center().justify_center().text_color(colors.muted).cursor_pointer()
+      .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
+      .on_click((_, cx) => action(cx)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
+  }
+  emptyThreads({colors, fontDelta}, t) {
+    const title = t("Threads help keep your conversations on-topic and easy to track.");
+    const hint = t("Right-click a message and choose {action}.", {action:t("Reply in thread")});
+    return v_flex().flex_none().items_center().gap(16).px(4).py(16)
+      .child(div().w(56).h(56).rounded(8).p(12).bg(colors.eventCard).text_color(colors.muted)
+        .child(svg("shipped/icons/threads.svg").size_full()))
+      .child(div().role("status").accessibility_label(title).text_center().font_semibold()
+        .text_size(17 + fontDelta).line_height(`${26 + fontDelta}px`).child(title))
+      .child(div().text_center().text_size(15 + fontDelta).line_height(`${23 + fontDelta}px`).child(hint));
+  }
+  threadControls(room, mine, {colors, fontDelta}, t) {
+    const options = [["All threads", "Shows all threads from current room"],
+      ["My threads", "Shows all threads you've participated in"]];
+    const current = Number(mine);
+    const label = t("Show: {filter}", {filter:t(options[current][0])});
+    const mark = t("Mark all as read");
+    const open = this.filterMenu === room;
+    const toggle = (show, cx) => { this.filterMenu = show ? room : null; cx.notify(); };
+    const choices = v_flex().w(292).py(9).bg(colors.panel).text_color(colors.text).rounded(12).shadow_lg()
+      .border(1).border_color(colors.border)
+      .on_key_down((event, cx) => {
+        if (!["home", "end", "up", "down"].includes(event.key)) return;
+        const index = event.key === "home" ? 0 : event.key === "end" ? 1 : Number(this.filterItems[0].is_focused());
+        this.filterItems[index].focus();
+        cx.stop_propagation();
+      })
+      .children(options.map(([name, description], i) => Toggle.new("filter-" + i).pressed(i === current)
+        .accessibility_label(t(name)).track_focus(this.filterItems[i]).cursor_pointer()
+        .justify_start().items_start().pl(10).pr(10).py(10).text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`)
+        .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+        .on_change((_, cx) => {
+          toggle(false, cx);
+          if (i !== current) this.run(cx, () => setThreadListFilter(room, i === 1));
+        })
+        .child(div().w(20).flex_none().child(i === current ? "✓" : ""))
+        .child(v_flex().min_w(0).child(div().font_semibold().child(t(name))).child(div().text_color(colors.muted).child(t(description))))));
+    return h_flex().flex_none().items_center().mx(-12).px(16).min_h(60).border_b(1).border_color(colors.border)
+      .child(this.threadButton("threads-read", mark, colors, cx => this.run(cx, () => markUnread(room, false))).disabled(!!this.busy))
+      .child(div().w(1).h(28).ml(12).mr(8).bg(colors.border))
+      .child(Popover.new("thread-filters").open(open).on_open_change(toggle).track_focus(this.filterItems[current])
+        .trigger(Button.new("thread-filter").accessibility_label(label).cursor_pointer().gap(2).items_center()
+          .rounded(4).pl(8).pr(4).py(3).text_size(13 + fontDelta).text_color(colors.muted)
+          .when(open, el => el.bg(colors.field)).hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+          .on_click((event, cx) => { if (event.source !== "mouse") toggle(!open, cx); })
+          .child(label).child(svg("shipped/icons/chevron-down.svg").w(20).h(20)))
+        .content(choices));
   }
   sendReply(cx) {
     const room = this.replyRoom, thread = this.replyRoot;
@@ -591,22 +645,16 @@ export default class Members extends View {
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }
       const threads = roomThreads();
-      const filterName = threads.mine ? "My threads" : "All threads";
-      return root.gap(8)
-        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Room threads"))
-          .child(button("info", "Info", () => showRoomPanel("info")))
-          .child(button("close", "Close", () => closeRoomPanel())))
-        .when(threads.mine || threads.items.length > 0, el => el.child(h_flex().flex_wrap().items_center()
-          .child(button("threads-read", "Mark all as read", cx => this.run(cx, () => markUnread(room.id, false))).disabled(!!this.busy))
-          .child(button("thread-filter", "Show: " + filterName, cx => {
-            this.filterMenu = this.filterMenu ? null : room.id; cx.notify();
-          }))))
-        .when(!!room && this.filterMenu === room.id, el => el.child(h_flex().flex_wrap().children(["All threads", "My threads"].map((label, index) =>
-          button("filter-" + index, label, cx => {
-            this.filterMenu = null;
-            this.run(cx, () => setThreadListFilter(room.id, label === "My threads"));
-          }).when(label === filterName, b => b.bg(colors.selected))))))
-        .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8).children(threads.items.map(t =>
+      const empty = !threads.loading && !threads.items.length && !threads.more && !threads.error;
+      return root.pt(0)
+        .child(h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
+          .child(this.threadButton("chevron-left", t("Back to room info"), colors, () => showRoomPanel("info")).bg(colors.eventCard))
+          .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta).child(t("Threads")))
+          .child(this.threadButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard)))
+        .when(!!room && (threads.mine || threads.items.length > 0), el => el.child(this.threadControls(room.id, threads.mine, prefs, t)))
+        .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
+          .when(empty, el => el.child(div().flex_1()).child(this.emptyThreads(prefs, t)).child(div().flex_1()))
+          .children(threads.items.map(t =>
           Button.new(t.root).accessibility_label("Open thread: " + t.body).justify_start().w_full()
             .border_b(1).border_color(colors.border).py(6).cursor_pointer()
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
@@ -616,8 +664,6 @@ export default class Members extends View {
             .child(div().font_semibold().child(t.body))
             .child(div().text_size(13 + fontDelta).child(`${t.count} ${t.count === 1 ? "reply" : "replies"}`))
             .when(!!t.latest, el => el.child(div().truncate().child(t.latest)))))))
-        .when(!threads.loading && !threads.items.length && !threads.more && !threads.error,
-          el => el.child(threads.mine ? "You haven't participated in any threads here" : "No threads in this room"))
         .when(threads.loading, el => el.child("Loading threads…"))
         .when(!!threads.error, el => el.child(threads.error))
         .when(!!this.error || this.busy, el => el.child(this.error || "Opening thread…"))

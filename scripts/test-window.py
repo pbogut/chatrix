@@ -2714,6 +2714,10 @@ with ExitStack() as cleanup:
             def thread_list():
                 bob.press_button("Room info")
                 bob.click("Threads", left=800)
+            def empty_threads():
+                until("empty thread list", lambda: any(label.startswith("Threads help keep")
+                      for label in json.loads(bob.accessible_controls("--status"))))
+                assert "Show: All threads" not in json.loads(bob.accessible_controls())
             bob.xdo("key", "ctrl+comma")
             bob.press_button("Preferences")
             bob.press_button("Require Ctrl/Cmd + Enter to send: off")
@@ -2724,7 +2728,7 @@ with ExitStack() as cleanup:
             bob.press_button("Back to chat")
             bob.type_message("UnsentDraft")
             thread_list()
-            bob.see("No", left=800)
+            empty_threads()
             thread = send_thread_event("FigTree")
             def thread_receipts():
                 query = "select receipt_type,event_id from receipts_linearized where room_id=? and thread_id=? and user_id=?"
@@ -2740,7 +2744,7 @@ with ExitStack() as cleanup:
             bob.see("FernDraft", left=800)
             bob.see("UnsentDraft", left=440, right=800)
             bob.press_button("All threads")
-            bob.see("No", left=800)
+            empty_threads()
             assert not thread_receipts()
             print("PASS: starting a thread focused its draft. Back to All threads left the list empty and sent no thread receipt for the root.", flush=True)
             send_thread_event("Foliage", thread)
@@ -2826,7 +2830,7 @@ with ExitStack() as cleanup:
             print("PASS: returning to the DM restored its thread and draft; the workshop kept People. Restart and the panel shortcut reopened the same reply composer.", flush=True)
             bob.click("threads", left=800)
             bob.see("OrchardReply", left=800)
-            bob.click("Close", left=800)
+            bob.press_button("Close")
             bob.see("UnsentDraft", left=440)
             assert bob.selected() == dm
             print("PASS: the room thread list showed the original and latest reply, updated for a new reply, and preserved the main draft when closed.", flush=True)
@@ -2933,7 +2937,7 @@ with ExitStack() as cleanup:
             bob.see("Members", left=800)
             bob.press_button("Room info")
             bob.click("Threads", left=800)
-            bob.see("No", left=800)
+            empty_threads()
             bob.click("DM", left=70, right=438)
             bob.see("Cedar", left=800)
             print("PASS: the first thread appeared in an already-open empty list. A second page contained the oldest thread; earlier replies loaded in the conversation. Switching rooms replaced the list.", flush=True)

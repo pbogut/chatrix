@@ -62,6 +62,10 @@ The guest Threads panel offers the same authentication routes without making a t
 
 `--thread-activity` found Candle's red dot after restart. Enter opened the thread and reading Nightlight cleared the dot. `--mjolnir` hid the Rosemary root and its preview under a server rule. With only Bob's user rule left, the root and count returned. Removing the rule restored Lavender in both previews with its spoiler still concealed.
 
+`--threads` typed FernDraft under FigTree before the first reply. Returning to the empty thread list sent no receipt for the root. Opening the summary after Harvest restored FernDraft. In `--guest`, cancelling registration from Reply in thread kept the original message menu and guest session.
+
+The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji` measured the Show button at x=866 in both clients, y=80 in Chatrix and y=80.5 in Element. Opening the menu kept Garden in place. In `--thread-activity`, Down focused My threads and Escape kept All threads selected.
+
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
 All 50 `--guest` checks pass. Synapse recorded guest sync across registration and restart without requests for the secret-storage key or backup version. `--guest-session` restored guest membership and read public history. With `UIFeature.registration` off, Create space offers sign-in instead. `--registration` checks registration and password reset independently, and `--registration-token` restores the newly registered device.

@@ -87,6 +87,26 @@ def element(page, server, session, shot):
         bob(f"rooms/{room}/redact/{quote(event, safe='')}/clear-{i}", {})
     expect(item).to_contain_text("You reacted 🌻 to Aster")
     print("PASS: Element showed nine reactions, then eight and Show all at ten. Show all revealed the last two.", flush=True)
+    page.locator(".mx_RoomHeader").get_by_role("button", name="Threads", exact=True).click()
+    panel = page.locator(".mx_ThreadPanel")
+    expect(panel).to_contain_text("Garden")
+    trigger = panel.get_by_role("button", name="Show: All threads")
+    trigger.click()
+    page.evaluate("document.fonts.ready")
+    rect = trigger.bounding_box()
+    print("Element thread filter:", rect, flush=True)
+    assert (rect["x"], rect["y"], rect["height"]) == (866, 80.5, 26) and 136 <= rect["width"] <= 140, rect
+    expect(page.get_by_text("Shows all threads from current room", exact=True)).to_be_visible()
+    expect(page.get_by_text("Shows all threads you've participated in", exact=True)).to_be_visible()
+    shot("thread-filters")
+    page.keyboard.press("Escape")
+    page.locator(".mx_RoomListItemView").filter(has_text="Outside space").click()
+    expect(page.locator(".mx_RoomHeader")).to_contain_text("Outside space")
+    if not panel.is_visible():
+        page.locator(".mx_RoomHeader").get_by_role("button", name="Threads", exact=True).click()
+    expect(panel).to_contain_text("Threads help keep your conversations on-topic and easy to track.")
+    expect(trigger).to_have_count(0)
+    shot("empty-threads")
 
 
 def chatrix(alice, server, until, open_element):
@@ -95,6 +115,12 @@ def chatrix(alice, server, until, open_element):
     account_data(server, session, LEGACY, legacy)
     account_data(server, session, EVENT, {"other":"keep", "recent_emoji":[{"emoji":"🌻","total":1}]})
     alice.click("Close", left=800)
+    alice.open_room_threads()
+    until("empty thread list", lambda: any(label.startswith("Threads help keep")
+          for label in json.loads(alice.accessible_controls("--status"))))
+    assert "Show: All threads" not in json.loads(alice.accessible_controls())
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-empty-threads.png")
+    alice.press_button("Close")
     alice.click("DM", left=70, right=438)
     alice.type_message("RoomGarden", left=440)
     alice.xdo("key", "Home", "Right", "Right", "Right", "Right")
@@ -149,13 +175,34 @@ def chatrix(alice, server, until, open_element):
     until("rocket reply sent only to thread", sent)
     alice.xdo("key", "ctrl+period")
     summary = "Open thread: 2 replies, alice: 🚀Launch"
-    x, y, w, h = alice.button_bounds(summary)
+    def full_width_summary():
+        bounds = alice.button_bounds(summary)
+        x, y, w, h = bounds
+        # Remeasure after closing the panel. Bob's next emoji starts a new group.
+        if x == 522 and alice.color_area((42, 191, 206), f"30x30+466+{y+h+17}") > 500:
+            return bounds
+    x, y, w, h = until("new sender group below Garden", full_width_summary)
     assert (x, w, h) == (522, 267, 40), (x, y, w, h)
-    # Bob sent Garden and the following emoji. A summary ends the group.
-    assert alice.color_area((42, 191, 206), f"30x30+466+{y+h+17}") > 500
     print("Chatrix thread summary:", (x, y, w, h), flush=True)
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-summary.png")
-    alice.xdo("mousemove", "--window", alice.window, x + 20, y + h // 2, "click", 1)
+    alice.open_room_threads()
+    root = "Open thread: Garden 🌻"
+    before = alice.button_bounds(root)
+    mark = alice.button_bounds("Mark all as read")
+    x, y, w, h = alice.button_bounds("Show: All threads")
+    print("Chatrix thread filter:", (x, y, w, h), "Mark all as read:", mark, flush=True)
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+    alice.button_bounds("My threads")
+    assert alice.button_bounds(root) == before
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-filters.png")
+    assert mark[0] == 817 and 79 <= mark[1] <= 80 and mark[2:] == [28, 28], mark
+    assert x == 866 and 80 <= y <= 81 and abs(w - 139) <= 1 and h == 26, (x, y, w, h)
+    alice.xdo("mousemove", "--window", alice.window, 449, 25, "click", 1)
+    until("filter dismissed outside", lambda: "My threads" not in json.loads(alice.accessible_controls()))
+    alice.press_button("Back to room info")
+    alice.see("Pinned", left=800)
+    alice.click("Threads", left=800)
+    alice.press_button(root)
     alice.button_bounds("Choose thread emoji")
     data = account_data(server, session, EVENT)
     assert data == {"other":"keep", "recent_emoji":[{"emoji":"🚀","total":3}, {"emoji":"🌻","total":4}]}, data
