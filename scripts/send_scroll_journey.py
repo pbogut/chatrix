@@ -60,8 +60,10 @@ def element(page):
 
 def chatrix(app, server, until, open_element):
     app.type_message("Sorrel", left=440)
+    workshop = app.selected()
     app.click("DM", left=70, right=438)
-    room = app.selected()
+    app.button_bounds("Room info: Workshop DM")
+    room = until("DM selection saved", lambda: (selected := app.selected()) != workshop and selected)
     session = app.session()["session"]
     def request(path, data=None, method=None):
         req = Request(server + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/" + path,
@@ -101,6 +103,8 @@ def chatrix(app, server, until, open_element):
         app.xdo("key", "alt+F4")
         assert app.app.wait(timeout=15) == 0
         app.start()
+        app.button_bounds("Room info: Workshop DM")
+        app.button_bounds("Choose room emoji")
     root = post("root", "Arboretum")
     peer_send = remote_sender(server, room, "bob")
     def badge(count):
@@ -122,7 +126,8 @@ def chatrix(app, server, until, open_element):
     account_data(server, session, event, {**settings, "org.example.keep":{"orchid":True}})
     restart()
     app.send("/goto https://matrix.to/#/" + quote(room, safe="") + "/" + quote(reply, safe=""))
-    app.see("live", left=440)
+    until("linked thread reply in historical context", lambda:
+          "Return to live" in json.loads(app.accessible_controls()), timeout=90)
     position = int(app.see("Sundial", left=440)["top"])
     peer_send("HistoricalPeer")
     badge(1)
@@ -133,7 +138,7 @@ def chatrix(app, server, until, open_element):
         bounds = app.button_bounds("Send" if left == 800 else "Send message", left, 1120)
         bottom = bounds[1] - 4
         until(body + " visible above the composer", lambda: any(
-            r["text"] == body and 65 < int(r["top"]) < bottom for r in app.words(region=(left, 1120))))
+            r["text"] == body and 65 < int(r["top"]) < bottom for r in app.words(enlarged=True, region=(left, 1120))))
     app.send("Fern")
     try:
         assert "m.relates_to" not in until("room send while reading old thread reply", lambda: sent("Fern"))
@@ -143,7 +148,7 @@ def chatrix(app, server, until, open_element):
               "latest:", [e["content"].get("body") for e in request("messages?dir=b&limit=5")["chunk"]], flush=True)
         raise
     assert abs(int(app.see("Sundial", left=440)["top"]) - position) < 3
-    app.see("live", left=440)
+    app.button_bounds("Return to live")
     badge(1)
     change("Restore default jump on send")
     assert peer.wait(timeout=30) == 0
@@ -245,12 +250,26 @@ def chatrix(app, server, until, open_element):
             app.type_message("", left=440)
             app.xdo("key", "ctrl+End")
             visible_message(end, 440)
-        app.xdo("mousemove", "--window", app.window, 650, 400, "click", "--repeat", 1 if end == "Acacia" else 4, 4,
-                "mousemove", "--window", app.window, 1, 1)
-        rows = app.words(region=(440, 1120))
-        assert all(r["text"] != end for r in rows), rows
-        anchor = next(r for r in rows if r["text"] in names and 150 < int(r["top"]) < 550)
-        return anchor["text"], int(anchor["top"])
+        # A wheel step can still be in flight when the first screenshot is taken.
+        # Send another step only if the previous one left the live edge visible.
+        def scroll():
+            app.xdo("mousemove", "--window", app.window, 650, 400, "click", "--repeat", 1 if end == "Acacia" else 4, 4,
+                    "mousemove", "--window", app.window, 1, 1)
+        scroll()
+        previous = None
+        def settled_anchor():
+            nonlocal previous
+            rows = app.words(enlarged=True, region=(440, 1120))
+            if any(r["text"] == end for r in rows):
+                previous = None
+                scroll()
+                return
+            anchor = next(((r["text"], int(r["top"])) for r in rows
+                           if r["text"] in names and 150 < int(r["top"]) < 550), None)
+            if anchor == previous:
+                return anchor
+            previous = anchor
+        return until("stable scroll position above " + end, settled_anchor)
     anchor, top = scroll_up_from("Acacia")
     _, y, _, h = app.button_bounds("Load earlier messages")
     edge = y + h
@@ -321,10 +340,10 @@ def chatrix(app, server, until, open_element):
     final = account_data(server, session, event)
     assert KEY not in final and final["org.example.keep"] == {"orchid":True}
     app.send("/goto https://matrix.to/#/" + quote(room, safe="") + "/" + quote(reply, safe=""))
-    app.see("Sundial", left=440)
-    app.see("live", left=440)
+    visible_message("Sundial", 440)
+    app.button_bounds("Return to live")
     click_control("Room info")
-    app.see("live", left=440)
+    app.button_bounds("Return to live")
     app.xdo("key", "ctrl+End")
     visible_message("Crocus", 440)
     assert "Return to live" not in json.loads(app.accessible_controls())

@@ -1224,7 +1224,9 @@ export default class Timeline extends View {
         .when(typing.length > 0, el => el.child(typingIndicator(typing, member, prefs, t)))
         .when(!!this.widthError, el => el.child(this.widthError))
         .when(navigation.historical, el => {
-          const button = (text, action) => div().id(text).p(5).cursor_pointer().child(text).on_click((_, cx) => {
+          const button = (text, action) => Button.new(text).accessibility_label(t(text)).p(5).rounded(4)
+            .cursor_pointer().focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
+            .child(t(text)).on_click((_, cx) => {
             if (this.navigating) return;
             this.navigating = true; this.navError = "";
             cx.spawn(async cx => {

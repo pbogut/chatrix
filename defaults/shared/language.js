@@ -240,6 +240,8 @@ const polish = {
   "Extensions":"Rozszerzenia",
   "Close":"Zamknij",
   "Load earlier messages":"Wczytaj starsze wiadomości",
+  "Later messages":"Nowsze wiadomości",
+  "Return to live":"Wróć do najnowszych wiadomości",
   "Scroll to most recent messages":"Przewiń do najnowszych wiadomości",
   "Attach a file":"Załącz plik",
   "Attach a file to thread":"Załącz plik do wątku",
