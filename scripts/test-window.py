@@ -1655,9 +1655,10 @@ with ExitStack() as cleanup:
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-focused.png")
         alice.xdo("key", "Return")
         alice.button_bounds("Verify identity")
-        alice.press_button("Close profile")
-        alice.button_bounds(second)
-        print("PASS: People showed 56 px rows with a 32 px picture. Arrows, Home and End moved focus and Enter opened Bob's profile.", flush=True)
+        alice.xdo("key", "Escape")
+        until("Escape returned focus to Bob in People", lambda: second in json.loads(alice.accessible_controls("--focused")))
+        assert "Close profile" not in json.loads(alice.accessible_controls())
+        print("PASS: People showed 56 px rows with a 32 px picture. Arrows, Home and End moved focus. Enter opened Bob's profile and Escape returned to his row.", flush=True)
         assert "Attach a file" not in json.loads(alice.accessible_controls())
         alice.composer_menu()
         actions = ["Attach a file", "Stickers", "Voice message", "Create poll", "Location pin", "Current location"]
