@@ -31,6 +31,39 @@ struct HistoryPosition {
     original: String,
 }
 
+pub(super) struct Submission {
+    pub device: String,
+    pub target: AttachmentTarget,
+    text: String,
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn rejected_caption_survives_mod_reload_and_new_typing() -> Result<()> {
+    let data = tempfile::tempdir()?;
+    let (backend, _) = Backend::start(data.path().into(), Default::default(), &tokio::runtime::Handle::current());
+    backend.flush().await;
+    let room = "!a:test";
+    backend.edit(|state| {
+        state.selection.room = room.into();
+        state.draft = Some(TextDraft::default());
+    });
+    backend.set_draft(room, "Caption", None)?;
+    // The single-threaded executor won't run the signed-out worker until
+    // flush. Drop the waiting mod and start a new draft before rejection.
+    drop(backend.start_request(Command::SendAttachment {
+        target: AttachmentTarget::room(room.into()),
+        draft: "stale".into(),
+        caption: "Caption".into(),
+        mentions: false,
+    }));
+    assert_eq!(backend.state.read().unwrap().draft.as_ref().unwrap().text, "");
+    backend.set_draft(room, "Next", None)?;
+    backend.flush().await;
+    assert_eq!(backend.state.read().unwrap().draft.as_ref().unwrap().text, "Caption\nNext");
+    Ok(())
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct EditDraft {
     event: OwnedEventId,
@@ -90,6 +123,45 @@ impl State {
 }
 
 impl Backend {
+    pub(super) fn take_submission(&self, command: &Command) -> Option<Submission> {
+        let (target, body) = match command {
+            Command::Send { room, root, body, commands, .. } => {
+                // Slash commands can open a confirmation without sending.
+                if *commands && body.trim_start().starts_with('/') { return None; }
+                let thread = root.as_ref().map(EventId::parse).transpose().ok()?;
+                (AttachmentTarget { room: room.clone(), thread }, body)
+            }
+            Command::SendAttachment { target, caption, .. } => (target.clone(), caption),
+            _ => return None,
+        };
+        let mut state = self.state.write().unwrap();
+        let draft = state.open_draft(&target.room, target.thread.as_deref())
+            .filter(|d| !body.is_empty() && d.text == *body)?;
+        let text = std::mem::take(&mut draft.text);
+        *draft = TextDraft { edit: draft.edit.take(), ..TextDraft::default() };
+        if target.thread.is_none() && let Some(sender) = &state.typing_sender {
+            sender.send_replace(None);
+        }
+        let _ = self.wake.try_send(());
+        Some(Submission { device: state.device.clone(), target, text })
+    }
+
+    pub(super) fn restore_submission(&self, submission: Submission) -> (String, AttachmentTarget, String) {
+        let Submission { device, target, mut text } = submission;
+        let mut state = self.state.write().unwrap();
+        if state.device == device
+            && let Some(draft) = state.open_draft(&target.room, target.thread.as_deref())
+        {
+            if !draft.text.is_empty() {
+                text.push('\n');
+                text.push_str(&draft.text);
+            }
+            *draft = TextDraft { text: text.clone(), edit: draft.edit.take(), ..TextDraft::default() };
+            let _ = self.wake.try_send(());
+        }
+        (device, target, text)
+    }
+
     pub fn set_message_edit(&self, room: &str, thread: Option<&str>, event: &str, text: Option<&str>) -> Result<()> {
         let event = EventId::parse(event)?;
         let root = thread.map(EventId::parse).transpose()?;
@@ -376,8 +448,7 @@ impl Actor {
         Ok(result?)
     }
 
-    pub(super) async fn record_sent_text(&self, room: &str, body: String, thread: Option<OwnedEventId>) {
-        self.clear_sent_draft(room, &body, thread.as_deref()).await;
+    pub(super) fn record_sent_text(&self, room: &str, body: String, thread: Option<OwnedEventId>) {
         self.handle.edit(|s| {
             let target = crate::media::AttachmentTarget { room: room.to_owned(), thread };
             let entries = s.send_history.entry(target).or_default();

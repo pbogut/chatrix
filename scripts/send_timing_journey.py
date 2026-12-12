@@ -31,6 +31,22 @@ def run(alice, other_user, server, until):
     def message(body):
         return next((e for e in history() if e["content"].get("body") == body), None)
 
+    def send_and_keep_typing(body, following, left):
+        subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"waiting for draft", env=alice.env, check=True)
+        alice.xdo("key", "--delay", 0, "Return", "type", "--delay", 1, following)
+        event = until("received " + body, lambda: message(body))
+        try:
+            alice.xdo("key", "ctrl+a", "ctrl+c")
+            draft = until("copied the following draft", lambda:
+                          (text := alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
+                          and text != "waiting for draft" and text, timeout=6)
+            assert draft == following, (body, draft)
+            alice.see(following, left=left)
+        finally:
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/next-" + body + ".png")
+        alice.xdo("key", "BackSpace")
+        return event
+
     def inspect(enabled):
         alice.press_button("Quick settings")
         alice.press_button("Developer tools")
@@ -72,7 +88,12 @@ def run(alice, other_user, server, until):
         until(name + " and room warnings", lambda: json.loads(alice.accessible_controls("--text")).count(warning) == 2)
 
     inspect(False)
-    assert METRICS not in send("Basil")["content"]
+    alice.type_room_draft("Basil")
+    assert METRICS not in send_and_keep_typing("Basil", "Thyme", 440)["content"]
+    alice.type_room_draft("Sage")
+    send_and_keep_typing("Sage", "Sage", 440)
+    assert sum(e["content"].get("body") == "Sage" for e in history()) == 1
+    print("PASS: after sending Sage, Alice could type Sage again. Bob received one copy.", flush=True)
     assert not any(e["type"] == EVENT for e in history())
     restart({SETTING:True})
     started = time.time_ns() // 1_000_000
@@ -87,8 +108,8 @@ def run(alice, other_user, server, until):
     alice.xdo("type", "Willow")
     alice.see("Willow", left=800)
     alice.see("Orchid", left=440, right=800)
-    alice.xdo("key", "Return")
-    thread = until("thread reply delivered", lambda: message("Willow"))
+    thread = send_and_keep_typing("Willow", "Birch", 800)
+    print("PASS: typing immediately after Enter left only Thyme in the room and Birch in the thread. Bob received Basil and Willow.", flush=True)
     assert reply["content"]["m.relates_to"]["m.in_reply_to"]["event_id"] == root["event_id"]
     assert thread["content"]["m.relates_to"]["event_id"] == root["event_id"]
     assert thread["content"]["m.relates_to"]["rel_type"] == "m.thread"

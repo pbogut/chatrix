@@ -4,12 +4,12 @@ import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListP
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, composerControls, postingNotice } from "./share.js";
+import { ShareMenu, composerControls, postingNotice, submitComposer } from "./share.js";
 import { PollEditor } from "./poll.js";
 import { ComposerLinkPreview } from "./link-previews.js";
 import { Formatting } from "./formatting.js";
 import { Button, h_flex, v_flex, TextareaState } from "gpui-base";
-import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, rememberComposerSelection, takeComposerCaret, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping } from "chatrix";
+import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, rememberComposerSelection, takeComposerCaret, attachment, chooseAttachment, discardAttachment, thumbnail, presentation, setTyping } from "chatrix";
 
 export default class Composer extends View {
   init(_, cx) {
@@ -32,6 +32,7 @@ export default class Composer extends View {
     this.input.on("change", () => {
       if (this.room && this.room === selectedRoom() && composerDraft() !== null) {
         const text = this.input.value();
+        this.error = "";
         if (text !== composerDraft()) setTyping(this.room, !!text);
         this.lastDraft = text;
         setComposerDraft(this.room, this.lastDraft);
@@ -55,11 +56,14 @@ export default class Composer extends View {
     if (!body.trim() && !file) return;
     this.busy = true;
     this.error = "";
+    const pending = submitComposer(this.input, room, body, file);
+    this.lastDraft = this.input.value();
     cx.spawn(async cx => {
-      try {
-        if (file) await sendAttachment(room, file.id, body, true);
-        else await sendText(room, body, presentation().markdown, null, true, true);
-      } catch (error) { this.error = String(error); }
+      try { await pending; } catch (error) {
+        if (room === this.room && room === selectedRoom()) {
+          this.error = String(error);
+        }
+      }
       this.busy = false;
       cx.notify();
     });
@@ -101,10 +105,10 @@ export default class Composer extends View {
     const unencrypted = selectedRoomEncrypted() === false;
     this.input.set_placeholder(t(unencrypted ? "Send an unencrypted message…" : "Send a message…"));
     if (this.room !== room || this.lastDraft !== draft) {
+      if (this.room !== room) this.error = "";
       this.room = room;
       this.lastDraft = draft;
       this.mentions.restore(draft ?? "", cx, room ? takeComposerCaret(room) : null);
-      this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
     const ready = !!room && draft !== null;

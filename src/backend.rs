@@ -798,7 +798,7 @@ enum Event {
     Flush(oneshot::Sender<()>),
     LoginQr(Result<()>),
     BrowserLogin(Result<crate::session::BrowserCallback>),
-    Request(Command, Option<Reply>),
+    Request(Command, Option<Reply>, Option<drafts::Submission>),
     MessageEdits { session: String, room: String, row: String, request: EditRequest, reply: Reply },
     Synced(String, bool, presence::Updates),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
@@ -1087,14 +1087,22 @@ impl Backend {
         (handle, changed)
     }
     pub async fn request(&self, command: Command) -> Result<Value> {
+        self.start_request(command).await
+    }
+    // Queue the command at the call site, before another input event or a
+    // mod reload can change the draft. Only waiting for the reply is async.
+    pub fn start_request(&self, command: Command) -> impl Future<Output = Result<Value>> + use<> {
         let (tx, rx) = oneshot::channel();
-        self.tx
-            .send(Event::Request(command, Some(tx)))
-            .map_err(|_| anyhow::anyhow!("Matrix worker stopped"))?;
-        rx.await?
+        let draft = self.take_submission(&command);
+        if let Err(error) = self.tx.send(Event::Request(command, Some(tx), draft))
+            && let Event::Request(_, _, Some(draft)) = error.0
+        {
+            self.restore_submission(draft);
+        }
+        async move { rx.await.context("Matrix worker stopped")? }
     }
     pub fn dispatch(&self, command: Command) {
-        let _ = self.tx.send(Event::Request(command, None));
+        let _ = self.tx.send(Event::Request(command, None, None));
     }
     /// Wait for commands already queued by the window, including local draft writes.
     pub async fn flush(&self) {
@@ -1353,11 +1361,24 @@ impl Actor {
                     });
                     continue;
                 }
-                Event::Request(command, reply) => {
+                Event::Request(command, reply, draft) => {
                     let before = if matches!(command, Command::NavigateHistory { .. }) { None } else {
                         navigation::ChatLocation::current(&self.handle.state.read().unwrap())
                     };
-                    let result = self.command(command).await;
+                    let result = if draft.as_ref().is_some_and(|d| !self.matches(&d.device)) {
+                        Err(anyhow::anyhow!("session changed"))
+                    } else {
+                        self.command(command).await
+                    };
+                    if let Some(draft) = draft {
+                        let (device, target, text) = if result.is_err() {
+                            self.handle.restore_submission(draft)
+                        } else {
+                            (draft.device, draft.target, String::new())
+                        };
+                        // save_draft ignores stale writes if typing has resumed.
+                        let _ = self.save_draft(&device, &target.room, target.thread, text).await;
+                    }
                     if before.is_some() && self.account.is_some() {
                         self.chat_history.visit(before, navigation::ChatLocation::current(&self.handle.state.read().unwrap()));
                     }
@@ -2714,7 +2735,10 @@ impl Actor {
                     }
                 }
                 let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
-                self.record_sent_text(&room, body, root).await;
+                if commands && body.trim_start().starts_with('/') {
+                    self.clear_sent_draft(&room, &body, root.as_deref()).await;
+                }
+                self.record_sent_text(&room, body, root);
                 if let Some(destination) = direct_chat {
                     Box::pin(self.select_direct_chat(&destination)).await?;
                 }
@@ -3157,8 +3181,6 @@ impl Actor {
                     .await?;
                 self.reveal_after_send(&target.room, root);
                 self.handle.media.discard_attachment(&target, &draft);
-                self.clear_sent_draft(&target.room, &caption, target.thread.as_deref())
-                    .await;
             }
             Command::Devices => {
                 let devices = client
@@ -3394,7 +3416,8 @@ impl Actor {
                 };
                 invitation.send(&context, &self.deployment).await?;
                 if let Some(body) = body {
-                    self.record_sent_text(&room, body, None).await;
+                    self.clear_sent_draft(&room, &body, None).await;
+                    self.record_sent_text(&room, body, None);
                 }
             }
             Command::AddressSharingStatus(review) => {

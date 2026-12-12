@@ -22,7 +22,7 @@ import { openForward, openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, composerControls, encryptionWarning, mapLink, mapUrl, postingNotice } from "./share.js";
+import { ShareMenu, composerControls, encryptionWarning, mapLink, mapUrl, postingNotice, submitComposer } from "./share.js";
 import { PollEditor, activatePollVote, pollCard, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
@@ -31,9 +31,9 @@ import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { messageSpoilers, openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, unpinAllMessages, openRoomSettings,
-  roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
+  roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
-  attachment, chooseAttachment, sendAttachment, discardAttachment } from "chatrix";
+  attachment, chooseAttachment, discardAttachment } from "chatrix";
 
 export default class Members extends View {
   init(_, cx) {
@@ -343,8 +343,9 @@ export default class Members extends View {
     }
     const body = this.reply.value();
     const file = attachment(room, thread);
-    if (file) this.run(cx, () => sendAttachment(room, file.id, body, true, thread));
-    else if (body.trim()) this.run(cx, () => sendText(room, body, presentation().markdown, thread, true, true));
+    if (!file && !body.trim()) return;
+    const pending = submitComposer(this.reply, room, body, file, thread);
+    this.run(cx, () => pending);
   }
   reportForm(report, room, colors) {
     const control = (id, label, action) => Button.new(id).accessibility_label(label).disabled(!!this.busy)

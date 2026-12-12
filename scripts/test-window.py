@@ -4606,16 +4606,15 @@ with ExitStack() as cleanup:
         alice.xdo("key", "ctrl+End")
         alice.xdo("type", "s")
         def copy_draft(expected, button=None):
-            subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"no draft copied", env=alice.env, check=True)
             def clipboard():
                 return alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
-            def copied():
-                if button:
-                    focus_draft(button)
-                alice.xdo("key", "ctrl+a", "ctrl+c")
-                return clipboard() == expected
+            if button:
+                focus_draft(button)
+            subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"no draft copied", env=alice.env, check=True)
+            until("clipboard ready", lambda: clipboard() == "no draft copied")
+            alice.xdo("key", "ctrl+a", "ctrl+c")
             try:
-                until("copied " + expected, copied, timeout=6)
+                until("copied " + expected, lambda: clipboard() == expected)
             except AssertionError as error:
                 image = Path(os.environ.get("CHATRIX_TEST_ARTIFACTS", tempfile.gettempdir())) / "chatrix-draft-failure.png"
                 alice.run("import", "-window", alice.window, str(image))

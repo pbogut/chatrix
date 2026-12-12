@@ -1,7 +1,16 @@
 import { div, svg } from "gpui-kit";
 import { Button, Input, InputState, Link, Popover, Textarea, TextView, h_flex, v_flex } from "gpui-base";
 import { openStickerPicker, openVoiceRecorder, openLocationShare, openReplacementRoom, presentation,
-  selectedRoom, selectedRoomTombstone, shareLocationPin } from "chatrix";
+  selectedRoom, selectedRoomTombstone, sendAttachment, sendText, shareLocationPin } from "chatrix";
+
+// Start the request in the submit handler. Rust takes the matching draft
+// before the next keystroke and restores it if the queue rejects the send.
+export async function submitComposer(input, room, body, file, thread = null) {
+  const pending = file ? sendAttachment(room, file.id, body, true, ...(thread ? [thread] : []))
+    : sendText(room, body, presentation().markdown, thread, true, true);
+  if (file || !body.trimStart().startsWith("/")) input.set_value("");
+  return pending;
+}
 
 export function encryptionWarning(id, colors, t) {
   const warning = t("Messages in this room are not end-to-end encrypted");

@@ -342,6 +342,8 @@ The toolbox and Preferences show separate account and device switches for Develo
 
 `--send-timing` checks the deployment-only `Performance.addSendMessageTimingMetadata` switch. Bob received one matching response event per message, reply, thread and upload in a DM. In the encrypted workshop both events were encrypted. Removing the flag stopped timing and restarting did not repeat any responses.
 
+`--send-timing` typed Thyme immediately after sending Basil and Birch immediately after sending Willow in a thread. Both composers contained only the new draft. Typing Sage again left one delivered message and one unsent Sage. The Rust rejection test dropped the waiting mod and recovered its caption above the next draft.
+
 `--invites` checks the explorer's Matrix 1.18 and MSC4155 rules separately. Synapse rejected invitations after each block and restart. A nonempty stable policy took priority over the older wildcard. Both editors were locked on Synapse 1.99.
 
 `--analytics` verified both explorer controls with a local collector. Changing the legacy device preference affected only the prompt. Explicit account consent enabled reports after restart. Reset stopped reports while preserving the ID and unrelated fields.

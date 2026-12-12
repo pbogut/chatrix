@@ -1346,8 +1346,8 @@ pub fn chat(
                 caption: args.string(2)?.into(),
                 mentions: args.len() > 3 && args.boolean(3)?,
             };
-            let backend = upload_backend.clone();
-            Ok(async move { execute(backend, command).await })
+            let request = upload_backend.start_request(command);
+            Ok(async move { request.await.map(host).map_err(|e| HostError::new(format!("{e:#}"))) })
         })
         .async_function("verifyContact", move |args| {
             let id = args.string(0)?.to_owned();
@@ -1414,12 +1414,14 @@ pub fn chat(
             let frame = composer_frame.clone();
             let prompts = composer_invites.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let destination = room.clone();
+            let send = move |confirmed_invite| backend.start_request(Command::Send {
+                room: destination.clone(), body: body.clone(), root: root.clone(),
+                markdown, commands, mentions, confirmed_invite,
+            });
+            let request = send(None);
             Ok(async move {
-                let send = |confirmed_invite| backend.request(Command::Send {
-                    room: room.clone(), body: body.clone(), root: root.clone(),
-                    markdown, commands, mentions, confirmed_invite,
-                });
-                let mut info = send(None).await.map_err(|e| HostError::new(format!("{e:#}")))?;
+                let mut info = request.await.map_err(|e| HostError::new(format!("{e:#}")))?;
                 if let Some(message) = info["inviteWarning"].as_str() {
                     let choice = confirm_invitation(&prompts, message.to_owned()).await?;
                     info = send(Some((session.clone(), choice))).await.map_err(|e| HostError::new(format!("{e:#}")))?;
