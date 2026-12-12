@@ -75,6 +75,7 @@ const polish = {
   "Jump":"Przejdź",
   "Jump to room":"Przejdź do pokoju",
   "Loading rooms…":"Wczytywanie pokoi…",
+  "Unread messages":"Nieprzeczytane wiadomości",
   "No matching rooms":"Nie znaleziono pasujących pokoi",
   "No chats yet":"Nie ma jeszcze żadnych czatów",
   "Get started by messaging someone or by creating a room":"Zacznij od wysłania wiadomości lub utworzenia pokoju",

@@ -560,6 +560,7 @@ pub fn install(home: &Path) -> Result<()> {
         ),
         ("search.svg", include_str!("../defaults/icons/search.svg")),
         ("chevron-down.svg", include_str!("../defaults/icons/chevron-down.svg")),
+        ("arrow-down.svg", include_str!("../defaults/icons/arrow-down.svg")),
         ("chevron-left.svg", include_str!("../defaults/icons/chevron-left.svg")),
         ("chevron-right.svg", include_str!("../defaults/icons/chevron-right.svg")),
         ("chevron-up.svg", include_str!("../defaults/icons/chevron-up.svg")),

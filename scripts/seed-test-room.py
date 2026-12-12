@@ -237,7 +237,14 @@ if sys.argv[5:] == ["--element-media"]:
          "info": {"mimetype": "image/png", "w": 64, "h": 64}}, tokens[1])
     api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(dm, safe="")
         + "/account_data/io.element.msc4278.media_preview_config", {"media_previews": "off"}, tokens[0])
-api("POST", "createRoom", {"name": "Workshop invitation", "invite": [a["user_id"]]}, tokens[1])
+if sys.argv[5:] == ["--long-list"]:
+    for i in range(24):
+        grove = api("POST", "createRoom", {"name": f"Grove {i:02}"}, tokens[0])["room_id"]
+        if i == 12:
+            api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(grove, safe="")
+                + "/account_data/m.marked_unread", {"unread":True}, tokens[0])
+else:
+    api("POST", "createRoom", {"name": "Workshop invitation", "invite": [a["user_id"]]}, tokens[1])
 if sys.argv[5:] == ["--element-sidebar"]:
     api("POST", "createRoom", {"name": "Studio", "creation_content": {"type": "org.matrix.msc3417.call"}}, tokens[0])
     api("PUT", "user/" + quote(a["user_id"], safe="") + "/account_data/im.vector.web.settings",

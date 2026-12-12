@@ -475,6 +475,10 @@ def capture(root, output, mode):
                         from room_order_journey import element
                         element(page)
                         return
+                    if mode == "--long-list":
+                        from room_order_journey import element_long_list
+                        element_long_list(page, shot)
+                        return
                     if mode in ("--recent-searches", "--recent-search-readback"):
                         from recent_search_journey import element
                         element(page, mode == "--recent-search-readback")

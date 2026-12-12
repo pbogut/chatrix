@@ -42,6 +42,7 @@ export default class Rooms extends View {
     this.serverAddress = InputState.new({placeholder:"Directory server (example.org)"});
     this.filter = "";
     this.collapsed = new Set();
+    this.visibleEnds = new Map();
     this.sectionName = InputState.new({placeholder:"Section name"});
     this.sectionName.on("change", (_, cx) => cx.notify());
     this.sectionName.on("submit", (_, cx) => this.saveSection(cx));
@@ -605,6 +606,8 @@ export default class Rooms extends View {
     const nameMatches = r => !text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text);
     const invitations = otherRooms().filter(r => r.membership === "invited" && inSpace(r));
     const invitedIds = new Set(invitations.map(r => r.id));
+    const hasBadge = r => failures.has(r.id) || invitedIds.has(r.id) ||
+      (!r.muted && (r.mentions > 0 || r.notificationCount > 0));
     const viewingInvites = this.filter === "Invites";
     const sorted = viewingInvites ? invitations.filter(nameMatches) :
       joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r));
@@ -638,7 +641,8 @@ export default class Rooms extends View {
         const joined = items.filter(r => !invitedIds.has(r.id) && !r.muted && !failures.has(r.id));
         const invited = items.some(r => invitedIds.has(r.id));
         sections.push({id:"section:" + tag, key:group + "/" + tag, tag, title:name, custom:spaceId !== null,
-          unread:failed || invited || joined.some(showUnread), failed, invited, mentioned:joined.some(r => r.mentions > 0),
+          unread:failed || invited || joined.some(showUnread), hasBadge:items.some(hasBadge),
+          failed, invited, mentioned:joined.some(r => r.mentions > 0),
           count:joined.reduce((sum, r) => sum + Math.max(r.notificationCount, r.mentions, Number(r.markedUnread)), 0)});
       }
       if (sections.length === 1 && sections[0].tag === "chats") sections.length = 0;
@@ -892,7 +896,12 @@ export default class Rooms extends View {
     const landmarkIndex = selectedIndex >= 0 ? selectedIndex : visible.findIndex(r => !r.key);
     const cursor = visible.findIndex(r => r.id === this.focusedRow);
     const focusIndex = cursor >= 0 ? cursor : Math.max(0, landmarkIndex);
-    const revealIndex = this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
+    const end = this.visibleEnds.get(id);
+    const below = end === undefined ? -1 : visible.findIndex((r, i) => i > end &&
+      (r.key ? this.collapsed.has(r.key) && r.hasBadge : hasBadge(r)));
+    const revealIndex = this.unreadTarget ? visible.findIndex(r => r.id === this.unreadTarget)
+      : this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
+    this.unreadTarget = null;
     const moveFocus = (index, cx) => {
       if (!visible[index]) return;
       this.focusedRow = visible[index].id;
@@ -1052,6 +1061,11 @@ export default class Rooms extends View {
       .when(roomsReady && !visible.length, el => el.child(this.emptyList(space, text, prefs, t)))
       .when(visible.length > 0, el => el.child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12)
         .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex, reorder}).size_full()
+          .on_visible_range(({last}, cx) => {
+            if (this.visibleEnds.get(id) === last) return;
+            this.visibleEnds.set(id, last);
+            cx.notify();
+          })
           .on_item_click((id, cx) => {
             if (id.startsWith("edit:")) {
               const section = sections.find(s => s.tag === id.slice(5));
@@ -1080,6 +1094,20 @@ export default class Rooms extends View {
             if (id.startsWith("section:")) return;
             if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.movingRoom = null; this.notice = ""; cx.notify(); }
           }))
-        .child(Scrollbar.vertical(id).absolute().inset_0())));
+        .child(Scrollbar.vertical(id).absolute().inset_0())
+        .when(below >= 0, el => el.child(h_flex().absolute().bottom(4).left(12).right(12).justify_center()
+          .child(Button.new("unread-below").accessibility_label(t("Unread messages")).cursor_pointer()
+            .min_h(36).max_w_full().pl(16).pr(24).gap(8).rounded(18).items_center().bg(colors.activityDot)
+            .text_color(colors.panel).text_size(13 + fontDelta).font_medium()
+            .focus(b => b.border(2).border_color(colors.accent)).hover(b => b.opacity(0.9))
+            .on_mouse_down("right", (_, cx) => cx.stop_propagation())
+            .on_click((_, cx) => {
+              cx.stop_propagation();
+              this.revealRoom = null;
+              this.unreadTarget = visible[below].id;
+              cx.notify();
+            })
+            .child(svg("shipped/icons/arrow-down.svg").w(20).h(20).flex_none())
+            .child(div().min_w(0).text_center().child(t("Unread messages"))))))));
   }
 }

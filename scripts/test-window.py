@@ -1215,6 +1215,10 @@ with ExitStack() as cleanup:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
+    if sys.argv[1:] == ["--long-list"]:
+        from room_order_journey import long_list
+        long_list(alice, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--stickers"]:
         from sticker_picker_journey import run
         run(alice, Desktop("bob", root, cleanup), SERVER, until)

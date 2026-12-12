@@ -156,6 +156,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 `--room-loading` holds the first sync and measures the alternating 48 px placeholders below the filters. A failed sync shows Offline. After restart the list shows cached rooms immediately, People still filters them offline and reconnecting keeps the workshop draft.
 
+`--long-list` adds 24 rooms, sorts by name and scrolls to the first notification below the visible rows. Unread messages ignores a manual mark and respects the People and Rooms filters. If the DM is inside a collapsed section, the button reveals its heading without expanding it, opening the DM or marking it read.
+
 `--creation-policy` and `--account` open New conversation by keyboard, cancel New section, find Bob by name and return to Charlie's draft by Matrix ID. Both check the encryption state of a room created through New room. `--space-people` checks the same menu in a personal room list with and without permission to add rooms. `--guest` checks registration and cancellation for Start chat and New room.
 
 The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline. `--recent-emoji` measures the smiley button at the same size in Element and in both Chatrix composers. Selecting a sunflower inserts it at the room caret; sending a rocket in a thread leaves the room draft in place.

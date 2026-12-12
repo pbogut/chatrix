@@ -11,6 +11,99 @@ UNREAD = ["Willow", "Maple", "Larch", "Yew", "Pine", "Oak"]
 ALPHABETIC = ["Larch", "Maple", "Oak", "Pine", "Willow", "Yew"]
 
 
+def element_long_list(page, shot):
+    from playwright.sync_api import expect
+
+    page.get_by_role("treeitem", name="Home").get_by_role("button", name="Home", exact=True).click()
+    page.get_by_role("button", name="Room Options", exact=True).press("Enter")
+    page.get_by_role("menuitemradio", name="A-Z", exact=True).press("Enter")
+    rows = page.locator(".mx_RoomListItemView").get_by_test_id("room-name")
+    expect(rows.filter(has_text="Grove 00")).to_be_in_viewport()
+    notice = page.get_by_role("button", name="Unread messages", exact=True)
+    expect(notice).to_be_visible()
+    shot("unread")
+    bounds = notice.bounding_box()
+    assert bounds["y"] == 688 and bounds["height"] == 36, bounds
+    print("Element unread button:", bounds, flush=True)
+    before = page.url
+    notice.press("Enter")
+    expect(rows.filter(has_text="Workshop DM")).to_be_in_viewport()
+    expect(notice).to_be_hidden()
+    assert page.url == before
+    print("PASS: Element scrolled to the DM mention and kept the current view.", flush=True)
+
+
+def long_list(app, server, until):
+    from urllib.parse import quote
+    from urllib.request import Request, urlopen
+
+    def buttons():
+        return json.loads(app.accessible_controls())
+
+    def notice():
+        x, y, w, h = app.button_bounds("Unread messages")
+        assert abs(x + w / 2 - 254) <= 1 and abs(w - 180) <= 2 and h == 36 and y + h == 724, (x, y, w, h)
+        return x + w // 2, y + h // 2
+
+    def capture(name):
+        app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / name))
+
+    app.all_rooms()
+    app.press_button("Room Options")
+    app.press_button("A-Z")
+    app.button_bounds("Grove 00")
+    original = app.selected()
+    app.type_message("AcaciaDraft")
+    app.press_button("Filter by Rooms")
+    until("Rooms filter applied", lambda: app.accessible_controls("--pressed", "Filter by Rooms").strip() == "true")
+    app.button_bounds("Grove 00")
+    assert "Unread messages" not in buttons()
+    app.press_button("Filter by Rooms")
+    notice()
+    capture("unread.png")
+    app.focus_button("Unread messages")
+    app.xdo("key", "Return")
+    dm = "Workshop DM, 1 mentions"
+    app.button_bounds(dm)
+    until("toast dismissed on reaching the DM", lambda: "Unread messages" not in buttons())
+    assert app.selected() == original
+    app.see("AcaciaDraft", left=440)
+    print("PASS: Return on Unread messages scrolled past the manual unread mark to the DM mention without opening it.", flush=True)
+
+    session = app.session()["session"]
+    headers = {"Authorization": "Bearer " + session["access_token"], "Content-Type":"application/json"}
+    user = server + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="")
+    with urlopen(Request(user + "/account_data/m.direct", headers=headers)) as response:
+        room = json.load(response)["@bob:chatrix.test"][0]
+    with urlopen(Request(user + "/rooms/" + quote(room, safe="") + "/tags/m.lowpriority",
+                         b"{}", headers, method="PUT")) as response:
+        assert response.status == 200
+    # Adding section headings changes the virtual row count. Find the DM
+    # through People regardless of the previous scroll offset.
+    app.press_button("Filter by People")
+    app.press_button("Collapse Low priority")
+    heading = "Expand Low priority, mentions, 1 unread"
+    app.button_bounds(heading)
+    app.press_button("Filter by People")
+    app.type_message("", left=440)
+    app.xdo("key", "shift+F6")
+    app.xdo("key", "Home")
+    app.button_bounds("Grove 00")
+    notice()
+    app.press_button("Filter by People")
+    app.button_bounds(heading)
+    assert "Unread messages" not in buttons()
+    app.press_button("Filter by People")
+    x, y = notice()
+    app.xdo("mousemove", "--window", app.window, x, y, "click", 1)
+    app.button_bounds(heading)
+    until("no unread below the visible header", lambda: "Unread messages" not in buttons())
+    capture("collapsed.png")
+    assert dm not in buttons() and app.selected() == original
+    app.see("AcaciaDraft", left=440)
+    print("PASS: filtering hid the toast when Low priority was visible. Clearing People restored it and pressing it revealed the collapsed heading without expanding it.", flush=True)
+
+
 def element(page):
     from playwright.sync_api import expect
 
