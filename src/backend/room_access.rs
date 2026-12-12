@@ -17,6 +17,16 @@ use matrix_sdk::{
 };
 use serde::Serialize;
 
+pub(super) fn can_send_messages(room: &Room, power: &RoomPowerLevels) -> bool {
+    use matrix_sdk::ruma::events::MessageLikeEventType;
+    let kind = if RoomAccess::encryption(room) == Some(true) {
+        MessageLikeEventType::RoomEncrypted
+    } else {
+        MessageLikeEventType::RoomMessage
+    };
+    power.user_can_send_message(room.own_user_id(), kind)
+}
+
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomAccess {

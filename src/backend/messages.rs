@@ -393,6 +393,13 @@ impl Actor {
             .and_then(|item| item.as_event())
             .context("message is no longer in this timeline")?;
         let id = event.identifier();
+        if matches!(&action, MessageAction::Reply(..) | MessageAction::Thread(..) | MessageAction::Edit(..)) {
+            let room = timeline.room();
+            ensure!(
+                super::room_access::can_send_messages(room, &room.power_levels().await?),
+                "your role cannot send messages in this room"
+            );
+        }
         let event_id = || {
             event
                 .event_id()

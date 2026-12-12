@@ -100,6 +100,8 @@ declare module "chatrix" {
     canOpenSpaceSettings: boolean;
     /** Permission to add reactions. Removing your own uses canRedactOwn. */
     canReact: boolean;
+    /** Power level permits m.room.encrypted in encrypted rooms, m.room.message elsewhere. */
+    canSendMessages: boolean;
     /** Display name for the preview prefix, including own emotes. Null for ordinary own messages. */
     previewSender: string | null;
     previewEmote: boolean;

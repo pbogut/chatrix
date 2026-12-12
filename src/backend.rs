@@ -182,6 +182,8 @@ pub struct Room {
     pub can_pin: bool,
     #[serde(rename = "canReact")]
     pub can_react: bool,
+    #[serde(rename = "canSendMessages")]
+    pub can_send_messages: bool,
     #[serde(rename = "canRedactOwn")]
     pub can_redact_own: bool,
     #[serde(rename = "canRedactOthers")]
@@ -3871,6 +3873,7 @@ impl Actor {
             navigation::ReadMarker::initial(&timeline).await
         };
         let trust = dm_trust::read(&room).await.unwrap_or_default();
+        let can_send_messages = room_access::can_send_messages(&room, &room.power_levels_or_default().await);
         self.active = None;
         self.handle.edit(|s| {
             s.dm_trust = trust;
@@ -3882,6 +3885,7 @@ impl Actor {
             // private room may not get another sync update after we open it.
             if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id) {
                 summary.access.encrypted = room_access::RoomAccess::encryption(&room);
+                summary.can_send_messages = can_send_messages;
             }
             if let Some((people, draft, visibility, widgets)) = new_room {
                 s.room_widgets = widgets;
@@ -4152,6 +4156,7 @@ impl Actor {
                     activity: rooms::Activity::read(&room).await,
                     section_tags: crate::sections::room_tags(&room).await?,
                     muted: false,
+                    can_send_messages: room_access::can_send_messages(&room, &power),
                     can_react: power.user_can_send_message(
                         room.own_user_id(),
                         matrix_sdk::ruma::events::MessageLikeEventType::Reaction,
