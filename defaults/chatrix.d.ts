@@ -438,6 +438,8 @@ declare module "chatrix" {
     presence: Room["dmPresence"];
   }
   export function members(limit?: number): RoomMember[];
+  /** Pending Matrix ID invitations in the selected room, separate from joined members. */
+  export function invitedMembers(): Member[];
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;
   export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean; timezone: string | null }

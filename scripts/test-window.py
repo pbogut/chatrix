@@ -906,6 +906,43 @@ with ExitStack() as cleanup:
         fallback = palette[sum(map(ord, "@yarrow:chatrix.test")) % len(palette)]
         until("broken profile photo uses Element fallback", lambda: alice.color_area(fallback) > 2400)
         print("PASS: the DM showed its partner's picture. People scrolled to the last member with Synapse paused, then loaded their picture in place. A broken picture opened the correct profile.", flush=True)
+        alice.press_button("Close profile")
+        alice.press_button("Portrait studio")
+        alice.button_bounds("Room info: Portrait studio")
+        alice.open_room_people()
+        def people_status():
+            return set(json.loads(alice.accessible_controls("--status")))
+        until("19 joined members", lambda: "19 Members" in people_status())
+        assert alice.button_bounds("Invite", 800, 1120)[2:] == [288, 36]
+        alice.press_button("Invite")
+        x, y, _, _ = alice.button_bounds("Find people", 800, 1120)
+        alice.xdo("mousemove", "--window", alice.window, x + 24, y - 22, "click", 1, "type", "@bob:chatrix.test")
+        alice.press_button("Send invitation")
+        alice.see("sent", left=800)
+        alice.press_button("Close")
+        until("the pending invitation counted", lambda: "20 Members" in people_status())
+        x, y, w, h = alice.button_bounds("Invite", 800, 1120)
+        assert (w, h) == (36, 36), (x, y, w, h)
+        alice.focus_button("View member profile: alice")
+        alice.xdo("key", "End")
+        until("invited Bob follows the joined members", lambda: "bob: Invited" in people_status())
+        assert "View member profile: bob" in json.loads(alice.accessible_controls("--focused"))
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-invited.png")
+        alice.xdo("mousemove", "--window", alice.window, x - 60, y + h // 2, "click", 1, "type", "@bob:")
+        until("filter found just the invitee", lambda: {"bob: Invited", "Results: 1"} <= people_status())
+        base = SERVER + "/_matrix/client/v3/"
+        headers = {"Content-Type":"application/json"}
+        login = {"type":"m.login.password", "identifier":{"type":"m.id.user", "user":"bob"}, "password":"chatrix-test-password"}
+        with urlopen(Request(base + "login", json.dumps(login).encode(), headers)) as response:
+            headers["Authorization"] = "Bearer " + json.load(response)["access_token"]
+        with urlopen(Request(base + "join/" + quote(alice.selected(), safe=""), b"{}", headers)) as response:
+            assert response.status == 200
+        until("accepted invitation lost its badge", lambda: "bob: Invited" not in people_status() and "Results: 1" in people_status())
+        alice.button_bounds("View member profile: bob", 800, 1120)
+        alice.xdo("key", "ctrl+a", "BackSpace")
+        until("20 joined members", lambda: "20 Members" in people_status())
+        alice.button_bounds("View member profile: bob", 800, 1120)
+        print("PASS: inviting Bob moved People from 19 to 20 and exposed search. End reached his invitation. Acceptance cleared Invited, kept the filter and moved Bob into the joined list.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--space-tree"]:
         from space_tree_journey import run

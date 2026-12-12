@@ -51,6 +51,7 @@ const polish = {
   "Space home":"Strona główna przestrzeni",
   "Space preferences":"Preferencje przestrzeni",
   "Invite":"Zaproś",
+  "Invited":"Zaproszono",
   "View shortcuts":"Skróty klawiszowe",
   "Moderation and safety":"Moderacja i bezpieczeństwo",
   "Quick settings":"Szybkie ustawienia",

@@ -388,6 +388,7 @@ pub struct State {
     pub other_rooms: Vec<OtherRoom>,
     pub selection: Selection,
     pub members: Vec<RoomMember>,
+    pub invited_members: Vec<Member>,
     pub dm_trust: Option<dm_trust::Trust>,
     pub typing_users: std::collections::HashMap<
         matrix_sdk::ruma::OwnedRoomId,
@@ -4045,7 +4046,7 @@ impl Actor {
                 s.draft = Some(draft);
                 s.room_visibility = visibility;
                 s.pinned_rows.clear();
-                s.members = people;
+                (s.members, s.invited_members) = people;
             }
             s.navigation.replace(target.is_some());
             s.timeline_rows_mut().clear();
@@ -4408,7 +4409,7 @@ impl Actor {
                         }
                         s.room_widgets = widgets;
                         s.update_managed_widgets(&self.deployment.integration_manager);
-                        s.members = people;
+                        (s.members, s.invited_members) = people;
                         if s.room_visibility != visibility {
                             s.room_visibility = visibility;
                             s.filtered_rows.take();
@@ -4461,6 +4462,7 @@ impl Actor {
             s.timeline_rows_mut().clear();
             s.pinned_rows.clear();
             s.members.clear();
+            s.invited_members.clear();
             s.dm_trust = None;
         });
     }
@@ -4470,14 +4472,14 @@ async fn members(
     room: &matrix_sdk::Room,
     media: &crate::media::Media,
     show_presence: bool,
-) -> Result<Vec<RoomMember>> {
-    use matrix_sdk::ruma::events::room::power_levels::UserPowerLevel;
+) -> Result<(Vec<RoomMember>, Vec<Member>)> {
+    use matrix_sdk::ruma::events::room::{member::MembershipState, power_levels::UserPowerLevel};
 
     // A cold member list makes an SDK HTTP request. Poll it on its own stack:
     // following an event link after joining already nests several room operations.
     let members = tokio::spawn({
         let room = room.clone();
-        async move { room.members(RoomMemberships::JOIN).await }
+        async move { room.members(RoomMemberships::JOIN | RoomMemberships::INVITE).await }
     })
     .await??;
     let statuses = if show_presence {
@@ -4487,14 +4489,20 @@ async fn members(
     } else {
         Default::default()
     };
-    let mut result: Vec<_> = members
-        .into_iter()
-        .map(|m| RoomMember {
-            person: Member {
-                avatar: media.avatar(m.avatar_url().map(ToOwned::to_owned)),
-                id: m.user_id().to_string(),
-                name: m.name().to_owned(),
-            },
+    let mut joined = Vec::with_capacity(members.len());
+    let mut invited = Vec::new();
+    for m in members {
+        let person = Member {
+            avatar: media.avatar(m.avatar_url().map(ToOwned::to_owned)),
+            id: m.user_id().to_string(),
+            name: m.name().to_owned(),
+        };
+        if m.membership() == &MembershipState::Invite {
+            invited.push(person);
+            continue;
+        }
+        joined.push(RoomMember {
+            person,
             role: match m.power_level() {
                 UserPowerLevel::Infinite => Some("owner"),
                 UserPowerLevel::Int(level) if i64::from(level) >= 100 => Some("admin"),
@@ -4504,10 +4512,11 @@ async fn members(
             presence: show_presence.then(|| {
                 statuses.get(m.user_id()).copied().unwrap_or(presence::Presence::Offline)
             }),
-        })
-        .collect();
-    result.sort_by(|a, b| a.person.name.cmp(&b.person.name));
-    Ok(result)
+        });
+    }
+    joined.sort_by(|a, b| a.person.name.cmp(&b.person.name));
+    invited.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok((joined, invited))
 }
 impl Row {
     fn set_image(

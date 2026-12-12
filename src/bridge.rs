@@ -598,6 +598,7 @@ pub fn chat(
         "rooms",
         "otherRooms",
         "members",
+        "invitedMembers",
         "typingUsers",
         "selectedRoom",
         "selectedRoomEncrypted",
@@ -743,6 +744,7 @@ pub fn chat(
                     };
                     json!(&s.members[..limit.min(s.members.len())])
                 }
+                "invitedMembers" => json!(s.invited_members),
                 "typingUsers" => {
                     let users = matrix_sdk::ruma::RoomId::parse(&s.selection.room)
                         .ok()

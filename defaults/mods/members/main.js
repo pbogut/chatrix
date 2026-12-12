@@ -30,7 +30,7 @@ import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { messageSpoilers, openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
-import { members, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
+import { members, invitedMembers, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, unpinAllMessages, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
@@ -1114,7 +1114,7 @@ export default class Members extends View {
             .when(!guest && room.canInvite, el => el.child(entry("invite", "Invite", cx => {
               this.invite = new InviteForm(room.id); cx.notify();
             }))))
-          .child(section().child(entry("people", t("People"), () => showRoomPanel("people"), people.length))
+          .child(section().child(entry("people", t("People"), () => showRoomPanel("people"), room.activeMemberCount))
             .child(entry("threads", t("Threads"), () => showRoomPanel("threads")))
             .child(entry("pins", t("Pinned messages"), () => showRoomPanel("pins"), Math.min(room.pinnedEvents.length, 100)))
             .child(entry("files", t("Files"), () => showRoomPanel("files")))
@@ -1134,6 +1134,7 @@ export default class Members extends View {
     }
     const query = this.search.value().trim().toLowerCase();
     const candidates = new Map(people.map(p => [p.id, p]));
+    for (const p of invitedMembers()) candidates.set(p.id, {...p, invited:true});
     // Keep room-specific names, pictures and roles when the directory also finds a member.
     for (const p of this.results ?? []) if (!candidates.has(p.id)) candidates.set(p.id, p);
     if (query) for (const id of Object.keys(contacts())) {
@@ -1162,18 +1163,20 @@ export default class Members extends View {
         .on_action("member-end", (_, cx) => move(visible.length - 1, cx))
         .child(div().size_full().pr(10).child(list(listId, visible.length, i => visible[i].id, i => {
           const p = visible[i], name = contactLabel(p.id) || p.name || p.id;
-          return Button.new(p.id).item_action(p.id).accessibility_label(t("View member profile: {name}", {name}))
+          const row = Button.new(p.id).item_action(p.id).accessibility_label(t("View member profile: {name}", {name}))
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.memberFocus))
             .w_full().min_h(56).pl(16).pr(12).items_center().justify_start().gap(8)
             .border_b(1).border_color(colors.border).cursor_pointer()
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
             .child(memberAvatar(p, name, colors, t).id("picture").tooltip(p.id))
             .child(div().flex_1().min_w(0).truncate().font_medium().text_size(15 + fontDelta).child(name))
-            .when(!!p.role, el => {
-              const role = t({owner:"Owner", admin:"Admin", moderator:"Moderator"}[p.role]);
+            .when(p.invited || !!p.role, el => {
+              const role = t(p.invited ? "Invited" : {owner:"Owner", admin:"Admin", moderator:"Moderator"}[p.role]);
               return el.child(div().flex_none().role("status").accessibility_label(`${name}: ${role}`)
                 .text_color(colors.muted).text_size(13 + fontDelta).child(role));
             });
+          return p.invited && i > 0 && !visible[i - 1].invited
+            ? div().w_full().border_t(2).border_color(colors.field).child(row) : row;
         }, {scrollTo:this.memberFocus.is_focused() ? cursor : null}).size_full()
           .on_item_click((id, cx) => {
             this.focusedMember = id;
