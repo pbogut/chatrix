@@ -53,6 +53,7 @@ const settings = [
   ["RoomList.preferredSorting", "RoomList.preferredSorting"],
   ["RoomList.showMessagePreview", "RoomList.showMessagePreview"],
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
+  ["Spaces.enabledMetaSpaces", "Spaces.enabledMetaSpaces"],
   ["Spaces.showPeopleInSpace", "Spaces.showPeopleInSpace"],
   ["developerMode", "developerMode"],
   ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
@@ -71,6 +72,8 @@ const settings = [
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
   ["config", "Deployment"]];
+
+const display = value => typeof value === "object" ? JSON.stringify(value) : String(value);
 
 export class SettingsExplorer {
   constructor(room) {
@@ -110,13 +113,16 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "booleanMap") {
+        if (typeof value !== "object" || Array.isArray(value) || Object.values(value).some(v => typeof v !== "boolean"))
+          throw new Error("Enter an object with boolean values or null to inherit");
       } else if (value !== null && definition?.type === "string") {
         if (typeof value !== "string") throw new Error("Enter a quoted string or null to inherit");
       } else if (value !== null && definition?.type === "enum") {
         if (!definition.choices.includes(value)) throw new Error("Choose a listed value or null to inherit");
       } else if (value !== null && typeof value !== "boolean") throw new Error("Enter true, false or null to inherit");
     } catch (e) { this.error = String(e.message || e); cx.notify(); return; }
-    const stored = value == null ? "" : String(name === key ? value : !value);
+    const stored = value == null ? "" : display(name === key ? value : !value);
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
@@ -181,8 +187,9 @@ export class SettingsExplorer {
     if (this.setting) {
       const badges = this.setting[0] === "Notifications.alwaysShowBadgeCounts";
       const definition = this.definitions[this.setting[0]];
-      const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
-      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition ? definition.default : !badges)))
+      const global = "Value: " + display(this.value("global")), effective = "Value in this room: " + display(this.value("effective"));
+      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + display(definition ? definition.default : !badges)))
+        .when(this.setting[0] === "Spaces.enabledMetaSpaces", el => el.child(label('Replace the group list with an object such as {"home-space":true,"orphans-space":true}. Omitted groups are hidden. "video-rooms-space" requires video rooms.')))
         .when(this.setting[0] === "RoomList.panelSize" && !definition.locked, el => el.child(label(`Expanded width in pixels, from ${definition.minimum} to ${definition.maximum}. Use null for the layout width.`)))
         .when(this.setting[0] === "RoomList.isPanelCollapsed", el => el.child(label("Narrow windows collapse the room list temporarily without changing this choice.")))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
@@ -219,7 +226,7 @@ export class SettingsExplorer {
     page.child(label("Filter by setting key")).child(field("Filter settings", this.query));
     for (const setting of settings.filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
       page.child(button(setting[0], setting[0], cx => { this.setting = setting; cx.notify(); }))
-        .child(label("Value: " + this.value("global", setting) + " · In this room: " + this.value("effective", setting)));
+        .child(label("Value: " + display(this.value("global", setting)) + " · In this room: " + display(this.value("effective", setting))));
     }
     return page;
   }

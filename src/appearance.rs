@@ -385,6 +385,11 @@ pub struct Appearance {
     )]
     pub all_rooms_in_home: Option<bool>,
     #[serde(
+        rename = "Spaces.enabledMetaSpaces",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub meta_spaces: Option<crate::preferences::MetaSpaces>,
+    #[serde(
         rename = "feature_bridge_state",
         skip_serializing_if = "Option::is_none"
     )]
@@ -479,6 +484,17 @@ impl Appearance {
         private_receipts_supported: Option<bool>,
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
+        let groups = crate::preferences::default_meta_spaces();
+        let account_groups = account
+            .meta_spaces
+            .as_ref()
+            .or(defaults.meta_spaces.as_ref())
+            .unwrap_or(&groups);
+        settings.insert("Spaces.enabledMetaSpaces".into(), serde_json::json!({
+            "type":"booleanMap", "scopes":["device", "account", "config"], "default":groups,
+            "config":defaults.meta_spaces, "account":account.meta_spaces, "device":self.meta_spaces,
+            "accountEffective":account_groups, "effective":self.meta_spaces.as_ref().unwrap_or(account_groups),
+        }));
         let mut choices = vec![
             "light".to_owned(),
             "dark".to_owned(),
@@ -1227,6 +1243,11 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
+            "Spaces.enabledMetaSpaces" => {
+                next.meta_spaces = (!value.is_empty())
+                    .then(|| serde_json::from_str(value))
+                    .transpose()?;
+            }
             "learnSpelling" | "forgetSpelling" => {
                 anyhow::ensure!(
                     !value.is_empty()

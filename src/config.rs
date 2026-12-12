@@ -213,6 +213,8 @@ pub struct SettingDefaults {
     pub show_sections: Option<bool>,
     #[serde(rename = "Spaces.allRoomsInHome")]
     pub all_rooms_in_home: Option<bool>,
+    #[serde(rename = "Spaces.enabledMetaSpaces")]
+    pub meta_spaces: Option<crate::preferences::MetaSpaces>,
     #[serde(rename = "Spaces.showPeopleInSpace")]
     pub show_people_in_space: Option<bool>,
     #[serde(rename = "SpotlightSearch.showNsfwPublicRooms")]

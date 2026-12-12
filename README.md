@@ -108,6 +108,8 @@ Use **Room Options** to sort rooms or show the latest message below each room na
 
 **Show all rooms in Home** includes rooms inside spaces. Set it for your account or just this device in **Sidebar** or **Preferences**. The Home menu changes the account choice and shows when this device has its own setting.
 
+To pick different sidebar groups on one device, edit `Spaces.enabledMetaSpaces` in the settings explorer. For example, `{"orphans-space":true}` shows the Other group and hides Home. The JSON object replaces the full list at the selected scope. **Use account sidebar groups** in Sidebar removes the device override.
+
 The two `MessageComposerInput.show*Button` keys control Poll and Stickers. Inspect or reset their account and device overrides in the explorer. A device override takes precedence over the account. Disabling widgets in the deployment also locks the sticker control.
 
 The explorer also edits Markdown, emoji autocomplete and emoticon replacement. Their device overrides affect both composers and survive restart. Preferences shows the account choices separately and offers a reset when this device overrides one.

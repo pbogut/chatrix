@@ -1534,15 +1534,19 @@ export default class Account extends View {
       }
     } else if (this.sidebar) {
       const prefs = s.sidebar;
+      const groups = s.scopedSettings["Spaces.enabledMetaSpaces"];
+      const account = groups.accountEffective;
       const toggle = (key, name, checked) => button(key, name + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
       content.child(button("back-settings", "Back to settings", cx => { this.sidebar = false; cx.notify(); }))
         .child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Spaces to show"))
-        .child(prefs.home ? label("Home: on") : toggle("home-space", "Home", false))
-        .when(prefs.home, homeRoomControls)
-        .child(toggle("orphans-space", "Rooms outside of a space", prefs.orphans))
-        .when(prefs.videoRoomsAvailable, el => el.child(toggle("video-rooms-space", "Video rooms and conferences", prefs.videoRooms))
+        .when(groups.device != null, el => el.child(label("This device uses a separate group list. The switches below change your account."))
+          .child(button("inherit-groups", "Use account sidebar groups", cx => this.run(cx, "appearance", "Spaces.enabledMetaSpaces", ""))))
+        .child(account["home-space"] ? label("Home: on") : toggle("home-space", "Home", false))
+        .when(!!account["home-space"], homeRoomControls)
+        .child(toggle("orphans-space", "Rooms outside of a space", !!account["orphans-space"]))
+        .when(prefs.videoRoomsAvailable, el => el.child(toggle("video-rooms-space", "Video rooms and conferences", !!account["video-rooms-space"]))
           .child(label(prefs.guestCalls ? "Show call rooms together. Guests can join through the configured call service." : "Show call rooms together.")));
     } else if (this.preferences && this.zoneSearch) {
       const query = this.zoneSearch.value().trim().toLowerCase();

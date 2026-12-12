@@ -417,6 +417,22 @@ impl State {
         self.appearance.all_rooms_in_home.unwrap_or(self.preferences.sidebar.all_rooms_in_home)
     }
 
+    fn update_sidebar_groups(&mut self) -> bool {
+        let groups = self.appearance.meta_spaces.as_ref()
+            .or(self.preferences.meta_spaces.as_ref())
+            .or(self.setting_defaults.meta_spaces.as_ref());
+        let sidebar = &mut self.preferences.sidebar;
+        sidebar.set_groups(groups);
+        let selected = &mut self.selection.space;
+        if matches!(selected.as_str(), "home-space" | "orphans-space" | "video-rooms-space")
+            && !sidebar.includes_space(selected)
+        {
+            *selected = if sidebar.home { "home-space".into() } else { String::new() };
+            return true;
+        }
+        false
+    }
+
     pub fn sidebar(&self) -> Value {
         let mut sidebar = json!(self.preferences.sidebar);
         sidebar["accountAllRoomsInHome"] = json!(self.preferences.sidebar.all_rooms_in_home);
@@ -1242,34 +1258,24 @@ impl Actor {
             .guest_spa_url
             .as_ref()
             .is_some_and(|u| !u.is_empty());
-        let mut removed_directory = false;
+        let mut selection_changed = false;
         self.handle.edit(|s| {
             let selected = &s.selection.directory_server;
             if !selected.is_empty() && !s.configured_directories.contains(selected)
                 && !prefs.directory_servers.contains(selected)
             {
                 s.selection.directory_server.clear();
-                removed_directory = true;
-            }
-            if matches!(
-                s.selection.space.as_str(),
-                "home-space" | "orphans-space" | "video-rooms-space"
-            ) && !prefs.sidebar.includes_space(&s.selection.space)
-            {
-                s.selection.space = if prefs.sidebar.home {
-                    "home-space".into()
-                } else {
-                    String::new()
-                };
+                selection_changed = true;
             }
             if s.preferences.account_timeline() != prefs.account_timeline() || s.preferences.current_profiles != prefs.current_profiles {
                 s.filtered_rows.take();
             }
             s.preferences = prefs;
+            selection_changed |= s.update_sidebar_groups();
             s.clear_disabled_typing();
         });
-        if removed_directory && let Err(error) = self.save_selection() {
-            self.handle.edit(|s| s.notice = format!("Saving directory selection: {error}"));
+        if selection_changed && let Err(error) = self.save_selection() {
+            self.handle.edit(|s| s.notice = format!("Saving selection: {error}"));
         }
     }
     async fn apply_bandwidth(&self, client: &matrix_sdk::Client, low: bool) -> Result<()> {
@@ -2361,6 +2367,7 @@ impl Actor {
                 if key == "lowBandwidth" {
                     self.apply_bandwidth(client, settings.low_bandwidth(&self.deployment.setting_defaults)).await?;
                 }
+                let mut selection_changed = false;
                 self.handle.edit(|s| {
                     if s.appearance.user_timezone != settings.user_timezone
                         || s.appearance.current_profiles != settings.current_profiles
@@ -2368,8 +2375,14 @@ impl Actor {
                         s.filtered_rows.take();
                     }
                     s.appearance = settings;
+                    if key == "Spaces.enabledMetaSpaces" {
+                        selection_changed = s.update_sidebar_groups();
+                    }
                     s.clear_disabled_typing();
                 });
+                if selection_changed {
+                    self.save_selection()?;
+                }
                 if matches!(key.as_str(), "userTimezone" | "userTimezonePublish") {
                     self.publish_timezone().await?;
                 }
@@ -2466,8 +2479,13 @@ impl Actor {
                         || self.deployment.feature_enabled("feature_video_rooms"),
                     "video rooms are disabled"
                 );
-                let prefs =
-                    crate::preferences::AccountPreferences::change(client, &key, &value).await?;
+                let prefs = if matches!(key.as_str(), "home-space" | "orphans-space" | "video-rooms-space") {
+                    crate::preferences::AccountPreferences::change_group(
+                        client, &key, value.parse()?, self.deployment.setting_defaults.meta_spaces.as_ref(),
+                    ).await?
+                } else {
+                    crate::preferences::AccountPreferences::change(client, &key, &value).await?
+                };
                 self.set_preferences(prefs);
             }
             Command::SetAnalyticsConsent { device, enabled, prompt } => {

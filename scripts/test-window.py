@@ -5803,6 +5803,62 @@ with ExitStack() as cleanup:
                 reset = json.load(response)
             assert reset == {key:value for key, value in settings.items() if key != "Spaces.allRoomsInHome"}
             print("PASS: all Sidebar controls, call-room filtering, prerequisite visibility, restart and unrelated settings", flush=True)
+            alice.enable_device_tools()
+            groups = "Spaces.enabledMetaSpaces"
+            def edit_groups(scope, value, effective, invalid=None):
+                alice.edit_setting(groups, scope, value, json.dumps(effective, separators=(",", ":"), sort_keys=True),
+                                   invalid=invalid, error_word="boolean")
+            def rail(app):
+                return {"Home", "All chats", "Other", "Video"} & set(json.loads(app.accessible_controls()))
+            def stored_groups():
+                headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"]}
+                with urlopen(Request(url, headers=headers)) as response:
+                    return json.load(response)
+            local = {"orphans-space":True}
+            edit_groups("Device", local, local, invalid={"home-space":"no"})
+            until("device hides Home", lambda: rail(alice) == {"Other"})
+            alice.press_button("Other")
+            until("outside rooms including Studio", lambda: sidebar_names() == {"outside", "studio"})
+            assert rail(laptop) == {"Home", "Other"} and stored_groups() == reset
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            deployment.write_text(json.dumps({"features":{"feature_video_rooms":True},
+                "setting_defaults":{"Spaces.allRoomsInHome":True, groups:{"video-rooms-space":True}}}))
+            alice.start()
+            alice.button_bounds("Other")
+            until("other group retained", lambda: sidebar_names() == {"outside", "studio"})
+            alice.see("SidebarDraft", left=440)
+            alice.open_settings()
+            alice.press_button("Sidebar")
+            alice.button_bounds("Use account sidebar groups")
+            alice.press_button("Rooms outside of a space: on")
+            alice.press_button("Back to chat")
+            until("account hides Other on laptop", lambda: rail(laptop) == {"Home"})
+            assert rail(alice) == {"Other"} and stored_groups()[groups]["custom-space"]
+            print("PASS: a device group list hid Home across restart. Sidebar changed the account on the other device while preserving the custom group and the local selection.", flush=True)
+            edit_groups("Account", {"home-space":True, "video-rooms-space":True}, local)
+            assert stored_groups()[groups] == {"home-space":True, "video-rooms-space":True}
+            edit_groups("Device", None, {"home-space":True, "video-rooms-space":True})
+            until("reset selects Home", lambda: rail(alice) == {"All chats", "Video"} and "encrypted" in sidebar_names())
+            assert rail(laptop) == {"Home"}
+            edit_groups("Account", None, {"video-rooms-space":True})
+            until("deployment groups restored", lambda: rail(alice) == {"Video"})
+            assert stored_groups() == {k:v for k,v in reset.items() if k != groups}
+            alice.open_settings()
+            alice.press_button("Sidebar")
+            alice.press_button("Home: off")
+            alice.press_button("Back to chat")
+            until("Home and inherited Video", lambda: rail(alice) == {"All chats", "Video"})
+            assert stored_groups()[groups] == {"home-space":True, "video-rooms-space":True}
+            edit_groups("Device", {}, {})
+            until("empty device map hides every group", lambda: not rail(alice))
+            alice.open_settings()
+            alice.press_button("Sidebar")
+            alice.press_button("Use account sidebar groups")
+            alice.press_button("Back to chat")
+            until("Sidebar reset restored both groups", lambda: rail(alice) == {"All chats", "Video"})
+            alice.see("SidebarDraft", left=440)
+            print("PASS: independent JSON resets restored account and deployment groups. Enabling Home kept the configured Video group. The laptop without video rooms showed only Home.", flush=True)
             sys.exit(0)
         if element_appearance:
             alice.click("Close", left=800)
