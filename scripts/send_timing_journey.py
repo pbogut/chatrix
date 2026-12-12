@@ -1,5 +1,6 @@
 """Inspect send timing events from a second Matrix device."""
 import json
+import os
 import subprocess
 import time
 from urllib.parse import quote
@@ -53,10 +54,20 @@ def run(alice, other_user, server, until):
         alice.see(text, left=440)
         return until("received " + text, lambda: message(text))
 
-    def open_action(word, name):
+    def open_action(word, name, toolbar=False):
         row = alice.see(word, left=440)
-        alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
-        alice.press_button(name)
+        alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4)
+        if toolbar:
+            alice.button_bounds("Options", 440, 1120)
+            x, y, w, h = alice.button_bounds(name, 440, 1120)
+            assert (w, h) == (28, 28) and y < int(row["top"]), (x, y, w, h, row)
+            alice.xdo("mousemove", "--window", alice.window, x + 14, y + 14)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/tools-" + name + ".png")
+            assert alice.button_bounds(name, 440, 1120) == [x, y, w, h]
+            alice.xdo("click", 1)
+        else:
+            alice.xdo("click", 3)
+            alice.press_button(name)
         warning = "Messages in this room are not end-to-end encrypted"
         until(name + " and room warnings", lambda: json.loads(alice.accessible_controls("--text")).count(warning) == 2)
 
@@ -66,12 +77,12 @@ def run(alice, other_user, server, until):
     restart({SETTING:True})
     started = time.time_ns() // 1_000_000
     root = send("Marigold")
-    open_action("Marigold", "Reply")
+    open_action("Marigold", "Reply", toolbar=True)
     alice.xdo("type", "Meadow")
     alice.press_button("Confirm Reply")
     reply = until("reply delivered", lambda: message("Meadow"))
     alice.type_room_draft("Orchid")
-    open_action("Marigold", "Reply in thread")
+    open_action("Marigold", "Reply in thread", toolbar=True)
     alice.see("Marigold", left=800)
     alice.xdo("type", "Willow")
     alice.see("Willow", left=800)
@@ -81,6 +92,7 @@ def run(alice, other_user, server, until):
     assert reply["content"]["m.relates_to"]["m.in_reply_to"]["event_id"] == root["event_id"]
     assert thread["content"]["m.relates_to"]["event_id"] == root["event_id"]
     assert thread["content"]["m.relates_to"]["rel_type"] == "m.thread"
+    print("PASS: the 28 px Reply and Reply in thread controls both targeted Marigold. The room draft kept Orchid.", flush=True)
     document = alice.data.parent / "orchid.txt"
     document.write_text("Test upload")
     alice.click("Close", left=800)

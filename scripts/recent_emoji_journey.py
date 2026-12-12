@@ -59,6 +59,14 @@ def element(page, server, session, shot):
     assert sunflower.bounding_box()["height"] == 24
     bob = peer_login(server)
     tile = page.locator(".mx_EventTile").filter(has_text="Aster")
+    tile.locator(".mx_EventTile_line").hover()
+    tools = tile.locator(".mx_MessageActionBar")
+    expect(tools).to_be_visible()
+    print("Element message tools:", tools.bounding_box(), tools.aria_snapshot(), flush=True)
+    assert (tools.bounding_box()["width"], tools.bounding_box()["height"]) == (180, 36)
+    assert re.findall('button "([^"]+)"', tools.aria_snapshot()) == [
+        "React", "Reply", "Reply in thread", "Pin", "Options"]
+    shot("message-tools")
     def reaction(key):
         return tile.get_by_role("button").filter(has_text=re.compile(rf"^{key}\s*1$"))
     extra = []
@@ -219,6 +227,18 @@ def chatrix(alice, server, until, open_element):
     bob = peer_login(server)
     path = "rooms/" + quote(alice.selected(), safe="")
     target = bob(path + "/send/m.room.message/aster", {"msgtype":"m.text", "body":"Aster"})["event_id"]
+    row = alice.see("Aster", left=440, right=800)
+    alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 5, int(row["top"]) + 4)
+    buttons = [alice.button_bounds(label, 440, 800) for label in ("React", "Reply", "Reply in thread", "Pin", "Options")]
+    print("Chatrix message tools:", buttons, flush=True)
+    assert all(rect[2:] == [28, 28] for rect in buttons)
+    assert [rect[0] for rect in buttons] == [616, 652, 688, 724, 760]
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-message-tools.png")
+    x, y, w, h = buttons[0]
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+    alice.button_bounds("React with thumbs up")
+    alice.xdo("key", "Escape")
+    until("dismissed the first reaction picker", lambda: "React with thumbs up" not in json.loads(alice.accessible_controls()))
     alice.press_button("Room Options")
     alice.press_button("Show message previews: off")
     def sidebar():

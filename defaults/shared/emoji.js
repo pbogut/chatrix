@@ -88,7 +88,7 @@ export class ReactionPicker {
     cx?.notify();
   }
   render(row, room, colors) {
-    if (!room?.canReact || !row?.eventId || row.hiddenByPolicy || !row.reactionGroups.length) {
+    if (!room?.canReact || !row?.eventId || row.hiddenByPolicy || !row.message && !row.reactionGroups.length) {
       this.close();
       return null;
     }

@@ -68,6 +68,10 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--recent-emoji` measured Garden at x=809, y=637, 299 × 89 px in both clients. In `--thread-activity`, new replies moved Candle and then Wax to the bottom. Mark all as read cleared both dots and advanced both receipts to the latest replies. `--threads` reopened FigTree with Enter and found it again above the newer roots after paging. `--mjolnir` checked that hiding Bob's reply removed his avatar too.
 
+`--recent-emoji` found React, Reply, Reply in thread, Pin and Options on Aster in both clients. Element's bar measured 180 × 36 px. Chatrix's 28 px buttons started at x=616, 652, 688, 724 and 760, with 4 px on each end. `--send-timing` clicked both reply actions above Marigold and checked the two different Matrix relations.
+
+`--timestamps` tabbed from the earlier sender to React without moving either message. Focusing Room info hid the bar. In `--roles`, restricting `m.room.encrypted` removed both reply buttons from Bob's toolbar while React stayed available. Enter opened Options and restoring permission brought both replies back in the open menu.
+
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
 All 50 `--guest` checks pass. Synapse recorded guest sync across registration and restart without requests for the secret-storage key or backup version. `--guest-session` restored guest membership and read public history. With `UIFeature.registration` off, Create space offers sign-in instead. `--registration` checks registration and password reset independently, and `--registration-token` restores the newly registered device.

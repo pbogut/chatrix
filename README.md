@@ -384,7 +384,9 @@ To replace your saved directories, enter a JSON list of server names in `room_di
 
 The directory hides rooms with `nsfw` in the name or topic by default. Change **Preferences > Room directory > Show NSFW content** for your account or just this device. **Use account directory filter** clears the local choice and updates the open list.
 
-Right-click a message and choose **Reply in thread**. Start typing in the side panel. Your room draft stays in the main composer. If your layout has no side panel, the reply editor opens below the timeline.
+Hover over a message or focus its sender and press Tab to reach the message actions. Choose **Options** or right-click for the full menu.
+
+Choose **Reply in thread** to start typing in the side panel. Your room draft stays in the main composer. If your layout has no side panel, the reply editor opens below the timeline.
 
 **Room info > Threads** shows the newest reply at the bottom of the list. Choose **Show: All threads > My threads** to see conversations you started or replied to. Reading a thread doesn't add it to **My threads**.
 

@@ -1801,9 +1801,30 @@ with ExitStack() as cleanup:
             alice.click("Cancel" if cancel else "Confirm", buttons=True)
         alice.send("Peony")
         peony = bob.see("Peony", left=440)
-        bob.xdo("mousemove", "--window", bob.window, int(peony["left"]) + 4, int(peony["top"]) + 4, "click", 3)
-        bob.button_bounds("React")
+        bob.xdo("mousemove", "--window", bob.window, int(peony["left"]) + 4, int(peony["top"]) + 4)
+        bob.button_bounds("Options", 440, 800)
+        assert {"Reply", "Reply in thread", "React"} <= set(json.loads(bob.accessible_controls()))
+        assert {"Pin", "Edit"}.isdisjoint(json.loads(bob.accessible_controls()))
+        bob.focus_button("Options")
+        # A power-level notice can move the message out from under the pointer.
+        bob.xdo("mousemove", "--window", bob.window, 1, 1)
         original = state(alice, ROOM, "m.room.power_levels")
+        state(alice, ROOM, "m.room.power_levels", {**original, "events":{**original["events"], "m.room.encrypted":50}})
+        def replies_hidden():
+            buttons = set(json.loads(bob.accessible_controls()))
+            return {"Options", "React"} <= buttons and {"Reply", "Reply in thread"}.isdisjoint(buttons)
+        try:
+            until("encrypted send permission revoked on the toolbar", replies_hidden)
+            bob.xdo("key", "Return")
+            bob.button_bounds("Copy link")
+            assert {"Reply", "Reply in thread"}.isdisjoint(json.loads(bob.accessible_controls()))
+            state(alice, ROOM, "m.room.power_levels", original)
+            bob.button_bounds("Reply in thread")
+        except AssertionError:
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/permission-failure.png")
+            print("Focus:", bob.accessible_controls("--focused"), "Actions:", bob.accessible_controls(), flush=True)
+            raise
+        print("PASS: Bob could react but not reply while encrypted sends were restricted. Restoring permission brought back both replies. Enter opened Options.", flush=True)
         restricted = {**original, "events":{**original["events"], "m.reaction":50}}
         state(alice, ROOM, "m.room.power_levels", restricted)
         def reaction_restricted():
@@ -4556,9 +4577,16 @@ with ExitStack() as cleanup:
             until("only the latest message shows its clock", lambda: len(clocks(device)) == 1)
         alice.focus_button("View sender profile: alice")
         until("sender focus reveals the earlier clock", lambda: len(clocks(alice)) == 2)
+        alice.button_bounds("Options", 440, 800)
+        alice.xdo("key", "Tab")
+        if any(label.startswith("Go to message:") for label in json.loads(alice.accessible_controls("--focused"))):
+            alice.xdo("key", "Tab")
+        until("Tab from the sender reached the first message action", lambda:
+              "React" in json.loads(alice.accessible_controls("--focused")))
         assert message_positions(alice) == normal
         alice.focus_button("Room info")
         until("leaving the row hides its clock", lambda: len(clocks(alice)) == 1)
+        assert "Options" not in json.loads(alice.accessible_controls())
         print("PASS: focusing the earlier sender revealed the time without a pointer. Moving focus to Room info hid the earlier clock.", flush=True)
         first = alice.see("Timekeeper", left=440)
         y = int(first["top"]) + int(first["height"]) // 2

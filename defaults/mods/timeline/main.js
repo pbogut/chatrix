@@ -24,6 +24,7 @@ import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
+import { messageTools } from "./message-tools.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
@@ -294,6 +295,18 @@ export default class Timeline extends View {
       finally { this.busy = false; cx.notify(); }
     });
   }
+  choose(r, name, cx) {
+    if (isGuest() && name !== "Copy link") { openSettings("register"); return; }
+    this.mode = name; this.eventId = r.eventId; this.error = "";
+    this.ignoreSender = null;
+    if (name === "Forward") this.forwardPicker = new ForwardPicker(this.room, r.id);
+    this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
+    if (name === "Edit") setMessageEditDraft(this.room, r.eventId, this.input.value());
+    if (["Reply", "Thread", "Edit"].includes(name)) this.input.focus();
+    if (name === "React") this.reactionChoices.start(cx);
+    if (name === "Copy link" || name === "Retry") this.submit(cx);
+    cx.notify();
+  }
   actions(r, colors, t) {
     const replying = this.mode === "Reply" || this.mode === "Thread";
     const warn = replying && selectedRoomEncrypted() === false;
@@ -303,18 +316,6 @@ export default class Timeline extends View {
     const button = (title, action) => Button.new("action-" + title).accessibility_label(title).cursor_pointer().p(5)
       .bg(colors.field).hover(el => el.bg(colors.selected)).rounded(4)
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
-    const choose = (name, cx) => {
-      if (isGuest() && name !== "Copy link") { openSettings("register"); return; }
-      this.mode = name; this.eventId = r.eventId; this.error = "";
-      this.ignoreSender = null;
-      if (name === "Forward") this.forwardPicker = new ForwardPicker(this.room, r.id);
-      this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
-      if (name === "Edit") setMessageEditDraft(this.room, r.eventId, this.input.value());
-      if (["Reply", "Thread", "Edit"].includes(name)) this.input.focus();
-      if (name === "React") this.reactionChoices.start(cx);
-      if (name === "Copy link" || name === "Retry") this.submit(cx);
-      cx.notify();
-    };
     const actions = [];
     if (this.selection?.text) actions.push("Copy");
     if (this.canQuote) actions.push("Quote");
@@ -322,7 +323,7 @@ export default class Timeline extends View {
       if (r.hasPreviewLinks && linkPreviews(this.room, r.eventId, false)?.hidden) actions.push("Unhide preview");
       const permissions = rooms().find(room => room.id === this.room);
       if (r.message) {
-        actions.push("Reply", "Reply in thread");
+        if (isGuest() || permissions?.canSendMessages) actions.push("Reply", "Reply in thread");
         if (isGuest() || permissions?.canReact) actions.push("React");
         actions.push("Forward");
       }
@@ -334,7 +335,7 @@ export default class Timeline extends View {
         actions.push(mediaPreviewVisible(this.room, r.sender, r.eventId) ? "Hide preview" : "Show preview");
         if (mediaPreviewOverride(r.eventId) !== null) actions.push("Use room setting");
       }
-      if (r.editable) actions.push("Edit");
+      if (r.editable && permissions?.canSendMessages) actions.push("Edit");
        actions.push("Copy link", "Share", "View source");
        if (r.relatedEvent && presentation().developerMode) actions.push("View related event");
       if (!r.own) actions.push("Report");
@@ -395,7 +396,7 @@ export default class Timeline extends View {
            if (isGuest() && ["Quote", "Reply in thread", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) {
              openSettings("register"); return;
            }
-           if (name === "Reply in thread" && !hasRoomPanel()) return choose("Thread", cx);
+           if (name === "Reply in thread" && !hasRoomPanel()) return this.choose(r, "Thread", cx);
            if (name === "Copy" || name === "Quote") {
              if (name === "Copy") cx.write_to_clipboard(this.selection.text);
              else insertComposerText(this.room, quotedSelection(this.selection.text));
@@ -410,7 +411,7 @@ export default class Timeline extends View {
             cx.open_url(name === "Source URL" ? r.externalUrl : mapUrl(r.location));
             close(cx); return;
           }
-            if (!["Reply in thread", "Download", "Share", "View source", "View related event", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) return choose(name, cx);
+            if (!["Reply in thread", "Download", "Share", "View source", "View related event", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) return this.choose(r, name, cx);
           const room = this.room;
           this.busy = true; this.error = ""; cx.notify();
           cx.spawn(async cx => {
@@ -695,8 +696,8 @@ export default class Timeline extends View {
       cx.notify();
     });
     const info = group?.room;
-    let reactionRoom = info;
-    const permissions = () => reactionRoom ??= rooms().find(item => item.id === room);
+    let actionRoom = info;
+    const permissions = () => actionRoom ??= rooms().find(item => item.id === room);
     if (this.invite) {
       this.hoveredRow = this.focusedRow = null;
       const target = rooms().find(r => r.id === this.invite.roomId);
@@ -801,11 +802,16 @@ export default class Timeline extends View {
       const clockSpace = encryption ? 46 : wideGroup || stateNotice && !compact ? 64 : compact ? 44 : 56;
       const sideClock = layout === "group" && !(stateNotice && compact) && !(encryption && tight)
         && clockSize * (twelveHour ? 4.4 : 3) <= clockSpace;
+      const hovered = this.hoveredRow === r.id || this.hoveredRow === "tools:" + r.id;
       const showTime = timestamps || layout === "irc" || index === count - 1
-        || this.hoveredRow === r.id || this.focusedRow === r.id || this.target === r.id;
+        || hovered || this.focusedRow === r.id || this.target === r.id;
+      const bodyTop = grouped ? 0 : 18 + senderHeight;
+      const tools = (hovered || !this.hoveredRow && this.focusedRow === r.id)
+        && r.message && r.eventId && !this.target && !this.reactionPicker.target && !isGuest() && permissions();
+      const withTools = line => line.relative().child(messageTools(r, tools, false, colors, t)
+        .when(wideGroup, bar => bar.right(showReadReceipts ? 120 : 40).top(bodyTop - 36)));
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
-      const bodyTop = grouped ? 0 : 18 + senderHeight;
       const withClock = line => line.relative().child(div().absolute()
         .left(encryption ? 18 : clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
         .top(encryption ? 26 : wideGroup ? bodyTop + 1 : grouped || stateNotice ? 2 : compact ? 23 : 35)
@@ -816,7 +822,7 @@ export default class Timeline extends View {
       const body = v_flex().min_w(0).max_w_full()
            .when(encryption, el => el.flex_1().items_center())
            .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
-          .when(!bubble && highlighted, el => el.flex_1())
+          .when(!bubble && (highlighted || wideGroup && tools), el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && (!grouped || inlineClock || !!r.status) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
             .when(wideGroup && !grouped, line => line.min_h(senderHeight).pb(6))
@@ -832,7 +838,8 @@ export default class Timeline extends View {
             .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
               .when(wideGroup, line => line.pt(1).pb(3))
-              .when(wideGroup && highlighted, line => line.ml(-64).pl(64).rounded(8))
+              .when(wideGroup && (highlighted || tools), line => line.ml(-64).pl(64).rounded(8))
+              .when(wideGroup && !!tools && !highlighted, line => line.bg(colors.eventCard))
               .when(r.emote, el => el.child("* " + name))
               .when(stateNotice && inlineClock, el => el.child(clock))
                .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
@@ -867,7 +874,8 @@ export default class Timeline extends View {
           .when(sideClock && !!clock, withClock)
           .when(!!receipt, withReceipt)
           .when(!grouped, el => el.child(div().absolute().left(26).top(14)
-            .child(senderAvatar(r, name, size, colors, t))));
+            .child(senderAvatar(r, name, size, colors, t))))
+          .when(!!tools, withTools);
       }
       return h_flex().id(r.id).items_start().gap(layout === "irc" ? ircGap : stateNotice || compact ? 6 : 10).px(rowPadding).py(stateNotice || compact || grouped || layout === "irc" ? 1 : 5)
         .when(r.id === this.highlight, el => el.bg(colors.selected))
@@ -884,7 +892,8 @@ export default class Timeline extends View {
         .child(body)
         .when(sideClock && !grouped && !stateNotice, el => el.min_h((compact ? 23 : 35) + Math.ceil(clockSize * 1.5)))
         .when(sideClock && !!clock, withClock)
-        .when(gutter && !!receipt, el => withReceipt(encryption ? el : el.pr(112)));
+        .when(gutter && !!receipt, el => withReceipt(encryption ? el : el.pr(112)))
+        .when(!!tools, withTools);
     };
     const menuRow = takeMessageMenuRequest(room);
     if (menuRow) {
@@ -949,12 +958,12 @@ export default class Timeline extends View {
               .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
               .on_focused_item((key, cx) => {
                 this.focusedRow = key;
-                if (!timestamps && layout !== "irc") cx.notify();
+                cx.notify();
               })
               .on_item_hover((key, hovered, cx) => {
                 if (!hovered && key !== this.hoveredRow) return;
                 this.hoveredRow = hovered ? key : null;
-                if (!timestamps && layout !== "irc") cx.notify();
+                cx.notify();
               })
                 .on_item_click((id, cx, bounds) => {
                  if (id.startsWith("https://matrix.to/#/") || id.startsWith("matrix:")) {
@@ -965,12 +974,27 @@ export default class Timeline extends View {
                    return;
                  }
                   if (seekWithArrow(room, id)) return;
+                  if (id.startsWith("message-tool:")) {
+                    if (this.busy || this.target || selectedRoom() !== room) return;
+                    const [key, name] = JSON.parse(id.slice("message-tool:".length));
+                    const index = timelineIndex(key), item = index !== null && timelineItem(index);
+                    if (!item?.eventId || !item.message || item.hiddenByPolicy) return;
+                    this.hoveredRow = null;
+                    if (name === "Reply in thread" && hasRoomPanel()) {
+                      markerAction(cx, () => openThread(room, item.threadRoot || item.eventId), false);
+                      return;
+                    }
+                    this.selection = null; this.canQuote = false; this.target = key;
+                    this.choose(item, name === "Options" ? "" : name === "Reply in thread" ? "Thread" : name, cx);
+                    return;
+                  }
                   if (id.startsWith("open-thread:")) {
                     if (isGuest()) openSettings("register");
                     else markerAction(cx, () => openThread(room, id.slice("open-thread:".length)), false);
                     return;
                   }
                   if (id.startsWith("add-reaction:")) {
+                    this.hoveredRow = null;
                     if (!this.busy) this.reactionPicker.open(id, bounds, cx, (row, emoji, cx) => {
                       markerAction(cx, () => toggleReaction(room, row, emoji), false);
                       focusComposer(room);

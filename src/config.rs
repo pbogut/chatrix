@@ -470,6 +470,10 @@ pub fn install(home: &Path) -> Result<()> {
         }
         if matches!(*name, "timeline" | "members") {
             install_shipped(
+                &home.join("shipped/mods").join(name).join("message-tools.js"),
+                include_str!("../defaults/shared/message-tools.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("timestamp.js"),
                 include_str!("../defaults/shared/timestamp.js"),
             )?;
@@ -592,6 +596,10 @@ pub fn install(home: &Path) -> Result<()> {
         ),
         ("sticker.svg", include_str!("../defaults/icons/sticker.svg")),
         ("reaction-add.svg", include_str!("../defaults/icons/reaction-add.svg")),
+        ("reply.svg", include_str!("../defaults/icons/reply.svg")),
+        ("edit.svg", include_str!("../defaults/icons/edit.svg")),
+        ("pin.svg", include_str!("../defaults/icons/pin.svg")),
+        ("unpin.svg", include_str!("../defaults/icons/unpin.svg")),
         (
             "reaction.svg",
             include_str!("../defaults/icons/reaction.svg"),
