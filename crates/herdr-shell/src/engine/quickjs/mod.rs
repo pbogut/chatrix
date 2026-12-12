@@ -3444,7 +3444,7 @@ impl ShellRuntime {
         self: &Rc<Self>,
         id: CallbackId,
         get_key: CallbackId,
-        list_click: Option<CallbackId>,
+        list_handlers: (Option<CallbackId>, Option<CallbackId>),
         range: std::ops::Range<usize>,
         window: &mut Window,
         cx: &mut App,
@@ -3522,7 +3522,7 @@ impl ShellRuntime {
         match described {
             Ok((roots, keys)) => {
                 let mut arena = arena;
-                arena.list_click = list_click;
+                (arena.list_click, arena.list_hover) = list_handlers;
                 Some(crate::spec::ItemSpecs::new(arena, roots, keys))
             }
             Err(error) => {
@@ -7590,6 +7590,7 @@ impl ShellRuntime {
                 "on_item_hover",
                 "on_focused_item",
                 "item_action",
+                "item_hover_action",
                 "item_secondary_action",
                 "item_key_action",
                 "item_text_action",
@@ -8690,6 +8691,7 @@ impl ShellRuntime {
             | "track_scroll"
             | "with_item_to_measure_index"
             | "item_action"
+            | "item_hover_action"
             | "item_secondary_action"
             | "item_key_action"
             | "item_text_action"
@@ -8760,6 +8762,7 @@ impl ShellRuntime {
                     "track_scroll" => "track_scroll",
                     "with_item_to_measure_index" => "with_item_to_measure_index",
                     "item_action" => "item_action",
+                    "item_hover_action" => "item_hover_action",
                     "item_secondary_action" => "item_secondary_action",
                     "item_key_action" => "item_key_action",
                     "item_text_action" => "item_text_action",

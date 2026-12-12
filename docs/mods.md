@@ -29,6 +29,8 @@ The window sends `page-up` and `page-down` to the `timeline` block, or to `membe
 
 Register `.on_item_hover((key, hovered, cx) => …)` on the list to show controls when the pointer enters a row. The key comes from the list's key function, including over a button with its own `item_action`. On exit, clear the stored key only if it still names the row that lost hover. Call `cx.notify()` to redraw.
 
+If a toolbar extends over another row, put `.item_hover_action("tools:" + row.id)` on its `div`, `h_flex` or `v_flex`. The same `on_item_hover` handler receives the toolbar key on entry and exit. Keep the toolbar visible for both keys. Its buttons receive clicks instead of the covered row, and the wheel still scrolls the list.
+
 To anchor a popup to a button in a virtual row, use `.item_action(key, true)`. The list's `.on_item_click((key, cx, bounds) => …)` receives the button's `x`, `y`, `width` and `height` in window coordinates, including when activated by keyboard. Save those bounds and render the popup outside the row. Ordinary row clicks and actions without the second argument omit `bounds`.
 
 Use `.item_secondary_action(key, true)` on a button to handle a right press through the same list callback. The press stops at the button. Right-clicking elsewhere still calls `on_item_secondary_click` on the row. The second argument is optional and requests the same bounds as `item_action`.

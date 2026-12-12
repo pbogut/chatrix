@@ -353,6 +353,7 @@ struct Behavior {
     /// own, so without this it announces nothing.
     accessibility_label: Option<SharedString>,
     item_action: Option<(SharedString, bool)>,
+    item_hover_action: Option<SharedString>,
     item_secondary_action: Option<(SharedString, bool)>,
     item_key_actions: Vec<(gpui::KeybindingKeystroke, SharedString, bool)>,
     item_text_actions: Vec<(std::ops::Range<usize>, SharedString, gpui::Hsla)>,
@@ -627,6 +628,7 @@ impl Behavior {
             || self.aria_active_descendant
             || self.on_mouse_move.is_some()
             || self.on_hover.is_some()
+            || self.item_hover_action.is_some()
             || self.on_key_down.is_some()
             || self.on_drop.is_some()
             || self.drag_paths.is_some()
@@ -1104,7 +1106,7 @@ fn materialize_component(
         }
         Component::ChildView(child) => child.view().clone().into_any_element(),
         Component::Div | Component::HFlex | Component::VFlex => {
-            materialize_flex_component(runtime, id, component, parts, window, cx)
+            materialize_flex_component(runtime, id, component, parts, arena.list_hover, window, cx)
         }
         Component::Module(spec) => materialize_module_component(spec, parts, window, cx),
         Component::TextView(spec) => materialize_text_view(runtime, spec, parts, arena.list_click, cx),
@@ -1187,6 +1189,7 @@ fn materialize_flex_component(
     id: SpecId,
     component: Component,
     parts: Box<MaterializeParts>,
+    list_hover: Option<CallbackId>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -1197,12 +1200,23 @@ fn materialize_flex_component(
         children,
         ..
     } = *parts;
-    let base = match component {
+    let mut base = match component {
         Component::Div => div(),
         Component::HFlex => h_flex(),
         Component::VFlex => v_flex(),
         _ => unreachable!(),
     };
+    if let (Some(callback), Some(key)) = (list_hover, behavior.item_hover_action.clone()) {
+        // A floating row control may cover a different row. Let the wheel
+        // reach the list, but keep the covered row from taking hover or clicks.
+        base = base.block_mouse_except_scroll();
+        let runtime = Rc::downgrade(runtime);
+        base.interactivity().on_hover(move |hovered, window, cx| {
+            if let Some(runtime) = runtime.upgrade() {
+                runtime.dispatch_item_hover(callback, &key, *hovered, window, cx);
+            }
+        });
+    }
     flex_element(runtime, base, id, refinement, behavior, states, children, window, cx)
 }
 
@@ -4081,6 +4095,9 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         return;
     }
     match name {
+        "item_hover_action" => {
+            behavior.item_hover_action = args.first().and_then(|value| value.as_str().ok()).map(Into::into);
+        }
         "item_action" | "item_secondary_action" => {
             let action = args
                 .first()

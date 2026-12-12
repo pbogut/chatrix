@@ -251,7 +251,7 @@ pub(super) fn render_range(
         let Some(described) = runtime.render_virtual_items(
             render_items,
             get_key,
-            handlers.click,
+            (handlers.click, handlers.hover),
             range.clone(),
             window,
             cx,
