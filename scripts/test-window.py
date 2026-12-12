@@ -2814,7 +2814,8 @@ with ExitStack() as cleanup:
             bob.see("Dillweed", left=440)
             before = megolm_ids()
             alice.send("/discardsession")
-            until("discard command cleared", lambda: not any("discardsession" in w["text"] for w in alice.words()))
+            until("discard command cleared", lambda: alice.accessible_controls("--can-press", "Send message").strip() == "false"
+                  and any(w["text"].lower() == "send" for w in alice.words(enlarged=True, region=(440, 800))))
             alice.send("Aniseed")
             bob.see("Aniseed", left=440)
             after = megolm_ids()
@@ -2826,14 +2827,14 @@ with ExitStack() as cleanup:
             alice.send("/converttodm")
             until("new DM mapping", lambda: api(alice, direct_path) == {
                 **original, "@bob:chatrix.test": original["@bob:chatrix.test"] + [ROOM]})
-            alice.click("People", left=70, right=438)
-            alice.see("Encrypted", left=70, right=438)
+            alice.press_button("Filter by People")
+            alice.button_bounds("Encrypted workshop", 68, 440)
             alice.send("/converttoroom")
-            until("workshop no longer in People", lambda: not any(
-                w["text"] == "Encrypted" and 70 <= int(w["left"]) < 438 for w in alice.words()))
+            until("workshop no longer in People", lambda:
+                  not alice.accessible_controls("--bounds", "Encrypted workshop", "68", "440").strip())
             assert api(alice, direct_path) == original and api(bob, direct_path.replace("alice", "bob")) == bob_mapping
             assert alice.selected() == ROOM
-            alice.click("People", left=70, right=438)
+            alice.press_button("Filter by People")
             print("PASS: converting the workshop to a DM added it to Alice's People filter. Converting back restored the original DM mapping and left Bob's account and the open chat unchanged.", flush=True)
             for app in (alice, bob):
                 app.click("DM", left=70, right=438)
@@ -2848,11 +2849,19 @@ with ExitStack() as cleanup:
                 alice.press_button(button)
                 until("composer setting updated", lambda: button not in json.loads(alice.accessible_controls()))
                 alice.press_button("Back to chat")
+            def restart_dm():
+                alice.xdo("key", "alt+F4")
+                assert alice.app.wait(timeout=15) == 0
+                alice.start()
+                alice.button_bounds("Room info: Workshop DM")
+                # Send is present while the draft is loading and the editor is disabled.
+                alice.button_bounds("Choose room emoji")
             def mention_pixels():
-                return alice.color_area((42, 191, 206), "550x70+550+650")
+                return alice.color_area((42, 191, 206), "360x56+440+684")
             alice.type_message("Parsley @bo")
+            x, y, w, h = alice.button_bounds("Mention bob @bob:chatrix.test")
             until("Bob's thumbnail in the completion menu",
-                  lambda: alice.color_area((42, 191, 206), "550x100+550+550") > 240)
+                  lambda: alice.color_area((42, 191, 206), f"{w}x{h}+{x}+{y}") > 240)
             alice.xdo("key", "Return")
             alice.xdo("type", "please")
             alice.see("please", left=440)
@@ -2862,9 +2871,7 @@ with ExitStack() as cleanup:
             until("account preference hid the thumbnail", lambda: mention_pixels() == 0)
             send_setting("Show mention avatars on this device: off")
             until("device preference showed the thumbnail", lambda: mention_pixels() > 90)
-            alice.xdo("key", "alt+F4")
-            assert alice.app.wait(timeout=15) == 0
-            alice.start()
+            restart_dm()
             until("restored mention thumbnail", lambda: mention_pixels() > 90)
             send_setting("Use account mention avatars")
             alice.see("please", left=440)
@@ -2924,9 +2931,7 @@ with ExitStack() as cleanup:
                 until("selected emoji arrived as Unicode", lambda: received(prefix + " 🌻 blooms"))
             complete_sunflower(alice, "Garden")
             send_setting("Enable Emoji suggestions while typing: on")
-            alice.xdo("key", "alt+F4")
-            assert alice.app.wait(timeout=15) == 0
-            alice.start()
+            restart_dm()
             alice.send("Literal :sunflower")
             until("suggestions stayed off after restart", lambda: received("Literal :sunflower"))
             send_setting("Use inherited emoji suggestions")
@@ -2942,18 +2947,13 @@ with ExitStack() as cleanup:
                 assert event["m.mentions"] == {"user_ids":["@bob:chatrix.test"]}
             initial_mention("Heather", ": ")
             send_setting("Insert a colon after mentions at the start of a message: on")
-            alice.xdo("key", "alt+F4")
-            assert alice.app.wait(timeout=15) == 0
-            alice.start()
+            restart_dm()
             initial_mention("Hazel", " ")
             send_setting("Restore default mention punctuation")
             initial_mention("Alder", ": ")
             print("PASS: leading mentions added a colon, an account override survived restart, and reset restored the punctuation without changing the notified user.", flush=True)
             send_setting("Require Ctrl/Cmd + Enter to send: off")
-            alice.xdo("key", "alt+F4")
-            assert alice.app.wait(timeout=15) == 0
-            alice.start()
-            alice.see("DM", left=440)
+            restart_dm()
             multiline("Elm", "Fir", "Return", "ctrl+Return")
             send_setting("Restore default send shortcut")
             multiline("Oak", "Larch", "shift+Return", "Return")
