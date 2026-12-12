@@ -324,6 +324,8 @@ All five `--element-sidebar` checks pass. A local `Spaces.enabledMetaSpaces` map
 
 `--room-order` compares all three orders with Element, then uses the explorer to sort one device alphabetically and restore Latest activity with `null`. `--previews` checks the same reset for room-list previews. The preview showed Petals and concealed Magnolia, even after revealing the spoiler in the timeline.
 
+The open room keeps its position within its section while other rooms change order. Opening another room, switching spaces, moving the room between sections or filtering it out releases that position. The position belongs to the room-list mod, so each device can keep a different room in place.
+
 `--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show a count of one on the DM and two on the Home rail badge, including the invitation. Opening the DM clears its list badge, reduces Home's count to one and shows the mentioned message on a highlighted background. The test checks the colors and counts in both themes at both widths. Opening the remaining invitation from Chatrix's Home badge and declining clears the badge without losing the workshop draft. The selected room has a separate edge marker in the list.
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.

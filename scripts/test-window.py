@@ -5062,8 +5062,12 @@ with ExitStack() as cleanup:
         alice.see("Cedar", left=440)
         print("PASS: Alt+Left and Alt+Right restored the room, space and both drafts. Opening Home after going back replaced the old forward branch.", flush=True)
         alice.all_rooms()
-        alice.press_button("Filter by Rooms")
         def visit_neighbours():
+            # Start both lists without a retained position for the open room.
+            alice.press_button("Filter by People")
+            until("People hid the open room", lambda: "Encrypted workshop" not in json.loads(alice.accessible_controls()))
+            alice.press_button("Filter by Rooms")
+            until("Rooms filter applied", lambda: alice.accessible_controls("--pressed", "Filter by Rooms").strip() == "true")
             names = {"Encrypted", "Outside", "Meadow", "Invitation"}
             def order():
                 words = sorted(alice.words(), key=lambda word: int(word["top"]))
@@ -5133,7 +5137,6 @@ with ExitStack() as cleanup:
         layout = alice.config / "layout.json"
         layout.write_text(layout.read_text().replace('"mod":"rooms"', '"mod":"personal-rooms"'))
         alice.see("Orchard", left=68, right=440)
-        alice.press_button("Filter by Rooms")
         reversed_order = visit_neighbours()
         assert reversed_order == list(reversed(shipped_order))
         # Element ran first and read the DM. Mark a specific room unread here.

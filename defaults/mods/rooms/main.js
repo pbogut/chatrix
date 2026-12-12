@@ -667,6 +667,22 @@ export default class Rooms extends View {
       }
       return a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id);
     });
+    // Keep the open room in its slot within the section, even when reading
+    // or sending a message changes its sort key. Other rooms stay sorted.
+    const selected = selectedRoom();
+    const previous = this.activePosition;
+    this.activePosition = null;
+    const keepActivePosition = (items, tag) => {
+      const index = items.findIndex(room => room.id === selected);
+      if (index < 0) return;
+      if (previous?.room === selected && previous.group === group && previous.tag === tag &&
+          previous.index < items.length && previous.index !== index) {
+        items.splice(previous.index, 0, ...items.splice(index, 1));
+        this.activePosition = previous;
+      } else {
+        this.activePosition = {room:selected, group, tag, index};
+      }
+    };
     const sections = [];
     let visible = sorted;
     if (showSections) {
@@ -681,6 +697,7 @@ export default class Rooms extends View {
         || (id === "video-rooms-space" && videoRooms && videoRoomsAvailable);
       for (const {tag, name, spaceId} of definitions) {
         const items = buckets.get(tag);
+        keepActivePosition(items, tag);
         const origin = knownSpace(spaceId) ? spaceId : "home-space";
         if (!items.length && (!spaceId || this.filter || text || origin !== (group || "home-space"))) continue;
         const failed = items.some(r => failures.has(r.id));
@@ -691,7 +708,10 @@ export default class Rooms extends View {
           failed, invited, mentioned:joined.some(r => r.mentions > 0),
           count:joined.reduce((sum, r) => sum + Math.max(r.notificationCount, r.mentions, Number(r.markedUnread)), 0)});
       }
-      if (sections.length === 1 && sections[0].tag === "chats") sections.length = 0;
+      if (sections.length === 1 && sections[0].tag === "chats") {
+        sections.length = 0;
+        visible = buckets.get("chats");
+      }
       if (sections.length) {
         visible = [];
         for (const header of sections) {
@@ -699,7 +719,7 @@ export default class Rooms extends View {
           if (!this.collapsed.has(header.key)) visible.push(...buckets.get(header.tag));
         }
       }
-    }
+    } else keepActivePosition(sorted, "chats");
     const root = v_flex().id("room-list").relative().size_full().bg(colors.panel).text_color(colors.listText)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const chip = (label, selected, act, control) => (control ? Button.new(label).accessibility_label(control) : div().id(label)).px(7).py(3).rounded(10)
@@ -942,7 +962,6 @@ export default class Rooms extends View {
         .when(!!this.notice, el => el.child(this.notice)));
     }
     const id = "room-scroll-" + selectedSpace() + "-" + this.filter;
-    const selected = selectedRoom();
     const selectedIndex = visible.findIndex(r => r.id === selected && !r.key);
     const landmarkIndex = selectedIndex >= 0 ? selectedIndex : visible.findIndex(r => !r.key);
     const cursor = visible.findIndex(r => r.id === this.focusedRow);

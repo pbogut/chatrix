@@ -9,6 +9,7 @@ TREES = ["Maple", "Willow", "Larch"]
 RECENT = [*TREES, "Pine", "Yew", "Oak"]
 UNREAD = ["Willow", "Maple", "Larch", "Yew", "Pine", "Oak"]
 ALPHABETIC = ["Larch", "Maple", "Oak", "Pine", "Willow", "Yew"]
+LARCH_OPEN = ["Larch", "Maple", "Willow", "Pine", "Yew", "Oak"]
 
 
 def element_long_list(page, shot):
@@ -161,6 +162,17 @@ def element(page):
         page.get_by_role("menuitemradio", name=choice, exact=True).press("Enter")
         check(order)
     print("PASS: Element sorted six rooms by activity, unread state and name, including muted and low-priority rooms.", flush=True)
+    page.get_by_role("button", name="Room Options", exact=True).press("Enter")
+    page.get_by_role("menuitemradio", name="A-Z", exact=True).press("Enter")
+    check(ALPHABETIC)
+    later = page.get_by_role("button", name="Later", exact=True)
+    page.add_locator_handler(later, lambda: later.click())
+    rows.filter(has_text="Larch").click()
+    expect(page.locator(".mx_RoomHeader")).to_contain_text("Larch")
+    page.get_by_role("button", name="Room Options", exact=True).press("Enter")
+    page.get_by_role("menuitemradio", name="Latest activity", exact=True).press("Enter")
+    check(LARCH_OPEN)
+    print("PASS: Element kept Larch first while it was open and sorted the other rooms by activity.", flush=True)
 
 
 def chatrix(alice, until, new_device):
@@ -200,7 +212,7 @@ def chatrix(alice, until, new_device):
     alice.xdo("key", "alt+Up")
     alice.see("LarchDraft", left=440)
     sort("Latest activity")
-    check(alice, RECENT)
+    check(alice, LARCH_OPEN)
     print("PASS: all three orders matched Element. A-Z survived restart and affected Alt+Down; a second device kept Latest activity.", flush=True)
     alice.open_settings()
     alice.press_button("Preferences")
@@ -211,9 +223,29 @@ def chatrix(alice, until, new_device):
     check(alice, ALPHABETIC)
     check(laptop, RECENT)
     alice.edit_device_only("RoomList.preferredSorting", None, "Recency")
-    check(alice, RECENT)
+    check(alice, LARCH_OPEN)
     alice.see("LarchDraft", left=440)
     print("PASS: the explorer rejected A-Z, applied Alphabetic on one device and restored Recency on null. Larch kept its draft.", flush=True)
+    alice.press_button("Maple")
+    alice.button_bounds("Room info: Maple")
+    check(alice, RECENT)
+    maple_y = alice.button_bounds("Maple")[1]
+    laptop.press_button("Larch")
+    laptop.button_bounds("Room info: Larch")
+    larch_y = laptop.button_bounds("Larch")[1]
+    laptop.send("Beech")
+    laptop.see("Beech", left=440)
+    check(alice, LARCH_OPEN)
+    assert alice.button_bounds("Maple")[1] == maple_y
+    check(laptop, RECENT)
+    assert laptop.button_bounds("Larch")[1] == larch_y
+    alice.press_button("Outside space")
+    alice.button_bounds("Room info: Outside space")
+    until("Maple returned to its normal position", lambda: alice.button_bounds("Maple")[1] > maple_y)
+    alice.press_button("Larch")
+    alice.see("Beech", left=440)
+    alice.see("LarchDraft", left=440)
+    print("PASS: a new message kept Maple in place on Alice's first device and Larch on her laptop. Leaving Maple released its slot and moved Larch to the top.", flush=True)
 
 
 def element_sections(page, server, session):
