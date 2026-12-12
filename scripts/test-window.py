@@ -658,11 +658,21 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("key", "ctrl+l", "ctrl+a")
         self.xdo("type", str(path))
         if self.yad and not save:
-            # The location entry and preview can resize the chooser after Ctrl+L.
-            geometry = dict(line.split("=", 1) for line in
-                            self.xdo("getwindowgeometry", "--shell", picker).stdout.splitlines())
-            width, height = int(geometry["WIDTH"]), int(geometry["HEIGHT"])
-            self.xdo("mousemove", "--window", picker, width - 54, height - 24, "click", 1)
+            # GTK can resize the chooser after Ctrl+L. A completion popup can
+            # also consume the first click on OK. Only retry on the same dialog.
+            for attempt in range(2):
+                if active_window() != picker:
+                    break
+                geometry = dict(line.split("=", 1) for line in
+                                self.xdo("getwindowgeometry", "--shell", picker).stdout.splitlines())
+                width, height = int(geometry["WIDTH"]), int(geometry["HEIGHT"])
+                self.xdo("mousemove", "--window", picker, width - 54, height - 24, "click", 1)
+                if not attempt:
+                    try:
+                        until("picker lost focus", lambda: active_window() != picker, timeout=2)
+                    except AssertionError:
+                        continue
+                break
         else:
             self.xdo("key", "Return")
         try:
