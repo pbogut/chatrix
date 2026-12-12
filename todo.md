@@ -471,6 +471,8 @@ The two settings explorers exchanged `layout` and `Images.size` in both directio
 
 `--startup` checks the same Linux startup entry in Preferences and the explorer. Three Openbox logins show a visible window, a minimised window and no window after resetting `Electron.autoLaunch`.
 
+`--language` switches sign-in to Polish, opens the room's People panel and checks Preferences on two devices. The explorer rejects unknown language codes. Restart keeps the room draft. The deployment can hide the selector before sign-in. Polish covers common controls so far. The rest of the interface and other translations remain open.
+
 `--spellcheck` checks Linux's local dictionary underlines and corrects `wrld` to `world`, then undoes and redoes the correction. Disabling survives restart. Switching to Polish accepts `żółw` across restart while another device retains English. Reset restores the default dictionary and preserves the draft. Other-platform spellcheck backends remain open.
 
 `--spellcheck-thread` opens corrections by right-click and clicks `world` in the thread menu. The room draft stays unchanged, and both drafts survive restart. Switching the layout to a personal composer keeps its draft and its working keyboard correction menu. `--commands` still completes mentions and emoji with Enter and Tab.

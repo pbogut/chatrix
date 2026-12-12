@@ -1,6 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { translator } from "./language.js";
 import { descendantsOf } from "./spaces.js";
 import { openRoomSettings, openRoomShare, selectedRoom, setDeviceTheme, isGuest } from "chatrix";
 import { rooms, otherRooms, failedSendRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
@@ -14,19 +15,20 @@ export default class Spaces extends View {
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
   }
-  quickSettings({colors, theme, customThemes, developerMode, fontDelta}, expanded) {
+  quickSettings({colors, theme, customThemes, developerMode, fontDelta, language}, expanded) {
+    const t = translator(language);
     const room = selectedRoom();
-    const themes = [["system", "Match system theme"], ["light", "Light"], ["dark", "Dark"],
+    const themes = [["system", t("Match system theme")], ["light", t("Light")], ["dark", t("Dark")],
       ...customThemes.map(name => ["custom-" + name, name])];
     const selected = theme === "light-high-contrast" ? "light" : theme;
-    const title = "Theme: " + themes.find(([id]) => id === selected)[1];
+    const title = t("Theme") + ": " + themes.find(([id]) => id === selected)[1];
     const button = (id, label) => Button.new(id).accessibility_label(label).justify_start().p(6)
       .rounded(6).cursor_pointer().hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected));
     return Popover.new("quick-settings").anchor("bottom_left").open(!!this.quickOpen)
       .on_open_change((open, cx) => {
         this.quickOpen = open; this.themeList = false; this.themeError = ""; cx.notify();
       })
-      .trigger(Button.new("settings").accessibility_label("Quick settings").tooltip("Quick settings")
+      .trigger(Button.new("settings").accessibility_label(t("Quick settings")).tooltip(t("Quick settings"))
         .h(32).rounded(8).items_center().text_color(colors.muted).cursor_pointer()
         .when(!expanded, el => el.w(32).justify_center())
         .when(expanded, el => el.px(8).gap(14).text_size(16 + fontDelta))
@@ -37,12 +39,12 @@ export default class Spaces extends View {
             this.quickOpen = !this.quickOpen; this.themeList = false; this.themeError = ""; cx.notify();
           }
         }).child(svg("shipped/icons/settings.svg").w(24).h(24).flex_none())
-        .when(expanded, el => el.child("Settings")))
+        .when(expanded, el => el.child(t("Settings"))))
       .content(v_flex().w(230).p(8).gap(4).rounded(8).bg(colors.field).text_color(colors.text)
-        .child(div().font_semibold().child("Quick settings"))
-         .child(button("quick-all-settings", "All settings").on_click((_, cx) => {
+        .child(div().font_semibold().child(t("Quick settings")))
+         .child(button("quick-all-settings", t("All settings")).on_click((_, cx) => {
            this.quickOpen = false; cx.notify(); openSettings();
-         }).child("All settings"))
+         }).child(t("All settings")))
         .when(developerMode && !!room, el => el.child(button("quick-developer-tools", "Developer tools")
           .on_click((_, cx) => {
             this.quickOpen = false; cx.notify(); openRoomSettings(room, "developer");

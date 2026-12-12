@@ -1,4 +1,5 @@
 import { View, div, list, svg } from "gpui-kit";
+import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomListPage } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
@@ -61,24 +62,24 @@ function divider(row, colors, fontDelta) {
     .child(line()).child(div().text_size(13 + fontDelta).child(text)).child(line());
 }
 
-function encryptionNotice(row, room, colors, fontDelta) {
+function encryptionNotice(row, room, colors, fontDelta, t) {
   const unsupported = row.encryptionChange === "unsupported";
-  let detail = "Messages in this room are end-to-end encrypted. When people join, you can verify them in their profile.";
-  if (unsupported) detail = "This room requested an encryption algorithm that Chatrix does not support.";
-  else if (row.encryptionChange === "changed") detail = "The room's encryption settings have changed.";
+  let detail = t("Messages in this room are end-to-end encrypted. When people join, you can verify them in their profile.");
+  if (unsupported) detail = t("This room requested an encryption algorithm that Chatrix does not support.");
+  else if (row.encryptionChange === "changed") detail = t("The room's encryption settings have changed.");
   else if (room?.dmPartner) {
     const peer = contactLabel(room.dmPartner) || members().find(m => m.id === room.dmPartner)?.name || room.dmPartner;
-    detail = `Messages here are end-to-end encrypted. Open ${peer}'s profile to verify them.`;
+    detail = t("Messages here are end-to-end encrypted. Open {peer}'s profile to verify them.", {peer});
   }
   return h_flex().max_w(460).items_start().gap(8).rounded(8).p(12).bg(colors.field)
     .child(unsupported ? div().font_bold().child("!") : svg("shipped/icons/lock.svg").w(16).h(16).flex_none())
     .child(v_flex().min_w(0).gap(4)
-      .child(div().font_semibold().text_size(15 + fontDelta).child(unsupported ? row.body : "Encryption enabled"))
+      .child(div().font_semibold().text_size(15 + fontDelta).child(unsupported ? row.body : t("Encryption enabled")))
       .child(div().text_size(14 + fontDelta).child(detail)));
 }
 
 // Only inspect the initial state events. The rest of the list remains lazy.
-function creationGroup(count, expanded, reveal) {
+function creationGroup(count, expanded, reveal, t) {
   let start = 0;
   while (start < count && !timelineItem(start)?.sender) start++;
   const creator = timelineItem(start);
@@ -88,12 +89,12 @@ function creationGroup(count, expanded, reveal) {
   const actions = new Map();
   const warnUnencrypted = room.access.encrypted === false && room.access.join !== "public";
   if (!room.direct) {
-    if (room.access.canEditTopic) actions.set("intro-topic", {label:room.topic ? "Edit topic" : "Add a topic"});
+    if (room.access.canEditTopic) actions.set("intro-topic", {label:t(room.topic ? "Edit topic" : "Add a topic")});
     const spaces = new Map(joined.filter(r => r.space).map(r => [r.id, r]));
     const space = spaces.get(selectedSpace());
     const inviteSpace = space?.canInvite && descendantsOf(space, spaces).has(room.id);
-    if (inviteSpace) actions.set("intro-space", {label:"Invite to " + space.name, target:space.id});
-    if (room.canInvite) actions.set("intro-room", {label:inviteSpace ? "Invite to just this room" : "Invite to this room", target:room.id});
+    if (inviteSpace) actions.set("intro-space", {label:t("Invite to {space}", {space:space.name}), target:space.id});
+    if (room.canInvite) actions.set("intro-room", {label:t(inviteSpace ? "Invite to just this room" : "Invite to this room"), target:room.id});
   }
   const states = [], notices = [];
   let end = start + 1;
@@ -434,6 +435,7 @@ export default class Timeline extends View {
     const room = selectedRoom(), count = timelineLength(), first = timelineItem(0)?.id;
     const navigation = timelineNavigation();
     const prefs = presentation();
+    const t = translator(prefs.language);
     const { colors, compact, fontDelta, layout, ircDisplayNameWidth, imageSize, timestamps, twelveHour, showReadReceipts, bigEmoji } = prefs;
     const linked = roomListPage().linkedRoom;
     if (linked) {
@@ -489,7 +491,7 @@ export default class Timeline extends View {
       if (navigation.target) this.reveal = this.highlight = navigation.target;
     }
     const reveal = this.reveal ? timelineIndex(this.reveal) : null;
-    const group = creationGroup(count, this.showCreation, reveal);
+    const group = creationGroup(count, this.showCreation, reveal, t);
     if (group?.open) this.showCreation = true;
     const position = i => group ? group.position(i) : i;
     const itemAt = i => group ? group.at(i) : i;
@@ -588,21 +590,21 @@ export default class Timeline extends View {
         return h_flex().id(group.summary).pl(inset).pr(16).pt(compact ? 8 : 24).pb(8).items_center().gap(6).cursor_pointer()
           .child(avatar(creator.avatar, name, creator.sender, 16))
           .child(div().flex_1().text_size(13 + fontDelta).text_color(colors.muted)
-            .child(name + (info?.direct ? " created this DM." : " created and configured the room.")))
-          .child(div().text_size(13 + fontDelta).text_color(colors.accent).child(group.open ? "Collapse" : "Expand"));
+            .child(t(info?.direct ? "{name} created this DM." : "{name} created and configured the room.", {name})))
+          .child(div().text_size(13 + fontDelta).text_color(colors.accent).child(t(group.open ? "Collapse" : "Expand")));
       }
       const r = timelineItem(index);
       if (!r) return div();
       if (group && index === group.start && info) {
         const name = contactLabel(r.sender) || r.name || r.sender;
-        const detail = info.direct ? "This is the beginning of your direct message history with " + info.name + "."
-          : (r.own ? "You created this room." : name + " created this room.") + " This is the start of " + info.name + ".";
+        const detail = info.direct ? t("This is the beginning of your direct message history with {room}.", {room:info.name})
+          : (r.own ? t("You created this room.") : t("{name} created this room.", {name})) + " " + t("This is the start of {room}.", {room:info.name});
         return v_flex().id(r.id).pl(inset).pr(16).pt(compact ? 12 : 28).pb(8).gap(12)
           .child(avatar(info.avatar, info.name, info.dmPartner || info.id, 52))
           .child(div().font_semibold().text_size(23 + fontDelta).child(info.name))
           .child(div().text_size(15 + fontDelta).text_color(colors.muted).child(detail))
           .when(info.direct && info.activeMemberCount === 2, el => el.child(div().text_size(15 + fontDelta).text_color(colors.muted)
-            .child("Only the two of you are in this conversation, unless either of you invites anyone to join.")))
+            .child(t("Only the two of you are in this conversation, unless either of you invites anyone to join."))))
           .when(!info.direct && !!info.topic, el => el.child(info.formattedTopic ?
             TextView.html("intro-topic-" + info.id, info.formattedTopic).scrollable(false).text_size(16 + fontDelta).text_color(colors.text) :
             div().child(info.topic)));
@@ -637,7 +639,7 @@ export default class Timeline extends View {
             .when((media || r.attachment?.video) && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
-            .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta))
+            .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta, t))
               .when(showTime, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(clock))))
             .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
@@ -708,9 +710,9 @@ export default class Timeline extends View {
       .when(!!widgets?.pinned.length, el => el.id("timeline-with-widgets").on_size_change(({height}, cx) => {
         if (this.widgetBar.availableHeight !== height) { this.widgetBar.availableHeight = height; cx.notify(); }
       }).child(this.widgetBar.render(room, widgets, colors, fontDelta)))
-      .when(!group && !navigation.atStart, el => el.child(Button.new("older").accessibility_label("Load earlier messages")
+      .when(!group && !navigation.atStart, el => el.child(Button.new("older").accessibility_label(t("Load earlier messages"))
         .cursor_pointer().justify_start().px(16).py(5).text_size(12).focus(d => d.bg(colors.selected))
-         .on_click(() => loadEarlier(room)).child("Load earlier messages")))
+         .on_click(() => loadEarlier(room)).child(t("Load earlier messages"))))
       .child(div().flex_1().min_h(0).relative()
         .when(layout === "irc", el => el.id("irc-timeline").on_size_change(({width}, cx) => {
           if (width !== this.listWidth) { this.listWidth = width; cx.notify(); }
@@ -798,7 +800,7 @@ export default class Timeline extends View {
            })
            .when(navigation.historical || this.viewport?.atEnd === false, el => {
              const summary = info ?? rooms().find(r => r.id === room);
-             const label = "Scroll to most recent messages";
+             const label = t("Scroll to most recent messages");
              const unread = navigation.received - this.receivedAtEnd;
              return el.child(v_flex().absolute().right(24).bottom(12).w(38).h(50).items_center()
                .child(Button.new("jump-to-bottom").w(38).h(38).rounded(19)

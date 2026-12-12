@@ -215,6 +215,10 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/settings-explorer.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("language.js"),
+            include_bytes!("../defaults/shared/language.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("image-viewer.js"),
             include_bytes!("../defaults/frame/image-viewer.js"),
         )?;

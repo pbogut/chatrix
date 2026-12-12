@@ -1,22 +1,24 @@
 import { View, div, svg } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { translator } from "./language.js";
 import { roomListPage } from "chatrix";
 import { rooms, members, selectedRoom, presentation, roomPanel, hasRoomPanel, showRoomPanel, closeRoomPanel, openRoomSettings, roomSearchOpen, showRoomSearch, threadActivity } from "chatrix";
 
 export default class Header extends View {
   render() {
     const room = rooms().find(r => r.id === selectedRoom());
-    const { colors, fontDelta } = presentation();
+    const { colors, fontDelta, language } = presentation();
+    const t = translator(language);
     const linked = roomListPage().linkedRoom;
     if (linked) return v_flex().size_full().justify_center().px(16).bg(colors.background).text_color(colors.text)
-      .border_b(1).border_color(colors.border).child(div().font_semibold().child("Room preview"))
+      .border_b(1).border_color(colors.border).child(div().font_semibold().child(t("Room preview")))
       .child(div().truncate().text_size(12 + fontDelta).child(linked.room));
     const showMembers = room && !room.direct && hasRoomPanel();
     const faces = showMembers ? members(3) : [];
     const toggle = page => roomPanel() === page ? closeRoomPanel() : showRoomPanel(page);
     const activity = threadActivity().find(a => a.room === room?.id);
-    const threadLabel = activity ? "Threads: " + ({highlight:"unread mention", notification:"unread notification", activity:"unread replies"}[activity.level]) : "Threads";
+    const threadLabel = activity ? t("Threads") + ": " + ({highlight:"unread mention", notification:"unread notification", activity:"unread replies"}[activity.level]) : t("Threads");
     const button = (id, label) => Button.new(id).cursor_pointer().rounded(6)
       .accessibility_label(label).focus(el => el.bg(colors.selected));
     const iconButton = (id, label, icon, active, action) => button(id, label)
@@ -24,23 +26,23 @@ export default class Header extends View {
       .bg(active ? colors.selected : colors.panel).hover(el => el.bg(colors.field))
       .text_color(active ? colors.text : colors.muted).on_click(action)
       .child(svg("shipped/icons/" + icon + ".svg").w(20).h(20));
-    const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(room?.name ?? "Choose a room"))
+    const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(room?.name ?? t("Choose a room")))
       .when(!!room?.topic, el => el.child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(room.topic)));
     return h_flex().size_full().items_center().gap(12).px(16).bg(colors.background).text_color(colors.text)
       .border_b(1).border_color(colors.border).text_size(16 + fontDelta)
-      .when(!!room, el => el.child(button("room-avatar", "Open room settings").tab_stop(false).flex_none()
+      .when(!!room, el => el.child(button("room-avatar", t("Open room settings")).tab_stop(false).flex_none()
         .on_click(() => openRoomSettings(room.id)).child(avatar(room.avatar, room.name, room.dmPartner || room.id, 40))))
-      .child(room && hasRoomPanel() ? button("room-name", "Room info: " + room.name).min_w(0).flex_1().justify_start()
+      .child(room && hasRoomPanel() ? button("room-name", t("Room info") + ": " + room.name).min_w(0).flex_1().justify_start()
         .hover(el => el.bg(colors.field)).on_click(() => toggle("info")).child(title.w_full()) : title.flex_1())
-      .when(!!room, el => el.child(iconButton("search", "Search this room", "search", roomSearchOpen(),
+      .when(!!room, el => el.child(iconButton("search", t("Search this room"), "search", roomSearchOpen(),
         () => showRoomSearch(!roomSearchOpen()))))
       .when(!!room && hasRoomPanel(), el => el
         .child(iconButton("threads", threadLabel, "threads", roomPanel() === "threads", () => toggle("threads"))
           .when(!!activity, d => d.child(div().absolute().right(3).top(3).w(8).h(8).rounded(4)
             .bg(activity.level === "highlight" ? colors.critical : activity.level === "notification" ? colors.brand : colors.muted))))
-        .child(iconButton("info", "Room info", "room-info", roomPanel() === "info", () => toggle("info")))
-        .when(showMembers, header => header.child(button("people", `${room.activeMemberCount} ${room.activeMemberCount === 1 ? "member" : "members"}`)
-          .tooltip("View room members").flex_none().h(36).px(4).gap(6).items_center().justify_center()
+        .child(iconButton("info", t("Room info"), "room-info", roomPanel() === "info", () => toggle("info")))
+        .when(showMembers, header => header.child(button("people", language === "pl" ? `${t("Members")}: ${room.activeMemberCount}` : `${room.activeMemberCount} ${room.activeMemberCount === 1 ? "member" : "members"}`)
+          .tooltip(t("View room members")).flex_none().h(36).px(4).gap(6).items_center().justify_center()
           .when(roomPanel() === "people", b => b.bg(colors.selected))
           .hover(b => b.bg(colors.field)).on_click(() => toggle("people"))
           .child(div().relative().flex_none().w(faces.length ? 24 + 12 * (faces.length - 1) : 0).h(24)

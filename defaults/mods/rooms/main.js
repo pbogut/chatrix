@@ -1,6 +1,7 @@
 import { View, div, list, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Input, InputState, Popover, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
+import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
@@ -39,7 +40,7 @@ export default class Rooms extends View {
     this.sectionName = InputState.new({placeholder:"Section name"});
     this.sectionName.on("change", (_, cx) => cx.notify());
     this.sectionName.on("submit", (_, cx) => this.saveSection(cx));
-    this.find = InputState.new({placeholder: "Search rooms"});
+    this.find = InputState.new({placeholder: translator(presentation().language)("Search rooms")});
     this.find.on("change", (_, cx) => cx.notify());
     this.childSearch = InputState.new({placeholder: "Find a room or subspace"});
     this.childSearch.on("change", (_, cx) => cx.notify());
@@ -336,7 +337,8 @@ export default class Rooms extends View {
   }
   render(cx) {
     const joined = rooms();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, deviceCustomSections, developerMode } = presentation();
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, deviceCustomSections, developerMode, language } = presentation();
+    const t = translator(language);
     if (showSections !== this.showSections) {
       this.filter = "";
       this.collapsed.clear();
@@ -744,12 +746,12 @@ export default class Rooms extends View {
           }, "Space preferences"))
           .child(chip("Space settings", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id); }, "Space settings"))
           .child(chip("Leave space", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id, "leave"); }, "Leave " + space.name))))
-        : div().flex_1().font_semibold().child(group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
-          : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms"))
+        : div().flex_1().font_semibold().child(t(group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
+          : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
       .child(this.roomOptions(colors, messagePreviews, roomListSort, sections, showSections, deviceCustomSections))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
          .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
-       .child(invites ? `Manage (${invites})` : "Manage")))
+       .child(t("Manage") + (invites ? ` (${invites})` : ""))))
       .when(!!space, el => el.child(chip("Space contents", false, cx => {
         showRoomListPage({spaceContents:space.id});
        })).children(space.children.filter(id => spaces.has(id) && id !== space.id).map(id =>
@@ -758,14 +760,14 @@ export default class Rooms extends View {
       .child(h_flex().key_context("ChatrixRoomListSearch").items_center().gap(4)
         .child(Input.new(this.find).flex_1().min_w(0).h(32).px(8).rounded(6).bg(colors.field))
         .child(Button.new("jump").track_focus(this.searchFocus).px(6).py(4).rounded(6).cursor_pointer().text_size(13)
-          .accessibility_label("Jump to room").hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-          .on_click(() => showRoomSwitcher(true)).child("Jump")))
-      .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child("Loading rooms…")))
-      .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child("Offline")))
+          .accessibility_label(t("Jump to room")).hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+          .on_click(() => showRoomSwitcher(true)).child(t("Jump"))))
+      .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child(t("Loading rooms…"))))
+      .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child(t("Offline"))))
       .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions",
         ...(showSections ? [] : ["Favourites", "Low priority"]),
         ...(invitations.length || viewingInvites ? ["Invitations"] : [])].map(
-         name => chip(name, this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }, "Filter by " + name))))
+         name => chip(t(name), this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }, t("Filter by") + " " + t(name)))))
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
       .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
         .child(div().font_semibold().child(target.name))

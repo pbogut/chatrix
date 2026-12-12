@@ -606,8 +606,10 @@ pub fn chat(
             let s = state.read().unwrap();
             Ok(host(match name {
                 "presentation" => {
-                    s.appearance
-                        .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room)
+                    let mut presentation = s.appearance
+                        .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room);
+                    presentation["language"] = json!(s.window_settings.language(s.configured_language()));
+                    presentation
                 }
                 "connection" => json!(s.connection),
                 "isGuest" => json!(s.guest),
@@ -617,9 +619,7 @@ pub fn chat(
                     let zone = if args.len() > 1 {
                         Some(args.string(1)?.parse().map_err(|_| HostError::new("unknown timezone"))?)
                     } else { s.appearance.timezone() };
-                    json!(crate::timezone::format(args.integer(0)?, zone,
-                        s.appearance.twelve_hour(&s.preferences, &s.setting_defaults),
-                        s.setting_defaults.relative_dates.unwrap_or(true)))
+                    json!(s.format_timestamp(args.integer(0)?, zone))
                 }
                 "reportNotice" => json!(s.report_notice),
                 "directoryServers" => s.directory_servers(),
@@ -1572,6 +1572,7 @@ pub fn account(
     let qr_state = state.clone();
     let login_image = state.clone();
     let guests_enabled = backend.guests_enabled;
+    let login_language_selector = backend.login_language_selector;
     let log_picker = account_picker.clone();
     let log_backend = backend.clone();
     let submission = backend.clone();
@@ -1871,6 +1872,7 @@ pub fn account(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"guest":s.guest,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
                 "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login, "guestsEnabled":guests_enabled,
+                "loginLanguageSelector":login_language_selector,
                 "authentication":authentication,
                 "registrationEnabled":s.setting_defaults.registration.unwrap_or(true),
                 "passwordResetEnabled":s.setting_defaults.password_reset.unwrap_or(true),
@@ -1951,6 +1953,9 @@ pub fn account(
             let arg = |i| args.string(i).map(str::to_owned);
             let cmd = match args.string(0)? {
                 "login" => Command::Login(arg(1)?, arg(2)?, arg(3)?),
+                "language" => Command::Language(if args.len() > 1 {
+                    Some(serde_json::from_value(arg(1)?.into()).map_err(|_| HostError::new("unsupported language"))?)
+                } else { None }),
                 "guestLogin" => Command::GuestLogin(arg(1)?),
                 action @ ("browserLogin" | "prepareRegistration") => Command::BrowserLogin {
                     server: arg(1)?, user: arg(2)?, register: action == "prepareRegistration",

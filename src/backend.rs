@@ -375,6 +375,10 @@ pub enum RoomPanel {
 }
 
 impl State {
+    pub fn configured_language(&self) -> Option<crate::desktop::Language> {
+        self.setting_defaults.language.as_deref().and_then(|code| serde_json::from_value(code.into()).ok())
+    }
+
     fn saved_selection(&self) -> SavedSelection {
         SavedSelection {
             selection: self.selection.clone(),
@@ -635,6 +639,7 @@ impl State {
             });
         }
         self.window_settings.add_platform_settings(&mut settings);
+        settings["language"] = self.window_settings.language_setting(self.configured_language());
         self.invite_policy.add_settings(&mut settings, self.guest);
         settings["breadcrumb_rooms"] = self.visit_setting();
         settings["recent_emoji"] = self.emoji_history.setting(self.guest);
@@ -845,6 +850,7 @@ pub enum Command {
     DesktopNotifications(String, Option<bool>),
     AnswerNotificationPrompt { device: String, enable: bool },
     WindowPreference(String, Option<bool>),
+    Language(Option<crate::desktop::Language>),
     #[cfg(target_os = "linux")]
     Startup(String),
     AcknowledgeNotice,
@@ -908,6 +914,7 @@ pub enum Command {
 #[derive(Clone)]
 pub struct Backend {
     pub guests_enabled: bool,
+    pub login_language_selector: bool,
     pub media: crate::media::Media,
     pub help_url: Arc<str>,
     pub collector: Option<crate::diagnostics::Collector>,
@@ -929,6 +936,7 @@ impl Backend {
         let collector = crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt);
         let handle = Self {
             guests_enabled: !deployment.disable_guests,
+            login_language_selector: !deployment.disable_login_language_selector,
             media: crate::media::Media::new(rt.clone(), wake.clone()),
             help_url: deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme").into(),
             feedback_enabled: collector.is_some() && deployment.setting_defaults.feedback != Some(false),
@@ -2070,6 +2078,16 @@ impl Actor {
         }
         ensure!(self.account.is_some() || self.handle.state.read().unwrap().login_qr.is_none(),
             "finish or cancel QR sign-in first");
+        if let Command::Language(language) = c {
+            ensure!(self.account.is_some() || self.handle.login_language_selector,
+                "language selection is disabled on the sign-in screen");
+            let settings = crate::desktop::WindowSettings::change_language(&self.data, language)?;
+            self.handle.edit(|s| {
+                s.window_settings = settings;
+                s.restart_requested = true;
+            });
+            return Ok(Value::Null);
+        }
         if let Command::BrowserLogin { server, user, register } = c {
             ensure!(self.account.is_none(), "already signed in");
             ensure!(!register || self.deployment.setting_defaults.registration != Some(false), "registration is disabled");
@@ -3482,7 +3500,7 @@ impl Actor {
                     self.start_offline_device(client, key.trim()).await;
                 }
             }
-            Command::GuestLogin(..) | Command::Login(..)
+            Command::GuestLogin(..) | Command::Login(..) | Command::Language(_)
             | Command::BrowserLogin { .. }
             | Command::CancelBrowserLogin
             | Command::ReviewLoginQr(_) | Command::StartLoginQr | Command::CancelLoginQr

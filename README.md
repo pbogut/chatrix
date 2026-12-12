@@ -238,6 +238,8 @@ The timeline labels recent days as Today, Yesterday or a weekday. Set `UIFeature
 
 In the settings explorer, use an IANA name such as `"Pacific/Honolulu"` for `userTimezone`. Reset `userTimezonePublish` on the publishing device to withdraw the public zone. Resetting that switch on a device that never published leaves the profile alone.
 
+Choose **Application language** on the sign-in screen or in **Preferences**. Changing it restarts Chatrix on this device. Polish currently covers sign-in, settings navigation, common room controls and timeline dates. Untranslated labels use English. The language setting is independent of spell check. In `config.json`, `setting_defaults.language` accepts `en` or `pl`. Set `disable_login_language_selector` to `true` to hide the selector before sign-in.
+
 On Linux, **Preferences > Enable spell check** checks room and thread drafts using installed Enchant dictionaries. Choose one or more **Spell check languages** for this device. Right-click an underlined word, or put the caret in it and press Shift+F10, to choose a correction. Corrections support Undo and Redo. **Restore default spell check** enables checking with the system language, falling back to an installed dictionary. Restart after installing dictionaries.
 
 Choose **Add to dictionary** in the correction menu to accept a word on this device. This keeps the draft as written. **Preferences > Personal dictionary** lets you remove learned words. Resetting spellcheck preferences keeps the personal dictionary.

@@ -1,4 +1,5 @@
-use chrono::{DateTime, Local, NaiveDateTime, Offset, Utc};
+use crate::desktop::Language;
+use chrono::{DateTime, Datelike, Local, NaiveDateTime, Offset, Utc};
 use chrono_tz::Tz;
 use serde_json::{json, Value};
 
@@ -28,25 +29,88 @@ mod tests {
         ] {
             let time = chrono::DateTime::parse_from_rfc3339(utc).unwrap();
             assert_eq!(
-                super::format(time.timestamp_millis(), zone, false, true).unwrap()["clock"],
+                super::format(
+                    time.timestamp_millis(),
+                    zone,
+                    false,
+                    true,
+                    super::Language::En
+                )
+                .unwrap()["clock"],
                 clock
             );
         }
     }
+
+    #[test]
+    fn polish_label_leaves_iso_date_and_clock_intact() {
+        let time = chrono::DateTime::parse_from_rfc3339("2024-12-31T23:15:00Z").unwrap();
+        let formatted = super::format(
+            time.timestamp_millis(),
+            Some(chrono_tz::Europe::Warsaw),
+            false,
+            false,
+            super::Language::Pl,
+        )
+        .unwrap();
+        assert_eq!(formatted["date"], "2025-01-01");
+        assert_eq!(formatted["dayLabel"], "śr., 1 sty 2025");
+        assert_eq!(formatted["clock"], "00:15");
+    }
 }
 
-pub fn format(millis: i64, zone: Option<Tz>, twelve_hour: bool, relative: bool) -> Option<Value> {
+impl crate::backend::State {
+    pub fn format_timestamp(&self, millis: i64, zone: Option<Tz>) -> Option<Value> {
+        format(
+            millis,
+            zone,
+            self.appearance
+                .twelve_hour(&self.preferences, &self.setting_defaults),
+            self.setting_defaults.relative_dates.unwrap_or(true),
+            self.window_settings.language(self.configured_language()),
+        )
+    }
+}
+
+fn format(
+    millis: i64,
+    zone: Option<Tz>,
+    twelve_hour: bool,
+    relative: bool,
+    language: Language,
+) -> Option<Value> {
     let instant = DateTime::from_timestamp_millis(millis)?;
     let time = local_time(instant, zone)?;
     let now = Utc::now();
     let today = local_time(now, zone)?.date();
     let date = time.date();
+    let polish = matches!(language, Language::Pl);
+    let weekday = date.weekday().num_days_from_monday() as usize;
     let label = if relative && date == today {
-        "Today".into()
+        if polish { "Dzisiaj" } else { "Today" }.into()
     } else if relative && Some(date) == today.pred_opt() {
-        "Yesterday".into()
+        if polish { "Wczoraj" } else { "Yesterday" }.into()
     } else if relative && date < today && now - instant < chrono::Duration::days(6) {
-        date.format("%A").to_string()
+        if polish {
+            [
+                "poniedziałek",
+                "wtorek",
+                "środa",
+                "czwartek",
+                "piątek",
+                "sobota",
+                "niedziela",
+            ][weekday]
+                .into()
+        } else {
+            date.format("%A").to_string()
+        }
+    } else if polish {
+        let day = ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."][weekday];
+        let month = [
+            "sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru",
+        ][date.month0() as usize];
+        format!("{day}, {} {month} {}", date.day(), date.year())
     } else {
         date.format("%a, %b %-d, %Y").to_string()
     };

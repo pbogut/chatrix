@@ -294,9 +294,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         assert (w, h) == (26, 26), (name, bounds)
         self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
 
-    def apply_and_restart(self):
+    def apply_and_restart(self, button=None):
         old_pid = self.xdo("getwindowpid", self.window).stdout.strip()
-        self.click("Apply", buttons=True)
+        if button:
+            self.press_button(button)
+        else:
+            self.click("Apply", buttons=True)
         if self.app is not None:
             assert self.app.wait(timeout=15) == 0
             self.app = None
@@ -771,6 +774,10 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--timezone"]:
         from timezone_journey import run
         run(alice, lambda name: Desktop(name, root, cleanup), SERVER, until)
+        sys.exit(0)
+    if sys.argv[1:] == ["--language"]:
+        from language_journey import run
+        run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until)
         sys.exit(0)
     if sys.argv[1:] == ["--spellcheck"]:
         from spelling_journey import run

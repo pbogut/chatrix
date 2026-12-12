@@ -27,6 +27,7 @@ const settings = [
   ["ircDisplayNameWidth", "ircDisplayNameWidth"],
   ["layout", "layout"],
   ["theme", "theme"],
+  ["language", "language"],
   ["custom_themes", "custom_themes"],
   ["use_system_theme", "use_system_theme"],
   ["useCompactLayout", "useCompactLayout"],
@@ -218,6 +219,9 @@ export class SettingsExplorer {
         } else if (name === "RoomList.panelSize" || name === "RoomList.isPanelCollapsed") {
           if (value === null) await perform(name);
           else await perform(name, value);
+        } else if (name === "language") {
+          if (value === null) await perform(name);
+          else await perform(name, value);
         } else if (name === "enableEventIndexing") {
           if (value === null) await perform("eventIndexing");
           else await perform("eventIndexing", value);
@@ -266,7 +270,7 @@ export class SettingsExplorer {
     if (this.edit) {
       const choices = this.definitions[this.setting[0]]?.choices;
       const indexing = this.setting[0] === "enableEventIndexing";
-      const restart = indexing || (this.setting[0] === recipients && this.scope === "device");
+      const restart = indexing || this.setting[0] === "language" || (this.setting[0] === recipients && this.scope === "device");
       return page.child(label("Setting: " + this.setting[0])).child(label("Scope: " + this.scope))
         .when(this.setting[0] === recipients, el => el.child(label("True restricts delivery to verified devices. False allows unverified devices. Room choices take precedence.")))
         .when(indexing, el => el.child(label("False stops local indexing and deletes this device’s saved search index and key. True or null enables search without changing your storage choice.")))

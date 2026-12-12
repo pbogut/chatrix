@@ -14,6 +14,7 @@ pub const API: &str = include_str!("../defaults/chatrix.d.ts");
 #[serde(default)]
 pub struct Deployment {
     pub disable_guests: bool,
+    pub disable_login_language_selector: bool,
     pub room_directory: RoomDirectory,
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
@@ -166,6 +167,7 @@ impl ServerConfig {
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SettingDefaults {
+    pub language: Option<String>,
     #[serde(rename = "analyticsOptIn")]
     pub legacy_analytics: Option<bool>,
     #[serde(rename = "notificationsEnabled")]
@@ -400,6 +402,10 @@ pub fn install(home: &Path) -> Result<()> {
         install_shipped(
             &home.join("shipped/mods").join(name).join("avatar.js"),
             include_str!("../defaults/shared/avatar.js"),
+        )?;
+        install_shipped(
+            &home.join("shipped/mods").join(name).join("language.js"),
+            include_str!("../defaults/shared/language.js"),
         )?;
         if matches!(*name, "composer" | "members") {
             install_shipped(

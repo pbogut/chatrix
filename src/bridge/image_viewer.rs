@@ -88,9 +88,7 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
         .function("imageViewer", move |args| {
             let Some(target) = &display else { return Ok(HostValue::Null) };
             let state = display_backend.state.read().unwrap();
-            let timestamp = |ts| crate::timezone::format(ts, state.appearance.timezone(),
-                state.appearance.twelve_hour(&state.preferences, &state.setting_defaults),
-                state.setting_defaults.relative_dates.unwrap_or(true));
+            let timestamp = |ts| state.format_timestamp(ts, state.appearance.timezone());
             if let Some(message) = target.preview_message(&state, &display_backend) {
                 let animation = message["image"]["animatedId"].as_str().filter(|_| args.boolean(0).unwrap_or(false));
                 let turns = args.integer(1)?.rem_euclid(4) as u8;

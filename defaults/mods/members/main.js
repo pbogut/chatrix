@@ -1,4 +1,5 @@
 import { View, div, list, image, svg } from "gpui-kit";
+import { translator } from "./language.js";
 import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix";
 import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { Formatting } from "./formatting.js";
@@ -142,6 +143,7 @@ export default class Members extends View {
   render(cx) {
     const people = members();
     const prefs = presentation();
+    const t = translator(prefs.language);
     const guest = isGuest();
     const {colors, compact, fontDelta, bigEmoji, showPollsButton, showStickersButton, timestamps, layout, imageSize} = prefs;
     const button = (id, text, action) => Button.new(id).accessibility_label(text).cursor_pointer().rounded(6).p(6)
@@ -617,7 +619,7 @@ export default class Members extends View {
         .child(h_flex().items_center().gap(8).border_b(1).border_color(colors.border).pb(12)
           .child(control("search-messages", "Search messages…", () => showRoomSearch(true))
             .flex_1().justify_start().rounded(18).border(1).border_color(colors.border))
-          .child(control("close", "Close", () => closeRoomPanel())))
+          .child(control("close", t("Close"), () => closeRoomPanel())))
         .child(v_flex().id("room-info-" + room.id).flex_1().min_h(0).overflow_y_scrollbar()
           .child(v_flex().items_center().gap(8).py(16)
             .child(avatar(room.avatar, room.name, room.dmPartner || room.id, 80))
@@ -637,11 +639,11 @@ export default class Members extends View {
             .when(room.canInvite, el => el.child(entry("invite", "Invite", cx => {
               this.invite = new InviteForm(room.id); cx.notify();
             }))))
-          .child(section().child(entry("people", "People", () => showRoomPanel("people"), people.length))
-            .child(entry("threads", "Threads", () => showRoomPanel("threads")))
-            .child(entry("pins", "Pinned messages", () => showRoomPanel("pins"), room.pinnedEvents.length))
-            .child(entry("files", "Files", () => showRoomPanel("files")))
-            .when(!!roomWidgets(), el => el.child(entry("extensions", "Extensions", () => showRoomPanel("extensions"), roomWidgets().items.length))))
+          .child(section().child(entry("people", t("People"), () => showRoomPanel("people"), people.length))
+            .child(entry("threads", t("Threads"), () => showRoomPanel("threads")))
+            .child(entry("pins", t("Pinned messages"), () => showRoomPanel("pins"), room.pinnedEvents.length))
+            .child(entry("files", t("Files"), () => showRoomPanel("files")))
+            .when(!!roomWidgets(), el => el.child(entry("extensions", t("Extensions"), () => showRoomPanel("extensions"), roomWidgets().items.length))))
           .child(section().child(entry("copy-link", "Copy link", cx =>
             this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
             .child(entry("share-room", "Share room", cx => this.run(cx, () => openRoomShare(room.id))))
@@ -666,9 +668,9 @@ export default class Members extends View {
       [p.id, p.name, contactLabel(p.id) ?? ""].some(value => value.toLowerCase().includes(query)));
     const listId = "members-" + room?.id;
     return root.child(h_flex().items_center()
-      .child(div().font_semibold().flex_1().py(12).child(`Members · ${people.length}`))
+      .child(div().font_semibold().flex_1().py(12).child(`${t("Members")} · ${people.length}`))
       .when(roomPanel() === "people", el => el.child(button("details", "Info", () => showRoomPanel("info")))
-        .child(button("close", "Close", () => closeRoomPanel()))))
+        .child(button("close", t("Close"), () => closeRoomPanel()))))
       .child(Input.new(this.search).w_full().h(32).px(5).bg(colors.field))
       .child(div().relative().flex_1().min_h(0)
         .child(list(listId, visible.length, i => visible[i].id, i => {

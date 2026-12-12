@@ -6,6 +6,7 @@ import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInv
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
+import { translator } from "./language.js";
 import { timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
@@ -452,6 +453,8 @@ export default class Account extends View {
     const id = this.settingsExplorer?.room || this.editor?.id || "";
     const s = this.notificationsPage ? details(id, true) : this.policyPage ? details(id, "policies") : details(id), v = s.verification ?? {};
     const p = s.presentation, c = p.colors;
+    const language = s.scopedSettings.language;
+    const t = translator(language.effective);
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
     const field = (title, input) => v_flex().gap(3).child(label(title)).child(
        Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text));
@@ -459,7 +462,21 @@ export default class Account extends View {
       .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
-    const signOut = () => button("logout", "Sign out", cx => this.run(cx, "reviewLogout"));
+    const signOut = () => button("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
+    const languageMenu = el => {
+      const names = {en:"English", pl:"Polski"};
+      return el.child(button("language", t("Application language") + ": " + names[language.effective], cx => {
+        this.languagesOpen = !this.languagesOpen; cx.notify();
+      }).disabled(!!this.busy))
+        .when(this.languagesOpen, menu => menu
+          .child(label(t("Changing language restarts Chatrix.")))
+          .child(h_flex().flex_wrap().gap(6).children(language.choices.map(code =>
+            button("language-" + code, names[code], cx => this.run(cx, "language", code))
+              .disabled(this.busy || language.device === code))))
+          .when(language.device != null, box => box.child(button("inherit-language",
+            t("Use default language") + ": " + names[language.config ?? language.default],
+            cx => this.run(cx, "language")).disabled(!!this.busy))));
+    };
     if (this.viewer) return this.viewer.render(p, button, label);
     if (this.widgetPermission) {
       const {name, room, origin, kind, requested = []} = this.widgetPermission;
@@ -779,8 +796,8 @@ export default class Account extends View {
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
-       .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : s.user ? "Account settings" : "Sign in to Chatrix"));
-    if (!s.ready) content.child(label("Restoring session…"));
+       .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room" ? this.editor.title : t(s.user ? "Account settings" : "Sign in to Chatrix")));
+    if (!s.ready) content.child(label(t("Restoring session…")));
     else if (s.analyticsAvailable && (s.analyticsPrompt || this.analyticsDetails) && s.user) {
       content.child(div().font_semibold().child("Usage analytics"))
         .child(label(`${s.analyticsOwner} uses ${s.analyticsHost} to count room visits. Chatrix sends a random account ID, app version, platform and whether the room is a DM.`))
@@ -904,20 +921,20 @@ export default class Account extends View {
           }));
       }
       content.child(button("cancel-reset", "Back to sign in", cx => this.run(cx, "cancelPasswordReset")));
-    } else if (!s.user) content.child(field("Homeserver", this.server)).child(field("Matrix ID", this.user))
-      .child(field("Password", this.password)).child(button("login", "Sign in", cx => this.login(cx)))
-       .child(button("browser-login", "Sign in with browser", cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))
-        .child(button("qr-login", "Scan a login QR image", cx => this.run(cx, "scanQrImage")))
-        .when(s.guestsEnabled, el => el.child(button("guest-login", "Continue as guest", cx => this.run(cx, "guestLogin", this.server.value()))))
-      .when(s.registrationEnabled, el => el.child(button("create-account", "Create account", cx => {
+    } else if (!s.user) content.child(field(t("Homeserver"), this.server)).child(field(t("Matrix ID"), this.user))
+      .child(field(t("Password"), this.password)).child(button("login", t("Sign in"), cx => this.login(cx)))
+       .child(button("browser-login", t("Sign in with browser"), cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))
+        .child(button("qr-login", t("Scan a login QR image"), cx => this.run(cx, "scanQrImage")))
+        .when(s.guestsEnabled, el => el.child(button("guest-login", t("Continue as guest"), cx => this.run(cx, "guestLogin", this.server.value()))))
+      .when(s.registrationEnabled, el => el.child(button("create-account", t("Create account"), cx => {
         if (this.busy) return;
         this.registrationPage = true; this.password.set_value(""); this.repeatPassword.set_value(""); this.error = ""; this.info = ""; cx.notify();
       })))
-      .when(s.passwordResetEnabled, el => el.child(button("forgot-password", "Forgot password?", cx => {
+      .when(s.passwordResetEnabled, el => el.child(button("forgot-password", t("Forgot password?"), cx => {
         if (this.busy) return;
         if (!this.server.value() && this.user.value().startsWith("@")) this.server.set_value(this.user.value().split(":").slice(1).join(":"));
         this.resetPage = true; this.emailInput.set_value(""); this.password.set_value(""); this.error = ""; this.info = ""; cx.notify();
-      })));
+      }))).when(s.loginLanguageSelector, languageMenu);
     else if (s.guest) {
       const next = this.guestAuthentication === "register" ? "create an account"
         : !this.guestAuthentication && s.registrationEnabled ? "sign in or create an account" : "sign in";
@@ -1625,11 +1642,12 @@ export default class Account extends View {
         if (override) el.child(button("inherit-" + key, "Use account " + name, cx => this.run(cx, "appearance", storedKey, "")));
         return el;
       };
-      content.child(button("back-settings", "Back to settings", cx => { this.preferences = false; cx.notify(); }))
-        .child(h_flex().gap(6).child(button("back-chat", "Back to chat", () => closeSettings()))
-          .child(button("view-shortcuts", "View shortcuts", cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
-          .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); })))
-        .child(div().font_semibold().child("General"))
+      content.child(button("back-settings", t("Back to settings"), cx => { this.preferences = false; cx.notify(); }))
+        .child(h_flex().flex_wrap().gap(6).child(button("back-chat", t("Back to chat"), () => closeSettings()))
+          .child(button("view-shortcuts", t("View shortcuts"), cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
+          .child(button("media-safety", t("Moderation and safety"), cx => { this.mediaSafetyPage = true; cx.notify(); })))
+        .child(div().font_semibold().child(t("General")))
+        .map(languageMenu)
         .when(p.spellcheckAvailable.length > 0, el => el
           .child(button("spellcheck", "Enable spell check: " + (p.spellcheck ? "on" : "off"),
             cx => this.run(cx, "appearance", "spellcheck", String(!p.spellcheck))))
@@ -2675,31 +2693,31 @@ export default class Account extends View {
       content.child(label(this.loadingEditor));
     } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
-        .child(button("back", "Back to chat", () => closeSettings()))
-        .child(button("appearance", "Appearance", cx => {
+        .child(button("back", t("Back to chat"), () => closeSettings()))
+        .child(button("appearance", t("Appearance"), cx => {
           this.appearance = true; this.fontOptions = false; this.showSizes = false;
           this.font.set_value(p.systemFont); cx.notify();
         }))
         .child(h_flex().gap(8)
-          .child(button("preferences", "Preferences", cx => {
+          .child(button("preferences", t("Preferences"), cx => {
             for (const {key, input} of this.delays) input.set_value(String(p[key]));
             this.preferences = true; cx.notify();
           }))
-          .child(button("keyboard", "Keyboard", cx => { this.keyboard = true; cx.notify(); })))
-        .child(button("sidebar", "Sidebar", cx => { this.sidebar = true; cx.notify(); }))
-        .child(button("sessions", "Sessions", cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
-        .child(button("encryption", "Encryption", cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
-        .child(button("security", "Security & Privacy", cx => {
+          .child(button("keyboard", t("Keyboard"), cx => { this.keyboard = true; cx.notify(); })))
+        .child(button("sidebar", t("Sidebar"), cx => { this.sidebar = true; cx.notify(); }))
+        .child(button("sessions", t("Sessions"), cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
+        .child(button("encryption", t("Encryption"), cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
+        .child(button("security", t("Security & Privacy"), cx => {
           this.security = true; this.offlineDevice = null; this.run(cx, "offlineDevice");
         }))
         .when(s.mjolnir, el => el.child(button("policy-lists", "Ignored users", cx => { this.policyPage = true; this.viewPolicy = null; cx.notify(); })))
-        .child(button("notifications", "Notifications", cx => this.openNotifications(cx)))
-        .child(h_flex().gap(8).child(button("about", "Help & About", cx => this.run(cx, "about")))
+        .child(button("notifications", t("Notifications"), cx => this.openNotifications(cx)))
+        .child(h_flex().gap(8).child(button("about", t("Help & About"), cx => this.run(cx, "about")))
           .child(button("labs", "Labs", cx => { this.labs = true; cx.notify(); })))
-        .child(button("my-profile", "My profile", cx => this.edit(cx, "account", "", "My profile")))
-        .when(!!s.room, el => el.child(button("room-profile", "My room profile", cx => this.edit(cx, "member", s.room, "My room profile")))
-          .child(button("room-settings", "Room settings", cx => this.edit(cx, "room", s.room, "Room settings"))))
-        .when(s.space.startsWith("!"), el => el.child(button("space-settings", "Space settings", cx => this.edit(cx, "room", s.space, "Space settings"))))
+        .child(button("my-profile", t("My profile"), cx => this.edit(cx, "account", "", t("My profile"))))
+        .when(!!s.room, el => el.child(button("room-profile", t("My room profile"), cx => this.edit(cx, "member", s.room, t("My room profile"))))
+          .child(button("room-settings", t("Room settings"), cx => this.edit(cx, "room", s.room, t("Room settings")))))
+        .when(s.space.startsWith("!"), el => el.child(button("space-settings", t("Space settings"), cx => this.edit(cx, "room", s.space, t("Space settings")))))
         .child(pairing());
       content.child(signOut());
     }

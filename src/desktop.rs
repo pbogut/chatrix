@@ -29,10 +29,19 @@ pub async fn supports_notifications() -> bool {
     { cfg!(any(target_os = "macos", target_os = "windows")) }
 }
 
-/// Platform preferences outlive sign-out and apply to the signed-out window.
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    En,
+    Pl,
+}
+
+/// Window preferences outlive sign-out and apply to the signed-out window.
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct WindowSettings {
+    language: Option<Language>,
     warn_before_exit: Option<bool>,
     always_show_menu_bar: Option<bool>,
     hardware_acceleration: Option<bool>,
@@ -40,6 +49,18 @@ pub struct WindowSettings {
 }
 
 impl WindowSettings {
+    pub fn language(self, configured: Option<Language>) -> Language {
+        self.language.or(configured).unwrap_or_default()
+    }
+
+    pub fn language_setting(self, configured: Option<Language>) -> Value {
+        serde_json::json!({
+            "type":"enum", "choices":[Language::En, Language::Pl], "scopes":["device", "config"],
+            "default":Language::default(), "device":self.language, "config":configured,
+            "effective":self.language(configured),
+        })
+    }
+
     pub fn warn_before_exit(self) -> bool { self.warn_before_exit.unwrap_or(true) }
     pub fn always_show_menu_bar(self) -> bool { self.always_show_menu_bar.unwrap_or(false) }
     pub fn hardware_acceleration(self) -> bool { self.hardware_acceleration.unwrap_or(true) }
@@ -83,9 +104,17 @@ impl WindowSettings {
             "Electron.showTrayIcon" if cfg!(target_os = "linux") => "minimizeToTray",
             _ => bail!("unknown window preference"),
         };
+        Self::write(directory, field, value.map(Value::Bool))
+    }
+
+    pub fn change_language(directory: &Path, value: Option<Language>) -> Result<Self> {
+        Self::write(directory, "language", value.map(|language| serde_json::json!(language)))
+    }
+
+    fn write(directory: &Path, field: &str, value: Option<Value>) -> Result<Self> {
         let mut data = Self::read(directory)?;
         if let Some(value) = value {
-            data.insert(field.into(), Value::Bool(value));
+            data.insert(field.into(), value);
         } else {
             data.remove(field);
         }

@@ -1,4 +1,5 @@
 import { View, div, image, svg } from "gpui-kit";
+import { translator } from "./language.js";
 import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
@@ -76,7 +77,8 @@ export default class Composer extends View {
   }
   render(cx) {
     const room = selectedRoom();
-    const {colors, fontDelta, showPollsButton, showStickersButton} = presentation();
+    const {colors, fontDelta, showPollsButton, showStickersButton, language} = presentation();
+    const t = translator(language);
     if (roomListPage().linkedRoom) return div().w_full().p(12).bg(colors.background)
       .text_color(colors.text).text_size(14 + fontDelta).child("Join this room from the preview to send messages.");
     if (room && isGuest()) {
@@ -112,24 +114,24 @@ export default class Composer extends View {
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
         .when(!!preview, row => row.child(image(preview).w(26).h(26)))
         .child(div().text_size(12).child(file.name))
-        .child(Button.new("discard").accessibility_label("Remove attachment").cursor_pointer().text_size(12).child("Remove")
+        .child(Button.new("discard").accessibility_label(t("Remove attachment")).cursor_pointer().text_size(12).child(t("Remove"))
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
        .when(!!room && !file, el => el.child(this.linkPreview.render(cx, room, null, draft, colors)))
         .child(h_flex().flex_wrap().items_center().gap(4).text_size(13 + fontDelta)
           .child(h_flex().items_center().gap(4).max_w_full().flex_wrap()
-            .child(attachButton("attach", "Attach a file", colors, !!this.busy || draft === null, cx => this.choose(cx)))
+            .child(attachButton("attach", t("Attach a file"), colors, !!this.busy || draft === null, cx => this.choose(cx)))
             .when(!!room && draft !== null && presentation().markdown, el => el.child(this.formatting.render(colors)))
          .when(!!room && draft !== null && !file, el => el.child(this.shareMenu.render(room, null, colors)))
          .when(!!room && draft !== null && showPollsButton, el => el.child(this.pollEditor.render(room, null, colors)))
            .when(!!room && draft !== null, el => el.child(this.emoji.render(room, null, colors)))
            .when(!!room && draft !== null && showStickersButton, el => el.child(Button.new("stickers")
-             .accessibility_label("Stickers").tooltip("Stickers").p(4).cursor_pointer().on_click(() => openStickerPicker(room))
+              .accessibility_label(t("Stickers")).tooltip(t("Stickers")).p(4).cursor_pointer().on_click(() => openStickerPicker(room))
               .child(svg("shipped/icons/sticker.svg").w(18).h(18)))))
           .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
               .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).min_h(40 + Math.max(0, fontDelta) * 2).max_h(220).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null, null, cx), colors))
-           .child(Button.new("send").accessibility_label("Send message").disabled(!!this.busy || draft === null || (!draft.trim() && !file))
+           .child(Button.new("send").accessibility_label(t("Send message")).disabled(!!this.busy || draft === null || (!draft.trim() && !file))
              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
-           .on_click((_event, cx) => this.send(cx)).child(this.busy ? "Sending…" : "Send"))))
+           .on_click((_event, cx) => this.send(cx)).child(t(this.busy ? "Sending…" : "Send")))))
        .when(names.length > 0, el => el.child(div().role("status").accessibility_label(typingLabel)
          .text_size(12 + fontDelta).text_color(colors.muted).child(typingLabel)))
        .when(!!this.error || !!composerDraftError(), el => el.child(div().text_size(11).child(this.error || composerDraftError())));
