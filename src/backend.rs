@@ -738,6 +738,7 @@ enum Event {
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
     Synced(String, bool, presence::Updates),
+    RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
     TrustChanged(String),
     LatestRelease(String, Option<crate::updates::Update>),
     VisitsSaved(String, Vec<String>, Result<Vec<String>>),
@@ -1289,6 +1290,34 @@ impl Actor {
                     }
                     self.synced(changed).await
                 }
+                Event::RoomActivity(device, id) if self.matches(&device) => {
+                    // Serialize these reads with synced(): a slower room-list
+                    // rebuild must not overwrite a newer preview or count.
+                    let client = &self.account.as_ref().unwrap().client;
+                    if let Some(id) = id {
+                        if let Some(room) = client.get_room(&id) {
+                            let activity = rooms::Activity::read(&room);
+                            self.handle.edit(|s| {
+                                if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id.as_str()) {
+                                    summary.activity = activity;
+                                }
+                            });
+                        }
+                    } else {
+                        // The SDK broadcast lagged. Refresh all activity without
+                        // rebuilding membership or reopening the timeline.
+                        let mut activities: std::collections::HashMap<_, _> = client.joined_rooms().into_iter()
+                            .map(|r| (r.room_id().to_owned(), rooms::Activity::read(&r))).collect();
+                        self.handle.edit(|s| {
+                            for summary in &mut s.rooms {
+                                if let Some(activity) = activities.remove(summary.id.as_str()) {
+                                    summary.activity = activity;
+                                }
+                            }
+                        });
+                    }
+                    Ok(())
+                }
                 Event::TrustChanged(device) if self.matches(&device) => {
                     if let Some(active) = &self.active {
                         let trust = dm_trust::read(active.timeline.room()).await.unwrap_or_default();
@@ -1698,6 +1727,7 @@ impl Actor {
             self.handle
                 .edit(|s| s.notice = format!("Reading account settings: {error:#}"));
         }
+        let mut updates = client.room_info_notable_update_receiver();
         // Restored SDK stores already contain rooms. Open the saved timeline before
         // the next long poll so the composer works immediately after a restart.
         if !client.joined_rooms().is_empty()
@@ -1764,7 +1794,6 @@ impl Actor {
             let mut retry_timezone_support = None;
             let mut retry_client_info = None;
             let client_info_event = crate::session::client_information::event_type(&device);
-            let mut updates = client.room_info_notable_update_receiver();
             let mut trust_changes = dm_trust::changes(&client).await;
             loop {
                 let response = tokio::select! {
@@ -1815,19 +1844,12 @@ impl Actor {
                     }
                     response = stream.next() => match response { Some(r) => r, None => break },
                     update = updates.recv() => {
-                        let changed = match update {
-                            Ok(update) => client.get_room(&update.room_id).into_iter().collect(),
-                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => client.joined_rooms(),
+                        let room = match update {
+                            Ok(update) => Some(update.room_id),
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => None,
                             Err(_) => break,
                         };
-                        activity_handle.edit(|state| {
-                            if state.device != device { return; }
-                            for room in changed {
-                                if let Some(summary) = state.rooms.iter_mut().find(|r| r.id == room.room_id().as_str()) {
-                                    summary.activity = rooms::Activity::read(&room);
-                                }
-                            }
-                        });
+                        if tx.send(Event::RoomActivity(device.clone(), room)).is_err() { break; }
                         continue;
                     }
                 };
