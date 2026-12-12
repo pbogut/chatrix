@@ -110,6 +110,8 @@ The pin banner opened Pear in the thread panel and highlighted Dahlia 41 replies
 
 `--pin-media` opened attachments outside the loaded timeline. The test recorded the 625 Hz audio and 455 Hz voice message, checked the waveform and saved Note.bin byte for byte. Unpinning Note.bin during a second save prevented the write. A 200 × 150 video played silently with device autoplay enabled. Reset restored the poster. Enter opened the original in mpv and switching rooms closed it.
 
+The same journey forwarded Note.bin to Workshop DM and confirmed deletion of the original. The copy retained its media URL. Clicking the poster opened mpv, and the saved WebM matched Synapse byte for byte. `--pins` checked that Fern's formatted image caption kept Marigold concealed in both panels, the viewer title, Image options and Files.
+
 `--polls` loaded Alice's earlier vote in a pinned poll 72 messages back. Bob lost and regained voting permission while the panel was open. He voted by keyboard and changed his vote by pointer. Synapse recorded both responses and the tally showed two votes for Morning. The hidden poll showed Bob's choice without counts until it ended.
 
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.

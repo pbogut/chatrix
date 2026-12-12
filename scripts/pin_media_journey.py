@@ -90,10 +90,16 @@ def run(app, server, root, until):
     pins = base + "/state/m.room.pinned_events"
     with urlopen(Request(pins, headers=headers)) as response:
         ids = json.load(response)["pinned"]
+    video_id, note_id = ids[-2:]
+    def content(event):
+        with urlopen(Request(base + "/event/" + quote(event, safe=""), headers=headers)) as response:
+            return json.load(response)["content"]
+    def replace_pins(events):
+        with urlopen(Request(pins, json.dumps({"pinned":events}).encode(), headers, method="PUT")) as response:
+            assert json.load(response)["event_id"]
     click("Download Note.bin")
     until("save dialog opened", lambda: app.xdo("getactivewindow").stdout.strip() not in ("", app.window))
-    with urlopen(Request(pins, json.dumps({"pinned":ids[:-1]}).encode(), headers, method="PUT")) as response:
-        assert json.load(response)["event_id"]
+    replace_pins(ids[:-1])
     until("file left the pin panel", lambda: "Download Note.bin" not in json.loads(app.accessible_controls()))
     stale = root / "Stale.bin"
     app.pick_file(stale, save=True)
@@ -101,6 +107,26 @@ def run(app, server, root, until):
     assert not stale.exists()
     app.see("MediaDraft", left=440, right=800)
     print("PASS: unpinning the old file while the chooser was open prevented a stale save and kept MediaDraft.", flush=True)
+
+    replace_pins([note_id])
+    app.button_bounds("Download Note.bin", 800, 1120)
+    original = content(note_id)
+    app.press_button("Open menu")
+    app.press_button("Forward")
+    app.xdo("key", "ctrl+a", "type", "Workshop DM")
+    app.click("here", left=800)
+    app.see("Queued", left=800)
+    app.press_button("Cancel")
+    app.press_button("Open menu")
+    app.press_button("Delete")
+    app.button_bounds("Cancel")
+    assert content(note_id) == original
+    app.press_button("Delete")
+    until("old note redacted on Synapse", lambda: not content(note_id))
+    until("download removed", lambda: "Download Note.bin" not in json.loads(app.accessible_controls()))
+    app.see("Newest", left=440, right=800)
+    app.see("MediaDraft", left=440, right=800)
+    replace_pins(ids[:-1])
 
     def player():
         return app.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix video$", check=False).stdout.strip()
@@ -124,6 +150,20 @@ def run(app, server, root, until):
     scroll_to_video()
     until("200 by 150 blue poster", poster)
     assert not player()
+    click("Download Bay.webm")
+    saved = root / "Saved.webm"
+    app.pick_file(saved, save=True)
+    mxc = content(video_id)["url"].removeprefix("mxc://")
+    with urlopen(Request(server + "/_matrix/client/v1/media/download/" + mxc, headers=headers)) as response:
+        clip = response.read()
+    until("video saved intact", lambda: saved.exists() and saved.read_bytes() == clip)
+    click("Play video: Bay.webm")
+    window = until("poster opened mpv", player)
+    app.xdo("windowactivate", "--sync", window, "key", "q")
+    until("mpv closed", lambda: not player())
+    app.xdo("windowactivate", "--sync", app.window)
+    app.audio_capture.unlink(missing_ok=True)
+    print("PASS: the pinned poster opened mpv by pointer and the native download matched the original WebM.", flush=True)
     autoplay("Autoplay videos on this device: off", "Use account video autoplay")
     scroll_to_video()
     def yellow():
@@ -148,3 +188,9 @@ def run(app, server, root, until):
     app.click("DM", left=70, right=438)
     until("room switch stopped video", lambda: not player())
     print("PASS: the pinned video stayed at 200 by 150 during silent autoplay. Reset restored its poster. Enter opened the original in mpv and changing rooms closed it.", flush=True)
+    app.see("Note.bin", left=440)
+    destination = server + "/_matrix/client/v3/rooms/" + quote(app.selected(), safe="")
+    with urlopen(Request(destination + "/messages?dir=b&limit=10", headers=headers)) as response:
+        copy, = [e for e in json.load(response)["chunk"] if e["content"].get("body") == "Note.bin"]
+    assert copy["event_id"] != note_id and copy["content"]["url"] == original["url"]
+    print("PASS: Forward copied the old pinned file to Workshop DM. Confirming Delete redacted the original and left its copy intact.", flush=True)
