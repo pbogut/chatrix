@@ -69,6 +69,10 @@ def capture_element(page, shot):
                 expect(timestamp).to_have_text(re.compile(r"\d\d:\d\d"))
                 expect(timestamp).to_have_css("font-size", "10px")
                 expect(timestamp).to_have_attribute("href", re.compile(r".+"))
+                composer = page.locator(".mx_MessageComposer_wrapper")
+                expect(composer).to_have_css("padding-left", "42px")
+                expect(composer).to_have_css("padding-right", "16px")
+                expect(composer.locator(".mx_MessageComposer_actions")).to_have_css("gap", "6px")
                 intro = page.locator(".mx_NewRoomIntro")
                 expect(intro).to_have_css("margin-left", "64px")
                 expect(intro).to_have_css("margin-bottom", "48px")
@@ -137,6 +141,12 @@ def capture_chatrix(app, output, until):
                 warning = "Messages in this room are not end-to-end encrypted"
                 until("composer encryption status", lambda:
                       (warning in json.loads(app.accessible_controls("--status"))) == (view == "dm"))
+                send = app.button_bounds("Send message")
+                emoji = app.button_bounds("Choose room emoji")
+                attach = app.button_bounds("Attach a file")
+                assert send[0] < emoji[0] and attach[0] - emoji[0] == 32, (send, emoji, attach)
+                assert emoji[1:] == attach[1:] and attach[2:] == [26, 26], (emoji, attach)
+                assert abs(attach[1] + 13 - (HEIGHT - 42)) <= 2, attach
                 def invitation():
                     words = app.words(enlarged=True, region=(440 if width == 1120 else 84, width))
                     for i, word in enumerate(words):

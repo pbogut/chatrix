@@ -77,7 +77,7 @@ export default class Composer extends View {
   }
   render(cx) {
     const room = selectedRoom();
-    const {colors, fontDelta, showPollsButton, showStickersButton, language} = presentation();
+    const {colors, fontDelta, showPollsButton, showStickersButton, language, markdown} = presentation();
     const t = translator(language);
     if (roomListPage().linkedRoom) return div().w_full().p(12).bg(colors.background)
       .text_color(colors.text).text_size(14 + fontDelta).child("Join this room from the preview to send messages.");
@@ -103,34 +103,37 @@ export default class Composer extends View {
       this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
-    return v_flex().id("room-composer").w_full().h_auto().min_h(0)
-      .bg(colors.background).text_color(colors.text).px(8).py(4).text_size(16 + fontDelta)
+    const ready = !!room && draft !== null;
+    const editor = Textarea.new(this.input).disabled(!ready).min_h(40 + Math.max(0, fontDelta) * 2)
+      .max_h(220).px(4).py(8).text_size(15 + fontDelta).bg(colors.background);
+    return v_flex().id("room-composer").w_full().h_auto().min_h(84).justify_center()
+      .bg(colors.background).text_color(colors.text).pl(18).pr(16).py(4).text_size(16 + fontDelta)
       .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
-      .when(!!room && draft !== null && showStickersButton, el => el.on_action("open-stickers", () => openStickerPicker(room)))
-      .when(!!room && draft !== null, el => el.on_action("focus-chat", () => this.input.focus()))
-      .when(!!room && draft !== null && presentation().markdown, el => this.formatting.bind(el))
+      .when(ready && showStickersButton, el => el.on_action("open-stickers", () => openStickerPicker(room)))
+      .when(ready, el => el.on_action("focus-chat", () => this.input.focus()))
+      .when(ready && markdown, el => this.formatting.bind(el))
       .when(!!file, el => el.child(h_flex().items_center().gap(8)
         .when(!!preview, row => row.child(image(preview).w(26).h(26)))
         .child(div().text_size(12).child(file.name))
         .child(Button.new("discard").accessibility_label(t("Remove attachment")).cursor_pointer().text_size(12).child(t("Remove"))
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
        .when(!!room && !file, el => el.child(this.linkPreview.render(cx, room, null, draft, colors)))
-        .child(h_flex().flex_wrap().items_center().gap(4).text_size(13 + fontDelta)
-          .child(h_flex().items_center().gap(4).max_w_full().flex_wrap()
-            .child(attachButton("attach", t("Attach a file"), colors, !!this.busy || draft === null, cx => this.choose(cx)))
-            .when(!!room && draft !== null && presentation().markdown, el => el.child(this.formatting.render(colors)))
-         .when(!!room && draft !== null && !file, el => el.child(this.shareMenu.render(room, null, colors)))
-         .when(!!room && draft !== null && showPollsButton, el => el.child(this.pollEditor.render(room, null, colors)))
-           .when(!!room && draft !== null, el => el.child(this.emoji.render(room, null, colors)))
-           .when(!!room && draft !== null && showStickersButton, el => el.child(Button.new("stickers")
+        .child(h_flex().flex_wrap().items_center().justify_end().gap(6).text_size(13 + fontDelta)
+          .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
+            .child(div().w(16).flex_none().when(unencrypted, el => el.child(encryptionWarning("unencrypted-room", colors, t))))
+            .child(this.formatting.editor(this.mentions.editor(editor, colors, ready, null, cx), colors))
+            .child(Button.new("send").accessibility_label(t("Send message")).disabled(!!this.busy || !ready || (!draft.trim() && !file))
+              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
+              .on_click((_event, cx) => this.send(cx)).child(t(this.busy ? "Sending…" : "Send"))))
+          .child(h_flex().items_center().justify_end().gap(6).max_w_full().flex_wrap().text_color(colors.muted)
+            .when(ready && markdown, el => el.child(this.formatting.render(colors)))
+            .when(ready && showPollsButton, el => el.child(this.pollEditor.render(room, null, colors)))
+            .when(ready && showStickersButton, el => el.child(Button.new("stickers")
               .accessibility_label(t("Stickers")).tooltip(t("Stickers")).p(4).cursor_pointer().on_click(() => openStickerPicker(room))
-              .child(svg("shipped/icons/sticker.svg").w(18).h(18)))))
-           .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
-               .when(unencrypted, el => el.child(encryptionWarning("unencrypted-room", colors, t)))
-              .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).min_h(40 + Math.max(0, fontDelta) * 2).max_h(220).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null, null, cx), colors))
-           .child(Button.new("send").accessibility_label(t("Send message")).disabled(!!this.busy || draft === null || (!draft.trim() && !file))
-             .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
-           .on_click((_event, cx) => this.send(cx)).child(t(this.busy ? "Sending…" : "Send")))))
+              .child(svg("shipped/icons/sticker.svg").w(18).h(18))))
+            .when(ready, el => el.child(this.emoji.render(room, null, colors)))
+            .child(attachButton("attach", t("Attach a file"), colors, !!this.busy || !ready, cx => this.choose(cx)))
+            .when(ready && !file, el => el.child(this.shareMenu.render(room, null, colors)))))
        .when(!!this.error || !!composerDraftError(), el => el.child(div().text_size(11).child(this.error || composerDraftError())));
   }
 }

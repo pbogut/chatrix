@@ -75,7 +75,8 @@ def run(app, laptop, until, server):
     assert marker() == base
     until("accessible read marker", lambda: "Read up to here" in json.loads(app.accessible_controls("--status")))
     # Element draws a continuous two-pixel green line across the timeline.
-    width = 680 if app.button_bounds("Send message")[0] > 800 else 360
+    # Attach stays at the trailing edge even when the editor wraps above it.
+    width = 680 if app.button_bounds("Attach a file")[0] > 800 else 360
     pixels = app.color_area((0, 122, 98), f"{width}x570+440+65")
     assert pixels == 2 * (width - 20 - 35), (width, pixels)
     app.see("Lavender", left=440)
