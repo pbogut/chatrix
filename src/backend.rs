@@ -381,8 +381,12 @@ impl State {
         }
     }
 
+    fn low_bandwidth(&self) -> bool {
+        self.appearance.low_bandwidth(&self.setting_defaults)
+    }
+
     fn sends_typing(&self) -> bool {
-        !self.appearance.dont_send_typing
+        !self.low_bandwidth() && !self.appearance.dont_send_typing
             .or(self.preferences.dont_send_typing)
             .or(self.setting_defaults.dont_send_typing)
             .unwrap_or(false)
@@ -1268,6 +1272,15 @@ impl Actor {
             self.handle.edit(|s| s.notice = format!("Saving directory selection: {error}"));
         }
     }
+    async fn apply_bandwidth(&self, client: &matrix_sdk::Client, low: bool) -> Result<()> {
+        use matrix_sdk::ruma::presence::PresenceState;
+        // Change the next /sync request without publishing a status for the whole account.
+        let presence = if low { PresenceState::Offline } else { PresenceState::Online };
+        client.set_presence(presence, None, false).await?;
+        self.handle.media.set_low_bandwidth(low);
+        Ok(())
+    }
+
     async fn attach(&mut self, account: Arc<Account>) {
         let guest = account.guest;
         let client = account.client.clone();
@@ -1373,6 +1386,11 @@ impl Actor {
         let recently_viewed = breadcrumbs::cached(&client).await;
         let emoji = recent_emoji::cached(&client).await;
         let appearance = crate::appearance::Appearance::load(&account.directory);
+        let low = appearance.as_ref().ok().and_then(|a| a.low_bandwidth)
+            .or(self.deployment.setting_defaults.low_bandwidth).unwrap_or(false);
+        if let Err(e) = self.apply_bandwidth(&client, low).await {
+            tracing::warn!("Setting sync presence: {e}");
+        }
         let media_overrides = media_policy::event_overrides(&client).await;
         let reveals = mjolnir::reveals(&client).await;
         let desktop = crate::desktop::NotificationSettings::load(&account.directory);
@@ -2340,6 +2358,9 @@ impl Actor {
                 );
                 let settings =
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
+                if key == "lowBandwidth" {
+                    self.apply_bandwidth(client, settings.low_bandwidth(&self.deployment.setting_defaults)).await?;
+                }
                 self.handle.edit(|s| {
                     if s.appearance.user_timezone != settings.user_timezone
                         || s.appearance.current_profiles != settings.current_profiles

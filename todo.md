@@ -208,6 +208,8 @@ Developer mode adds See room timeline to the space menu. `selectRoom(spaceId)` o
 
 The toolbox and Preferences show separate account and device switches for Developer mode. The device opt-out hid the command in Quick settings across restart while a second device kept it. Reset brought the command back. `--settings-explorer` exchanged 27 account settings with Element, including `developerMode`, in addition to the seven room-scoped keys.
 
+`--bandwidth` checked the toolbox and explorer against Synapse. With `lowBandwidth` enabled, sync requested offline presence and the client skipped avatar downloads, outgoing typing and automatic read updates. Bob could read the encrypted message. An explicit device opt-out restored downloads, typing, receipts and the fully-read marker. Reset followed deployment and the second device kept its own choice.
+
 All 17 `--devtools` checks pass. Turning on hidden events from a thread showed a custom state event in its room after restart. A second device showed only the ordinary message. Setting `showHiddenEventsInTimeline` to `null` from another room removed the override and hid the custom event without losing the draft.
 
 Developer tools now has a settings explorer for the six timeline visibility keys. `--devtools` filters keys, rejects a non-boolean JSON value, writes five scopes, restarts and resets each override without losing unrelated nested fields. Receipt visibility excludes shared-room edits, and shared defaults require state permission. Other registry keys remain open.

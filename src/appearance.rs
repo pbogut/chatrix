@@ -224,6 +224,8 @@ pub struct Appearance {
     pub developer_mode: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show_hidden_events_in_timeline: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub low_bandwidth: Option<bool>,
     #[serde(
         rename = "promptBeforeInviteUnknownUsers",
         skip_serializing_if = "Option::is_none"
@@ -464,6 +466,12 @@ mod migration_tests {
 }
 
 impl Appearance {
+    pub fn low_bandwidth(&self, defaults: &crate::config::SettingDefaults) -> bool {
+        self.low_bandwidth
+            .or(defaults.low_bandwidth)
+            .unwrap_or(false)
+    }
+
     pub(crate) fn scoped_settings(
         &self,
         account: &crate::preferences::AccountPreferences,
@@ -798,6 +806,12 @@ impl Appearance {
             }),
         );
         for (key, device, config, default) in [
+            (
+                "lowBandwidth",
+                self.low_bandwidth,
+                defaults.low_bandwidth,
+                false,
+            ),
             (
                 "RoomList.showMessagePreview",
                 self.message_previews,
@@ -1171,6 +1185,7 @@ impl Appearance {
             "developerMode":self.developer_mode.or(account.developer_mode).or(defaults.developer_mode).unwrap_or(false),
             "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
             "showHiddenEventsInTimeline":self.show_hidden_events_in_timeline.unwrap_or(false),
+            "lowBandwidth":self.low_bandwidth(defaults),
             "searchShortcutInherited":account.ctrl_f_for_search.is_none(),
             "showNsfwPublicRooms":self.show_nsfw_public_rooms.or(account.show_nsfw_public_rooms).or(defaults.show_nsfw_public_rooms).unwrap_or(false),
             "nsfwPublicRoomsInherited":account.show_nsfw_public_rooms.is_none(),
@@ -1331,6 +1346,7 @@ impl Appearance {
             | "dontSendTypingNotifications"
             | "showTypingNotifications"
             | "showHiddenEventsInTimeline"
+            | "lowBandwidth"
             | "useCompactLayout"
             | "use_system_theme"
             | "useSystemFont"
@@ -1359,6 +1375,7 @@ impl Appearance {
                     "dontSendTypingNotifications" => &mut next.dont_send_typing,
                     "showTypingNotifications" => &mut next.show_typing,
                     "showHiddenEventsInTimeline" => &mut next.show_hidden_events_in_timeline,
+                    "lowBandwidth" => &mut next.low_bandwidth,
                     "useCompactLayout" => &mut next.compact,
                     "use_system_theme" => &mut next.match_system_theme,
                     "useSystemFont" => &mut next.use_system_font,

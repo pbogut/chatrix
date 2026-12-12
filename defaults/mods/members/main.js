@@ -410,7 +410,7 @@ export default class Members extends View {
                  cx.notify();
                }
           })
-          .when(connection() === "online", el => el.on_last_visible_item((key, cx) => {
+          .when(connection() === "online" && !prefs.lowBandwidth, el => el.on_last_visible_item((key, cx) => {
             const event = rows.find(r => r.id === key)?.eventId;
             if (event && this.replyRoot === thread.root && selectedRoom() === room.id) {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });

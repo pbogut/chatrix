@@ -519,7 +519,7 @@ export default class Timeline extends View {
         cx.notify();
       }
     };
-    const reading = connection() === "online" && !navigation.historical;
+    const reading = connection() === "online" && !navigation.historical && !prefs.lowBandwidth;
     const readPosition = (key, cx, send) => {
       if (room !== selectedRoom() || timelineNavigation().generation !== navigation.generation) return;
       const index = group && (key === "intro-encryption" || key === "intro-invites" || group.actions.has(key)) ? group.start :

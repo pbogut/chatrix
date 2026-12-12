@@ -661,7 +661,7 @@ impl Actor {
                 {
                     let state = self.handle.state.read().unwrap();
                     // The visible-row notification may arrive after navigation.
-                    if state.selection.room != room
+                    if state.low_bandwidth() || state.selection.room != room
                         || state.navigation.historical
                         || !state.rows.iter().any(|r| {
                             r.event_id.as_deref() == Some(event.as_str()) && r.thread_root.is_none()
@@ -679,7 +679,9 @@ impl Actor {
                 return Ok(Value::Null);
             }
             RoomAction::ReadThread(room, root, event) => {
-                if account.guest { return Ok(Value::Null); }
+                if account.guest || self.handle.state.read().unwrap().low_bandwidth() {
+                    return Ok(Value::Null);
+                }
                 self.read_thread(&room, &root, &event).await?;
                 return Ok(Value::Null);
             }

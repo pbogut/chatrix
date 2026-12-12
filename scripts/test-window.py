@@ -535,6 +535,10 @@ with ExitStack() as cleanup:
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"bug_report_endpoint_url": "local" if sys.argv[1:] == ["--upgrade"] else None,
                                                        "features": {"feature_ask_to_join": True}}))
+    if sys.argv[1:] == ["--bandwidth"]:
+        config = root / "alice" / "config"
+        config.mkdir(parents=True)
+        (config / "config.json").write_text(json.dumps({"setting_defaults": {"lowBandwidth": True}}))
     if sys.argv[1:] == ["--grouped-notifications"]:
         config = root / "bob" / "config"
         config.mkdir(parents=True)
@@ -545,6 +549,10 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"room_directory": {
             "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--bandwidth"]:
+        from bandwidth_journey import run
+        run(alice, lambda name: Desktop(name, root, cleanup), SERVER, ROOM, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--guest"]:
         from guest_journey import run
         run(alice, SERVER, until, stop)

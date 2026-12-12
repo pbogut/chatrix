@@ -58,6 +58,7 @@ const settings = [
   ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
   ["integrationProvisioning", "integrationProvisioning"],
   ["showHiddenEventsInTimeline", "showHiddenEventsInTimeline"],
+  ["lowBandwidth", "lowBandwidth"],
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
   ["urlPreviewsEnabled", "urlPreviewsEnabled"],
   ["urlPreviewsEnabled_e2ee", "urlPreviewsEnabled_e2ee"],

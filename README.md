@@ -88,6 +88,8 @@ Enter `/help` in the room or thread composer to see its supported commands. `/wh
 
 Enter `/devtools` to copy the room or thread ID or see how many joined users belong to each homeserver. **Developer mode** adds **Developer tools** to Quick settings and the room menu. Set it for your account or just this device in Preferences or the toolbox. `/devtools` still works when the menus are hidden.
 
+**Disable bandwidth-heavy features** in Developer tools stops avatar downloads, outgoing typing notices and automatic read updates on this device. The next sync stops advertising you as online. You can still send and read encrypted messages. Reset `lowBandwidth` to `null` in the settings explorer to follow the deployment default.
+
 In **Developer tools > Settings explorer**, filter by key to inspect the global value, the value for that room and each stored override. For switches, enter JSON `true` or `false`. Use `null` to inherit. Shared room defaults require permission to change room state.
 
 The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for compatibility with Element. The pinned Element version stores this flag but does not use it to draw badges.

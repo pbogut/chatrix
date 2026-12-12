@@ -122,6 +122,7 @@ pub struct Media {
 struct Session {
     id: String,
     client: Client,
+    low_bandwidth: bool,
     by_source: HashMap<String, String>,
     images: HashMap<String, Entry>,
     downloads: HashMap<String, Download>,
@@ -270,6 +271,7 @@ impl Media {
         *self.session.lock().unwrap() = Some(Session {
             id: TransactionId::new().to_string(),
             client: account.client.clone(),
+            low_bandwidth: false,
             by_source: Default::default(),
             images: Default::default(),
             downloads: Default::default(),
@@ -584,6 +586,12 @@ impl Session {
 }
 
 impl Media {
+    pub fn set_low_bandwidth(&self, low: bool) {
+        if let Some(session) = self.session.lock().unwrap().as_mut() {
+            session.low_bandwidth = low;
+        }
+    }
+
     pub fn thumbnail(&self, id: &str) -> Option<String> {
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut()?;
@@ -591,6 +599,9 @@ impl Media {
             return Some(format!("{PREFIX}{id}.png"));
         }
         let entry = session.images.get_mut(id)?;
+        if session.low_bandwidth && matches!(entry.preview, Preview::Avatar(_)) {
+            return None;
+        }
         match &mut entry.state {
             Load::Ready { used, .. } => {
                 *used = Instant::now();
@@ -608,14 +619,14 @@ impl Media {
         let media = self.clone();
         self.runtime.spawn(async move {
             let _permit = media.permits.acquire().await.expect("media queue is open");
-            if media
-                .session
-                .lock()
-                .unwrap()
-                .as_ref()
-                .is_none_or(|s| !s.images.contains_key(&id))
             {
-                return;
+                let mut guard = media.session.lock().unwrap();
+                let Some(session) = guard.as_mut() else { return };
+                let Some(entry) = session.images.get_mut(&id) else { return };
+                if session.low_bandwidth && matches!(preview, Preview::Avatar(_)) {
+                    entry.state = Load::Available;
+                    return;
+                }
             }
             let result = async {
                 // SDK caches decrypted content by MXC. Files with different

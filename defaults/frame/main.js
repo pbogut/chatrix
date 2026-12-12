@@ -517,7 +517,10 @@ export default class Account extends View {
           }).disabled(!!this.busy))
           .map(developerModeControls)
           .child(button("hidden-events", "Show hidden events in timeline: " + (p.showHiddenEventsInTimeline ? "on" : "off"),
-            cx => this.run(cx, "appearance", "showHiddenEventsInTimeline", String(!p.showHiddenEventsInTimeline))).disabled(!!this.busy));
+            cx => this.run(cx, "appearance", "showHiddenEventsInTimeline", String(!p.showHiddenEventsInTimeline))).disabled(!!this.busy))
+          .child(button("low-bandwidth", "Disable bandwidth-heavy features: " + (p.lowBandwidth ? "on" : "off"),
+            cx => this.run(cx, "appearance", "lowBandwidth", String(!p.lowBandwidth))).disabled(!!this.busy))
+          .child(label("Skip avatar downloads, outgoing typing, online presence and automatic read updates on this device. Encrypted chat stays available."));
       }
       return page.when(!!this.error, el => el.child(label(this.error)));
     }
