@@ -39,7 +39,8 @@ def run(alice, desktop, server, room, until):
         return any(" is typing" in label for label in json.loads(app.accessible_controls("--status")))
 
     def room_picture(app):
-        return app.color_area((237, 74, 163), "60x64+440+0") > 500
+        x, y, w, h = app.button_bounds("Open room settings")
+        return app.color_area((237, 74, 163), f"{w}x{h}+{x}+{y}") > 500
 
     def workshop(app):
         app.button_bounds("Room info: Encrypted workshop")
@@ -58,6 +59,9 @@ def run(alice, desktop, server, room, until):
     start = len(requests())
     alice.sign_in()
     workshop(alice)
+    # The first-run card casts a shadow over the lower half of the header photo.
+    alice.press_button("Dismiss sections announcement")
+    until("header photo unobscured", lambda: "Dismiss sections announcement" not in json.loads(alice.accessible_controls()))
     bob = desktop("bob")
     bob.sign_in()
     workshop(bob)
