@@ -159,8 +159,7 @@ pub struct Room {
     #[serde(skip)]
     pub show_media_previews: bool,
     #[serde(skip)]
-    pub media_preview_override:
-        Option<matrix_sdk::ruma::events::media_preview_config::MediaPreviews>,
+    pub media_preview_override: media_policy::Policy,
     pub direct: bool,
     pub muted: bool,
     #[serde(rename = "dmPartner")]
@@ -315,11 +314,9 @@ pub struct State {
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
     pub ignored_users: Vec<String>,
-    pub hide_invite_avatars: bool,
     pub invites_blocked: Option<bool>,
-    pub media_event_overrides: std::collections::BTreeMap<String, bool>,
-    pub account_media_previews:
-        Option<matrix_sdk::ruma::events::media_preview_config::MediaPreviews>,
+    pub media_event_overrides: Option<crate::preferences::SettingFlags>,
+    pub account_media_previews: media_policy::Policy,
     pub profile: Option<Profile>,
     pub rooms: Vec<Room>,
     pub send_failures: send_failures::SendFailures,
@@ -489,10 +486,10 @@ impl State {
     }
 
     pub fn preview_visible(&self, room: &str, sender: &str, event: Option<&str>) -> bool {
-        event.and_then(|id| self.media_event_overrides.get(id)).copied().unwrap_or_else(||
+        event.and_then(|id| self.media_event_overrides.as_ref()?.get(id)).copied().unwrap_or_else(||
             sender == self.user || self.rooms.iter().any(|r| r.id == room && r.show_media_previews)
                 || (matches!(&self.room_list_page, RoomListPage::LinkedRoom(link) if link.room.as_str() == room)
-                    && self.account_media_previews.as_ref().is_none_or(|policy|
+                    && self.account_media_previews.media_previews.as_ref().is_none_or(|policy|
                         matches!(policy, matrix_sdk::ruma::events::media_preview_config::MediaPreviews::On))))
     }
 
@@ -614,6 +611,14 @@ impl State {
             });
         }
         let inspected = room.and_then(|id| self.rooms.iter().find(|r| r.id == id));
+        settings["mediaPreviewConfig"] = self.account_media_previews.setting(
+            inspected.filter(|r| !r.space).map(|r| &r.media_preview_override), self.guest,
+        );
+        settings["showMediaEventIds"] = json!({
+            "type":"booleanMap", "scopes":["device"], "default":{},
+            "device":self.media_event_overrides,
+            "effective":self.media_event_overrides.as_ref().unwrap_or(&Default::default()),
+        });
         let saved = self.selection.widths.get("rooms").copied().unwrap_or_default();
         let size = self.room_list_size.map(|(default, range)| saved.resolve(default, range));
         let reason = "The current layout has no resizable room list.";
@@ -840,6 +845,8 @@ pub enum Command {
     SubscribePolicy(String, bool),
     EditPersonalRule(String, bool),
     MediaPreviews(String, String),
+    MediaPreviewConfig(String, String),
+    MediaEventOverrides(String),
     RoomTimelineSettings { room: String, scope: String, key: String, value: String },
     SetKeyStorage(bool),
     ChangeRecoveryKey(
@@ -3286,10 +3293,25 @@ impl Actor {
                 }));
             }
             Command::InviteAvatars(value) => {
+                ensure!(!account.guest, "sign in to change invitation avatars");
                 media_policy::set_invite_avatars(client, &value).await?
             }
             Command::MediaPreviews(room, value) => {
+                ensure!(!account.guest, "sign in to change media previews");
                 media_policy::set_previews(client, &room, &value).await?
+            }
+            Command::MediaPreviewConfig(room, value) => {
+                ensure!(!account.guest, "sign in to change media previews");
+                media_policy::replace_policy(client, &room, &value).await?;
+            }
+            Command::MediaEventOverrides(value) => {
+                let choices: Option<crate::preferences::SettingFlags> = serde_json::from_str(&value)?;
+                if let Some(choices) = &choices {
+                    ensure!(choices.keys().all(|id| matrix_sdk::ruma::EventId::parse(id).is_ok()),
+                        "use Matrix event IDs as keys");
+                }
+                media_policy::save_event_overrides(client, choices.as_ref()).await?;
+                self.handle.edit(|s| s.media_event_overrides = choices);
             }
             Command::RoomUrlPreviews(id, enabled) => {
                 ensure!(self.deployment.setting_defaults.url_previews_feature != Some(false), "link previews disabled by deployment");
@@ -3711,8 +3733,7 @@ impl Actor {
                     latest.forget_room(&id).await;
                 }
             }
-            let (hide_invite_avatars, account_media_previews) =
-                media_policy::account_policy(client).await?;
+            let account_media_previews = media_policy::account_policy(client).await?;
             let room_creation = room_creation::RoomCreationPolicy::read(client).await?;
             let joined = client.joined_rooms();
             let partners = joined.iter().flat_map(|room| room.direct_targets())
@@ -3778,7 +3799,7 @@ impl Actor {
                 }
                 let power = room.power_levels_or_default().await;
                 let (show_media_previews, media_preview_override) =
-                    media_policy::room_policy(&room, account_media_previews.as_ref()).await?;
+                    media_policy::room_policy(&room, account_media_previews.media_previews.as_ref()).await?;
                 let topic = room.topic().unwrap_or_default();
                 let formatted_topic = if topic.is_empty() { None } else {
                     profile_editor::formatted_topic(&room).await?
@@ -3844,7 +3865,7 @@ impl Actor {
                 });
             }
             rooms.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-            let other_rooms = self.other_rooms(hide_invite_avatars).await?;
+            let other_rooms = self.other_rooms(account_media_previews.hide_invite_avatars()).await?;
             let mjolnir_enabled = self.handle.state.read().unwrap().mjolnir_enabled();
             let policies = if mjolnir_enabled {
                 mjolnir::Lists::read(client).await?
@@ -3869,7 +3890,6 @@ impl Actor {
                 s.room_creation = room_creation;
                 s.update_room_mutes();
                 s.other_rooms = other_rooms;
-                s.hide_invite_avatars = hide_invite_avatars;
                 s.policy_lists = policies;
                 s.account_media_previews = account_media_previews;
                 s.room_state_revision += 1;

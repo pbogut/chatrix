@@ -44,6 +44,10 @@ Preview messages retain text formatting, including bold, italics and code. **Rev
 
 Image attachments update after edits or redaction. Public previews follow the account's media-preview setting. Click an image to open the full-size app viewer, with zoom and rotation. Close or Escape returns to the preview. Redacting or replacing the image closes its viewer.
 
+In the settings explorer, `mediaPreviewConfig` controls timeline media and invitation pictures. For example, `{"media_previews":"private","invite_avatars":"off"}` shows media in private rooms and hides invitation pictures. A personal room choice inherits omitted fields from your account. Set `null` to reset both fields at the selected scope.
+
+`showMediaEventIds` replaces the preview choices on this device. Each event ID maps to `true` to show the preview or `false` to hide it, even on your own messages. Use **Use room setting** on a message to reset just that preview, or enter `null` in the explorer to reset them all.
+
 GIFs stay still by default. Hover over a GIF or give it keyboard focus to play it inline. **Autoplay GIFs** also plays GIFs automatically in public previews and the viewer.
 
 **Download image** in the preview or viewer opens the native Save dialog. Ctrl+S also works in the viewer. Cancel keeps your place; saving writes the original image, regardless of rotation or zoom.

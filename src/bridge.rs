@@ -658,7 +658,10 @@ pub fn chat(
                     let sender = args.string(1)?;
                     json!(s.preview_visible(room, sender, args.string(2).ok()))
                 }
-                "mediaPreviewOverride" => json!(s.media_event_overrides.get(args.string(0)?)),
+                "mediaPreviewOverride" => {
+                    let id = args.string(0)?;
+                    json!(s.media_event_overrides.as_ref().and_then(|choices| choices.get(id)))
+                }
                 "roomThreads" => json!(s.threads),
                 "threadActivity" => json!(s.thread_activity),
                 "threadConversation" => json!(s.conversation.as_ref().map(|c| c.display(&s))),
@@ -1880,15 +1883,15 @@ pub fn account(
                 },
                 "deviceNotificationsEnabled":s.device_notifications_enabled(),
                 "ignoredUsers":s.ignored_users,
-                "hideInviteAvatars":s.hide_invite_avatars,
+                "hideInviteAvatars":s.account_media_previews.hide_invite_avatars(),
                 "urlPreviews":s.url_preview_settings(room),
                 "reducedMotion":s.reduced_motion,"chatEffectsDeviceOverride":s.appearance.timeline.show_chat_effects.is_some(),
                 "accountChatEffects":s.appearance.timeline.show_chat_effects.or(s.preferences.timeline.show_chat_effects)
                     .or(s.setting_defaults.timeline.show_chat_effects).unwrap_or(true),
                 "chatEffectsInherited":s.preferences.timeline.show_chat_effects.is_none(),
                 "invitesBlocked":s.invites_blocked,
-                "accountMediaPreviews":s.account_media_previews,
-                "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.as_ref()),
+                "accountMediaPreviews":s.account_media_previews.media_previews,
+                "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.media_previews.as_ref()),
                 "roomStateRevision":s.room_state_revision,
                 "scopedSettings":s.scoped_settings(room),
                 "hasUnreadRooms":!s.thread_activity.is_empty() || s.rooms.iter().any(|r| !r.space && r.activity.is_unread()),
@@ -2101,6 +2104,8 @@ pub fn account(
                 "subscribePolicy" => Command::SubscribePolicy(arg(1)?, args.boolean(2)?),
                 "editPersonalRule" => Command::EditPersonalRule(arg(1)?, args.boolean(2)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),
+                "mediaPreviewConfig" => Command::MediaPreviewConfig(arg(1)?, arg(2)?),
+                "showMediaEventIds" => Command::MediaEventOverrides(arg(1)?),
                 "roomUrlPreviews" => Command::RoomUrlPreviews(arg(1)?, args.boolean(2).ok()),
                 "serversInRoom" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::Servers),
                 "badgeCountSettings" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::BadgeCounts {

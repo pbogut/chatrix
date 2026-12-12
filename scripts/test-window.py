@@ -5628,6 +5628,9 @@ with ExitStack() as cleanup:
                                      method="GET" if body is None else "PUT")) as response:
                     return json.load(response)
             event = "io.element.msc4278.media_preview_config"
+            images = {item["content"]["body"]: item["event_id"] for item in
+                      api("rooms/" + quote(dm, safe="") + "/messages?dir=b&limit=30")["chunk"]
+                      if item["content"].get("msgtype") == "m.image"}
             prefix = "user/" + quote(session["user_id"], safe="")
             room_data = prefix + "/rooms/" + quote(dm, safe="") + "/account_data/" + event
             api(room_data, {"org.example.keep":7})
@@ -5673,6 +5676,51 @@ with ExitStack() as cleanup:
             preview_action("Violet", "Use")
             until("images follow inherited visibility again", lambda: alice.swatch(sienna) and not alice.swatch(violet))
             print("PASS: revealing a peer's image and hiding one's own persisted only on this device. Both messages returned to the room policy after reset.", flush=True)
+            alice.enable_device_tools()
+            choices = {images["Violet"]:True, images["Sienna"]:False}
+            expected = json.dumps(choices, sort_keys=True, separators=(",", ":"))
+            alice.edit_device_only("showMediaEventIds", choices, expected, invalid={"Violet":True}, error_word="keys")
+            until("explorer choices replaced the inherited display", lambda: alice.swatch(violet) and not alice.swatch(sienna))
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            until("explorer choices survived restart", lambda: alice.swatch(violet) and not alice.swatch(sienna))
+            assert other.swatch(sienna) and not other.swatch(violet)
+            preview_action("Sienna", "Use")
+            until("resetting one event kept the other", lambda: alice.swatch(violet) and alice.swatch(sienna))
+            alice.edit_device_only("showMediaEventIds", None, "{}", invalid={images["Violet"]:1}, error_word="boolean")
+            until("explorer reset restored the private-room rule", lambda: alice.swatch(sienna) and not alice.swatch(violet))
+            print("PASS: showMediaEventIds validated IDs and booleans. Restart restored both choices only here. Resetting Sienna kept Violet visible. Clearing the map restored the account rule.", flush=True)
+            session = alice.session()["session"]
+            account_data = prefix + "/account_data/" + event
+            keep = {"org.example.keep":{"nested":7}}
+            api(account_data, {**api(account_data), **keep})
+            scopes = ("Account", "Your account in this room")
+            def policy(scope, value, global_rule, local_rule, invalid=None):
+                def effective(rule):
+                    return json.dumps(rule, separators=(",", ":"), sort_keys=True)
+                alice.edit_setting("mediaPreviewConfig", scope, value, effective(global_rule), scopes,
+                                   invalid, "private", expected_room=effective(local_rule))
+            off = {"media_previews":"off", "invite_avatars":"off"}
+            policy(scopes[0], off, off, off, {"invite_avatars":"private"})
+            assert api(account_data) == {**keep, **off}
+            local = {"media_previews":"on"}
+            policy(scopes[1], local, off, {**off, **local})
+            assert api(room_data) == {"org.example.keep":7, **local}
+            until("both devices show the peer image in this room", lambda: alice.swatch(violet) and other.swatch(violet))
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            until("room policy survived restart", lambda: alice.swatch(violet))
+            session = alice.session()["session"]
+            policy(scopes[1], None, off, off)
+            assert api(room_data) == {"org.example.keep":7}
+            until("both devices inherit Off", lambda: not alice.swatch(violet) and not other.swatch(violet))
+            on = {"media_previews":"on", "invite_avatars":"on"}
+            policy(scopes[0], None, on, on)
+            assert api(account_data) == keep
+            until("default policy shows both images", lambda: alice.swatch(violet) and other.swatch(violet) and alice.swatch(sienna))
+            print("PASS: mediaPreviewConfig applied the personal room override and inherited invite avatars. Both devices followed both resets. Nested account data and an unrelated room field survived.", flush=True)
             sys.exit(0)
         if element_notifications:
             def current_mode():

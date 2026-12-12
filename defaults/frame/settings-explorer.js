@@ -64,6 +64,8 @@ const settings = [
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
   ["urlPreviewsEnabled", "urlPreviewsEnabled"],
   ["urlPreviewsEnabled_e2ee", "urlPreviewsEnabled_e2ee"],
+  ["showMediaEventIds", "showMediaEventIds"],
+  ["mediaPreviewConfig", "mediaPreviewConfig"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
   ["showCodeLineNumbers", "showCodeLineNumbers"],
@@ -114,6 +116,8 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "mediaPolicy") {
+        if (typeof value !== "object" || Array.isArray(value)) throw new Error("Enter a media policy object or null to inherit");
       } else if (value !== null && definition?.type === "booleanMap") {
         if (typeof value !== "object" || Array.isArray(value) || Object.values(value).some(v => typeof v !== "boolean"))
           throw new Error("Enter an object with boolean values or null to inherit");
@@ -127,7 +131,11 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        if (name === "urlPreviewsEnabled" && scope === "roomDevice") {
+        if (name === "showMediaEventIds") {
+          await perform(name, JSON.stringify(value));
+        } else if (name === "mediaPreviewConfig") {
+          await perform(name, scope === "personal" ? this.room : "", JSON.stringify(value));
+        } else if (name === "urlPreviewsEnabled" && scope === "roomDevice") {
           await perform("roomUrlPreviews", this.room, value);
         } else if (name === "ircDisplayNameWidth") {
           const room = scope === "roomDevice" ? this.room : "";
@@ -205,6 +213,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "userTimezonePublish", el => el.child(label("Turning this on shares this device's timezone on your public Matrix profile. Turning it off or resetting it withdraws that publication.")))
         .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
+        .when(this.setting[0] === "showMediaEventIds", el => el.child(label("Replace this device’s media choices by event ID. True shows a preview, false hides it. Use null to clear all choices.")))
+        .when(this.setting[0] === "mediaPreviewConfig", el => el.child(label('Use "on" or "off" for invite_avatars and "on", "private" or "off" for media_previews. Omitted fields inherit. These choices sync across devices.')))
         .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"
           ? (state.privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")
