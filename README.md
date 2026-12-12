@@ -418,7 +418,7 @@ In the settings explorer, `recent_emoji` accepts up to 100 distinct entries, new
 
 Turn on **Automatically replace plain text Emoji** to replace faces like `:-)` when you type a space or send the message. It works in rooms and threads and follows your account.
 
-Open **Room info > Files** to browse attachments or load older ones. Choose a file there, or right-click its timeline message and choose **Download**, to save the decrypted original.
+Open **Room info > Files** to browse attachments or load older ones. Click a picture to enlarge it, play audio, voice messages or video, or select a timestamp to jump to the message. Select the filename to save the decrypted original. You can also right-click the timeline message and choose **Download**.
 
 Click **Play audio** on an audio attachment in the timeline or a thread. Space pauses or resumes the focused player. Use Left or Right to seek five seconds, or drag the slider to a position. Opening another room stops playback.
 

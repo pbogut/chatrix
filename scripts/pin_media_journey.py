@@ -205,3 +205,47 @@ def run(app, server, root, until):
         copy, = [e for e in json.load(response)["chunk"] if e["content"].get("body") == "Note.bin"]
     assert copy["event_id"] != note_id and copy["content"]["url"] == original["url"]
     print("PASS: Forward copied the old pinned file to Workshop DM. Confirming Delete redacted the original and left its copy intact.", flush=True)
+
+    app.press_button("Room info")
+    app.press_button("Files")
+    app.focus_button("Download Note.bin")
+    app.xdo("key", "Return")
+    saved = root / "Forwarded.bin"
+    app.pick_file(saved, save=True)
+    until("Files saved the forwarded attachment", lambda: saved.exists() and saved.read_bytes() == NOTE)
+    app.press_button("Outside space")
+    app.see("MediaDraft", left=440, right=800)
+    app.press_button("Room info")
+    app.press_button("Files")
+    for _ in range(4):
+        labels = json.loads(app.accessible_controls())
+        if "Play video: Bay.webm" in labels or "Load earlier files" not in labels:
+            break
+        app.press_button("Load earlier files")
+        until("file page loaded", lambda: "Load earlier files" not in json.loads(app.accessible_controls())
+              or app.accessible_controls("--can-press", "Load earlier files").strip() == "true")
+    app.button_bounds("Play video: Bay.webm", 800, 1120)
+    assert not app.accessible_controls("--bounds", "Download Note.bin", "800", "1120").strip()
+    until("Files showed the video poster", poster)
+    app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "files-media.png"))
+    click("Play video: Bay.webm")
+    window = until("Files opened mpv", player)
+    until("original yellow video frame from Files", playing)
+    app.xdo("windowactivate", "--sync", window, "key", "q")
+    until("closed video from Files", lambda: not player())
+    app.xdo("windowactivate", "--sync", app.window)
+    click("Play voice message: Garden.ogg")
+    click("Pause voice message: Garden.ogg")
+    app.button_bounds("Resume voice message: Garden.ogg", 800, 1120)
+    app.xdo("mousemove", "--window", app.window, 975, 390, "click", "--repeat", 6, 5)
+    click("Play audio: Bell.ogg")
+    click("Pause audio: Bell.ogg")
+    app.focus_button("Resume audio: Bell.ogg")
+    app.xdo("key", "Right")
+    until("Files audio sought forward", lambda:
+          any(t.startswith(("0:05", "0:06", "0:07")) for t in json.loads(app.accessible_controls("--timers"))))
+    app.focus_button("View in timeline: Bell.ogg")
+    app.xdo("key", "Return")
+    app.button_bounds("Resume audio: Bell.ogg", 440, 800)
+    app.see("MediaDraft", left=440, right=800)
+    print("PASS: Files saved the forwarded bytes, skipped the redacted original, played the video and voice message, and jumped to the paused audio after seeking. MediaDraft survived.", flush=True)

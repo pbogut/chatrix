@@ -305,6 +305,7 @@ const polish = {
   "Unpin":"Odepnij",
   "Open menu":"Otwórz menu",
   "View in timeline":"Pokaż w rozmowie",
+  "View in timeline: {name}":"Pokaż w rozmowie: {name}",
   "Forward":"Przekaż",
   "Forward message":"Przekaż wiadomość",
   "Message preview":"Podgląd wiadomości",

@@ -11,7 +11,7 @@ import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationMana
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar, memberAvatar, senderAvatar, senderName } from "./avatar.js";
-import { timelinePicture, imageButton } from "./picture.js";
+import { timelinePicture } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
@@ -214,6 +214,48 @@ export default class Members extends View {
       .anchor_position(anchor.x + anchor.width, anchor.y + anchor.height + 4)
       .content(actionMenu(actions, this.optionItems, close, prefs, t).on_mouse_down_out((_, cx) => close(cx, false)));
   }
+  attachmentControls(el, room, row, preview, download, colors, t) {
+    const file = row.attachment;
+    return el
+      .when(!!preview && !file?.video, el => el.child(preview))
+      .when(!!file?.video, el => el.child(Button.new("video-" + row.id).item_action("play:" + row.id)
+        .accessibility_label(t("Play video: {name}", {name:file.name})).cursor_pointer()
+        .flex_col().items_start().max_w_full().gap(4).focus(b => b.bg(colors.selected))
+        .when(!!preview, b => b.child(preview)).child(this.video.render(row, colors, t("Play video")))))
+      .when(!!file?.audio, el => el.child(audioControl(row, room.id, colors, "play:" + row.id)))
+      .when(!!download, el => el.child(Button.new("download-" + row.id).item_action("download:" + row.id)
+        .accessibility_label(t("Download") + " " + file.name).cursor_pointer().max_w_full().gap(6).items_center()
+        .justify_start().text_color(colors.accent).focus(b => b.bg(colors.selected))
+        .child(svg("shipped/icons/download.svg").w(16).h(16).flex_none())
+        .child(div().truncate().child(file.name))));
+  }
+  attachmentAction(room, row, key, cx) {
+    if (key.startsWith("play:") && row.attachment?.audio) toggleAudio(room.id, row.eventId);
+    else if (key.startsWith("play:") && row.attachment?.video) this.video.open(cx, room.id, row.eventId);
+    else if (key.startsWith("download:")) this.run(cx, () => downloadAttachment(room.id, row.eventId));
+  }
+  fileTile(room, row, prefs, t) {
+    const {colors, fontDelta, lowBandwidth} = prefs;
+    const name = contactLabel(row.sender) || row.name || row.sender;
+    const caption = messageSummary(row);
+    const time = row.timestamp != null && formatTimestamp(row.timestamp);
+    const preview = (row.image || row.attachment.video) && mediaPreviewVisible(room.id, row.sender, row.eventId)
+      && timelinePicture(room.id, row, false, prefs, {
+        maxWidth:239, maxHeight:150, label:t("Open image from Files: {caption}", {caption}),
+      });
+    const jump = t("View in timeline: {name}", {name:row.attachment.name});
+    return v_flex().flex_none().gap(8).text_size(15 + fontDelta)
+      .child(h_flex().items_center().gap(8)
+        .child(avatar(lowBandwidth ? null : row.avatar, name, row.sender, 32))
+        .child(div().min_w(0).flex_1().truncate().font_semibold()
+          .text_color(avatarFallback(row.sender, name).foreground).child(name))
+        .child(Button.new("time-" + row.id).item_action("time:" + row.id).cursor_pointer()
+          .accessibility_label(jump).tooltip(time ? `${time.date} ${time.clock}` : jump)
+          .hover(el => el.underline()).focus(el => el.bg(colors.selected)).text_color(colors.muted)
+          .text_size(12 + fontDelta).child(time ? time.clock : t("View in timeline"))))
+      .when(caption !== row.attachment.name, el => el.child(div().child(caption)))
+      .child(this.attachmentControls(v_flex().items_start().gap(8), room, row, preview, true, colors, t));
+  }
   pinTile(room, row, prefs, t) {
     const {colors, fontDelta, lowBandwidth} = prefs;
     const name = contactLabel(row.sender) || row.name || row.sender;
@@ -238,17 +280,7 @@ export default class Members extends View {
             .when(this.pinOptions?.id === row.id, el => el.bg(colors.field))
             .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
             .child(svg("shipped/icons/more.svg").w(20).h(20))))
-        .when(!!preview && !file?.video, el => el.child(preview))
-        .when(!!file?.video, el => el.child(Button.new("video-" + row.id).item_action("play:" + row.id)
-          .accessibility_label(t("Play video: {name}", {name:file.name})).cursor_pointer()
-          .flex_col().items_start().max_w_full().gap(4).focus(b => b.bg(colors.selected))
-          .when(!!preview, b => b.child(preview)).child(this.video.render(row, colors, t("Play video")))))
-        .when(!!file?.audio, el => el.child(audioControl(row, room.id, colors, "play:" + row.id)))
-        .when(!!download, el => el.child(Button.new("download-" + row.id).item_action("download:" + row.id)
-          .accessibility_label(t("Download") + " " + file.name).cursor_pointer().max_w_full().gap(6).items_center()
-          .justify_start().text_color(colors.accent).focus(b => b.bg(colors.selected))
-          .child(svg("shipped/icons/download.svg").w(16).h(16).flex_none())
-          .child(div().truncate().child(file.name))))
+        .when(!!file || !!preview, el => this.attachmentControls(el, room, row, preview, download, colors, t))
         .when(!!caption && !row.poll, el => {
           const text = html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
             .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body);
@@ -532,20 +564,19 @@ export default class Members extends View {
         .when(!items.length, el => el.child(v_flex().flex_1().min_h(0).justify_center()
           .child(this.emptyPanel(prefs, "files", t("No files visible in this room"),
             t("Attach files from chat or just drag and drop them anywhere in a room.")))))
-        .when(!!items.length, el => el.child(list("files-" + room.id, items.length, i => items[i].eventId, i => {
-          const r = items[i], preview = r.image && mediaPreviewVisible(room.id, r.sender, r.eventId) && thumbnail(r.image);
-          const caption = messageSummary(r);
-          return v_flex().id(r.eventId).py(6).gap(4).border_b(1).border_color(colors.border).cursor_pointer()
-            .accessibility_label(t("Download") + " " + r.attachment.name)
-            .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
-            .when(!!preview, el => el.child(imageButton(r, image(preview).w(88).h(88), t("Open image from Files: {caption}", {caption}))))
-            .child(div().font_semibold().truncate().child(r.attachment.name))
-            .when(caption !== r.attachment.name, el => el.child(div().child(caption)))
-            .child(div().text_color(colors.accent).child(t("Download")));
-          }).flex_1().min_h(0).on_item_click((id, cx) => {
+        .when(!!items.length, el => el.child(list("files-" + room.id, items.length, i => items[i].eventId, i =>
+          v_flex().px(4).pt(i ? 24 : 8).pb(i + 1 === items.length ? 16 : 0)
+            .when(i > 0, tile => tile.child(div().flex_none().h(1).mb(24).bg(colors.panelDivider)))
+            .child(this.fileTile(room, items[i], prefs, t)))
+          .flex_1().min_h(0).on_item_click((key, cx) => {
             if (selectedRoom() !== room.id || roomPanel() !== "files") return;
-            if (id.startsWith("open-image:")) openImage(room.id, id.slice(11));
-            else this.run(cx, () => downloadAttachment(room.id, id));
+            if (seekWithArrow(room.id, key)) return;
+            if (key.startsWith("open-image:")) return openImage(room.id, key.slice(11));
+            const id = key.slice(key.indexOf(":") + 1);
+            const row = items.find(r => r.id === id);
+            if (!row) return;
+            if (key.startsWith("time:")) this.run(cx, () => openTimelineEvent(room.id, row.eventId));
+            else this.attachmentAction(room, row, key, cx);
           })))
         .when(!atStart, el => el.child(button("earlier-files", t("Load earlier files"), cx =>
           this.run(cx, () => loadEarlierFiles(room.id))).disabled(!!this.busy)))
@@ -1049,9 +1080,7 @@ export default class Members extends View {
               cx.notify();
             } else if (key.startsWith("thread:")) this.run(cx, () => openTimelineEvent(room.id, row.eventId));
             else if (key.startsWith("reveal:")) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
-            else if (key.startsWith("play:") && row.attachment?.audio) toggleAudio(room.id, row.eventId);
-            else if (key.startsWith("play:") && row.attachment?.video) this.video.open(cx, room.id, row.eventId);
-            else if (key.startsWith("download:")) this.run(cx, () => downloadAttachment(room.id, row.eventId));
+            else this.attachmentAction(room, row, key, cx);
           })))
         .when(!!menu, el => el.child(this.pinMenu(room, menu, canUnpin && !review, prefs, t)))
         .when(!!this.error, el => el.child(div().role("status").accessibility_label(this.error)
