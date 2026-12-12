@@ -84,6 +84,8 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--message-selection` pinned, unpinned and reacted to Green fern leaf from its thread toolbar. Reply sent Woodland with Willow as the thread root and Green fern leaf as the direct reply target. RoomDraft and NextReply stayed in their composers. `--edit-keys` walked the room and thread edits independently and delivered one replacement in each.
 
+`--element-messages` opened the encrypted Maple to Birch edit. Both dialogs placed the 28 px Close button at x=892. `--message-selection` reopened an edited thread reply after restart. `--edit-keys` reached the original after 12 replacements, refreshed the dialog after an intermediate redaction, and restored focus to the marker on Escape.
+
 `--element-messages` showed Birch's pin badge in the room and its thread. The badge started at x=865 in both thread panels and measured 26 px high in Chatrix and 26.5 px in Element. `--message-selection` checked that cancelling left the reply unmarked and unpinning removed its badge.
 
 `--pins` opened Juniper and Foxglove from a bulk pin notice. Clicking the unpin link highlighted Juniper while the panel kept Foxglove. Enter on the next notice highlighted Linden and kept PinDraft.

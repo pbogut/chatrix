@@ -112,6 +112,64 @@ def run(app, bob, until, server):
     until("backdrop closed history", lambda: "Close message edits" not in json.loads(app.accessible_controls()))
     assert app.selected() == room
     print("PASS: Enter opened the edit history. Escape restored marker focus and clicking outside dismissed the dialog.", flush=True)
+
+    def remove_buttons(desktop=app):
+        return [label for label in json.loads(desktop.accessible_controls()) if label.startswith("Remove edit at ")]
+    bob.click("DM", left=70, right=438)
+    bob.see("SumacFlower", left=440)
+    x, y, w, h = bob.edit_marker(440, 1120)
+    bob.xdo("mousemove", "--window", bob.window, x + w//2, y + h//2, "click", 1)
+    bob.see("Sumac", left=240, right=480)
+    assert not remove_buttons(bob)
+    bob.xdo("windowsize", bob.window, 640, 740)
+    until("history fits narrow window", lambda: bob.button_bounds("Close message edits")[0] < 610)
+    bob.see("Sumac", left=90, right=270)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-narrow.png")
+    print("PASS: Bob could inspect Alice's edit at 640 px without a Remove action.", flush=True)
+    app.press_button(marker)
+    remove, = until("one removable edit", remove_buttons)
+    app.xdo("key", "Tab")
+    until("focused edit action", lambda: remove in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
+    app.button_bounds("Remove")
+    app.see("SumacFlower", left=330, right=780)
+    app.xdo("key", "Escape")
+    until("cancel restored edit focus", lambda: remove in json.loads(app.accessible_controls("--focused")))
+    assert ("SumacFlower", root) in replacements()
+    x, y, w, h = app.button_bounds(remove)
+    app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
+    app.button_bounds("Remove")
+    app.xdo("key", "Tab", "Return")
+    until("removed only the room edit", lambda: ("SumacFlower", root) not in replacements())
+    assert api(bob, "event/" + quote(root, safe=""))["content"]["body"] == "Sumac"
+    assert ("LaurelFlower", first_reply) in replacements()
+    def history_closed(desktop):
+        try:
+            until(desktop.name + " history closed", lambda: "Close message edits" not in json.loads(desktop.accessible_controls()))
+        except AssertionError:
+            desktop.run("import", "-window", desktop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-remove-failure.png")
+            raise
+    history_closed(app)
+    history_closed(bob)
+    app.see("Sumac", left=440)
+    app.see("RoomDraft", left=440)
+    print("PASS: Escape kept SumacFlower. Confirming removed only that replacement and restored Sumac, leaving the thread edit and room draft intact.", flush=True)
+    summary = until("restored root kept three replies", lambda: next((label for label in json.loads(app.accessible_controls())
+                    if label.startswith("Open thread: 3 replies")), None))
+    app.press_button(summary)
+    app.see("LaurelFlower", left=800)
+    x, y, w, h = app.edit_marker(800, 1120)
+    app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
+    remove, = until("one removable thread edit", remove_buttons)
+    app.press_button(remove)
+    app.press_button("Remove")
+    history_closed(app)
+    app.see("Laurel", left=800)
+    app.see("ThreadDraft", left=800)
+    app.see("RoomDraft", left=440, right=800)
+    assert ("LaurelFlower", first_reply) not in replacements()
+    app.press_button("Close")
+    print("PASS: removing the edit of a thread reply restored Laurel and kept both drafts.", flush=True)
     original = message(bob, "Primrose")
     def replace(sender, text, html=None):
         body = {"msgtype":"m.text", "body":text}
@@ -125,6 +183,9 @@ def run(app, bob, until, server):
         replace(bob, "Clover" + str(i))
     intermediate = replace(bob, "Marigold Secret", '<b>Marigold</b> <span data-mx-spoiler>Secret</span>')
     replace(app, "Impostor")
+    api(bob, "send/m.room.message/invalid", {
+        "msgtype":"m.text", "body":"* Invalid", "m.new_content":{"body":"Invalid"},
+        "m.relates_to":{"rel_type":"m.replace", "event_id":original}})
     replace(bob, "Trillium")
     word = app.see("Trillium", left=440)
     x, y = int(word["left"]) + int(word["width"]), int(word["top"])
@@ -132,7 +193,7 @@ def run(app, bob, until, server):
     try:
         app.button_bounds("Close message edits")
         app.see("Marigold", left=240, right=890)
-        assert not {"Secret", "Impostor", "Primrose"}.intersection(w["text"] for w in app.words(region=(240, 890), enlarged=True))
+        assert not {"Secret", "Impostor", "Invalid", "Primrose"}.intersection(w["text"] for w in app.words(region=(240, 890), enlarged=True))
         app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-first.png")
         app.xdo("key", "Tab")
         until("keyboard pagination", lambda: "Earlier edits" in json.loads(app.accessible_controls("--focused")))
@@ -145,9 +206,10 @@ def run(app, bob, until, server):
         app.button_bounds("Earlier edits")
         # With Marigold gone, the first row now compares Clover9 to
         # Trillium. OCR merges the crossed-out and inserted words.
+        top = app.button_bounds("Close message edits")[1] + 108
         until("first edit compares against Clover9", lambda:
-              app.text_ink((255, 76, 85), "54x22+305+280") and
-              app.text_ink((26, 169, 123), "64x22+360+280"))
+              app.text_ink((255, 76, 85), f"54x24+305+{top}") and
+              app.text_ink((26, 169, 123), f"64x24+360+{top}"))
         assert not any(w["text"] == "Marigold" for w in app.words(region=(240, 890), enlarged=True))
         print("PASS: a remote redaction refreshed the open history and removed the intermediate version.", flush=True)
         api(bob, "redact/" + quote(original, safe="") + "/removed", {})

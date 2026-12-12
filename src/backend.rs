@@ -8,6 +8,7 @@ mod directory;
 mod dm_trust;
 mod drafts;
 mod edit_history;
+pub use edit_history::EditRequest;
 mod session_reminders;
 pub use session_reminders::SessionReminder;
 mod third_party_ids;
@@ -766,7 +767,7 @@ enum Event {
     LoginQr(Result<()>),
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
-    MessageEdits { session: String, room: String, row: String, from: Option<String>, reply: Reply },
+    MessageEdits { session: String, room: String, row: String, request: EditRequest, reply: Reply },
     Synced(String, bool, presence::Updates),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
     TrustChanged(String),
@@ -1305,12 +1306,12 @@ impl Actor {
                     self.handle.edit(|s| s.browser_login_url = None);
                     result
                 }
-                Event::MessageEdits { session, room, row, from, reply } => {
+                Event::MessageEdits { session, room, row, request, reply } => {
                     let active = self.timeline(&room).map(|t| t.room().clone());
                     let handle = self.handle.clone();
                     tokio::spawn(async move {
                         let result = match active {
-                            Ok(room) => edit_history::page(&handle, &session, room, row, from).await,
+                            Ok(room) => edit_history::execute(&handle, &session, room, row, request).await,
                             Err(error) => Err(error),
                         };
                         let _ = reply.send(result);

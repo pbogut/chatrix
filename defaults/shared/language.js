@@ -237,6 +237,8 @@ const polish = {
   "Original":"Oryginał",
   "Loading edits…":"Wczytywanie zmian…",
   "Earlier edits":"Wcześniejsze zmiany",
+  "Remove edit at {time}":"Usuń zmianę z {time}",
+  "Remove this edit?":"Usunąć tę zmianę?",
   "Pin":"Przypnij",
   "Unpin":"Odepnij",
   "Open menu":"Otwórz menu",

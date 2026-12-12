@@ -1,5 +1,5 @@
 use crate::backend::{
-    Backend, Command, EditTarget, IdentifierEdit, MessageAction, PasswordReset, People, ProfileEdit,
+    Backend, Command, EditRequest, EditTarget, IdentifierEdit, MessageAction, PasswordReset, People, ProfileEdit,
     InviteRule, RoomAction,
 };
 use crate::media::AttachmentTarget;
@@ -133,6 +133,7 @@ pub fn chat(
     let attachments = media.clone();
     let downloads = backend.clone();
     let edit_history = backend.clone();
+    let remove_edit = backend.clone();
     let images = backend.clone();
     let image_frame = frame.clone();
     let room_pictures = backend.clone();
@@ -427,7 +428,19 @@ pub fn chat(
             let row = args.string(1)?.to_owned();
             let from = args.get(2).filter(|v| !v.is_null()).map(|_| args.string(2).map(str::to_owned)).transpose()?;
             Ok(async move {
-                backend.message_edits(session, room, row, from).await.map(host).map_err(|e| HostError::new(format!("{e:#}")))
+                backend.message_edits(session, room, row, EditRequest::Page(from)).await
+                    .map(host).map_err(|e| HostError::new(format!("{e:#}")))
+            })
+        })
+        .async_function("removeMessageEdit", move |args| {
+            let backend = remove_edit.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let room = args.string(0)?.to_owned();
+            let row = args.string(1)?.to_owned();
+            let edit = args.string(2)?.to_owned();
+            Ok(async move {
+                backend.message_edits(session, room, row, EditRequest::Remove(edit)).await
+                    .map(host).map_err(|e| HostError::new(format!("{e:#}")))
             })
         })
         .async_function("openMessageSource", move |args| {
