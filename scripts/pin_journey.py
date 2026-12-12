@@ -353,6 +353,7 @@ def run(app, server, until, cleanup):
     app.press_button("Continue")
     app.see("changed", left=800)
     assert state()["pinned"] == ids + [late]
+    assert "Pinned messages changed" in app.accessible_controls("--status")
     app.button_bounds("Unpin all messages")
     pins(*ids[1:], extra)
     until("Zinnia entered the first 100", lambda: banner("Zinnia") and seen()["event_ids"] == ids[1:] + [extra])
@@ -380,6 +381,7 @@ def run(app, server, until, cleanup):
     until("replacement banner without a further pin change", lambda: banner("Newest"))
     app.see("Newest", left=800)
     assert "Beginning" not in app.accessible_controls("--text")
+    assert "Pinned messages changed" not in app.accessible_controls("--status")
     app.see("LoadDraft", left=440, right=800)
     snapshot("pin-replaced-during-load")
     print("PASS: while Beginning was still loading, Synapse replaced it with Newest. The open panel, banner and read IDs followed the new list and kept LoadDraft.", flush=True)

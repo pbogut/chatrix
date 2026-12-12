@@ -105,11 +105,14 @@ export default class Members extends View {
     this.search.on("submit", (_, cx) => {
       const query = this.search.value().trim();
       if (!query) return;
+      const scope = this.panelScope;
       cx.spawn(async cx => {
         try {
           const results = await searchPeople(query);
-          if (query === this.search.value().trim()) this.results = results;
-        } catch (err) { this.error = String(err); }
+          if (scope === this.panelScope && query === this.search.value().trim()) this.results = results;
+        } catch (err) {
+          if (scope === this.panelScope && query === this.search.value().trim()) this.error = String(err);
+        }
         cx.notify();
       });
     });
@@ -376,9 +379,12 @@ export default class Members extends View {
   }
   run(cx, action) {
     if (this.busy) return;
+    const scope = this.panelScope;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
-      try { await action(cx); } catch (err) { this.error = String(err); }
+      try { await action(cx); } catch (err) {
+        if (scope === this.panelScope) this.error = String(err);
+      }
       this.busy = false; cx.notify();
     });
   }
@@ -393,8 +399,14 @@ export default class Members extends View {
       .on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
-    if (roomListPage().linkedRoom) return root.child("Join the previewed room to view its details.");
-    const room = rooms().find(r => r.id === selectedRoom());
+    const preview = roomListPage().linkedRoom;
+    const id = selectedRoom(), panel = preview ? null : roomPanel();
+    if (this.panelScope?.room !== id || this.panelScope?.panel !== panel) {
+      this.panelScope = {room:id, panel};
+      this.error = "";
+    }
+    if (preview) return root.child("Join the previewed room to view its details.");
+    const room = rooms().find(r => r.id === id);
     if (roomPanel() !== "pins") this.pinOptions = this.pinFocus = null;
     if (roomPanel() !== "pins" || this.pinAction?.room !== room?.id || guest) this.pinAction = null;
     if (roomPanel() !== "pins" || this.unpinReview?.room !== room?.id || !room?.canPin || guest) this.unpinReview = null;
@@ -984,6 +996,7 @@ export default class Members extends View {
             const row = pins.find(r => r.id === id);
             if (!row) return;
             if (key.startsWith("options:")) {
+              this.error = "";
               this.pinFocus = id;
               this.pinOptions = {id, ...bounds};
               this.optionItems[0].focus();
@@ -995,7 +1008,8 @@ export default class Members extends View {
             else if (key.startsWith("download:")) this.run(cx, () => downloadAttachment(room.id, row.eventId));
           })))
         .when(!!menu, el => el.child(this.pinMenu(room, menu, canUnpin && !review, prefs, t)))
-        .when(!!this.error, el => el.child(div().text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))
+        .when(!!this.error, el => el.child(div().role("status").accessibility_label(this.error)
+          .text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))
         .when(!!action, el => el.child(v_flex().flex_none().p(12).gap(8).bg(colors.eventCard)
           .key_context("PinAction").on_action("cancel-pin-action", (_, cx) => dismiss(cx))
           .when(!!action.forward, box => box.child(action.forward.render(colors)))
@@ -1010,6 +1024,7 @@ export default class Members extends View {
               })).text_color(colors.critical).disabled(!!this.busy))))))
         .when(canUnpin && !action && !review && count > 0 && pins.length > 0, el => el.child(h_flex().flex_none().h(76).items_center().justify_center()
           .child(button("unpin-all", t("Unpin all messages"), cx => {
+            this.error = "";
             this.unpinReview = {room:room.id, ids:room.pinnedEvents};
             this.cancelUnpin.focus();
             cx.notify();

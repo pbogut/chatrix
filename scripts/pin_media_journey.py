@@ -104,6 +104,7 @@ def run(app, server, root, until):
     stale = root / "Stale.bin"
     app.pick_file(stale, save=True)
     app.see("changed", left=800)
+    assert "attachment changed" in app.accessible_controls("--status")
     assert not stale.exists()
     app.see("MediaDraft", left=440, right=800)
     print("PASS: unpinning the old file while the chooser was open prevented a stale save and kept MediaDraft.", flush=True)
@@ -113,6 +114,8 @@ def run(app, server, root, until):
     original = content(note_id)
     app.press_button("Open menu")
     app.press_button("Forward")
+    app.button_bounds("Cancel", 800, 1120)
+    assert "attachment changed" not in app.accessible_controls("--status")
     app.xdo("key", "ctrl+a", "type", "Workshop DM")
     app.click("here", left=800)
     app.see("Queued", left=800)
