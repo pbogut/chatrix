@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 pub enum EditRequest {
     Page(Option<String>),
     Remove(String),
+    Source { event: String, revision: u64 },
 }
 
 #[derive(serde::Serialize)]
@@ -62,6 +63,13 @@ impl State {
         json!(self.edit_history)
     }
 
+    pub fn edit_source_revision(&self, room: &str, row: &str) -> Option<u64> {
+        let target = self.edit_history.as_ref()?;
+        (target.room == room && target.row == row
+            && self.appearance.developer_mode(&self.preferences, &self.setting_defaults))
+            .then_some(target.revision)
+    }
+
     // Redacting an intermediate version leaves the visible timeline row
     // unchanged. Invalidate the open history even in that case.
     pub(super) fn invalidate_edits(&mut self, response: &matrix_sdk::sync::SyncResponse) {
@@ -70,7 +78,8 @@ impl State {
             && update.timeline.events.iter().any(|e|
                 e.raw().get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.redaction"))
         {
-            target.revision = target.revision.wrapping_add(1);
+            self.edit_revision = self.edit_revision.wrapping_add(1);
+            target.revision = self.edit_revision;
         }
     }
 }
@@ -78,11 +87,15 @@ impl State {
 impl Backend {
     pub fn show_message_edits(&self, target: Option<(&str, &str)>) {
         self.edit(|s| {
+            // A late source response must not reopen over a new dialog for
+            // the same row, even if the latest edit hasn't changed.
+            s.edit_revision = s.edit_revision.wrapping_add(1);
             s.edit_history = target.and_then(|(room, row)| {
                 let message = s.edited_message(room, row)?;
                 Some(Target {
                     room: room.to_owned(), row: row.to_owned(),
-                    event_id: message.event_id.clone()?, edited_at: message.edited_at, can_remove: false, revision: 0,
+                    event_id: message.event_id.clone()?, edited_at: message.edited_at,
+                    can_remove: false, revision: s.edit_revision,
                 })
             });
         });
@@ -122,13 +135,43 @@ fn version(event: &TimelineEvent, original: bool, reply: bool) -> Option<Value> 
     }))
 }
 
+// Fetch the wire event and decrypt that same response for the app-owned viewer.
+async fn source_event(room: &Room, id: &EventId) -> Result<(TimelineEvent, Value)> {
+    use matrix_sdk::ruma::{api::client::room::get_room_event, events::room::encrypted::OriginalSyncRoomEncryptedEvent};
+    let client = room.client();
+    let request = get_room_event::v3::Request::new(room.room_id().to_owned(), id.to_owned());
+    let raw = client.send(request).with_request_config(client.request_config().disable_retry()).await?.event;
+    let wire: Value = raw.deserialize_as()?;
+    ensure!(wire["event_id"] == id.as_str() && wire["room_id"] == room.room_id().as_str(),
+        "message source does not match the requested event");
+    let mut source = json!({"event":id, "room":room.room_id(), "original":serde_json::to_string_pretty(&wire)?});
+    let event = if wire["type"] == "m.room.encrypted" {
+        let clear = room.decrypt_event(raw.cast_ref_unchecked::<OriginalSyncRoomEncryptedEvent>(), None).await?;
+        ensure!(clear.encryption_info().is_some(), "could not decrypt this version");
+        source["encrypted"] = true.into();
+        source["decrypted"] = serde_json::to_string_pretty(&clear.raw().deserialize_as::<Value>()?)?.into();
+        clear
+    } else {
+        TimelineEvent::from_plaintext(raw.cast())
+    };
+    Ok((event, source))
+}
+
 pub(super) async fn execute(handle: &Backend, session: &str, room: Room, row: String, request: EditRequest) -> Result<Value> {
     let removing = matches!(request, EditRequest::Remove(_));
+    let source_revision = match &request {
+        EditRequest::Source { revision, .. } => Some(*revision),
+        _ => None,
+    };
     let current = || -> Result<_> {
         ensure!(handle.media.session_id().as_deref() == Some(session), "account changed");
         let s = handle.state.read().unwrap();
         if removing {
             ensure!(!s.guest, "sign in to remove edits");
+        }
+        if source_revision.is_some() {
+            ensure!(s.edit_source_revision(room.room_id().as_str(), &row) == source_revision,
+                "message edits are no longer available for inspection");
         }
         let message = s.edited_message(room.room_id().as_str(), &row)
             .context("edited message is no longer available")?;
@@ -143,7 +186,12 @@ pub(super) async fn execute(handle: &Backend, session: &str, room: Room, row: St
         Err(_) => false,
     };
     let (id, sender) = current()?;
-    let original = room.event(&id, Some(room.client().request_config().disable_retry())).await?;
+    let (original, original_source) = if matches!(&request, EditRequest::Source { event, .. } if event == id.as_str()) {
+        let (original, source) = source_event(&room, &id).await?;
+        (original, Some(source))
+    } else {
+        (room.event(&id, Some(room.client().request_config().disable_retry())).await?, None)
+    };
     ensure!(in_room(&original) && original.event_id().as_deref() == Some(&*id)
         && original.sender().as_deref().is_some_and(|user| user.as_str() == sender)
         && original.raw().get_field::<String>("type")?.as_deref() == Some("m.room.message"),
@@ -161,6 +209,19 @@ pub(super) async fn execute(handle: &Backend, session: &str, room: Room, row: St
     };
     let from = match request {
         EditRequest::Page(from) => from,
+        EditRequest::Source { event, .. } => {
+            let source = if let Some(source) = original_source {
+                source
+            } else {
+                let version_id = EventId::parse(event)?;
+                let (edit, source) = source_event(&room, &version_id).await?;
+                ensure!(edit.event_id() == Some(&*version_id) && replacement(&edit).is_some(),
+                    "this edit is no longer available");
+                source
+            };
+            ensure!(current()? == (id, sender), "edited message changed");
+            return Ok(source);
+        }
         EditRequest::Remove(edit) => {
             let edit = EventId::parse(edit)?;
             ensure!(edit != id, "the original message is not an edit");

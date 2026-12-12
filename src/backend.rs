@@ -342,6 +342,7 @@ pub struct State {
     preview_event: Option<matrix_sdk::ruma::OwnedEventId>,
     pub room_switcher_open: bool,
     edit_history: Option<edit_history::Target>,
+    edit_revision: u64,
     pub focus_draft: Option<crate::media::AttachmentTarget>,
     pub account_menu_open: bool,
     pub space_rail_expanded: bool,

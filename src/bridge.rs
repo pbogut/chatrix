@@ -109,7 +109,7 @@ pub enum FramePage {
     Location(AttachmentTarget),
     Share { room: String, session: String, event_link: Option<String>, room_link: String, from_message: bool },
     Image(ImageTarget),
-    MessageSource { room: String, row: String, session: String, source: Value },
+    MessageSource { room: String, row: String, session: String, history: Option<u64>, source: Value },
     RoomExport { room: String, session: String, name: String },
     EmailInvite { room: String, session: String, info: Value },
     ComposerInfo { room: String, session: String, info: Value },
@@ -449,11 +449,24 @@ pub fn chat(
             let backend = source_backend.clone();
             let frame = source_frame.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let version = if args.get(2).is_some_and(|v| !v.is_null()) {
+                let revision = backend.state.read().unwrap().edit_source_revision(&room, &row)
+                    .ok_or_else(|| HostError::new("open message edits with developer mode enabled"))?;
+                Some((args.string(2)?.to_owned(), revision))
+            } else {
+                None
+            };
             Ok(async move {
-                let source = backend.request(Command::Message {
-                    room: room.clone(), row: row.clone(), action: MessageAction::ViewSource,
-                }).await.map_err(|e| HostError::new(format!("{e:#}")))?;
-                frame.try_send(FramePage::MessageSource { room, row, session, source })
+                let (history, source) = if let Some((event, revision)) = version {
+                    (Some(revision), backend.message_edits(session.clone(), room.clone(), row.clone(),
+                        EditRequest::Source { event, revision }).await)
+                } else {
+                    (None, backend.request(Command::Message {
+                        room: room.clone(), row: row.clone(), action: MessageAction::ViewSource,
+                    }).await)
+                };
+                let source = source.map_err(|e| HostError::new(format!("{e:#}")))?;
+                frame.try_send(FramePage::MessageSource { room, row, session, history, source })
                     .map_err(|_| HostError::new("source window unavailable"))?;
                 Ok(HostValue::Null)
             })
@@ -1730,7 +1743,7 @@ pub fn account(
         _ => None,
     };
     let editable_source = match &initial_page {
-        FramePage::MessageSource { room, row, session, source } if !source["editor"].is_null() =>
+        FramePage::MessageSource { room, row, session, history: None, source } if !source["editor"].is_null() =>
             source["event"].as_str().map(|id| (room.clone(), row.clone(), session.clone(), id.to_owned())),
         _ => None,
     };

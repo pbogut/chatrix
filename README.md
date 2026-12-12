@@ -360,6 +360,8 @@ Right-click a timeline message to reply, start a thread, react or copy its link.
 
 Select **(edited)** beside a message or thread reply to see its earlier versions. The newest edit appears first. **Earlier edits** loads another page. To withdraw one edit, hover over it or use Tab, choose **Remove** and confirm. Escape cancels the confirmation or closes the history.
 
+With developer mode on, **View source** in the history opens a read-only copy of that version, including the original if you select it. For encrypted messages you can compare the decrypted text with the encrypted event. Close returns to the selected version.
+
 Select message text and right-click to copy it. If the selection is within one message, **Quote** inserts it at the cursor in the room or thread draft. You can edit the quote before sending.
 
 In an open thread, hover over a message and choose **Reply** to answer that message. Your room and thread drafts stay in their composers. Right-click a reply to copy its link, share it, inspect its source or forward it to another room. You can edit your own text and remove messages your role permits. The source viewer shows the reply's event ID and thread root ID.

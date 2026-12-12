@@ -526,7 +526,8 @@ declare module "chatrix" {
   /** Share the open room or a joined space without selecting it. Spaces share only their room link. */
   export function openRoomShare(roomId: string): Promise<void>;
   export function openRoomExport(roomId: string): void;
-  export function openMessageSource(roomId: string, row: string): Promise<void>;
+  /** Pass a version ID from the open history in developer mode for read-only inspection. */
+  export function openMessageSource(roomId: string, row: string, versionEventId?: string): Promise<void>;
   export function retryMessage(roomId: string, row: string): Promise<void>;
   export function retryReactions(roomId: string, row: string): Promise<void>;
   export function cancelMessage(roomId: string, row: string): Promise<void>;

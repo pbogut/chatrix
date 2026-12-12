@@ -101,7 +101,7 @@ pub struct ChatWindow {
     focus_before_details: Option<FocusHandle>,
     focus_before_search: Option<FocusHandle>,
     focus_before_press: Option<FocusHandle>,
-    focus_before_image: Option<FocusHandle>,
+    focus_before_viewer: Option<FocusHandle>,
     drag: Option<PanelDrag>,
     narrow: bool,
     narrow_room_width: Option<f32>,
@@ -392,7 +392,7 @@ impl ChatWindow {
             focus_before_details: None,
             focus_before_search: None,
             focus_before_press: None,
-            focus_before_image: None,
+            focus_before_viewer: None,
             drag: None,
             narrow: false,
             narrow_room_width: None,
@@ -634,7 +634,7 @@ impl ChatWindow {
         if self.device != device {
             self.drag = None;
             self.focus_before_search = None;
-            self.focus_before_image = None;
+            self.focus_before_viewer = None;
             self.panels.clear();
             self.profile_panel = None;
             self.focus_before_profile = None;
@@ -768,6 +768,14 @@ impl ChatWindow {
         {
             self.frame_page = bridge::FramePage::Chat;
         }
+        // Keep the dialog (including its scroll position) behind a read-only
+        // version source. A redaction or permission change invalidates it.
+        if let bridge::FramePage::MessageSource { room, row, history: Some(revision), .. } = &self.frame_page
+            && self.backend.state.read().unwrap().edit_source_revision(room, row) != Some(*revision)
+        {
+            self.frame_page = bridge::FramePage::Chat;
+        }
+        let version_source = matches!(self.frame_page, bridge::FramePage::MessageSource { history: Some(_), .. });
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title(match self.frame_page {
                 bridge::FramePage::Image(_) => "Chatrix · Image viewer",
@@ -781,8 +789,10 @@ impl ChatWindow {
                 _ => "Chatrix · Account",
             });
             if self.frame.is_none() {
-                if matches!(self.frame_page, bridge::FramePage::Image(_)) {
-                    self.focus_before_image = window.take_focus_before_click(cx).or_else(|| window.focused(cx));
+                if version_source {
+                    self.focus_before_viewer = window.focused(cx);
+                } else if matches!(self.frame_page, bridge::FramePage::Image(_)) {
+                    self.focus_before_viewer = window.take_focus_before_click(cx).or_else(|| window.focused(cx));
                 }
                 self.backend.show_account_menu(false);
                 policy::set_default(
@@ -805,7 +815,7 @@ impl ChatWindow {
             }
         } else {
             if self.frame.take().is_some() {
-                if let Some(previous) = self.focus_before_image.take() {
+                if let Some(previous) = self.focus_before_viewer.take() {
                     previous.focus(window, cx);
                 } else {
                     // The settings editor can still own keyboard focus when its view is removed.
@@ -831,7 +841,7 @@ impl ChatWindow {
         let details_open = state.room_panel.is_some();
         let preview = matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_));
         let searching = state.room_search_request.is_some();
-        let dialog = if self.frame.is_some() || self.share_view.is_some() {
+        let dialog = if (self.frame.is_some() && !version_source) || self.share_view.is_some() {
             None
         } else if state.room_switcher_open {
             Some("switcher")

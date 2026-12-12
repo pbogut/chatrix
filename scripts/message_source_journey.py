@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 
 def run(alice, bob, until, server):
-    def menu(app, text, action=None):
+    def menu(app, text, action=None, left=440):
         if text == "Changed the room topic":
             def topic_change():
                 words = [w for w in app.words() if int(w["left"]) >= 440]
@@ -16,7 +16,7 @@ def run(alice, bob, until, server):
                                      for t in words)), None)
             bounds = until("topic change in timeline", topic_change)
         else:
-            bounds = app.see(text, left=440)
+            bounds = app.see(text, left=left)
         app.xdo("mousemove", "--window", app.window, int(bounds["left"]) + 4, int(bounds["top"]) + 4, "click", 3)
         if action:
             app.press_button(action)
@@ -58,8 +58,8 @@ def run(alice, bob, until, server):
     bob.xdo("mousemove", "--window", bob.window, left - 12, top + height // 2, "click", 1,
             "key", "ctrl+a", "type", "Clementine")
     bob.press_button("Confirm Edit")
-    second, edit = read_encrypted("Clementine")
-    assert second != first and edit["m.relates_to"] == {"rel_type":"m.replace", "event_id":first}
+    middle, edit = read_encrypted("Clementine")
+    assert middle != first and edit["m.relates_to"] == {"rel_type":"m.replace", "event_id":first}
     assert edit["m.new_content"]["body"] == "Clementine"
     print("PASS: View source showed decrypted JSON and Synapse's ciphertext for the same event. After Bob's edit it showed the replacement ID, replacement content and relation to the original.", flush=True)
 
@@ -70,7 +70,8 @@ def run(alice, bob, until, server):
     bob.press_button("Edit source")
     content_field(bob)
     bob.xdo("key", "ctrl+c")
-    replacement = json.loads(bob.run("xclip", "-selection", "clipboard", "-o").stdout)
+    replacement = json.loads(until("selected replacement JSON", lambda:
+        bob.run("xclip", "-selection", "clipboard", "-o", check=False).stdout))
     assert replacement["m.new_content"]["body"] == "Clementine" and replacement["m.relates_to"]["event_id"] == first
     bob.xdo("type", "{")
     bob.press_button("Send event")
@@ -87,6 +88,55 @@ def run(alice, bob, until, server):
     second, edit = read_encrypted("Mandarin")
     assert edit["m.new_content"]["formatted_body"] == "<b>Mandarin</b>" and edit["m.relates_to"]["event_id"] == first
     print("PASS: the sender's source editor rejected invalid JSON. Its replacement targeted the original event, and the peer decrypted the new formatted content. The peer had no Edit source action.", flush=True)
+
+    def open_edits():
+        x, y, w, h = alice.edit_marker(440, 800)
+        alice.xdo("mousemove", "--window", alice.window, x + w//2, y + h//2, "click", 1)
+        alice.button_bounds("Close message edits")
+        alice.see("Original", left=740, right=930)
+
+    open_edits()
+    assert not any(label.startswith("View source") for label in json.loads(alice.accessible_controls()))
+    alice.xdo("key", "Escape")
+    alice.enable_device_tools()
+    open_edits()
+    for label, expected, body in (("View source of edit 2", middle, "Clementine"),
+                                  ("View source of original message", first, "Nectarine"),
+                                  ("View source of edit 1", second, "Mandarin")):
+        alice.focus_button(label)
+        alice.xdo("key", "Return")
+        assert copy("event ID") == expected
+        clear = json.loads(copy("decrypted event source"))
+        assert clear["event_id"] == expected
+        assert clear["content"].get("m.new_content", clear["content"])["body"] == body
+        assert "Edit source" not in json.loads(alice.accessible_controls())
+        alice.press_button("Show original event source")
+        wire = json.loads(copy("original event source"))
+        assert wire["event_id"] == expected and wire["type"] == "m.room.encrypted"
+        alice.press_button("Close")
+        until("returned to " + label, lambda: label in json.loads(alice.accessible_controls("--focused")))
+    x, y, w, h = alice.button_bounds("View source of edit 2")
+    alice.xdo("mousemove", "--window", alice.window, x + w//2, y + h//2, "click", 1)
+    assert copy("event ID") == middle
+    url = server + "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="") + "/redact/" + quote(middle, safe="")
+    with urlopen(Request(url + "/middle", method="PUT", data=b"{}", headers={
+            "Authorization":"Bearer " + bob.session()["session"]["access_token"], "Content-Type":"application/json"})):
+        pass
+    alice.button_bounds("View source of original message")
+    assert "View source of edit 2" not in json.loads(alice.accessible_controls())
+    alice.press_button("View source of edit 1")
+    assert copy("event ID") == second
+    alice.press_button("Close")
+    alice.button_bounds("Close message edits")
+    print("PASS: redacting Clementine closed its source and left only Mandarin and the original in history.", flush=True)
+    alice.xdo("key", "Escape")
+    alice.see("DraftWillow", left=440)
+    alice.open_settings()
+    alice.press_button("Preferences")
+    alice.press_button("Use account developer mode")
+    alice.button_bounds("Developer mode on this device: off")
+    alice.press_button("Back to chat")
+    print("PASS: device developer mode exposed read-only source for Nectarine, Clementine and Mandarin. Each clear event matched its encrypted ID. Close restored the selected version.", flush=True)
 
     topic_url = server + "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="") + "/state/m.room.topic"
     auth = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
@@ -144,8 +194,9 @@ def run(alice, bob, until, server):
     send("bridged", "Mountainberry", relation, external_url=source + "/reply")
     alice.press_button("Room info")
     alice.click("Threads", left=800)
-    alice.click("Huckleberry", left=800)
-    menu(alice, "Mountainberry", "Source URL")
+    alice.press_button("Open thread: Huckleberry")
+    alice.button_bounds("Thread options")
+    menu(alice, "Mountainberry", "Source URL", left=800)
     until("thread reply source opened", lambda: opened.read_text().strip() == source + "/reply")
     alice.press_button("Close")
     edit_content = {"msgtype":"m.text", "body":"Winterberry", "external_url":"file:///not-a-web-page"}

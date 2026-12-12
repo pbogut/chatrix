@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { Button, Scrollbar, ScrollHandle, TextView, h_flex, v_flex } from "gpui-base";
 import { closeMessageEdits, formatTimestamp, messageEdits, messageEditsTarget, presentation,
-  removeMessageEdit } from "chatrix";
+  openMessageSource, removeMessageEdit } from "chatrix";
 import { translator } from "./language.js";
 import { dateDivider } from "./timestamp.js";
 import { changedText } from "./diff.js";
@@ -34,6 +34,7 @@ export default class EditHistory extends View {
           const newer = page.versions[page.versions.length - 1];
           if (newer) newer.diff = changedText(version, newer);
           if (page.canRemove && !version.original) version.remove = cx.focus_handle();
+          if (page.developerMode) version.source = cx.focus_handle();
           page.versions.push(version);
         }
         page.next = next;
@@ -91,13 +92,27 @@ export default class EditHistory extends View {
         .child(action("cancel-remove", "Cancel", this.cancelFocus, cancel))
         .child(action("confirm-remove", "Remove", this.removeFocus, remove).text_color(colors.critical)));
   }
+  inspect(page, version, cx) {
+    if (page.inspecting) return;
+    page.inspecting = true;
+    page.sourceError = "";
+    cx.spawn(async cx => {
+      try {
+        await openMessageSource(page.room, page.row, version.eventId);
+      } catch (error) {
+        page.sourceError = String(error);
+      }
+      page.inspecting = false;
+      if (this.page === page) cx.notify();
+    });
+  }
   render() {
     const target = messageEditsTarget();
     if (!target) return div();
-    const {colors, fontDelta, language} = presentation(), t = translator(language);
-    const key = JSON.stringify(target);
+    const {colors, fontDelta, language, developerMode} = presentation(), t = translator(language);
+    const key = JSON.stringify([target, developerMode]);
     if (this.page?.key !== key) {
-      this.page = {...target, key, versions:[], next:null};
+      this.page = {...target, developerMode, key, versions:[], next:null};
     }
     const page = this.page, more = !page.loading && !!(page.error || page.next);
     const jump = (index, cx) => { this.scroll.scroll_to_item(index); cx.notify(); };
@@ -106,11 +121,14 @@ export default class EditHistory extends View {
     const cycle = (direction, cx) => {
       const stops = [this.closeFocus];
       if (more) stops.push(this.moreFocus);
-      for (const v of page.versions) if (v.remove) stops.push(v.remove);
+      for (const v of page.versions) {
+        if (v.remove) stops.push(v.remove);
+        if (v.source) stops.push(v.source);
+      }
       const i = stops.findIndex(f => f.is_focused());
       const focus = stops[(i + direction + stops.length) % stops.length];
       focus.focus();
-      const index = page.versions.findIndex(v => v.remove === focus);
+      const index = page.versions.findIndex(v => v.remove === focus || v.source === focus);
       if (index >= 0) jump(index, cx);
     };
     const width = window.viewport_size().width, inset = width < 600 ? 12 : 40;
@@ -144,14 +162,19 @@ export default class EditHistory extends View {
         .on_click(() => closeMessageEdits()).child(svg("shipped/icons/close.svg").w(20).h(20)))
       .child(div().relative().mx(8).child(v_flex().id("versions")
         .max_h(Math.max(64, window.viewport_size().height * 0.6 - 134)).overflow_y_scroll().track_scroll(this.scroll)
-        .children(page.versions.map(version => {
+        .children(page.versions.map((version, index) => {
           const time = formatTimestamp(version.timestamp);
           const newDay = time && day !== time.date;
           day = time?.date;
+          const action = (id, label, title, focus, run) => Button.new(id + version.eventId)
+            .track_focus(focus).accessibility_label(label).cursor_pointer().px(6)
+            .text_size(13 + fontDelta).line_height(`${22 + fontDelta}px`)
+            .focus(b => b.text_color(colors.text).underline()).hover(b => b.underline())
+            .on_click((_, cx) => run(cx)).child(t(title));
           return v_flex().flex_none()
             .when(newDay, el => el.child(dateDivider("version-day-" + version.eventId, time.dayLabel, colors, fontDelta).mx(10).pb(0)))
             .child(h_flex().items_start().gap(16).pl(10).py(2).rounded(4).text_color("#00000000")
-              .hover(el => el.bg(colors.eventCard).text_color(colors.critical))
+              .hover(el => el.bg(colors.eventCard).text_color(colors.text))
               .child(div().flex_none().w(48).text_center().text_color(colors.muted)
                 .text_size(11 + fontDelta).line_height(`${22 + fontDelta}px`).child(time?.clock || ""))
               .child(div().flex_1().min_w(0).text_color(colors.text).text_size(15 + fontDelta)
@@ -160,19 +183,20 @@ export default class EditHistory extends View {
                     .text_size(15 + fontDelta).text_color(colors.text)
                   : div().line_height(`${22 + fontDelta}px`).child(version.body)))
               .when(version.original, el => el.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(t("Original"))))
-              .when(!!version.remove, el => el.child(Button.new("remove-" + version.eventId)
-                .track_focus(version.remove).accessibility_label(t("Remove edit at {time}", {time:time?.clock || ""}))
-                .cursor_pointer().px(6).text_size(13 + fontDelta).line_height(`${22 + fontDelta}px`)
-                .focus(b => b.text_color(colors.critical).underline()).hover(b => b.underline())
-                .on_click((_, cx) => {
+              .when(!!version.remove, el => el.child(action("remove-", t("Remove edit at {time}", {time:time?.clock || ""}),
+                "Remove", version.remove, cx => {
                   page.confirm = version;
                   this.cancelFocus.focus();
                   cx.notify();
-                }).child(t("Remove")))));
+                })))
+              .when(!!version.source, el => el.child(action("source-", version.original
+                ? t("View source of original message") : t("View source of edit {number}", {number:index + 1}),
+                "View source", version.source, cx => this.inspect(page, version, cx)))));
         }))
         .when(page.loading, el => el.child(t("Loading edits…")))
         .when(!!page.error, el => el.child(div().text_color(colors.critical).child(page.error))))
-        .child(Scrollbar.vertical("versions").absolute().inset_0()));
+        .child(Scrollbar.vertical("versions").absolute().inset_0()))
+      .when(!!page.sourceError, el => el.child(div().text_color(colors.critical).child(page.sourceError)));
     return overlay
       .child(div().w(776).max_w_full().rounded(36).border(1).border_color(colors.border).p(11)
         .bg("#80808033").on_mouse_down_out(() => closeMessageEdits()).child(card));

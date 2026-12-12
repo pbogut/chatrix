@@ -1125,6 +1125,17 @@ impl Appearance {
             .unwrap_or(false)
     }
 
+    pub fn developer_mode(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> bool {
+        self.developer_mode
+            .or(account.developer_mode)
+            .or(defaults.developer_mode)
+            .unwrap_or(false)
+    }
+
     pub fn twelve_hour(
         &self,
         account: &crate::preferences::AccountPreferences,
@@ -1428,7 +1439,7 @@ impl Appearance {
             "detectCodeLanguageDeviceOverride":self.detect_code_language.is_some(),"detectCodeLanguageInherited":account.detect_code_language.is_none(),
             "scrollToBottomInherited":account.scroll_to_bottom_on_send.is_none(),"scrollToBottomDeviceOverride":self.scroll_to_bottom_on_send.is_some(),
             "ctrlFForSearch":self.ctrl_f_for_search(account, defaults),
-            "developerMode":self.developer_mode.or(account.developer_mode).or(defaults.developer_mode).unwrap_or(false),
+            "developerMode":self.developer_mode(account, defaults),
             "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
             "showHiddenEventsInTimeline":self.show_hidden_events_in_timeline.unwrap_or(false),
             "lowBandwidth":self.low_bandwidth(defaults),
