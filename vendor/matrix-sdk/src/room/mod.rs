@@ -921,7 +921,9 @@ impl Room {
     ///
     /// If the event is found in the event cache, but we can't find any
     /// relations for it there, then we will still attempt to fetch the
-    /// relations from the homeserver.
+    /// relations from the homeserver. Poll responses are refreshed even
+    /// when some relations are cached, since a sync gap can hide earlier
+    /// votes or the end of the poll.
     ///
     /// When running any request against the homeserver, it uses the given
     /// [`RequestConfig`] if provided, or the client's default one otherwise.
@@ -934,7 +936,16 @@ impl Room {
         filter: Option<Vec<RelationType>>,
         request_config: Option<RequestConfig>,
     ) -> Result<(TimelineEvent, Vec<TimelineEvent>)> {
-        let fetch_relations = async || {
+        let load_relations = async |event: &TimelineEvent, cached: Vec<TimelineEvent>| {
+            let refresh_poll = filter.as_ref().is_none_or(|f| f.contains(&RelationType::Reference))
+                && matches!(
+                    event.kind.event_type().as_deref(),
+                    Some("org.matrix.msc3381.poll.start" | "m.poll.start")
+                );
+            if !cached.is_empty() && !refresh_poll {
+                return cached;
+            }
+
             // If there's only a single filter, we can use a more efficient
             // request, specialized on the filter type.
             //
@@ -986,6 +997,12 @@ impl Room {
 
                     Err(err) => {
                         warn!(%event_id, "error when loading relations of pinned event from server: {err}");
+                        // Keep locally available votes if pagination failed.
+                        let fetched: std::collections::HashSet<_> =
+                            events.iter().filter_map(|e| e.event_id().map(ToOwned::to_owned)).collect();
+                        events.extend(cached.into_iter().filter(|e| {
+                            e.event_id().is_some_and(|id| !fetched.contains(id))
+                        }));
                         break events;
                     }
                 }
@@ -998,17 +1015,10 @@ impl Room {
             Some(event_cache) => {
                 match event_cache.room(self.room_id()).await {
                     Ok((event_cache, drop_handles)) => {
-                        if let Some((event, mut relations)) =
+                        if let Some((event, relations)) =
                             event_cache.find_event_with_relations(event_id, filter.clone()).await?
                         {
-                            if relations.is_empty() {
-                                // The event cache doesn't have any relations
-                                // for this
-                                // event, try to fetch them from the server
-                                // instead.
-                                relations = fetch_relations().await;
-                            }
-
+                            let relations = load_relations(&event, relations).await;
                             return Ok((event, relations));
                         }
 
@@ -1036,17 +1046,13 @@ impl Room {
         // To understand why, see the documentation in `load_or_fetch_event`.
 
         // Try to get the relations from the event cache (if we have one).
-        if let Some((event_cache, _drop_handles)) = room_event_cache
-            && let Some(relations) =
-                event_cache.find_event_relations(event_id, filter.clone()).await.ok()
-            && !relations.is_empty()
-        {
-            return Ok((event, relations));
-        }
-
-        // We couldn't find the relations in the event cache; fetch them from
-        // the server.
-        Ok((event, fetch_relations().await))
+        let cached = if let Some((event_cache, _drop_handles)) = room_event_cache {
+            event_cache.find_event_relations(event_id, filter.clone()).await.unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let relations = load_relations(&event, cached).await;
+        Ok((event, relations))
     }
 
     /// Fetch the event with the given `EventId` in this room, using the

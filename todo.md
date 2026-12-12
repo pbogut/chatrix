@@ -118,6 +118,8 @@ Room, thread and pin panels share the poll card. `--polls` checked the 16 px gap
 
 `--element-messages` pinned Orchard in the encrypted workshop. Chatrix chose Plum and Element chose Apricot. Both showed one vote each. The first pinned option measured `[865, 249, 229, 54]` in Chatrix and `[865, 247.5, 229, 54.5]` in Element. `--polls` submitted Clover and Poppy in a single response and measured two half-width bars. Both won when voting ended.
 
+`--polls` reproduced a missing vote when initial sync included a reaction but skipped the older poll and response. The pin loader now requests the poll's relations even when the cache has some. Solstice showed Alice's earlier vote, then both Morning votes after Bob changed his vote and Alice repinned the poll.
+
 `--pins` held the request for Beginning while the open list showed Loading. The room's read IDs changed to Newest before the request finished. Releasing it showed Newest in the panel and banner without another pin change. LoadDraft stayed in the composer.
 
 The pin panel opens edit history without loading the surrounding messages. `--pins` opened Sunrise and its original Beginning, restored focus on Escape, reopened with Enter and dismissed the dialog on unpin. `--element-messages` checked the encrypted Birch edit and Maple original from the same panel.

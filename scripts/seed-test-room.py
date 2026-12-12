@@ -197,6 +197,11 @@ if sys.argv[5:] == ["--polls"]:
         kind+"response":{"answers":["a"]}}, tokens[0])
     api("PUT", "rooms/" + quote(dm, safe="") + "/state/m.room.pinned_events", {"pinned":[solstice]}, tokens[0])
     for i in range(72):
+        if i == 71:
+            # Only the reaction fits in the initial sync. It must not make
+            # the pin loader treat the poll's cached relations as complete.
+            api("PUT", prefix + "m.reaction/recent", {"m.relates_to":{
+                "rel_type":"m.annotation", "event_id":solstice, "key":"🌞"}}, tokens[0])
         api("PUT", prefix + f"m.room.message/history-{i}", {"msgtype":"m.text","body":f"Almanac entry {i}"}, tokens[0])
 for own, peer, token in [(a, b, tokens[0]), (b, a, tokens[1])]:
     api("PUT", "user/" + quote(own["user_id"], safe="") + "/account_data/m.direct", {peer["user_id"]: [dm]}, token)

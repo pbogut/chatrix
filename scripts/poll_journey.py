@@ -60,8 +60,13 @@ def polls(alice, bob, api, until):
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/pinned-poll.png")
     api(alice, pins, "PUT", {"pinned":[]})
     until("pin controls removed", lambda: "Option 2, Evening, 0 votes" not in json.loads(bob.accessible_controls()))
+    api(alice, pins, "PUT", {"pinned":[solstice]})
+    bob.button_bounds("Option 1, Morning, selected, 2 votes", 800, 1120)
+    bob.button_bounds("Option 2, Evening, 0 votes", 800, 1120)
+    api(alice, pins, "PUT", {"pinned":[]})
+    until("Solstice removed again", lambda: "Option 2, Evening, 0 votes" not in json.loads(bob.accessible_controls()))
     bob.press_button("Close")
-    print("PASS: the pinned Solstice poll included Alice's earlier vote. Bob lost and regained voting permission, voted by keyboard and changed by pointer. Both votes counted for Morning and VoteDraft survived.", flush=True)
+    print("PASS: the recent reaction did not hide Alice's older Solstice vote. Bob lost and regained voting permission, voted by keyboard and changed by pointer. Repinning counted both Morning votes and kept VoteDraft.", flush=True)
 
     def vote(root, question, answer, answer_id):
         bob.click(question, left=440)
