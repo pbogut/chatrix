@@ -211,6 +211,25 @@ def exchange_messages(page, output):
     page.get_by_text("Copy link to thread", exact=True).wait_for()
     page.screenshot(path=str(output / "element-thread-options.png"))
     page.keyboard.press("Escape")
+    for word in ("Birch", "Branch"):
+        tile = panel.locator(".mx_EventTile").filter(has_text=word).first
+        tile.locator(".mx_EventTile_line").first.hover()
+        trigger = tile.get_by_role("button", name="Options", exact=True).first
+        trigger_box = trigger.bounding_box()
+        trigger.click()
+        page.get_by_text("Forward", exact=True).last.wait_for()
+        menu = page.locator(".mx_MessageContextMenu")
+        print("Element thread message menu:", word, trigger_box, menu.bounding_box(),
+              menu.get_by_role("menuitem").evaluate_all(
+                  "items => items.map(i => [i.innerText, i.offsetWidth, i.offsetHeight])"), flush=True)
+        view = page.get_by_text("View in room", exact=True)
+        if word == "Birch":
+            expect(view).to_be_visible()
+            page.screenshot(path=str(output / "element-thread-root-menu.png"))
+        else:
+            expect(view).to_be_hidden()
+        page.keyboard.press("Escape")
+    print("PASS: Element offered View in room on Birch but not its reply Branch.", flush=True)
     print("PASS: Element shows Chatrix's reply inside the edited message's thread", flush=True)
     reply = panel.get_by_role("textbox").last
     reply.fill("Leaflet")

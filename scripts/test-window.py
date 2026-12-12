@@ -7172,6 +7172,19 @@ with ExitStack() as cleanup:
             alice.xdo("mousemove", "--window", alice.window, 910, 32, "click", 1)
             until("outside click closed thread options", lambda: "View in room" not in json.loads(alice.accessible_controls()))
             print("PASS: Reply in thread opened Birch and focused its composer. Element received Branch and replied with Leaflet.", flush=True)
+            x, y, _, h = alice.edit_marker(800, 1120)
+            alice.xdo("mousemove", "--window", alice.window, x - 30, y + h // 2)
+            x, y, w, h = alice.button_bounds("Options", 800, 1120)
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+            alice.button_bounds("View in room", 800, 1120)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-root-menu.png")
+            alice.press_button("View in room")
+            def birch_highlighted():
+                _, y, _, _ = alice.edit_marker(440, 800)
+                return alice.color_area((38, 40, 45), f"60x10+665+{y}") > 500
+            until("Birch highlighted in the room", birch_highlighted)
+            alice.see("Leaflet", left=800)
+            print("PASS: View in room highlighted Birch and kept its replies open.", flush=True)
             alice.type_message("/rainbowme sprouts!", left=800)
             alice.xdo("key", "Return")
             until("rainbow emote on the thread summary", lambda:
@@ -7194,6 +7207,8 @@ with ExitStack() as cleanup:
             row = alice.see("Branch", left=800)
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
+            alice.button_bounds("Forward", 800, 1120)
+            assert "View in room" not in json.loads(alice.accessible_controls())
             alice.press_button("Forward")
             close = alice.button_bounds("Close Forward")
             send = alice.button_bounds("Send: Encrypted workshop")

@@ -884,6 +884,8 @@ export default class Members extends View {
                   cx.notify();
                 })))
               .when(!!pinAction, b => b.child(openPrompt(pinAction)))
+              .when(target.eventId === thread.root && (!hasWidgetPanel() || !roomWidgets()?.maximised),
+                b => b.child(menuAction(t("View in room"), () => openTimelineEvent(room.id, thread.root))))
               .when(target.hasPreviewLinks && !!linkPreviews(room.id, target.eventId, false, thread.root)?.hidden,
                 b => b.child(menuAction("Unhide preview", () => setLinkPreviewsHidden(room.id, target.eventId, false, thread.root))))
               .when(target.message, b => b.child(menuAction("Forward", () => openForward(room.id, target.id))))

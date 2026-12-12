@@ -58,6 +58,8 @@ The guest Threads panel offers the same authentication routes without making a t
 
 The open thread shares the thread list's 64 px header. At 1120 × 740, `--element-messages` measured both Thread options buttons at x=1036 with 28 px sides. The menu opens below the button without shifting replies. `--threads` copied Cedar's link with the keyboard. Escape in `--send-scroll` and an outside click in `--element-messages` dismissed the menu.
 
+In `--element-messages`, both clients offered View in room on the thread root Birch and omitted it on the reply Branch. Activating it in Chatrix highlighted Birch in the room and kept Leaflet visible in the thread.
+
 `--timezone` showed Crocus and Iris on separate days in the open thread in Honolulu and grouped them under January 15 in Tokyo. Aster and Peony used Yesterday and Today. Disabling relative dates and restarting restored full dates in the room and thread.
 
 Short threads start next to the composer. `--element-messages` found Leaflet within 65 px of the thread composer. `--threads` checked receipt delivery and older replies. `--edit-keys` edited Laurel without changing either draft.
