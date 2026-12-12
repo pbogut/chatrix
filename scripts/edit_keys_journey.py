@@ -44,7 +44,7 @@ def run(app, bob, until, server):
     message(app, "Dogwood")
     first_reply = message(app, "Laurel", root)
     message(bob, "Balsa", root)
-    message(app, "Cedar", root)
+    last_reply = message(app, "Cedar", root)
     app.press_button("Room info")
     app.click("Threads", left=800)
     app.click("Sumac", left=800)
@@ -154,8 +154,9 @@ def run(app, bob, until, server):
     app.see("Sumac", left=440)
     app.see("RoomDraft", left=440)
     print("PASS: Escape kept SumacFlower. Confirming removed only that replacement and restored Sumac, leaving the thread edit and room draft intact.", flush=True)
-    summary = until("restored root kept three replies", lambda: next((label for label in json.loads(app.accessible_controls())
-                    if label.startswith("Open thread: 3 replies")), None))
+    summary = "Open thread: 3 replies, alice: Cedar"
+    app.button_bounds(summary)
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/restored-thread-preview.png")
     app.press_button(summary)
     app.see("LaurelFlower", left=800)
     x, y, w, h = app.edit_marker(800, 1120)
@@ -170,6 +171,11 @@ def run(app, bob, until, server):
     assert ("LaurelFlower", first_reply) not in replacements()
     app.press_button("Close")
     print("PASS: removing the edit of a thread reply restored Laurel and kept both drafts.", flush=True)
+    app.button_bounds(summary)
+    api(app, "redact/" + quote(last_reply, safe="") + "/cedar", {})
+    app.button_bounds("Open thread: 2 replies, bob: Balsa")
+    assert summary not in json.loads(app.accessible_controls())
+    print("PASS: Cedar stayed in the summary after both edit removals. Redacting Cedar changed the preview to Balsa and the count to two.", flush=True)
     original = message(bob, "Primrose")
     def replace(sender, text, html=None):
         body = {"msgtype":"m.text", "body":text}

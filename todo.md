@@ -60,7 +60,9 @@ The open thread shares the thread list's 64 px header. At 1120 × 740, `--elemen
 
 `--timezone` showed Crocus and Iris on separate days in the open thread in Honolulu and grouped them under January 15 in Tokyo. Aster and Peony used Yesterday and Today. Disabling relative dates and restarting restored full dates in the room and thread.
 
-Short threads start next to the composer. `--element-messages` found Leaflet within 65 px of the thread emoji button. `--threads` checked receipt delivery and older replies. `--edit-keys` edited Laurel without changing either draft.
+Short threads start next to the composer. `--element-messages` found Leaflet within 65 px of the thread composer. `--threads` checked receipt delivery and older replies. `--edit-keys` edited Laurel without changing either draft.
+
+Closing the thread can leave only edits in its last cached page. The inline summary now uses the stored replies when that happens. `--edit-keys` checked that removing edits to Sumac and Laurel kept Cedar in the preview. Redacting Cedar changed the count from three to two and showed Balsa instead.
 
 Modern thread messages use the same five-minute grouping rule as the room. A thread summary breaks the group only in the room. `--threads` measured FigTree, Foliage and Harvest at x=865 with one 32 px sender picture at x=817. `--element-messages` shows the same insets in Element. `--message-selection` checked the event IDs after pinning, quoting, editing and redacting grouped replies.
 

@@ -553,11 +553,11 @@ impl<'a> StateLockWriteGuard<'a, ThreadEventCacheState> {
         // field, and that field can only be present on room messages, we
         // don't have to worry about filtering out aggregation events (like
         // reactions/edits/etc.). Pretty neat, huh?
-        let num_replies = self
+        let replies = self
             .store
             .find_event_relations(&self.room_id, &self.thread_id, Some(&[RelationType::Thread]))
-            .await?
-            .len();
+            .await?;
+        let num_replies = replies.len();
 
         // Find the latest event ID, if and only if we consider there is at
         // least 1 reply.
@@ -572,19 +572,30 @@ impl<'a> StateLockWriteGuard<'a, ThreadEventCacheState> {
             // `LatestEvent` API here. Ultimately, we want to delegate the
             // computation of `ThreadSummary` to `LatestEvent` instead of
             // committing crimes like these ones.
-            let mut latest_event_id = self
-                .thread_linked_chunk()
-                .revents()
-                .find(|(_position, event)| {
-                    crate::latest_events::filter_timeline_event(
+            let eligible = |event: &Event| {
+                event.event_id() != Some(&*self.thread_id)
+                    && crate::latest_events::filter_timeline_event(
                         event,
                         None,
                         &self.state.own_user_id,
                         None,
                     )
                     .is_break()
+            };
+            let mut latest_event_id = self
+                .thread_linked_chunk()
+                .revents()
+                .map(|(_, event)| event)
+                .find(|event| eligible(event))
+                .or_else(|| {
+                    // Closing a thread can leave only edits or redactions in
+                    // the last chunk. The count query already loaded the
+                    // original replies, including those outside that chunk.
+                    replies.iter().map(|(event, _)| event)
+                        .filter(|event| eligible(event))
+                        .max_by_key(|event| event.timestamp_raw())
                 })
-                .and_then(|(_position, event)| event.event_id().map(ToOwned::to_owned));
+                .and_then(|event| event.event_id().map(ToOwned::to_owned));
 
             // If there's an edit to the latest event in the thread, use the
             // latest edit event ID as the latest event ID for the thread
