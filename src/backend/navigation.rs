@@ -650,6 +650,38 @@ impl Actor {
         }
     }
 
+    pub(super) async fn open_replacement(&mut self, room: &str, expected: &str) -> Result<()> {
+        use matrix_sdk::ruma::events::room::{
+            create::RoomCreateEventContent, tombstone::RoomTombstoneEventContent,
+        };
+
+        let current = self.timeline(room)?.room();
+        let event = current.get_state_event_static::<RoomTombstoneEventContent>().await?
+            .context("this room has no replacement")?.deserialize()?;
+        let event = event.as_sync().and_then(|e| e.as_original()).context("room upgrade removed")?;
+        let replacement = &event.content.replacement_room;
+        ensure!(replacement.as_str() == expected && expected != room, "room replacement changed");
+        let client = current.client();
+        let link = LinkedRoom {
+            room: replacement.clone(),
+            event: None,
+            via: vec![event.sender.server_name().to_owned()],
+        };
+        let joined = link.join_if_needed(&client).await?;
+        if joined.is_none() && let Some(next) = client.get_room(replacement) {
+            // In an already joined room, start at the creation event when
+            // history permits it. A hidden event must not break navigation.
+            let create = next.get_state_event_static::<RoomCreateEventContent>().await?
+                .and_then(|raw| raw.deserialize().ok());
+            if let Some(create) = create.as_ref().and_then(|e| e.as_sync())
+                && self.visit_linked_room(&next, Some(create.event_id())).await.is_ok()
+            {
+                return Ok(());
+            }
+        }
+        self.show_linked_room(link, joined).await
+    }
+
     pub(super) async fn join_linked_room(&mut self, expected: &str) -> Result<()> {
         let RoomListPage::LinkedRoom(link) =
             self.handle.state.read().unwrap().room_list_page.clone()

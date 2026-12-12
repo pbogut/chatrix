@@ -95,7 +95,7 @@ export default class Composer extends View {
           .when(registration, el => el.child(action("guest-register", "Create account to chat", "register"))));
     }
     if (room && selectedRoomCanSendMessages() === false) {
-      return postingNotice(prefs, t).id("room-composer").bg(colors.background);
+      return postingNotice(this, prefs, t).id("room-composer").bg(colors.background);
     }
     const draft = composerDraft();
     const unencrypted = selectedRoomEncrypted() === false;

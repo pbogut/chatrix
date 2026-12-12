@@ -362,6 +362,7 @@ pub enum RoomAction {
     ThreadLink { room: String, root: String },
     LatestEventLink(String),
     OpenLink(String),
+    OpenReplacement { room: String, replacement: String },
     Bridges(String),
     JoinLinkedRoom(String),
     PreviewLinkedRoom(String),
@@ -1131,6 +1132,11 @@ impl Actor {
             }
             RoomAction::OpenLink(link) => {
                 self.open_link(&link).await?;
+                return Ok(Value::Null);
+            }
+            RoomAction::OpenReplacement { room, replacement } => {
+                ensure!(!account.guest, "sign in to follow a room upgrade");
+                self.open_replacement(&room, &replacement).await?;
                 return Ok(Value::Null);
             }
             RoomAction::Bridges(id) => {

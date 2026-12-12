@@ -187,6 +187,7 @@ function pinNotice({kind, eventId}, sender, t, colors) {
 
 function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
   if (row.pinChange) return pinNotice(row.pinChange, sender, t, colors);
+  if (row.stateEventType === "m.room.tombstone") return t("{sender} upgraded this room.", {sender});
   const change = row.membership;
   const template = membershipText[change?.kind];
   if (!template) return row.body.startsWith(row.sender + " ") ? sender + row.body.slice(row.sender.length) : sender + " · " + row.body;
@@ -900,7 +901,7 @@ export default class Timeline extends View {
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
                  : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
                    .when(wideGroup && bodySize !== 48, text => text.line_height(`${messageHeight}px`))
-                 : div().min_w(0).text_size(bodySize).child(r.body))
+                  : div().min_w(0).text_size(bodySize).child(r.stateEventType === "m.room.tombstone" ? t("Upgraded this room.") : r.body))
               .when(r.edited, line => line.child(editedMarker(r, prefs, t)))))
             .when(r.hasPreviewLinks && !!r.eventId, el => el.child(this.linkPreviews.render(room, r, null, colors)))
              .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, room, colors)))

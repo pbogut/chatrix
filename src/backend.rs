@@ -1372,12 +1372,23 @@ impl Actor {
                     // Serialize these reads with synced(): a slower room-list
                     // rebuild must not overwrite a newer preview or count.
                     let client = &self.account.as_ref().unwrap().client;
+                    let read = async |room: &matrix_sdk::Room| {
+                        (rooms::Activity::read(room).await, room_access::Tombstone::read(room))
+                    };
+                    let update = |summary: &mut Room, (activity, tombstone)| {
+                        summary.activity = activity;
+                        // Redactions arrive without a state delta. Refresh an
+                        // existing upgrade link, even after broadcast lag.
+                        if summary.access.tombstone.is_some() {
+                            summary.access.tombstone = tombstone;
+                        }
+                    };
                     if let Some(id) = id {
                         if let Some(room) = client.get_room(&id) {
-                            let activity = rooms::Activity::read(&room).await;
+                            let activity = read(&room).await;
                             self.handle.edit(|s| {
                                 if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id.as_str()) {
-                                    summary.activity = activity;
+                                    update(summary, activity);
                                 }
                             });
                         }
@@ -1386,12 +1397,12 @@ impl Actor {
                         // rebuilding membership or reopening the timeline.
                         let mut activities = std::collections::HashMap::new();
                         for room in client.joined_rooms() {
-                            activities.insert(room.room_id().to_owned(), rooms::Activity::read(&room).await);
+                            activities.insert(room.room_id().to_owned(), read(&room).await);
                         }
                         self.handle.edit(|s| {
                             for summary in &mut s.rooms {
                                 if let Some(activity) = activities.remove(summary.id.as_str()) {
-                                    summary.activity = activity;
+                                    update(summary, activity);
                                 }
                             }
                         });

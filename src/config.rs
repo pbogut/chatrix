@@ -564,6 +564,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("minus.svg", include_str!("../defaults/icons/minus.svg")),
         ("leave.svg", include_str!("../defaults/icons/leave.svg")),
         ("unencrypted.svg", include_str!("../defaults/icons/unencrypted.svg")),
+        ("replacement.svg", include_str!("../defaults/icons/replacement.svg")),
         (
             "permalink.svg",
             include_str!("../defaults/icons/permalink.svg"),

@@ -923,7 +923,7 @@ export default class Members extends View {
               if (!this.busy) discardAttachment(room.id, file.id, thread.root);
             }))))
           .when(room.canSendMessages && !file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
-          .child(!room.canSendMessages ? postingNotice(prefs, t) : composerControls(cx, this, prefs, t, {
+          .child(!room.canSendMessages ? postingNotice(this, prefs, t) : composerControls(cx, this, prefs, t, {
             room:room.id, thread:thread.root, input:this.reply, draft:thread.draft, file, unencrypted,
             sendLabel:t("Send"), send:cx => this.sendReply(cx), choose,
           }).ml(-8).mr(-4))

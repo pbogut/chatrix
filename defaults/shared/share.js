@@ -1,6 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { Button, Input, InputState, Link, Popover, Textarea, TextView, h_flex, v_flex } from "gpui-base";
-import { openStickerPicker, openVoiceRecorder, openLocationShare, presentation, shareLocationPin } from "chatrix";
+import { openStickerPicker, openVoiceRecorder, openLocationShare, openReplacementRoom, presentation,
+  selectedRoom, selectedRoomTombstone, shareLocationPin } from "chatrix";
 
 export function encryptionWarning(id, colors, t) {
   const warning = t("Messages in this room are not end-to-end encrypted");
@@ -19,7 +20,32 @@ export function attachButton(id, label, colors, disabled, choose) {
   return composerIcon(id, "attachment", label, colors).disabled(disabled).on_click((_, cx) => choose(cx));
 }
 
-export function postingNotice({colors, compact, fontDelta}, t) {
+export function postingNotice(owner, {colors, compact, fontDelta}, t) {
+  const tombstone = selectedRoomTombstone();
+  if (tombstone) {
+    const room = selectedRoom(), next = tombstone.replacementRoom;
+    const notice = t("This room has been replaced and is no longer active.");
+    const label = t("The conversation continues here.");
+    if (owner.upgrade?.room !== room || owner.upgrade.next !== next) owner.upgrade = {room, next};
+    const upgrade = owner.upgrade;
+    return h_flex().role("status").accessibility_label(notice).w_full().flex_none()
+      .min_h(60).items_center().justify_center().gap(20).px(8).py(4).text_size(15 + fontDelta).text_color(colors.text)
+      .child(div().w(31).h(31).flex_none().rounded(16).bg("#a2a2a2").p(4).text_color("#ffffff")
+        .child(svg("shipped/icons/replacement.svg").size_full()))
+      .child(v_flex().min_w(0).items_start().child(div().font_bold().child(notice))
+        .when(!!next, el => el.child(Button.new("open-replacement").accessibility_label(label).cursor_pointer()
+          .disabled(!!upgrade.busy).text_color(colors.accent).max_w_full().focus(b => b.bg(colors.selected))
+          .child(div().min_w(0).underline().child(label)).on_click((_, cx) => {
+            upgrade.busy = true; upgrade.error = ""; cx.notify();
+            cx.spawn(async cx => {
+              try { await openReplacementRoom(room, next); }
+              catch (error) { upgrade.error = String(error); }
+              upgrade.busy = false; cx.notify();
+            });
+          })))
+        .when(!!upgrade.error, el => el.child(div().role("status").accessibility_label(upgrade.error)
+          .text_color(colors.critical).child(upgrade.error))));
+  }
   const notice = t("You do not have permission to post to this room");
   return h_flex().role("status").accessibility_label(notice).w_full().flex_none()
     .min_h(compact ? 50 : 60).items_center().justify_center().px(8)

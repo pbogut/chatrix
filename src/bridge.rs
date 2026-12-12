@@ -602,6 +602,7 @@ pub fn chat(
         "selectedRoom",
         "selectedRoomEncrypted",
         "selectedRoomCanSendMessages",
+        "selectedRoomTombstone",
         "selectedDmTrust",
         "composerDraft",
         "messageEditDraft",
@@ -755,6 +756,8 @@ pub fn chat(
                     .and_then(|r| r.access.encrypted)),
                 "selectedRoomCanSendMessages" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
                     .map(|r| !s.guest && r.can_send_messages)),
+                "selectedRoomTombstone" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
+                    .and_then(|r| r.access.tombstone.as_ref())),
                 "roomNotificationMode" => {
                     let room = args.string(0)?;
                     json!(s.push_rules.as_ref().map(|rules| crate::backend::room_notification_mode(rules, room)))
@@ -841,6 +844,7 @@ pub fn chat(
         "threadLink",
         "reportRoom",
         "openMatrixLink",
+        "openReplacementRoom",
         "joinLinkedRoom",
         "previewLinkedRoom",
         "previewLinkedRoomMessages",
@@ -932,6 +936,7 @@ pub fn chat(
                 "threadLink" => RoomAction::ThreadLink { room: id, root: args.string(1)?.into() },
                 "reportRoom" => RoomAction::Report { room: id, reason: args.string(1)?.into() },
                 "openMatrixLink" => RoomAction::OpenLink(id),
+                "openReplacementRoom" => RoomAction::OpenReplacement { room: id, replacement: args.string(1)?.into() },
                 "joinLinkedRoom" => RoomAction::JoinLinkedRoom(id),
                 "previewLinkedRoom" => RoomAction::PreviewLinkedRoom(id),
                 "previewLinkedRoomMessages" => RoomAction::PreviewLinkedRoomMessages {

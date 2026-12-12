@@ -24,7 +24,7 @@ pub(super) fn can_send_messages(room: &Room, power: &RoomPowerLevels) -> bool {
     } else {
         MessageLikeEventType::RoomMessage
     };
-    power.user_can_send_message(room.own_user_id(), kind)
+    !room.is_tombstoned() && power.user_can_send_message(room.own_user_id(), kind)
 }
 
 pub(super) fn can_vote(room: &Room, power: &RoomPowerLevels) -> bool {
@@ -38,11 +38,26 @@ pub(super) fn can_vote(room: &Room, power: &RoomPowerLevels) -> bool {
 
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct Tombstone {
+    replacement_room: Option<OwnedRoomId>,
+}
+
+impl Tombstone {
+    pub(super) fn read(room: &Room) -> Option<Self> {
+        room.tombstone_content().map(|event| Self {
+            replacement_room: event.replacement_room.filter(|id| id != room.room_id()),
+        })
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RoomAccess {
     join: String,
     history: HistoryVisibility,
     guests: bool,
     pub(crate) encrypted: Option<bool>,
+    pub(crate) tombstone: Option<Tombstone>,
     state_encrypted: bool,
     #[serde(flatten)]
     join_versions: JoinRuleVersions,
@@ -130,6 +145,7 @@ impl RoomAccess {
             history: room.history_visibility_or_default(),
             guests: room.guest_access() == GuestAccess::CanJoin,
             encrypted: Self::encryption(room),
+            tombstone: Tombstone::read(room),
             state_encrypted: room.encryption_state().is_state_encrypted(),
             can_join_rule: can_edit(StateEventType::RoomJoinRules),
             can_edit_topic: can_edit(StateEventType::RoomTopic),

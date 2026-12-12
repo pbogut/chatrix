@@ -78,6 +78,7 @@ declare module "chatrix" {
   /** Set the IRC sender width in pixels (20–600) for the open room; pass "" for the device default. Omit width to reset. */
   export function setIrcDisplayNameWidth(roomId: string, width?: number): Promise<void>;
   export interface RoomAccess {
+    tombstone: {replacementRoom: string | null} | null;
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
     canEditTopic: boolean; canEditAvatar: boolean;
@@ -102,7 +103,7 @@ declare module "chatrix" {
     canReact: boolean;
     /** Room power levels permit sending a poll response. */
     canVote: boolean;
-    /** Power level permits m.room.encrypted in encrypted rooms, m.room.message elsewhere. */
+    /** Room is active and power level permits m.room.encrypted in encrypted rooms, m.room.message elsewhere. */
     canSendMessages: boolean;
     /** Display name for the preview prefix, including own emotes. Null for ordinary own messages. */
     previewSender: string | null;
@@ -318,6 +319,10 @@ declare module "chatrix" {
   export function selectedRoomEncrypted(): boolean | null;
   /** Current room and thread posting permission, or null until the room is available. */
   export function selectedRoomCanSendMessages(): boolean | null;
+  /** Null for an active room. A redacted upgrade may have no destination. */
+  export function selectedRoomTombstone(): RoomAccess["tombstone"];
+  /** Follow the displayed upgrade, joining the replacement if necessary. */
+  export function openReplacementRoom(roomId: string, replacementRoom: string): Promise<void>;
   /** Identity and device trust for the selected DM. Independent of message encryption. */
   export function selectedDmTrust(): "verified" | "untrusted" | null;
   /** Show Home. The selected room becomes empty; its draft remains saved. */

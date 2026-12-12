@@ -1,5 +1,6 @@
 """Review an explicit version and additional room creator from the composer."""
 import json
+import os
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -23,11 +24,24 @@ def run(alice, bob, server, request, state, until):
         "Authorization":"Bearer " + bob.session()["session"]["access_token"], "Content-Type":"application/json"})
     with urlopen(join) as response:
         assert json.load(response)["room_id"] == original
-    bob.click("Myrtle", left=70, right=438)
-    alice.click("Myrtle", left=70, right=438)
+    for app in (bob, alice):
+        app.press_button("Myrtle")
+        until("Myrtle selected", lambda: app.selected() == original)
     command(bob, "/upgraderoom 12")
     bob.see("role", left=440)
     assert no_replacement(original)
+    bob.type_message("", left=440)
+    bob.xdo("key", "ctrl+a", "type", "OldDraft")
+    bob.see("OldDraft", left=440)
+    send = "rooms/" + quote(original, safe="") + "/send/m.room.message/"
+    root = request(send + "root", {"msgtype":"m.text", "body":"Woodland"}, "PUT")["event_id"]
+    request(send + "branch", {"msgtype":"m.text", "body":"Hawthorn", "m.relates_to":{
+        "rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}}, "PUT")
+    summary = until("Myrtle thread summary", lambda: next((label for label in json.loads(bob.accessible_controls())
+                    if label.startswith("Open thread:") and "Hawthorn" in label), None))
+    bob.press_button(summary)
+    bob.type_message("OldThreadDraft", left=800)
+    bob.see("OldThreadDraft", left=800)
 
     cmd = "/upgraderoom 12 " + bob_id
     command(alice, cmd)
@@ -44,6 +58,61 @@ def run(alice, bob, server, request, state, until):
     assert create["room_version"] == "12" and create["predecessor"]["room_id"] == original
     assert create["additional_creators"] == [bob_id]
     assert state(replacement, "m.room.member", bob_id)["membership"] == "invite"
-    alice.click("Encrypted", left=70, right=438)
+    link = "The conversation continues here."
+    notice = "This room has been replaced and is no longer active."
+    def replaced():
+        for left, right in ((440, 800), (800, 1120)):
+            x, y, w, h = bob.button_bounds(link, left, right)
+            assert x + w <= right and y + h <= 740, (x, y, w, h)
+            assert bob.accessible_controls("--status-bounds", notice, str(left), str(right)).strip()
+        assert {"Send message", "Send", "Attach a file", "Attach a file to thread"}.isdisjoint(
+            json.loads(bob.accessible_controls()))
+    replaced()
+    bob.see("upgraded", left=440, right=800)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/room-replaced.png")
+    bob.focus_button(link)
+    bob.xdo("key", "Return")
+    until("joined the invited replacement", lambda: bob.selected() == replacement)
+    assert state(replacement, "m.room.member", bob_id)["membership"] == "join"
+    bob.type_message("NewDraft", left=440)
+    bob.see("NewDraft", left=440)
+    bob.xdo("key", "alt+Left")
+    until("back in Myrtle", lambda: bob.selected() == original)
+    replaced()
+    x, y, w, h = bob.button_bounds(link, 440, 800)
+    bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+    until("reopened the joined replacement", lambda: bob.selected() == replacement)
+    bob.see("NewDraft", left=440)
+    bob.see("live", left=440)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/replacement-opened.png")
+    print("PASS: the upgrade replaced both editors with links. Enter joined the invitation. Back returned to the old thread and the room link reopened the replacement with its own draft.", flush=True)
+    bob.xdo("key", "alt+Left")
+    until("back at the replaced room", lambda: bob.selected() == original)
+    replaced()
+    bob.xdo("windowsize", "--sync", bob.window, 640, 740)
+    x, y, w, h = bob.button_bounds(link, 320, 640)
+    assert x + w <= 640 and y + h <= 740, (x, y, w, h)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/replacement-narrow.png")
+    bob.xdo("windowsize", "--sync", bob.window, 1120, 740)
+    replaced()
+    def text_size(current, choice):
+        bob.open_settings()
+        bob.press_button("Appearance")
+        bob.press_button(f"Text size: {current} px")
+        bob.press_button(choice)
+        bob.press_button("Back to chat")
+        replaced()
+    text_size(16, "36")
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/replacement-large.png")
+    text_size(36, "16 (default)")
+    path = "rooms/" + quote(original, safe="") + "/"
+    event = next(e["event_id"] for e in request(path + "state") if e["type"] == "m.room.tombstone")
+    request(path + "redact/" + quote(event, safe="") + "/remove-upgrade", {}, "PUT")
+    until("redaction removed the upgrade links", lambda: link not in json.loads(bob.accessible_controls()))
+    for left, right in ((440, 800), (800, 1120)):
+        assert bob.accessible_controls("--status-bounds", notice, str(left), str(right)).strip()
+    assert {"Send", "Send message"}.isdisjoint(json.loads(bob.accessible_controls()))
+    print("PASS: the links fit the narrow thread and 36 px text. Redacting the upgrade removed both links and kept the old conversation read-only.", flush=True)
+    alice.press_button("Encrypted workshop")
     alice.see("Guelder", left=440)
     print("PASS: /upgraderoom denied a member and Cancel kept Myrtle at version 11. Confirm created a version 12 room with the reviewed additional creator, predecessor and invitation. The workshop kept its own draft.", flush=True)
