@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 TREES = ["Maple", "Willow", "Larch"]
@@ -470,3 +471,93 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     assert account_data(server, alice.session()["session"], event) == {k:v for k,v in before.items() if k != key}
     alice.see("SectionDraft", left=440)
     print("PASS: resetting the device restored the account announcement. Account reset restored the deployment dismissal and preserved section settings and the draft.", flush=True)
+
+    data_key = "RoomList.CustomSectionData"
+    order_key = "RoomList.OrderedCustomSections"
+    tag = "element.io.section.elm"
+    data = {tag: {"tag":tag, "name":"Elm", "custom":{"keep":7}}}
+    order = [tag, "chats"]
+    def replace(key, value, expected, invalid=None, error_word=None, scope="Account"):
+        alice.edit_setting(key, scope, value, expected, ("Device", "Account"), invalid, error_word)
+    def saved():
+        return account_data(server, alice.session()["session"], event)
+    alice.edit_setting("RoomList.showSections", "Device", True, "true")
+    alice.button_bounds("Collapse Grove")
+    before = saved()
+    replace(data_key, data, data, {tag:{"tag":"other", "name":"Beech"}}, "matching")
+    assert saved() == {**before, data_key:data}
+    assert "Collapse Elm" not in controls()
+    replace(order_key, order, order, [tag, tag], "duplicate")
+    alice.button_bounds("Collapse Elm")
+    laptop.button_bounds("Collapse Elm")
+    assert "Collapse Grove" not in controls()
+    assert saved() == {**before, data_key:data, order_key:order}
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.button_bounds("Collapse Elm")
+    alice.see("SectionDraft", left=440)
+    print("PASS: mismatched and duplicate tags were rejected. A new definition appeared on both devices only after the account order included it. Restart kept Elm and the draft.", flush=True)
+    local_data = {tag:{"name":"Birch", "tag":tag}}
+    synced = saved()
+    replace(data_key, local_data, local_data, scope="Device")
+    alice.button_bounds("Collapse Birch")
+    replace(order_key, ["chats", tag], ["chats", tag], ["m.favourite"], "custom", scope="Device")
+    def above(first, second):
+        return alice.button_bounds("Collapse " + first)[1] < alice.button_bounds("Collapse " + second)[1]
+    until("Chats above Birch", lambda: above("Chats", "Birch"))
+    alice.press_button("Room Options")
+    alice.press_button("Reorder sections")
+    alice.press_button("Move Birch up")
+    alice.press_button("Done reordering sections")
+    until("Birch above Chats", lambda: above("Birch", "Chats"))
+    alice.press_button("Edit section Birch")
+    alice.button_bounds("Save section name")
+    alice.click("Birch", left=70, right=438)
+    alice.xdo("key", "ctrl+a", "type", "Ash")
+    container = os.environ["CHATRIX_TEST_CONTAINER"]
+    subprocess.run(["docker", "pause", container], check=True)
+    try:
+        alice.press_button("Save section name")
+        alice.button_bounds("Collapse Ash")
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True)
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    assert above("Ash", "Chats")
+    laptop.button_bounds("Collapse Elm")
+    assert saved() == synced
+    replace(data_key, None, data, scope="Device")
+    alice.button_bounds("Collapse Elm")
+    replace(order_key, None, order, scope="Device")
+    assert saved() == synced
+    print("PASS: local edits moved Birch and renamed it offline without changing Elm on the laptop. Both overrides survived restart and reset independently.", flush=True)
+    replace(order_key, None, [])
+    until("order reset hid Elm", lambda: "Collapse Elm" not in controls())
+    assert saved()[data_key] == data and order_key not in saved()
+    replace(order_key, [tag], [tag])
+    alice.button_bounds("Collapse Elm")
+    replace(data_key, None, {})
+    until("data reset hid Elm", lambda: "Collapse Elm" not in controls())
+    assert saved()[order_key] == [tag] and data_key not in saved()
+    replace(order_key, None, [])
+    assert saved() == {k:v for k,v in before.items() if k not in (data_key, order_key)}
+    alice.see("SectionDraft", left=440)
+    print("PASS: resetting the account order kept the nested definition. Resetting definitions kept the order. Both preserved unrelated account data.", flush=True)
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{
+        data_key:local_data, order_key:order, key:{"room_list_section":True}}}))
+    alice.start()
+    alice.button_bounds("Collapse Birch")
+    replace(data_key, data, data)
+    alice.button_bounds("Collapse Elm")
+    replace(order_key, [], [])
+    assert "Collapse Elm" not in controls()
+    replace(order_key, None, order)
+    alice.button_bounds("Collapse Elm")
+    replace(data_key, None, local_data)
+    alice.button_bounds("Collapse Birch")
+    alice.see("SectionDraft", left=440)
+    print("PASS: account replacements hid the deployment section. Resetting the order and data separately restored its position and name.", flush=True)

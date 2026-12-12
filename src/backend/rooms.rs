@@ -313,6 +313,47 @@ impl Actor {
         Ok(rooms)
     }
 
+    async fn move_to_section(&self, room: &matrix_sdk::Room, tag: &str) -> Result<()> {
+        let device = self.handle.state.read().unwrap().appearance.room_sections.clone();
+        crate::sections::move_room(room, tag, &device, &self.deployment.setting_defaults.room_sections).await
+    }
+
+    async fn change_sections<T>(
+        &self,
+        account: &crate::session::Account,
+        change: impl FnOnce(&mut serde_json::Map<String, Value>) -> Result<T>,
+    ) -> Result<T> {
+        use crate::{appearance::Appearance, preferences};
+        ensure!(!account.guest, "sign in to edit custom sections");
+        let mut device = Appearance::load(&account.directory)?;
+        let mut synced = if device.room_sections.local() {
+            // A local edit can use the same cached account values as the visible list.
+            self.handle.state.read().unwrap().preferences.room_sections.content()
+        } else {
+            preferences::server_settings(&account.client).await?
+        };
+        let before = device.room_sections.for_edit(&synced, &self.deployment.setting_defaults.room_sections);
+        let mut next = before.clone();
+        let result = change(&mut next)?;
+        if next == before {
+            return Ok(result);
+        }
+        // Never upload a local definition or order when editing the visible list.
+        next.retain(|key, value| before.get(key) != Some(value));
+        if device.room_sections.local() {
+            for (key, value) in next {
+                device.room_sections.set(&key, Some(value));
+            }
+            let updated = device.save(&account.directory)?;
+            self.handle.edit(|s| s.appearance = updated);
+        } else {
+            synced.extend(next);
+            preferences::save_settings(&account.client, &synced).await?;
+            self.set_preferences(preferences::AccountPreferences::from_content(&synced));
+        }
+        Ok(result)
+    }
+
     pub(super) async fn manage_room(&mut self, action: RoomAction) -> Result<Value> {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
@@ -330,16 +371,15 @@ impl Actor {
             }
             RoomAction::CreateSection { name, space } => {
                 let space = if space.is_empty() { "home-space" } else { &space };
-                let (tag, prefs) = crate::sections::create(client, &name, space).await?;
-                self.set_preferences(prefs);
+                let tag = self.change_sections(&account, |s| crate::sections::create(s, &name, space)).await?;
                 return Ok(json!(tag));
             }
             RoomAction::EditSection { tag, name } => {
-                self.set_preferences(crate::sections::edit(client, &tag, name.as_deref()).await?);
+                self.change_sections(&account, |s| crate::sections::edit(s, &tag, name.as_deref())).await?;
                 return Ok(Value::Null);
             }
             RoomAction::ReorderSection { source, target } => {
-                self.set_preferences(crate::sections::reorder(client, &source, &target).await?);
+                self.change_sections(&account, |s| crate::sections::reorder(s, &source, &target)).await?;
                 return Ok(Value::Null);
             }
             RoomAction::Permalink(id) => {
@@ -638,12 +678,12 @@ impl Actor {
             RoomAction::MoveToSection { room, tag } => {
                 let room = client.get_room(&RoomId::parse(room)?).filter(|r| r.state() == RoomState::Joined)
                     .context("join the room first")?;
-                crate::sections::move_room(&room, &tag).await?;
+                self.move_to_section(&room, &tag).await?;
             }
             RoomAction::Favourite(id, value) => {
                 let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
                 if value {
-                    crate::sections::move_room(&room, "m.favourite").await?;
+                    self.move_to_section(&room, "m.favourite").await?;
                 } else {
                     room.set_is_favourite(false, None).await?;
                 }
@@ -651,7 +691,7 @@ impl Actor {
             RoomAction::LowPriority(id, value) => {
                 let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
                 if value {
-                    crate::sections::move_room(&room, "m.lowpriority").await?;
+                    self.move_to_section(&room, "m.lowpriority").await?;
                 } else {
                     room.set_is_low_priority(false, None).await?;
                 }

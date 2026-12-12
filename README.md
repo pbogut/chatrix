@@ -116,6 +116,8 @@ To open room search from the composer, enable **Use Ctrl+F to search the timelin
 
 **Preferences > Room list > Show sections** groups rooms under headings such as Favourites and Chats. Turn it off to use filters instead. You can choose a different view on each device. **Use account room sections** restores the account choice and your custom headings.
 
+The settings explorer lets you replace custom headings in `RoomList.CustomSectionData` and arrange their tags in `RoomList.OrderedCustomSections`. A heading needs both a definition and a place in the order. While this device overrides either setting, changes to headings and order stay here. Moving rooms still syncs their tags.
+
 Use **Room Options** to sort rooms or show the latest message below each room name. These choices apply to this device. In the settings explorer, `RoomList.preferredSorting` accepts `"Recency"`, `"Unread"` or `"Alphabetic"`. Enter `null` to return to Latest activity.
 
 **Show all rooms in Home** includes rooms inside spaces. Set it for your account or just this device in **Sidebar** or **Preferences**. The Home menu changes the account choice and shows when this device has its own setting.

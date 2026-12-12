@@ -230,6 +230,8 @@ pub struct SettingDefaults {
     pub message_previews: Option<bool>,
     #[serde(rename = "RoomList.showSections")]
     pub show_sections: Option<bool>,
+    #[serde(flatten)]
+    pub room_sections: crate::sections::Settings,
     pub breadcrumbs: Option<bool>,
     #[serde(rename = "useCustomFontSize")]
     pub use_custom_font_size: Option<bool>,

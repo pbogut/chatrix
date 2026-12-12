@@ -381,6 +381,8 @@ pub struct Appearance {
         skip_serializing_if = "Option::is_none"
     )]
     pub show_sections: Option<bool>,
+    #[serde(flatten)]
+    pub room_sections: crate::sections::Settings,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub breadcrumbs: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1248,6 +1250,7 @@ impl Appearance {
             "roomListSort":self.room_list_sort.unwrap_or_default(),
             "showSections":self.show_sections.or(account.show_sections).or(defaults.show_sections).unwrap_or(true),
             "deviceSectionsOverride":self.show_sections.is_some(),"sectionsInherited":account.show_sections.is_none(),
+            "deviceCustomSections":self.room_sections.local(),
             "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map(|hidden| !hidden).or(defaults.show_room_activity).unwrap_or(false),
             "roomActivityInherited":self.hide_bold.is_none(),
             "threadNotificationsOnly":self.thread_notifications_only.or(defaults.thread_notifications_only).unwrap_or(true),
@@ -1282,6 +1285,10 @@ impl Appearance {
     pub fn change(directory: &Path, key: &str, value: &str) -> Result<Self> {
         let mut next = Self::load(directory)?;
         match key {
+            crate::sections::DATA | crate::sections::ORDER => {
+                next.room_sections
+                    .set(key, crate::sections::parse(key, value)?);
+            }
             "Spaces.enabledMetaSpaces" | "releaseAnnouncementData" => {
                 let flags = (!value.is_empty())
                     .then(|| serde_json::from_str(value))
@@ -1652,7 +1659,7 @@ impl Appearance {
         next.save(directory)
     }
 
-    fn save(self, directory: &Path) -> Result<Self> {
+    pub(crate) fn save(self, directory: &Path) -> Result<Self> {
         write_file(
             &directory.join("appearance.json"),
             &serde_json::to_vec(&self)?,

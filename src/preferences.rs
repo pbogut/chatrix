@@ -133,7 +133,7 @@ pub struct AccountPreferences {
     pub show_sections: Option<bool>,
     pub breadcrumbs: Option<bool>,
     pub use_custom_font_size: Option<bool>,
-    pub room_sections: Vec<crate::sections::Section>,
+    pub room_sections: crate::sections::Settings,
     pub recent_room_searches: Option<Vec<String>>,
     pub image_size: Option<ImageSize>,
     pub layout: Option<MessageLayout>,
@@ -192,7 +192,7 @@ impl AccountPreferences {
             show_sections: read("RoomList.showSections").as_bool(),
             breadcrumbs: read("breadcrumbs").as_bool(),
             use_custom_font_size: read("useCustomFontSize").as_bool(),
-            room_sections: crate::sections::ordered(content),
+            room_sections: crate::sections::Settings::from_content(content),
             recent_room_searches: content.get(RECENT_SEARCHES).filter(|v| v.is_array()).map(|_| recent_rooms(content)),
             theme: serde_json::from_value(read("theme")).ok(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
@@ -319,6 +319,7 @@ impl AccountPreferences {
             ("theme", value) => Some(json!(serde_json::from_value::<crate::appearance::Theme>(value.into())?)),
             (RECENT_SEARCHES, "") => None,
             (RECENT_SEARCHES, value) => Some(json!(room_ids(value, 10)?)),
+            (crate::sections::DATA | crate::sections::ORDER, value) => crate::sections::parse(key, value)?,
             ("Spaces.allRoomsInHome" | "Spaces.enabledMetaSpaces" | "releaseAnnouncementData", "") => None,
             ("Spaces.enabledMetaSpaces" | "releaseAnnouncementData", value) => Some(json!(serde_json::from_str::<SettingFlags>(value)?)),
             (

@@ -1,13 +1,142 @@
 use anyhow::{Context, Result, ensure};
-use matrix_sdk::{Client, Room, ruma::TransactionId};
+use matrix_sdk::{Room, ruma::TransactionId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::preferences::{AccountPreferences, save_settings, server_settings};
+use crate::preferences::server_settings;
 
 const PREFIX: &str = "element.io.section.";
-const DATA: &str = "RoomList.CustomSectionData";
-const ORDER: &str = "RoomList.OrderedCustomSections";
+pub const DATA: &str = "RoomList.CustomSectionData";
+pub const ORDER: &str = "RoomList.OrderedCustomSections";
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct Settings {
+    #[serde(
+        rename = "RoomList.CustomSectionData",
+        skip_serializing_if = "Option::is_none"
+    )]
+    data: Option<Value>,
+    #[serde(
+        rename = "RoomList.OrderedCustomSections",
+        skip_serializing_if = "Option::is_none"
+    )]
+    order: Option<Value>,
+}
+
+impl Settings {
+    pub fn from_content(content: &Map<String, Value>) -> Self {
+        Self {
+            data: content.get(DATA).filter(|v| v.is_object()).cloned(),
+            order: content.get(ORDER).filter(|v| v.is_array()).cloned(),
+        }
+    }
+
+    pub fn local(&self) -> bool {
+        self.data.is_some() || self.order.is_some()
+    }
+
+    pub fn content(&self) -> Map<String, Value> {
+        [(DATA, &self.data), (ORDER, &self.order)]
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.into(), value.clone()?)))
+            .collect()
+    }
+
+    pub fn set(&mut self, key: &str, value: Option<Value>) {
+        match key {
+            DATA => self.data = value,
+            ORDER => self.order = value,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn add_settings(&self, settings: &mut Value, account: &Self, defaults: &Self, guest: bool) {
+        for (key, kind, device, synced, config, default) in [
+            (
+                DATA,
+                "sectionData",
+                &self.data,
+                &account.data,
+                &defaults.data,
+                json!({}),
+            ),
+            (
+                ORDER,
+                "sectionOrder",
+                &self.order,
+                &account.order,
+                &defaults.order,
+                json!([]),
+            ),
+        ] {
+            settings[key] = json!({
+                "type":kind, "scopes":["device","account","config"], "default":default,
+                "device":device, "account":synced, "config":config,
+                "effective":device.as_ref().or(synced.as_ref()).or(config.as_ref()).unwrap_or(&default),
+                "locked":guest, "lockReason":"Sign in to edit custom sections.",
+            });
+        }
+    }
+
+    pub fn ordered(&self, account: &Self, defaults: &Self) -> Vec<Section> {
+        ordered(
+            self.data
+                .as_ref()
+                .or(account.data.as_ref())
+                .or(defaults.data.as_ref()),
+            self.order
+                .as_ref()
+                .or(account.order.as_ref())
+                .or(defaults.order.as_ref()),
+        )
+    }
+
+    pub fn for_edit(&self, account: &Map<String, Value>, defaults: &Self) -> Map<String, Value> {
+        let mut settings = Map::new();
+        for (key, device, config) in [
+            (DATA, &self.data, &defaults.data),
+            (ORDER, &self.order, &defaults.order),
+        ] {
+            if let Some(value) = device.as_ref().or(account.get(key)).or(config.as_ref()) {
+                settings.insert(key.into(), value.clone());
+            }
+        }
+        settings
+    }
+}
+
+pub fn parse(key: &str, value: &str) -> Result<Option<Value>> {
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let value: Value = serde_json::from_str(value)?;
+    let custom = |tag: &str| {
+        tag.strip_prefix(PREFIX)
+            .is_some_and(|id| !id.trim().is_empty())
+    };
+    if key == DATA {
+        for (tag, entry) in value.as_object().context("enter a section map")? {
+            ensure!(
+                custom(tag)
+                    && entry["tag"] == *tag
+                    && entry["name"].as_str().is_some_and(|s| !s.trim().is_empty())
+                    && entry.get("spaceId").is_none_or(Value::is_string),
+                "each section needs a matching tag, a name and an optional spaceId"
+            );
+        }
+    } else {
+        let mut seen = std::collections::HashSet::new();
+        for entry in value.as_array().context("enter a section order")? {
+            let tag = entry.as_str().context("enter section tags")?;
+            ensure!(
+                tag == "chats" || custom(tag),
+                "only custom sections and chats can move"
+            );
+            ensure!(seen.insert(tag), "duplicate section tag");
+        }
+    }
+    Ok(Some(value))
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,11 +158,10 @@ impl Section {
 
 /// Element pins Favourites and Low priority. Chats can move among custom
 /// sections and follows them when older clients omit it from the saved order.
-pub fn ordered(settings: &Map<String, Value>) -> Vec<Section> {
+fn ordered(data: Option<&Value>, order: Option<&Value>) -> Vec<Section> {
     let mut sections = vec![Section::builtin("m.favourite", "Favourites")];
-    let data = settings.get(DATA).and_then(Value::as_object);
-    for tag in settings
-        .get(ORDER)
+    let data = data.and_then(Value::as_object);
+    for tag in order
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -73,7 +201,12 @@ pub async fn room_tags(room: &Room) -> anyhow::Result<Vec<String>> {
 
 /// Read server tags before a move: a previous request can have succeeded
 /// before its sync echo, or only some of the old tags may have been removed.
-pub async fn move_room(room: &Room, tag: &str) -> Result<()> {
+pub async fn move_room(
+    room: &Room,
+    tag: &str,
+    device: &Settings,
+    defaults: &Settings,
+) -> Result<()> {
     use matrix_sdk::ruma::{
         api::client::tag::get_tags,
         events::tag::{TagInfo, TagName},
@@ -81,7 +214,11 @@ pub async fn move_room(room: &Room, tag: &str) -> Result<()> {
     let client = room.client();
     if tag.starts_with(PREFIX) {
         ensure!(
-            ordered(&server_settings(&client).await?)
+            device
+                .ordered(
+                    &Settings::from_content(&server_settings(&client).await?),
+                    defaults
+                )
                 .iter()
                 .any(|s| s.tag == tag),
             "section no longer exists"
@@ -109,14 +246,9 @@ pub async fn move_room(room: &Room, tag: &str) -> Result<()> {
     Ok(())
 }
 
-pub async fn create(
-    client: &Client,
-    name: &str,
-    space: &str,
-) -> Result<(String, AccountPreferences)> {
+pub fn create(settings: &mut Map<String, Value>, name: &str, space: &str) -> Result<String> {
     ensure!(!name.trim().is_empty(), "enter a section name");
     let tag = format!("{PREFIX}{}", TransactionId::new());
-    let mut settings = server_settings(client).await?;
     let sections = settings
         .entry(DATA)
         .or_insert_with(|| json!({}))
@@ -139,13 +271,11 @@ pub async fn create(
             order.len() - 1
         });
     order.insert(index, json!(tag));
-    save_settings(client, &settings).await?;
-    Ok((tag, AccountPreferences::from_content(&settings)))
+    Ok(tag)
 }
 
-pub async fn edit(client: &Client, tag: &str, name: Option<&str>) -> Result<AccountPreferences> {
+pub fn edit(settings: &mut Map<String, Value>, tag: &str, name: Option<&str>) -> Result<()> {
     ensure!(tag.starts_with(PREFIX), "choose a custom section");
-    let mut settings = server_settings(client).await?;
     let sections = settings
         .get_mut(DATA)
         .and_then(Value::as_object_mut)
@@ -166,13 +296,11 @@ pub async fn edit(client: &Client, tag: &str, name: Option<&str>) -> Result<Acco
                 .retain(|entry| entry != tag);
         }
     }
-    save_settings(client, &settings).await?;
-    Ok(AccountPreferences::from_content(&settings))
+    Ok(())
 }
 
-pub async fn reorder(client: &Client, source: &str, target: &str) -> Result<AccountPreferences> {
-    let mut settings = server_settings(client).await?;
-    let mut order: Vec<_> = ordered(&settings)
+pub fn reorder(settings: &mut Map<String, Value>, source: &str, target: &str) -> Result<()> {
+    let mut order: Vec<_> = ordered(settings.get(DATA), settings.get(ORDER))
         .into_iter()
         .filter(|section| section.tag == "chats" || section.space_id.is_some())
         .map(|section| section.tag)
@@ -189,9 +317,8 @@ pub async fn reorder(client: &Client, source: &str, target: &str) -> Result<Acco
         let tag = order.remove(from);
         order.insert(to, tag);
         settings.insert(ORDER.into(), json!(order));
-        save_settings(client, &settings).await?;
     }
-    Ok(AccountPreferences::from_content(&settings))
+    Ok(())
 }
 
 #[cfg(test)]
@@ -206,7 +333,7 @@ mod tests {
             DATA: { tag: {"tag": tag, "name": "Work"} },
             ORDER: [tag, "element.io.section.removed", tag, "m.lowpriority"]
         });
-        let sections = ordered(settings.as_object().unwrap());
+        let sections = ordered(settings.get(DATA), settings.get(ORDER));
         assert_eq!(
             sections.iter().map(|s| s.tag.as_str()).collect::<Vec<_>>(),
             ["m.favourite", tag, "chats", "m.lowpriority"]

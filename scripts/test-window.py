@@ -265,7 +265,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             print("Explorer after saving", key, self.accessible_controls("--text"), flush=True)
             self.run("import", "-window", self.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/setting-save-failure.png")
             raise
-        until(key + " effective choice", lambda: "Value: " + str(expected) in json.loads(self.accessible_controls("--status")))
+        def effective_choice():
+            statuses = json.loads(self.accessible_controls("--status"))
+            if isinstance(expected, (dict, list)):
+                return any(json.loads(text.removeprefix("Value: ")) == expected
+                           for text in statuses if text.startswith("Value: "))
+            return "Value: " + str(expected) in statuses
+        until(key + " effective choice", effective_choice)
         if expected_room is not None:
             until(key + " room choice", lambda: "Value in this room: " + expected_room in json.loads(self.accessible_controls("--status")))
         self.press_button("Close")

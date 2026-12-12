@@ -537,6 +537,8 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         );
         self.add_preview_settings(&mut settings, room);
+        self.appearance.room_sections.add_settings(&mut settings, &self.preferences.room_sections,
+            &self.setting_defaults.room_sections, self.guest);
         let defaults = &self.setting_defaults;
         for (key, configured) in [
             ("UIFeature.roomHistorySettings", defaults.room_history_settings),
@@ -2428,6 +2430,8 @@ impl Actor {
             }
             Command::Room(_) | Command::Message { .. } => unreachable!("dispatched separately"),
             Command::Appearance(key, value) => {
+                ensure!(!account.guest || !matches!(key.as_str(), crate::sections::DATA | crate::sections::ORDER),
+                    "sign in to edit custom sections");
                 if key == "analyticsOptIn" {
                     ensure!(!account.guest && self.handle.state.read().unwrap().analytics_host.is_some(),
                         "analytics are unavailable");
@@ -2561,7 +2565,8 @@ impl Actor {
                 self.replace_visits(client, &value).await?;
             }
             Command::AccountPreference(key, value) => {
-                ensure!(!account.guest || key != crate::preferences::RECENT_SEARCHES, "sign in to edit recent searches");
+                ensure!(!account.guest || !matches!(key.as_str(), crate::preferences::RECENT_SEARCHES | crate::sections::DATA | crate::sections::ORDER),
+                    "sign in to edit account settings");
                 if key == "deviceClientInformationOptIn" {
                     ensure!(!account.guest && self.handle.state.read().unwrap().analytics_host.is_some(),
                         "session recording is unavailable");

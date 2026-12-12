@@ -95,7 +95,7 @@ export default class Rooms extends View {
       if (this.sectionForm === form) this.sectionForm = null;
     });
   }
-  roomOptions(colors, previews, sort, sections, showSections) {
+  roomOptions(colors, previews, sort, sections, showSections, deviceCustomSections) {
     const previewLabel = "Show message previews: " + (previews ? "on" : "off");
     const allCollapsed = sections.length && sections.every(section => this.collapsed.has(section.key));
     const option = (id, title, active, action) => Button.new(id).accessibility_label(title)
@@ -117,6 +117,7 @@ export default class Rooms extends View {
           ([order, title]) => option(order, title, sort === order, () => setRoomListSort(order))))
         .child(div().font_semibold().child("Appearance"))
         .child(option("toggle-previews", previewLabel, previews, () => setRoomListMessagePreviews(!previews)))
+        .when(showSections && deviceCustomSections, el => el.child(div().child("Section edits stay on this device. Room moves sync.")))
         .when(showSections, el => el.child(option("new-section", "New section", false, () => this.newSection(null))))
         .when(sections.filter(section => section.custom || section.tag === "chats").length > 1, el => el.child(option("reorder-sections", "Reorder sections", false, () => {
           this.reordering = {space:selectedSpace()};
@@ -335,7 +336,7 @@ export default class Rooms extends View {
   }
   render(cx) {
     const joined = rooms();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, developerMode } = presentation();
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, deviceCustomSections, developerMode } = presentation();
     if (showSections !== this.showSections) {
       this.filter = "";
       this.collapsed.clear();
@@ -745,7 +746,7 @@ export default class Rooms extends View {
           .child(chip("Leave space", false, cx => { this.spaceMenu = null; cx.notify(); openRoomSettings(space.id, "leave"); }, "Leave " + space.name))))
         : div().flex_1().font_semibold().child(group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
           : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms"))
-      .child(this.roomOptions(colors, messagePreviews, roomListSort, sections, showSections))
+      .child(this.roomOptions(colors, messagePreviews, roomListSort, sections, showSections, deviceCustomSections))
       .child(div().id("directory").cursor_pointer().text_size(13).text_color(colors.accent)
          .on_click(() => { this.confirm = null; showRoomListPage("directory"); })
        .child(invites ? `Manage (${invites})` : "Manage")))

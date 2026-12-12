@@ -643,7 +643,8 @@ pub fn chat(
                 "roomListPage" => json!(s.room_list_page),
                 "linkedRoomPreviewUpdate" => json!(s.preview_update),
                 "roomCreationPolicy" => json!(s.room_creation),
-                "roomListSections" => json!(s.preferences.room_sections),
+                "roomListSections" => json!(s.appearance.room_sections.ordered(
+                    &s.preferences.room_sections, &s.setting_defaults.room_sections)),
                 "recentRoomSearches" => json!(s.preferences.recent_room_searches.as_deref().unwrap_or_default()),
                 "recentlyViewedRooms" => json!(s.viewed_rooms()),
                 "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),

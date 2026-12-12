@@ -13,6 +13,8 @@ declare module "chatrix" {
     ircDisplayNameWidth: number;
     surroundWith: boolean; surroundWithInherited: boolean;
     showSections: boolean; deviceSectionsOverride: boolean; sectionsInherited: boolean;
+    /** Edits to custom headings and order stay here while either has a device override. */
+    deviceCustomSections: boolean;
     showRoomActivity: boolean; roomActivityInherited: boolean;
     threadNotificationsOnly: boolean; threadActivityInherited: boolean;
     timestampsInherited: boolean; twelveHourInherited: boolean;
@@ -149,16 +151,16 @@ declare module "chatrix" {
   /** Joined rooms with failed sends on this device. Rust restores parked sends and observes retries/cancellation. */
   export function failedSendRooms(): string[];
   export interface RoomListSection { tag: string; name: string; spaceId: string | null }
-  /** Ordered account sections, including Favourites, Chats, and Low priority. */
+  /** Effective sections, including Favourites, Chats, and Low priority. */
   export function roomListSections(): RoomListSection[];
-  /** Create an account section in this space and return its Matrix tag. */
+  /** Create a heading and return its tag. Heading edits sync unless presentation().deviceCustomSections is true. */
   export function createRoomListSection(name: string, spaceId: string): Promise<string>;
   export function renameRoomListSection(tag: string, name: string): Promise<void>;
   /** Remove a custom heading without leaving its rooms. */
   export function removeRoomListSection(tag: string): Promise<void>;
   /** Move a custom section or Chats to the position of another unpinned section. */
   export function reorderRoomListSection(sourceTag: string, targetTag: string): Promise<void>;
-  /** Move a joined room to a section, or back to "chats". Preserves unrelated tags. */
+  /** Move a joined room to a section, or back to "chats". Room tags always sync. Preserves unrelated tags. */
   export function moveRoomToSection(roomId: string, tag: string): Promise<void>;
   export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string} | {spacePreferences: string}
     | {spaceContents: string} | {inviteTo: string} | {createRoomIn: string} | {createSpaceIn: string}
