@@ -18,6 +18,16 @@ pub struct SpacePeople {
 }
 
 impl SpacePeople {
+    pub(super) fn setting(space: Option<&Self>, fallback: bool) -> Value {
+        serde_json::json!({
+            "type":"boolean", "scopes":["personal"], "default":true, "global":fallback,
+            "personal":space.filter(|s| !s.inherited).map(|s| s.enabled),
+            "effective":space.map_or(fallback, |s| s.enabled),
+            "locked":space.is_none(),
+            "lockReason":"Open a joined space's timeline to edit its People preference.",
+        })
+    }
+
     pub(super) async fn read(
         room: &Room,
         default: bool,

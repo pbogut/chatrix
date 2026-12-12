@@ -213,6 +213,37 @@ def chatrix(alice, until, open_element):
     with urlopen(Request(os.environ["CHATRIX_TEST_SERVER"] + path, headers={"Authorization":"Bearer " + session["access_token"]})) as result:
         assert json.load(result) == {"other":{"keep":True}}
     print("PASS: People is private to the account in each space. The reset kept other room settings and the open draft.", flush=True)
+    alice.enable_device_tools()
+    key = "Spaces.showPeopleInSpace"
+    alice.press_button("Quick settings")
+    alice.press_button("Developer tools")
+    alice.press_button("Settings explorer")
+    alice.press_button(key)
+    alice.button_bounds("Back to settings list")
+    assert not any(b.startswith("Edit ") for b in json.loads(alice.accessible_controls()))
+    alice.press_button("Close")
+    x, y, w, h = alice.button_bounds("Lab")
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
+    alice.press_button("View timeline for Lab")
+    alice.button_bounds("Room info: Lab")
+    def edit_people(value, expected):
+        scope = "Your account in this room"
+        alice.edit_setting(key, scope, value, "true", editors=(scope,), expected_room=expected)
+    edit_people(False, "false")
+    until("explorer hid nested DM in Lab", lambda: not visible_dm())
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.button_bounds("Room info: Lab")
+    assert not visible_dm()
+    edit_people(None, "true")
+    until("explorer reset revealed nested DM", visible_dm)
+    with urlopen(Request(os.environ["CHATRIX_TEST_SERVER"] + path,
+                         headers={"Authorization":"Bearer " + alice.session()["session"]["access_token"]})) as result:
+        assert json.load(result) == {"other":{"keep":True}}
+    alice.press_button("Encrypted workshop")
+    alice.see("SpaceDraft", left=440)
+    print("PASS: a regular room locked People. Lab's timeline offered only the personal editor. Its override hid the nested DM across restart and null restored it without losing the workshop draft or other space settings.", flush=True)
     public_selection = json.loads(selection.read_text())
     for restart in (False, True):
         if restart:

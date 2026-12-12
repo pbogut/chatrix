@@ -551,8 +551,11 @@ impl State {
                 "device":device, "effective":effective,
             });
         }
-        settings["ircDisplayNameWidth"] = self.appearance.irc_width_setting(
-            room.filter(|id| self.rooms.iter().any(|r| r.id == *id)),
+        let inspected = room.and_then(|id| self.rooms.iter().find(|r| r.id == id));
+        settings["ircDisplayNameWidth"] = self.appearance.irc_width_setting(inspected.map(|r| r.id.as_str()));
+        settings["Spaces.showPeopleInSpace"] = space_people::SpacePeople::setting(
+            inspected.and_then(|r| r.space_people.as_ref()),
+            self.setting_defaults.show_people_in_space.unwrap_or(true),
         );
         settings["crawlerSleepTime"] = json!({
             "type":"integer", "minimum":0, "maximum":u32::MAX, "scopes":["device"],

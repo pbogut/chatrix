@@ -1921,6 +1921,9 @@ pub fn account(
                     require_open: false,
                 },
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
+                "spacePeople" => Command::Room(RoomAction::SpacePeople(
+                    arg(1)?, if args.len() > 2 { Some(args.boolean(2)?) } else { None },
+                )),
                 "analyticsConsent" => Command::SetAnalyticsConsent {
                     device: arg(2)?, enabled: args.boolean(1)?, prompt: analytics_prompt,
                 },

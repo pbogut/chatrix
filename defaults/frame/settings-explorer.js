@@ -51,6 +51,7 @@ const settings = [
   ["RoomList.preferredSorting", "RoomList.preferredSorting"],
   ["RoomList.showMessagePreview", "RoomList.showMessagePreview"],
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
+  ["Spaces.showPeopleInSpace", "Spaces.showPeopleInSpace"],
   ["developerMode", "developerMode"],
   ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
   ["integrationProvisioning", "integrationProvisioning"],
@@ -133,6 +134,9 @@ export class SettingsExplorer {
           else await perform("desktopNotifications", name, value);
         } else if (name === "integrationProvisioning") {
           await perform(name, stored);
+        } else if (name === "Spaces.showPeopleInSpace") {
+          if (value === null) await perform("spacePeople", this.room);
+          else await perform("spacePeople", this.room, value);
         } else if (name === "systemFont") {
           await perform("appearance", key, JSON.stringify(value));
         } else if (definition) {

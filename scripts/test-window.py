@@ -243,7 +243,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def edit_device_only(self, key, value, expected, invalid=None, error_word="listed"):
         self.edit_setting(key, "Device", value, expected, ("Device",), invalid, error_word)
 
-    def edit_setting(self, key, scope, value, expected, editors=("Device", "Account"), invalid=None, error_word="listed"):
+    def edit_setting(self, key, scope, value, expected, editors=("Device", "Account"), invalid=None, error_word="listed", expected_room=None):
         self.press_button("Quick settings")
         self.press_button("Developer tools")
         self.press_button("Settings explorer")
@@ -266,6 +266,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             self.run("import", "-window", self.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/setting-save-failure.png")
             raise
         until(key + " effective choice", lambda: "Value: " + str(expected) in json.loads(self.accessible_controls("--status")))
+        if expected_room is not None:
+            until(key + " room choice", lambda: "Value in this room: " + expected_room in json.loads(self.accessible_controls("--status")))
         self.press_button("Close")
 
     def open_room_threads(self):
