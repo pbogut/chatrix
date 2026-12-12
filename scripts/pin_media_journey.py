@@ -145,6 +145,7 @@ def run(app, server, root, until):
     def scroll_to_video():
         app.xdo("mousemove", "--window", app.window, 975, 390, "click", "--repeat", 10, "--delay", 25, 5)
         app.button_bounds("Play video: Bay.webm", 800, 1120)
+        app.xdo("mousemove", "--window", app.window, 1, 1)
 
     def poster():
         return app.color_area((54, 80, 171), "320x600+800+64") == 30000
@@ -173,8 +174,10 @@ def run(app, server, root, until):
         pixels = subprocess.check_output(["import", "-window", app.window, "-crop", "320x600+800+64",
                                           "-depth", "8", "rgb:-"], env=app.env)
         return sum(r > 230 and g > 230 and b < 20 for r, g, b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
-    until("200 by 150 silent video", lambda: yellow() == 30000)
-    app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "pin-video.png"))
+    try:
+        until("200 by 150 silent video", lambda: yellow() == 30000)
+    finally:
+        app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "pin-video.png"))
     assert not player() and not app.audio_capture.exists()
     autoplay("Use account video autoplay", "Autoplay videos on this device: off")
     scroll_to_video()
