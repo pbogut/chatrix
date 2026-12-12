@@ -11,7 +11,7 @@ def element(page, stickers):
     from playwright.sync_api import expect
     composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
     composer.fill("/devtools")
-    composer.press("Enter")
+    page.locator(".mx_MessageComposer_sendMessage").first.click()
     page.get_by_text("Settings explorer", exact=True).click()
     key = "MessageComposerInput.showStickersButton" if stickers else "MessageComposerInput.showPollsButton"
     page.locator(".mx_DevTools_SettingsExplorer input").fill(key)
@@ -61,13 +61,15 @@ def chatrix(app, server, until, open_element, root, stickers):
     if not stickers:
         # Collapse rooms so the right panel's half-width limit exceeds 400 px.
         app.xdo("mousemove", "--window", app.window, 437, 360, "click", "--repeat", 2, 1)
-        until("rooms collapsed", lambda: json.loads(app.accessible_controls("--splitter-bounds", "Resize rooms"))[2] == 14)
+        def divider(name, field):
+            bounds = app.accessible_controls("--splitter-bounds", "Resize " + name).strip()
+            return json.loads(bounds)[field] if bounds else None
+        until("rooms collapsed", lambda: divider("rooms", 2) == 14)
         previous = 320
         for width in (401, 405, 400, 320):
             app.xdo("mousemove", "--window", app.window, 1122 - previous, 360, "mousedown", 1,
                     "mousemove", "--window", app.window, 1122 - width, 360, "mouseup", 1)
-            until(f"thread panel width {width}", lambda:
-                  json.loads(app.accessible_controls("--splitter-bounds", "Resize members"))[0] == 1120 - width)
+            until(f"thread panel width {width}", lambda: divider("members", 0) == 1120 - width)
             until(f"thread upload visibility at {width} px", lambda:
                   ("Attach a file to thread" in json.loads(app.accessible_controls())) == (width > 400))
             previous = width
