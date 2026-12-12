@@ -424,6 +424,8 @@ Turn on **Labs > New ways to ignore people** to open **Ignored users** in settin
 
 The globe beside a room name means anyone can join. In encrypted rooms, a clock means new members can see history and a person icon means anyone can see history. Hover over an icon to read its label.
 
+In a direct chat, a green shield means the contact and their sessions are verified. A red warning appears if a verified contact changes identity or has an untrusted session. These icons describe who you verified. Check the composer for whether messages are encrypted.
+
 Choose **Search** in the room header to find text in loaded messages, including decrypted messages while offline. **Search earlier messages** loads another page of history. Select a result to read it in the timeline without losing your draft.
 
 Choose **Search all rooms**, type a phrase and press Enter to search the homeserver and this device. The list includes encrypted messages that this device has indexed. Each match shows its room and the messages beside it when available. Choose a message to open it in the conversation.

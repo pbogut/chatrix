@@ -66,7 +66,7 @@ declare module "chatrix" {
     lowBandwidth: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; imageSizeInherited: boolean; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
-    colors: Record<"background" | "panel" | "rail" | "railTile" | "listText" | "listMuted" | "text" | "link" | "muted" | "border" | "field" | "eventCard" | "selected" | "messageHighlight" | "readMarker" | "accent" | "brand" | "critical" | "activityDot" | "notificationBadge" | "highlightBadge" | "button" | "buttonText" | "infoIcon" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
+    colors: Record<"background" | "panel" | "rail" | "railTile" | "listText" | "listMuted" | "text" | "link" | "muted" | "border" | "field" | "eventCard" | "selected" | "messageHighlight" | "readMarker" | "accent" | "brand" | "critical" | "activityDot" | "notificationBadge" | "highlightBadge" | "button" | "buttonText" | "infoIcon" | "verifiedIcon" | "untrustedIcon" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
   /** Format epoch milliseconds using the device clock. date is ISO; dayLabel uses the application language and deployment's relative date preference. */
@@ -291,6 +291,8 @@ declare module "chatrix" {
   export function selectedRoom(): string;
   /** Current room encryption, or null until known. */
   export function selectedRoomEncrypted(): boolean | null;
+  /** Identity and device trust for the selected DM. Independent of message encryption. */
+  export function selectedDmTrust(): "verified" | "untrusted" | null;
   /** Show Home. The selected room becomes empty; its draft remains saved. */
   export function openHome(): void;
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */

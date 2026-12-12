@@ -12,6 +12,25 @@ def open_settings(app):
     app.see("Encryption", buttons=True)
 
 
+def open_dm(app):
+    app.xdo("key", "ctrl+k")
+    app.see("Jump", left=300)
+    app.xdo("type", "Workshop DM")
+    app.xdo("key", "Return")
+    app.button_bounds("Room info: Workshop DM")
+
+
+def check_trust(app, label, until):
+    other = "Untrusted" if label == "Verified" else "Verified"
+    rect = until(f"{app.name}: {label} in DM header",
+                 lambda: app.accessible_controls("--image-bounds", label).strip())
+    x, y, w, h = json.loads(rect)
+    assert (w, h) == (16, 16) and y < 48 and x > 440, rect
+    assert not app.accessible_controls("--image-bounds", other).strip()
+    color = (18, 154, 120) if label == "Verified" else (253, 62, 60)
+    until("visible " + label, lambda: app.text_ink(color, f"16x16+{x}+{y}"))
+
+
 def enable_recovery(app, password="chatrix-test-password"):
     open_settings(app)
     app.click("Encryption", buttons=True)
@@ -87,6 +106,8 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     def signed_by_bob():
         return peer_keys()["master_keys"][owner].get("signatures", {}).get("@bob:chatrix.test", {})
     until("Bob signed Alice's original identity", signed_by_bob)
+    open_dm(bob)
+    check_trust(bob, "Verified", until)
     alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.see("Coriander", left=440)
@@ -124,6 +145,7 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
                 and device_signatures.keys() & signing["keys"].keys())
     until("Bob sees the replacement identity signing Alice's device", replacement_signed_device)
     assert not signed_by_bob()
+    check_trust(bob, "Untrusted", until)
     assert not default_key() and account_api("room_keys/version") is None
     assert account_api("user/%40alice%3Achatrix.test/account_data/org.matrix.msc3814") == {"encrypted":{}}
     scroll(False)
@@ -142,5 +164,7 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     alice.open_room_people()
     verify_peers(alice, bob, until)
     until("Bob signed the replacement identity", signed_by_bob)
+    check_trust(bob, "Verified", until)
+    print("PASS: Bob's open DM changed from Verified to Untrusted after Alice reset her identity. A fresh comparison restored Verified.", flush=True)
     print("PASS: Bob's signature on the retired identity did not carry over. A new SAS comparison signed Alice's replacement master key.", flush=True)
     print("PASS: cancelling both reset warnings kept the identity and backup. Bob saw a new master key and the same device signed by the replacement identity. The old recovery key failed and local history survived restart.", flush=True)

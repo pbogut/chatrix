@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { translator } from "./language.js";
-import { roomListPage } from "chatrix";
+import { roomListPage, selectedDmTrust } from "chatrix";
 import { rooms, members, selectedRoom, presentation, roomPanel, hasRoomPanel, showRoomPanel, closeRoomPanel, openRoomSettings, roomSearchOpen, showRoomSearch, threadActivity } from "chatrix";
 
 export default class Header extends View {
@@ -26,13 +26,16 @@ export default class Header extends View {
       .bg(active ? colors.selected : colors.panel).hover(el => el.bg(colors.field))
       .text_color(active ? colors.text : colors.muted).on_click(action)
       .child(svg("shipped/icons/" + icon + ".svg").w(20).h(20));
-    const indicator = (icon, label) => div().id("room-" + icon).role("image")
-      .accessibility_label(t(label)).tooltip(t(label)).w(16).h(16).flex_none().text_color(colors.infoIcon)
+    const indicator = (icon, label, color = colors.infoIcon) => div().id("room-" + icon).role("image")
+      .accessibility_label(t(label)).tooltip(t(label)).w(16).h(16).flex_none().text_color(color)
       .child(svg("shipped/icons/" + icon + ".svg").w(16).h(16));
+    const trust = room?.direct ? selectedDmTrust() : null;
     const history = room?.access.encrypted ? room.access.history : null;
     const heading = h_flex().items_center().gap(6).min_w(0)
       .child(div().min_w(0).truncate().font_semibold().child(room?.name ?? t("Choose a room")))
       .when(!room?.direct && room?.access.join === "public", el => el.child(indicator("public", "Public room")))
+      .when(trust === "verified", el => el.child(indicator("verified", "Verified", colors.verifiedIcon)))
+      .when(trust === "untrusted", el => el.child(indicator("alert", "Untrusted", colors.untrustedIcon)))
       .when(history === "shared", el => el.child(indicator("history", "New members see history")))
       .when(history === "world_readable", el => el.child(indicator("profile", "Anyone can see history")));
     const title = v_flex().min_w(0).child(heading)

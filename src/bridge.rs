@@ -558,6 +558,7 @@ pub fn chat(
         "typingUsers",
         "selectedRoom",
         "selectedRoomEncrypted",
+        "selectedDmTrust",
         "composerDraft",
         "messageEditDraft",
         "composerDraftError",
@@ -707,6 +708,7 @@ pub fn chat(
                         .collect::<Vec<_>>())
                 }
                 "selectedRoom" => json!(s.selection.room),
+                "selectedDmTrust" => json!(s.dm_trust),
                 "selectedRoomEncrypted" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
                     .and_then(|r| r.access.encrypted)),
                 "roomNotificationMode" => {

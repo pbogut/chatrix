@@ -92,6 +92,8 @@ const polish = {
   "Public room":"Pokój publiczny",
   "New members see history":"Nowi uczestnicy widzą historię",
   "Anyone can see history":"Każdy może zobaczyć historię",
+  "Verified":"Zweryfikowano",
+  "Untrusted":"Niezaufane",
   "Open room settings":"Otwórz ustawienia pokoju",
   "Choose a room":"Wybierz pokój",
   "Search this room":"Szukaj w tym pokoju",

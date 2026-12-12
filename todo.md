@@ -436,6 +436,8 @@ The header uses named icon buttons for Search, Threads and Room info. `--accessi
 
 `--room-settings` checks that Bob sees Alice change the join rule and history visibility independently. `--visual` compares the size and colour of the shared-history icon beside the encrypted room name.
 
+`--identity` checks the DM shield before and after an identity reset and a fresh verification. `--recipients` checks that a verified contact's new unsigned session replaces the shield with a warning and that the group header has neither icon.
+
 `--visual` checks that both clients show "alice invited bob" and that Chatrix aligns the invitation with the creator. `--reference` expands and collapses the creation summary beside People, then checks the encryption and history badges in Room info. `--moderation` checks the visible removal, ban, unban and invitation withdrawal notices and their stored reasons. All six `--membership-events` checks passed, including independent resets and a second device.
 
 Ban notices hide the affected name until the reader selects "a user". The reason stays visible. Selecting the name hides it again. Each ban has its own reveal state, which clears on changing rooms or loading a different timeline.

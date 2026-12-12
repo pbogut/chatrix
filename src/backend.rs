@@ -5,6 +5,7 @@ mod recent_emoji;
 mod bridges;
 mod dehydration;
 mod directory;
+mod dm_trust;
 mod drafts;
 mod session_reminders;
 pub use session_reminders::SessionReminder;
@@ -347,6 +348,7 @@ pub struct State {
     pub other_rooms: Vec<OtherRoom>,
     pub selection: Selection,
     pub members: Vec<Member>,
+    pub dm_trust: Option<dm_trust::Trust>,
     pub typing_users: std::collections::HashMap<
         matrix_sdk::ruma::OwnedRoomId,
         Vec<matrix_sdk::ruma::OwnedUserId>,
@@ -729,6 +731,7 @@ enum Event {
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
     Synced(String, bool),
+    TrustChanged(String),
     LatestRelease(String, Option<crate::updates::Update>),
     VisitsSaved(String, Vec<String>, Result<Vec<String>>),
     SpaceMembers(String),
@@ -1268,6 +1271,15 @@ impl Actor {
                     }
                     self.synced(changed).await
                 }
+                Event::TrustChanged(device) if self.matches(&device) => {
+                    if let Some(active) = &self.active {
+                        let trust = dm_trust::read(active.timeline.room()).await.unwrap_or_default();
+                        if self.handle.state.read().unwrap().dm_trust != trust {
+                            self.handle.edit(|s| s.dm_trust = trust);
+                        }
+                    }
+                    Ok(())
+                }
                 Event::VisitsSaved(device, visits, result) if self.matches(&device) => self.visits_saved(visits, result),
                 Event::LatestRelease(device, update) if self.matches(&device) => {
                     let visible = update.filter(|u| !crate::updates::deferred(&self.data, &u.version));
@@ -1722,8 +1734,13 @@ impl Actor {
             let mut retry_client_info = None;
             let client_info_event = crate::session::client_information::event_type(&device);
             let mut updates = client.room_info_notable_update_receiver();
+            let mut trust_changes = dm_trust::changes(&client).await;
             loop {
                 let response = tokio::select! {
+                    Some(()) = trust_changes.next() => {
+                        let _ = tx.send(Event::TrustChanged(device.clone()));
+                        continue;
+                    }
                     update = send_updates.recv() => {
                         match update {
                             Ok(update) => {
@@ -3761,8 +3778,10 @@ impl Actor {
             Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?, widgets))
         };
         let read_marker = navigation::ReadMarker::load(&room).await;
+        let trust = dm_trust::read(&room).await.unwrap_or_default();
         self.active = None;
         self.handle.edit(|s| {
+            s.dm_trust = trust;
             s.read_marker = read_marker;
             s.context_profiles = profiles;
             // Building the timeline resolves missing encryption state. A quiet
@@ -4106,8 +4125,10 @@ impl Actor {
                     let read_marker = navigation::ReadMarker::load(room).await;
                     let visibility = timeline_filter::RoomVisibility::read(room).await?;
                     let people = members(room, &self.handle.media).await?;
+                    let trust = dm_trust::read(room).await.unwrap_or_default();
                     let widgets = widgets::list(room, &self.deployment, &self.handle).await?;
                     self.handle.edit(|s| {
+                        s.dm_trust = trust;
                         s.read_marker = read_marker;
                         s.room_widgets = widgets;
                         s.update_managed_widgets(&self.deployment.integration_manager);
@@ -4163,6 +4184,7 @@ impl Actor {
             s.timeline_rows_mut().clear();
             s.pinned_rows.clear();
             s.members.clear();
+            s.dm_trust = None;
         });
     }
 }

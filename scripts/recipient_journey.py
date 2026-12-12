@@ -3,7 +3,7 @@ import os
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from identity_journey import enable_recovery, open_settings, scroll_settings, verify_peers
+from identity_journey import check_trust, enable_recovery, open_dm, open_settings, scroll_settings, verify_peers
 
 
 def recipients(alice, desktop, room, until):
@@ -17,13 +17,25 @@ def recipients(alice, desktop, room, until):
     bob.login()
     for app in (alice, bob):
         enable_recovery(app)
+    open_dm(alice)
+    for label in ("Verified", "Untrusted"):
+        assert not alice.accessible_controls("--image-bounds", label).strip()
+    alice.all_rooms()
+    alice.click("Encrypted", left=70, right=438)
+    alice.open_room_people()
     verify_peers(alice, bob, until)
+    open_dm(alice)
+    check_trust(alice, "Verified", until)
+    assert "Messages in this room are not end-to-end encrypted" in json.loads(alice.accessible_controls("--status"))
     other = desktop("unverified")
     other.login("bob")
-    # Contact verification opens its DM. Return explicitly to the encrypted room.
+    check_trust(alice, "Untrusted", until)
     alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     until("encrypted workshop selected", lambda: alice.selected() == room)
+    alice.button_bounds("Room info: Encrypted workshop")
+    assert not alice.accessible_controls("--image-bounds", "Untrusted").strip()
+    print("PASS: the unencrypted DM showed no trust icon before verification, then Verified alongside its encryption warning. Bob's new session changed it to Untrusted. The group had no DM icon.", flush=True)
     device = alice.session()["session"]["device_id"]
     alice.send("Marjoram")
     for app in (bob, other):
