@@ -493,7 +493,8 @@ async fn check_profiles(alice: &Backend, bob: &Backend, room: &str) -> Result<()
         ))
         .await?;
     wait(bob, "updated member avatar and name", |s| {
-        s.members.iter().any(|m| {
+        s.members.iter().any(|member| {
+            let m = &member.person;
             m.id == id
                 && m.name == "Alice Workshop"
                 && m.avatar
@@ -511,7 +512,7 @@ async fn check_profiles(alice: &Backend, bob: &Backend, room: &str) -> Result<()
     wait(bob, "room-specific name", |s| {
         s.members
             .iter()
-            .any(|m| m.id == id && m.name == "Workshop Host")
+            .any(|m| m.person.id == id && m.person.name == "Workshop Host")
     })
     .await?;
     ensure!(
@@ -829,6 +830,7 @@ async fn live_matrix() -> Result<()> {
         let bob = s
             .members
             .iter()
+            .map(|member| &member.person)
             .find(|m| m.id == "@bob:chatrix.test")
             .and_then(|m| m.avatar.as_ref());
         bob.is_some()

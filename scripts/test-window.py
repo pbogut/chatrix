@@ -1643,6 +1643,33 @@ with ExitStack() as cleanup:
         alice.see("Calendula", left=440)
         alice.press_button("Send message")
         bob.see("Calendula", left=440)
+        powers_url = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/state/m.room.power_levels"
+        def powers(content=None):
+            headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
+            with urlopen(Request(powers_url, headers=headers, method="GET" if content is None else "PUT",
+                                 data=None if content is None else json.dumps(content).encode())) as response:
+                return json.load(response)
+        original = powers()
+        def roles():
+            return set(json.loads(bob.accessible_controls("--status")))
+        assert "alice: Owner" in roles(), roles()
+        for level, role, enabled in ((75, "Moderator", "false"), (100, "Admin", "true")):
+            powers({**original, "invite":100, "users":{**original.get("users", {}), "@bob:chatrix.test":level}})
+            until("Bob became " + role, lambda: "bob: " + role in roles())
+            until("Invite reflects Bob's permissions", lambda: bob.accessible_controls("--can-press", "Invite").strip() == enabled)
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-" + role + ".png")
+        bob.press_button("Invite")
+        x, y, _, _ = bob.button_bounds("Find people", 800, 1120)
+        bob.xdo("mousemove", "--window", bob.window, x + 24, y - 22, "click", 1, "type", "@charlie:chatrix.test")
+        bob.button_bounds("Send invitation")
+        powers({**original, "invite":100})
+        until("revoked permission in the open form", lambda: "Send invitation" not in json.loads(bob.accessible_controls()))
+        bob.see("cannot", left=800)
+        bob.press_button("Close")
+        until("disabled Invite after demotion", lambda: bob.accessible_controls("--can-press", "Invite").strip() == "false")
+        until("removed Bob's badge", lambda: not {"bob: Moderator", "bob: Admin"}.intersection(roles()))
+        powers(original)
+        print("PASS: People kept Alice's Owner label. Bob's custom level 75 showed Moderator with Invite disabled. At 100 he saw Admin and could invite. Demoting him removed Send invitation from the open form and cleared his badge.", flush=True)
         alice.click("DM", left=70, right=438)
         until("DM header", lambda: "Room info: Workshop DM" in json.loads(alice.accessible_controls()))
         assert "2 members" not in json.loads(alice.accessible_controls())

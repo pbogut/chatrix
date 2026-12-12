@@ -1134,10 +1134,11 @@ export default class Members extends View {
     }
     const query = this.search.value().trim().toLowerCase();
     const candidates = new Map(people.map(p => [p.id, p]));
+    // Keep room-specific names, pictures and roles when the directory also finds a member.
+    for (const p of this.results ?? []) if (!candidates.has(p.id)) candidates.set(p.id, p);
     if (query) for (const id of Object.keys(contacts())) {
       if (!candidates.has(id)) candidates.set(id, {id, name: id});
     }
-    for (const p of this.results ?? []) candidates.set(p.id, p);
     const resultIds = new Set((this.results ?? []).map(p => p.id));
     const visible = [...candidates.values()].filter(p => resultIds.has(p.id) ||
       [p.id, p.name, contactLabel(p.id) ?? ""].some(value => value.toLowerCase().includes(query)));
@@ -1167,7 +1168,12 @@ export default class Members extends View {
             .border_b(1).border_color(colors.border).cursor_pointer()
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
             .child(avatar(p.avatar, name, p.id, 32).id("picture").tooltip(p.id))
-            .child(div().min_w(0).truncate().font_medium().text_size(15 + fontDelta).child(name));
+            .child(div().flex_1().min_w(0).truncate().font_medium().text_size(15 + fontDelta).child(name))
+            .when(!!p.role, el => {
+              const role = t({owner:"Owner", admin:"Admin", moderator:"Moderator"}[p.role]);
+              return el.child(div().flex_none().role("status").accessibility_label(`${name}: ${role}`)
+                .text_color(colors.muted).text_size(13 + fontDelta).child(role));
+            });
         }, {scrollTo:this.memberFocus.is_focused() ? cursor : null}).size_full()
           .on_item_click((id, cx) => {
             this.focusedMember = id;

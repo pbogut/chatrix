@@ -55,6 +55,7 @@ impl State {
                 MatrixId::User(id) => self
                     .members
                     .iter()
+                    .map(|member| &member.person)
                     .find(|m| m.id == id.as_str())
                     .and_then(|m| m.avatar.as_deref()),
                 MatrixId::Room(id) => {

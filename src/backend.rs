@@ -202,6 +202,12 @@ pub struct Member {
     pub name: String,
     pub avatar: Option<String>,
 }
+#[derive(Clone, PartialEq, Serialize)]
+pub struct RoomMember {
+    #[serde(flatten)]
+    pub person: Member,
+    pub role: Option<&'static str>,
+}
 #[derive(Clone, Serialize)]
 struct MembershipNotice {
     kind: &'static str,
@@ -380,7 +386,7 @@ pub struct State {
     pub send_failures: send_failures::SendFailures,
     pub other_rooms: Vec<OtherRoom>,
     pub selection: Selection,
-    pub members: Vec<Member>,
+    pub members: Vec<RoomMember>,
     pub dm_trust: Option<dm_trust::Trust>,
     pub typing_users: std::collections::HashMap<
         matrix_sdk::ruma::OwnedRoomId,
@@ -4461,20 +4467,30 @@ impl Actor {
     }
 }
 
-async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result<Vec<Member>> {
+async fn members(room: &matrix_sdk::Room, media: &crate::media::Media) -> Result<Vec<RoomMember>> {
+    use matrix_sdk::ruma::events::room::power_levels::UserPowerLevel;
+
     // A cold member list makes an SDK HTTP request. Poll it on its own stack:
     // following an event link after joining already nests several room operations.
     let room = room.clone();
     let members = tokio::spawn(async move { room.members(RoomMemberships::JOIN).await }).await??;
     let mut result: Vec<_> = members
         .into_iter()
-        .map(|m| Member {
-            avatar: media.avatar(m.avatar_url().map(ToOwned::to_owned)),
-            id: m.user_id().to_string(),
-            name: m.name().to_owned(),
+        .map(|m| RoomMember {
+            person: Member {
+                avatar: media.avatar(m.avatar_url().map(ToOwned::to_owned)),
+                id: m.user_id().to_string(),
+                name: m.name().to_owned(),
+            },
+            role: match m.power_level() {
+                UserPowerLevel::Infinite => Some("owner"),
+                UserPowerLevel::Int(level) if i64::from(level) >= 100 => Some("admin"),
+                UserPowerLevel::Int(level) if i64::from(level) >= 50 => Some("moderator"),
+                _ => None,
+            },
         })
         .collect();
-    result.sort_by(|a, b| a.name.cmp(&b.name));
+    result.sort_by(|a, b| a.person.name.cmp(&b.person.name));
     Ok(result)
 }
 impl Row {

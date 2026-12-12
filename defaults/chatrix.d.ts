@@ -431,7 +431,9 @@ declare module "chatrix" {
    * The visible composer receives focus-chat. selectSpace() only changes the room-list group. */
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
-  export function members(limit?: number): Member[];
+  /** Role labels describe the selected room. Use the room's can* flags for permissions. */
+  export interface RoomMember extends Member { role: "owner" | "admin" | "moderator" | null }
+  export function members(limit?: number): RoomMember[];
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;
   export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean; timezone: string | null }

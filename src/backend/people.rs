@@ -87,6 +87,7 @@ impl Actor {
                     .unwrap()
                     .members
                     .iter()
+                    .map(|member| &member.person)
                     .find(|p| p.id == id)
                     .cloned();
                 let mut shared = Vec::new();
