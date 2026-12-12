@@ -7400,7 +7400,8 @@ with ExitStack() as cleanup:
                 def open_download():
                     caption = bob.see(label, left=440)
                     bob.xdo("mousemove", "--window", bob.window, int(caption["left"])+4, int(caption["top"])+4, "click", 3)
-                    bob.click("Download", buttons=True)
+                    bob.button_bounds("Copy link")
+                    bob.press_button("Download")
                 destination = root / ("received-" + original.name)
                 open_download()
                 bob.pick_file(None, save=True)
@@ -7492,6 +7493,40 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Return")
             bob.see("Paper", left=800)
             print("PASS: pasting the file manager's URI list attached the file, and its caption appeared in the recipient's gallery.", flush=True)
+            levels_url = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/state/m.room.power_levels"
+            def powers(content=None):
+                headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
+                with urlopen(Request(levels_url, headers=headers, method="GET" if content is None else "PUT",
+                                     data=None if content is None else json.dumps(content).encode())) as response:
+                    return json.load(response)
+            original = powers()
+            def restrict_posting():
+                powers({**original, "events":{**original["events"], "m.room.encrypted":50}})
+                until("Bob lost posting permission", lambda: "You do not have permission to post to this room"
+                      in json.loads(bob.accessible_controls("--status")))
+            for action, button in (("Voice message", "Start recording"), ("Current location", "Locate me")):
+                bob.click("Share", left=440, right=800)
+                bob.press_button(action)
+                bob.button_bounds(button)
+                restrict_posting()
+                assert button not in json.loads(bob.accessible_controls())
+                powers(original)
+                bob.see("ABCGalleryDraft", left=440, right=800)
+            print("PASS: revoking posting permission closed the voice recorder and location form. Restoring it brought back the caption.", flush=True)
+            bob.click_attachment()
+            bob.pick_file(document)
+            bob.button_bounds("Remove attachment")
+            bob.click_attachment()
+            until("second file picker opened", lambda: bob.xdo("getactivewindow").stdout.strip() != bob.window)
+            restrict_posting()
+            bob.pick_file(sample)
+            subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", str(sample)], env=bob.env, check=True)
+            bob.xdo("key", "ctrl+v")
+            powers(original)
+            bob.see("Seedling.txt", left=440, right=800)
+            bob.see("ABCGalleryDraft", left=440, right=800)
+            bob.press_button("Remove attachment")
+            print("PASS: a file picker opened before the role change and an image pasted while read-only both left the original file and caption intact.", flush=True)
         print("PASS: native file picker, preview, caption and encrypted image displayed in a second window", flush=True)
         sys.exit(0)
     until("Matrix room image", lambda: alice.swatch((237, 74, 163)))

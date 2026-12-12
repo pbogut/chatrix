@@ -754,8 +754,7 @@ pub fn chat(
                 "selectedDmTrust" => json!(s.dm_trust),
                 "selectedRoomEncrypted" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
                     .and_then(|r| r.access.encrypted)),
-                "selectedRoomCanSendMessages" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
-                    .map(|r| !s.guest && r.can_send_messages)),
+                "selectedRoomCanSendMessages" => json!(s.selected_room_can_send_messages()),
                 "selectedRoomTombstone" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
                     .and_then(|r| r.access.tombstone.as_ref())),
                 "roomNotificationMode" => {

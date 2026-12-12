@@ -492,12 +492,12 @@ impl ChatWindow {
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
             while let Ok(request) = pick_rx.recv().await {
                 let result = async {
-                    let (paths, session, media) = this.update(cx, |this, cx| -> Result<_> {
+                    let (paths, session, backend) = this.update(cx, |this, cx| -> Result<_> {
                         let state = this.backend.state.read().unwrap();
                         if let Some(target) = &request.target {
                             anyhow::ensure!(
-                                target.is_open(&state),
-                                "conversation is no longer open"
+                                target.can_post(&state),
+                                "composer is no longer available"
                             );
                         }
                         Ok((
@@ -515,20 +515,25 @@ impl ChatWindow {
                                 ),
                             }),
                             this.backend.media.session_id().context("sign in first")?,
-                            this.backend.media.clone(),
+                            this.backend.clone(),
                         ))
                     })??;
                     let Some(path) = paths.await??.and_then(|mut v| v.pop()) else {
                         return Ok(None);
                     };
+                    if let Some(target) = &request.target
+                        && !target.can_post(&backend.state.read().unwrap())
+                    {
+                        return Ok(None);
+                    }
                     cx.background_executor()
                         .spawn(async move {
                             let (name, bytes) = crate::media::read_chosen_file(&path)?;
                             Ok(Some(match request.target {
                                 Some(target) => {
-                                    media.prepare_attachment(&session, target, name, bytes)?
+                                    backend.media.prepare_attachment(&backend.state, &session, target, name, bytes)?
                                 }
-                                None => media.prepare_avatar(&session, &bytes)?,
+                                None => backend.media.prepare_avatar(&session, &bytes)?,
                             }))
                         })
                         .await
@@ -669,7 +674,7 @@ impl ChatWindow {
             &self.frame_page
         {
             let state = self.backend.state.read().unwrap();
-            if target.is_open(&state)
+            if target.can_post(&state)
                 && let Some(session) = self.backend.media.session_id()
             {
                 let voice = matches!(self.frame_page, bridge::FramePage::Voice(_));
@@ -685,7 +690,7 @@ impl ChatWindow {
                                 target.clone(),
                                 name.clone(),
                                 session,
-                                self.backend.media.clone(),
+                                self.backend.clone(),
                                 self.frame_tx.clone(),
                             )
                         })
@@ -1032,18 +1037,22 @@ impl ChatWindow {
         let Some(session) = self.backend.media.session_id() else {
             return;
         };
-        let room = self.backend.state.read().unwrap().selection.room.clone();
-        if room.is_empty() {
-            return;
-        }
-        let media = self.backend.media.clone();
+        let room = {
+            let state = self.backend.state.read().unwrap();
+            if !state.composer_available() {
+                return;
+            }
+            state.selection.room.clone()
+        };
+        let backend = self.backend.clone();
         self.error.clear();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let (name, bytes) = read()?;
-                    media.prepare_attachment(
+                    backend.media.prepare_attachment(
+                        &backend.state,
                         &session,
                         crate::media::AttachmentTarget::room(room),
                         name,

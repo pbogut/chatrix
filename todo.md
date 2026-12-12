@@ -603,6 +603,8 @@ The room and thread composers show a crossed-out lock beside unencrypted drafts.
 
 `--attachments` also covers dropped and pasted files, image paste, downloads and older files in the gallery. In the viewer, rotating an encrypted image leaves the downloaded original unchanged. With autoplay off, `--gif-autoplay` plays a GIF reply on hover or keyboard focus and checks that the room image stays still. The viewer's timestamp jumps to that reply, and Image options copies its permalink.
 
+When Bob lost posting permission, the voice and location forms closed. The native picker was still open when Alice restricted posting again. Choosing a picture and pasting one while read-only left `Seedling.txt` and its caption intact after Alice restored permission.
+
 `--search` finds two offline room matches with a shared neighbour and jumps to an older event among 65 messages. Searching all rooms finds Amber in two plaintext rooms and one encrypted room. The device-only search finds both neighbours of an encrypted hit with Synapse paused; opening it restores the draft. `--search-index` enables persistent indexing after receiving a message, stops Synapse, restarts Chatrix in another room and finds the message there. Removing the index keeps the draft and encrypted history.
 
 `--threads` hides a reply's image preview, restores the room setting and downloads the PNG from the reply menu. Its bytes match the original file. The room keeps its own staged attachment and caption.

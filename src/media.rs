@@ -158,6 +158,10 @@ impl AttachmentTarget {
                     .is_some_and(|c| c.root == id.as_str())
             })
     }
+    pub fn can_post(&self, state: &crate::backend::State) -> bool {
+        self.is_open(state) && state.composer_available()
+    }
+
     pub fn room(room: String) -> Self {
         Self { room, thread: None }
     }
@@ -374,6 +378,7 @@ impl Media {
 
     pub fn prepare_attachment(
         &self,
+        state: &std::sync::RwLock<crate::backend::State>,
         session: &str,
         target: AttachmentTarget,
         name: String,
@@ -390,6 +395,9 @@ impl Media {
         };
         let bytes: Arc<[u8]> = bytes.into();
         let duration = if mime.type_() == mime::AUDIO { audio::duration(bytes.clone()) } else { None };
+        // Decoding a poster or audio file may outlive the writable composer.
+        let state = state.read().unwrap();
+        ensure!(target.can_post(&state), "composer is no longer available");
         self.stage(
             session,
             target,

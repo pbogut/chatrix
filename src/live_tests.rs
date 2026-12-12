@@ -557,7 +557,7 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
     let stage = |name: &str, bytes| {
         alice
             .media
-            .prepare_attachment(&session, target.clone(), name.to_owned(), bytes)
+            .prepare_attachment(&alice.state, &session, target.clone(), name.to_owned(), bytes)
     };
     let invalid = stage("unreadable.png", b"broken image".to_vec())?;
     ensure!(alice.media.thumbnail(&invalid).is_none());

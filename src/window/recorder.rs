@@ -1,7 +1,8 @@
 use super::microphone::Capture;
 use crate::{
+    backend::Backend,
     bridge::FramePage,
-    media::{AttachmentTarget, Media, voice::Clip},
+    media::{AttachmentTarget, voice::Clip},
 };
 use anyhow::Result;
 use gpui::{prelude::*, *};
@@ -19,7 +20,7 @@ pub(super) struct Recorder {
     target: AttachmentTarget,
     destination: String,
     session: String,
-    media: Media,
+    backend: Backend,
     close: async_channel::Sender<FramePage>,
     phase: Phase,
     preview: Option<(rodio::OutputStream, rodio::Sink)>,
@@ -32,7 +33,7 @@ impl Recorder {
         target: AttachmentTarget,
         name: String,
         session: String,
-        media: Media,
+        backend: Backend,
         close: async_channel::Sender<FramePage>,
     ) -> Self {
         let destination = if target.thread.is_some() {
@@ -44,7 +45,7 @@ impl Recorder {
             target,
             destination,
             session,
-            media,
+            backend,
             close,
             phase: Phase::Ready,
             preview: None,
@@ -109,7 +110,7 @@ impl Recorder {
             }
             (Phase::Ready | Phase::Review(_), "Start recording" | "Record again") => {
                 self.preview = None;
-                self.media.stop_playback();
+                self.backend.media.stop_playback();
                 self.phase = Phase::Recording(Capture::start()?);
                 self.track(cx);
             }
@@ -120,7 +121,9 @@ impl Recorder {
             }
             (Phase::Review(_), "Stop preview") => self.preview = None,
             (Phase::Review(clip), "Use recording") => {
-                self.media
+                let state = self.backend.state.read().unwrap();
+                anyhow::ensure!(self.target.can_post(&state), "composer is no longer available");
+                self.backend.media
                     .prepare_voice(&self.session, self.target.clone(), clip)?;
                 self.close.try_send(FramePage::Chat)?;
             }

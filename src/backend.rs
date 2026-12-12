@@ -461,13 +461,23 @@ impl State {
         self.appearance.low_bandwidth(&self.setting_defaults)
     }
 
+    pub fn selected_room_can_send_messages(&self) -> Option<bool> {
+        self.rooms.iter().find(|room| room.id == self.selection.room)
+            .map(|room| !self.guest && room.can_send_messages)
+    }
+
+    pub fn composer_available(&self) -> bool {
+        !matches!(self.room_list_page, RoomListPage::LinkedRoom(_))
+            && self.selected_room_can_send_messages() == Some(true)
+    }
+
     fn sends_typing(&self) -> bool {
-        !self.guest && !self.low_bandwidth()
+        !self.low_bandwidth()
             && !self.appearance.dont_send_typing
                 .or(self.preferences.dont_send_typing)
                 .or(self.setting_defaults.dont_send_typing)
                 .unwrap_or(false)
-            && self.rooms.iter().any(|r| r.id == self.selection.room && r.can_send_messages)
+            && self.composer_available()
     }
 
     pub fn shows_typing(&self) -> bool {
