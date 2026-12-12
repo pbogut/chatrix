@@ -127,7 +127,7 @@ export default class Members extends View {
   }
   panelHeader({colors, fontDelta}, t, title, options, back = "info") {
     const backLabel = {threads:"All threads", people:"Back to People", info:"Back to room info"}[back];
-    return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
+    return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.panelDivider)
       .child(this.panelButton("chevron-left", t(backLabel), colors, cx => {
         if (back !== "people") return showRoomPanel(back);
         this.thirdPartyEvent = null; this.error = ""; this.memberFocus.focus(); cx.notify();
@@ -157,14 +157,14 @@ export default class Members extends View {
         .when(!guest, row => row.child(Button.new("invite").accessibility_label(t("Invite"))
           .tooltip(t(room.canInvite ? "Invite" : "You do not have permission to invite users"))
           .disabled(!room.canInvite).h(36).w(search ? 36 : 288).max_w_full().flex_none()
-          .items_center().justify_center().gap(8).rounded(18).border(1).border_color(colors.border)
+          .items_center().justify_center().gap(8).rounded(18).border(1).border_color(room.canInvite ? colors.buttonBorder : colors.border)
           .text_color(room.canInvite ? colors.text : colors.muted).font_medium().text_size(15 + fontDelta)
           .when(room.canInvite, b => b.cursor_pointer().hover(h => h.bg(colors.field)).focus(h => h.border_color(colors.accent)))
           .on_click((_, cx) => { this.invite = new InviteForm(room.id); cx.notify(); })
           .child(svg("shipped/icons/invite-person.svg").w(20).h(20))
           .when(!search, b => b.child(t("Invite")))))))
       .child(div().role("status").accessibility_label(label).ml(-12).mr(-2).pl(16).pt(24).pb(8)
-        .border_b(1).border_color(colors.border).text_color(colors.muted).font_semibold()
+        .border_b(1).border_color(colors.panelDivider).text_color(colors.muted).font_semibold()
         .text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`).child(label));
   }
   clearPeopleSearch() {
@@ -416,7 +416,7 @@ export default class Members extends View {
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
       .on_click((_, cx) => action(cx)).child(text);
     const root = v_flex().size_full().bg(colors.panel).text_color(colors.text).p(12)
-      .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
+      .border_l(1).border_color(colors.panelDivider).text_size(16 + fontDelta);
     const preview = roomListPage().linkedRoom;
     const id = selectedRoom(), panel = preview ? null : roomPanel();
     if (this.panelScope?.room !== id || this.panelScope?.panel !== panel) {
@@ -1190,7 +1190,7 @@ export default class Members extends View {
             .accessibility_label(t(p.thirdParty ? "View invitation: {name}" : "View member profile: {name}", {name}))
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.memberFocus))
             .w_full().min_h(56).pl(16).pr(12).items_center().justify_start().gap(8)
-            .border_b(1).border_color(colors.border).cursor_pointer()
+            .border_b(1).border_color(colors.rowDivider).cursor_pointer()
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
             .child(memberAvatar(p, name, colors, t).id("picture").tooltip(p.thirdParty ? name : p.id))
             .child(div().flex_1().min_w(0).truncate().font_medium().text_size(15 + fontDelta).child(name))

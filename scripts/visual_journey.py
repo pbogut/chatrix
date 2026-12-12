@@ -68,8 +68,16 @@ def pair_people(output, theme):
     # Element keeps the room list collapsed after the 640 px capture. Compare
     # the People panels alone, which have the same right edge and width.
     panels = [output / f"{client}-{theme}-people.png" for client in ("element", "chatrix")]
-    subprocess.run(["convert", *panels, "-crop", "320x740+800+0", "+repage", "+append",
-                    output / f"pair-{theme}-people.png"], check=True)
+    pair = output / f"pair-{theme}-people.png"
+    subprocess.run(["convert", *panels, "-crop", "320x740+800+0", "+repage", "+append", pair], check=True)
+    pixels = subprocess.check_output(["convert", pair, "-depth", "8", "rgb:-"])
+    def borders(offset):
+        # Header, Invite, member count, both member rows and the left edge.
+        points = [(100, 63), (100, 88), (100, 176), (100, 232), (100, 288), (0, 300)]
+        return [pixels[i:i+3].hex() for x, y in points for i in [3 * (640*y + x + offset)]]
+    reference, actual = borders(0), borders(320)
+    assert len(set(reference)) == 3 and reference == actual, (theme, reference, actual)
+    print(f"PASS: {theme} People panel, Invite and member dividers matched Element: {actual[:2] + actual[3:4]}", flush=True)
 
 
 def capture_element(page, shot):
@@ -78,6 +86,7 @@ def capture_element(page, shot):
     # A session reminder can arrive between captures and cover the first room.
     later = page.get_by_role("button", name="Later", exact=True)
     page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
+    expect(page.locator("body")).to_have_css("--cpd-font-family-sans", re.compile("Noto Sans"))
 
     def capture_sizes(theme, view):
         for width in WIDTHS:

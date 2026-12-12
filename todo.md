@@ -231,6 +231,8 @@ The explorer edits `RightPanel.phases` for a room on this device. `--layout` ope
 
 People uses the same 64 px header as Threads and Pins. At 1120 × 740, Element's first member row starts at (801, 176.5) and measures 309 × 56 px. Chatrix starts at (801, 177), with the same width, height and 32 px picture. `--accessibility` opens Invite, filters to Bob by Matrix ID and checks that leaving People clears the filter. Search stays visible at 20 members. In smaller rooms Chatrix keeps directory search available through the magnifying glass.
 
+`--visual` checks the font before capturing Element. In both themes, six samples across the People header, Invite outline, member count, row dividers and panel edge matched pixel for pixel.
+
 `--avatars` invites Bob to a room with 19 members. The 288 px Invite button shrinks to 36 px beside search. The divider counts toward the 20-row breakpoint but not the member count. End focuses Bob below the joined members. When he accepts, the withdrawal prompt closes, the Invited label disappears and the search still finds him. `--presence` checks the 8 px dot on his picture in a group and a DM, including after a restart with presence disabled for his homeserver.
 
 `--moderation` withdraws Bob's invitation from his profile and checks that the directory result offers Invite again. `/remove` and `/kick` still withdraw pending invitations with the supplied reasons. `--avatars` opens an email invitation and checks its sender. Changing the kick threshold hides Revoke invite. A replacement closes the old card, and revoking the replacement clears only its state key.

@@ -164,6 +164,21 @@ impl CustomTheme {
                 "--cpd-color-border-disabled",
             ),
             (
+                "panelDivider",
+                "roomlist-separator-color",
+                "--cpd-color-gray-400",
+            ),
+            (
+                "rowDivider",
+                "roomlist-separator-color",
+                "--cpd-color-gray-300",
+            ),
+            (
+                "buttonBorder",
+                "roomlist-separator-color",
+                "--cpd-color-border-interactive-secondary",
+            ),
+            (
                 "selected",
                 "roomlist-highlights-color",
                 "--cpd-color-bg-subtle-secondary",
@@ -1166,16 +1181,19 @@ impl Appearance {
         let mut colors = if dark {
             serde_json::json!({"background":"#101317","panel":"#101317","text":"#ecedef",
                 "muted":"#808994","border":"#383c42","field":"#202329","selected":"#26282d",
+                "panelDivider":"#26282d","rowDivider":"#1d1f24","buttonBorder":"#3c3f44",
                 "accent":"#66dbc2","button":"#215c50","buttonText":"#ffffff",
                 "infoBadge":"#001e6f","infoText":"#7aacf4","successBadge":"#002e1b","successText":"#1fc090"})
         } else if *theme == Theme::HighContrast {
             serde_json::json!({"background":"#ffffff","panel":"#f7f9fa","text":"#1a1c21",
                 "muted":"#474a51","border":"#6c737e","field":"#f0f2f5","selected":"#d7dce3",
+                "panelDivider":"#6c737e","rowDivider":"#6c737e","buttonBorder":"#6c737e",
                 "accent":"#00553d","button":"#1a1c21","buttonText":"#ffffff",
                 "infoBadge":"#e9f2ff","infoText":"#043088","successBadge":"#e3f7ed","successText":"#004d36"})
         } else {
             serde_json::json!({"background":"#ffffff","panel":"#ffffff","text":"#17191c",
                 "muted":"#656d77","border":"#d3d7db","field":"#eef0f2","selected":"#e1e6ec",
+                "panelDivider":"#e1e6ec","rowDivider":"#f0f2f5","buttonBorder":"#bdc4cc",
                 "accent":"#007660","button":"#006b56","buttonText":"#ffffff",
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };

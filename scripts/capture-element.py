@@ -507,6 +507,15 @@ def capture(root, output, mode):
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
+                if mode == "--visual":
+                    # The first window can still save device defaults as it unloads.
+                    # Restore the comparison font before the new window reads settings.
+                    page.add_init_script("""(() => {
+                        const settings = JSON.parse(localStorage.getItem("mx_local_settings") || "{}");
+                        settings.useSystemFont = true;
+                        settings.systemFont = "Noto Sans";
+                        localStorage.setItem("mx_local_settings", JSON.stringify(settings));
+                    })()""")
                 page.reload()
                 try:
                     page.locator(".mx_LeftPanel").wait_for(timeout=45000)
