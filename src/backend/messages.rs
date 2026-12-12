@@ -14,6 +14,31 @@ use serde_json::{Value, json};
 
 mod rainbow;
 
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "kind", content = "eventId", rename_all = "lowercase")]
+pub(super) enum PinChange {
+    Pinned(String),
+    Unpinned(String),
+    Changed,
+}
+
+impl PinChange {
+    pub(super) fn between(previous: &[matrix_sdk::ruma::OwnedEventId], current: &[matrix_sdk::ruma::OwnedEventId]) -> Self {
+        use std::collections::HashSet;
+        // Link only a single addition or removal. A bulk change or reorder
+        // belongs to the whole list, even when its length changes by one.
+        let before: HashSet<_> = previous.iter().collect();
+        let after: HashSet<_> = current.iter().collect();
+        let mut added = current.iter().filter(|id| !before.contains(id));
+        let mut removed = previous.iter().filter(|id| !after.contains(id));
+        match (added.next(), removed.next()) {
+            (Some(id), None) if added.next().is_none() => Self::Pinned(id.to_string()),
+            (None, Some(id)) if removed.next().is_none() => Self::Unpinned(id.to_string()),
+            _ => Self::Changed,
+        }
+    }
+}
+
 pub(super) fn failed_reactions<'a>(
     event: &'a matrix_sdk_ui::timeline::EventTimelineItem,
     user: &'a matrix_sdk::ruma::UserId,

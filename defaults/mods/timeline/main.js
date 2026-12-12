@@ -136,7 +136,25 @@ const membershipText = {
   reject:"{target} rejected the invitation", revoke:"{sender} withdrew {target}'s invitation",
 };
 
+function pinNotice({kind, eventId}, sender, t, colors) {
+  const link = (action, label, text) => Button.new(action).item_action(action)
+    .accessibility_label(t(label)).cursor_pointer().text_color(colors.text).font_semibold().underline()
+    .max_w_full().focus(el => el.bg(colors.selected)).hover(el => el.text_color(colors.link)).child(t(text));
+  const panel = hasRoomPanel();
+  const all = text => panel ? link("open-pins", "See all pinned messages", text) : div().child(t(text));
+  const line = h_flex().flex_wrap().items_center().min_w(0).gap(4);
+  if (kind === "changed") return line
+    .child(div().min_w(0).child(t("{sender} changed the", {sender}))).child(all("pinned messages"))
+    .child(div().child(t("for the room.")));
+  const added = kind === "pinned";
+  return line.child(div().min_w(0).child(t(added ? "{sender} pinned" : "{sender} unpinned", {sender})))
+    .child(link("pin-event:" + eventId, added ? "Go to pinned message" : "Go to unpinned message", "a message"))
+    .child(div().child(t(added ? "to this room." : "from this room.")))
+    .when(panel, el => el.child(t("See all")).child(all("pinned messages.")));
+}
+
 function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
+  if (row.pinChange) return pinNotice(row.pinChange, sender, t, colors);
   const change = row.membership;
   const template = membershipText[change?.kind];
   if (!template) return row.body.startsWith(row.sender + " ") ? sender + row.body.slice(row.sender.length) : sender + " · " + row.body;
@@ -841,7 +859,7 @@ export default class Timeline extends View {
               .when(wideGroup && !!tools && !highlighted, line => line.bg(colors.eventCard))
               .when(r.emote, el => el.child("* " + name))
               .when(stateNotice && inlineClock, el => el.child(clock))
-               .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
+               .child(stateNotice || r.pinChange || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                   .when(stateNotice && !compact, text => text.line_height(`${noticeHeight}px`))
                  .child(stateNoticeContent(r, name, currentName, t, colors, this.revealedBans))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
@@ -991,6 +1009,14 @@ export default class Timeline extends View {
                   if (id.startsWith("open-thread:")) {
                     if (isGuest()) openSettings("register");
                     else markerAction(cx, () => openThread(room, id.slice("open-thread:".length)), false);
+                    return;
+                  }
+                  if (id === "open-pins") {
+                    if (selectedRoom() === room && hasRoomPanel()) showRoomPanel("pins");
+                    return;
+                  }
+                  if (id.startsWith("pin-event:")) {
+                    if (selectedRoom() === room) markerAction(cx, () => openTimelineEvent(room, id.slice(10)), false);
                     return;
                   }
                   if (id.startsWith("add-reaction:")) {

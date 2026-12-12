@@ -1722,6 +1722,10 @@ with ExitStack() as cleanup:
         bob.login()
         check_source(alice, bob, until, SERVER)
         sys.exit(0)
+    if sys.argv[1:] == ["--pins"]:
+        from pin_journey import run
+        run(alice, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--message-selection"]:
         from message_selection_journey import run as check_message_selection
         bob = Desktop("bob", root, cleanup)

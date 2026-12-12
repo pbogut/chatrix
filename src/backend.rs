@@ -225,6 +225,7 @@ pub struct Row {
     profile_change: Option<Arc<sender_profiles::Change>>,
     pub self_join: bool,
     membership: Option<MembershipNotice>,
+    pin_change: Option<messages::PinChange>,
     pub encryption_change: Option<&'static str>,
     pub hidden_by_policy: bool,
     #[serde(skip)]
@@ -4557,6 +4558,21 @@ pub(crate) fn row(
                     } else {
                         format!("State event: {kind} · {}", state.state_key())
                     }
+                }
+                TimelineItemContent::OtherState(state)
+                    if let AnyOtherStateEventContentChange::RoomPinnedEvents(
+                        StateEventContentChange::Original { content, prev_content },
+                    ) = state.content() =>
+                {
+                    let previous = prev_content.as_ref().and_then(|p| p.pinned.as_deref()).unwrap_or_default();
+                    let change = messages::PinChange::between(previous, &content.pinned);
+                    let body = match change {
+                        messages::PinChange::Pinned(_) => "Pinned a message to this room",
+                        messages::PinChange::Unpinned(_) => "Unpinned a message from this room",
+                        messages::PinChange::Changed => "Changed the pinned messages for the room",
+                    };
+                    row.pin_change = Some(change);
+                    body.into()
                 }
                 TimelineItemContent::OtherState(state)
                     if let AnyOtherStateEventContentChange::RoomEncryption(
