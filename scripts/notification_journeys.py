@@ -711,11 +711,10 @@ def room_sound(alice, bob, api, until, root):
     room_data = "user/%40bob%3Achatrix.test/rooms/" + quote(dm, safe="") + "/account_data/im.vector.web.settings"
     api(bob, room_data, "PUT", {"keep":"untouched"})
     def open_sound():
-        bob.press_button("Room info")
-        bob.click("settings", left=800)
-        bob.see("General")
-        bob.click("Notifications", buttons=True)
-        bob.click("sound", buttons=True)
+        bob.button_bounds("Room info: Workshop DM")
+        bob.press_button("Open room settings")
+        bob.press_button("Notifications")
+        bob.press_button("Notification sound")
         bob.see("Current")
     sample = root / "Mandolin.wav"
     with wave.open(str(sample), "wb") as wav:
@@ -755,6 +754,46 @@ def room_sound(alice, bob, api, until, root):
     hear("InheritedSound", 520)
     assert api(bob, room_data) == {"keep":"untouched"} and api(bob, account_data)["other"] == "retained"
     print("PASS: after a room reset, the account's custom sound appeared by name and played at 520 Hz without creating a room override.", flush=True)
+    bob.press_button("Back to chat")
+    bob.enable_device_tools()
+    bob.type_room_draft("Mimosa")
+    personal = "Your account in this room"
+    editors = ("Account", personal)
+    def edit(scope, value, global_value, room_value, invalid=None, error_word="Matrix"):
+        bob.edit_setting("notificationSound", scope, value, global_value, editors,
+                         invalid=invalid, error_word=error_word, expected_room=room_value)
+
+    lute = dict(sound, name="Lute")
+    # Notifications are suppressed while the recipient is reading the DM.
+    def check_sound(label, txn, frequency):
+        open_sound()
+        bob.see(label)
+        hear(txn, frequency)
+        bob.press_button("Back to chat")
+
+    edit(personal, False, lute, "false", invalid=dict(sound, url="https://example.org/sound"))
+    assert api(bob, room_data) == {"keep":"untouched", "notificationSound":False}
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("Mimosa", left=440)
+    check_sound("Default", "StandardOverride", 740)
+    edit(personal, None, lute, lute)
+    check_sound("Lute", "ResumedAccount", 520)
+    print("PASS: the sound editor rejected an HTTPS URL. A room override of false played the standard 740 Hz tone after restart. Reset restored the account's 520 Hz sound.", flush=True)
+
+    harp = dict(sound, name="Harp", extra={"variant":"short"})
+    edit("Account", harp, harp, harp, invalid=dict(sound, type="text/plain"), error_word="audio")
+    edit(personal, sound, harp, sound)
+    assert api(bob, account_data)["notificationSound"] == harp
+    edit("Account", None, "false", sound)
+    assert "notificationSound" not in api(bob, account_data) and api(bob, account_data)["other"] == "retained"
+    check_sound("Mandolin.wav", "PersonalMandolin", 520)
+    edit(personal, None, "false", "false")
+    assert api(bob, room_data) == {"keep":"untouched"}
+    check_sound("Default", "StandardRestored", 740)
+    bob.see("Mimosa", left=440)
+    print("PASS: account and personal-room sound objects reset independently. The editor rejected a text MIME type and preserved unknown fields, unrelated account data and the room draft.", flush=True)
 
 
 def keywords(alice, bob, api, until):

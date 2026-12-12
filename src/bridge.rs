@@ -2150,11 +2150,8 @@ pub fn account(
                 "widgetPlacementSettings" => Command::WidgetPlacementSettings {
                     room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
                 },
-                "badgeCountSettings" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::BadgeCounts {
-                    scope:arg(2)?, value: match arg(3)?.as_str() {
-                        "" => None, "true" => Some(true), "false" => Some(false),
-                        _ => return Err(HostError::new("badge-count value must be true, false or empty")),
-                    },
+                "notificationSettings" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::NotificationSettings {
+                    scope:arg(2)?, key:arg(3)?, input:arg(4)?,
                 }),
                 "exploreRoomState" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::State),
                 "readStateSource" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::StateEvent(

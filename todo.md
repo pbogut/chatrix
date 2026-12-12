@@ -232,6 +232,8 @@ Developer tools now has a settings explorer for the six timeline visibility keys
 
 `--settings-explorer` writes account and personal-room overrides in Element for joins and leaves, redactions, display names, avatars, read receipts, chat effects and badge counts. Chatrix displays both values, reverses them and checks that Element reads them back. The test checks the five inverse storage keys and resets each scope without losing unrelated nested data or the draft. After restart with widgets disabled, the explorer locks Stickers while Poll remains editable.
 
+Element set an account `notificationSound` and a room override of `false`. Chatrix reversed the choices and Element read both back. `--room-sound` recorded the standard 740 Hz tone after restart, then the account's 520 Hz WAV after resetting the room. Clearing the account kept a separate room sound, the draft and unrelated settings.
+
 The explorer also supports the account and room-account levels of `Notifications.alwaysShowBadgeCounts`. The same journey checks stored and inherited values after reopening and reset. Like the pinned Element renderer, Chatrix does not use this flag to change badge rendering.
 
 The Poll and Stickers button settings expose their existing account and device overrides in the explorer. `--devtools` checks device precedence after restart, resets each device override to hide its toolbar button, then resets the account to restore the default. The draft and unrelated account fields survive.

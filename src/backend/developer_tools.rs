@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
-    Client, RoomMemberships, RoomState,
+    Client, RoomState,
     ruma::{
         OwnedEventId, RoomId,
         api::client::{
@@ -14,9 +14,10 @@ use std::collections::BTreeMap;
 
 pub enum Tool {
     Servers,
-    BadgeCounts {
+    NotificationSettings {
         scope: String,
-        value: Option<bool>,
+        key: String,
+        input: String,
     },
     State,
     StateEvent(OwnedEventId),
@@ -28,31 +29,54 @@ pub enum Tool {
     },
 }
 
-pub(super) async fn run(client: &Client, id: &str, tool: Tool) -> Result<Value> {
+const BADGES: &str = "Notifications.alwaysShowBadgeCounts";
+const SOUND: &str = "notificationSound";
+
+fn validate_sound(sound: &Value) -> Result<()> {
+    if sound == false {
+        return Ok(());
+    }
+    let url = sound["url"].as_str().context("enter a Matrix sound URL")?;
+    let uri: matrix_sdk::ruma::OwnedMxcUri = url.into();
+    ensure!(uri.is_valid(), "expected a Matrix sound URL");
+    ensure!(sound["name"].as_str().is_some_and(|s| !s.trim().is_empty()), "enter a sound name");
+    ensure!(sound["type"].as_str().and_then(|s| s.parse::<mime::Mime>().ok())
+        .is_some_and(|m| m.type_() == mime::AUDIO), "expected an audio MIME type");
+    ensure!(sound["size"].is_u64(), "expected a nonnegative byte count");
+    Ok(())
+}
+
+pub(super) async fn run(client: &Client, id: &str, tool: Tool, guest: bool) -> Result<Value> {
     let room = client
         .get_room(&RoomId::parse(id)?)
         .filter(|room| room.state() == RoomState::Joined)
         .context("join the room first")?;
     let id = room.room_id().to_owned();
     match tool {
-        Tool::BadgeCounts { scope, value } => {
+        Tool::NotificationSettings { scope, key, input } => {
             use crate::preferences::{EVENT, save_settings, server_settings};
             use matrix_sdk::ruma::serde::Raw;
-            const KEY: &str = "Notifications.alwaysShowBadgeCounts";
             ensure!(
                 matches!(scope.as_str(), "read" | "account" | "personal"),
-                "unsupported badge-count scope"
+                "unsupported notification setting scope"
             );
             // Opening the explorer must work offline. Fetch fresh content only
             // when merging an edit, so we keep other clients' fields.
             let (account, personal) = if scope == "read" {
                 let account = client.account().account_data_raw(EVENT.into()).await?
-                    .and_then(|event| event.get_field::<bool>(KEY).ok().flatten());
+                    .map(|event| event.deserialize_as_unchecked::<Value>()).transpose()?.unwrap_or_default();
                 let personal = room.account_data(EVENT.into()).await?
-                    .and_then(|event| event.get_field::<Value>("content").ok().flatten())
-                    .and_then(|content| content[KEY].as_bool());
+                    .map(|event| event.get_field::<Value>("content")).transpose()?.flatten().unwrap_or_default();
                 (account, personal)
             } else {
+                ensure!(!guest, "sign in to edit notification settings");
+                let value: Value = serde_json::from_str(&input)?;
+                match key.as_str() {
+                    BADGES => ensure!(value.is_null() || value.is_boolean(), "expected a boolean or null"),
+                    SOUND if !value.is_null() => validate_sound(&value)?,
+                    SOUND => (),
+                    _ => anyhow::bail!("unknown notification setting"),
+                }
                 let mut account = server_settings(client).await?;
                 let mut personal = super::media_policy::room_account_content(&room, EVENT).await?;
                 let content = if scope == "account" {
@@ -60,10 +84,10 @@ pub(super) async fn run(client: &Client, id: &str, tool: Tool) -> Result<Value> 
                 } else {
                     &mut personal
                 };
-                if let Some(value) = value {
-                    content.insert(KEY.into(), value.into());
+                if value.is_null() {
+                    content.remove(&key);
                 } else {
-                    content.remove(KEY);
+                    content.insert(key, value);
                 }
                 if scope == "account" {
                     save_settings(client, &account).await?;
@@ -71,12 +95,21 @@ pub(super) async fn run(client: &Client, id: &str, tool: Tool) -> Result<Value> 
                     room.set_account_data_raw(EVENT.into(), Raw::new(&personal)?.cast_unchecked())
                         .await?;
                 }
-                (account.get(KEY).and_then(Value::as_bool), personal.get(KEY).and_then(Value::as_bool))
+                (Value::Object(account), Value::Object(personal))
             };
             // Element's pinned renderer does not use this flag. Keep the stored
             // setting interoperable without changing notification badge rules.
-            Ok(json!({"account":{KEY:account}, "personal":{KEY:personal},
-                "global":{KEY:account.unwrap_or(false)}, "effective":{KEY:personal.or(account).unwrap_or(false)}}))
+            let mut settings = json!({});
+            for (key, kind) in [(BADGES, "boolean"), (SOUND, "sound")] {
+                let global = account.get(key).filter(|v| !v.is_null()).unwrap_or(&Value::Bool(false));
+                settings[key] = json!({
+                    "type":kind, "scopes":["personal","account"], "default":false,
+                    "account":account[key], "personal":personal[key], "global":global,
+                    "effective":personal.get(key).filter(|v| !v.is_null()).unwrap_or(global),
+                    "locked":guest, "lockReason":"Sign in to edit notification settings.",
+                });
+            }
+            Ok(settings)
         }
         Tool::Servers => {
             room.sync_members().await?;

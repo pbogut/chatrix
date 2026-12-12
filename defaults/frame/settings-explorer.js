@@ -14,6 +14,7 @@ const settings = [
   ["deviceNotificationsEnabled", "deviceNotificationsEnabled"],
   ...desktopNotifications.map(key => [key, key]),
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
+  ["notificationSound", "notificationSound"],
   ["Widgets.pinned", "Widgets.pinned"],
   ["Widgets.layout", "Widgets.layout"],
   ["RightPanel.phasesGlobal", "RightPanel.phasesGlobal"],
@@ -115,9 +116,9 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        [this.data, this.badges, this.recipients, this.placements, this.openId, this.approvals] = await Promise.all([
+        [this.data, this.notifications, this.recipients, this.placements, this.openId, this.approvals] = await Promise.all([
           perform("roomTimelineSettings", this.room, "read", "", ""),
-          perform("badgeCountSettings", this.room, "read", ""),
+          perform("notificationSettings", this.room, "read", "", ""),
           perform("recipientSettings", this.room),
           perform("widgetPlacementSettings", this.room, "read", "", ""),
           perform(openId).catch(error => ({locked:true, scopes:["device"], default:{allow:[], deny:[]},
@@ -132,9 +133,8 @@ export class SettingsExplorer {
   value(scope, setting = this.setting) {
     const definition = this.definitions[setting[0]];
     if (definition) return scope === "global" ? definition.global ?? definition.effective : definition[scope] ?? null;
-    const badges = setting[0] === "Notifications.alwaysShowBadgeCounts";
-    const stored = (badges ? this.badges : this.data)?.[scope]?.[setting[1]];
-    if (stored == null) return scope === "effective" || scope === "global" ? !badges : null;
+    const stored = this.data?.[scope]?.[setting[1]];
+    if (stored == null) return scope === "effective" || scope === "global" ? true : null;
     return setting[0] === setting[1] ? stored : !stored;
   }
   save(cx) {
@@ -148,6 +148,9 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "sound") {
+        if (value !== false && (typeof value !== "object" || Array.isArray(value)))
+          throw new Error("Enter a sound object, false or null");
       } else if (value !== null && definition?.type === "palettes") {
         if (!Array.isArray(value)) throw new Error("Enter an array of palettes or null to inherit");
       } else if (value !== null && definition?.type === "widgetOpenId") {
@@ -196,6 +199,8 @@ export class SettingsExplorer {
           await perform(name, JSON.stringify(value));
         } else if (name === "RightPanel.phases") {
           await perform(name, this.room, JSON.stringify(value));
+        } else if (this.notifications[name]) {
+          this.notifications = await perform("notificationSettings", this.room, scope, key, JSON.stringify(value));
         } else if (this.placements[name]) {
           this.placements = await perform("widgetPlacementSettings", this.room, scope, key, JSON.stringify(value));
         } else if (name === "Electron.autoLaunch") {
@@ -246,8 +251,6 @@ export class SettingsExplorer {
           await perform("appearance", key, JSON.stringify(value));
         } else if (definition) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
-        } else if (name === "Notifications.alwaysShowBadgeCounts") {
-          this.badges = await perform("badgeCountSettings", this.room, scope, stored);
         } else if (scope === "account" || scope === "device") {
           if (scope === "account") await perform("accountPreference", key, stored);
           else await perform("roomTimelineSettings", "", scope, key, stored);
@@ -261,7 +264,7 @@ export class SettingsExplorer {
     });
   }
   render(page, button, label, field, state, close) {
-    this.definitions = {...state.scopedSettings, ...this.placements, [recipients]:this.recipients,
+    this.definitions = {...state.scopedSettings, ...this.placements, ...this.notifications, [recipients]:this.recipients,
       [openId]:this.openId, allowedWidgets:this.approvals};
     page.child(div().font_semibold().child("Settings explorer"))
       .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
@@ -284,10 +287,10 @@ export class SettingsExplorer {
     }
     page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
-      const badges = this.setting[0] === "Notifications.alwaysShowBadgeCounts";
       const definition = this.definitions[this.setting[0]];
       const global = "Value: " + display(this.value("global")), effective = "Value in this room: " + display(this.value("effective"));
-      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + display(definition ? definition.default : !badges)))
+      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + display(definition ? definition.default : true)))
+        .when(this.setting[0] === "notificationSound", el => el.child(label("Enter a sound with name, audio MIME type in type, size in bytes and an mxc:// URL in url. Use false for the standard sound or null to inherit.")))
         .when(definition?.scopes.length === 1 && definition.scopes[0] === "config", el => el.child(label("Only the deployment can change this setting.")))
         .when(this.setting[0] === "Performance.addSendMessageTimingMetadata", el => el.child(label("Share the send start time and a separate response time event with the room for messages and attachments.")))
         .when(this.setting[0] === "Spaces.enabledMetaSpaces", el => el.child(label('Replace the group list with an object such as {"home-space":true,"orphans-space":true}. Omitted groups are hidden. "video-rooms-space" requires video rooms.')))
@@ -297,7 +300,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "RoomList.backgroundImage", el => el.child(label("Stored for compatibility. Enter a Matrix media URL starting with mxc://. Element 1.12.25 does not paint this image behind the room list.")))
         .when(this.setting[0] === "RoomList.CustomSectionData", el => el.child(label('Replace section definitions, for example {"element.io.section.work":{"tag":"element.io.section.work","name":"Work"}}. Include the tag in RoomList.OrderedCustomSections to show it.')))
         .when(this.setting[0] === "RoomList.OrderedCustomSections", el => el.child(label('List each custom tag once, for example ["element.io.section.work","chats"]. Chats comes last if omitted. Favourites and Low priority stay pinned.')))
-        .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
+        .when(this.setting[0] === "Notifications.alwaysShowBadgeCounts", el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
         .when(this.setting[0] === "deviceNotificationsEnabled", el => el.child(label("This controls banners and sounds for this session. Other sessions can also change it.")))
         .when(this.setting[0] === "deviceClientInformationOptIn", el => el.child(label("Record each session's application name, version and web address when available. This choice is independent of analytics consent.")))
@@ -340,7 +343,6 @@ export class SettingsExplorer {
         .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));
       for (const [scope, title] of scopes) {
         if (definition && !definition.scopes.includes(scope)) continue;
-        if (badges && scope !== "personal" && scope !== "account") continue;
         if (scope === "shared" && this.setting[0] === "showReadReceipts") continue;
         page.child(label(title + ": " + JSON.stringify(this.value(scope))))
           .when(!definition?.locked && scope !== "config" && (scope !== "shared" || this.data.canPublish), el =>

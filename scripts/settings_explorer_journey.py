@@ -48,6 +48,7 @@ BOOLEAN_SETTINGS = [
 # Element initializes mention punctuation and Chatrix opens the toolbox by
 # enabling developer mode. Avoid waiting for a sync echo of an unchanged write.
 ALREADY_ENABLED = {"MessageComposerInput.insertTrailingColon", "developerMode"}
+SOUND = {"name":"Harp.wav", "type":"audio/wav", "size":38444, "url":"mxc://example.org/harp"}
 # Key, Element's choice, Chatrix's choice, inherited value.
 APPEARANCE_SETTINGS = [
     ("layout", "bubble", "irc", "group"),
@@ -101,6 +102,12 @@ def element(page):
         page.get_by_role("button", name="Save setting values").click()
         expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
         close()
+    inputs = fields("notificationSound")
+    inputs.nth(0).fill(json.dumps({"account":False, "room-account":None}))
+    inputs.nth(1).fill(json.dumps({"account":SOUND, "room-account":False}))
+    page.get_by_role("button", name="Save setting values").click()
+    expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
+    close()
     for key, chosen, _, default in APPEARANCE_SETTINGS:
         inputs = fields(key)
         inputs.nth(0).fill(json.dumps({"account":default if default is not None else "mxc://example.org/firstTile"}))
@@ -126,6 +133,11 @@ def element(page):
         assert explicit["account"] is True and explicit["room-account"] is False, (key, explicit)
         print(f"PASS: Element's explorer wrote account and personal-room {key}, then read the opposite values set through Chatrix's explorer.", flush=True)
         close()
+    inputs = fields("notificationSound", ctrl_enter=True)
+    explicit = json.loads(inputs.nth(1).input_value())
+    assert explicit["account"] is False and explicit["room-account"] == SOUND, explicit
+    print("PASS: Element set an account sound and the standard room tone, then read the reversed overrides saved by Chatrix.", flush=True)
+    close()
     for key, _, chosen, _ in APPEARANCE_SETTINGS:
         inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(1).input_value())["account"] == chosen, key
@@ -185,7 +197,7 @@ def chatrix(app, server, until, open_element, root):
         def shown():
             statuses = json.loads(app.accessible_controls("--status"))
             def matches_value(prefix, value):
-                if isinstance(value, list):
+                if isinstance(value, (list, dict)):
                     return any(json.loads(status[len(prefix):]) == value for status in statuses if status.startswith(prefix))
                 return prefix + (value if isinstance(value, str) else json.dumps(value)) in statuses
             matches = matches_value("Value: ", global_value) and matches_value("Value in this room: ", room_value)
@@ -214,6 +226,12 @@ def chatrix(app, server, until, open_element, root):
         edit("Your account in this room", "false")
         effective(True, False)
         app.press_button("Back to settings list")
+    app.press_button("notificationSound")
+    effective(SOUND, False, refresh=True)
+    edit("Account", "false")
+    edit("Your account in this room", json.dumps(SOUND))
+    effective(False, SOUND)
+    app.press_button("Back to settings list")
     for key, initial, chosen, _ in APPEARANCE_SETTINGS:
         app.press_button(key)
         if key == "theme":
@@ -238,6 +256,12 @@ def chatrix(app, server, until, open_element, root):
         app.press_button("Back to settings list")
     api(f"rooms/{room_id}/send/m.room.message/explorer-sync", {"msgtype":"m.text", "body":"ExplorerUpdated"})
     assert peer.wait(timeout=60) == 0
+    app.press_button("notificationSound")
+    edit("Your account in this room", "null")
+    edit("Account", "null")
+    effective(False, False)
+    assert all("notificationSound" not in api(path) for path in paths)
+    app.press_button("Back to settings list")
     for key, _, _, default in APPEARANCE_SETTINGS:
         app.press_button(key)
         edit("Account", "null")

@@ -320,6 +320,8 @@ The settings explorer calls this choice `blacklistUnverifiedDevices`. Set it to 
 
 To use a different sound for a room, open **Room settings > Notifications > Notification sound**, browse for an audio file and choose **Save sound**. This setting follows your Matrix account. **Reset** removes the room override.
 
+In **Developer tools > Settings explorer**, `notificationSound` accepts the uploaded sound's `name`, `type`, `size` and `url` as a JSON object. Set it on your account to reuse the sound across rooms. Set a room to `false` for the standard tone or `null` to use the account choice.
+
 To move room keys between devices using a file, choose **Export room keys** on the Encryption page. Enter a file passphrase twice and choose a destination. On the other device, choose **Import room keys**, enter that passphrase and select the file. These files use the Matrix Megolm export format. `scripts/test-synapse --keys` tests both native file dialogs and decrypts an older message on a fresh device. On Linux the test's termfilechooser fallback uses YAD to open files and KDialog to save them.
 
 Choose **Attach**, drop a file onto the chat, or paste an image or copied file into the composer. Add a caption and send, or choose **Remove** to discard the attachment. Image attachments show a preview. The SDK encrypts both the file and its message in encrypted rooms. **Manage** in the room list opens the room directory, room creation and invitations. You can join by ID or alias, request to join, leave rooms and forget rooms you've left.
