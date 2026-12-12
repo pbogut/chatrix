@@ -32,6 +32,16 @@ def polls(alice, bob, api, until):
         until("only the selected answer was sent", lambda: mine(root) == [answer_id])
     disclosed = start("Harvest", "disclosed")
     bob.see("Pear", left=440)
+    x, y, w, h = bob.button_bounds("View sender profile: alice", 440, 800)
+    question = bob.see("Harvest", left=440)
+    assert 0 < int(question["top"]) - y < h + 8
+    bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+    bob.button_bounds("Verify identity")
+    bob.xdo("mousemove", "--window", bob.window, 1, 1)
+    bob.press_button("Close profile")
+    bob.see("Harvest", left=440)
+    assert mine(disclosed) is None
+    print("PASS: the poll avatar opened Alice's profile without voting.", flush=True)
     vote(disclosed, "Harvest", "Apple", "a")
     bob.see("voter", left=440)
     vote(disclosed, "Harvest", "Pear", "p")

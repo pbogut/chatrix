@@ -16,7 +16,7 @@ import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { openImage, openRoomAvatar, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
-import { avatar, addPhotoButton } from "./avatar.js";
+import { avatar, addPhotoButton, senderAvatar } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
@@ -733,12 +733,13 @@ export default class Timeline extends View {
         .when(bubble && r.own, el => el.justify_end())
          .when(layout === "irc", el => el
            .child(div().w(clockWidth).flex_none().text_right().text_size(12 + fontDelta).text_color(colors.muted).child(clock))
-           .child(avatar(r.avatar, name, r.sender, ircAvatar))
+           .child(senderAvatar(r, name, ircAvatar, colors, t))
            .child(div().w(nameWidth).flex_none().truncate().text_right().text_size(13 + fontDelta).text_color(colors.accent).child(name)))
           .when(stateNotice && !encryption, el => el.pl(inset))
           .when(encryption, el => el.pl(tight ? 24 : 64).pr(tight ? 16 : 156))
          .when(encryption, el => el.py(compact ? 4 : 12))
-        .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
+        .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size).flex_none()
+          : stateNotice ? avatar(r.avatar, name, r.sender, size) : senderAvatar(r, name, size, colors, t)))
         .child(body);
     };
     const menuRow = takeMessageMenuRequest(room);
@@ -799,7 +800,11 @@ export default class Timeline extends View {
                    });
                    return;
                  }
-                 if (seekWithArrow(room, id)) return;
+                  if (seekWithArrow(room, id)) return;
+                  if (id.startsWith("sender:")) {
+                    cx.spawn(async () => { await openProfile(id.slice(7)); });
+                    return;
+                  }
                  if (id.startsWith("ban-name:")) {
                    const key = id.slice(9);
                    if (!this.revealedBans.delete(key)) this.revealedBans.add(key);

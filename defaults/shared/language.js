@@ -115,6 +115,7 @@ const polish = {
   "Add a topic":"Dodaj temat",
   "to help people know what it is about.":"aby inni wiedzieli, o czym jest ten pokój.",
   "View profile: {name}":"Zobacz profil: {name}",
+  "View sender profile: {name}":"Zobacz profil nadawcy: {name}",
   "View room picture: {name}":"Zobacz zdjęcie pokoju: {name}",
   "Add a photo so people know it's you.":"Dodaj zdjęcie, żeby inni mogli Cię rozpoznać.",
   "Add a photo, so people can easily spot your room.":"Dodaj zdjęcie, żeby inni mogli łatwo rozpoznać ten pokój.",

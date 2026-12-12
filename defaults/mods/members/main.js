@@ -9,7 +9,7 @@ import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
-import { avatar } from "./avatar.js";
+import { avatar, senderAvatar } from "./avatar.js";
 import { timelinePicture, imageButton } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
@@ -378,7 +378,7 @@ export default class Members extends View {
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
            return v_flex().id(row.id).gap(2).py(3)
-            .child(h_flex().items_center().gap(6).child(avatar(row.avatar, name, row.sender, 20))
+            .child(h_flex().items_center().gap(6).child(senderAvatar(row, name, 20, colors, t))
                .child(div().text_color(colors.accent).child(name))
                .when(timestamps || layout === "irc", el => el.child(div().text_size(12 + fontDelta)
                  .text_color(colors.muted).child(formatTimestamp(row.timestamp)?.clock || ""))))
@@ -409,6 +409,7 @@ export default class Members extends View {
                   return;
                 }
                 if (seekWithArrow(room.id, key)) return;
+                if (key.startsWith("sender:")) { this.run(cx, () => openProfile(key.slice(7))); return; }
                if (key.startsWith("open-image:")) { openImage(room.id, key.slice(11), thread.root); return; }
               if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;
              const row = rows.find(r => r.id === key);

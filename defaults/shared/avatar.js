@@ -13,6 +13,15 @@ export function avatar(ref, name, id, size, square = false) {
     .text_size(Math.min(60, Math.round(size * 0.5625))).child(fallback.initial);
 }
 
+// A row can have another primary action, such as playing a recording or voting.
+export function senderAvatar(row, name, size, colors, t) {
+  const label = t("View sender profile: {name}", {name});
+  return Button.new("sender-" + row.id).item_action("sender:" + row.sender)
+    .accessibility_label(label).tooltip(label).cursor_pointer().flex_none().w(size).h(size).rounded(size / 2)
+    .focus(el => el.border(2).border_color(colors.accent))
+    .child(avatar(row.avatar, name, row.sender, size));
+}
+
 export function addPhotoButton(id, label, face, colors) {
   return Button.new(id).accessibility_label(label).tooltip(label).cursor_pointer().relative().w(52).h(52).rounded(26)
     .focus(el => el.border(2).border_color(colors.accent)).child(face)

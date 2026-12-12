@@ -56,11 +56,7 @@ def run(app, server, until, open_element):
             r["text"].strip(".,:") == name and y - 28 < int(r["top"]) < y
             for r in app.words(region=(440, 798)))
     until("initial room name and picture", lambda: room_profile("Fern", blue))
-    app.type_message("/devtools", left=440)
-    app.press_button("Send message")
-    app.press_button("Developer mode: off")
-    app.button_bounds("Developer mode: on")
-    app.press_button("Close")
+    app.enable_device_tools()
     app.press_button("Room info")
     app.press_button("Threads")
     app.click("Alder", left=800)
@@ -107,7 +103,7 @@ def run(app, server, until, open_element):
     app.start()
     until("device kept current profile after restart", lambda: room_profile("Sorrel", pink))
     notice = app.see("display", left=440, right=800)
-    assert app.color_area(blue, f"46x22+440+{int(notice['top'])-4}") > 50
+    assert app.color_area(blue, f"24x22+518+{int(notice['top'])-4}") > 50
     assert account_data(server, session, settings)[KEY] is False
     app.see("HistoryDraft", left=440)
     change("Use account current profiles")

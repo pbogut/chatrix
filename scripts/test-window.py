@@ -6468,7 +6468,12 @@ with ExitStack() as cleanup:
         alice.send("Bluebell")
         bob.see("Bluebell", left=440)
         bob.see("Play", left=440)
+        bob.press_button("View sender profile: alice")
+        bob.button_bounds("Verify identity")
+        bob.press_button("Close profile")
+        bob.button_bounds("Play audio: Chime.wav")
         assert not bob.audio_capture.exists()
+        print("PASS: opening Alice's profile from her audio message left the recording silent.", flush=True)
         bob.click("Play", left=440)
         def timers():
             return json.loads(bob.accessible_controls("--timers"))
