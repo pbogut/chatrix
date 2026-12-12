@@ -84,6 +84,8 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--recent-emoji` found React, Reply, Reply in thread, Pin and Options on Aster in both clients. Element's bar measured 180 × 36 px. Chatrix's 28 px buttons started at x=616, 652, 688, 724 and 760, with 4 px on each end. `--send-timing` clicked both reply actions above Marigold and checked the two different Matrix relations.
 
+`--element-messages` and `--message-sharing` placed Share's 416 × 48 px Copy link button at x=352 in both clients. The five 48 px social buttons start at x=416, 60 px apart. Chatrix keeps the timeline mounted while the dialog is open. `--send-scroll` copied Alder's permalink and checked its position after Escape.
+
 `--timestamps` tabbed from the earlier sender to React without moving either message. Focusing Room info hid the bar. In `--roles`, restricting `m.room.encrypted` removed both reply buttons from Bob's toolbar while React stayed available. Enter opened Options. Restoring permission brought both replies back in the open right-click menu.
 
 `--message-selection` pinned, unpinned and reacted to Green fern leaf from its thread toolbar. Reply sent Woodland with Willow as the thread root and Green fern leaf as the direct reply target. RoomDraft and NextReply stayed in their composers. `--edit-keys` walked the room and thread edits independently and delivered one replacement in each.

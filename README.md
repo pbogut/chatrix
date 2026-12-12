@@ -358,8 +358,6 @@ Click an image in a room or thread to open the viewer. Use the wheel to zoom aro
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 
-Choose **Share** on a message to copy its link or scan a QR code. Turn off the message option to share the room instead. Press Escape or click outside the dialog to return to the same place in the conversation.
-
 Open a pinned photo at full size, play a voice message or seek through an audio attachment without leaving the conversation. Select a filename to save the original. Closing the pin list keeps audio playing.
 
 Select **(edited)** beside a message or thread reply to see its earlier versions. The newest edit appears first. **Earlier edits** loads another page. To withdraw one edit, hover over it or use Tab, choose **Remove** and confirm. Escape cancels the confirmation or closes the history.
@@ -376,7 +374,7 @@ Tab into a message's action bar. Left and Right cycle through its buttons. Home 
 
 In **View source**, **Edit source** opens the event type and JSON content for an editable message or state event. Sending a message edit creates a replacement event; the original event ID stays in its relation. Changing room state requires permission for the chosen state event type.
 
-Choose **Share** from the message menu to copy or scan a link to that event. Turn off **Link to this message** to share the room instead.
+Choose **Share** from the message menu to copy its link or scan a QR code. Clear **Link to selected message** to share the room instead. Press Escape or click outside the dialog to return to the same place in the conversation.
 
 **Room info > Share room** starts with the room link. Select **Link to most recent message** to share the latest event instead.
 

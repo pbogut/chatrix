@@ -233,6 +233,20 @@ def exchange_messages(page, output):
             page.screenshot(path=str(output / "element-thread-root-menu.png"))
         else:
             expect(view).to_be_hidden()
+            menu.get_by_role("menuitem", name="Share", exact=True).click()
+            share = page.locator(".mx_ShareDialog")
+            expect(share.get_by_role("checkbox")).to_be_checked()
+            copy = share.get_by_role("button", name="Copy link", exact=True)
+            social = share.locator(".mx_ShareDialog_social a")
+            print("Element Share:", share.bounding_box(), "copy:", copy.bounding_box(),
+                  "social:", social.first.bounding_box(), flush=True)
+            assert copy.bounding_box() == {"x":352, "y":493.25, "width":416, "height":48}
+            assert social.count() == 5
+            for i in range(5):
+                assert social.nth(i).bounding_box() == {"x":416+i*60, "y":565.25, "width":48, "height":48}
+            page.screenshot(path=str(output / "element-share-message.png"))
+            share.get_by_text("Link to selected message", exact=True).click()
+            expect(share.get_by_role("checkbox")).not_to_be_checked()
         page.keyboard.press("Escape")
     print("PASS: Element offered View in room on Birch but not its reply Branch.", flush=True)
     print("PASS: Element shows Chatrix's reply inside the edited message's thread", flush=True)

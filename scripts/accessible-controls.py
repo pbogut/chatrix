@@ -14,7 +14,8 @@ pid = int(sys.argv[1])
 buttons = {}
 focused = []
 text = []
-role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
+role = {"--checked": Atspi.Role.CHECK_BOX, "--checkbox-bounds": Atspi.Role.CHECK_BOX,
+        "--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
          "--status-bounds": Atspi.Role.STATUS_BAR, "--timers": Atspi.Role.TIMER, "--timer-bounds": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER,
          "--image-bounds": Atspi.Role.IMAGE, "--splitter-bounds": Atspi.Role.SEPARATOR,
          "--focus-splitter": Atspi.Role.SEPARATOR}.get(
@@ -76,17 +77,18 @@ elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"], ["--link"]):
     with while_present():
         if node and node.get_n_actions() and node.do_action(0):
             print("pressed")
-elif sys.argv[2:3] in (["--bounds"], ["--splitter-bounds"], ["--slider-bounds"], ["--image-bounds"], ["--timer-bounds"], ["--status-bounds"]):
+elif sys.argv[2:3] in (["--bounds"], ["--checkbox-bounds"], ["--splitter-bounds"], ["--slider-bounds"], ["--image-bounds"], ["--timer-bounds"], ["--status-bounds"]):
     node = buttons.get(sys.argv[3])
     if node:
         with while_present():
             rect = node.get_extents(Atspi.CoordType.WINDOW)
             print(json.dumps([rect.x, rect.y, rect.width, rect.height]))
-elif sys.argv[2:3] == ["--pressed"]:
+elif sys.argv[2:3] in (["--pressed"], ["--checked"]):
     node = buttons.get(sys.argv[3])
     if node:
         with while_present():
-            print(json.dumps(node.get_state_set().contains(Atspi.StateType.PRESSED)))
+            state = Atspi.StateType.CHECKED if sys.argv[2] == "--checked" else Atspi.StateType.PRESSED
+            print(json.dumps(node.get_state_set().contains(state)))
 elif sys.argv[2:3] == ["--can-press"]:
     node = buttons.get(sys.argv[3])
     if node:

@@ -7134,9 +7134,13 @@ with ExitStack() as cleanup:
                         return False
                     # The receipt can move the text again. Enter the toolbar's
                     # hover area and check the same event before clicking.
-                    bx, by, w, h = alice.button_bounds(action, 440, 800)
+                    bounds = alice.button_bounds(action, 440, 800)
+                    bx, by, w, h = bounds
                     alice.xdo("mousemove", "--window", alice.window, bx + w // 2, by + h // 2)
-                    return label in json.loads(alice.accessible_controls())
+                    # The typing indicator can disappear under the pointer,
+                    # moving this same button down by a full row.
+                    return (label in json.loads(alice.accessible_controls()) and
+                            json.loads(alice.accessible_controls("--bounds", action, "440", "800") or "null") == bounds)
                 try:
                     until("Birch toolbar with " + label, hover)
                 finally:

@@ -1655,9 +1655,9 @@ impl Render for ChatWindow {
                 div().absolute().inset_0().occlude().bg(black().opacity(0.45))
                     .flex().items_center().justify_center().p(px(8.))
                     .font(font).text_size(px(base_size))
-                    .text_color(rgb(if dark { 0xecedef } else { 0x17191c }))
-                    .child(div().w(px(480.)).max_w_full().max_h_full().rounded(px(24.))
-                        .bg(rgb(if dark { 0x101317 } else { 0xffffff }))
+                    .child(div().w(px(520.)).max_w_full().max_h_full().rounded(px(36.))
+                        .border_1().border_color(gpui_base::Theme::global(cx).tokens.colors.border)
+                        .bg(rgba(0x80808033)).p(px(11.))
                         .child(view.clone())),
             )
         } else {
