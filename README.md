@@ -16,6 +16,8 @@ Enter your Matrix ID and password. Chatrix looks up the homeserver for the domai
 
 Click **Search** above the room list or press Ctrl+K to see recent searches and recently viewed rooms. On Home, the compass beside Search opens the public room directory. To narrow the current list by name or room ID, choose **Room Options > Filter rooms**. Closing the filter clears the text.
 
+Use **+** beside the room list title to start a chat, create a room or add a section. **Start chat** accepts a name or Matrix ID. In a space, **New room** appears if you can add rooms there. **New section** appears when sections are enabled.
+
 Clearing searches keeps your visits. In the settings explorer, `SpotlightSearch.recentSearches` takes up to ten distinct room IDs and `breadcrumb_rooms` takes up to twenty, newest first. Enter `[]` to clear a list. Resetting visits with `null` restores any older list saved by Element.
 
 **Continue as guest** asks the selected homeserver for a guest session. The session survives restart. In Account settings, **End guest session** returns to sign-in. Deployments can hide guest entry with `"disable_guests": true` in `config.json`.

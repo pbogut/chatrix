@@ -1,36 +1,32 @@
 import { div, svg } from "gpui-kit";
 import { Button, Input, InputState, h_flex, v_flex } from "gpui-base";
-import { myProfile, openProfile, searchPeople, startDM, createRoom, roomCreationPolicy, showRoomListPage, isGuest, openSettings } from "chatrix";
+import { myProfile, openProfile, createRoom, roomCreationPolicy, showRoomListPage, isGuest, openSettings } from "chatrix";
 import { avatar, addPhotoButton } from "./avatar.js";
+import { DirectChatForm } from "./direct-chat.js";
 
 export class Home {
-  initForm(page, cx) {
+  initForm(page, cx, t) {
     if (isGuest()) { openSettings("register"); return; }
-    this.page = page; this.error = ""; this.results = [];
-    this.input = InputState.new({placeholder: page === "people" ? "Name or Matrix ID" : "Room name"});
-    this.input.on("change", (_, cx) => { this.results = []; this.error = ""; cx.notify(); });
-    this.input.on("submit", (_, cx) => this.submit(cx));
-    this.input.focus();
+    if (page === "people") {
+      this.directChat = new DirectChatForm(t);
+      this.directChat.open();
+    } else {
+      this.error = "";
+      this.input = InputState.new({placeholder: "Room name"});
+      this.input.on("change", (_, cx) => { this.error = ""; cx.notify(); });
+      this.input.on("submit", (_, cx) => this.submit(cx));
+      this.input.focus();
+    }
     cx.notify();
   }
-  submit(cx, person) {
+  submit(cx) {
     if (this.busy) return;
     const query = this.input.value().trim();
-    if (!query && !person) return;
-    const page = this.page;
+    if (!query) return;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
-      try {
-        if (page === "create") await createRoom(query, false, roomCreationPolicy().private.enabled);
-        else if (person || query.startsWith("@") && query.includes(":")) await startDM(person || query);
-        else {
-          const results = await searchPeople(query);
-          if (this.input.value().trim() === query) {
-            this.results = results;
-            if (!results.length) this.error = "No matching people";
-          }
-        }
-      } catch (e) { this.error = String(e); }
+      try { await createRoom(query, false, roomCreationPolicy().private.enabled); }
+      catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
     });
   }
@@ -44,19 +40,18 @@ export class Home {
       .text_color(colors.text).text_size(16 + delta).items_center();
     const action = (id, label, click) => Button.new(id).cursor_pointer().accessibility_label(label)
       .rounded(8).focus(el => el.border(2).border_color(colors.accent)).on_click((_, cx) => click(cx));
-    if (this.page) {
-      const create = this.page === "create";
+    if (this.directChat) return root.child(div().w(400).max_w_full().p(16)
+      .child(this.directChat.render(colors, "Back to Home", cx => { this.directChat = null; cx.notify(); })));
+    if (this.input) {
       return root.child(v_flex().w(400).max_w_full().p(16).gap(8)
-        .child(div().font_semibold().child(create ? "Create a private group chat" : "Send a direct message"))
-        .when(create, el => el.child((roomCreationPolicy().private.enabled ? "The room will be encrypted." :
-          "The room will be unencrypted.") + " Invite people after creating it."))
+        .child(div().font_semibold().child("Create a private group chat"))
+        .child((roomCreationPolicy().private.enabled ? "The room will be encrypted." :
+          "The room will be unencrypted.") + " Invite people after creating it.")
         .child(Input.new(this.input).h(40).px(8).rounded(6).bg(colors.field))
-        .child(action("submit", create ? "Create room" : "Find or message", cx => this.submit(cx))
-          .bg(colors.button).text_color(colors.buttonText).child(create ? "Create room" : "Find or message"))
-        .children(this.results.map(p => action(p.id, "Message " + p.id, cx => this.submit(cx, p.id))
-          .bg(colors.field).child((p.name ? p.name + " · " : "") + p.id)))
+        .child(action("submit", "Create room", cx => this.submit(cx))
+          .bg(colors.button).text_color(colors.buttonText).child("Create room"))
         .when(!!this.error, el => el.child(this.error))
-        .child(action("back", "Back to Home", cx => { if (!this.busy) { this.page = null; cx.notify(); } }).child("Back to Home")));
+        .child(action("back", "Back to Home", cx => { if (!this.busy) { this.input = null; cx.notify(); } }).child("Back to Home")));
     }
     const tile = (id, label, click) => action(id, label, click)
       .when(this.stacked, el => el.w_full().min_h(56)).when(!this.stacked, el => el.w(160).min_h(132))
@@ -75,9 +70,9 @@ export class Home {
       .child(div().text_center().font_semibold().text_size(18 + delta).text_color(colors.muted).child("Now, let's help you get started"))
       .child((this.stacked ? v_flex() : h_flex()).w_full().max_w(this.stacked ? 260 + Math.max(delta, 0) * 12 : 560)
         .pt(72).pb(20).justify_center().gap(this.stacked ? 5 : 40)
-        .child(tile("chat", "Send a Direct Message", cx => this.initForm("people", cx)))
+        .child(tile("chat", "Send a Direct Message", cx => this.initForm("people", cx, t)))
         .child(tile("explore", "Explore Public Rooms", () => showRoomListPage("directory")))
-        .child(tile("group", "Create a Group Chat", cx => this.initForm("create", cx)))))
+        .child(tile("group", "Create a Group Chat", cx => this.initForm("create", cx, t)))))
       .child(div().flex_1());
   }
 }

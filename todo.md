@@ -150,6 +150,8 @@ The explorer edits `RightPanel.phases` for a room on this device. `--layout` ope
 
 `--visual` compares the filter order, 8 px gaps and 28 px expand button. In Element, selecting Invites and collapsing the list puts Invites first. In Chatrix, `--invites` checks the same action after restart. Dragging the divider with Mentions selected moves it first, then widening restores the usual order. `--sections` checks keyboard expansion and the Low priority filter when sections are off.
 
+`--creation-policy` and `--account` open New conversation by keyboard, cancel New section, find Bob by name and return to Charlie's draft by Matrix ID. Both check the encryption state of a room created through New room. `--space-people` checks the same menu in a personal room list with and without permission to add rooms. `--guest` checks registration and cancellation for Start chat and New room.
+
 The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline. `--recent-emoji` measures the smiley button at the same size in Element and in both Chatrix composers. Selecting a sunflower inserts it at the room caret; sending a rocket in a thread leaves the room draft in place.
 
 `--recent-emoji` also checks the explorer against the picker after restart. Reset removes only the current emoji list. The legacy counts and unrelated account data survive.

@@ -111,6 +111,8 @@ pub enum RoomListPage {
     #[default]
     Rooms,
     Directory,
+    StartChat,
+    CreateRoom,
     CreateSpace,
     SpacePreferences(String),
     SpaceContents(String),
@@ -3699,6 +3701,14 @@ impl Actor {
         if self.timeline(id).is_err() {
             self.open_timeline(id, None).await?;
         }
+        // Starting a DM can select the already-open room. In a narrow window
+        // that still needs to return from the form to the conversation.
+        self.handle.edit(|s| {
+            if matches!(s.room_list_page, RoomListPage::StartChat | RoomListPage::CreateRoom) {
+                s.room_list_page = RoomListPage::Rooms;
+                s.narrow_navigation = false;
+            }
+        });
         self.record_visit(id)
     }
     async fn open_timeline(

@@ -172,11 +172,12 @@ declare module "chatrix" {
   export function reorderRoomListSection(sourceTag: string, targetTag: string): Promise<void>;
   /** Move a joined room to a section, or back to "chats". Room tags always sync. Preserves unrelated tags. */
   export function moveRoomToSection(roomId: string, tag: string): Promise<void>;
-  export type RoomListPage = "rooms" | "directory" | "createSpace" | {invitation: string} | {spacePreferences: string}
+  export type RoomListPage = "rooms" | "directory" | "startChat" | "createRoom" | "createSpace" | {invitation: string} | {spacePreferences: string}
     | {spaceContents: string} | {inviteTo: string} | {createRoomIn: string} | {createSpaceIn: string}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;
   /** Navigation runs in request order, including after selectSpace().
+   * startChat and createRoom keep the current conversation open until a chat is selected.
    * spacePreferences opens the named joined space without changing the selected group or chat.
    * spaceContents lists the named joined space's children and its permitted management actions.
    * inviteTo opens an invitation form for a joined room or space without selecting it.

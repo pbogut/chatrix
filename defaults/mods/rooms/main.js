@@ -3,6 +3,7 @@ import { v_flex, h_flex, Button, Toggle, Input, InputState, Popover, Scrollbar }
 import { avatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
+import { DirectChatForm } from "./direct-chat.js";
 import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
@@ -28,6 +29,7 @@ export default class Rooms extends View {
   init(_, cx) {
     this.searchFocus = cx.focus_handle();
     this.roomFocus = cx.focus_handle();
+    this.composeItems = Array.from({length:3}, () => cx.focus_handle());
     cx.bind_keys(["up", "down", "left", "right", "home", "end"].map(key => ({
       keystroke:key, action:"list-" + key, context:"ChatrixRoomRows",
     })));
@@ -40,7 +42,9 @@ export default class Rooms extends View {
     this.sectionName = InputState.new({placeholder:"Section name"});
     this.sectionName.on("change", (_, cx) => cx.notify());
     this.sectionName.on("submit", (_, cx) => this.saveSection(cx));
-    this.find = InputState.new({placeholder: translator(presentation().language)("Search rooms")});
+    const t = translator(presentation().language);
+    this.directChat = new DirectChatForm(t);
+    this.find = InputState.new({placeholder:t("Search rooms")});
     this.find.on("change", (_, cx) => cx.notify());
     this.childSearch = InputState.new({placeholder: "Find a room or subspace"});
     this.childSearch.on("change", (_, cx) => cx.notify());
@@ -49,6 +53,7 @@ export default class Rooms extends View {
     this.routeInvite = new InviteForm("");
     this.spaceName = InputState.new({placeholder: "Space name"});
     this.childRoomName = InputState.new({placeholder: "Room name"});
+    this.childRoomName.on("change", (_, cx) => cx.notify());
     this.alias = InputState.new({placeholder: "Address localpart"});
     this.topic = InputState.new({placeholder: "Description (optional)"});
   }
@@ -149,6 +154,37 @@ export default class Rooms extends View {
         .focus(b => b.border(1).border_color(colors.accent))
         .on_click((_, cx) => { this.filtersExpanded = !expanded; cx.notify(); })
         .child(svg(`shipped/icons/chevron-${expanded ? "up" : "down"}.svg`).w(18).h(18))));
+  }
+  composeMenu(space, showSections, colors, t) {
+    const items = [["Start chat", "chat", () => showRoomListPage("startChat")]];
+    if (!space || space.canManageChildren) items.push(["New room", "room",
+      () => showRoomListPage(space ? {createRoomIn:space.id} : "createRoom")]);
+    if (showSections && !isGuest()) items.push(["New section", "section", () => this.newSection(null)]);
+    return Popover.new("compose-menu").open(!!this.composeOpen).track_focus(this.composeItems[0])
+      .on_open_change((open, cx) => { this.composeOpen = open; cx.notify(); })
+      .trigger(Button.new("compose").accessibility_label(t("New conversation")).tooltip(t("New conversation"))
+        .w(28).h(28).rounded(14).cursor_pointer().items_center().justify_center().text_color(colors.listMuted)
+        .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
+        .on_click((event, cx) => {
+          if (event.source !== "mouse") { this.composeOpen = !this.composeOpen; cx.notify(); }
+        }).child(svg("shipped/icons/add.svg").w(20).h(20)))
+      .content(v_flex().w(210).p(8).rounded(8).bg(colors.field).text_color(colors.listText)
+        .on_key_down((event, cx) => {
+          if (!["up", "down", "home", "end"].includes(event.key)) return;
+          if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
+          const current = this.composeItems.findIndex(handle => handle.is_focused());
+          const next = event.key === "home" ? 0 : event.key === "end" ? items.length - 1
+            : (current + (event.key === "up" ? items.length - 1 : 1)) % items.length;
+          this.composeItems[next].focus(); cx.stop_propagation();
+        })
+        .children(items.map(([label, icon, action], i) => Button.new(icon).accessibility_label(t(label))
+          .track_focus(this.composeItems[i]).p(8).gap(8).items_center().justify_start().rounded(6).cursor_pointer()
+          .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+          .on_click((_, cx) => {
+            this.composeOpen = false; this.notice = ""; cx.notify();
+            if (isGuest()) openSettings("register");
+            else action();
+          }).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20)).child(t(label)))));
   }
   roomOptions(colors, previews, sort, sections, showSections, deviceCustomSections, t) {
     const previewLabel = "Show message previews: " + (previews ? "on" : "off");
@@ -487,6 +523,14 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
+    if (page !== "rooms") this.composeOpen = false;
+    if (page !== "createRoom" && !page.createRoomIn) this.creatingRoomIn = null;
+    if (page === "startChat") {
+      if (!this.directChatOpen) this.directChat.open();
+      this.directChatOpen = true;
+      return root.overflow_y_scrollbar().child(this.directChat.render(colors, "Back to rooms", () => showRoomListPage("rooms")));
+    }
+    this.directChatOpen = false;
     if (!page.linkedRoom) this.previewTarget = null;
     if (page.inviteTo) {
       const target = joined.find(room => room.id === page.inviteTo);
@@ -614,11 +658,14 @@ export default class Rooms extends View {
       return root.child("Space unavailable").child(chip("Back", false, () => showRoomListPage("rooms"), "Back to rooms"));
     }
     this.contentsTarget = null;
-    if (page.createRoomIn) {
+    if (page === "createRoom" || page.createRoomIn) {
       const parent = spaces.get(page.createRoomIn), {allowPublicRooms} = presentation();
-      if (this.creatingRoomIn !== page.createRoomIn) {
-        this.creatingRoomIn = page.createRoomIn; this.createdSpaceRoom = null; this.notice = "";
+      const standalone = page === "createRoom", allowed = standalone || !!parent?.canManageChildren;
+      const destination = standalone ? "" : page.createRoomIn;
+      if (this.creatingRoomIn !== destination) {
+        this.creatingRoomIn = destination; this.createdSpaceRoom = null; this.notice = "";
         this.childRoomName.set_value(""); this.childRoomPublic = parent?.access.join === "public"; this.childRoomEncrypted = null;
+        if (allowed) this.childRoomName.focus();
       }
       if (!allowPublicRooms) this.childRoomPublic = false;
       const policy = roomCreationPolicy()[this.childRoomPublic ? "public" : "private"];
@@ -627,9 +674,9 @@ export default class Rooms extends View {
         .rounded(6).cursor_pointer().disabled(!!this.busy).bg(colors.field).focus(el => el.bg(colors.selected))
         .on_click((_, cx) => action(cx)).child(label);
       return root.child(v_flex().gap(8)
-        .child(div().font_semibold().child(parent ? "Create room in " + parent.name : "Space unavailable"))
-        .when(!parent?.canManageChildren, el => el.child("Your role cannot add rooms to this space."))
-        .when(!!parent?.canManageChildren && !this.createdSpaceRoom, el => el
+        .child(div().font_semibold().child(standalone ? t("New room") : parent ? "Create room in " + parent.name : "Space unavailable"))
+        .when(!allowed, el => el.child("Your role cannot add rooms to this space."))
+        .when(allowed && !this.createdSpaceRoom, el => el
           .child(Input.new(this.childRoomName).h(36).p(5).bg(colors.field).disabled(!!this.busy))
           .child(allowPublicRooms ? button("child-visibility", this.childRoomPublic ? "Public and listed" : "Private", cx => {
             this.childRoomPublic = !this.childRoomPublic; this.childRoomEncrypted = null; cx.notify();
@@ -639,8 +686,9 @@ export default class Rooms extends View {
               cx => { this.childRoomEncrypted = !encrypted; cx.notify(); })))
         .when(!!this.createdSpaceRoom, el => el.child("Room created: " + this.createdSpaceRoom)
           .child("Retry adds this room to the space without creating another room."))
-        .when(!!parent?.canManageChildren, el => el.child(button("create-space-room",
+        .when(allowed, el => el.child(button("create-space-room",
           this.createdSpaceRoom ? "Add created room to space" : "Create room", cx => this.run(cx, async () => {
+            if (standalone) return createRoom(this.childRoomName.value(), this.childRoomPublic, encrypted);
             if (!this.createdSpaceRoom) this.createdSpaceRoom = await createRoom(this.childRoomName.value(), this.childRoomPublic, encrypted);
             await setSpaceChild(parent.id, this.createdSpaceRoom, false, "");
             selectSpace(parent.id); showRoomListPage("rooms");
@@ -649,7 +697,6 @@ export default class Rooms extends View {
           () => showRoomListPage("rooms")))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
-    this.creatingRoomIn = null;
     const invites = otherRooms().filter(r => r.membership === "invited").length;
     const target = joined.find(r => r.id === this.contextRoom);
     if (page === "createSpace" || page.createSpaceIn) {
@@ -827,6 +874,7 @@ export default class Rooms extends View {
         : div().flex_1().min_w(0).truncate().font_semibold().text_size(20 + fontDelta).child(t(group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
           : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
       .child(this.roomOptions(colors, messagePreviews, roomListSort, sections, showSections, deviceCustomSections, t))
+      .child(this.composeMenu(space, showSections, colors, t))
       .child(Button.new("directory").accessibility_label(t("Manage")).cursor_pointer().text_size(13).text_color(colors.accent)
           .focus(el => el.bg(colors.selected)).on_click(directory)
         .child(t("Manage") + (invites ? ` (${invites})` : ""))))

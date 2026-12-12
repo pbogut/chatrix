@@ -87,7 +87,11 @@ def run(app, server, until, stop):
     app.press_button("Welcome home")
     app.button_bounds("Send a Direct Message")
     assert "Add a photo so people know it's you." not in json.loads(app.accessible_controls())
-    for action in ("Send a Direct Message", "Create a Group Chat", "Create space"):
+    for action in ("Send a Direct Message", "Create a Group Chat", "Create space", "Start chat", "New room"):
+        if action in ("Start chat", "New room"):
+            app.press_button("New conversation")
+            app.button_bounds(action)
+            assert "New section" not in json.loads(app.accessible_controls())
         app.press_button(action)
         app.button_bounds("Continue to create an account")
         app.press_button("Cancel")

@@ -423,6 +423,12 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/spelling.js"),
             )?;
         }
+        if matches!(*name, "rooms" | "timeline") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("direct-chat.js"),
+                include_str!("../defaults/shared/direct-chat.js"),
+            )?;
+        }
         if matches!(*name, "rooms" | "timeline" | "spaces") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("spaces.js"),
@@ -549,6 +555,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("add.svg", include_str!("../defaults/icons/add.svg")),
         ("home.svg", include_str!("../defaults/icons/home.svg")),
         ("room.svg", include_str!("../defaults/icons/room.svg")),
+        ("section.svg", include_str!("../defaults/icons/section.svg")),
         ("video.svg", include_str!("../defaults/icons/video.svg")),
         ("camera.svg", include_str!("../defaults/icons/camera.svg")),
         (
