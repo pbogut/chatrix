@@ -30,7 +30,7 @@ export default class Rooms extends View {
   init(_, cx) {
     this.searchFocus = cx.focus_handle();
     this.roomFocus = cx.focus_handle();
-    this.notificationItems = Array.from({length:4}, () => cx.focus_handle());
+    this.rowItems = Array.from({length:8}, () => cx.focus_handle());
     this.composeItems = Array.from({length:3}, () => cx.focus_handle());
     this.spaceItems = Array.from({length:4}, () => cx.focus_handle());
     this.announcementFocus = cx.focus_handle();
@@ -73,46 +73,117 @@ export default class Rooms extends View {
   roomMenu(id, notifications, cx, anchor) {
     this.contextRoom = id;
     this.notificationRoom = notifications ? id : null;
-    this.notificationAnchor = anchor;
-    if (anchor) this.notificationItems[0].focus();
+    this.rowAnchor = anchor && {...anchor, list:this.listContext};
+    if (anchor) this.rowItems[0].focus();
     this.movingRoom = null;
     this.notice = "";
     cx.notify();
   }
-  notifications(room, {colors, fontDelta}, t) {
-    const modes = {default:"Match default settings", all:"All messages", mentions:"Mentions and keywords", mute:"Mute room"};
-    const current = roomNotificationMode(room.id);
-    const anchor = this.notificationAnchor;
-    const close = (cx, restore) => {
-      if (this.contextRoom !== room.id || this.notificationAnchor !== anchor) return;
-      this.contextRoom = null;
-      if (restore) {
-        this.focusedRow = room.id;
-        this.roomFocus.focus();
-      }
-      cx.notify();
-    };
-    const choices = v_flex().text_size(15 + fontDelta).text_color(colors.listText)
+  closeRowMenu(cx, anchor, restore) {
+    if (!this.contextRoom || this.rowAnchor !== anchor) return;
+    if (restore) {
+      this.focusedRow = this.contextRoom;
+      this.roomFocus.focus();
+    }
+    this.rowAnchor = this.contextRoom = null;
+    cx.notify();
+  }
+  rowChoices(count, {colors, fontDelta}) {
+    const anchor = this.rowAnchor;
+    return v_flex().text_size(15 + fontDelta).text_color(colors.listText)
       .on_key_down((event, cx) => {
         if (event.key === "escape" || event.key === "tab") {
-          close(cx, true);
+          this.closeRowMenu(cx, anchor, true);
           cx.stop_propagation();
-        } else this.menuKey(event, cx, this.notificationItems, 4);
-      })
+        } else this.menuKey(event, cx, this.rowItems, count);
+      });
+  }
+  rowPopup(choices, colors) {
+    const anchor = this.rowAnchor;
+    return Popup.new("room-options-popup", div()).absolute()
+      .anchor_position(anchor.x, anchor.y + anchor.height + 8)
+      .content(choices.px(7).py(17).rounded(12).border(1).border_color(colors.border)
+        .bg(colors.panel).shadow_lg().on_mouse_down_out((_, cx) => this.closeRowMenu(cx, anchor, false))
+        .when(!!this.notice, el => el.child(div().max_w(240).text_color(colors.critical).child(this.notice))));
+  }
+  moreOptions(room, prefs, t, unread, currentSection, group, chip) {
+    const {colors, showSections, developerMode} = prefs;
+    const {id, name, favourite, lowPriority, direct, canInvite} = room;
+    const anchor = this.rowAnchor, items = [];
+    let count = 0;
+    const separator = () => {
+      if (anchor) items.push(div().mx(8).h(1).bg(colors.border));
+    };
+    const add = (title, label, icon, choose, checked) => {
+      if (!anchor) {
+        items.push(chip(title, false, choose, label));
+        return;
+      }
+      const control = checked === undefined ? Button.new(icon).on_click((_, cx) => choose(cx))
+        : Toggle.new(icon).pressed(checked).on_change((_, cx) => choose(cx));
+      items.push(control.accessibility_label(label).track_focus(this.rowItems[count++])
+        .min_h(40).px(8).gap(12).items_center().rounded(6).cursor_pointer()
+        .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+        .when(icon === "leave", el => el.text_color(colors.critical))
+        .child(svg(`shipped/icons/${icon}.svg`).w(24).h(24))
+        .child(div().flex_1().min_w(0).child(t(title)))
+        .when(checked !== undefined, el => el.child(h_flex().w(36).h(20).rounded(10).border(1).p(1)
+          .border_color(checked ? colors.brand : colors.listMuted)
+          .when(checked, el => el.bg(colors.brand).justify_end())
+          .child(div().w(16).h(16).rounded(8).bg(checked ? colors.panel : colors.listMuted))))
+        .when(icon === "move", el => el.child(svg("shipped/icons/chevron-right.svg").w(20).h(20))));
+    };
+    const run = (command, moved = false) => cx => this.run(cx, async task => {
+      await command(task);
+      if (moved) this.confirmSection(task, "Chat moved", group);
+      if (this.contextRoom === id) this.closeRowMenu(task, anchor, false);
+    });
+    add(unread ? "Mark as read" : anchor ? "Mark as unread" : "Mark unread",
+      "Mark " + name + (unread ? " as read" : " as unread"), unread ? "mark-read" : "invitation",
+      run(() => markUnread(id, !unread)));
+    add(anchor ? "Favourited" : favourite ? "Unfavourite" : "Favourite", (favourite ? "Unfavourite " : "Favourite ") + name,
+      "favourite", run(() => setFavourite(id, !favourite), true), favourite);
+    add(!anchor && lowPriority ? "Restore priority" : "Low priority", (lowPriority ? "Restore priority for " : "Set low priority for ") + name,
+      "low-priority", run(() => setLowPriority(id, !lowPriority), true), lowPriority);
+    if (!direct || showSections) separator();
+    if (!direct && canInvite) add("Invite", "Invite to " + name, "invite-person", cx => {
+      this.invite = new InviteForm(id); this.inviteOrigin = selectedRoom(); this.inviteSpace = group;
+      this.closeRowMenu(cx, anchor, false);
+    });
+    if (!direct) add(anchor ? "Copy room link" : "Copy link", "Copy link to " + name, "permalink",
+      run(async cx => cx.write_to_clipboard(await roomLink(id))));
+    if (showSections) add(anchor ? "Move to" : "Move to section", "Move " + name + " to section", "move", cx => {
+      this.movingRoom = id; cx.notify();
+    });
+    if (currentSection) add("Remove from section", "Remove " + name + " from " + currentSection.name, "minus",
+      run(() => moveRoomToSection(id, "chats"), true));
+    if (!anchor) {
+      if (!isGuest()) add("Notifications", "Notifications for " + name, null, cx => this.roomMenu(id, true, cx));
+      add("Room settings", "Settings for " + name, null, run(() => openRoomSettings(id)));
+      if (developerMode) add("Developer tools", "Developer tools for " + name, null, run(() => openRoomSettings(id, "developer")));
+    }
+    separator();
+    add("Leave room", "Leave " + name, "leave", cx => { this.closeRowMenu(cx, anchor, false); openRoomSettings(id, "leave"); });
+    if (anchor) return this.rowPopup(this.rowChoices(count, prefs).min_w(204).children(items), colors);
+    return v_flex().p(5).gap(3).child(div().font_semibold().child(name)).children(items)
+      .child(chip("Close", false, cx => { this.notice = ""; this.closeRowMenu(cx, anchor, false); }, "Close menu for " + name));
+  }
+  notifications(room, prefs, t) {
+    const {colors} = prefs;
+    const modes = {default:"Match default settings", all:"All messages", mentions:"Mentions and keywords", mute:"Mute room"};
+    const current = roomNotificationMode(room.id);
+    const anchor = this.rowAnchor;
+    const choices = this.rowChoices(4, prefs)
       .children(Object.entries(modes).map(([mode, label], i) => Toggle.new("mode-" + mode)
-        .accessibility_label(t(label)).pressed(mode === current).track_focus(this.notificationItems[i])
+        .accessibility_label(t(label)).pressed(mode === current).track_focus(this.rowItems[i])
         .min_h(40).px(8).gap(8).items_center().rounded(6).cursor_pointer()
         .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
         .on_change((_, cx) => this.run(cx, async task => {
           await setRoomNotificationMode(room.id, mode);
-          close(task, this.notificationItems.some(handle => handle.is_focused()));
+          if (this.contextRoom === room.id) this.closeRowMenu(task, anchor, this.rowItems.some(handle => handle.is_focused()));
         })).child(div().flex_1().min_w(0).child(t(label)))
         .when(mode === current, el => el.child(div().w(24).text_size(20).child("✓")))));
-    if (anchor) return Popup.new("room-notifications", div()).absolute()
-      .anchor_position(anchor.x, anchor.y + anchor.height + 8)
-      .content(choices.min_w(229).px(7).py(17).rounded(12).border(1).border_color(colors.border)
-        .bg(colors.panel).shadow_lg().on_mouse_down_out((_, cx) => close(cx, false))
-        .when(!!this.notice, el => el.child(div().max_w(240).text_color(colors.critical).child(this.notice))));
+    if (anchor) return this.rowPopup(choices.min_w(229), colors);
     return v_flex().p(5).gap(3)
       .child(div().truncate().font_semibold().child(room.name))
       .child(div().child("Current setting: " + (modes[current] ? t(modes[current]) : current ? "Custom rule" : "Loading…")))
@@ -643,7 +714,7 @@ export default class Rooms extends View {
   render(cx) {
     const joined = rooms();
     const prefs = presentation();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, developerMode, language, shortcutModifier } = prefs;
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, language, shortcutModifier } = prefs;
     const t = translator(language);
     if (showSections !== this.showSections) {
       this.filter = "";
@@ -762,8 +833,9 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
-    if (this.notificationAnchor && (page !== "rooms" || !visible.some(r => r.id === this.contextRoom))) {
-      this.notificationAnchor = null;
+    const id = "room-scroll-" + group + "-" + this.filter;
+    if (this.rowAnchor && (page !== "rooms" || id !== this.rowAnchor.list || !visible.some(r => r.id === this.contextRoom))) {
+      this.rowAnchor = null;
       this.contextRoom = null;
     }
     if (page !== "rooms" || this.spaceMenu !== group) this.spaceMenu = null;
@@ -979,13 +1051,6 @@ export default class Rooms extends View {
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
     this.creating = false;
-    const action = (title, command, control) => chip(title, false, cx => this.run(cx, async task => {
-      await command(task); if (this.contextRoom === target.id) this.contextRoom = null;
-    }), control);
-    const tagAction = (title, command, control) => action(title, async task => {
-      await command();
-      this.confirmSection(task, "Chat moved", group);
-    }, control);
     const customSections = showSections && target ? roomListSections().filter(section => section.spaceId !== null) : [];
     const currentSection = target && customSections.find(section => target.sectionTags.includes(section.tag));
     if (showSections && target && this.movingRoom === target.id) {
@@ -1001,7 +1066,6 @@ export default class Rooms extends View {
         .child(chip("Back", false, cx => { this.movingRoom = null; cx.notify(); }, "Back to room menu"))
         .when(!!this.notice, el => el.child(this.notice)));
     }
-    const id = "room-scroll-" + group + "-" + this.filter;
     const changedList = this.listContext !== id;
     this.listContext = id;
     const selectedIndex = visible.findIndex(r => r.id === selected && !r.key);
@@ -1060,7 +1124,7 @@ export default class Rooms extends View {
       .when(muted, el => el.child(svg("shipped/icons/muted.svg").w(20).h(20).text_color(colors.listMuted)));
     const guest = isGuest();
     const rowMenu = room => {
-      const option = (action, label, icon) => Button.new(action + room.id).item_action(action + room.id, action === "notify:")
+      const option = (action, label, icon) => Button.new(action + room.id).item_action(action + room.id, true)
         .accessibility_label(t(label) + ": " + room.name).tooltip(t(label))
         .w(24).h(24).rounded(12).items_center().justify_center().cursor_pointer()
         .hover(b => b.bg(colors.selected)).focus(b => b.border(2).border_color(colors.accent))
@@ -1160,37 +1224,14 @@ export default class Rooms extends View {
       .when(status === "offline", el => el.child(div().role("status").accessibility_label(t("Offline"))
         .text_color(colors.listMuted).pb(8).child(t("Offline"))))
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, prefs, t)))
-      .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
-        .child(div().font_semibold().child(target.name))
-        .child(tagAction(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite),
-          (target.favourite ? "Unfavourite " : "Favourite ") + target.name))
-        .child(tagAction(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority),
-          (target.lowPriority ? "Restore priority for " : "Set low priority for ") + target.name))
-        .when(showSections, el => el.child(chip("Move to section", false, cx => {
-          this.movingRoom = target.id; cx.notify();
-        }, "Move " + target.name + " to section")))
-        .when(!!currentSection, el => el.child(tagAction("Remove from section", () => moveRoomToSection(target.id, "chats"),
-          "Remove " + target.name + " from " + currentSection.name)))
-        .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target)),
-          "Mark " + target.name + (unread(target) ? " as read" : " as unread")))
-        .when(!guest, el => el.child(Button.new("notifications").accessibility_label("Notifications for " + target.name).p(4).rounded(5)
-          .cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-          .on_click((_, cx) => this.roomMenu(target.id, true, cx)).child("Notifications")))
-        .when(!target.direct, el => el.child(action("Copy link", async cx => cx.write_to_clipboard(await roomLink(target.id)),
-          "Copy link to " + target.name)))
-        .when(target.canInvite && !target.direct, el => el.child(chip("Invite", false, cx => {
-          this.invite = new InviteForm(target.id); this.inviteOrigin = selectedRoom(); this.inviteSpace = group;
-          this.contextRoom = null; cx.notify();
-        }, "Invite to " + target.name)))
-        .child(action("Room settings", () => openRoomSettings(target.id), "Settings for " + target.name))
-        .when(developerMode, el => el.child(action("Developer tools", () => openRoomSettings(target.id, "developer"), "Developer tools for " + target.name)))
-        .child(chip("Leave room", false, cx => { this.contextRoom = null; cx.notify(); openRoomSettings(target.id, "leave"); }, "Leave " + target.name))
-        .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }, "Close menu for " + target.name))))
-      .when(!!this.notice && !!target && !this.notificationAnchor, el => el.child(div().text_size(12).child(this.notice)))
+      .when(!!target && this.notificationRoom !== target.id, el =>
+        el.child(this.moreOptions(target, prefs, t, unread(target), currentSection, group, chip)))
+      .when(!!this.notice && !!target && !this.rowAnchor, el => el.child(div().text_size(12).child(this.notice)))
       .when(!roomsReady && (status === "syncing" || status === "online"), el => el.child(this.loadingList(colors, t)))
       .when(roomsReady && !visible.length, el => el.child(this.emptyList(space, text, prefs, t)))
       .when(visible.length > 0, el => el.child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12).mb(-12)
         .on_size_change(({height}) => { this.listHeight = height; })
+        .when(!!this.rowAnchor, el => el.on_scroll_wheel((_, cx) => this.closeRowMenu(cx, this.rowAnchor, false)))
         .child(list(id, visible.length, i => visible[i].id, row,
           {scrollTo: revealIndex < 0 ? null : revealIndex, viewportFraction, reorder}).size_full()
           .on_visible_range(({last}, cx) => {
@@ -1205,7 +1246,7 @@ export default class Rooms extends View {
           })
           .on_focused_item((id, cx) => { this.focusedItem = id; cx.notify(); })
           .on_item_click((id, cx, bounds) => {
-            if (id.startsWith("more:")) return this.roomMenu(id.slice(5), false, cx);
+            if (id.startsWith("more:")) return this.roomMenu(id.slice(5), false, cx, bounds);
             if (id.startsWith("notify:")) return this.roomMenu(id.slice(7), true, cx, bounds);
             if (id.startsWith("edit:")) {
               const section = sections.find(s => s.tag === id.slice(5));

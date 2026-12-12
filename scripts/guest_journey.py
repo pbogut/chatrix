@@ -748,9 +748,10 @@ def run(app, server, until, stop):
     app.button_bounds("More Options: GuestGarden")
     assert "Notification options: GuestGarden" not in json.loads(app.accessible_controls())
     app.press_button("More Options: GuestGarden")
-    app.button_bounds("Close menu for GuestGarden")
+    app.button_bounds("Leave GuestGarden")
     assert "Notifications for GuestGarden" not in json.loads(app.accessible_controls())
-    app.press_button("Close menu for GuestGarden")
+    app.xdo("key", "Escape")
+    until("guest menu closed", lambda: "Leave GuestGarden" not in json.loads(app.accessible_controls()))
     print("PASS: the guest room row and its menu omitted notification settings.", flush=True)
     for action, continuation in (("Sign in to send messages", "Continue to sign in"),
                                  ("Create account to chat", "Continue to create an account")):

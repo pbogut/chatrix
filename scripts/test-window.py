@@ -3271,7 +3271,9 @@ with ExitStack() as cleanup:
         options, _ = hover_dm()
         bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "row-menu.png"))
         bob.xdo("mousemove", "--window", bob.window, *options, "click", 1)
-        bob.press_button("Close menu for Workshop DM")
+        bob.button_bounds("Favourite Workshop DM")
+        bob.xdo("mousemove", "--window", bob.window, 560, 100, "click", 1)
+        until("More Options dismissed", lambda: "Favourite Workshop DM" not in json.loads(bob.accessible_controls()))
         assert bob.selected() == ROOM
         bob.xdo("mousemove", "--window", bob.window, 560, 400)
         until("room actions hidden", lambda: more not in json.loads(bob.accessible_controls()))
@@ -3317,8 +3319,8 @@ with ExitStack() as cleanup:
         assert api(bob, push + "override/special")["conditions"] == custom["conditions"]
         assert not any(r["rule_id"] == dm for r in api(alice, "pushrules/")["global"]["room"])
         print("PASS: a room member muted even mentions, restarted, enabled mentions only, received all messages, then restored defaults without changing another rule.", flush=True)
-        bob.click("Account", buttons=True)
-        bob.click("on", buttons=True)
+        bob.press_button("Account notification settings")
+        bob.press_button("Notifications for this account: on")
         until("account notifications disabled", lambda: api(bob, push + "override/.m.rule.master")["enabled"])
         bob.see("centre", buttons=True)
         hidden = {"email", "desktop", "keywords", "targets", "audible"}
@@ -3329,7 +3331,7 @@ with ExitStack() as cleanup:
         bob.xdo("key", "ctrl+comma")
         bob.see("pairing")
         bob.click("Notifications", buttons=True)
-        bob.click("off", buttons=True)
+        bob.press_button("Notifications for this account: off")
         until("account notifications restored", lambda: not api(bob, push + "override/.m.rule.master")["enabled"])
         restored = send("Resumed", True)
         until("new mention delivered", lambda: restored in notices())
@@ -5110,6 +5112,13 @@ with ExitStack() as cleanup:
             focus_key("shift+Tab", "Encrypted workshop")
             print("PASS: Tab and Shift+Tab reached both room actions and returned to the focused row.", flush=True)
             focus_key("Tab", "More Options: Encrypted workshop")
+            focus_key("Return", "Mark Encrypted workshop as unread")
+            focus_key("Up", "Leave Encrypted workshop")
+            focus_key("Home", "Mark Encrypted workshop as unread")
+            focus_key("Down", "Favourite Encrypted workshop")
+            focus_key("Escape", "Encrypted workshop")
+            print("PASS: keyboard More Options wrapped from Mark as unread to Leave. Escape restored the workshop row.", flush=True)
+            focus_key("Tab", "More Options: Encrypted workshop")
             focus_key("Tab", "Notification options: Encrypted workshop")
             focus_key("Return", "Match default settings")
             focus_key("Up", "Mute room")
@@ -5204,7 +5213,10 @@ with ExitStack() as cleanup:
               id:"group-" + i, key:"group-" + i, title:"Group " + i
             })));
         """))
-        until("personal list placed the selected room off screen", lambda:
+        alice.button_bounds("Collapse Group 49")
+        alice.button_bounds("Encrypted workshop", 68, 440)
+        alice.xdo("mousemove", "--window", alice.window, 215, 380, "click", "--repeat", 55, "--delay", 25, 4)
+        until("scrolling the personal list placed the selected room off screen", lambda:
               "Collapse Group 0" in json.loads(alice.accessible_controls()) and
               "Encrypted workshop" not in json.loads(alice.accessible_controls()))
         alice.type_message("")

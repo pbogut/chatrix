@@ -43,7 +43,8 @@ def check_sender_line(reference, actual, theme, width):
         return len(line), line[0] - picture[0], name[0] - picture[0], receipt[0] - line[0]
     expected, measured = measure(reference), measure(actual)
     print(f"{theme} {width} DM line height and offsets: Element {expected}, Chatrix {measured}", flush=True)
-    assert measured[:2] == expected[:2] == (26, 29)
+    # Element's animated read marker can put the avatar on a fractional pixel.
+    assert measured[:2] == (26, 29) and expected[0] == 26 and abs(expected[1] - 29) <= 1
     assert all(abs(a - b) <= 2 for a, b in zip(expected, measured))
 
 
@@ -120,11 +121,28 @@ def capture_element(page, shot):
                     assert box["height"] == box["width"] == 24, box
                 assert bell.bounding_box()["x"] - more.bounding_box()["x"] == 28
                 shot("room-actions")
+                # The session reminder can also arrive during the screenshot.
+                if not bell.is_visible():
+                    item.hover()
+                    expect(bell).to_be_visible()
+                    shot("room-actions")
                 bell.click()
                 expect(page.get_by_role("menuitem")).to_have_text([
                     "Match default settings", "All messages", "Mentions and keywords", "Mute room",
                 ])
                 shot("room-notification-options")
+                page.keyboard.press("Escape")
+                item.hover()
+                more.click()
+                expect(page.get_by_role("menuitem", name="Mark as read")).to_be_visible()
+                shot("room-more-options")
+                page.keyboard.press("Escape")
+                invitation = page.locator(".mx_RoomListItemView").filter(has_text="Workshop invitation")
+                invitation.hover()
+                expect(invitation.get_by_role("button", name="Notification options")).to_be_visible()
+                invitation.get_by_role("button", name="More Options").click()
+                expect(page.get_by_role("menuitem", name="Leave room")).to_be_visible()
+                shot("invitation-options")
                 page.keyboard.press("Escape")
                 page.mouse.move(width - 1, HEIGHT - 1)
                 expect(bell).to_be_hidden()
@@ -432,6 +450,21 @@ def capture_chatrix(app, output, until):
                     app.xdo("mousemove", "--window", app.window, width - 8, 8, "click", 1)
                     until("outside click dismissed notification choices", lambda: "Mute room" not in json.loads(app.accessible_controls()))
                     until("leaving the row restored its count", lambda: app.color_area((18, 154, 120), badge_area) > 180)
+                    app.xdo("mousemove", "--window", app.window, int(dm["left"]), int(dm["top"]))
+                    mx, my, mw, mh = app.button_bounds("More Options: Workshop DM")
+                    before = app.button_bounds("Workshop DM, 1 mentions")
+                    app.xdo("mousemove", "--window", app.window, mx + mw - 2, my + 2, "click", 1)
+                    for offset, label in [(0, "Mark Workshop DM as read"), (40, "Favourite Workshop DM"),
+                                          (80, "Set low priority for Workshop DM"), (121, "Move Workshop DM to section"),
+                                          (162, "Leave Workshop DM")]:
+                        x, y, w, h = app.button_bounds(label)
+                        assert (x, y, h) == (mx + 8, my + mh + 26 + offset, 40), (label, x, y, w, h)
+                    assert app.button_bounds("Workshop DM, 1 mentions") == before
+                    assert not json.loads(app.accessible_controls("--pressed", "Favourite Workshop DM"))
+                    app.run("import", "-window", app.window, str(output / "chatrix-room-more-options.png"))
+                    app.xdo("mousemove", "--window", app.window, width - 8, 8, "click", 1)
+                    until("leaving More Options restored the count", lambda: app.color_area((18, 154, 120), badge_area) > 180)
+                    print("PASS: More Options opened below the DM button. All five actions fit without moving the row. Outside dismissal restored its mention.", flush=True)
                 else:
                     assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
             assert app.button_bounds("Account menu") == [18, 12, 36, 36]
