@@ -2994,17 +2994,13 @@ impl Actor {
                     format!("{description}: {uri}")
                 };
                 let root = target.thread.as_ref().map(|id| id.as_str());
-                self.composer_timeline(&target.room, root, true)
-                    .await?
-                    .send_location(
-                        body,
-                        uri,
-                        (!description.is_empty()).then(|| description.to_owned()),
-                        None,
-                        Some(asset),
-                        None,
-                    )
-                    .await?;
+                let timeline = self.composer_timeline(&target.room, root, true).await?;
+                let description = (!description.is_empty()).then(|| description.to_owned());
+                // Threaded location sends can exhaust the worker stack when
+                // polled inside the command handler. Still await queue acceptance.
+                tokio::spawn(async move {
+                    timeline.send_location(body, uri, description, None, Some(asset), None).await
+                }).await??;
                 self.reveal_after_send(&target.room, root);
             }
             Command::Earlier(id) => {

@@ -6861,6 +6861,9 @@ with ExitStack() as cleanup:
         bob.see("Sundial", left=440)
         opened = root / "opened-map"
         assert not opened.exists()
+        # The typing strip moves the map link when Alice's draft goes idle.
+        until("typing stopped before clicking the map", lambda:
+              not any("is typing" in label for label in json.loads(bob.accessible_controls("--status"))))
         bob.see("map", left=440)
         bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-received-pin.png"))
         bob.click("map", left=440)
