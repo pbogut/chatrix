@@ -209,7 +209,7 @@ def run(app, server, until, open_element, other_device):
     current = until("personal placement overrides the new shared layout", overrides)
     placement = current["Widgets.layout"]["widgets"][selected]
     assert placement["container"] == "right" and placement["notes"] == "Rose" and current["garden"] == "Dahlia"
-    bob.press_button("Close extensions")
+    bob.click("Close", left=800)
     bob.press_button("Pinned widget: Custom")
     bob.see("Extensions", left=800)
     assert "Unpin Custom " + other in json.loads(bob.accessible_controls())

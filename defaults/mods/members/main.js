@@ -132,7 +132,7 @@ export default class Members extends View {
       .on_click((event, cx) => action(cx, event)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
   }
   panelHeader({colors, fontDelta}, t, title, options, back = "info") {
-    const backLabel = {threads:"All threads", people:"Back to People", info:"Back to room info"}[back];
+    const backLabel = {threads:"All threads", people:"Back to People", info:"Back to room info", extensions:"Back to Extensions"}[back];
     return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.panelDivider)
       .child(this.panelButton("chevron-left", t(backLabel), colors, cx => {
         if (back !== "people") return showRoomPanel(back);
@@ -317,7 +317,7 @@ export default class Members extends View {
         .child(svg(`shipped/icons/${icon}.svg`).size_full()))
       .child(div().role("status").accessibility_label(title).text_center().font_semibold().mt(17).mb(33)
         .when(icon === "files", el => el.max_w(199))
-        .text_size(17 + fontDelta).line_height(`${26 + fontDelta}px`).child(title))
+        .text_size(16.5 + fontDelta).line_height(`${26 + fontDelta}px`).child(title))
       .child(div().text_center().text_size(14.75 + fontDelta).line_height(`${22.5 + fontDelta}px`).child(hint));
   }
   threadControls(room, mine, {colors, fontDelta}, t) {
@@ -505,9 +505,8 @@ export default class Members extends View {
         "Take screenshot", cx => this.run(cx, () => takeWidgetScreenshot(room.id, widget.eventId))).disabled(!!this.busy);
       const opened = event && widgets?.items.find(widget => widget.eventId === event);
       if (opened) {
-        return root.gap(8)
-          .child(control("back", "Back to Extensions", "Back to Extensions", () => showRoomPanel("extensions")))
-          .child(div().font_semibold().child(opened.name)).child(div().child(opened.origin))
+        const details = v_flex().id("widget-details").flex_1().min_h(0).overflow_y_scrollbar().pt(16).gap(8)
+          .child(div().child(opened.origin))
           .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + opened.sender))
           .when(opened.canLoad, el => el.child(control("load-widget", "Load widget: " + opened.name, "Load widget",
             cx => this.run(cx, () => loadRoomWidget(room.id, opened.eventId))).disabled(!!this.busy)))
@@ -523,14 +522,24 @@ export default class Members extends View {
             if (selectedRoom() === room.id) closeRoomPanel();
           })).disabled(!!this.busy)))
           .when(!!this.error, el => el.child(this.error));
+        return root.pt(0).child(this.panelHeader(prefs, t, opened.name, null, "extensions")).child(details);
       }
-      return root.gap(8)
-        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Extensions"))
-          .child(control("info", "Room info", "Info", () => showRoomPanel("info")))
-           .child(control("close", "Close extensions", "Close", () => closeRoomPanel())))
-        .child(control("add-extensions", "Add extensions", "Add extensions", () => openIntegrationManager(room.id)))
-        .when(!widgets?.items.length, el => el.child("No widgets in this room"))
-        .child(v_flex().id("widget-list").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
+      const empty = !widgets?.items.length;
+      const add = t("Add extensions");
+      return root.pt(0).pb(0).when(empty, el => this.emptyBackground(el, prefs))
+        .child(this.panelHeader(prefs, t, t("Extensions")))
+        .child(v_flex().id("widget-list").flex_1().min_h(0).overflow_y_scrollbar().mt(24).ml(-12).mr(-2).px(16)
+          .child(Button.new("add-extensions").accessibility_label(add).cursor_pointer().flex_none().h(36).w_full()
+            .items_center().justify_center().gap(8).rounded(18).border(1).border_color(colors.buttonBorder)
+            .font_semibold().text_size(15 + fontDelta).bg(colors.panel)
+            .hover(el => el.bg(colors.field)).focus(el => el.border_color(colors.accent))
+            .on_click(() => openIntegrationManager(room.id))
+            .child(svg("shipped/icons/add.svg").w(20).h(20)).child(add))
+          .when(empty, el => el.pb(78).child(div().flex_1())
+            .child(this.emptyPanel(prefs, "extensions", t("Boost productivity with more tools, widgets and bots"),
+              t("Select “{action}” to browse and add extensions to this room", {action:add})).mx(12))
+            .child(div().flex_1()))
+          .when(!empty, el => el.child(div().flex_none().my(24).h(1).bg(colors.panelDivider)))
           .children((widgets?.items || []).map(widget => {
             const pinned = widgets.pinned.includes(widget.id);
             const maximised = widgets.maximised === widget.id;
@@ -1055,7 +1064,7 @@ export default class Members extends View {
         .when(!!room && (threads.mine || threads.items.length > 0), el => el.child(this.threadControls(room.id, threads.mine, prefs, t)))
         .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.threadScroll)
           .when(!empty, el => el.ml(-4)).gap(12).child(div().flex_1())
-          .when(empty, el => el.child(this.emptyPanel(prefs, "threads",
+          .when(empty, el => el.child(this.emptyPanel(prefs, "threads-outline",
             t("Threads help keep your conversations on-topic and easy to track."),
             t("Use “{action}” when hovering over a message.", {action:t("Reply in thread")}))).child(div().flex_1()))
           .children(items.map(item => this.threadRow(room.id, item, byId, levels[item.root], prefs, t))))
@@ -1081,7 +1090,8 @@ export default class Members extends View {
       return root.pt(0).pb(0)
         .when(!count, el => this.emptyBackground(el, prefs))
         .child(this.panelHeader(prefs, t, title))
-        .when(!pins.length, root => root.child(v_flex().flex_1().min_h(0).p(4)
+        .when(!pins.length, root => root.child(v_flex().id("pins-empty").flex_1().min_h(0).overflow_y_scrollbar()
+          .ml(-12).mr(-2).px(12).pb(14)
           .when(!count, el => el.child(div().flex_1()).child(this.emptyPanel(prefs, "pin",
             t("Pin important messages so that they can be easily discovered"),
             t("Select a message and choose “{action}” to include it here.", {action:t("Pin")}))).child(div().flex_1()))

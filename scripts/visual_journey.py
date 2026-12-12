@@ -8,6 +8,11 @@ import subprocess
 WIDTHS = (1120, 640)
 HEIGHT = 740
 ADD_PHOTO = "Add a photo so people know it's you."
+EMPTY_CARDS = [
+    ("Extensions", "Boost productivity with more tools, widgets and bots", (833, 377, 245, 51)),
+    ("Pinned messages", "Pin important messages so that they can be easily discovered", (817, 367, 277, 51)),
+    ("Threads", "Threads help keep your conversations on-topic and easy to track.", (817, 354.25, 287, 76.5)),
+]
 
 
 def check_encryption_card(reference, actual, theme, view, width):
@@ -378,6 +383,21 @@ def capture_element(page, shot):
         shot(f"{theme}-files")
         panel.get_by_role("button", name="Close", exact=True).click()
         expect(panel).to_be_hidden()
+        for name, title, expected in EMPTY_CARDS:
+            page.locator(".mx_RoomHeader").get_by_role("button", name="Room info", exact=True).first.click()
+            # The pin count is part of the accessible name in Element.
+            details.get_by_role("menuitem", name=name, exact=name != "Pinned messages").click()
+            empty = details.locator(".mx_EmptyState").get_by_text(title, exact=True)
+            expect(empty).to_be_visible()
+            box = empty.bounding_box()
+            assert tuple(box[key] for key in ("x", "y", "width", "height")) == expected, (name, box)
+            if name == "Extensions":
+                add = details.get_by_role("button", name="Add extensions", exact=True)
+                assert add.bounding_box() == {"x":817, "y":88, "width":277, "height":36}
+            page.mouse.move(150, 300)
+            shot(f"{theme}-{name.lower().replace(' ', '-')}")
+            details.get_by_role("button", name="Close", exact=True).click()
+            expect(empty).to_be_hidden()
     page.locator(".mx_Separator").first.click()
     page.evaluate("location.hash = '/home'")
     page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").wait_for()
@@ -774,8 +794,21 @@ def capture_chatrix(app, output, until):
         print(f"PASS: {theme} empty Files title wrapped to two lines at {bounds}. Element used [841, 310.75, 199, 51].", flush=True)
         app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-files.png"))
         pair_files(output, theme)
-        app.press_button("Close")
-        until("closed Files", lambda: title not in json.loads(app.accessible_controls("--status")))
+        for name, title, expected in EMPTY_CARDS:
+            app.press_button("Back to room info")
+            app.click_room_action(name)
+            bounds = until(title, lambda: app.accessible_controls("--status-bounds", title, "800", "1120").strip())
+            box = json.loads(bounds)
+            assert all(abs(a - b) <= 2 for a, b in zip(box, expected)), (name, box, expected)
+            if name == "Extensions":
+                assert app.button_bounds("Add extensions", 800, 1120) == [817, 88, 277, 36]
+            view = name.lower().replace(" ", "-")
+            app.xdo("mousemove", "--window", app.window, 150, 300)
+            app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-{view}.png"))
+            pair_panel(output, theme, view)
+            print(f"PASS: {theme} empty {name} title at {box}. Element used {expected}.", flush=True)
+        app.click("Close", left=800)
+        until("closed details", lambda: "Back to room info" not in json.loads(app.accessible_controls()))
     print("Captured 12 pairs: Home, DM and encrypted room in both themes at 1120 and 640 px.", flush=True)
     app.click("Home", right=68)
     app.press_button("Filter by Mentions")

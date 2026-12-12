@@ -293,7 +293,7 @@ def run(member, server, until, open_element, other_device):
     add_extensions()
     member.see("disabled")
     member.press_button("OK")
-    member.press_button("Close extensions")
+    member.click("Close", left=800)
     account_data(server, session, EVENT, {"enabled":False, "garden":{"preserve":17}})
     edit_manager(None, "true")
     assert account_data(server, session, EVENT) == {"garden":{"preserve":17}}
