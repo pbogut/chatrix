@@ -699,7 +699,9 @@ pub fn chat(
                         .ok()
                         .filter(|_| s.shows_typing())
                         .and_then(|room| s.typing_users.get(&room));
-                    json!(users.into_iter().flatten().collect::<Vec<_>>())
+                    json!(users.into_iter().flatten()
+                        .filter(|id| !s.ignored_users.iter().any(|ignored| ignored == id.as_str()))
+                        .collect::<Vec<_>>())
                 }
                 "selectedRoom" => json!(s.selection.room),
                 "selectedRoomEncrypted" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)

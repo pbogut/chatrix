@@ -3455,7 +3455,10 @@ with ExitStack() as cleanup:
         alice.type_message("Crocus")
         alice.see("Crocus", left=440)
         until("Bob sees Alice typing", lambda: indicator(bob))
-        bob.see("typing", left=440)
+        label = bob.see("typing", left=440)
+        x, y, w, h = bob.button_bounds("View profile: alice", 440, 800)
+        assert (x, w, h) == (468, 26, 26) and y <= int(label["top"]) < y + h, (x, y, w, h, label)
+        assert y + h < bob.button_bounds("Send message")[1]
         assert not indicator(alice)
         bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "bob-typing.png"))
         alice.xdo("key", "Return")

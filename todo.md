@@ -270,7 +270,9 @@ The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer
 
 `--element-emoji` measures sunflower pixels in a room and its open thread. After Element switched off big emoji, a Chatrix device override enlarged both without changing a second device. The override survived restart. Resetting it restored small emoji, and removing the account override restored the large glyphs in both clients. With `TextualBody.disableBigEmoji` set by deployment, explorer `true` enlarged the emoji and `null` restored the small size. `--settings-explorer` checks the inverse account value in both clients.
 
-`--typing` checks sending and displaying typing notices separately. Bob's local choices survived restart while his laptop followed the opposite account settings. Resetting each override restored the account choice and kept his draft. Explicit account switches beat deployment defaults. Clearing the overrides removed the active indicators. `--settings-explorer` checks both switches in Element and Chatrix, including inverse storage for sending.
+`--typing` checked Alice's picture and name above Bob's composer. Bob's local choices survived restart while his laptop followed the opposite account settings. Resetting each override restored the account choice and kept his draft. Explicit account switches beat deployment defaults. Clearing the overrides removed the active indicators. `--settings-explorer` checks both switches in Element and Chatrix, including inverse storage for sending.
+
+`--receipt-group` measured three typing pictures at 14 px intervals. A fourth person changed the label to two names and a count. Opening Fern's profile and ignoring Fern immediately removed that name and picture. Unignoring Fern restored both while the same people were typing.
 
 `--element-directory` checks the public room filter against both room names and topics. Element enabled the account switch. One Chatrix device hid both matches across restart while the laptop showed them. Clearing the device override restored the results in the open list. Resetting the account hid them again in both clients.
 

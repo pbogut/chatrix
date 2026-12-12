@@ -9,7 +9,7 @@ import { PollEditor } from "./poll.js";
 import { ComposerLinkPreview } from "./link-previews.js";
 import { Formatting } from "./formatting.js";
 import { Button, h_flex, v_flex, TextareaState, Textarea } from "gpui-base";
-import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, rememberComposerSelection, takeComposerCaret, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping, typingUsers, members, contactLabel } from "chatrix";
+import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, rememberComposerSelection, takeComposerCaret, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping } from "chatrix";
 
 export default class Composer extends View {
   init(_, cx) {
@@ -103,10 +103,6 @@ export default class Composer extends View {
       this.error = "";
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
-    const typing = typingUsers();
-    const people = typing.length ? members() : [];
-    const names = typing.map(id => contactLabel(id) ?? people.find(member => member.id === id)?.name ?? id);
-    const typingLabel = names.length === 1 ? `${names[0]} is typing…` : `${names.join(", ")} are typing…`;
     return v_flex().id("room-composer").w_full().h_auto().min_h(0)
       .bg(colors.background).text_color(colors.text).px(8).py(4).text_size(16 + fontDelta)
       .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
@@ -135,8 +131,6 @@ export default class Composer extends View {
            .child(Button.new("send").accessibility_label(t("Send message")).disabled(!!this.busy || draft === null || (!draft.trim() && !file))
              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
            .on_click((_event, cx) => this.send(cx)).child(t(this.busy ? "Sending…" : "Send")))))
-       .when(names.length > 0, el => el.child(div().role("status").accessibility_label(typingLabel)
-         .text_size(12 + fontDelta).text_color(colors.muted).child(typingLabel)))
        .when(!!this.error || !!composerDraftError(), el => el.child(div().text_size(11).child(this.error || composerDraftError())));
   }
 }

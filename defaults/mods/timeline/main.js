@@ -16,7 +16,7 @@ import { PinnedWidgets } from "./widgets.js";
 import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus, reportTimelineViewport } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { openImage, openRoomAvatar, openMatrixLink, takeMessageMenuRequest } from "chatrix";
-import { formatTimestamp } from "chatrix";
+import { formatTimestamp, typingUsers } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar, addPhotoButton, senderAvatar, senderName } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
@@ -55,6 +55,32 @@ function searchRows(hits) {
     }
   }
   return groups.sort((a, b) => a.newest - b.newest).flatMap(group => group.rows);
+}
+
+function typingIndicator(ids, member, {colors, fontDelta, compact}, t) {
+  const people = ids.map(id => {
+    const person = member(id);
+    return {id, name:contactLabel(id) || person?.name || id, avatar:person?.avatar};
+  }).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id));
+  const shown = people.length > 3 ? people.slice(0, 2) : people;
+  const more = people.length - shown.length;
+  const names = shown.map(p => p.name);
+  const label = more ? t("{names} and {count} others are typing …", {names:names.join(", "), count:more})
+    : names.length === 1 ? t("{name} is typing …", {name:names[0]})
+    : t("{names} and {last} are typing …", {names:names.slice(0, -1).join(", "), last:names.at(-1)});
+  const face = (el, i) => el.absolute().left(i * 14).w(26).h(26).rounded(13).border(1)
+    .border_color(colors.background).items_center().justify_center();
+  return h_flex().flex_none().items_center().pt(compact ? 4 : 18).pr(16)
+    .child(h_flex().w(82).flex_none().justify_center()
+      .child(div().relative().h(26).w(26 + 14 * (Math.min(3, people.length) - 1))
+        .children(shown.map((person, i) => face(Button.new("typing-" + person.id), i)
+          .accessibility_label(t("View profile: {name}", {name:person.name})).tooltip(person.name)
+          .cursor_pointer().focus(el => el.border_color(colors.accent))
+          .on_click((_, cx) => cx.spawn(async () => { await openProfile(person.id); }))
+          .child(avatar(person.avatar, person.name, person.id, 24))))
+        .when(more > 0, el => el.child(face(h_flex(), shown.length).bg(colors.selected).text_size(12).child("+" + more)))))
+    .child(div().role("status").accessibility_label(label).flex_1().min_w(0).truncate()
+      .font_semibold().text_color(colors.muted).text_size(15 + fontDelta).child(label));
 }
 
 function divider(row, colors, fontDelta, t) {
@@ -800,6 +826,7 @@ export default class Timeline extends View {
     if (!receiptEvent?.readReceipts.length) this.receiptRow = null;
     const closeReceipts = cx => { this.receiptRow = null; cx.notify(); };
     const widgets = roomWidgets();
+    const typing = navigation.historical || this.viewport?.atEnd === false ? [] : typingUsers();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
       .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
       .on_action("oldest-unread", (_, cx) => markerAction(cx, () => openReadMarker(room), false))
@@ -952,6 +979,7 @@ export default class Timeline extends View {
            })
           .when(!navigation.historical && roomEffects().length > 0, el => el.child(div().absolute().inset_0().child(this.effects)))
           .when(layout === "irc", el => el.child(this.senderDivider(room, nameLeft + nameWidth, nameWidth, maxNameWidth, colors))))
+        .when(typing.length > 0, el => el.child(typingIndicator(typing, member, prefs, t)))
         .when(!!this.widthError, el => el.child(this.widthError))
         .when(navigation.historical, el => {
           const button = (text, action) => div().id(text).p(5).cursor_pointer().child(text).on_click((_, cx) => {

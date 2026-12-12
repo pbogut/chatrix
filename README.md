@@ -120,6 +120,8 @@ The latest message in a room or thread shows its time. To see the time on an ear
 
 **Send typing notifications** controls whether other people see you typing. **Show typing notifications** controls whether you see them typing. Set either for your account or just this device. Turning off sending clears an active typing notice.
 
+At the bottom of the conversation, click a typing person's picture to open their profile. Chatrix leaves ignored users out of the list. When more than three people type at once, it shows two names and a count of the others.
+
 To open room search from the composer, enable **Use Ctrl+F to search the timeline** in Preferences. On macOS the shortcut uses Cmd+F. The shortcut is off by default. **Use account search shortcut** removes this device's override.
 
 **Preferences > Room list > Show sections** groups rooms under headings such as Favourites and Chats. Turn it off to use filters instead. You can choose a different view on each device. **Use account room sections** restores the account choice and your custom headings.

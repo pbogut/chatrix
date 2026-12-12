@@ -8,11 +8,11 @@ from urllib.request import Request, urlopen
 
 def group(app, server, room, until):
     owner = app.session()["session"]["access_token"]
-    def post(path, data, token=None):
+    def post(path, data, token=None, method="POST"):
         headers = {"Content-Type":"application/json"}
         if token:
             headers["Authorization"] = "Bearer " + token
-        with urlopen(Request(server + "/_matrix/client/v3/" + path, json.dumps(data).encode(), headers)) as response:
+        with urlopen(Request(server + "/_matrix/client/v3/" + path, json.dumps(data).encode(), headers, method=method)) as response:
             return json.load(response)
 
     path = "rooms/" + quote(room, safe="") + "/"
@@ -26,6 +26,32 @@ def group(app, server, room, until):
             post(path + "join", {}, readers[name])
 
     app.press_button("Close")
+    def typing(name, active=True):
+        post(path + "typing/" + quote(f"@{name}:chatrix.test", safe=""),
+             {"typing":active, "timeout":60000}, readers[name], "PUT")
+    def status(text):
+        until(text, lambda: text in json.loads(app.accessible_controls("--status")))
+    for name in ("sage", "mint", "fern"):
+        typing(name)
+    status("fern, mint and sage are typing …")
+    faces = [app.button_bounds("View profile: " + name) for name in ("fern", "mint", "sage")]
+    assert [face[0] - faces[0][0] for face in faces] == [0, 14, 28], faces
+    assert all(face[2:] == [26, 26] for face in faces), faces
+    typing("bob")
+    status("bob, fern and 2 others are typing …")
+    assert "View profile: mint" not in json.loads(app.accessible_controls())
+    app.press_button("View profile: fern")
+    app.press_button("Ignore user")
+    app.button_bounds("Unignore user")
+    status("bob, mint and sage are typing …")
+    app.press_button("Unignore user")
+    app.button_bounds("Ignore user")
+    app.press_button("Close profile")
+    status("bob, fern and 2 others are typing …")
+    for name in ("sage", "mint", "fern", "bob"):
+        typing(name, False)
+    until("typing stopped", lambda: not any(" typing " in s for s in json.loads(app.accessible_controls("--status"))))
+    print("PASS: three typing pictures overlapped at 14 px intervals. Four typists showed two names and +2. Opening Fern's profile and ignoring or restoring Fern updated the live group.", flush=True)
     app.send("Meadow")
     app.see("Meadow", left=440)
     def latest(previous=None):
