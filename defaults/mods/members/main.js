@@ -17,7 +17,7 @@ import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
-import { eventClock } from "./timestamp.js";
+import { dateDivider, eventClock } from "./timestamp.js";
 import { EmojiPicker, EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -528,7 +528,7 @@ export default class Members extends View {
            const clock = showTime && eventClock(row, 12 + fontDelta, colors, t);
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
-           return v_flex().id(row.id).gap(2).py(3)
+           const message = v_flex().id(row.id).gap(2).py(3)
             .when(this.highlightReply === row.id, el => el.bg(colors.selected))
             .child(h_flex().items_center().gap(6).child(senderAvatar(row, name, 20, colors, t))
                .child(senderName(row, name, fontDelta))
@@ -550,7 +550,15 @@ export default class Members extends View {
                el => el.child(reactionButtons(row, room, prefs, t, id => people.find(m => m.id === id),
                  this.expandedReactions, this.reactionPicker.target === row.id)))
              .when(!!row.status, el => el.child(div().text_size(12).child(row.status)))
-             .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t, this.toolFocus)));
+              .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t, this.toolFocus)));
+           // Compare the visible replies in the device timezone. Keep the date
+           // with its message so selections and receipts still use reply indices.
+           const day = row.timestamp != null && formatTimestamp(row.timestamp);
+           const previous = rows[i - 1]?.timestamp;
+           return v_flex()
+             .when(day && (previous == null || formatTimestamp(previous)?.date !== day.date),
+               el => el.child(dateDivider("date-" + row.id, day.dayLabel, colors, fontDelta).min_h(36)))
+             .child(message);
         }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
             this.focusedReply = key;

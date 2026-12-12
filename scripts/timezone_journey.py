@@ -30,14 +30,19 @@ def run(alice, other_device, server, until):
         sent = api(bot, "PUT", path + f"send/m.room.message/{text}?ts={ts}",
                    {"msgtype":"m.text", "body":text})["event_id"]
         assert api(bot, "GET", path + "event/" + quote(sent, safe=""))["origin_server_ts"] == ts
+        if text == "Crocus":
+            root = sent
 
     def open_room(device):
         if "Dismiss sections announcement" in json.loads(device.accessible_controls()):
             device.press_button("Dismiss sections announcement")
         device.all_rooms()
-        room_button = until("Sundial in the room list", lambda: next((name for name in
-            json.loads(device.accessible_controls()) if name.split(",")[0] == "Sundial"), None))
-        device.press_button(room_button)
+        def select_room():
+            # The unread count can change between finding the room and pressing it.
+            label = next((name for name in json.loads(device.accessible_controls())
+                          if name.split(",")[0] == "Sundial"), None)
+            return label and device.accessible_controls("--press-if-present", label).strip() == "pressed"
+        until("open Sundial from the room list", select_room)
         device.see("Cyclamen", left=440)
 
     def timezone_settings(device):
@@ -188,6 +193,24 @@ def run(alice, other_device, server, until):
         api(bot, "PUT", path + f"send/m.room.message/{text}?ts={int(when.timestamp() * 1000)}",
             {"msgtype":"m.text", "body":text})
     check(alice, [recent[0].strftime("%A"), "Yesterday", "Today", "Mint"])
+    for when, text in [(instants[1], "Iris"), (recent[1], "Aster"), (recent[2], "Peony")]:
+        api(bot, "PUT", path + f"send/m.room.message/{text}?ts={int(when.timestamp() * 1000)}",
+            {"msgtype":"m.text", "body":text, "m.relates_to":{"rel_type":"m.thread", "event_id":root,
+             "m.in_reply_to":{"event_id":root}, "is_falling_back":True}})
+    alice.open_room_threads()
+    alice.press_button("Open thread: Crocus")
+    alice.see("Peony", left=800)
+    def thread_dates(*dates):
+        def shown():
+            text = " ".join(w["text"] for w in alice.words(enlarged=True, region=(800, 1120)))
+            return all(text.count(date) == 1 for date in dates) and ("Jan 14" in text) == ("Sun, Jan 14, 2024" in dates)
+        until(f"thread dates {dates}", shown)
+    thread_dates("Mon, Jan 15, 2024", "Yesterday", "Today")
+    set_zone(alice, "Pacific/Honolulu")
+    thread_dates("Sun, Jan 14, 2024", "Mon, Jan 15, 2024")
+    set_zone(alice, "Asia/Tokyo")
+    thread_dates("Mon, Jan 15, 2024", "Yesterday", "Today")
+    print("PASS: the thread split Crocus and Iris at Honolulu midnight. Tokyo grouped them under one date and labelled Aster and Peony Yesterday and Today.", flush=True)
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     config = alice.config / "config.json"
@@ -195,6 +218,9 @@ def run(alice, other_device, server, until):
     deployment.setdefault("setting_defaults", {})["UIFeature.timelineEnableRelativeDates"] = False
     config.write_text(json.dumps(deployment))
     alice.start()
+    alice.see("Peony", left=800)
+    thread_dates("Mon, Jan 15, 2024", *(when.strftime("%a, %b %-d, %Y") for when in recent[1:]))
+    alice.press_button("Close")
     check(alice, [when.strftime("%a, %b %-d, %Y") for when in recent] + ["Mint"])
     alice.see("Calendula", left=440)
     print("PASS: Tokyo showed a weekday, Yesterday and Today. Disabling relative dates restored all three full dates after restart and kept the draft.", flush=True)

@@ -3,7 +3,7 @@ import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
-import { eventClock } from "./timestamp.js";
+import { dateDivider, eventClock } from "./timestamp.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
@@ -127,9 +127,7 @@ function divider(row, colors, fontDelta, t) {
       .ml(20).mr(35).h(2).bg(colors.readMarker);
   }
   const text = formatTimestamp(row.timestamp)?.dayLabel || row.body;
-  const line = () => div().h(1).flex_1().bg(colors.selected);
-  return h_flex().id(row.id).items_center().pl(18).pr(32).py(4).gap(25)
-    .child(line()).child(div().text_size(15 + fontDelta).child(text)).child(line());
+  return dateDivider(row.id, text, colors, fontDelta).pl(18).pr(32);
 }
 
 const membershipText = {

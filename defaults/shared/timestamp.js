@@ -1,6 +1,12 @@
 import { div } from "gpui-kit";
-import { Button } from "gpui-base";
+import { Button, h_flex } from "gpui-base";
 import { formatTimestamp } from "chatrix";
+
+export function dateDivider(id, text, colors, fontDelta) {
+  const line = () => div().h(1).flex_1().bg(colors.selected);
+  return h_flex().id(id).items_center().py(4).gap(25)
+    .child(line()).child(div().text_size(15 + fontDelta).child(text)).child(line());
+}
 
 export function eventClock(row, size, colors, t) {
   const time = row.timestamp != null && formatTimestamp(row.timestamp);
