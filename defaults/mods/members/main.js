@@ -9,7 +9,7 @@ import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
-import { avatar, senderAvatar } from "./avatar.js";
+import { avatar, senderAvatar, senderName } from "./avatar.js";
 import { timelinePicture, imageButton } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
@@ -379,7 +379,7 @@ export default class Members extends View {
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
            return v_flex().id(row.id).gap(2).py(3)
             .child(h_flex().items_center().gap(6).child(senderAvatar(row, name, 20, colors, t))
-               .child(div().text_color(colors.accent).child(name))
+               .child(senderName(row, name, fontDelta))
                .when(timestamps || layout === "irc", el => el.child(div().text_size(12 + fontDelta)
                  .text_color(colors.muted).child(formatTimestamp(row.timestamp)?.clock || ""))))
                .when(!!preview, el => el.child(preview))

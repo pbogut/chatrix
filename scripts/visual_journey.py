@@ -50,6 +50,9 @@ def capture_element(page, shot):
             if view == "dm":
                 line = page.locator(".mx_EventTile_highlight").filter(has_text="Welcome").locator(".mx_EventTile_line").first
                 expect(line).to_have_css("background-color", "rgb(37, 39, 31)" if theme == "dark" else "rgb(255, 248, 224)")
+                sender = page.locator(".mx_EventTile_highlight .mx_DisambiguatedProfile_displayName").first
+                expect(sender).to_have_text("bob")
+                expect(sender).to_have_css("color", "rgb(254, 132, 162)" if theme == "dark" else "rgb(159, 8, 80)")
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_have_count(0)
             if view == "room":
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_contain_text("2")
@@ -137,6 +140,9 @@ def capture_chatrix(app, output, until):
             if view == "dm":
                 x, y, w, h = app.button_bounds("View profile: bob")
                 assert (w, h) == (52, 52) and abs(x - (522 if width == 1120 else 166)) <= 2, (x, y, w, h)
+                sx, sy, sw, sh = app.button_bounds("bob (@bob:chatrix.test)")
+                ink = (254, 132, 162) if theme == "dark" else (159, 8, 80)
+                until("Element's sender color on Bob's name", lambda: app.color_area(ink, f"{sw}x{sh}+{sx}+{sy}") > 10)
                 color = (37, 39, 31) if theme == "dark" else (255, 248, 224)
                 message, area = None, None
                 def highlighted():
@@ -219,6 +225,9 @@ def capture_chatrix(app, output, until):
             if view != "home":
                 check_encryption_card(reference, path, theme, view, width)
             if view == "dm" and width == 640:
+                app.press_button("bob (@bob:chatrix.test)")
+                app.button_bounds("Verify identity")
+                app.press_button("Close profile")
                 app.press_button("View profile: bob")
                 app.button_bounds("Verify identity")
                 app.press_button("Close profile")

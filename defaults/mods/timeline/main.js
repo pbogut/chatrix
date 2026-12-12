@@ -16,7 +16,7 @@ import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { openImage, openRoomAvatar, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { formatTimestamp } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
-import { avatar, addPhotoButton, senderAvatar } from "./avatar.js";
+import { avatar, addPhotoButton, senderAvatar, senderName } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
@@ -683,8 +683,7 @@ export default class Timeline extends View {
       const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
       const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;
       const clock = showTime ? formatTimestamp(r.timestamp)?.clock || "" : "";
-      const heading = [grouped ? null : name, clock, r.status]
-        .filter(Boolean).join(" · ");
+      const metadata = [clock, r.status].filter(Boolean).join(" · ");
       const stateNotice = r.stateEventType && layout !== "irc";
       const encryption = !!r.encryptionChange && layout !== "irc";
       const highlighted = r.highlighted && r.id !== this.highlight;
@@ -694,7 +693,9 @@ export default class Timeline extends View {
            .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
           .when(!bubble && highlighted, el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
-          .when(!stateNotice && !!heading && layout !== "irc", el => el.child(div().text_size(13 + fontDelta).text_color(colors.accent).child(heading)))
+          .when(!stateNotice && (!grouped || !!metadata) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
+            .when(!grouped, line => line.child(senderName(r, name, fontDelta)))
+            .when(!!metadata, line => line.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(metadata)))))
               .when(!!preview, el => el.child(preview))
             .when((media || r.attachment?.video) && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
@@ -734,7 +735,7 @@ export default class Timeline extends View {
          .when(layout === "irc", el => el
            .child(div().w(clockWidth).flex_none().text_right().text_size(12 + fontDelta).text_color(colors.muted).child(clock))
            .child(senderAvatar(r, name, ircAvatar, colors, t))
-           .child(div().w(nameWidth).flex_none().truncate().text_right().text_size(13 + fontDelta).text_color(colors.accent).child(name)))
+           .child(senderName(r, name, fontDelta).w(nameWidth).flex_none().justify_end().text_size(13 + fontDelta)))
           .when(stateNotice && !encryption, el => el.pl(inset))
           .when(encryption, el => el.pl(tight ? 24 : 64).pr(tight ? 16 : 156))
          .when(encryption, el => el.py(compact ? 4 : 12))

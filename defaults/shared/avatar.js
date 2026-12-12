@@ -22,6 +22,14 @@ export function senderAvatar(row, name, size, colors, t) {
     .child(avatar(row.avatar, name, row.sender, size));
 }
 
+export function senderName(row, name, fontDelta) {
+  const label = name.includes(row.sender) ? name : `${name} (${row.sender})`;
+  return Button.new("name-" + row.id).item_action("sender:" + row.sender).tab_stop(false)
+    .accessibility_label(label).tooltip(label).cursor_pointer().min_w(0).max_w_full().justify_start()
+    .text_color(avatarFallback(row.sender, name).foreground).text_size(15 + fontDelta).font_semibold()
+    .hover(el => el.underline()).child(div().truncate().child(name));
+}
+
 export function addPhotoButton(id, label, face, colors) {
   return Button.new(id).accessibility_label(label).tooltip(label).cursor_pointer().relative().w(52).h(52).rounded(26)
     .focus(el => el.border(2).border_color(colors.accent)).child(face)
