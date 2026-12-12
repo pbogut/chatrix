@@ -180,7 +180,7 @@ pub struct SettingDefaults {
     #[serde(rename = "feature_hidebold")]
     pub hide_bold: Option<bool>,
     #[serde(rename = "Notifications.showbold")]
-    pub show_room_activity: bool,
+    pub show_room_activity: Option<bool>,
     #[serde(rename = "UIFeature.thirdPartyId")]
     pub third_party_id: Option<bool>,
     #[serde(rename = "UIFeature.locationSharing")]

@@ -144,6 +144,8 @@ The room and thread composers use a paperclip for the file picker. `--video` mea
 
 `--thread-activity` checks the rail's 32 px Threads button, its green notification, red mention and grey activity indicators, and opening it with Enter or the pointer. After restart, choosing Lantern by its accessible name opens that room's threads. Reading the reply clears both the rail and header indicators.
 
+The explorer controls quiet room and thread activity separately. All three `--room-activity` checks and seven `--thread-activity` checks pass. Null removed the inverse `feature_hidebold` key and hid Orchard. Resetting the thread filter brought back SilentGarden and its grey dot under a deployment that includes quiet threads.
+
 `--visual` also measures the Threads and Quick settings buttons in every paired view. Both clients use 32 × 32 px buttons and 24 px icons. Chatrix's icons follow the light and dark text colours.
 
 The collapsed Home control now uses an 18 px house icon inside a 40 px selection outline. `--visual` checks those dimensions in Element and the visible icon in Chatrix across all 12 paired views. The expanded rail keeps its Home label.

@@ -10,6 +10,8 @@ const settings = [
   ["sendReadReceipts", "sendReadReceipts"],
   ...desktopNotifications.map(key => [key, key]),
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
+  ["Notifications.showbold", "Notifications.showbold"],
+  ["Notifications.tac_only_notifications", "Notifications.tac_only_notifications"],
   ["alwaysShowTimestamps", "alwaysShowTimestamps"],
   ["showTwelveHourTimestamps", "showTwelveHourTimestamps"],
   ["ircDisplayNameWidth", "ircDisplayNameWidth"],

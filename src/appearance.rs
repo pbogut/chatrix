@@ -646,14 +646,37 @@ impl Appearance {
                 "effective":self.show_hidden_events_in_timeline.unwrap_or(false),
             }),
         );
-        settings.insert(
-            "RoomList.showMessagePreview".into(),
-            serde_json::json!({
-                "type":"boolean", "scopes":["device", "config"], "default":false,
-                "device":self.message_previews, "config":defaults.message_previews,
-                "effective":self.message_previews.or(defaults.message_previews).unwrap_or(false),
-            }),
-        );
+        for (key, device, config, default) in [
+            (
+                "RoomList.showMessagePreview",
+                self.message_previews,
+                defaults.message_previews,
+                false,
+            ),
+            (
+                "Notifications.showbold",
+                self.hide_bold.map(|hidden| !hidden),
+                defaults
+                    .hide_bold
+                    .map(|hidden| !hidden)
+                    .or(defaults.show_room_activity),
+                false,
+            ),
+            (
+                "Notifications.tac_only_notifications",
+                self.thread_notifications_only,
+                defaults.thread_notifications_only,
+                true,
+            ),
+        ] {
+            settings.insert(
+                key.into(),
+                serde_json::json!({
+                    "type":"boolean", "scopes":["device", "config"], "default":default,
+                    "device":device, "config":config, "effective":device.or(config).unwrap_or(default),
+                }),
+            );
+        }
         settings.insert(
             "RoomList.preferredSorting".into(),
             serde_json::json!({
@@ -983,7 +1006,7 @@ impl Appearance {
             "roomListSort":self.room_list_sort.unwrap_or_default(),
             "showSections":self.show_sections.or(account.show_sections).or(defaults.show_sections).unwrap_or(true),
             "deviceSectionsOverride":self.show_sections.is_some(),"sectionsInherited":account.show_sections.is_none(),
-            "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map_or(defaults.show_room_activity, |hidden| !hidden),
+            "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map(|hidden| !hidden).or(defaults.show_room_activity).unwrap_or(false),
             "roomActivityInherited":self.hide_bold.is_none(),
             "threadNotificationsOnly":self.thread_notifications_only.or(defaults.thread_notifications_only).unwrap_or(true),
             "threadActivityInherited":self.thread_notifications_only.is_none(),
