@@ -1,12 +1,23 @@
 import { svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
+import { cancelMessage, retryMessage } from "chatrix";
 
 const icons = {
   React:"reaction-add", Reply:"reply", "Reply in thread":"threads", Edit:"edit",
-  Pin:"pin", Unpin:"unpin", Options:"more",
+  Pin:"pin", Unpin:"unpin", Options:"more", Retry:"retry", Delete:"delete",
 };
 
-export function messageTools(row, room, inThread, colors, t) {
+export function immediateAction(row, roomId, name) {
+  if (name === "Delete") return () => cancelMessage(roomId, row.id);
+  if (name === "Retry") return () => retryMessage(roomId, row.id);
+}
+
+export function messageActions(row, room, inThread) {
+  if (!room || !row?.message || row.hiddenByPolicy) return [];
+  if (!row.eventId) {
+    if (!row.status) return [];
+    return row.status.startsWith("Failed:") ? ["Retry", "Delete"] : ["Delete"];
+  }
   const actions = [];
   if (room.canReact) actions.push("React");
   if (room.canSendMessages) {
@@ -16,6 +27,11 @@ export function messageTools(row, room, inThread, colors, t) {
   }
   if (room.canPin) actions.push(room.pinnedEvents.includes(row.eventId) ? "Unpin" : "Pin");
   actions.push("Options");
+  return actions;
+}
+
+export function messageTools(row, room, inThread, colors, t) {
+  const actions = messageActions(row, room, inThread);
   return h_flex().id("message-tools").item_hover_action("tools:" + row.id)
     .role("toolbar").accessibility_label(t("Message Actions"))
     .absolute().right(8).top(-36).h(36).p(3).gap(8).rounded(8).border(1)

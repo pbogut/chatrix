@@ -19,7 +19,7 @@ import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomE
 import { MentionCompletion } from "./mentions.js";
 import { eventClock } from "./timestamp.js";
 import { EmojiPicker, EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
-import { messageTools } from "./message-tools.js";
+import { immediateAction, messageActions, messageTools } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
@@ -496,7 +496,7 @@ export default class Members extends View {
            const showTime = timestamps || layout === "irc" || i === rows.length - 1
              || hovered || this.focusedReply === row.id || target?.id === row.id;
            const tools = (hovered || !this.hoveredReply && this.focusedReply === row.id)
-             && row.message && row.eventId && !row.hiddenByPolicy && !this.threadMenu && !picker;
+             && row.message && (row.eventId || row.status) && !row.hiddenByPolicy && !this.threadMenu && !picker;
            const clock = showTime && eventClock(row, 12 + fontDelta, colors, t);
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
@@ -548,8 +548,10 @@ export default class Members extends View {
                    if (this.busy || this.threadMenu || this.replyRoot !== thread.root || selectedRoom() !== room.id) return;
                    const [id, name] = JSON.parse(key.slice("message-tool:".length));
                    const row = rows.find(row => row.id === id);
-                   if (!row?.eventId || !row.message || row.hiddenByPolicy) return;
+                   if (!messageActions(row, room, true).includes(name)) return;
                    this.hoveredReply = null;
+                   const action = immediateAction(row, room.id, name);
+                   if (action) return this.run(cx, action);
                    this.threadMenu = {root:thread.root, key:id};
                    if (name === "Options") cx.notify();
                    else promptFor(row, name, name === "Edit" ? row.body : undefined, cx);

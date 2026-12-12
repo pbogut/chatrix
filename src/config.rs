@@ -600,6 +600,8 @@ pub fn install(home: &Path) -> Result<()> {
         ("edit.svg", include_str!("../defaults/icons/edit.svg")),
         ("pin.svg", include_str!("../defaults/icons/pin.svg")),
         ("unpin.svg", include_str!("../defaults/icons/unpin.svg")),
+        ("retry.svg", include_str!("../defaults/icons/retry.svg")),
+        ("delete.svg", include_str!("../defaults/icons/delete.svg")),
         (
             "reaction.svg",
             include_str!("../defaults/icons/reaction.svg"),

@@ -70,6 +70,16 @@ def run(alice, bob, api, until, server, cleanup):
         return [e["content"] for e in api(alice, path + "messages?dir=b&limit=30")["chunk"]
                 if e["content"].get("body") == word]
 
+    def failed_action(word, left, right, action):
+        bob.xdo("mousemove", "--window", bob.window, 1, 1)
+        row = bob.see(word, left=left, right=right)
+        bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4)
+        buttons = {name:bob.button_bounds(name, left, right or 1120) for name in ("Retry", "Delete")}
+        x, y, w, h = buttons[action]
+        assert (w, h) == (28, 28) and buttons["Retry"][0] + 36 == buttons["Delete"][0], buttons
+        assert "Options" not in json.loads(bob.accessible_controls())
+        bob.xdo("mousemove", "--window", bob.window, x + 14, y + 14, "click", 1)
+
     for in_thread in (True, False):
         left, right = (800, None) if in_thread else (440, 800)
         retry, discard = ("Dogwood", "Privet") if in_thread else ("Chestnut", "Sumac")
@@ -123,13 +133,12 @@ def run(alice, bob, api, until, server, cleanup):
                     menu(word, left, right, "Cancel send")
                     bob.press_button("Keep pending message")
                     bob.see(word, left=left)
-                menu(word, left, right, "Cancel send" if in_thread else "Cancel")
-                bob.press_button("Confirm cancel send" if in_thread else "Confirm Cancel")
+                failed_action(word, left, right, "Delete")
                 until("cancelled local echo removed", lambda: not any(
                     w["text"] == word for w in bob.words() if int(w["left"]) >= left))
             else:
                 send_permission(True)
-                menu(word, left, right, "Retry")
+                failed_action(word, left, right, "Retry")
                 sent = until("retried message delivered", lambda: messages(word))
                 assert len(sent) == 1
                 if in_thread:
@@ -141,7 +150,7 @@ def run(alice, bob, api, until, server, cleanup):
             if word == "Chestnut":
                 bob.button_bounds("Arboretum, muted", 68, 440)
                 print("PASS: failed sends appeared in Unreads and on the collapsed section. Retry cleared the room's red indicator and kept its mute.", flush=True)
-        print(f"PASS: the homeserver rejected both sends. Cancel removed {discard}; Retry delivered {retry} once in its original {'thread' if in_thread else 'room'}.", flush=True)
+        print(f"PASS: the homeserver rejected both sends. Toolbar Delete removed {discard}; Retry delivered {retry} once in its original {'thread' if in_thread else 'room'}.", flush=True)
 
     reaction_limit = {**original, "events":{**original.get("events", {}), "m.reaction":100}}
     bob.type_message("RoomQueueDraft", left=440, right=800)

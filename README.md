@@ -88,7 +88,7 @@ The Home badge counts notifications and room invitations in that group. A red co
 
 Space badges include nested rooms, counting a shared child once. DM notifications stay on Home while Home is enabled. Invitations appear on Home even when the room belongs to a space.
 
-A red **!** means a send failed on this device, including in a muted room. Click it to open the room and retry or cancel the failed item.
+A red **!** means a send failed on this device, including in a muted room. Click it to open the room. Hover over the failed message in the room or thread and choose **Retry** to send it again or **Delete** to discard it.
 
 Home shows DMs, invitations and rooms outside spaces. Right-click Home or press Shift+F10 or Menu while it has focus. Choose **All rooms** to browse every room without changing your preferences. Select Home again to return to its usual list. To include rooms from spaces by default, turn on **Show all rooms in Home**. If you hide Home in Sidebar settings, the rail shows **All** instead.
 

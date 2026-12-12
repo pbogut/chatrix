@@ -199,6 +199,8 @@ const polish = {
   "Unpin":"Odepnij",
   "Options":"Opcje",
   "Message Actions":"Działania na wiadomości",
+  "Retry":"Ponów",
+  "Delete":"Usuń",
   "Reply to unencrypted thread…":"Odpowiedz w nieszyfrowanym wątku…",
   "Messages in this room are not end-to-end encrypted":"Wiadomości w tym pokoju nie są szyfrowane od nadawcy do odbiorcy",
   "Send":"Wyślij",

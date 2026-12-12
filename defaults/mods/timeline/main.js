@@ -24,7 +24,7 @@ import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
-import { messageTools } from "./message-tools.js";
+import { immediateAction, messageActions, messageTools } from "./message-tools.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
@@ -807,7 +807,7 @@ export default class Timeline extends View {
         || hovered || this.focusedRow === r.id || this.target === r.id;
       const bodyTop = grouped ? 0 : 18 + senderHeight;
       const tools = (hovered || !this.hoveredRow && this.focusedRow === r.id)
-        && r.message && r.eventId && !this.target && !this.reactionPicker.target && !isGuest() && permissions();
+        && r.message && (r.eventId || r.status) && !this.target && !this.reactionPicker.target && !isGuest() && permissions();
       const withTools = line => line.relative().child(messageTools(r, tools, false, colors, t)
         .when(wideGroup, bar => bar.right(showReadReceipts ? 120 : 40).top(bodyTop - 36)));
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
@@ -978,8 +978,10 @@ export default class Timeline extends View {
                     if (this.busy || this.target || selectedRoom() !== room) return;
                     const [key, name] = JSON.parse(id.slice("message-tool:".length));
                     const index = timelineIndex(key), item = index !== null && timelineItem(index);
-                    if (!item?.eventId || !item.message || item.hiddenByPolicy) return;
+                    if (!messageActions(item, permissions(), false).includes(name)) return;
                     this.hoveredRow = null;
+                    const action = immediateAction(item, room, name);
+                    if (action) return markerAction(cx, action, false);
                     if (name === "Reply in thread" && hasRoomPanel()) {
                       markerAction(cx, () => openThread(room, item.threadRoot || item.eventId), false);
                       return;
