@@ -1,6 +1,6 @@
 use crate::backend::{
     Backend, Command, EditTarget, IdentifierEdit, MessageAction, PasswordReset, People, ProfileEdit,
-    RoomAction,
+    InviteRule, RoomAction,
 };
 use crate::media::AttachmentTarget;
 use async_channel::Sender;
@@ -1888,7 +1888,7 @@ pub fn account(
                 "accountChatEffects":s.appearance.timeline.show_chat_effects.or(s.preferences.timeline.show_chat_effects)
                     .or(s.setting_defaults.timeline.show_chat_effects).unwrap_or(true),
                 "chatEffectsInherited":s.preferences.timeline.show_chat_effects.is_none(),
-                "invitesBlocked":s.invites_blocked,
+                "invitesBlocked":s.invite_policy.blocked(),
                 "accountMediaPreviews":s.account_media_previews.media_previews,
                 "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.media_previews.as_ref()),
                 "roomStateRevision":s.room_state_revision,
@@ -2101,7 +2101,9 @@ pub fn account(
                 "cancel" => Command::Cancel(arg(1)?),
                 "recover" => Command::Recover(arg(1)?),
                 "inviteAvatars" => Command::InviteAvatars(arg(1)?),
-                "blockInvites" => Command::BlockInvites(args.boolean(1)?),
+                "blockInvites" => Command::BlockInvites(args.boolean(1)?, InviteRule::Combined),
+                "stableInviteBlock" => Command::BlockInvites(args.boolean(1)?, InviteRule::Stable),
+                "legacyInviteBlock" => Command::BlockInvites(args.boolean(1)?, InviteRule::Legacy),
                 "subscribePolicy" => Command::SubscribePolicy(arg(1)?, args.boolean(2)?),
                 "editPersonalRule" => Command::EditPersonalRule(arg(1)?, args.boolean(2)?),
                 "mediaPreviews" => Command::MediaPreviews(arg(1)?, arg(2)?),

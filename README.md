@@ -48,6 +48,8 @@ Image attachments update after edits or redaction. Public previews follow the ac
 
 In the settings explorer, `mediaPreviewConfig` controls timeline media and invitation pictures. For example, `{"media_previews":"private","invite_avatars":"off"}` shows media in private rooms and hides invitation pictures. A personal room choice inherits omitted fields from your account. Set `null` to reset both fields at the selected scope.
 
+Use **Moderation and safety** to block or allow new invitations. In the settings explorer, `blockInvites` changes the Matrix 1.18 rule and `inviteRules` changes the older wildcard rule. Each requires support from your homeserver. Resetting one keeps the other rule and any individual blocks.
+
 `showMediaEventIds` replaces the preview choices on this device. Each event ID maps to `true` to show the preview or `false` to hide it, even on your own messages. Use **Use room setting** on a message to reset just that preview, or enter `null` in the explorer to reset them all.
 
 GIFs stay still by default. Hover over a GIF or give it keyboard focus to play it inline. **Autoplay GIFs** also plays GIFs automatically in public previews and the viewer.

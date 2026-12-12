@@ -3,7 +3,7 @@ use matrix_sdk::{
     Client,
     ruma::{api::MatrixVersion, serde::Raw},
 };
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) const STABLE: &str = "m.invite_permission_config";
 pub(super) const LEGACY: &str = "org.matrix.msc4155.invite_permission_config";
@@ -26,43 +26,93 @@ impl Support {
     }
 }
 
-pub(super) async fn blocked(client: &Client) -> Result<Option<bool>> {
+#[derive(Default)]
+pub(crate) struct Policy {
+    stable: Option<bool>,
+    stable_configured: bool,
+    legacy: Option<bool>,
+}
+
+impl Policy {
+    pub fn blocked(&self) -> Option<bool> {
+        // Synapse consults MSC4155 only when the stable event is absent or empty.
+        if self.stable_configured {
+            self.stable
+        } else {
+            self.legacy.or(self.stable)
+        }
+    }
+
+    pub(super) fn add_settings(&self, settings: &mut Value, guest: bool) {
+        let reason = "Invitation controls require a signed-in account and homeserver support.";
+        settings["blockInvites"] = json!({
+            "type":"boolean", "scopes":["account"], "default":false,
+            "account":self.stable, "effective":self.stable.unwrap_or(false),
+            "locked":guest || self.stable.is_none(), "lockReason":reason,
+        });
+        settings["inviteRules"] = json!({
+            "type":"inviteRules", "scopes":["account"], "default":{"allBlocked":false},
+            "account":self.legacy.map(|v| json!({"allBlocked":v})),
+            "effective":{"allBlocked":self.legacy.unwrap_or(false)},
+            "locked":guest || self.legacy.is_none(), "lockReason":reason,
+        });
+    }
+}
+
+pub(super) async fn read(client: &Client) -> Result<Policy> {
     let support = Support::read(client).await?;
-    if !support.stable && !support.legacy {
-        return Ok(None);
-    }
     let account = client.account();
-    if support.stable
-        && let Some(data) = account.account_data_raw(STABLE.into()).await?
-        && data.get_field::<String>("default_action")?.as_deref() == Some("block")
-    {
-        return Ok(Some(true));
+    let mut policy = Policy::default();
+    if support.stable {
+        let data: Map<String, Value> = account
+            .account_data_raw(STABLE.into())
+            .await?
+            .map(|raw| raw.deserialize_as_unchecked())
+            .transpose()?
+            .unwrap_or_default();
+        policy.stable_configured = !data.is_empty();
+        policy.stable = Some(data.get("default_action").and_then(Value::as_str) == Some("block"));
     }
-    if support.legacy
-        && let Some(data) = account.account_data_raw(LEGACY.into()).await?
-    {
-        return Ok(Some(
-            data.get_field::<Vec<String>>("blocked_users")?
+    if support.legacy {
+        policy.legacy = Some(
+            account
+                .account_data_raw(LEGACY.into())
+                .await?
+                .map(|data| data.get_field::<Vec<String>>("blocked_users"))
+                .transpose()?
+                .flatten()
                 .unwrap_or_default()
                 .iter()
                 .any(|u| u == "*"),
-        ));
+        );
     }
-    Ok(Some(false))
+    Ok(policy)
 }
 
-pub(super) async fn change(client: &Client, block: bool) -> Result<()> {
+pub enum InviteRule {
+    Combined,
+    Stable,
+    Legacy,
+}
+
+pub(super) async fn change(client: &Client, block: bool, rule: InviteRule) -> Result<()> {
     let support = Support::read(client).await?;
+    // The explorer edits each format separately. The combined moderation
+    // switch blocks with the preferred rule and clears both blanket blocks.
+    let (stable, legacy) = match rule {
+        InviteRule::Stable => (support.stable, false),
+        InviteRule::Legacy => (false, support.legacy),
+        InviteRule::Combined => (
+            support.stable,
+            support.legacy && (!block || !support.stable),
+        ),
+    };
     ensure!(
-        support.stable || support.legacy,
-        "your homeserver does not support invitation controls"
+        stable || legacy,
+        "your homeserver does not support this invitation rule"
     );
-    // Block using the preferred rule. To allow invitations again, remove the
-    // blanket block from both supported formats, retaining individual rules.
-    for kind in [STABLE, LEGACY] {
-        if (kind == STABLE && !support.stable)
-            || (kind == LEGACY && (!support.legacy || (block && support.stable)))
-        {
+    for (kind, selected) in [(STABLE, stable), (LEGACY, legacy)] {
+        if !selected {
             continue;
         }
         let account = client.account();

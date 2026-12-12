@@ -14,6 +14,7 @@ mod identity;
 mod identity_directory;
 pub use identity_directory::DirectoryReview;
 mod invite_policy;
+pub use invite_policy::InviteRule;
 mod leaving;
 mod media_policy;
 mod membership;
@@ -314,7 +315,7 @@ pub struct State {
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
     pub ignored_users: Vec<String>,
-    pub invites_blocked: Option<bool>,
+    pub invite_policy: invite_policy::Policy,
     pub media_event_overrides: Option<crate::preferences::SettingFlags>,
     pub account_media_previews: media_policy::Policy,
     pub profile: Option<Profile>,
@@ -621,6 +622,7 @@ impl State {
             });
         }
         self.window_settings.add_platform_settings(&mut settings);
+        self.invite_policy.add_settings(&mut settings, self.guest);
         settings["breadcrumb_rooms"] = self.visit_setting();
         settings["recent_emoji"] = self.emoji_history.setting(self.guest);
         settings["room_directory_servers"] = json!({
@@ -865,7 +867,7 @@ pub enum Command {
     OfflineDevice,
     ResetIdentity(Option<String>),
     InviteAvatars(String),
-    BlockInvites(bool),
+    BlockInvites(bool, InviteRule),
     RevealPolicyMessage(String, String),
     SubscribePolicy(String, bool),
     EditPersonalRule(String, bool),
@@ -1904,13 +1906,13 @@ impl Actor {
                                 )
                             })
                         {
-                            let policy = invite_policy::blocked(&client).await;
+                            let policy = invite_policy::read(&client).await;
                             activity_handle.edit(|s| {
                                 if s.device != device {
                                     return;
                                 }
                                 match policy {
-                                    Ok(blocked) => s.invites_blocked = blocked,
+                                    Ok(policy) => s.invite_policy = policy,
                                     Err(e) => {
                                         s.notice = format!("Reading invitation controls: {e}")
                                     }
@@ -3385,7 +3387,10 @@ impl Actor {
             Command::RoomTimelineSettings { room, scope, key, value } => {
                 return self.room_timeline_settings(&room, &scope, &key, &value).await;
             }
-            Command::BlockInvites(block) => invite_policy::change(client, block).await?,
+            Command::BlockInvites(block, rule) => {
+                ensure!(!account.guest, "sign in to change invitation settings");
+                invite_policy::change(client, block, rule).await?;
+            }
             Command::RevealPolicyMessage(room, event) => self.reveal_message(room, event).await?,
             Command::SubscribePolicy(address, subscribe) => {
                 self.subscribe_policy(address, subscribe).await?

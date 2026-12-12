@@ -74,6 +74,8 @@ const settings = [
   ["urlPreviewsEnabled_e2ee", "urlPreviewsEnabled_e2ee"],
   ["showMediaEventIds", "showMediaEventIds"],
   ["mediaPreviewConfig", "mediaPreviewConfig"],
+  ["blockInvites", "blockInvites"],
+  ["inviteRules", "inviteRules"],
   ["Pill.shouldShowPillAvatar", "Pill.shouldHidePillAvatar"],
   ["useOnlyCurrentProfiles", "useOnlyCurrentProfiles"],
   ["showCodeLineNumbers", "showCodeLineNumbers"],
@@ -129,6 +131,9 @@ export class SettingsExplorer {
         if (!Array.isArray(value) || value.some(id => typeof id !== "string")) throw new Error("Enter an array of strings or null to inherit");
       } else if (value !== null && definition?.type === "emojiHistory") {
         if (!Array.isArray(value)) throw new Error("Enter an array of emoji and totals or null to inherit");
+      } else if (value !== null && definition?.type === "inviteRules") {
+        if (typeof value.allBlocked !== "boolean" || Object.keys(value).length !== 1)
+          throw new Error("Enter an object with one boolean allBlocked field or null to reset");
       } else if (value !== null && definition?.type === "mediaPolicy") {
         if (typeof value !== "object" || Array.isArray(value)) throw new Error("Enter a media policy object or null to inherit");
       } else if (value !== null && definition?.type === "booleanMap") {
@@ -157,6 +162,10 @@ export class SettingsExplorer {
           else await perform("windowPreference", name, value);
         } else if (name === "showMediaEventIds") {
           await perform(name, JSON.stringify(value));
+        } else if (name === "blockInvites") {
+          await perform("stableInviteBlock", value ?? false);
+        } else if (name === "inviteRules") {
+          await perform("legacyInviteBlock", value?.allBlocked ?? false);
         } else if (name === "mediaPreviewConfig") {
           await perform(name, scope === "personal" ? this.room : "", JSON.stringify(value));
         } else if (name === "urlPreviewsEnabled" && scope === "roomDevice") {
@@ -241,6 +250,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(this.setting[0] === "showMediaEventIds", el => el.child(label("Replace this device’s media choices by event ID. True shows a preview, false hides it. Use null to clear all choices.")))
+        .when(this.setting[0] === "blockInvites", el => el.child(label("Block new invitations with the Matrix 1.18 rule. Reset leaves older invitation rules intact.")))
+        .when(this.setting[0] === "inviteRules", el => el.child(label('Use {"allBlocked":true} to block new invitations with MSC4155. Reset removes the wildcard and keeps individual rules.')))
         .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))
         .when(this.setting[0] === "breadcrumb_rooms", el => el.child(label("Enter up to twenty distinct room IDs, newest first. Use [] to clear visits or null to inherit any legacy list.")))
         .when(this.setting[0] === "breadcrumbs", el => el.child(label("Stored for compatibility. Element 1.12.25 shows recently viewed rooms in search regardless of this switch.")))

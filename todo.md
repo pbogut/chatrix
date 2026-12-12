@@ -214,6 +214,8 @@ Developer mode adds See room timeline to the space menu. `selectRoom(spaceId)` o
 
 The toolbox and Preferences show separate account and device switches for Developer mode. The device opt-out hid the command in Quick settings across restart while a second device kept it. Reset brought the command back. `--settings-explorer` exchanged 29 account switches with Element, including `developerMode`, `breadcrumbs` and `useCustomFontSize`, in addition to the seven room-scoped keys and three appearance choices.
 
+`--invites` checks the explorer's Matrix 1.18 and MSC4155 rules separately. Synapse rejected invitations after each block and restart. A nonempty stable policy took priority over the older wildcard. Both editors were locked on Synapse 1.99.
+
 `--bandwidth` checked the toolbox and explorer against Synapse. With `lowBandwidth` enabled, sync requested offline presence and the client skipped avatar downloads, outgoing typing and automatic read updates. Bob could read the encrypted message. An explicit device opt-out restored downloads, typing, receipts and the fully-read marker. Reset followed deployment and the second device kept its own choice.
 
 All 17 `--devtools` checks pass. Turning on hidden events from a thread showed a custom state event in its room after restart. A second device showed only the ordinary message. Setting `showHiddenEventsInTimeline` to `null` from another room removed the override and hid the custom event without losing the draft.

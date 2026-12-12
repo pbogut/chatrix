@@ -42,6 +42,10 @@ if [[ ${1:-} == --creation-policy ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nencryption_enabled_by_default_for_room_type: invite\n" >> /data/homeserver.yaml'
 fi
+if [[ ${1:-} == --invites ]]; then
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        'printf "\nexperimental_features:\n  msc4155_enabled: true\n" >> /data/homeserver.yaml'
+fi
 if [[ ${1:-} == --invite-warning ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrequire_auth_for_profile_requests: true\nlimit_profile_requests_to_users_who_share_rooms: true\n" >> /data/homeserver.yaml'

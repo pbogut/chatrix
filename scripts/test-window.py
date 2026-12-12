@@ -3676,9 +3676,9 @@ with ExitStack() as cleanup:
         with urlopen(SERVER + "/_matrix/client/versions") as response:
             versions = json.load(response)
         features = versions.get("unstable_features", {})
-        can_block = any(v.startswith("v1.") and int(v[3:]) >= 18 for v in versions["versions"]) or any(
-            features.get(key) for key in ("org.matrix.msc4380.stable", "org.matrix.msc4155"))
-        if can_block:
+        stable = any(v.startswith("v1.") and int(v[3:]) >= 18 for v in versions["versions"]) or features.get("org.matrix.msc4380.stable")
+        legacy = features.get("org.matrix.msc4155")
+        if stable or legacy:
             alice.click("Block")
             alice.see("Allow")
             alice.xdo("key", "alt+F4")
@@ -3703,7 +3703,58 @@ with ExitStack() as cleanup:
             alice.see("unavailable")
             assert not any(r["text"] == "Block" for r in alice.words())
             print("PASS: the older homeserver offers no invitation blocking control.", flush=True)
-        alice.click("Privacy")
+        alice.press_button("Back to chat")
+        alice.enable_device_tools()
+        from session_record_journey import account_data
+        for key, supported, event, enabled, disabled in (
+            ("inviteRules", legacy, "org.matrix.msc4155.invite_permission_config", {"allBlocked":True}, {"allBlocked":False}),
+            ("blockInvites", stable, "m.invite_permission_config", True, False),
+        ):
+            if not supported:
+                alice.press_button("Quick settings")
+                alice.press_button("Developer tools")
+                alice.press_button("Settings explorer")
+                alice.press_button(key)
+                alice.button_bounds("Back to settings list")
+                assert not any(name.startswith("Edit ") for name in json.loads(alice.accessible_controls()))
+                alice.press_button("Close")
+                print("PASS:", key, "was locked on a homeserver without that rule.", flush=True)
+                continue
+            session = alice.session()["session"]
+            keep = {"org.example.keep":{"nested":7}}
+            if key == "inviteRules":
+                keep["blocked_users"] = ["@stranger:chatrix.test"]
+            account_data(SERVER, session, event, keep)
+            alice.edit_setting(key, "Account", enabled, json.dumps(enabled, separators=(",", ":")), ("Account",),
+                               invalid=1, error_word="boolean" if key == "inviteRules" else "true")
+            data = account_data(SERVER, session, event)
+            assert data == ({**keep, "default_action":"block"} if key == "blockInvites" else
+                            {**keep, "blocked_users":[*keep["blocked_users"], "*"]}), data
+            alice.xdo("key", "alt+F4")
+            assert alice.app.wait(timeout=15) == 0
+            alice.start()
+            alice.button_bounds("Send message")
+            try:
+                api("rooms/" + quote(targets[0], safe="") + "/invite", {"user_id": invitee})
+            except HTTPError as error:
+                assert error.code == 403 and json.load(error)["errcode"] == "M_INVITE_BLOCKED"
+            else:
+                raise AssertionError("The explorer failed to block an invitation")
+            if stable and key == "inviteRules":
+                alice.open_settings()
+                alice.press_button("Security & Privacy")
+                alice.press_button("Moderation and safety")
+                alice.button_bounds("Allow new invitations")
+                account_data(SERVER, alice.session()["session"], "m.invite_permission_config", {"default_action":"allow"})
+                alice.button_bounds("Block new invitations")
+                alice.press_button("Back to chat")
+                assert account_data(SERVER, alice.session()["session"], event) == data
+                print("PASS: the stable allow rule took precedence in Moderation without removing the legacy block.", flush=True)
+            alice.edit_setting(key, "Account", None, json.dumps(disabled, separators=(",", ":")), ("Account",))
+            assert account_data(SERVER, alice.session()["session"], event) == keep
+            print("PASS:", key, "blocked the inviter after restart. Reset preserved the other fields and rules.", flush=True)
+        alice.open_settings()
+        alice.press_button("Security & Privacy")
         for room in targets:
             api("rooms/" + quote(room, safe="") + "/invite", {"user_id": invitee})
         alice.see("(2)")
