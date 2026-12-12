@@ -235,6 +235,9 @@ def chatrix(alice, server, until, open_element):
     assert [rect[0] for rect in buttons] == [616, 652, 688, 724, 760]
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-message-tools.png")
     x, y, w, h = buttons[0]
+    alice.xdo("mousemove", "--window", alice.window, x - 36, y + h // 2)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-message-approach.png")
+    assert alice.button_bounds("React", 440, 800) == buttons[0]
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     alice.button_bounds("React with thumbs up")
     alice.xdo("key", "Escape")

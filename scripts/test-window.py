@@ -4605,7 +4605,15 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Tab")
         until("Tab from the sender reached the first message action", lambda:
               "React" in json.loads(alice.accessible_controls("--focused")))
+        for key, name in [("Left", "Options"), ("Right", "React"), ("End", "Options"),
+                          ("Home", "React"), ("Right", "Reply"), ("Right", "Reply in thread")]:
+            alice.xdo("key", key)
+            until(key + " focused " + name, lambda: name in json.loads(alice.accessible_controls("--focused")))
         assert message_positions(alice) == normal
+        alice.xdo("key", "Tab")
+        until("Tab left the action bar", lambda: "Options" not in json.loads(alice.accessible_controls())
+              or any(label.startswith("Go to message:") for label in json.loads(alice.accessible_controls("--focused"))))
+        print("PASS: the message toolbar used one tab stop. Left and Right wrapped between React and Options, and Home and End reached both ends.", flush=True)
         alice.focus_button("Room info")
         until("leaving the row hides its clock", lambda: len(clocks(alice)) == 1)
         assert "Options" not in json.loads(alice.accessible_controls())

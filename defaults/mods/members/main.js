@@ -19,7 +19,7 @@ import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomE
 import { MentionCompletion } from "./mentions.js";
 import { eventClock } from "./timestamp.js";
 import { EmojiPicker, EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
-import { immediateAction, messageActions, messageTools } from "./message-tools.js";
+import { immediateAction, messageActions, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
@@ -66,6 +66,7 @@ export default class Members extends View {
     this.mentions = new MentionCompletion(this.reply, cx);
     this.emoji = new EmojiPicker(this.reply, cx);
     this.reactionPicker = new ReactionPicker(cx);
+    this.toolFocus = new MessageToolFocus(cx);
     this.reactions = new EmojiChoices((emoji, cx) => {
       const menu = this.threadMenu;
       if (!menu?.reacting || this.busy) return;
@@ -391,6 +392,7 @@ export default class Members extends View {
         this.replyRoot = thread.root; this.replyRoom = room.id;
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
+        const toolRow = this.toolFocus.target(this.hoveredReply, this.focusedReply);
         const reveal = this.revealReply ? rows.findIndex(row => row.id === this.revealReply) : -1;
         const scrollTo = this.threadEdge === "first" ? 0 : this.threadEdge === "last" || revealEnd ? rows.length : reveal >= 0 ? reveal : null;
         this.threadEdge = this.revealReply = null;
@@ -495,7 +497,7 @@ export default class Members extends View {
            const hovered = this.hoveredReply === row.id || this.hoveredReply === "tools:" + row.id;
            const showTime = timestamps || layout === "irc" || i === rows.length - 1
              || hovered || this.focusedReply === row.id || target?.id === row.id;
-           const tools = (hovered || !this.hoveredReply && this.focusedReply === row.id)
+           const tools = toolRow === row.id
              && row.message && (row.eventId || row.status) && !row.hiddenByPolicy && !this.threadMenu && !picker;
            const clock = showTime && eventClock(row, 12 + fontDelta, colors, t);
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
@@ -522,7 +524,7 @@ export default class Members extends View {
                el => el.child(reactionButtons(row, room, prefs, t, id => people.find(m => m.id === id),
                  this.expandedReactions, this.reactionPicker.target === row.id)))
              .when(!!row.status, el => el.child(div().text_size(12).child(row.status)))
-             .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t)));
+             .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t, this.toolFocus)));
         }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
             this.focusedReply = key;
@@ -544,6 +546,7 @@ export default class Members extends View {
                   return;
                 }
                  if (seekWithArrow(room.id, key)) return;
+                 if (this.toolFocus.move(key, cx)) return;
                  if (key.startsWith("message-tool:")) {
                    if (this.busy || this.threadMenu || this.replyRoot !== thread.root || selectedRoom() !== room.id) return;
                    const [id, name] = JSON.parse(key.slice("message-tool:".length));

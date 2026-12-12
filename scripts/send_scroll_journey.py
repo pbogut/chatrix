@@ -130,7 +130,7 @@ def chatrix(app, server, until, open_element):
         return next((e["content"] for e in request("messages?dir=b&limit=5")["chunk"]
                      if e["content"].get("body") == body), None)
     def visible_message(body, left):
-        bounds = json.loads(app.accessible_controls("--bounds", "Choose thread emoji" if left == 800 else "Send message"))
+        bounds = app.button_bounds("Choose thread emoji" if left == 800 else "Send message")
         bottom = bounds[1] - 4
         until(body + " visible above the composer", lambda: any(
             r["text"] == body and 65 < int(r["top"]) < bottom for r in app.words(region=(left, 1120))))
@@ -161,6 +161,14 @@ def chatrix(app, server, until, open_element):
         app.xdo("key", "Return")
         relation = until("thread message " + text, lambda: sent(text))["m.relates_to"]
         assert relation["rel_type"] == "m.thread" and relation["event_id"] == root
+    latest = app.see("Spruce", left=800)
+    app.xdo("mousemove", "--window", app.window, int(latest["left"]) + 4, int(latest["top"]) + 4)
+    x, y, w, h = app.button_bounds("Options", 800, 1120)
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", "--repeat", 3, 4)
+    until("wheel over toolbar scrolled the thread", lambda: not any(
+        word["text"] == "Spruce" for word in app.words(region=(800, 1120))))
+    assert "Close thread selection menu" not in json.loads(app.accessible_controls())
+    print("PASS: the wheel over Options scrolled the thread without opening the covered reply.", flush=True)
     scroll_to_root()
     thread_send("Azalea")
     visible_message("Azalea", 800)

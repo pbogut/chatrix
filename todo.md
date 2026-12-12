@@ -80,6 +80,8 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--threads` hid Chestnut, restored the room setting and saved the original picture. In `--video`, Hide stopped the encrypted room clip. Its thread reply still played silently until the panel closed.
 
+`--timestamps` checked one tab stop for Message Actions, wrapping arrows, Home and End. In `--edit-keys`, Enter on Edit opened Cedar in the thread. Escape returned to ThreadDraft. `--recent-emoji` moved the pointer through the gap left of React and opened the original message's picker. In `--send-scroll`, the wheel over Options scrolled the thread.
+
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
 All 50 `--guest` checks pass. Synapse recorded guest sync across registration and restart without requests for the secret-storage key or backup version. `--guest-session` restored guest membership and read public history. With `UIFeature.registration` off, Create space offers sign-in instead. `--registration` checks registration and password reset independently, and `--registration-token` restores the newly registered device.

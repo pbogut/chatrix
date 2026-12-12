@@ -24,7 +24,7 @@ import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { EmojiChoices, ReactionPicker, reactionButtons, activateReaction } from "./emoji.js";
-import { immediateAction, messageActions, messageTools } from "./message-tools.js";
+import { immediateAction, messageActions, messageTools, MessageToolFocus } from "./message-tools.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
@@ -260,6 +260,7 @@ export default class Timeline extends View {
     });
     this.input.on("submit", (_, cx) => this.submit(cx));
     this.reactionPicker = new ReactionPicker(cx);
+    this.toolFocus = new MessageToolFocus(cx);
     this.reactionChoices = new EmojiChoices((emoji, cx) => {
       if (this.mode === "React" && !this.busy) { this.input.set_value(emoji); this.submit(cx); }
     }, cx);
@@ -712,6 +713,7 @@ export default class Timeline extends View {
     const noticeHeight = Math.max(14, Math.round(16 * (13 + fontDelta) / 13));
     // At small text sizes the 30 px picture still needs the full sender row.
     const senderHeight = Math.max(26, Math.round(20 * (15 + fontDelta) / 15) + 6);
+    const toolRow = this.toolFocus.target(this.hoveredRow, this.focusedRow);
     const row = position => {
       const index = itemAt(position);
       const action = group?.actions.get(index);
@@ -806,10 +808,10 @@ export default class Timeline extends View {
       const showTime = timestamps || layout === "irc" || index === count - 1
         || hovered || this.focusedRow === r.id || this.target === r.id;
       const bodyTop = grouped ? 0 : 18 + senderHeight;
-      const tools = (hovered || !this.hoveredRow && this.focusedRow === r.id)
+      const tools = toolRow === r.id
         && r.message && (r.eventId || r.status) && !this.target && !this.reactionPicker.target && !isGuest() && permissions();
-      const withTools = line => line.relative().child(messageTools(r, tools, false, colors, t)
-        .when(wideGroup, bar => bar.right(showReadReceipts ? 120 : 40).top(bodyTop - 36)));
+      const withTools = line => line.relative().child(messageTools(r, tools, false, colors, t, this.toolFocus)
+        .when(wideGroup, bar => bar.right(showReadReceipts ? 112 : 32).top(bodyTop - 48)));
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
       const withClock = line => line.relative().child(div().absolute()
@@ -974,6 +976,7 @@ export default class Timeline extends View {
                    return;
                  }
                   if (seekWithArrow(room, id)) return;
+                  if (this.toolFocus.move(id, cx)) return;
                   if (id.startsWith("message-tool:")) {
                     if (this.busy || this.target || selectedRoom() !== room) return;
                     const [key, name] = JSON.parse(id.slice("message-tool:".length));
