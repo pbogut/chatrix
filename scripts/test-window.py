@@ -881,20 +881,24 @@ with ExitStack() as cleanup:
         alice.login()
         alice.click("DM", left=70, right=438)
         until("DM uses Bob's picture in the header", lambda: alice.color_area((42, 191, 206), "55x62+440+0") > 700)
-        alice.click("Portrait", left=70, right=438)
-        alice.see("portrait00", left=800)
+        alice.press_button("Portrait gallery")
+        alice.button_bounds("Room info: Portrait gallery")
+        if "View member profile: portrait00" not in json.loads(alice.accessible_controls()):
+            alice.open_room_people()
+        alice.button_bounds("View member profile: portrait00", 800, 1120)
         until("first member pictures loaded", lambda: alice.color_area((42, 191, 206), "46x640+800+100") > 2500)
         container = os.environ["CHATRIX_TEST_CONTAINER"]
         subprocess.run(["docker", "pause", container], check=True)
         try:
             alice.xdo("mousemove", "--window", alice.window, 990, 493, "click", "--repeat", 80, "--delay", 30, 5)
-            last = alice.see("zinnia", left=800)
+            last = alice.button_bounds("View member profile: zinnia", 800, 1120)
             assert alice.color_area((183, 121, 67), "320x650+800+90") == 0
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
         until("last member's picture arrived without moving the list",
-              lambda: alice.color_area((183, 121, 67), f"46x36+800+{int(last['top']) - 10}") > 430)
-        alice.click("yarrow", left=800)
+              lambda: alice.color_area((183, 121, 67), f"32x32+817+{last[1]+12}") > 720)
+        x, y, w, h = alice.button_bounds("View member profile: yarrow", 800, 1120)
+        alice.xdo("mousemove", "--window", alice.window, x + 32, y + h // 2, "click", 1)
         alice.see("Private")
         # A real member with a missing MXC file still has a clickable profile and a fallback.
         palette = [(0,38,0), (0,27,78), (55,0,78), (34,0,106), (69,0,24), (71,0,0)]
