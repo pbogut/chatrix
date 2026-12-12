@@ -6,7 +6,7 @@ use matrix_sdk::{
         reply::{EnforceThread, Reply},
     },
     ruma::events::room::message::{
-        AddMentions, ReplyWithinThread, RoomMessageEventContentWithoutRelation,
+        AddMentions, LocationMessageEventContent, ReplyWithinThread, RoomMessageEventContentWithoutRelation,
     },
 };
 use matrix_sdk_ui::timeline::SendTarget;
@@ -14,7 +14,51 @@ use serde_json::{Value, json};
 
 mod rainbow;
 
+pub(super) struct ForwardTarget {
+    room: String,
+    row: String,
+    event: String,
+}
+
+impl super::Backend {
+    pub fn show_forward(&self, target: Option<(&str, &str)>) {
+        self.edit(|s| {
+            if let Some((room, row)) = target {
+                if s.forward.is_some() { return; }
+                let Some(event) = s.visible_message(room, row).and_then(|r| r.event_id.clone()) else { return };
+                s.forward = Some(ForwardTarget { room: room.into(), row: row.into(), event });
+            } else if let Some(target) = s.forward.take()
+                && !target.row.starts_with("pin-")
+            {
+                let thread = s.conversation.as_ref().filter(|_| target.row.starts_with("thread-"));
+                s.focus_draft = Some(crate::media::AttachmentTarget {
+                    room: target.room,
+                    thread: thread.and_then(|c| matrix_sdk::ruma::EventId::parse(&c.root).ok()),
+                });
+            }
+        });
+    }
+}
+
 impl State {
+    pub fn forward_target(&self) -> Value {
+        let Some(row) = self.forward_row() else { return Value::Null };
+        let mut preview = self.display_row(row);
+        if let Some(body) = &row.forward_location {
+            preview.to_mut().body = body.clone();
+        }
+        json!({"room": self.selection.room, "row": preview})
+    }
+
+    pub fn forward_row(&self) -> Option<&Row> {
+        let target = self.forward.as_ref()?;
+        if self.guest || self.room_switcher_open || self.profile.is_some() || self.edit_history_open() {
+            return None;
+        }
+        self.visible_message(&target.room, &target.row)
+            .filter(|message| message.event_id.as_ref() == Some(&target.event))
+    }
+
     pub(super) fn visible_message(&self, room: &str, row: &str) -> Option<&Row> {
         if self.selection.room != room || matches!(self.room_list_page, RoomListPage::LinkedRoom(_)) {
             return None;
@@ -34,20 +78,21 @@ impl State {
     }
 }
 
+pub(super) fn static_pin_body(location: &LocationMessageEventContent) -> Option<String> {
+    (location.asset_type() == matrix_sdk::ruma::events::location::AssetType::Self_)
+        .then(|| format!("Location: {}", location.geo_uri()))
+}
+
 fn forwarded_message(message: &MessageType) -> MessageType {
-    use matrix_sdk::ruma::{
-        MilliSecondsSinceUnixEpoch,
-        events::{location::AssetType, room::message::LocationMessageEventContent},
-    };
+    use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, events::location::AssetType};
 
     // “My location” belongs to the original sender. Forward only a static
     // pin, without their description or the old text fallback.
     if let MessageType::Location(location) = message
-        && location.asset_type() == AssetType::Self_
+        && let Some(body) = static_pin_body(location)
     {
-        let uri = location.geo_uri();
         return MessageType::Location(
-            LocationMessageEventContent::new(format!("Location: {uri}"), uri.to_owned())
+            LocationMessageEventContent::new(body, location.geo_uri().to_owned())
                 .with_asset_type(AssetType::Pin)
                 .with_ts(location.ts.unwrap_or_else(MilliSecondsSinceUnixEpoch::now)),
         );

@@ -128,6 +128,17 @@ def run(app, server, until, cleanup):
     app.see("Aster", left=800)
     assert not any(w["text"] == "Violet" for w in app.words(region=(800, 1120), enlarged=True))
     snapshot("pin-spoiler")
+    app.press_button("Open menu")
+    app.press_button("Forward")
+    app.button_bounds("Close Forward")
+    preview = app.see("Aster", left=300, right=800)
+    assert 115 < int(preview["top"]) < 280, preview
+    assert not any("Violet" in w["text"] for w in app.words(region=(300, 800), enlarged=True))
+    snapshot("forward-spoiler")
+    app.xdo("mousemove", "--window", app.window, 100, 120, "click", 1)
+    until("outside click dismissed Forward", lambda: "Close Forward" not in json.loads(app.accessible_controls()))
+    app.button_bounds("Open menu")
+    print("PASS: Forward concealed Violet after the timeline reveal. Clicking outside returned to pins.", flush=True)
     app.press_button("Close")
     orchid = put("/send/m.room.message/Edit", {"msgtype":"m.text", "body":"* Orchid",
         "m.new_content":{"msgtype":"m.text", "body":"Orchid"},
@@ -189,7 +200,8 @@ def run(app, server, until, cleanup):
     app.xdo("key", "Return")
     app.button_bounds("Queued: Workshop DM")
     assert app.accessible_controls("--can-press", "Queued: Workshop DM").strip() == "false"
-    app.press_button("Cancel")
+    app.press_button("Close Forward")
+    until("pin trigger regained focus", lambda: "Open menu" in json.loads(app.accessible_controls("--focused")))
 
     def linden_events():
         with urlopen(Request(base + "/messages?dir=b&limit=40", headers=headers)) as response:
@@ -197,6 +209,13 @@ def run(app, server, until, cleanup):
 
     until("two separate Linden messages", lambda: len(linden_events()) == 2)
     copy, = linden_events() - {third}
+    app.press_button("Open menu")
+    app.press_button("Forward")
+    app.button_bounds("Close Forward")
+    pins()
+    until("unpinning dismissed Forward", lambda: "Close Forward" not in json.loads(app.accessible_controls()))
+    assert linden_events() == {third, copy}
+    pins(third)
     app.press_button("Open menu")
     app.press_button("Delete")
     app.button_bounds("Cancel")
@@ -309,9 +328,24 @@ def run(app, server, until, cleanup):
                         if word["text"] == "Fern" and int(word["top"]) > 128), None))
         app.xdo("mousemove", "--window", app.window, int(caption["left"]) + 4, int(caption["top"]) + 5, "click", 3)
         app.press_button(label)
+    def forward_preview(visible):
+        preview_action("Forward")
+        app.button_bounds("Close Forward")
+        if visible:
+            until("picture in Forward", lambda: app.color_area(green, "520x180+300+148") > 19000)
+            assert app.accessible_controls("--image-bounds", "plant.png").strip()
+        else:
+            assert not app.color_area(green)
+            assert not app.accessible_controls("--image-bounds", "plant.png").strip()
+        concealed()
+        snapshot("forward-photo" if visible else "forward-hidden")
+        app.xdo("key", "Escape")
+        until("returned to pins", lambda: "Close Forward" not in json.loads(app.accessible_controls()))
+    forward_preview(True)
     preview_action("Hide preview")
     until("hidden in both panels", lambda: image not in json.loads(app.accessible_controls()) and not app.color_area(green))
     app.see("Fern", left=800)
+    forward_preview(False)
     preview_action("Use room setting")
     app.focus_button(image)
     app.xdo("key", "Return")

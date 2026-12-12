@@ -368,6 +368,7 @@ pub const MODS: &[(&str, &str)] = &[
     ("widget", include_str!("../defaults/mods/widget/main.js")),
     ("profile", include_str!("../defaults/mods/profile/main.js")),
     ("edits", include_str!("../defaults/mods/edits/main.js")),
+    ("forward", include_str!("../defaults/mods/forward/main.js")),
     (
         "switcher",
         include_str!("../defaults/mods/switcher/main.js"),
@@ -487,20 +488,18 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/message-tools.js"),
             )?;
             install_shipped(
-                &home.join("shipped/mods").join(name).join("picture.js"),
-                include_str!("../defaults/shared/picture.js"),
-            )?;
-            install_shipped(
                 &home.join("shipped/mods").join(name).join("spoilers.js"),
                 include_str!("../defaults/shared/spoilers.js"),
             )?;
             install_shipped(
-                &home.join("shipped/mods").join(name).join("forward.js"),
-                include_str!("../defaults/shared/forward.js"),
-            )?;
-            install_shipped(
                 &home.join("shipped/mods").join(name).join("audio.js"),
                 include_str!("../defaults/shared/audio.js"),
+            )?;
+        }
+        if matches!(*name, "timeline" | "members" | "forward") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("picture.js"),
+                include_str!("../defaults/shared/picture.js"),
             )?;
         }
         if matches!(*name, "composer" | "timeline" | "members") {

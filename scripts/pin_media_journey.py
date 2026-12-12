@@ -1,6 +1,7 @@
 """Use pins older than the initial room timeline, including the native file chooser."""
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from urllib.parse import quote
@@ -112,14 +113,18 @@ def run(app, server, root, until):
     replace_pins([note_id])
     app.button_bounds("Download Note.bin", 800, 1120)
     original = content(note_id)
+    personal = app.config / "mods/forward"
+    shutil.copytree(app.config / "shipped/mods/forward", personal)
+    dialog = personal / "main.js"
+    dialog.write_text(dialog.read_text().replace('t("Close Forward")', '"Close personal Forward"'))
     app.press_button("Open menu")
     app.press_button("Forward")
-    app.button_bounds("Cancel", 800, 1120)
+    app.button_bounds("Close personal Forward")
     assert "attachment changed" not in app.accessible_controls("--status")
     app.xdo("key", "ctrl+a", "type", "Workshop DM")
     app.press_button("Send: Workshop DM")
-    app.button_bounds("Queued: Workshop DM", 800, 1120)
-    app.press_button("Cancel")
+    app.button_bounds("Queued: Workshop DM")
+    app.press_button("Close personal Forward")
     app.press_button("Open menu")
     app.press_button("Delete")
     app.button_bounds("Cancel")

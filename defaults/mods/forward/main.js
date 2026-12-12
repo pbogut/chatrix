@@ -1,0 +1,178 @@
+import { View, div, list, svg } from "gpui-kit";
+import { h_flex, v_flex, Button, Input, InputState, TextView } from "gpui-base";
+import { rooms, forwardMessage, presentation, selectRoom, forwardTarget, closeForward, mediaPreviewVisible,
+  avatarFallback, messageSpoilers, myProfile } from "chatrix";
+import { avatar, roomAvatar } from "./avatar.js";
+import { timelinePicture } from "./picture.js";
+import { translator } from "./language.js";
+
+function matches(room, query) {
+  return !room.space && !room.access.tombstone?.replaced &&
+    [room.name, room.canonicalAlias, room.id, room.dmPartner].some(value => value?.toLowerCase().includes(query));
+}
+
+export default class Forward extends View {
+  init(_, cx) {
+    cx.bind_keys(["up", "down", "escape", "tab", "shift-tab"].map(key => ({
+      keystroke:key, action:"forward-" + key, context:"ChatrixForward",
+    })));
+    this.closeFocus = cx.focus_handle();
+    this.roomFocus = cx.focus_handle();
+    this.sendFocus = cx.focus_handle();
+    this.t = translator(presentation().language);
+    this.search = InputState.new({placeholder:this.t("Search for rooms or people")});
+    this.search.on("change", (_, cx) => cx.notify());
+    this.search.on("submit", (_, cx) => {
+      if (this.active) this.send(this.active, cx);
+    });
+    this.sending = new Set();
+    this.queued = new Set();
+    this.errors = new Map();
+  }
+  send(destination, cx) {
+    const target = forwardTarget();
+    if (!target || target.row.id !== this.row || target.room !== this.room) return;
+    const query = this.search.value().trim().toLowerCase();
+    if (this.sending.has(destination) || this.queued.has(destination)
+        || query !== this.query || !rooms().some(r => r.id === destination && r.canSendMessages && matches(r, query))) return;
+    this.sending.add(destination); this.errors.delete(destination);
+    this.search.focus();
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        await forwardMessage(this.room, this.row, destination);
+        this.queued.add(destination);
+      } catch (error) { this.errors.set(destination, String(error)); }
+      this.sending.delete(destination); cx.notify();
+    });
+  }
+  preview(row, prefs) {
+    const {colors, fontDelta} = prefs;
+    const me = myProfile();
+    const formatted = row.formattedBody && messageSpoilers(row.formattedBody, []);
+    const maxHeight = window.viewport_size().height * 0.24;
+    const picture = row.image && mediaPreviewVisible(this.room, row.sender, row.eventId)
+      && timelinePicture(this.room, row, false, prefs, {
+        previewOnly:true, maxWidth:324, maxHeight:Math.max(1, maxHeight - 48),
+        label:formatted ? row.attachment.name : row.body,
+      });
+    const caption = !picture || !row.sticker && (formatted || row.body !== row.attachment?.name);
+    return div().id("preview").flex_none().max_h(maxHeight).overflow_y_scroll()
+      .child(h_flex().items_start().pl(26).pt(14).gap(26)
+        .child(avatar(prefs.lowBandwidth ? null : me.avatar, me.name, me.id, 30))
+        .child(v_flex().flex_1().min_w(0).pt(4)
+          .child(div().truncate().min_h(26).font_semibold()
+            .text_color(avatarFallback(me.id, me.name).foreground).child(me.name))
+          .when(!!picture, box => box.child(picture))
+          .when(!!caption, box => box.child(formatted ? TextView.html("forward-body", formatted.html).scrollable(false)
+            .text_color(colors.text).text_size(15 + fontDelta)
+            : div().line_height(`${22 + fontDelta}px`).child(row.body)))));
+  }
+  render() {
+    const target = forwardTarget();
+    if (!target) return div();
+    const prefs = presentation(), {colors, fontDelta} = prefs;
+    if (!this.row) {
+      this.room = target.room;
+      this.row = target.row.id;
+      this.search.focus();
+    }
+    const t = this.t;
+    const query = this.search.value().trim().toLowerCase();
+    const chats = rooms().filter(r => matches(r, ""));
+    const names = new Map();
+    for (const chat of chats) names.set(chat.name, (names.get(chat.name) || 0) + 1);
+    const destinations = chats.filter(r => matches(r, query)).sort((a, b) => b.timestamp - a.timestamp);
+    // The input can notify after the new results have painted. Reset only
+    // when the displayed query changes, never on a late change notification.
+    if (this.query !== query) {
+      this.query = query;
+      this.active = null;
+    }
+    this.active ??= destinations[0]?.id;
+    const index = destinations.findIndex(r => r.id === this.active);
+    const move = (offset, cx) => {
+      if (!destinations.length) return;
+      const next = (index < 0 ? (offset < 0 ? destinations.length - 1 : 0)
+        : (index + offset + destinations.length) % destinations.length);
+      this.active = destinations[next].id;
+      this.search.focus();
+      cx.notify();
+    };
+    const placeholder = t("Search for rooms or people");
+    const cycle = direction => {
+      const stops = [this.closeFocus, this.search];
+      if (index >= 0) {
+        stops.push(this.roomFocus);
+        if (destinations[index].canSendMessages && !this.queued.has(this.active) &&
+            !this.sending.has(this.active)) stops.push(this.sendFocus);
+      }
+      const focused = stops.findIndex(f => f !== this.search && f.is_focused());
+      stops[((focused < 0 ? 1 : focused) + direction + stops.length) % stops.length].focus();
+    };
+    const {height, width} = window.viewport_size();
+    const close = t("Close Forward");
+    const card = v_flex().relative().h(Math.min(height - 40, height * 0.8 + 80)).rounded(24)
+      .px(width < 600 ? 16 : 40).pt(32).pb(32).bg(colors.background).text_color(colors.text)
+      .text_size(15 + fontDelta).key_context("ChatrixForward")
+      .on_action("forward-up", (_, cx) => move(-1, cx))
+      .on_action("forward-down", (_, cx) => move(1, cx))
+      .on_action("forward-escape", () => closeForward())
+      .on_action("forward-tab", () => cycle(1)).on_action("forward-shift-tab", () => cycle(-1))
+      .child(div().font_semibold().text_size(24 + fontDelta).pr(36).mb(24).child(t("Forward message")))
+      .child(Button.new("close-forward").absolute().right(16).top(16).w(28).h(28).rounded(14)
+        .track_focus(this.closeFocus).accessibility_label(close).tooltip(close).cursor_pointer()
+        .items_center().justify_center().text_color(colors.muted).bg(colors.eventCard)
+        .hover(el => el.bg(colors.selected)).focus(el => el.border(2).border_color(colors.text))
+        .on_click(() => closeForward()).child(svg("shipped/icons/close.svg").w(20).h(20)))
+      .child(div().text_size(12 + fontDelta).font_semibold().text_color(colors.muted).mb(6).child(t("Message preview")))
+      .child(this.preview(target.row, prefs))
+      .child(div().h(1).my(12).bg(colors.border))
+      .child(h_flex().items_center().gap(8).rounded(8).px(12).bg(colors.field).mb(15)
+        .child(svg("shipped/icons/search.svg").w(20).h(20).text_color(colors.muted))
+        .child(Input.new(this.search).accessibility_label(placeholder).flex_1().min_w(0).min_h(36)))
+      .when(!!destinations.length, box => box
+      .child(list("forward-destinations", destinations.length, i => destinations[i].id, i => {
+        const to = destinations[i];
+        const duplicate = names.get(to.name) > 1;
+        const detail = to.canonicalAlias || (!duplicate && to.dmPartner) || to.id;
+        const name = duplicate ? `${to.name} (${detail})` : to.name;
+        const error = this.errors.get(to.id);
+        const status = this.queued.has(to.id) ? "Queued" : this.sending.has(to.id) ? "Sending…" : null;
+        const denied = !status && !to.canSendMessages;
+        const action = t(status || (error && !denied ? "Retry" : "Send"));
+        const label = denied ? t("You don't have permission to do this") : action;
+        return h_flex().id(to.id).items_center().gap(12).min_h(44).px(6).rounded(8)
+          .when(i === index, el => el.bg(colors.selected))
+          .child(Button.new("open-" + to.id).item_action("open:" + to.id).tab_stop(i === index).cursor_pointer()
+            .when(i === index, el => el.track_focus(this.roomFocus))
+            .accessibility_label(t("Open room: {name}", {name})).tooltip(duplicate ? name : t("Open room"))
+            .flex_1().min_w(0).justify_start().items_center().gap(12).rounded(6)
+            .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
+            .child(roomAvatar(to, 32, colors, t))
+            .child(h_flex().flex_1().min_w(0).items_center().gap(8).child(div().truncate().child(to.name))
+              .child(error ? div().role("status").accessibility_label(error).tooltip(error)
+                .truncate().text_size(11).text_color(colors.critical).child(error)
+                : div().flex_1().min_w(0).truncate().text_size(12 + fontDelta).text_color(colors.muted)
+                  .child(duplicate || to.canonicalAlias || to.dmPartner ? detail : ""))))
+          .child(Button.new("send-" + to.id).item_action("send:" + to.id).disabled(denied || !!status)
+            .tab_stop(i === index)
+            .when(i === index, el => el.track_focus(this.sendFocus))
+            .accessibility_label(t("{action}: {name}", {action:label, name})).tooltip(label)
+            .flex_none().px(10).py(5).border(1).rounded(8).text_color(denied ? colors.muted : colors.accent)
+            .border_color(denied ? colors.border : colors.accent)
+            .when(!denied && !status, b => b.cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.border(2)))
+            .child(action));
+      }, {scrollTo:Math.max(index, 0), viewportFraction:0.5}).flex_1().min_h(0).mr(8).on_item_click((key, cx) => {
+        if (key.startsWith("send:")) this.send(key.slice(5), cx);
+        else if (key.startsWith("open:")) {
+          closeForward();
+          selectRoom(key.slice(5));
+        }
+      })))
+      .when(!destinations.length, el => el.child(div().mt(24).child(t("No matching rooms"))));
+    return v_flex().size_full().items_center().justify_center().px(8)
+      .child(div().w(624).max_w_full().rounded(36).border(1).border_color(colors.border).p(11)
+        .bg("#80808033").on_mouse_down_out(() => closeForward()).child(card));
+  }
+}

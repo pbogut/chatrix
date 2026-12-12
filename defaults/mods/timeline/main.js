@@ -3,7 +3,7 @@ import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
-import { openMessageEdits } from "chatrix";
+import { openForward, openMessageEdits } from "chatrix";
 import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
@@ -23,7 +23,6 @@ import { avatar, addPhotoButton, senderAvatar, senderName } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
-import { ForwardPicker } from "./forward.js";
 import { EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { descendantsOf } from "./spaces.js";
@@ -298,7 +297,6 @@ export default class Timeline extends View {
     this.effects = cx.new(Effects);
     this.widgetBar = new PinnedWidgets(cx);
     this.homeFocus = cx.focus_handle();
-    ForwardPicker.bindKeys(cx);
     bindEditKeys(cx, "ChatrixMessageEdit", true);
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
@@ -348,9 +346,12 @@ export default class Timeline extends View {
   }
   choose(r, name, cx) {
     if (isGuest() && name !== "Copy link") { openSettings("register"); return; }
+    if (name === "Forward") {
+      this.target = null; cx.notify();
+      return openForward(this.room, r.id);
+    }
     this.mode = name; this.eventId = r.eventId; this.error = "";
     this.ignoreSender = null;
-    if (name === "Forward") this.forwardPicker = new ForwardPicker(this.room, r.id);
     this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
     if (name === "Edit") setMessageEditDraft(this.room, r.eventId, this.input.value());
     if (["Reply", "Thread", "Edit"].includes(name)) this.input.focus();
@@ -402,7 +403,6 @@ export default class Timeline extends View {
     const close = cx => {
       if (this.mode === "Edit") setMessageEditDraft(this.room, r.eventId, null);
       this.target = null; cx.notify();
-      if (this.mode === "Forward") focusComposer(this.room);
     };
     const panel = v_flex().bg(colors.panel).border_t(1).border_color(colors.border).p(8).gap(4)
       .when(["Reply", "Thread", "Edit"].includes(this.mode), el => el.key_context("ChatrixMessageEdit")
@@ -429,7 +429,6 @@ export default class Timeline extends View {
         }))
         .when(!!this.error, el => el.child(this.error));
     }
-    if (this.mode === "Forward") return panel.child(this.forwardPicker.render(colors, close));
     if (this.mode === "Reported") return panel.child("Report sent to the homeserver")
       .when(!!this.error, el => el.child("Could not ignore this sender: " + this.error));
     return panel

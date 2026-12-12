@@ -828,7 +828,7 @@ export default class Rooms extends View {
     }
     const group = selectedSpace(), space = joined.find(r => r.id === group);
     if (!showSections || this.confirmation?.space !== group) this.confirmation = null;
-    const { roomsReady, allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen } = sidebar();
+    const { roomsReady, allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen, chatDialogOpen } = sidebar();
     const status = connection();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
     const parents = new Set([...spaces.values()].flatMap(s => s.children));
@@ -1363,7 +1363,7 @@ export default class Rooms extends View {
       .child(this.roomOptions(prefs, sections, t, directory))
       .when(sections.length > 0, el => el.child(this.sectionToggle(sections, colors, t)))
       .child(this.composeMenu(space, prefs, t, !isGuest() && !sectionsAnnouncementSeen && status === "online"
-        && !target && !this.optionsOpen && !this.spaceMenu && !this.composeOpen)))
+        && !chatDialogOpen && !target && !this.optionsOpen && !this.spaceMenu && !this.composeOpen)))
       .when(this.filterOpen, el => el.child(h_flex().items_center().gap(4)
         .child(Input.new(this.find).flex_1().min_w(0).h(searchHeight).px(8).rounded(6).bg(colors.field))
         .child(Button.new("close-filter").accessibility_label(t("Close room filter")).tooltip(t("Close room filter"))

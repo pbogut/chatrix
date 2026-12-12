@@ -12,14 +12,13 @@ import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar, senderAvatar, senderName } from "./avatar.js";
 import { timelinePicture, imageButton } from "./picture.js";
 import { InviteForm } from "./invite.js";
-import { ForwardPicker } from "./forward.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
-import { openMessageEdits } from "chatrix";
+import { openForward, openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -43,7 +42,6 @@ export default class Members extends View {
     this.optionItems = Array.from({length:4}, () => cx.focus_handle());
     this.pinCancel = cx.focus_handle();
     this.pinTrigger = cx.focus_handle();
-    ForwardPicker.bindKeys(cx);
     cx.bind_keys([{keystroke:"escape", action:"cancel-pin-action", context:"PinAction"}]);
     this.threadScroll = ScrollHandle.new();
     this.closeReaders = cx.focus_handle();
@@ -185,11 +183,7 @@ export default class Members extends View {
     const actions = [["View in timeline", "visible", cx => this.run(cx, () => openTimelineEvent(room.id, row.eventId))]];
     if (canUnpin) actions.push(["Unpin", "unpin", cx => this.run(cx, () => setMessagePinned(room.id, row.eventId, false))]);
     if (!isGuest() && !this.unpinReview && !row.hiddenByPolicy) {
-      if (row.message) actions.push(["Forward", "forward", cx => {
-        const forward = new ForwardPicker(room.id, row.id);
-        this.pinAction = {room:room.id, id:row.id, forward};
-        cx.notify();
-      }]);
+      if (row.message) actions.push(["Forward", "forward", () => openForward(room.id, row.id)]);
       if ((row.message || row.poll) && (row.own ? room.canRedactOwn : room.canRedactOthers)) {
         actions.push(["Delete", "delete", cx => {
           this.pinAction = {room:room.id, id:row.id, reason:TextareaState.new({rows:2, placeholder:t("Reason (optional)")})};
@@ -614,7 +608,6 @@ export default class Members extends View {
         const mayRemove = target?.own ? room.canRedactOwn : room.canRedactOthers;
         const promptFor = (target, label, text, cx) => {
             this.threadMenu.prompt = label;
-            if (label === "Forward") this.threadMenu.forward = new ForwardPicker(room.id, target.id);
             if (label === "Reply") {
               this.threadMenu.input = this.directReply;
               this.directReply.set_placeholder(t(unencrypted ? "Send an unencrypted reply…" : "Send a reply…"));
@@ -825,9 +818,6 @@ export default class Members extends View {
               .child(Button.new("ignore-reported").accessibility_label("Ignore sender: " + (this.threadMenu.ignore ? "on" : "off"))
                 .p(6).cursor_pointer().on_click((_, cx) => { this.threadMenu.ignore = !this.threadMenu.ignore; cx.notify(); })
                 .child(this.threadMenu.ignore ? "✓ Ignore sender" : "Ignore sender")))
-             .when(prompt === "Forward", bar => bar.child(this.threadMenu.forward.render(colors, cx => {
-               this.threadMenu = null; this.reply.focus(); cx.notify();
-             })))
              .when(prompt === "Vote" && !!target.poll, bar => {
                const menu = this.threadMenu;
                return bar.child(voteChoices(target.poll, menu.choices, (label, action) =>
@@ -867,7 +857,6 @@ export default class Members extends View {
               })))
              .child(menuAction(prompt === "Cancel send" ? "Keep message" : "Cancel", () => {
                if (prompt === "Edit") setMessageEditDraft(room.id, target.eventId, null, thread.root);
-               if (prompt === "Forward") this.reply.focus();
              },
               prompt === "Cancel send" ? "Keep pending message" : prompt === pinAction ? "Cancel thread pin change" : "Cancel thread " + prompt))))
            .when(edit && !edit.rowId, el => el.child("Unfinished edit to an earlier reply")
@@ -897,7 +886,7 @@ export default class Members extends View {
               .when(!!pinAction, b => b.child(openPrompt(pinAction)))
               .when(target.hasPreviewLinks && !!linkPreviews(room.id, target.eventId, false, thread.root)?.hidden,
                 b => b.child(menuAction("Unhide preview", () => setLinkPreviewsHidden(room.id, target.eventId, false, thread.root))))
-              .when(target.message, b => b.child(openPrompt("Forward")))
+              .when(target.message, b => b.child(menuAction("Forward", () => openForward(room.id, target.id))))
                .when(!!target.attachment || target.sticker && !!target.largeImage, b => b.child(menuAction("Download",
                 () => downloadAttachment(room.id, target.eventId))))
               .when(!!target.image || target.attachment?.video, b => {
@@ -967,7 +956,7 @@ export default class Members extends View {
       const canUnpin = !guest && room.canPin;
       const target = pins.find(r => r.id === this.pinAction?.id);
       if (!target || target.hiddenByPolicy || (!target.message && !target.poll)
-          || this.pinAction.reason && !(target.own ? room.canRedactOwn : room.canRedactOthers)) this.pinAction = null;
+           || !(target.own ? room.canRedactOwn : room.canRedactOthers)) this.pinAction = null;
       const action = this.pinAction;
       const dismiss = cx => { this.pinAction = null; this.pinTrigger.focus(); cx.notify(); };
       const review = this.unpinReview;
@@ -1017,16 +1006,15 @@ export default class Members extends View {
           .text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))
         .when(!!action, el => el.child(v_flex().flex_none().p(12).gap(8).bg(colors.eventCard)
           .key_context("PinAction").on_action("cancel-pin-action", (_, cx) => dismiss(cx))
-          .when(!!action.forward, box => box.child(action.forward.render(colors, dismiss)))
-          .when(!!action.reason, box => box.child(div().font_semibold().child(t("Delete this message?")))
-            .child(Textarea.new(action.reason).h(62).px(6).bg(colors.field)))
+          .child(div().font_semibold().child(t("Delete this message?")))
+          .child(Textarea.new(action.reason).h(62).px(6).bg(colors.field))
           .child(h_flex().justify_end().gap(8)
             .child(button("cancel-pin-action", t("Cancel"), dismiss).track_focus(this.pinCancel))
-            .when(!!action.reason, bar => bar.child(button("delete-pin", t("Delete"), cx =>
+            .child(button("delete-pin", t("Delete"), cx =>
               this.run(cx, async () => {
                 await redactMessage(room.id, target.id, action.reason.value());
                 if (action === this.pinAction) this.pinAction = null;
-              })).text_color(colors.critical).disabled(!!this.busy))))))
+              })).text_color(colors.critical).disabled(!!this.busy)))))
         .when(canUnpin && !action && !review && count > 0 && pins.length > 0, el => el.child(h_flex().flex_none().h(76).items_center().justify_center()
           .child(button("unpin-all", t("Unpin all messages"), cx => {
             this.error = "";

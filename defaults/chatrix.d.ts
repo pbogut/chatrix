@@ -206,7 +206,7 @@ declare module "chatrix" {
    */
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
   export function connection(): "" | "syncing" | "online" | "offline" | "blocked";
-  export function sidebar(): { roomsReady: boolean; home: boolean; allRoomsInHome: boolean; accountAllRoomsInHome: boolean; allRoomsInHomeDeviceOverride: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };
+  export function sidebar(): { roomsReady: boolean; chatDialogOpen: boolean; home: boolean; allRoomsInHome: boolean; accountAllRoomsInHome: boolean; allRoomsInHomeDeviceOverride: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };
   /** Acknowledge the room-list introduction for this account, without changing its sections. */
   export function dismissSectionsAnnouncement(): Promise<void>;
   export function setAllRoomsInHome(enabled?: boolean): Promise<void>;
@@ -518,6 +518,10 @@ declare module "chatrix" {
   export function createPoll(roomId: string, question: string, answers: string[], hidden: boolean, threadRoot?: string): Promise<void>;
   export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function forwardMessage(roomId: string, row: string, destinationRoomId: string): Promise<void>;
+  /** Show the replaceable Forward dialog for a visible room, thread or pin row. */
+  export function openForward(roomId: string, row: string): void;
+  export function closeForward(): void;
+  export function forwardTarget(): {room: string; row: Row} | null;
   export function editText(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   /** Use the row ID from the room, open thread or open pinned messages panel. */
   export function openMessageEdits(roomId: string, row: string): void;

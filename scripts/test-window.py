@@ -1860,6 +1860,11 @@ with ExitStack() as cleanup:
         bob.xdo("mousemove", "--window", bob.window, int(welcome["left"]) + 4, int(welcome["top"]) + 4, "click", 3)
         bob.press_button("Forward")
         bob.button_bounds("Send: Encrypted workshop")
+        bob.xdo("windowsize", "--sync", bob.window, 640, 740)
+        x, y, w, h = bob.button_bounds("Close Forward", 0, 640)
+        assert x + w < 640 and y + h < 740, (x, y, w, h)
+        bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/forward-narrow.png")
+        bob.xdo("windowsize", "--sync", bob.window, 1120, 740)
         bob.xdo("type", "Encrypted")
         until("filtered out the DM", lambda: "Open room: Workshop DM" not in json.loads(bob.accessible_controls()))
         original = state(alice, ROOM, "m.room.power_levels")
@@ -1867,6 +1872,7 @@ with ExitStack() as cleanup:
         denied = "You don't have permission to do this: Encrypted workshop"
         x, y, w, h = bob.button_bounds(denied)
         assert bob.accessible_controls("--can-press", denied).strip() == "false"
+        bob.xdo("key", "Return")
         bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
         bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/forward-restricted.png")
         state(alice, ROOM, "m.room.power_levels", original)
@@ -7145,9 +7151,13 @@ with ExitStack() as cleanup:
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
             alice.press_button("Forward")
+            close = alice.button_bounds("Close Forward")
+            print("Chatrix Forward close and DM Send:", close, alice.button_bounds("Send: Workshop DM"), flush=True)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-forward-dialog.png")
             alice.press_button("Send: Workshop DM")
-            alice.button_bounds("Queued: Workshop DM", 800, 1120)
-            alice.press_button("Cancel thread Forward")
+            alice.button_bounds("Queued: Workshop DM")
+            alice.press_button("Close Forward")
+            until("closed forward dialog", lambda: "Close Forward" not in json.loads(alice.accessible_controls()))
             alice.press_button("Close")
             until("room composer expanded after closing the thread", lambda:
                   json.loads(alice.accessible_controls("--bounds", "Send message") or "[0]")[0] > 800)
@@ -7280,10 +7290,16 @@ with ExitStack() as cleanup:
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
             alice.press_button("Forward")
             alice.button_bounds("Send: Workshop DM")
+            words = " ".join(w["text"] for w in alice.words(region=(300, 820), enlarged=True)
+                             if 150 <= int(w["top"]) < 240)
+            if word == "My":
+                assert "My location" not in words and "48.125" in words and "11.625" in words, words
+            else:
+                assert "Sundial" in words, words
             alice.xdo("type", "workshop dm")
             alice.press_button("Send: Workshop DM")
             alice.button_bounds("Queued: Workshop DM")
-            alice.press_button("Close")
+            alice.press_button("Close Forward")
             alice.see("WorkshopDraft", left=440)
             assert alice.selected() == ROOM
         forward_location("Sundial")
@@ -7434,9 +7450,11 @@ with ExitStack() as cleanup:
             y, x = divmod(index, 1120)
             alice.xdo("mousemove", "--window", alice.window, x + 3, y + 3, "click", 3)
             alice.click("Forward", left=440)
+            alice.button_bounds("Close Forward")
             alice.xdo("type", "Encrypted workshop")
             alice.press_button("Send: Encrypted workshop")
             alice.button_bounds("Queued: Encrypted workshop", 440, 1120)
+            alice.press_button("Close Forward")
             alice.all_rooms()
             alice.click("Encrypted", left=70, right=438)
             alice.see("voice", left=440)

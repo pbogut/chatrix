@@ -627,6 +627,7 @@ pub fn chat(
         "avatarFallback",
         "roomPanel",
         "messageEditsTarget",
+        "forwardTarget",
         "roomNotificationMode",
         "roomSearchOpen",
         "roomSearchRequest",
@@ -669,6 +670,7 @@ pub fn chat(
                 }
                 "connection" => json!(s.connection),
                 "messageEditsTarget" => s.edit_history(),
+                "forwardTarget" => s.forward_target(),
                 "isGuest" => json!(s.guest),
                 "failedSendRooms" => json!(s.send_failures.rooms().filter(|id|
                     s.rooms.iter().any(|room| &room.id == *id)).collect::<Vec<_>>()),
@@ -1112,6 +1114,8 @@ pub fn chat(
     let switcher = backend.clone();
     let open_edits = backend.clone();
     let close_edits = backend.clone();
+    let open_forward = backend.clone();
+    let close_forward = backend.clone();
     let recent_searches = backend.clone();
     let emoji_history = backend.state.clone();
     let account_menu = backend.clone();
@@ -1133,6 +1137,14 @@ pub fn chat(
         })
         .function("showRoomSwitcher", move |args| {
             switcher.show_room_switcher(args.boolean(0)?);
+            Ok(HostValue::Null)
+        })
+        .function("openForward", move |args| {
+            open_forward.show_forward(Some((args.string(0)?, args.string(1)?)));
+            Ok(HostValue::Null)
+        })
+        .function("closeForward", move |_| {
+            close_forward.show_forward(None);
             Ok(HostValue::Null)
         })
         .function("openMessageEdits", move |args| {

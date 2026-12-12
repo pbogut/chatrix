@@ -540,6 +540,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 Forward lists recent chats first. Search narrows the list by name, alias or room ID. In `--roles`, restricting encrypted sends disabled Send while the picker was open. Clicking the room name after the restriction lifted opened the destination without forwarding. Enter on Send in `--pins` queued one copy and disabled that destination.
 
+Room messages, thread replies and pins share the replaceable `mods/forward` dialog. `--pin-media` installed a personal dialog and forwarded Note.bin from outside the loaded timeline. In `--pins`, the preview concealed Violet after a timeline reveal and followed the visibility of the Fern photo. Clicking outside returned to pins. Unpinning the original dismissed Forward without sending another copy.
+
 `--long-list` wrapped through 24 Forward results with Up and Down. Searching by Matrix ID found both DMs. A second Grove 13 appeared while the first was highlighted. Enter twice sent one Cypress copy to the original Grove 13. Escape returned typing to GroveDraft.
 
 `--location` forwarded two locations from the encrypted workshop into a DM. Synapse stored both as `m.pin` without a source relation. The named pin kept `Sundial`. The device location kept its coordinates and dropped the original sender's `My location` description.

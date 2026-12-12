@@ -259,6 +259,8 @@ pub struct Row {
     pub attachment: Option<crate::media::Download>,
     pub dimensions: Option<(u64, u64)>,
     pub location: Option<(f64, f64)>,
+    #[serde(skip)]
+    forward_location: Option<String>,
     pub timestamp: Option<u64>,
     pub event_id: Option<String>,
     pub editable: bool,
@@ -343,6 +345,7 @@ pub struct State {
     preview_pages: std::collections::BTreeSet<String>,
     preview_event: Option<matrix_sdk::ruma::OwnedEventId>,
     pub room_switcher_open: bool,
+    forward: Option<messages::ForwardTarget>,
     edit_history: Option<edit_history::Target>,
     edit_revision: u64,
     pub focus_draft: Option<crate::media::AttachmentTarget>,
@@ -526,6 +529,8 @@ impl State {
         // A restored store can populate the list before sync connects. On a
         // fresh device, sync can connect before the summaries are built.
         sidebar["roomsReady"] = json!(self.room_state_revision != 0);
+        sidebar["chatDialogOpen"] = json!(self.room_switcher_open || self.edit_history_open()
+            || self.forward.is_some() || self.profile.is_some());
         let announcements = self.appearance.announcements.as_ref()
             .or(self.preferences.announcements.as_ref())
             .or(self.setting_defaults.announcements.as_ref());
@@ -1170,6 +1175,9 @@ impl Backend {
         let page = state.room_list_page.clone();
         change(&mut state);
         state.check_edit_history();
+        if state.forward.is_some() && state.forward_row().is_none() {
+            state.forward = None;
+        }
         if page != state.room_list_page {
             if matches!(page, RoomListPage::LinkedRoom(_)) || matches!(state.room_list_page, RoomListPage::LinkedRoom(_)) {
                 self.media.stop_playback();
@@ -4583,6 +4591,7 @@ pub(crate) fn row(
                     .map(|(w, h)| (w.into(), h.into()));
             }
             if let MessageType::Location(content) = msg.msgtype() {
+                row.forward_location = messages::static_pin_body(content);
                 row.location = geo_uri::GeoUri::parse(content.geo_uri())
                     .ok()
                     .map(|uri| (uri.latitude(), uri.longitude()));

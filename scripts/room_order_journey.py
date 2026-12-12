@@ -219,8 +219,16 @@ def long_list(app, server, until):
     row = app.see("Cypress", left=440)
     app.xdo("mousemove", "--window", app.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
     app.press_button("Forward")
+    app.button_bounds("Close Forward")
     app.button_bounds("Send: Grove 13")
     app.xdo("type", "Grove")
+    app.xdo("key", "Tab")
+    until("tab reached the highlighted room", lambda: "Open room: Grove 13" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Tab")
+    until("tab reached its Send button", lambda: "Send: Grove 13" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Tab")
+    until("tab stayed in Forward", lambda: "Close Forward" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Tab")
     app.xdo("key", "Up")
     until("wrapped to the last of 24 destinations", lambda: "Send: Grove 13" not in buttons()
           and any(b.startswith("Send: Grove ") for b in buttons()))
@@ -228,23 +236,31 @@ def long_list(app, server, until):
     app.xdo("key", "Down")
     app.button_bounds("Send: Grove 13")
     app.xdo("key", "ctrl+a", "type", "MissingGrove")
-    app.see("matching", left=440)
+    app.see("matching", left=280, right=820)
     app.xdo("key", "Return", "ctrl+a", "type", "@bob:chatrix.test")
     app.button_bounds("Send: Workshop DM")
     app.button_bounds("Send: Grove 14")
     app.xdo("key", "ctrl+a", "type", "Grove 13")
-    app.button_bounds("Send: Grove 13")
+    # "G" already matches Grove 13. Wait for the final query to leave
+    # exactly one destination before changing the room order.
+    until("only the original Grove 13 matches", lambda:
+          [b for b in buttons() if b.startswith("Send: ")] == ["Send: Grove 13"])
+    capture("forward-original.png")
     # A newer room with the same name must not take over the keyboard target.
     with urlopen(Request(server + "/_matrix/client/v3/createRoom",
                          json.dumps({"name":"Grove 13"}).encode(), headers)) as response:
         duplicate = json.load(response)["room_id"]
     app.button_bounds(f"Send: Grove 13 ({duplicate})")
     app.button_bounds(f"Send: Grove 13 ({source})")
+    capture("forward-reordered.png")
     app.xdo("key", "Return", "Return")
     queued = f"Queued: Grove 13 ({source})"
-    app.button_bounds(queued)
+    try:
+        until("copy queued for Grove 13", lambda: any(b.startswith("Queued: Grove 13") for b in buttons()))
+        assert queued in buttons(), buttons()
+    finally:
+        capture("forward-duplicate.png")
     app.button_bounds(f"Send: Grove 13 ({duplicate})")
-    capture("forward-duplicate.png")
     app.xdo("key", "Escape")
     until("Escape closed Forward", lambda: queued not in buttons())
     def copies():
@@ -255,6 +271,19 @@ def long_list(app, server, until):
     app.xdo("type", "Again")
     app.see("GroveDraftAgain", left=440)
     print("PASS: Up and Down wrapped across 24 Forward results. A Matrix ID found both DMs, Enter twice queued just one copy and Escape returned typing to GroveDraft.", flush=True)
+    def original_row():
+        rows = [w for w in app.words(region=(440, 1120), enlarged=True) if w["text"] == "Cypress"]
+        return min(rows, key=lambda w: int(w["top"])) if len(rows) == 2 else None
+    row = until("original Cypress above the copy", original_row)
+    app.xdo("mousemove", "--window", app.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+    app.press_button("Forward")
+    app.button_bounds("Close Forward")
+    with urlopen(Request(url + "/redact/" + quote(original, safe="") + "/remove", b"{}", headers, method="PUT")) as response:
+        assert json.load(response)["event_id"]
+    until("redaction closed Forward", lambda: "Close Forward" not in buttons())
+    assert copies() == [next(event for event in events if event != original)]
+    app.see("GroveDraftAgain", left=440)
+    print("PASS: redacting the original closed Forward without touching the copy or the draft.", flush=True)
 
 
 def element(page):

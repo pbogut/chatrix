@@ -852,12 +852,16 @@ impl ChatWindow {
             Some("switcher")
         } else if state.edit_history_open() {
             Some("edits")
+        } else if state.forward_row().is_some() {
+            Some("forward")
         } else {
             None
         };
         let dismiss_edits = state.edit_history_open() && dialog.is_none();
+        let dismiss_forward = dialog.is_none() && state.forward_row().is_some();
         drop(state);
         if dismiss_edits { self.backend.show_message_edits(None); }
+        if dismiss_forward { self.backend.show_forward(None); }
         // The focused preview control disappears when the room returns.
         if self.preview_open && !preview && self.frame.is_none() && self.profile_panel.is_none()
             && dialog.is_none() && !self.device.is_empty()

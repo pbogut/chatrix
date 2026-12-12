@@ -21,7 +21,8 @@ def run(alice, bob, until, server):
         alice.xdo("click", 3)
 
     def clipboard():
-        return alice.run("xclip", "-selection", "clipboard", "-o").stdout
+        # The X11 selection can briefly have no owner while a copy completes.
+        return alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
 
     def close_menu_with(action):
         alice.press_button(action)
@@ -186,13 +187,16 @@ def run(alice, bob, until, server):
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: cancelled reporting a reply with Ignore sender selected, then reported without ignoring. Synapse stored the reply ID and reason.", flush=True)
     thread_menu("Forward")
-    x, y, w, h = alice.button_bounds("Send: Encrypted workshop", 800, 1120)
+    x, y, w, h = alice.button_bounds("Send: Encrypted workshop")
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     bob.see("fern", left=440, right=800)
-    alice.button_bounds("Queued: Encrypted workshop", 800, 1120)
-    close_thread_prompt("Cancel thread Forward")
+    alice.button_bounds("Queued: Encrypted workshop")
+    close_thread_prompt("Close Forward")
+    alice.xdo("type", "ForwardFocus")
+    alice.see("ForwardFocus", left=800)
+    alice.xdo("key", "ctrl+a", "BackSpace")
     alice.see("RoomDraft", left=440, right=800)
-    print("PASS: Bob received the forwarded thread reply in the encrypted workshop. Alice stayed in the DM thread with her room draft.", flush=True)
+    print("PASS: Bob received the forwarded thread reply in the encrypted workshop. Typing resumed in Alice's DM thread and left her room draft alone.", flush=True)
     thread_menu("Pin")
     close_thread_prompt("Cancel thread pin change")
     def pins():
@@ -271,11 +275,12 @@ def run(alice, bob, until, server):
     print("PASS: Add reaction opened on the reply. Searching and pressing Enter added Alice's thumbs up beside Bob's.", flush=True)
     thread_menu("View source")
     alice.press_button("Copy event ID")
-    assert clipboard() == reply_id
+    until("copied reply ID", lambda: clipboard() == reply_id)
     alice.press_button("Copy thread root ID")
-    assert clipboard() == first
+    until("copied thread root", lambda: clipboard() == first)
     alice.press_button("Copy original event source")
-    assert json.loads(clipboard())["content"]["body"] == reply["body"]
+    source = until("copied reply source", lambda: (text := clipboard()) and text.startswith("{") and text)
+    assert json.loads(source)["content"]["body"] == reply["body"]
     alice.press_button("Close")
     alice.see("fern", left=800)
     thread_menu("Copy link")
@@ -300,8 +305,7 @@ def run(alice, bob, until, server):
     until("room actions closed beside thread", lambda: "Copy link" not in json.loads(alice.accessible_controls()))
     select("fern", "fern", thread=True)
     close_menu_with("Copy thread selection")
-    until("thread selection replaced the copied link", lambda: clipboard() != link)
-    assert clipboard() == "fern", repr(clipboard())
+    until("thread selection replaced the copied link", lambda: clipboard() == "fern")
     alice.type_message("ThreadDraft", left=800)
     select("fern", "fern", thread=True)
     close_menu_with("Quote thread selection")
