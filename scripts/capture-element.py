@@ -165,6 +165,9 @@ def exchange_messages(page, output):
     pin = badge.bounding_box()
     assert round(pin["x"]) == 865 and abs(pin["height"] - 26) < 1, pin
     print("Element thread pin:", pin, flush=True)
+    banner = page.locator(".mx_PinnedMessageBanner").bounding_box()
+    assert round(banner["y"]) == 64 and round(banner["height"]) == 64, banner
+    print("Element pin banner:", banner, flush=True)
     page.screenshot(path=str(output / "element-thread.png"))
     options = panel.locator(".mx_BaseCard_header_title_button--option")
     bounds = options.bounding_box()

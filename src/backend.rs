@@ -226,6 +226,8 @@ pub struct Row {
     pub self_join: bool,
     membership: Option<MembershipNotice>,
     pin_change: Option<messages::PinChange>,
+    #[serde(skip)]
+    pin_preview: Option<String>,
     pub encryption_change: Option<&'static str>,
     pub hidden_by_policy: bool,
     #[serde(skip)]
@@ -414,6 +416,15 @@ pub enum RoomPanel {
 }
 
 impl State {
+    pub fn pinned_previews(&self) -> Value {
+        let mut pins: Vec<_> = self.pinned_rows.iter().filter(|row| row.event_id.is_some()
+            && !self.hidden_preview_sender(&self.selection.room, &row.sender)).collect();
+        pins.sort_by_key(|row| row.timestamp);
+        Value::Array(pins.into_iter().map(|row| json!({
+            "eventId": row.event_id, "body": row.pin_preview, "threadRoot": row.thread_root,
+        })).collect())
+    }
+
     pub fn configured_language(&self) -> Option<crate::desktop::Language> {
         self.setting_defaults.language.as_deref().and_then(|code| serde_json::from_value(code.into()).ok())
     }
@@ -1014,6 +1025,7 @@ impl Backend {
             space_members: None,
             active: None,
             pins: None,
+            pin_load: Default::default(),
             poll_history: None,
             thread_list: None,
             thread_timeline: None,
@@ -1157,8 +1169,7 @@ impl RowSource {
             Self::Main(generation) => {
                 (s.navigation.generation == *generation).then(|| s.timeline_rows_mut())
             }
-            Self::Pins if matches!(s.room_panel, Some(RoomPanel::Pins)) => Some(&mut s.pinned_rows),
-            Self::Pins => None,
+            Self::Pins => Some(&mut s.pinned_rows),
             Self::Polls(room) => s
                 .poll_history
                 .as_mut()
@@ -1193,6 +1204,7 @@ struct Actor {
     space_members: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
+    pin_load: tokio::task::JoinSet<Result<Timeline>>,
     poll_history: Option<ActiveRoom>,
     thread_list: Option<threads::ThreadList>,
     thread_timeline: Option<ActiveRoom>,
@@ -1247,6 +1259,19 @@ impl Actor {
             } else if let Some(task) = &mut self.login_qr {
                 tokio::select! {
                     result = task => Some(Event::LoginQr(result.map_err(anyhow::Error::from).and_then(|r| r))),
+                    event = rx.recv() => event,
+                }
+            } else if !self.pin_load.is_empty() {
+                tokio::select! {
+                    Some(result) = self.pin_load.join_next() => {
+                        match result.map_err(anyhow::Error::from).and_then(|r| r) {
+                            Ok(timeline) => {
+                                self.pins = Some(self.subscribe_rows(Arc::new(timeline), RowSource::Pins).await);
+                            }
+                            Err(error) => self.handle.edit(|s| s.notice = format!("Loading pinned messages: {error:#}")),
+                        }
+                        continue;
+                    }
                     event = rx.recv() => event,
                 }
             } else {
@@ -1411,6 +1436,7 @@ impl Actor {
         }
         self.active = None;
         self.pins = None;
+        self.pin_load = Default::default();
         self.poll_history = None;
         self.thread_list = None;
         self.thread_timeline = None;
@@ -3863,6 +3889,7 @@ impl Actor {
             let people = members(&room, &self.handle.media).await?;
             let draft = drafts::TextDraft::load(&room, None).await?;
             self.pins = None;
+            self.pin_load = Default::default();
             self.thread_list = None;
             self.thread_timeline = None;
             let widgets = widgets::list(&room, &self.deployment, &self.handle).await?;
@@ -3917,6 +3944,7 @@ impl Actor {
                 .await,
         );
         if !same_room {
+            self.load_pins();
             self.save_selection()?;
             Box::pin(self.restore_room_panel()).await?;
         }
@@ -3965,38 +3993,36 @@ impl Actor {
             self.thread_list = None;
             self.handle.edit(|s| s.threads = Default::default());
         }
-        let Some(active) = self.active.as_ref().filter(|_| {
-            matches!(
-                self.handle.state.read().unwrap().room_panel,
-                Some(RoomPanel::Pins)
-            )
-        }) else {
-            self.pins = None;
-            self.handle.edit(|s| s.pinned_rows.clear());
-            return Ok(());
-        };
-        if self.pins.is_none() {
-            // A pin outside the cache triggers an SDK fetch. Poll it without
-            // the command and panel restoration frames on the worker stack.
-            let room = active.timeline.room().clone();
-            let timeline = tokio::spawn(async move {
-                room.timeline_builder()
-                    .event_filter(effects::timeline_event)
-                    .with_focus(matrix_sdk_ui::timeline::TimelineFocus::PinnedEvents)
-                    .build()
-                    .await
-            }).await??;
-            self.pins = Some(
-                self.subscribe_rows(Arc::new(timeline), RowSource::Pins)
-                    .await,
-            );
-        }
+        self.load_pins();
         Ok(())
+    }
+    fn load_pins(&mut self) {
+        let Some(active) = &self.active else { return };
+        if self.pins.is_some() || !self.pin_load.is_empty() { return; }
+        let room = active.timeline.room().clone();
+        if room.pinned_event_ids().is_none_or(|ids| ids.is_empty()) { return; }
+        // The banner and the panel share one subscription. Uncached pins can
+        // take a network round trip, so keep accepting commands while loading.
+        // Dropping the task set on a room switch also discards completed loads.
+        self.pin_load.spawn(async move {
+            Ok(room.timeline_builder()
+                .event_filter(effects::timeline_event)
+                .with_focus(matrix_sdk_ui::timeline::TimelineFocus::PinnedEvents)
+                .build().await?)
+        });
     }
     async fn subscribe_rows(&self, timeline: Arc<Timeline>, source: RowSource) -> ActiveRoom {
         let id = timeline.room().room_id().to_string();
         let user = timeline.room().own_user_id().to_owned();
         let handle = self.handle.clone();
+        let pins = matches!(source, RowSource::Pins);
+        let make_row = move |item: &TimelineItem, media: &crate::media::Media| {
+            let mut r = row(item, media, &user);
+            if pins && let Some(event) = item.as_event() {
+                Arc::make_mut(&mut r).pin_preview = Some(threads::body(Some(event.content())).chars().take(160).collect());
+            }
+            r
+        };
         let (items, updates) = timeline.subscribe().await;
         handle.edit(|s| {
             if s.window_settings.debug_timeline_panel == Some(true) {
@@ -4007,7 +4033,7 @@ impl Actor {
             };
             *rows = items
                 .into_iter()
-                .map(|item| row(&item, &handle.media, &user))
+                .map(|item| make_row(&item, &handle.media))
                 .collect();
         });
         let listener = tokio::spawn(async move {
@@ -4020,7 +4046,7 @@ impl Actor {
                     {
                         let changes = batch.len();
                         for diff in batch {
-                            diff.map(|item| row(&item, &handle.media, &user))
+                            diff.map(|item| make_row(&item, &handle.media))
                                 .apply(rows);
                         }
                         if debug {
@@ -4261,6 +4287,7 @@ impl Actor {
                             s.filtered_rows.take();
                         }
                     });
+                    self.load_pins();
                 } else {
                     self.open_timeline(&id, None).await?;
                 }
@@ -4281,6 +4308,7 @@ impl Actor {
     fn close_timeline(&mut self) {
         self.active = None;
         self.pins = None;
+        self.pin_load = Default::default();
         self.thread_list = None;
         self.thread_timeline = None;
         self.handle.media.stop_playback();

@@ -31,6 +31,7 @@ import { encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { pollResults, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
 import { toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, focusComposer, openMessageShare, openMessageSource } from "chatrix";
+import { pinnedPreviews, roomPanel, closeRoomPanel } from "chatrix";
 
 const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
@@ -135,6 +136,36 @@ const membershipText = {
   kick:"{sender} removed {target}", ban:"{sender} banned", unban:"{sender} unbanned {target}",
   reject:"{target} rejected the invitation", revoke:"{sender} withdrew {target}'s invitation",
 };
+
+function pinBanner(pins, index, {colors, fontDelta}, t, activate) {
+  const count = pins.length;
+  const label = t(index === count - 1 ? "View the pinned message in the timeline and the newest pinned message here"
+    : "View the pinned message in the timeline and the next oldest pinned message here");
+  const open = roomPanel() === "pins";
+  const toggle = t(open ? "Close list" : "View all");
+  const first = index - index % 3;
+  const size = 13 + fontDelta;
+  const height = Math.max(20, Math.round(20 * size / 13));
+  return h_flex().flex_none().items_center().gap(16).px(16).h(height * 2 + 24)
+    .border_b(1).border_color(colors.border).text_size(size).line_height(`${height}px`)
+    .child(Button.new("pin-banner").accessibility_label(label)
+      .min_w(0).flex_1().h_full().px(6).items_center().justify_start().gap(8).cursor_pointer()
+      .focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.eventCard))
+      .on_click((_, cx) => activate(pins[index], cx))
+      .child(v_flex().w(2).h(height * 2).flex_none().gap(2)
+        .children(Array.from({length:Math.min(count, 3)}, (_, i) => div().flex_1()
+          .when(first + i < count, el => el.bg(first + i === index ? colors.accent : colors.muted)))))
+      .child(svg("shipped/icons/pin-solid.svg").w(20).h(20).flex_none().text_color(colors.muted))
+      .child(v_flex().id("pin-" + pins[index].eventId + pins[index].body).min_w(0).flex_1().tooltip(pins[index].body)
+        .when(count > 1, el => el.child(h_flex().h(height).items_center().gap(4).text_color(colors.accent)
+          .child(div().font_semibold().flex_none().child(t("{index} of {count}", {index:index + 1, count})))
+          .child(div().min_w(0).truncate().child(t("Pinned messages")))))
+        .child(div().role("status").accessibility_label(pins[index].body).truncate()
+          .line_height(`${height}px`).child(pins[index].body))))
+    .when(count > 1 && hasRoomPanel(), el => el.child(Button.new("pin-list").accessibility_label(toggle)
+      .cursor_pointer().flex_none().rounded(8).p(8).font_semibold().hover(b => b.bg(colors.eventCard))
+      .focus(b => b.bg(colors.selected)).on_click(() => open ? closeRoomPanel() : showRoomPanel("pins")).child(toggle)));
+}
 
 function pinNotice({kind, eventId}, sender, t, colors) {
   const link = (action, label, text) => Button.new(action).item_action(action)
@@ -611,6 +642,7 @@ export default class Timeline extends View {
     const member = id => (roomMembers ??= new Map(members().map(m => [m.id, m]))).get(id);
     const currentName = id => prefs.useOnlyCurrentProfiles && member(id)?.name;
     if (room !== this.room) {
+      this.pinCount = 0;
       this.receivedAtEnd = navigation.received;
       this.spoilers = new Spoilers();
       this.expandedReactions = new Set();
@@ -938,6 +970,11 @@ export default class Timeline extends View {
     if (!receiptEvent?.readReceipts.length) this.receiptRow = null;
     const closeReceipts = cx => { this.receiptRow = null; cx.notify(); };
     const widgets = roomWidgets();
+    const pins = pinnedPreviews();
+    if (this.pinCount !== pins.length) {
+      this.pinCount = pins.length;
+      this.pinIndex = pins.length - 1;
+    }
     const typing = navigation.historical || this.viewport?.atEnd === false ? [] : typingUsers();
     return v_flex().size_full().bg(colors.background).text_color(colors.text)
       .on_action("first-message", (_, cx) => { this.timelineEdge = "first"; cx.notify(); })
@@ -950,6 +987,12 @@ export default class Timeline extends View {
       .when(!!widgets?.pinned.length, el => el.id("timeline-with-widgets").on_size_change(({height}, cx) => {
         if (this.widgetBar.availableHeight !== height) { this.widgetBar.availableHeight = height; cx.notify(); }
       }).child(this.widgetBar.render(room, widgets, colors, fontDelta)))
+      .when(pins.length > 0, el => el.child(pinBanner(pins, this.pinIndex, prefs, t, (pin, cx) => {
+        if (selectedRoom() !== room) return;
+        this.pinIndex = (this.pinIndex + pins.length - 1) % pins.length;
+        markerAction(cx, () => openTimelineEvent(room, pin.eventId), false);
+        cx.notify();
+      })))
       .when(!group && !navigation.atStart, el => el.child(Button.new("older").accessibility_label(t("Load earlier messages"))
         .cursor_pointer().justify_start().px(16).py(5).text_size(12).focus(d => d.bg(colors.selected))
          .on_click(() => loadEarlier(room)).child(t("Load earlier messages"))))

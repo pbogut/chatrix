@@ -23,14 +23,35 @@ def run(app, server, until):
         app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/" + name + ".png")
 
     def highlighted(word):
-        text = app.see(word, left=440, right=800)
-        return app.color_area((38, 40, 45), f"80x10+645+{text['top']}") > 700
+        text = next((w for w in app.words(region=(440, 800), enlarged=True)
+                     if w["text"] == word and int(w["top"]) > 128), None)
+        return text and app.color_area((38, 40, 45), f"80x10+645+{text['top']}") > 700
+
+    newest = "View the pinned message in the timeline and the newest pinned message here"
+    older = "View the pinned message in the timeline and the next oldest pinned message here"
+
+    def banner(word):
+        return any(word in text for text in json.loads(app.accessible_controls("--status")))
 
     first, second = [put("/send/m.room.message/" + name, {"msgtype": "m.text", "body": name})
                      for name in ("Juniper", "Foxglove")]
-    pins(first, second)
+    pins(second, first)
     app.button_bounds("See all pinned messages")
     assert "Go to pinned message" not in json.loads(app.accessible_controls())
+    x, y, w, h = app.button_bounds(newest)
+    assert (y, h) == (64, 63), (x, y, w, h)
+    snapshot("banner")
+    until("newest message in banner", lambda: banner("Foxglove"))
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    until("banner highlighted Foxglove and advanced to Juniper", lambda: banner("Juniper") and highlighted("Foxglove"))
+    app.focus_button(older)
+    app.xdo("key", "Return")
+    until("banner wrapped to Foxglove", lambda: banner("Foxglove") and highlighted("Juniper"))
+    print("PASS: the 64 px banner started with the newest event despite reverse pin order. Click and Enter cycled through both highlights.", flush=True)
+    app.press_button("View all")
+    app.see("Foxglove", left=800)
+    app.press_button("Close list")
+    app.button_bounds("View all")
     app.focus_button("See all pinned messages")
     app.xdo("key", "Return")
     for word in ("Juniper", "Foxglove"):
@@ -39,6 +60,7 @@ def run(app, server, until):
     print("PASS: a two-message pin linked to the list. Enter opened both messages in the right panel.", flush=True)
 
     pins(second)
+    until("one pin hides the list toggle", lambda: "Close list" not in json.loads(app.accessible_controls()))
     x, y, w, h = app.button_bounds("Go to unpinned message")
     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1,
             "mousemove", "--window", app.window, 1, 1)
@@ -50,6 +72,7 @@ def run(app, server, until):
 
     third = put("/send/m.room.message/Linden", {"msgtype": "m.text", "body": "Linden"})
     pins(second, third)
+    until("new pin resets the banner", lambda: banner("Linden"))
     app.focus_button("Go to pinned message")
     app.xdo("key", "Return")
     until("pinned Linden highlighted", lambda: highlighted("Linden"))
@@ -57,3 +80,23 @@ def run(app, server, until):
     app.see("PinDraft", left=440, right=800)
     snapshot("pinned")
     print("PASS: Enter on the new pin notice highlighted Linden. The open list updated and PinDraft survived.", flush=True)
+    app.press_button("Close list")
+    secret = put("/send/m.room.message/Secret", {"msgtype":"m.text", "body":"Aster Violet",
+                 "format":"org.matrix.custom.html", "formatted_body":'Aster <span data-mx-spoiler>Violet</span>'})
+    pins(secret)
+    until("spoiler preview visible", lambda: banner("Aster"))
+    assert not banner("Violet")
+    app.press_button("Reveal spoiler")
+    app.see("Violet", left=440)
+    assert banner("Aster") and not banner("Violet")
+    put("/send/m.room.message/Edit", {"msgtype":"m.text", "body":"* Orchid",
+        "m.new_content":{"msgtype":"m.text", "body":"Orchid"},
+        "m.relates_to":{"rel_type":"m.replace", "event_id":secret}})
+    until("pin preview updated after edit", lambda: banner("Orchid") and not banner("Aster"))
+    put("/redact/" + quote(secret, safe="") + "/Removed", {})
+    until("pin preview updated after redaction", lambda: banner("Message removed") and not banner("Orchid"))
+    print("PASS: the pinned preview followed an edit and redaction while the list was closed.", flush=True)
+    pins()
+    until("last unpin removed banner", lambda: newest not in json.loads(app.accessible_controls()))
+    app.see("PinDraft", left=440)
+    print("PASS: revealing Violet kept it concealed in the banner. Removing the last pin hid the banner and preserved PinDraft.", flush=True)

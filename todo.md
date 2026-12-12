@@ -88,6 +88,8 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--pins` opened Juniper and Foxglove from a bulk pin notice. Clicking the unpin link highlighted Juniper while the panel kept Foxglove. Enter on the next notice highlighted Linden and kept PinDraft.
 
+The pin banner measured 64 px at y=64 in Chatrix and Element Desktop. `--pins` cycled from Foxglove to Juniper and back despite reverse pin order, toggled the list, and kept Violet out of the preview after a timeline reveal.
+
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.

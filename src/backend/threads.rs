@@ -210,7 +210,7 @@ pub struct ThreadSummary {
     latest_id: Option<OwnedEventId>,
 }
 
-fn body(content: Option<&TimelineItemContent>) -> String {
+pub(super) fn body(content: Option<&TimelineItemContent>) -> String {
     match content {
         Some(c) if c.is_unable_to_decrypt() => "Waiting for decryption keys…".into(),
         Some(c) if c.is_redacted() => "Message removed".into(),

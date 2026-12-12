@@ -1574,6 +1574,10 @@ with ExitStack() as cleanup:
         alice.press_button("Outside space")
         alice.button_bounds("Room info: Outside space")
         alice.see("Newest", left=440)
+        alice.press_button("View the pinned message in the timeline and the newest pinned message here")
+        alice.see("Archive", left=440)
+        alice.click("live", left=440)
+        alice.see("Newest", left=440)
         alice.press_button("Room info")
         alice.click("Pinned", left=800)
         alice.see("Beginning", left=800)
@@ -1583,13 +1587,13 @@ with ExitStack() as cleanup:
         alice.click("Later", left=440, right=800)
         alice.click("live", left=440, right=800)
         alice.see("Newest", left=440, right=800)
-        alice.click("Close", left=800)
+        alice.press_button("Close")
         print("PASS: a pin outside loaded history opened with neighbouring messages. Returning to live restored the newest message.", flush=True)
         search("beginn")
         for _ in range(4):
-            if any(w["text"] == "Beginning" for w in alice.words()): break
+            if any(b.startswith("Show message from ") and "Beginning" in b for b in json.loads(alice.accessible_controls())): break
             alice.click("earlier", left=440)
-        alice.click("Beginning", left=440)
+        result("Beginning")
         alice.see("Beginning", left=440)
         alice.see("Archive", left=440)
         assert not any(w["text"] == "Newest" and int(w["left"]) > 440 for w in alice.words())
@@ -1638,7 +1642,7 @@ with ExitStack() as cleanup:
         alice.xdo("mousemove", "--window", alice.window, 560, 380, "click", "--repeat", 20, 5)
         bob.send("Amber Persimmon")
         alice.see("Persimmon", left=440)
-        alice.click("Outside", left=70, right=438)
+        alice.press_button("Outside space")
         alice.see("Brambleberrypie", left=440)
         alice.press_button("Search this room")
         alice.press_button("Search all rooms")
@@ -6966,7 +6970,10 @@ with ExitStack() as cleanup:
                 assert 110 <= w <= 140 and h == 26, bounds
                 return x, y
             pinned_badge(440, 800)
-            row = alice.see("Birch", left=440)
+            banner = alice.button_bounds("View the pinned message in the timeline and the newest pinned message here")
+            assert banner[1] == 64 and banner[3] == 63, banner
+            row = until("Birch below the pin banner", lambda: next((w for w in alice.words(region=(440, 800), enlarged=True)
+                       if w["text"] == "Birch" and int(w["top"]) > 128), None))
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
             alice.button_bounds("Unpin")
