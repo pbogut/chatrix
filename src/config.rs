@@ -412,6 +412,12 @@ pub fn install(home: &Path) -> Result<()> {
             &home.join("shipped/mods").join(name).join("language.js"),
             include_str!("../defaults/shared/language.js"),
         )?;
+        if matches!(*name, "timeline" | "widget") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("widget-tiles.js"),
+                include_str!("../defaults/shared/widget-tiles.js"),
+            )?;
+        }
         if matches!(*name, "members" | "timeline" | "widget") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("widget-removal.js"),
@@ -508,6 +514,12 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/picture.js"),
             )?;
         }
+        if matches!(*name, "composer" | "timeline" | "members" | "widget") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("action-menu.js"),
+                include_str!("../defaults/shared/action-menu.js"),
+            )?;
+        }
         if matches!(*name, "composer" | "timeline" | "members") {
             install_shipped(
                 &home
@@ -540,10 +552,6 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/emoji.js"),
             )?;
             install_shipped(
-                &home.join("shipped/mods").join(name).join("action-menu.js"),
-                include_str!("../defaults/shared/action-menu.js"),
-            )?;
-            install_shipped(
                 &home.join("shipped/mods").join(name).join("share.js"),
                 include_str!("../defaults/shared/share.js"),
             )?;
@@ -572,6 +580,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("move.svg", include_str!("../defaults/icons/move.svg")),
         ("popout.svg", include_str!("../defaults/icons/popout.svg")),
         ("maximise.svg", include_str!("../defaults/icons/maximise.svg")),
+        ("unmaximise.svg", include_str!("../defaults/icons/unmaximise.svg")),
         ("minus.svg", include_str!("../defaults/icons/minus.svg")),
         ("leave.svg", include_str!("../defaults/icons/leave.svg")),
         ("unencrypted.svg", include_str!("../defaults/icons/unencrypted.svg")),

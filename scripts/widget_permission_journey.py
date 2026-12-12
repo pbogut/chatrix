@@ -117,6 +117,8 @@ def run(owner, member, server, until, open_element):
     until("pinned widget revoked only by its creator", lambda: api(owner, own_allowed).get(ids["Mint"]) is False)
     owner.press_button("Open Fern Fern")
     owner.press_button("Maximise Fern")
+    owner.button_bounds("Unmaximise")
+    owner.press_button("Widget options: Fern")
     owner.press_button("Revoke permissions")
     until("both creator grants revoked", lambda: api(owner, own_allowed) == dict.fromkeys(ids.values(), False))
     assert api(member, allowed) == expected

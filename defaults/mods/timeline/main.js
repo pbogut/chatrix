@@ -1007,7 +1007,7 @@ export default class Timeline extends View {
     if (!receiptEvent?.readReceipts.length) this.receiptRow = null;
     const closeReceipts = cx => { this.receiptRow = null; cx.notify(); };
     const widgets = roomWidgets();
-    if (!widgets?.pinned.length) this.widgetBar.open = null;
+    if (!widgets?.pinned.length) this.widgetBar.tiles.open = null;
     const pins = pinnedPreviews();
     if (this.pinCount !== pins.length) {
       this.pinCount = pins.length;

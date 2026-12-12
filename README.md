@@ -228,7 +228,7 @@ If your role can manage room widgets, `/addwidget https://example.org/widget` ad
 
 In **Room info > Extensions**, select a widget to see its site and who added or updated it. Choose **Pin** to show its name and origin above the chat. You can pin up to three in a room. This layout follows your Matrix account. Pinning does not contact the widget.
 
-If you can manage room widgets, choose **Options > Remove for everyone** on a row, a widget card or a pinned widget. A maximised widget shows **Remove for everyone** directly. Check the name and site before choosing **Delete widget**. Escape cancels. **Set layout for everyone** shares your arrangement with the room.
+If you can manage room widgets, choose **Options > Remove for everyone** in Extensions or on a pinned or maximised widget. Check the name and site before choosing **Delete widget**. Escape cancels. **Set layout for everyone** shares your arrangement with the room.
 
 The settings explorer shows `Widgets.layout` and the older `Widgets.pinned` map. Each room can override either account map. Enter `{}` to ignore the account map in this room or `null` to inherit it again. A personal layout takes precedence over a shared layout only when `overrides` matches the shared layout's event ID.
 
@@ -246,7 +246,7 @@ Choose **… > Stickers** in the room or thread composer, or press Ctrl+; (Cmd+;
 
 On a pinned widget's title bar, choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions. On narrow cards, open **Options** and choose **Maximise** or **Unpin**.
 
-After you load a pinned or maximised widget, choose **Popout widget** in its title bar to open it in your browser. This button appears only when the widget reports it can run outside the client.
+After you load a pinned or maximised widget, choose **Popout widget** in its title bar to open it in your browser. On narrow cards, look under **Options**. Popout appears only when the widget reports it can run outside the client.
 
 With permission to manage roles, use `/op @user:server` to grant power level 50, or specify another level after the ID. `/deop @user:server` removes the override so the room default applies. Chatrix asks before lowering your own level.
 
