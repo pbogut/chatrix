@@ -1493,7 +1493,10 @@ impl Render for ChatWindow {
         let font = state.appearance.ui_font(&self.available_fonts);
         let base_size = 16. + f32::from(state.appearance.font_delta.unwrap_or(0));
         let preview = matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_));
-        let details = !preview && state.room_panel.is_some();
+        // Narrow details float over the search field and its Close button.
+        // Keep the selected card mounted in state for when search ends.
+        let details = !preview && state.room_panel.is_some()
+            && !(narrow && state.room_search_request.is_some());
         let maximised = !preview
             && state.has_widget_panel && state.room_search_request.is_none()
             && state.room_widgets.as_ref().is_some_and(|w| w.maximised.is_some());
@@ -1572,6 +1575,15 @@ impl Render for ChatWindow {
                 let state = this.backend.state.read().unwrap();
                 if this.frame.is_some() || !state.has_room_panel || state.selection.room.is_empty()
                 {
+                    return;
+                }
+                if this.narrow && state.room_search_request.is_some() {
+                    let restore = state.room_panel.is_some();
+                    drop(state);
+                    this.backend.show_room_search(false);
+                    if !restore {
+                        this.backend.dispatch(Command::ReopenRoomPanel);
+                    }
                     return;
                 }
                 let command = if state.room_panel.is_some() {

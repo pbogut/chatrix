@@ -631,6 +631,8 @@ The room list replaces the dot with a 16 px badge for low priority, video or pub
 
 Room info opens with the topic expanded. In `--reference`, collapsing a long topic left two lines and hid Edit in the panel. Expanding it restored the last line, Edit and the original position of Favourite. The timeline kept its own Edit action.
 
+`--accessibility` clicked Search in Room info and typed Peony without clicking the input. At 1120 px the panel stayed beside search. At 640 px it disappeared to expose the Close button. Clicking Close restored Room info and kept the Calendula draft.
+
 The collapsed summary and membership notices use 14 px pictures. Expanding hides the summary picture and text. In both themes at 1120 and 640 px, `--visual` measured Bob's receipt 2 px above his join picture in both clients. Chatrix's invitation and join pictures start 21 px apart. The join picture opens Bob's profile.
 
 Ban notices hide the affected name until the reader selects "a user". The reason stays visible. Selecting the name hides it again. Each ban has its own reveal state, which clears on changing rooms or loading a different timeline.

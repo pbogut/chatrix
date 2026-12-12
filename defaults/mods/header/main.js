@@ -16,7 +16,13 @@ export default class Header extends View {
       .child(div().truncate().text_size(12 + fontDelta).child(linked.room));
     const showMembers = room && !room.direct && hasRoomPanel();
     const faces = showMembers ? members(3) : [];
-    const toggle = page => roomPanel() === page ? closeRoomPanel() : showRoomPanel(page);
+    const coveringSearch = roomSearchOpen() && window.viewport_size().width <= 768;
+    const panel = coveringSearch ? null : roomPanel();
+    const toggle = page => {
+      if (coveringSearch) showRoomSearch(false);
+      if (panel === page) closeRoomPanel();
+      else if (roomPanel() !== page) showRoomPanel(page);
+    };
     const activity = threadActivity().find(a => a.room === room?.id);
     const threadLabel = activity ? t("Threads") + ": " + ({highlight:"unread mention", notification:"unread notification", activity:"unread replies"}[activity.level]) : t("Threads");
     const button = (id, label) => Button.new(id).cursor_pointer().rounded(6)
@@ -49,14 +55,14 @@ export default class Header extends View {
       .when(!!room, el => el.child(iconButton("search", t("Search this room"), "search", roomSearchOpen(),
         () => showRoomSearch(!roomSearchOpen()))))
       .when(!!room && hasRoomPanel(), el => el
-        .child(iconButton("threads", threadLabel, "threads", roomPanel() === "threads", () => toggle("threads"))
+        .child(iconButton("threads", threadLabel, "threads", panel === "threads", () => toggle("threads"))
           .when(!!activity, d => d.child(div().absolute().right(3).top(3).w(8).h(8).rounded(4)
             .bg(activity.level === "highlight" ? colors.critical : activity.level === "notification" ? colors.brand : colors.muted))))
-        .child(iconButton("info", t("Room info"), "room-info", roomPanel() === "info", () => toggle("info")))
+        .child(iconButton("info", t("Room info"), "room-info", panel === "info", () => toggle("info")))
         .when(showMembers, header => header.child(button("people", language === "pl" ? `${t("Members")}: ${room.activeMemberCount}` : `${room.activeMemberCount} ${room.activeMemberCount === 1 ? "member" : "members"}`)
           .tooltip(t("View room members")).flex_none().min_h(32).rounded(16).px(6).gap(8).items_center().justify_center()
           .text_color(colors.listMuted).font_medium().hover(b => b.bg(colors.selected).text_color(colors.text))
-          .when(roomPanel() === "people", b => b.bg(colors.activeMembers).text_color(colors.brand).font_semibold())
+          .when(panel === "people", b => b.bg(colors.activeMembers).text_color(colors.brand).font_semibold())
           .on_click(() => toggle("people"))
           .child(div().relative().flex_none().w(faces.length ? 20 + 12 * (faces.length - 1) : 0).h(20)
             .children(faces.map((member, i) => div().absolute().left(i * 12 - 2).top(-2).p(2).rounded(12).bg(colors.background)
