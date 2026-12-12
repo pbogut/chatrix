@@ -260,6 +260,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `verifyContact(id)` | Request verification in a DM and open the account screen to compare emoji or numbers with the contact. |
 | `presentation()` | Read effective theme colors, message layout, density, font, text and image size, and timestamp preferences. The host refreshes the panel after a device setting, Matrix account setting or system appearance change. |
 | `presentation().colors.eventCard` | Background for timeline notices such as encryption changes. Custom themes can set `--cpd-color-bg-subtle-secondary` or the legacy `timeline-highlights-color`. |
+| `presentation().colors.widgetBar`, `widgetIcon` | Widget title background and controls. Set `--cpd-color-bg-subtle-secondary` and `--cpd-color-icon-secondary`, or the legacy `roomlist-background-color` and `roomlist-text-secondary-color`. |
 | `presentation().colors.panelDivider`, `rowDivider`, `buttonBorder` | Panel edges, member row separators and enabled button outlines. Custom themes can set `--cpd-color-gray-400`, `--cpd-color-gray-300` and `--cpd-color-border-interactive-secondary` respectively. All three fall back to `roomlist-separator-color` in older palettes. |
 | `presentation().colors.railTile` | Background behind the Home, Other and Video icons. Custom themes can set `--cpd-color-alpha-gray-300` or `roomlist-highlights-color`. |
 | `presentation().colors.infoIcon` | Room access and history icons. Custom themes can set `--cpd-color-icon-info-primary` or `link-color`. |

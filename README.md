@@ -244,7 +244,7 @@ Under **Room info > Extensions**, choose **Add extensions** to review the integr
 
 Choose **… > Stickers** in the room or thread composer, or press Ctrl+; (Cmd+; on macOS). If you have no picker, **Add some now** opens the integration manager's sticker screen after confirmation. With a picker installed, **Choose a sticker** opens its site. Choosing an image posts it to that composer and keeps your draft.
 
-Open a pinned widget's options and choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions.
+On a pinned widget's title bar, choose **Maximise** to put it in the centre with the chat on the right. **Unmaximise** pins it above the chat again. **Minimise** returns it to Extensions. On narrow cards, open **Options** and choose **Maximise** or **Unpin**.
 
 After you load a pinned or maximised widget, choose **Popout widget** in its title bar to open it in your browser. This button appears only when the widget reports it can run outside the client.
 

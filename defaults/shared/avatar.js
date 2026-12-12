@@ -13,10 +13,10 @@ export function avatar(ref, name, id, size, square = false) {
     .text_size(Math.min(60, Math.round(size * 0.5625))).child(fallback.initial);
 }
 
-export function widgetAvatar({avatar, type}) {
+export function widgetAvatar({avatar, type}, size = 24) {
   const asset = avatar && thumbnail(avatar, 20);
-  const box = div().flex_none().w(24).h(24).rounded(12).overflow_hidden();
-  if (asset) return box.child(image(asset).size_full().rounded(12));
+  const box = div().flex_none().w(size).h(size).rounded(size / 2).overflow_hidden();
+  if (asset) return box.child(image(asset).size_full().rounded(size / 2));
   const [icon, color] = type.includes("jitsi") ? ["video", "#5abff2"]
     : /meeting|calendar/.test(type) ? ["calendar", "#ff5b55"]
     : /pad|doc|calc/.test(type) ? ["files", "#fcc639"]

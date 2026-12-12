@@ -137,7 +137,13 @@ def run(app, server, until, open_element, other_device):
     bob.press_button("Back to Extensions")
     bob.see("Custom", left=440, right=800)
     assert not any(name.startswith("Pinned widget:") for name in json.loads(app.accessible_controls()))
-    bob.press_button(unpin)
+    dismiss = "Dismiss sections announcement"
+    if dismiss in json.loads(bob.accessible_controls()):
+        bob.press_button(dismiss)
+        until("uncovered pinned title bar", lambda: dismiss not in json.loads(bob.accessible_controls()))
+    for label, x in (("Maximise", 696), ("Minimise", 728), ("Widget options: Custom", 760)):
+        assert bob.button_bounds(label, 440, 800) == [x, 83, 24, 24], label
+    bob.xdo("mousemove", "--window", bob.window, 740, 95, "click", 1)
     def put(path, content, auth):
         with urlopen(Request(server + path, json.dumps(content).encode(), {**auth, "Content-Type":"application/json"}, method="PUT")) as response:
             return json.load(response)
@@ -214,10 +220,9 @@ def run(app, server, until, open_element, other_device):
     bob.click("Close", left=800)
     def expanded_card():
         bounds = bob.accessible_controls("--bounds", "Pinned widget: Custom").strip()
-        if bounds:
+        if bounds and bob.button_bounds("Widget options: Custom")[0] > 1000:
             x, y, w, h = json.loads(bounds)
-            if x + w > 1000:
-                return x + w // 2, y + h // 2
+            return x + w // 2, y + h // 2
     x, y = until("pinned card filled the space left by Extensions", expanded_card)
     bob.xdo("mousemove", "--window", bob.window, x, y, "click", 1)
     bob.button_bounds("Add extensions", 800, 1120)
@@ -423,8 +428,10 @@ def run(app, server, until, open_element, other_device):
     app.press_button("Unmaximise")
     until("Birch alone returned above chat", lambda: [b for b in json.loads(app.accessible_controls())
           if b.startswith("Pinned widget:")] == ["Pinned widget: Birch"])
-    app.press_button("Widget options: Birch")
+    x, y, _, _ = app.button_bounds("Pinned widget: Birch")
+    until("Birch title's 20 px picture", lambda: app.color_area((54, 162, 107), f"20x20+{x + 9}+{y}") > 275)
     app.press_button("Maximise")
+    until("title bar restored centre placement", lambda: centred(app))
     app.press_button("Minimise")
     until("no widget in centre or above chat", lambda: not any(
         b == "Unmaximise" or b.startswith("Pinned widget:") for b in json.loads(app.accessible_controls())))

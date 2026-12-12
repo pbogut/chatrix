@@ -179,8 +179,11 @@ def test_popout(owner, member, room, api, until):
                     member.press_button("Pin Pear orchard")
                 member.button_bounds("Pinned widget: " + name)
                 assert "Popout widget" not in buttons()
-                member.press_button("Widget options: " + name)
-                member.press_button("Load widget")
+                if name == "Pear":
+                    member.press_button("Load pinned widget: Pear")
+                else:
+                    member.press_button("Widget options: " + name)
+                    member.press_button("Load widget")
                 member.press_button("Continue")
                 until("widget completed negotiation", lambda: negotiated)
                 assert negotiated.pop() == [template.replace("$matrix_widget_id", "orchard"),
@@ -188,7 +191,6 @@ def test_popout(owner, member, room, api, until):
                 member.xdo("windowactivate", "--sync", member.window)
                 if name == "Pear":
                     popout()
-                    member.press_button("Widget options: Pear")
                     member.press_button("Maximise")
                     member.button_bounds("Unmaximise")
                     popout()

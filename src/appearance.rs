@@ -193,6 +193,16 @@ impl CustomTheme {
                 "timeline-highlights-color",
                 "--cpd-color-bg-subtle-secondary",
             ),
+            (
+                "widgetBar",
+                "roomlist-background-color",
+                "--cpd-color-bg-subtle-secondary",
+            ),
+            (
+                "widgetIcon",
+                "roomlist-text-secondary-color",
+                "--cpd-color-icon-secondary",
+            ),
             ("accent", "accent-color", "--cpd-color-text-action-accent"),
             (
                 "readMarker",
@@ -1250,6 +1260,15 @@ impl Appearance {
         }
         .into();
         colors["eventCard"] = if dark { "#1d1f24" } else { "#f0f2f5" }.into();
+        let (bar, icon) = if dark {
+            ("#1d1f24", "#91a1c0")
+        } else if *theme == Theme::HighContrast {
+            ("#f0f2f5", "#474a51")
+        } else {
+            ("#f2f5f8", "#61708b")
+        };
+        colors["widgetBar"] = bar.into();
+        colors["widgetIcon"] = icon.into();
         colors["reaction"] = if dark {
             "#181a1f"
         } else if *theme == Theme::HighContrast {

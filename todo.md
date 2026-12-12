@@ -684,6 +684,8 @@ Iris negotiated `m.capability.screenshot` in the live widget window. `--widget-p
 
 `--widget-permissions` also clicked Popout widget on the pinned and maximised title bars. Both browser launches kept the expanded widget ID and fragment but omitted the embed parameters. Replacing the widget hid Popout, and the replacement negotiated `io.element.requires_client` so the button stayed hidden.
 
+At 1120 × 740 with Extensions open, both clients placed the pinned widget picture at (465, 85) and the first letter of Fern at x=498. Maximise, Minimise and Options measured 24 × 24 at x=696, 728 and 760. The title background matched in dark and light themes. With two narrow cards, Options > Unpin removed Mint and left the draft intact. Chatrix still opens the live site in a separate window.
+
 When the moderator revoked posting permission while Iris held a screenshot request, Take screenshot disappeared. Chatrix rejected the late image. Restoring permission brought back Dahlia without an attachment.
 
 `--widget-permissions` also edits remembered OpenID choices and room load approvals in the explorer. Resetting the identity decision restored the prompt without losing the approved message type. Holly loaded on one device after restart. A synced denial closed the viewer and resetting both maps restored the load prompt.
