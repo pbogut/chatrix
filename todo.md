@@ -64,7 +64,7 @@ Short threads start next to the composer. `--element-messages` found Leaflet wit
 
 Modern thread messages use the same five-minute grouping rule as the room. A thread summary breaks the group only in the room. `--threads` measured FigTree, Foliage and Harvest at x=865 with one 32 px sender picture at x=817. `--element-messages` shows the same insets in Element. `--message-selection` checked the event IDs after pinning, quoting, editing and redacting grouped replies.
 
-The room and thread share the reader list. `--threads` opened Alice's receipt beside OrchardReply, dismissed the list with Escape and opened her profile from the receipt time. `--receipts` checked room and device overrides, restart and reset.
+The room and thread share the reader list. `--threads` opened Alice's receipt beside OrchardReply, dismissed the list with Escape and opened her profile from the receipt time. Resetting visibility restored her avatar while Bob's read position stayed private. `--receipts` checked room and device overrides, restart and reset.
 
 **Reply in thread** opened Birch in the side panel before anyone replied. In `--element-messages`, typing immediately sent Branch to the encrypted thread. Element replied with Leaflet and received the forwarded Branch in the DM. In `--send-timing`, Bob received Willow with Marigold as its `m.thread` root. Orchid stayed in the room draft and became the next file's caption.
 

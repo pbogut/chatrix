@@ -2964,6 +2964,8 @@ with ExitStack() as cleanup:
             bob.click("Preferences")
             bob.press_button("Send public receipts: on")
             until("private receipts selected", lambda: "Send public receipts: off" in json.loads(bob.accessible_controls()))
+            bob.press_button("Show read receipts: on")
+            until("reader avatars hidden", lambda: "Show read receipts: off" in json.loads(bob.accessible_controls()))
             hidden = send_thread_event("PrivateReply", thread)
             bob.press_button("Back to chat")
             thread_list()
@@ -2973,6 +2975,14 @@ with ExitStack() as cleanup:
             bob.see("PrivateReply", left=800)
             until("private threaded receipt for the visible reply", lambda: thread_receipts().get("m.read.private") == hidden)
             assert thread_receipts()["m.read"] != hidden
+            assert not bob.accessible_controls("--bounds", "Read by alice", "800", "1120").strip()
+            bob.open_settings()
+            bob.press_button("Preferences")
+            bob.press_button("Restore default receipt visibility")
+            bob.press_button("Back to chat")
+            bob.button_bounds("Read by alice", 800, 1120)
+            assert thread_receipts()["m.read"] != hidden
+            print("PASS: resetting receipt visibility restored Alice's avatar in the thread while Bob's read position stayed private.", flush=True)
             print("PASS: viewing a thread sent a receipt scoped to its root. With sharing off, viewing the list left the thread unread and opening it advanced only the private threaded receipt.", flush=True)
             bob.enable_device_tools()
             bob.edit_device_only("lowBandwidth", True, "true")
