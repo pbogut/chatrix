@@ -542,7 +542,7 @@ Forward lists recent chats first. Search narrows the list by name, alias or room
 
 Room messages, thread replies and pins share the replaceable `mods/forward` dialog. `--pin-media` installed a personal dialog and forwarded Note.bin from outside the loaded timeline. In `--pins`, the preview concealed Violet after a timeline reveal and followed the visibility of the Fern photo. Clicking outside returned to pins. Unpinning the original dismissed Forward without sending another copy.
 
-`--long-list` wrapped through 24 Forward results with Up and Down. Searching by Matrix ID found both DMs. A second Grove 13 appeared while the first was highlighted. Enter twice sent one Cypress copy to the original Grove 13. Escape returned typing to GroveDraft.
+In `--long-list` both clients showed 20 Forward results and a 502 × 44 button for four more. Enter expanded the list without sending. Up and Down wrapped through the 24 rooms. Searching by Matrix ID found both DMs. A second Grove 13 appeared while the first was highlighted. Enter twice sent one Cypress copy to the original Grove 13. Escape returned typing to GroveDraft. Reopening Forward and clicking the button revealed five more rooms.
 
 At 1120 × 740, Forward on Branch placed Close at `(816,58)` in both clients. Chatrix's first Send measured 74 × 32 at `(732,285)`. Element's measured 73.94 × 32 at `(732.06,284.5)`. Clicking Clear search restored Workshop DM.
 

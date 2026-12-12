@@ -7,6 +7,8 @@ import { timelinePicture } from "./picture.js";
 import { matchesChat } from "./spaces.js";
 import { translator } from "./language.js";
 
+const limit = 20;
+
 function roomDetail(room, parents, t) {
   if (room.dmPartner && room.activeMemberCount <= 2) return room.dmPartner;
   if (!parents) return room.canonicalAlias;
@@ -27,11 +29,19 @@ export default class Forward extends View {
     this.search = InputState.new({placeholder:this.t("Search for rooms or people")});
     this.search.on("change", (_, cx) => cx.notify());
     this.search.on("submit", (_, cx) => {
-      if (this.active) this.send(this.active, cx);
+      if (this.active === "more") this.expand(cx);
+      else if (this.active) this.send(this.active, cx);
     });
     this.sending = new Set();
     this.queued = new Set();
     this.errors = new Map();
+  }
+  expand(cx) {
+    if (!this.firstHidden || this.query !== this.search.value().trim().toLowerCase()) return;
+    this.expanded = true;
+    this.active = this.firstHidden;
+    this.search.focus();
+    cx.notify();
   }
   send(destination, cx) {
     const target = forwardTarget();
@@ -109,14 +119,20 @@ export default class Forward extends View {
       }
     }
     for (const chat of chats) names.set(chat.name, (names.get(chat.name) || 0) + 1);
-    const destinations = chats.filter(r => matchesChat(r, query)).sort((a, b) => b.timestamp - a.timestamp);
+    const matches = chats.filter(r => matchesChat(r, query)).sort((a, b) => b.timestamp - a.timestamp);
     // The input can notify after the new results have painted. Reset only
     // when the displayed query changes, never on a late change notification.
     if (this.query !== query) {
       this.query = query;
       this.active = null;
     }
-    this.active ??= destinations[0]?.id;
+    this.active ??= matches[0]?.id;
+    const remaining = matches.length - limit;
+    // Keep the keyboard target visible if newer activity pushes it past the cutoff.
+    if (!this.expanded && remaining > 1 && matches.findIndex(r => r.id === this.active) >= limit) this.expanded = true;
+    const truncated = !this.expanded && remaining > 1;
+    this.firstHidden = truncated ? matches[limit].id : null;
+    const destinations = truncated ? [...matches.slice(0, limit), {id:"more"}] : matches;
     const index = destinations.findIndex(r => r.id === this.active);
     const move = (offset, cx) => {
       if (!destinations.length) return;
@@ -168,6 +184,18 @@ export default class Forward extends View {
       .when(!!destinations.length, box => box
       .child(list("forward-destinations", destinations.length, i => destinations[i].id, i => {
         const to = destinations[i];
+        if (to.id === "more") {
+          const label = t("and {count} others...", {count:remaining});
+          return Button.new("more").item_action("more").tab_stop(i === index).cursor_pointer()
+            .accessibility_label(label).h(44).mr(18).pl(3).gap(12).items_center().justify_start().rounded(8)
+            .when(i === index, el => el.bg(colors.field).track_focus(this.roomFocus))
+            .focus(el => el.border(1).border_color(colors.accent))
+            .child(svg("shipped/icons/more.svg").w(36).h(36).text_color(colors.text))
+            .child(div().flex_1().min_w(0).child(TextView.html("more-label", `<i>${label}</i>`).scrollable(false)
+              .text_color(colors.text).text_size(15 + fontDelta)))
+            .when(i === index || this.moreHovered, el => el.child(
+              svg("shipped/icons/chevron-right.svg").w(24).h(24).text_color(colors.text)));
+        }
         const duplicate = names.get(to.name) > 1;
         const detail = duplicate ? to.canonicalAlias || to.id : roomDetail(to, parents.get(to.id), t);
         const name = duplicate ? `${to.name} (${detail})` : to.name;
@@ -199,8 +227,13 @@ export default class Forward extends View {
             .when(!denied && !status, b => b.cursor_pointer().hover(el => el.bg(colors.selected))
               .focus(el => el.border(2).border_color(colors.accent)))
             .child(action));
-      }, {scrollTo:Math.max(index, 0), viewportFraction:0.5}).flex_1().min_h(0).on_item_click((key, cx) => {
-        if (key.startsWith("send:")) this.send(key.slice(5), cx);
+      }, {scrollTo:Math.max(index, 0), viewportFraction:0.5}).flex_1().min_h(0)
+      .on_item_hover((id, hovered, cx) => {
+        if (id === "more") { this.moreHovered = hovered; cx.notify(); }
+      })
+      .on_item_click((key, cx) => {
+        if (key === "more") this.expand(cx);
+        else if (key.startsWith("send:")) this.send(key.slice(5), cx);
         else if (key.startsWith("open:")) {
           closeForward();
           selectRoom(key.slice(5));

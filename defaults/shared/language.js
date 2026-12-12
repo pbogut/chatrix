@@ -95,6 +95,7 @@ const polish = {
   "Chat moved":"Czat przeniesiony",
   "Dismiss room list notification":"Zamknij powiadomienie na liście pokoi",
   "No matching rooms":"Nie znaleziono pasujących pokoi",
+  "and {count} others...":"i jeszcze {count}...",
   "No chats yet":"Nie ma jeszcze żadnych czatów",
   "Get started by messaging someone or by creating a room":"Zacznij od wysłania wiadomości lub utworzenia pokoju",
   "Get started by messaging someone":"Zacznij od wysłania komuś wiadomości",
