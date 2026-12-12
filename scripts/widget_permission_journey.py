@@ -2,6 +2,7 @@
 import json
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, urlsplit
@@ -121,8 +122,91 @@ def run(owner, member, server, until, open_element):
     assert api(member, allowed) == expected
     print("PASS: revoking as the creator from Mint's pinned menu and Fern's maximised card changed only the creator's permissions.", flush=True)
     test_chatrix_viewer(owner, member, room, allowed, api, until)
+    test_popout(owner, member, room, api, until)
     from widget_capabilities_journey import run as capabilities
     capabilities(owner, member, room, api, until)
+
+
+def test_popout(owner, member, room, api, until):
+    opened = Path(member.env["CHATRIX_OPENED_URL"])
+    negotiated = []
+    class Site(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"""<body>Orchard<script>
+              const capabilities = location.pathname === "/Plum" ? ["io.element.requires_client"] : [];
+              addEventListener("message", ({data:m, source}) => {
+                if (source !== parent || m.api !== "toWidget" || m.response) return;
+                parent.postMessage({...m, response:m.action === "capabilities" ? {capabilities} : {}}, "*");
+                if (m.action === "notify_capabilities") fetch("/", {method:"POST",
+                  body:JSON.stringify([location.href, m.data.approved])});
+              });
+            </script>""")
+        def do_POST(self):
+            negotiated.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(204)
+            self.end_headers()
+        def log_message(self, *args):
+            pass
+
+    def buttons():
+        return json.loads(member.accessible_controls())
+    def popout():
+        x, y, w, h = member.button_bounds("Popout widget", 440, 800)
+        member.xdo("mousemove", "--window", member.window, x + w // 2, y + h // 2, "click", 1)
+        url = until("browser received standalone URL", lambda: opened.exists() and opened.read_text().strip())
+        opened.unlink()
+        assert url == base + "/Pear?id=orchard&fruit=green#tree", url
+
+    dismiss = "Dismiss sections announcement"
+    if dismiss in buttons():
+        member.press_button(dismiss)
+        until("pinned title visible", lambda: dismiss not in buttons())
+    if "Back to Extensions" in buttons():
+        member.press_button("Back to Extensions")
+    with ThreadingHTTPServer(("127.0.0.1", 0), Site) as service:
+        thread = Thread(target=service.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{service.server_port}"
+            for name in ("Pear", "Plum"):
+                template = base + "/" + name + "?id=$matrix_widget_id&parentUrl=outer&widgetId=embed&scalar_token=test&fruit=green#tree"
+                api(owner, f"rooms/{room}/state/im.vector.modular.widgets/orchard",
+                    {"type":"m.custom", "name":name, "url":template})
+                if name == "Pear":
+                    member.press_button("Pin Pear orchard")
+                member.button_bounds("Pinned widget: " + name)
+                assert "Popout widget" not in buttons()
+                member.press_button("Widget options: " + name)
+                member.press_button("Load widget")
+                member.press_button("Continue")
+                until("widget completed negotiation", lambda: negotiated)
+                assert negotiated.pop() == [template.replace("$matrix_widget_id", "orchard"),
+                    [] if name == "Pear" else ["io.element.requires_client"]]
+                member.xdo("windowactivate", "--sync", member.window)
+                if name == "Pear":
+                    popout()
+                    member.press_button("Widget options: Pear")
+                    member.press_button("Maximise")
+                    member.button_bounds("Unmaximise")
+                    popout()
+                    member.press_button("Unmaximise")
+                    member.button_bounds("Pinned widget: Pear")
+                else:
+                    assert "Popout widget" not in buttons() and not opened.exists()
+                    member.press_button("Widget options: Plum")
+                    member.press_button("Revoke permissions")
+                    member.press_button("Widget options: Plum")
+                    member.press_button("Unpin")
+            until("unpinned Orchard", lambda: "Pinned widget: Plum" not in buttons())
+            member.press_button("Room info: Encrypted workshop")
+            member.press_button("Extensions")
+            print("PASS: pinned and maximised Popout opened the expanded URL with its fragment and no embed parameters. Replacement hid Popout. Plum negotiated requires_client and had no browser action.", flush=True)
+        finally:
+            service.shutdown()
+            thread.join()
 
 
 def test_chatrix_viewer(owner, member, room, allowed, api, until):

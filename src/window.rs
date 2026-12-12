@@ -110,7 +110,7 @@ pub struct ChatWindow {
     picker: async_channel::Sender<bridge::FilePicker>,
     native_files: async_channel::Sender<bridge::NativeFilePicker>,
     invite_prompts: async_channel::Sender<bridge::InvitePrompt>,
-    widget_prompts: async_channel::Sender<bridge::WidgetPrompt>,
+    widget_prompts: async_channel::Sender<bridge::WidgetRequest>,
     layout: Node,
     panels: BTreeMap<String, Panel>,
     profile_panel: Option<Panel>,
@@ -354,7 +354,7 @@ impl ChatWindow {
         let (picker, pick_rx) = async_channel::bounded::<bridge::FilePicker>(1);
         let (native_files, dialogs) = async_channel::bounded::<bridge::NativeFilePicker>(1);
         let (invite_prompts, invites) = async_channel::bounded::<bridge::InvitePrompt>(1);
-        let (widget_prompts, widget_requests) = async_channel::bounded::<bridge::WidgetPrompt>(1);
+        let (widget_prompts, widget_requests) = async_channel::bounded::<bridge::WidgetRequest>(1);
         let (layouts, layout_rx) = async_channel::bounded(1);
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -417,11 +417,21 @@ impl ChatWindow {
         view.update_frame(window, cx)?;
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
             while let Ok(request) = widget_requests.recv().await {
-                let Ok(answer) = this.update_in(cx, |_, window, cx| {
-                    window.prompt(PromptLevel::Warning, "Load room widget?", Some(&request.message),
-                        &[PromptButton::cancel("Cancel"), PromptButton::new("Continue")], cx)
-                }) else { break };
-                let _ = request.reply.send(matches!(answer.await, Ok(1)));
+                match request {
+                    bridge::WidgetRequest::Load { message, reply } => {
+                        let Ok(answer) = this.update_in(cx, |_, window, cx| {
+                            window.prompt(PromptLevel::Warning, "Load room widget?", Some(&message),
+                                &[PromptButton::cancel("Cancel"), PromptButton::new("Continue")], cx)
+                        }) else { break };
+                        let _ = reply.send(matches!(answer.await, Ok(1)));
+                    }
+                    bridge::WidgetRequest::Popout { source, reply } => {
+                        let Ok(result) = this.update_in(cx, |this, _, cx| {
+                            source.popout_url(&this.backend).map(|url| cx.open_url(url))
+                        }) else { break };
+                        let _ = reply.send(result);
+                    }
+                }
             }
         }));
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {

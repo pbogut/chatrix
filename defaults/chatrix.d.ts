@@ -369,6 +369,10 @@ declare module "chatrix" {
   export function openWidgetEvent(): string | null;
   export function openRoomWidget(roomId: string, eventId: string): Promise<void>;
   export function loadRoomWidget(roomId: string, eventId: string): Promise<void>;
+  /** Loaded room widget that can run outside Chatrix after negotiation, or null. */
+  export function widgetPopoutEvent(): string | null;
+  /** Open the approved widget in the system browser without exposing its URL to the mod. */
+  export function popoutRoomWidget(roomId: string, eventId: string): Promise<void>;
   /** Loaded widget event offering snapshots in the selected room, or null. */
   export function widgetScreenshotEvent(): string | null;
   /** Ask the widget for an image and stage it for review in the room composer. */

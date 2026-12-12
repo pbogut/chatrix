@@ -1,10 +1,11 @@
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
 import { widgetAvatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { widgetRemoval } from "./widget-removal.js";
 import { closeRoomPanel, loadRoomWidget, openIntegrationManager, presentation, revokeRoomWidgetLoad, roomListPage, roomPanel, roomWidgets, selectedRoom, setRoomWidgetPinned } from "chatrix";
 import { removeRoomWidget, takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
+import { popoutRoomWidget, widgetPopoutEvent } from "chatrix";
 
 export default class MaximisedWidget extends View {
   init(_, cx) {
@@ -41,7 +42,12 @@ export default class MaximisedWidget extends View {
     return v_flex().id("maximised-widget-" + widget.eventId).size_full().overflow_y_scrollbar()
       .p(12).gap(8).bg(colors.panel).text_color(colors.text).text_size(16 + prefs.fontDelta)
       .child(h_flex().items_center().gap(12).child(widgetAvatar(widget))
-        .child(div().min_w(0).font_semibold().line_clamp(2).text_ellipsis().child(widget.name)))
+        .child(div().flex_1().min_w(0).font_semibold().line_clamp(2).text_ellipsis().child(widget.name))
+        .when(widgetPopoutEvent() === widget.eventId, el => el.child(Button.new("popout")
+          .accessibility_label(t("Popout widget")).tooltip(t("Popout widget")).p(6).cursor_pointer()
+          .text_color(colors.secondaryIcon).hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+          .disabled(!!this.busy).on_click((_, cx) => run(cx, () => popoutRoomWidget(room, widget.eventId)))
+          .child(svg("shipped/icons/popout.svg").w(12).h(12)))))
       .child(div().child(widget.origin))
       .child(h_flex().flex_wrap().gap(4)
         .child(control("Unmaximise", () => setRoomWidgetPinned(room, widget.id, true)))

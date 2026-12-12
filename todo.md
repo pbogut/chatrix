@@ -682,6 +682,8 @@ All nine `--audio` checks pass. The room player expands two amplitudes to 39 bar
 
 Iris negotiated `m.capability.screenshot` in the live widget window. `--widget-permissions` checks account and device preferences, restart, invalid replies and revocation. The green image appeared in the composer, and the peer decrypted it with the Dahlia caption only after Send.
 
+`--widget-permissions` also clicked Popout widget on the pinned and maximised title bars. Both browser launches kept the expanded widget ID and fragment but omitted the embed parameters. Replacing the widget hid Popout, and the replacement negotiated `io.element.requires_client` so the button stayed hidden.
+
 When the moderator revoked posting permission while Iris held a screenshot request, Take screenshot disappeared. Chatrix rejected the late image. Restoring permission brought back Dahlia without an attachment.
 
 `--widget-permissions` also edits remembered OpenID choices and room load approvals in the explorer. Resetting the identity decision restored the prompt without losing the approved message type. Holly loaded on one device after restart. A synced denial closed the viewer and resetting both maps restored the load prompt.

@@ -570,6 +570,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("close.svg", include_str!("../defaults/icons/close.svg")),
         ("threads-read.svg", include_str!("../defaults/icons/threads-read.svg")),
         ("move.svg", include_str!("../defaults/icons/move.svg")),
+        ("popout.svg", include_str!("../defaults/icons/popout.svg")),
         ("minus.svg", include_str!("../defaults/icons/minus.svg")),
         ("leave.svg", include_str!("../defaults/icons/leave.svg")),
         ("unencrypted.svg", include_str!("../defaults/icons/unencrypted.svg")),

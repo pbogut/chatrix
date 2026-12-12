@@ -81,7 +81,7 @@ impl Viewer {
             .spawn()?;
         let mut message = serde_json::to_vec(&Page {
             name: name.into(),
-            url: url.into(),
+            url: url.to_string(),
             manager: matches!(content, Content::Manager(_)),
             picker: matches!(&content, Content::Widget(p) if matches!(p.instance, Instance::Picker(..))),
         })?;
@@ -148,8 +148,8 @@ impl Viewer {
                 let instance = provider.instance.clone();
                 let room_id = provider.room.room_id().to_owned();
                 let active = instance.clone();
-                let mut screenshots = match &instance {
-                    Instance::Room(event) => Some(crate::backend::widget_screenshot::Relay::new(&provider, event.clone())),
+                let mut widget = match &instance {
+                    Instance::Room(event) => Some(crate::backend::widget_relay::Relay::new(&provider, event.clone(), url)),
                     Instance::Picker(..) => None,
                 };
                 let backend = backend.clone();
@@ -165,7 +165,7 @@ impl Viewer {
                         tokio::select! {
                             _ = &mut run => break,
                             request = async {
-                                match &mut screenshots {
+                                match &mut widget {
                                     Some(relay) => relay.next().await,
                                     None => std::future::pending().await,
                                 }
@@ -175,10 +175,10 @@ impl Viewer {
                             next = lines.next_line() => {
                                 let Ok(Some(message)) = next else { break };
                                 if let Some(data) = message.strip_prefix("snapshot:") {
-                                    if let Some(relay) = &mut screenshots
+                                    if let Some(relay) = &mut widget
                                         && let Ok(snapshot) = serde_json::from_str::<Value>(data)
                                     {
-                                        if snapshot["ready"] == true { relay.register(); }
+                                        if snapshot["ready"] == true { relay.register(&snapshot); }
                                         else { relay.receive(&snapshot); }
                                     }
                                     continue;

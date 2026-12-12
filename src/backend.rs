@@ -58,7 +58,7 @@ mod versions;
 mod widgets;
 pub(crate) mod stickers;
 pub(crate) mod widget_permissions;
-pub(crate) mod widget_screenshot;
+pub(crate) mod widget_relay;
 mod integrations;
 mod terms;
 pub use integrations::{Manager as IntegrationManager, ManagerScreen};
@@ -308,7 +308,7 @@ pub struct State {
     pub analytics: Option<analytics::Consent>,
     pub integration_provisioning: Option<bool>,
     pub widget_permission: Option<widget_permissions::Prompt>,
-    widget_screenshot: Option<widget_screenshot::Source>,
+    widget_source: Option<widget_relay::Source>,
     pub integration_manager: Option<integrations::Manager>,
     pub sticker_picker: Option<stickers::Picker>,
     pub report_notice: Option<String>,

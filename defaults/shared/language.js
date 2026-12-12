@@ -279,6 +279,7 @@ const polish = {
   "Pinned widget: {name}":"Przypięty widżet: {name}",
   "View in Extensions":"Pokaż w rozszerzeniach",
   "Show chat":"Pokaż czat",
+  "Popout widget":"Otwórz widżet w przeglądarce",
   "Move left":"Przesuń w lewo",
   "Move right":"Przesuń w prawo",
   "Resize pinned widgets {index}":"Zmień rozmiar przypiętych widżetów {index}",

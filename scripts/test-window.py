@@ -101,7 +101,7 @@ class Desktop:
         if name == "bob" and sys.argv[1:] == ["--location"]:
             self.config.mkdir(parents=True, exist_ok=True)
             (self.config / "config.json").write_text(json.dumps({"setting_defaults": {"UIFeature.locationSharing": False}}))
-        if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"]), ("alice", ["--message-source"])):
+        if sys.argv[1:] == ["--room-settings"] or (name, sys.argv[1:]) in (("bob", ["--location"]), ("bob", ["--widget-permissions"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"]), ("alice", ["--message-source"])):
             opener = root / "xdg-open"
             opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_OPENED_URL"\n')
             opener.chmod(0o700)

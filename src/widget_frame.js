@@ -3,7 +3,7 @@
   const {origin, key, picker} = document.currentScript.dataset;
   const sticker = "org.matrix.msc2762.send.event:m.sticker";
   const screenshot = "m.capability.screenshot";
-  let negotiation, supported = false, pending;
+  let negotiation, supported, pending;
   const report = snapshot => window.ipc.postMessage(JSON.stringify({key, snapshot}));
   const legacy = new Map();
   let wantsLegacy = false, wantsModern = false;
@@ -17,10 +17,12 @@
     if (!loaded) { queue.push(message); return; }
     if (picker !== "true" && message.api === "toWidget" && !message.response) {
       if (message.action === "capabilities") negotiation = message;
-      if (message.action === "notify_capabilities" && supported) {
-        message.data.requested.push(screenshot);
-        message.data.approved.push(screenshot);
-        report({ready:true});
+      if (message.action === "notify_capabilities" && supported !== undefined) {
+        if (supported) {
+          message.data.requested.push(screenshot);
+          message.data.approved.push(screenshot);
+        }
+        report({ready:true, screenshots:supported, requiresClient:message.data.requested.includes("io.element.requires_client")});
       }
       if (message.action === "screenshot") pending = message;
     }

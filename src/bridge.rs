@@ -121,7 +121,7 @@ pub fn chat(
     picker: Sender<FilePicker>,
     native_files: Sender<NativeFilePicker>,
     invite_prompts: Sender<InvitePrompt>,
-    widget_prompts: Sender<WidgetPrompt>,
+    widget_prompts: Sender<WidgetRequest>,
 ) -> HostModule {
     let declarations = crate::config::API
         .trim()
@@ -646,6 +646,7 @@ pub fn chat(
         "pinnedPreviews",
         "roomWidgets",
         "widgetScreenshotEvent",
+        "widgetPopoutEvent",
         "openWidgetEvent",
         "roomEffects",
         "roomFiles",
@@ -715,6 +716,7 @@ pub fn chat(
                 "pinnedPreviews" => s.pinned_previews(),
                 "roomWidgets" => json!(s.room_widgets),
                 "widgetScreenshotEvent" => json!(s.screenshot_event()),
+                "widgetPopoutEvent" => json!(s.popout_event()),
                 "openWidgetEvent" => json!(s.open_widget_event()),
                 "roomEffects" => json!(s.effect_names()),
                 "roomFiles" => s.room_files(),
@@ -1087,6 +1089,8 @@ pub fn chat(
     let revoke_widget = backend.clone();
     let load_widget = backend.clone();
     let screenshot_widget = backend.clone();
+    let popout_widget = backend.clone();
+    let popouts = widget_prompts.clone();
     let open_widget = backend.clone();
     let widget_layout = backend.clone();
     let maximise_widget = backend.clone();
@@ -1283,6 +1287,22 @@ pub fn chat(
                 Ok(HostValue::Null)
             })
         })
+        .async_function("popoutRoomWidget", move |args| {
+            let room = args.string(0)?.to_owned();
+            let event = args.string(1)?.to_owned();
+            let backend = popout_widget.clone();
+            let requests = popouts.clone();
+            Ok(async move {
+                let source = backend.prepare_widget_popout(&room, &event).await
+                    .map_err(|e| HostError::new(format!("{e:#}")))?;
+                let (reply, result) = tokio::sync::oneshot::channel();
+                requests.try_send(WidgetRequest::Popout { source: Box::new(source), reply })
+                    .map_err(|_| HostError::new("widget window busy"))?;
+                result.await.map_err(|_| HostError::new("window closed"))?
+                    .map_err(|e| HostError::new(e.to_string()))?;
+                Ok(HostValue::Null)
+            })
+        })
         .async_function("loadRoomWidget", move |args| {
             let room = args.string(0)?.to_owned();
             let event = args.string(1)?.to_owned();
@@ -1299,7 +1319,7 @@ pub fn chat(
                     let (reply, answer) = tokio::sync::oneshot::channel();
                     let message = format!("{} wants to load content from {}. It was added or updated by {}.\n\nThe site will see your IP address and may receive your profile, room and device IDs in its URL. Loading does not grant Matrix capabilities or share an OpenID token.",
                         review.name, review.origin, review.sender);
-                    prompts.try_send(WidgetPrompt { message, reply }).map_err(|_| HostError::new("another widget prompt is open"))?;
+                    prompts.try_send(WidgetRequest::Load { message, reply }).map_err(|_| HostError::new("another widget prompt is open"))?;
                     if !answer.await.unwrap_or(false) { return Ok(HostValue::Null); }
                 }
                 execute(backend, Command::LoadWidget { room, event, session, origin: review.origin, grant: !review.allowed }).await
@@ -1579,9 +1599,12 @@ pub struct InvitePrompt {
     pub reply: tokio::sync::oneshot::Sender<Option<bool>>,
 }
 
-pub struct WidgetPrompt {
-    pub message: String,
-    pub reply: tokio::sync::oneshot::Sender<bool>,
+pub enum WidgetRequest {
+    Load { message: String, reply: tokio::sync::oneshot::Sender<bool> },
+    Popout {
+        source: Box<crate::backend::widget_relay::Source>,
+        reply: tokio::sync::oneshot::Sender<anyhow::Result<()>>,
+    },
 }
 
 async fn confirm_invitation(prompts: &Sender<InvitePrompt>, message: String) -> Result<bool, HostError> {

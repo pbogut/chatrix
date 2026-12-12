@@ -4,6 +4,7 @@ import { actionMenu } from "./action-menu.js";
 import { widgetRemoval } from "./widget-removal.js";
 import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, openIntegrationManager, resizePinnedWidgetPair, revokeRoomWidgetLoad, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
 import { removeRoomWidget, takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
+import { popoutRoomWidget, widgetPopoutEvent } from "chatrix";
 
 export class PinnedWidgets {
   constructor(cx) {
@@ -59,6 +60,7 @@ export class PinnedWidgets {
       this.open = null; this.drag = null; this.error = this.resizeError = ""; this.room = room;
     }
     const ids = widgets.pinned, widths = widgets.pinnedWidths.slice();
+    const popout = widgetPopoutEvent();
     if (this.open && !widgets.items.some(w => w.eventId === this.open && ids.includes(w.id))) this.open = null;
     if (this.removal && (!widgets.canEdit || this.open !== this.removal)) this.open = this.removal = null;
     const heightKey = "height-" + JSON.stringify(ids);
@@ -134,6 +136,10 @@ export class PinnedWidgets {
       strip.child(h_flex().flex_basis(0).flex_grow(widths[index]).min_w(0).items_center()
         .child(hasRoomPanel() ? button("widget-" + id, t("Pinned widget: {name}", {name})).flex_1().tooltip(t("View in Extensions"))
           .on_click(() => showRoomPanel("extensions")).child(title) : title.flex_1())
+        .when(popout === eventId, el => el.child(button("popout-" + id, t("Popout widget"))
+          .tooltip(t("Popout widget")).flex_none().text_color(colors.secondaryIcon).disabled(!!this.busy)
+          .on_click((_, cx) => run(cx, () => popoutRoomWidget(room, eventId)))
+          .child(svg("shipped/icons/popout.svg").w(12).h(12))))
         .child(Popover.new("widget-menu-" + eventId).open(open).on_open_change(toggle)
           .track_focus(review ? this.cancel : this.items[0]).anchor("top_right")
           .trigger(button("widget-options-" + id, t("Widget options: {name}", {name}))
