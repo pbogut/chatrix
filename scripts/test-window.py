@@ -4712,7 +4712,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--diagnostics"]:
         from diagnostic_journey import reports
-        reports(alice, root)
+        reports(alice, root, until)
         sys.exit(0)
     if sys.argv[1:] == ["--cache"]:
         folder = alice.config / "mods/personal-rooms"

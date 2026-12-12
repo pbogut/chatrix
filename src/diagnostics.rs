@@ -1,5 +1,6 @@
 use anyhow::{Context as _, Result, ensure};
 use flate2::{Compression, write::GzEncoder};
+use reqwest::multipart::{Form, Part};
 use std::{
     collections::VecDeque,
     io::Write,
@@ -85,36 +86,38 @@ impl Collector {
         } else {
             format!("{context}\n\nIssue: {issue}")
         };
+        let log = Part::bytes(archive).file_name("chatrix.log.gz").mime_str("application/gzip")?;
+        self.submit(Form::new().text("text", text).part("compressed-log", log)).await
+    }
+
+    pub async fn feedback(&self, user: String, comment: String, contact: bool) -> Result<Value> {
+        ensure!(!comment.trim().is_empty(), "Enter a comment");
+        self.submit(Form::new()
+            .text("label", "feedback")
+            .text("text", comment)
+            .text("can_contact", if contact { "yes" } else { "no" })
+            .text("platform", std::env::consts::OS)
+            .text("user_id", user)).await
+    }
+
+    async fn submit(&self, form: Form) -> Result<Value> {
         let url = self.url.clone();
-        self.runtime
-            .spawn(async move { upload(&url, text, archive).await })
-            .await?
+        self.runtime.spawn(async move { upload(&url, form).await }).await?
     }
 }
 
 use serde_json::{Value, json};
 
-async fn upload(url: &str, text: String, archive: Vec<u8>) -> Result<Value> {
-    use reqwest::{
-        Client, Url,
-        multipart::{Form, Part},
-        redirect::Policy,
-    };
+async fn upload(url: &str, form: Form) -> Result<Value> {
+    use reqwest::{Client, Url, redirect::Policy};
     let url = Url::parse(url).context("Invalid diagnostic collector URL")?;
     ensure!(
         matches!(url.scheme(), "http" | "https"),
         "Collector requires an HTTP or HTTPS URL"
     );
-    let form = Form::new()
+    let form = form
         .text("app", "chatrix")
-        .text("version", env!("CARGO_PKG_VERSION"))
-        .text("text", text)
-        .part(
-            "compressed-log",
-            Part::bytes(archive)
-                .file_name("chatrix.log.gz")
-                .mime_str("application/gzip")?,
-        );
+        .text("version", env!("CARGO_PKG_VERSION"));
     // Use a separate client. Only the configured collector should receive this
     // POST, and it must not carry the homeserver's credentials.
     let mut response = Client::builder()

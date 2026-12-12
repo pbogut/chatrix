@@ -982,6 +982,7 @@ pub fn chat(
     let verification_frame = frame.clone();
     let settings_frame = frame.clone();
     let settings_rooms = backend.state.clone();
+    let feedback_enabled = backend.feedback_enabled;
     let panels = backend.clone();
     let room_list = backend.clone();
     let home = backend.clone();
@@ -1369,7 +1370,8 @@ pub fn chat(
                     "security" => FramePage::Security,
                     "sessions" => FramePage::Sessions,
                     "linkDevice" => FramePage::LinkDevice,
-                    "feedback" => FramePage::Feedback,
+                    "feedback" if feedback_enabled => FramePage::Feedback,
+                    "feedback" => return Err(HostError::new("feedback is disabled")),
                     "manageAccount" => FramePage::ManageAccount,
                     "signIn" => FramePage::Authenticate { register: false },
                     "register" => FramePage::Authenticate { register: true },
@@ -1554,6 +1556,7 @@ pub fn account(
     let log_picker = account_picker.clone();
     let log_backend = backend.clone();
     let submission = backend.clone();
+    let feedback_backend = backend.clone();
     let update_backend = backend.clone();
     let recovery_key = std::rc::Rc::new(std::cell::RefCell::new(None));
     let key_draft = recovery_key.clone();
@@ -1750,6 +1753,15 @@ pub fn account(
                 execute(backend, Command::ClearUpdateDeferral).await?;
                 feed.check().await.map(|update| host(json!(update))).map_err(|e| HostError::new(e.to_string()))
             })
+        })
+        .async_function("sendFeedback", move |args| {
+            let collector = feedback_backend.collector.clone().filter(|_| feedback && feedback_backend.feedback_enabled)
+                .ok_or_else(|| HostError::new("feedback is disabled"))?;
+            let user = feedback_backend.state.read().unwrap().user.clone();
+            if user.is_empty() { return Err(HostError::new("sign in first")); }
+            let comment = args.string(0)?.to_owned();
+            let contact = args.boolean(1)?;
+            Ok(async move { collector.feedback(user, comment, contact).await.map(host).map_err(|e| HostError::new(e.to_string())) })
         })
         .async_function("sendDiagnostics", move |args| {
             let collector = submission.collector.clone().ok_or_else(|| HostError::new("remote reporting is disabled"))?;

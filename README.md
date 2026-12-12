@@ -148,7 +148,9 @@ The explorer shows these choices under `urlPreviewsEnabled` and `urlPreviewsEnab
 
 While you type, the room or thread composer shows the first available card. A sent message shows up to two cards until you choose to show more.
 
-If diagnostic reports are configured, choose **Feedback** in the account menu, or use `/bugreport [description]` or `/rageshake [description]`. You can review the form, download the logs or return to chat. Sending logs requires a configured collector and a separate confirmation.
+With a remote `bug_report_endpoint_url`, **Account menu > Feedback** sends a comment, your Matrix ID, platform, app version and contact preference. Contact starts off. The form links to `feedback.existing_issues_url` and `feedback.new_issue_url` if configured. Set `UIFeature.feedback` to `false` under `setting_defaults` to hide the form.
+
+Logs are separate. Open **Help & About > Debug logs**, `/bugreport [description]` or `/rageshake [description]` to review a report. A `local` endpoint only allows downloads. A remote collector receives logs when you choose **Send logs**.
 
 If your deployment offers usage analytics, **Learn more about analytics** shows who receives room-visit counts and what Chatrix sends. Visits are reported only after you opt in. You can change that account-wide choice in **Security & Privacy** or in Element.
 

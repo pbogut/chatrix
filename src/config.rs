@@ -27,6 +27,7 @@ pub struct Deployment {
     pub help_encryption_url: Option<String>,
     pub help_key_storage_url: Option<String>,
     pub bug_report_endpoint_url: Option<String>,
+    pub feedback: FeedbackLinks,
     pub report_event: ReportEvent,
     pub user_notice: Option<UserNotice>,
     pub force_chat_export_parameters: crate::media::ExportLocks,
@@ -36,6 +37,12 @@ pub struct Deployment {
     pub privacy_policy_url: Option<String>,
     pub update_feed_url: Option<String>,
     pub terms_and_conditions_links: Vec<HelpLink>,
+}
+
+#[derive(Default, Deserialize)]
+pub struct FeedbackLinks {
+    pub existing_issues_url: Option<String>,
+    pub new_issue_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -205,6 +212,8 @@ pub struct SettingDefaults {
     pub registration: Option<bool>,
     #[serde(rename = "UIFeature.passwordReset")]
     pub password_reset: Option<bool>,
+    #[serde(rename = "UIFeature.feedback")]
+    pub feedback: Option<bool>,
     #[serde(rename = "UIFeature.advancedSettings")]
     pub advanced_settings: Option<bool>,
     #[serde(rename = "UIFeature.roomHistorySettings")]

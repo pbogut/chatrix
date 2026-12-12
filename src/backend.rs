@@ -548,6 +548,7 @@ impl State {
             ("UIFeature.deactivate", defaults.deactivate),
             ("UIFeature.registration", defaults.registration),
             ("UIFeature.passwordReset", defaults.password_reset),
+            ("UIFeature.feedback", defaults.feedback),
             ("UIFeature.shareQrCode", defaults.share_qr_code),
             ("UIFeature.shareSocial", defaults.share_social),
             ("UIFeature.thirdPartyId", defaults.third_party_id),
@@ -868,12 +869,13 @@ impl Backend {
     ) -> (Self, async_channel::Receiver<()>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let (wake, changed) = async_channel::bounded(1);
+        let collector = crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt);
         let handle = Self {
             guests_enabled: !deployment.disable_guests,
             media: crate::media::Media::new(rt.clone(), wake.clone()),
             help_url: deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme").into(),
-            collector: crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt),
-            feedback_enabled: deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty()),
+            feedback_enabled: collector.is_some() && deployment.setting_defaults.feedback != Some(false),
+            collector,
             update_feed: crate::updates::ReleaseFeed::configured(deployment.update_feed_url.as_deref(), rt),
             export_locks: deployment.force_chat_export_parameters,
             tx,
@@ -3056,6 +3058,11 @@ impl Actor {
                 self.handle.edit(|s| s.identity_server = next);
             }
             Command::About => {
+                let issue_link = |url: &Option<String>, fallback: &str| {
+                    url.as_deref().and_then(|value| reqwest::Url::parse(value).ok())
+                        .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+                        .map_or_else(|| fallback.to_owned(), |url| url.to_string())
+                };
                 return Ok(json!({
                     "version":env!("CARGO_PKG_VERSION"),
                     "canCheckUpdates":self.handle.update_feed.is_some(),
@@ -3065,6 +3072,8 @@ impl Actor {
                     "legal":self.deployment.terms_and_conditions_links,
                     "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|s| !s.is_empty()),
                     "reportEndpoint":self.deployment.bug_report_endpoint_url,
+                    "existingIssues":issue_link(&self.deployment.feedback.existing_issues_url, "https://github.com/pbogut/chatrix/issues"),
+                    "newIssue":issue_link(&self.deployment.feedback.new_issue_url, "https://github.com/pbogut/chatrix/issues/new"),
                 }));
             }
             Command::ClearTimelineCache => {

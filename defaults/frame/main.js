@@ -2,7 +2,7 @@ import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
-import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInvite } from "account";
+import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInvite, sendFeedback } from "account";
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
@@ -134,7 +134,9 @@ export default class Account extends View {
       this.run(cx, "offlineDevice");
     }
     if (initial.feedbackSettings) {
-      this.feedbackPage = true;
+      const comment = TextareaState.new();
+      comment.on("change", (_, cx) => cx.notify());
+      this.feedback = {comment, contact:false};
       this.run(cx, "about");
     }
     if (initial.manageAccountSettings) {
@@ -229,6 +231,27 @@ export default class Account extends View {
   openReport(endpoint, cx) {
     this.report = {endpoint, issue:InputState.new(), context:InputState.new()};
     this.info = ""; this.error = ""; cx.notify();
+  }
+  submitReport(cx) {
+    if (this.busy) return;
+    const report = this.report, form = report || this.feedback;
+    this.busy = true; this.info = ""; this.error = ""; form.policy = null; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const result = report
+          ? await sendDiagnostics(report.issue.value(), report.context.value())
+          : await sendFeedback(form.comment.value(), form.contact);
+        if (result.sent) {
+          this.report = null;
+          if (!report) this.commandInfo = {title:"Feedback sent", text:"Thank you for your feedback."};
+          else if (this.commandInfo || this.feedback) this.commandInfo = {title:"Report sent", text:"The collector accepted your diagnostic report."};
+          else this.info = "Report sent";
+        } else {
+          this.error = result.error; form.policy = result.policy;
+        }
+      } catch (error) { this.error = String(error); }
+      this.busy = false; cx.notify();
+    });
   }
   openAliases(cx) {
     if (this.busy) return;
@@ -404,9 +427,9 @@ export default class Account extends View {
           }
         }
         if (action === "about") {
-          if (this.feedbackPage) {
-            this.commandInfo = {title:"Feedback", text:"Diagnostic reporting is not configured."};
-            if (result.reporting) this.openReport(result.reportEndpoint, cx);
+          if (this.feedback) {
+            this.feedback.links = result;
+            this.feedback.comment.focus();
           } else this.about = result;
         }
         if (action === "revealAccessToken" && this.about) this.about.token = result;
@@ -1354,21 +1377,7 @@ export default class Account extends View {
         .child(label("The report includes app and crypto versions, OS, sync status, room count and recent warning and error locations."))
         .when(remote, el => el.child(label("Collector: " + report.endpoint))
           .child(field("Issue URL", report.issue)).child(field("Additional context", report.context))
-          .child(button("submit", this.busy ? "Working…" : "Send logs", cx => {
-            if (this.busy) return;
-            this.busy = true; this.info = "Sending report…"; this.error = ""; report.policy = null; cx.notify();
-            cx.spawn(async cx => {
-              try {
-                const result = await sendDiagnostics(report.issue.value(), report.context.value());
-                if (result.sent) {
-                  this.report = null; this.info = "Report sent";
-                  if (this.commandInfo) this.commandInfo = {title:"Report sent", text:"The collector accepted your diagnostic report."};
-                }
-                else { this.info = ""; this.error = result.error; report.policy = result.policy; }
-              } catch (error) { this.info = ""; this.error = String(error); }
-              this.busy = false; cx.notify();
-            });
-          }))
+          .child(button("submit", this.busy ? "Working…" : "Send logs", cx => this.submitReport(cx)))
           .when(!!report.policy, box => box.child(button("policy", "Reporting policy", cx => cx.open_url(report.policy)))))
         .child(button("download", "Download logs", cx => {
           if (this.busy) return;
@@ -1379,11 +1388,28 @@ export default class Account extends View {
             this.busy = false; cx.notify();
           });
         }))
-        .child(button("cancel-report", this.commandInfo ? "Back to chat" : this.versionPage ? "Back to upgrade" : "Back to Help", cx => {
+        .child(button("cancel-report", this.commandInfo ? "Back to chat" : this.feedback ? "Back to Feedback" : this.versionPage ? "Back to upgrade" : "Back to Help", cx => {
           if (this.busy) return;
           if (this.commandInfo) closeSettings();
           else { this.report = false; this.info = ""; this.error = ""; cx.notify(); }
         }));
+    } else if (this.feedback) {
+      const {links, comment, contact, policy} = this.feedback;
+      content.child(div().font_semibold().child("Feedback"))
+        .when(!!links, el => el.child(label("Report a bug"))
+          .child(h_flex().flex_wrap().gap(6)
+            .child(button("issues", "Existing issues", cx => cx.open_url(links.existingIssues)))
+            .child(button("new-issue", "New issue", cx => cx.open_url(links.newIssue)))
+            .child(button("debug-logs", "Debug logs", cx => this.openReport(links.reportEndpoint, cx)).disabled(this.busy)))
+          .child(label("Your comment, Matrix ID (" + s.user + "), platform and app version will go to " + links.reportEndpoint + ". Debug logs are separate."))
+          .child(label("Comment"))
+          .child(Textarea.new(comment).w_full().h(100).p(7).bg(c.field).text_color(c.text).disabled(this.busy))
+          .child(button("contact", "You may contact me: " + (contact ? "on" : "off"), cx => {
+            this.feedback.contact = !contact; cx.notify();
+          }).disabled(this.busy))
+          .child(button("send-feedback", "Send feedback", cx => this.submitReport(cx)).disabled(this.busy || !comment.value().trim()))
+          .when(!!policy, box => box.child(button("policy", "Reporting policy", cx => cx.open_url(policy)))))
+        .child(button("cancel-feedback", "Cancel", () => closeSettings()).disabled(this.busy));
     } else if (this.about) {
       const a = this.about;
       const app = `Chatrix version: ${a.version}`, crypto = `Matrix crypto version: ${a.crypto}`;

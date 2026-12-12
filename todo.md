@@ -178,7 +178,7 @@ Each visible space path has its own persistent focus handle. Switching between A
 
 The same journey opens Security & Privacy directly and follows Link new device on a homeserver without QR login. `--login-qr` starts QR linking from the account menu on MAS. It expires an unused code, rejects a wrong check code and completes sign-in using both confirmation codes from the accessibility tree. The new device decrypts history, restarts verified and sends an encrypted reply.
 
-`--diagnostics` checks the account menu's conditional Feedback entry. With reporting off it is absent. Local reporting offers downloads without a Send action. The remote form sends nothing on cancellation and submits only after Send logs. Both cancellation and completion preserve the room draft; rejected submissions retain their context for retry.
+`--diagnostics` checks that Feedback requires a remote collector and `UIFeature.feedback`. Enter opens the form. It follows both configured issue links and sends comments with and without contact permission. The collector checks the exact fields and receives no logs with feedback. Help still offers local downloads or separate remote reports. Rejected reports retain their context for retry. Cancellation and completion preserve the room draft.
 
 `--managed-account` opens the provider's management URL from the account menu and My profile. After restart, Enter on Manage account opens the same URL with the draft intact. Device-management links preserve the provider's query parameters and add the requested device ID.
 
