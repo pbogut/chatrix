@@ -69,20 +69,29 @@ const membershipText = {
   reject:"{target} rejected the invitation", revoke:"{sender} withdrew {target}'s invitation",
 };
 
-function stateNoticeContent(row, sender, currentName, t, clock, colors, revealedBans) {
+function eventClock(row, time, size, colors, t) {
+  const label = `${time.date} ${time.clock}`;
+  const clock = row.eventId
+    ? Button.new("time-" + row.id).item_action("time:" + row.id).cursor_pointer()
+      .accessibility_label(t("Go to message: {time}", {time:label})).tooltip(label)
+      .hover(el => el.underline()).focus(el => el.bg(colors.selected))
+    : div();
+  return clock.flex_none().text_color(colors.muted).text_size(size).child(time.clock);
+}
+
+function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
   const change = row.membership;
   const template = membershipText[change?.kind];
-  const prefix = clock ? clock + " · " : "";
-  if (!template) return prefix + (row.body.startsWith(row.sender + " ") ? sender + row.body.slice(row.sender.length) : sender + " · " + row.body);
+  if (!template) return row.body.startsWith(row.sender + " ") ? sender + row.body.slice(row.sender.length) : sender + " · " + row.body;
   const target = change.target === row.sender ? sender :
     contactLabel(change.target) || currentName(change.target) || change.name || change.target;
   const reason = change.reason && ["kick", "ban", "leave", "reject", "revoke"].includes(change.kind) ? ": " + change.reason : "";
-  if (change.kind !== "ban") return prefix + t(template, {sender, target}) + reason;
+  if (change.kind !== "ban") return t(template, {sender, target}) + reason;
   const visible = revealedBans.has(row.id);
   const action = "ban-name:" + row.id;
   const label = visible ? t("Hide banned user: {target}", {target}) : t("Reveal banned user");
   return h_flex().flex_wrap().items_center().min_w(0)
-    .child(div().min_w(0).child(prefix + t(template, {sender})))
+    .child(div().min_w(0).child(t(template, {sender})))
     .child(Button.new(action).item_action(action).accessibility_label(label).tooltip(label)
       .cursor_pointer().max_w_full().ml(4).px(3).rounded(3).bg(colors.field)
       .focus(el => el.bg(colors.selected)).hover(el => el.underline())
@@ -523,6 +532,7 @@ export default class Timeline extends View {
     if (newTimeline || room !== this.room) {
       this.revealedBans = new Set();
       this.receiptRow = null;
+      this.hoveredRow = null;
     }
     this.room = room;
     const request = roomSearchRequest();
@@ -685,14 +695,24 @@ export default class Timeline extends View {
        const visibleMedia = (media || r.attachment?.video) && mediaPreviewVisible(room, r.sender, r.eventId || "");
        const preview = visibleMedia && timelinePicture(room, r, large, prefs);
       const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
-      const showTime = timestamps || layout === "irc", bubble = layout === "bubble" && r.message;
-      const clock = showTime ? formatTimestamp(r.timestamp)?.clock || "" : "";
-      const metadata = [clock, r.status].filter(Boolean).join(" · ");
+      const bubble = layout === "bubble" && r.message;
       const stateNotice = r.stateEventType && layout !== "irc";
       const encryption = !!r.encryptionChange && layout !== "irc";
       const highlighted = r.highlighted && r.id !== this.highlight;
       const gutter = layout === "group" && !tight;
       const wideGroup = gutter && !stateNotice;
+      const clockSize = Math.max(9, Math.round(10 * (16 + fontDelta) / 16));
+      const clockSpace = wideGroup || stateNotice && !compact ? 64 : compact ? 44 : 56;
+      const sideClock = layout === "group" && !(stateNotice && (compact || encryption))
+        && clockSize * (twelveHour ? 4.4 : 3) <= clockSpace;
+      const showTime = timestamps || layout === "irc" || index === count - 1
+        || this.hoveredRow === r.id || this.target === r.id;
+      const time = showTime && r.timestamp != null && formatTimestamp(r.timestamp);
+      const clock = time && eventClock(r, time, sideClock ? clockSize : 12 + fontDelta, colors, t);
+      const inlineClock = clock && !sideClock && layout !== "irc";
+      const withClock = line => line.relative().child(div().absolute()
+        .left(clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
+        .top(grouped || stateNotice ? 2 : wideGroup ? 44 : compact ? 23 : 35).child(clock));
       const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
       const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(0).child(receipt));
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
@@ -701,21 +721,23 @@ export default class Timeline extends View {
            .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
           .when(!bubble && highlighted, el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
-          .when(!stateNotice && (!grouped || !!metadata) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
+          .when(!stateNotice && (!grouped || inlineClock || !!r.status) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
             .when(!grouped, line => line.child(senderName(r, name, fontDelta)))
-            .when(!!metadata, line => line.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(metadata)))))
+            .when(inlineClock, line => line.child(clock))
+            .when(!!r.status, line => line.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status)))))
               .when(!!preview, el => el.child(preview))
             .when((media || r.attachment?.video) && !visibleMedia, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
           .when(!!r.replyTo || !!r.threadRoot, el => el.child(div().text_size(12 + fontDelta)
             .text_color(colors.muted).child(r.threadRoot ? "Thread reply" : "Reply")))
             .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta, t))
-              .when(showTime, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(clock))))
+              .when(inlineClock, box => box.child(clock)))
             .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
              .when(wideGroup && highlighted, line => line.ml(-64).pl(64))
-             .when(r.emote, el => el.child("* " + name))
-             .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
-                .child(stateNoticeContent(r, name, currentName, t, layout === "irc" ? "" : clock, colors, this.revealedBans))
+              .when(r.emote, el => el.child("* " + name))
+              .when(stateNotice && inlineClock, el => el.child(clock))
+              .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
+                 .child(stateNoticeContent(r, name, currentName, t, colors, this.revealedBans))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
                 : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
                 : div().min_w(0).text_size(bodySize).child(r.body))))
@@ -732,8 +754,10 @@ export default class Timeline extends View {
         // The name and all continuations line up with the room introduction.
         // Paint the avatar after the highlight, which extends into its gutter.
         return h_flex().id(r.id).relative().pl(inset).pr(showReadReceipts ? 112 : 32)
+          .min_h(grouped ? 0 : 44 + Math.ceil(clockSize * 1.5))
           .pt(grouped ? 0 : 18).pb(2).when(r.id === this.highlight, el => el.bg(colors.selected))
           .child(body)
+          .when(sideClock && !!clock, withClock)
           .when(!!receipt, withReceipt)
           .when(!grouped, el => el.child(div().absolute().left(26).top(14)
             .child(senderAvatar(r, name, size, colors, t))));
@@ -742,7 +766,7 @@ export default class Timeline extends View {
         .when(r.id === this.highlight, el => el.bg(colors.selected))
         .when(bubble && r.own, el => el.justify_end())
          .when(layout === "irc", el => el
-           .child(div().w(clockWidth).flex_none().text_right().text_size(12 + fontDelta).text_color(colors.muted).child(clock))
+           .child(h_flex().w(clockWidth).flex_none().justify_end().when(!!clock, box => box.child(clock)))
            .child(senderAvatar(r, name, ircAvatar, colors, t))
            .child(senderName(r, name, fontDelta).w(nameWidth).flex_none().justify_end().text_size(13 + fontDelta)))
           .when(stateNotice && !encryption, el => el.pl(inset))
@@ -751,6 +775,8 @@ export default class Timeline extends View {
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size).flex_none()
           : stateNotice ? avatar(r.avatar, name, r.sender, size) : senderAvatar(r, name, size, colors, t)))
         .child(body)
+        .when(sideClock && !grouped && !stateNotice, el => el.min_h((compact ? 23 : 35) + Math.ceil(clockSize * 1.5)))
+        .when(sideClock && !!clock, withClock)
         .when(gutter && !!receipt, el => withReceipt(encryption ? el : el.pr(112)));
     };
     const menuRow = takeMessageMenuRequest(room);
@@ -806,7 +832,12 @@ export default class Timeline extends View {
                  cx.notify();
                }
              })
-             .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
+              .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
+              .on_item_hover((key, hovered, cx) => {
+                if (!hovered && key !== this.hoveredRow) return;
+                this.hoveredRow = hovered ? key : null;
+                if (!timestamps && layout !== "irc") cx.notify();
+              })
                .on_item_click((id, cx) => {
                  if (id.startsWith("https://matrix.to/#/") || id.startsWith("matrix:")) {
                    cx.spawn(async cx => {
@@ -815,7 +846,13 @@ export default class Timeline extends View {
                    });
                    return;
                  }
-                 if (seekWithArrow(room, id)) return;
+                  if (seekWithArrow(room, id)) return;
+                  if (id.startsWith("time:")) {
+                    const index = timelineIndex(id.slice(5));
+                    const event = index === null ? null : timelineItem(index)?.eventId;
+                    if (event) markerAction(cx, () => openTimelineEvent(room, event), false);
+                    return;
+                  }
                  if (id.startsWith("readers:")) {
                    const key = id.slice(8);
                    this.receiptRow = this.receiptRow === key ? null : key;

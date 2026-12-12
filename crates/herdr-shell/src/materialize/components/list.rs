@@ -93,6 +93,7 @@ pub(in crate::materialize) fn list(
     let render_items = spec.render_items();
     let mut handlers = ItemHandlers {
         click: behavior.on_item_click,
+        hover: behavior.on_item_hover,
         secondary_click: behavior.on_item_secondary_click.map(|callback| {
             let boundary =
                 window.use_keyed_state((identity.clone(), "item-selection"), cx, |_, _| ());

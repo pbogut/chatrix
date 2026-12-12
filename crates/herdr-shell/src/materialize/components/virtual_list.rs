@@ -147,6 +147,7 @@ pub(in crate::materialize) fn virtual_list(
     let render_items = spec.render_items();
     let handlers = ItemHandlers {
         click: behavior.on_item_click,
+        hover: behavior.on_item_hover,
         secondary_click: behavior
             .on_item_secondary_click
             .map(|callback| (callback, host.entity_id())),
@@ -296,6 +297,7 @@ pub(super) fn render_range(
 pub(in crate::materialize) struct ItemHandlers {
     /// `on_item_click`: the key, on a click.
     pub(in crate::materialize) click: Option<CallbackId>,
+    pub(in crate::materialize) hover: Option<CallbackId>,
     /// `on_item_secondary_click`: the key and the press, on a right press.
     pub(in crate::materialize) secondary_click: Option<(CallbackId, EntityId)>,
     pub(super) visible: Option<VisibleItem>,
@@ -307,6 +309,7 @@ pub(in crate::materialize) struct ItemHandlers {
 impl ItemHandlers {
     fn is_empty(&self) -> bool {
         self.click.is_none()
+            && self.hover.is_none()
             && self.secondary_click.is_none()
             && self.visible.is_none()
             && self.range.is_none()
@@ -519,6 +522,15 @@ fn clickable(
             });
     }
     row = row.child(item);
+    if let Some(callback) = handlers.hover {
+        let runtime = Rc::downgrade(runtime);
+        let key = key.clone();
+        row = row.on_hover(move |hovered, window, cx| {
+            if let Some(runtime) = runtime.upgrade() {
+                runtime.dispatch_item_hover(callback, &key, *hovered, window, cx);
+            }
+        });
+    }
     if let Some(callback) = handlers.click {
         let runtime = Rc::downgrade(runtime);
         let key = key.clone();

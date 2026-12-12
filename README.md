@@ -112,7 +112,9 @@ The explorer also stores `breadcrumbs` and `useCustomFontSize` for compatibility
 
 The explorer also reads and edits `Notifications.alwaysShowBadgeCounts` for compatibility with Element. The pinned Element version stores this flag but does not use it to draw badges.
 
-**Always show timestamps** and **Use 12 hour timestamps** have separate account and device controls in Preferences. The explorer keys are `alwaysShowTimestamps` and `showTwelveHourTimestamps`. Choose **Use account timestamp visibility** or **Use account clock format** to remove just that device override. IRC always shows a clock.
+The latest message shows its time. Hover over an earlier message to see its time, or open its menu. Click a time to jump to that message. IRC shows a clock on every line.
+
+**Always show timestamps** and **Use 12 hour timestamps** have separate account and device controls in Preferences. The explorer keys are `alwaysShowTimestamps` and `showTwelveHourTimestamps`. Choose **Use account timestamp visibility** or **Use account clock format** to remove just that device override.
 
 **Enable big emoji in chat** enlarges emoji-only messages in rooms and threads. Change it for your account or just this device. **Use account emoji size** clears the local choice. In the explorer, the setting is `TextualBody.enableBigEmoji`.
 

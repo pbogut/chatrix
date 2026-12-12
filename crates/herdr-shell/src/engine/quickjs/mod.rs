@@ -3833,6 +3833,19 @@ impl ShellRuntime {
         });
     }
 
+    pub(crate) fn dispatch_item_hover(
+        self: &Rc<Self>,
+        id: CallbackId,
+        key: &str,
+        hovered: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.dispatch_item(id, "item hover", window, cx, |_, handler, context| {
+            handler.call::<_, ()>((key, hovered, context))
+        });
+    }
+
     pub(crate) fn dispatch_item_reorder(
         self: &Rc<Self>,
         id: CallbackId,
@@ -7566,6 +7579,7 @@ impl ShellRuntime {
                 "aria_level",
                 "keep_mounted",
                 "on_item_click",
+                "on_item_hover",
                 "item_action",
                 "item_key_action",
                 "item_link",
@@ -8588,6 +8602,7 @@ impl ShellRuntime {
             | "on_dismiss"
             | "on_step"
             | "on_item_click"
+            | "on_item_hover"
             | "on_last_visible_item"
             | "on_visible_range"
             | "on_item_secondary_click"
@@ -10657,6 +10672,7 @@ fn callback_op_name(method: &str) -> Option<&'static str> {
         "on_scroll_wheel" => "on_scroll_wheel",
         "on_pinch" => "on_pinch",
         "on_item_click" => "on_item_click",
+        "on_item_hover" => "on_item_hover",
         "on_last_visible_item" => "on_last_visible_item",
         "on_visible_range" => "on_visible_range",
         "on_item_secondary_click" => "on_item_secondary_click",

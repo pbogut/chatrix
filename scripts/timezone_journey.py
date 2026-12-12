@@ -57,8 +57,10 @@ def run(alice, other_device, server, until):
 
     def check(device, labels):
         def shown():
-            text = " ".join(w["text"] for w in device.words(enlarged=True, region=(440, 1120)))
-            return all(label in text for label in labels)
+            clocks = {s.split()[-1] for s in json.loads(device.accessible_controls()) if s.startswith("Go to message: ")}
+            dates = [label for label in labels if ":" not in label]
+            text = " ".join(w["text"] for w in device.words(enlarged=True, region=(440, 1120))) if dates else ""
+            return all(label in clocks if ":" in label else label in text for label in labels)
         until(f"{device.name} displayed {labels}", shown)
 
     open_room(alice)

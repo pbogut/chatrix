@@ -27,6 +27,8 @@ F6 moves focus through the active space, the room-search button, a room row and 
 
 The window sends `page-up` and `page-down` to the `timeline` block, or to `members` when its open thread has focus. A measured `list` can take a `page` counter: decrement it for Page Up or increment it for Page Down. Each step scrolls 90% of the visible height. `first-message` and `latest-message` target the same panels outside text fields. In a composer, Mod+Home and Mod+End move the text caret.
 
+Register `.on_item_hover((key, hovered, cx) => …)` on the list to show controls when the pointer enters a row. The key comes from the list's key function, including over a button with its own `item_action`. On exit, clear the stored key only if it still names the row that lost hover. Call `cx.notify()` to redraw.
+
 After cancelling an inline reply or edit, call `focusComposer(roomId)` to return typing to the room draft. The visible composer receives `focus-chat` while that room is open. Focus the existing editor so it keeps its selection. A thread panel should focus its own reply field after cancelling a thread edit.
 
 ## Layout files

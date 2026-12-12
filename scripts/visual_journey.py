@@ -63,6 +63,10 @@ def capture_element(page, shot):
                 receipt = page.locator(".mx_ReadReceiptGroup_button").filter(has=page.locator(".mx_BaseAvatar")).last
                 expect(receipt).to_be_visible()
                 expect(receipt).to_have_accessible_name("bob")
+                timestamp = page.locator(".mx_EventTile a.mx_MessageTimestamp").last
+                expect(timestamp).to_have_text(re.compile(r"\d\d:\d\d"))
+                expect(timestamp).to_have_css("font-size", "10px")
+                expect(timestamp).to_have_attribute("href", re.compile(r".+"))
                 intro = page.locator(".mx_NewRoomIntro")
                 expect(intro).to_have_css("margin-left", "64px")
                 expect(intro).to_have_css("margin-bottom", "48px")
@@ -146,6 +150,11 @@ def capture_chatrix(app, output, until):
                 assert (rw, rh) == (24, 24) and width - rx - rw == 42, (rx, ry, rw, rh)
                 until("Bob's implicit receipt on his latest event",
                       lambda: app.color_area((42,191,206), f"{rw}x{rh}+{rx}+{ry}") > 100)
+                clock = until("latest event timestamp link", lambda: next((s for s in json.loads(app.accessible_controls())
+                              if re.fullmatch(r"Go to message: \d{4}-\d\d-\d\d \d\d:\d\d", s)), None))
+                cx, cy, cw, ch = app.button_bounds(clock)
+                assert abs(cx + cw / 2 - (481 if width == 1120 else 125)) <= 1, (cx, cw)
+                assert abs(cy + ch / 2 - ry - rh / 2) <= 6, (cy, ch, ry, rh)
             if view == "dm":
                 x, y, w, h = app.button_bounds("View profile: bob")
                 assert (w, h) == (52, 52) and abs(x - (522 if width == 1120 else 166)) <= 2, (x, y, w, h)
@@ -170,7 +179,10 @@ def capture_chatrix(app, output, until):
                 ax, ay, aw, ah = app.button_bounds("View sender profile: bob")
                 assert (aw, ah) == (30, 30) and x - ax == 56, (x, ax, aw, ah)
                 assert sx == x and abs(int(message["left"]) - x) <= 2, (x, sx, message)
-                assert app.color_area(color, f"60x12+{x-62}+{message['top']}") > 550
+                # The last event's clock sits on the highlighted gutter.
+                area = f"60x12+{x-62}+{message['top']}"
+                background = app.color_area(color, area)
+                assert 400 < background < 690, (area, background)
             if view == "room":
                 x, y, w, h = app.button_bounds("View room picture: Encrypted workshop")
                 assert (w, h) == (52, 52)
