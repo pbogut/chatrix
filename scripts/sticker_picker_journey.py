@@ -190,6 +190,32 @@ def run(app, peer, server, until):
                 peer.see("Parsley", left=440)
                 assert len(stickers()) == 2
             print("PASS: revoking posting permission closed both the sticker review and the live picker. Bob kept Parsley and sent no sticker.", flush=True)
+            # The DM still accepts text but not stickers. This exercises the
+            # event-type check after choosing an otherwise writable chat.
+            api(app, powers, {**original, "events":{**original["events"], "m.sticker":50}})
+            api(app, prefix + "send/m.room.message/restricted", {"msgtype":"m.text", "body":"Foxglove"})
+            peer.see("Foxglove", left=440)
+            area = "680x590+440+64"
+            pixels = subprocess.check_output(["import", "-window", peer.window, "-crop", area,
+                                              "-depth", "8", "rgb:-"], env=peer.env)
+            y, x = divmod(pixels.index(bytes(color) * 4) // 3, 680)
+            peer.xdo("mousemove", "--window", peer.window, 440 + x + 24, 64 + y + 32, "click", 3)
+            peer.press_button("Forward")
+            peer.press_button("Send: Workshop DM")
+            peer.button_bounds("Retry: Workshop DM")
+            assert "your role cannot send to this room" in peer.accessible_controls("--status")
+            peer.button_bounds("Send: Encrypted workshop")
+            assert len(stickers()) == 2
+            api(app, powers, original)
+            api(app, prefix + "send/m.room.message/restored", {"msgtype":"m.text", "body":"Heather"})
+            peer.see("Heather", left=440)
+            peer.press_button("Retry: Workshop DM")
+            peer.button_bounds("Queued: Workshop DM")
+            until("one forwarded sticker", lambda: len(stickers()) == 3)
+            assert stickers()[0]["body"] == "Marigold" and stickers()[0]["url"] == media
+            peer.xdo("key", "Escape")
+            peer.see("Parsley", left=440)
+            print("PASS: restricting stickers left text enabled. Only the DM showed Retry. After restoration Bob forwarded Marigold once and kept Parsley.", flush=True)
         finally:
             service.shutdown()
             thread.join()
