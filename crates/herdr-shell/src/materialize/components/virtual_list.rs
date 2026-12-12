@@ -459,28 +459,27 @@ fn clickable(
             "gpui-shell-virtual-item:{key}"
         ))))
         .size_full();
-    if let Some((list, reorder)) = &handlers.reorder
-        && let Some(label) = reorder.labels.get(&key)
-    {
+    if let Some((list, reorder)) = &handlers.reorder {
         let list = *list;
-        let drag = DraggedRow {
-            list,
-            key: key.clone(),
-            label: label.clone().into(),
-        };
-        let target = key.clone();
-        let callback = reorder.callback;
-        let runtime = Rc::downgrade(runtime);
-        row = row
-            .on_drag(drag, |item, _, _, cx| cx.new(|_| item.clone()))
-            .can_drop(move |drag, _, _| {
-                drag.downcast_ref::<DraggedRow>().is_some_and(|r| r.list == list)
-            })
-            .on_drop(move |source: &DraggedRow, window, cx| {
-                if source.list == list && source.key != target && let Some(runtime) = runtime.upgrade() {
-                    runtime.dispatch_item_reorder(callback, &source.key, &target, window, cx);
-                }
-            });
+        let label = reorder.labels.get(&key);
+        if let Some(label) = label {
+            let drag = DraggedRow { list, key: key.clone(), label: label.clone().into() };
+            row = row.on_drag(drag, |item, _, _, cx| cx.new(|_| item.clone()));
+        }
+        if reorder.targets.as_ref().map_or(label.is_some(), |keys| keys.contains(&key)) {
+            let target = key.clone();
+            let callback = reorder.callback;
+            let runtime = Rc::downgrade(runtime);
+            row = row
+                .can_drop(move |drag, _, _| {
+                    drag.downcast_ref::<DraggedRow>().is_some_and(|r| r.list == list)
+                })
+                .on_drop(move |source: &DraggedRow, window, cx| {
+                    if source.list == list && source.key != target && let Some(runtime) = runtime.upgrade() {
+                        runtime.dispatch_item_reorder(callback, &source.key, &target, window, cx);
+                    }
+                });
+        }
     }
     if handlers.visible.is_some() || handlers.dwell.is_some() || handlers.range.is_some() {
         let visible = handlers.visible.clone();

@@ -2231,8 +2231,8 @@ const ELEMENTS: &str = r#"
         * A visible watchKey selects visibleMs; otherwise offscreenMs applies. Leaving the list cancels the timer. */
        dwell?: { watchKey?: string | null; visibleMs: number; offscreenMs: number; idleMs?: number;
          onElapsed(key: string, cx: Context): void };
-      /** Only the listed keys can be dragged or receive a drop within this list. Each value labels its drag preview. */
-      reorder?: { labels: Record<string, string>; onDrop(source: string, target: string, cx: Context): void };
+      /** Labels identify draggable rows and name their drag previews. Drop targets default to the same keys. */
+      reorder?: { labels: Record<string, string>; targets?: string[]; onDrop(source: string, target: string, cx: Context): void };
     },
   ): NativeElement;
 

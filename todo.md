@@ -162,6 +162,8 @@ Clearing People starts at the top of Home when the open room belongs to Lab. Wit
 
 Creating a section scrolls to its heading. Section created and Chat moved replace Unread messages for 15 seconds or until dismissed. `--sections` checks that changes made in Element don't trigger a local confirmation. `--long-list` checks the timeout and clicks Close over a room row without opening it.
 
+`--sections` drags Larch onto collapsed Grove, then Favourites and Chats. Grove stays collapsed until expanded. Synapse keeps the `u.botany` order at `0.41` and the workshop draft stays open.
+
 `--creation-policy` and `--account` open New conversation by keyboard, cancel New section, find Bob by name and return to Charlie's draft by Matrix ID. Both check the encryption state of a room created through New room. `--space-people` checks the same menu in a personal room list with and without permission to add rooms. `--guest` checks registration and cancellation for Start chat and New room.
 
 The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline. `--recent-emoji` measures the smiley button at the same size in Element and in both Chatrix composers. Selecting a sunflower inserts it at the room caret; sending a rocket in a thread leaves the room draft in place.

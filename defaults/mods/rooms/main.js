@@ -870,6 +870,7 @@ export default class Rooms extends View {
       }
     };
     const sections = [];
+    const roomSections = new Map();
     let visible = sorted;
     if (showSections) {
       const definitions = roomListSections();
@@ -902,7 +903,11 @@ export default class Rooms extends View {
         visible = [];
         for (const header of sections) {
           visible.push(header);
-          if (!this.collapsed.has(header.key)) visible.push(...buckets.get(header.tag));
+          if (this.collapsed.has(header.key)) continue;
+          for (const room of buckets.get(header.tag)) {
+            visible.push(room);
+            roomSections.set(room.id, header.tag);
+          }
         }
       }
     } else keepActivePosition(sorted, "chats");
@@ -1182,10 +1187,27 @@ export default class Rooms extends View {
     const rowFocus = (button, i) => button.tab_stop(i === focusIndex)
       .when(i === focusIndex, el => el.track_focus(this.roomFocus))
       .focus(el => el.border(2).border_color(colors.accent));
+    const guest = isGuest();
     const movable = sections.filter(section => section.custom || section.tag === "chats");
-    const reorder = movable.length > 1 ? {
-      labels: Object.fromEntries(movable.map(section => [section.id, section.title])),
-      onDrop: (source, target, cx) => this.run(cx, () => reorderRoomListSection(source.slice(8), target.slice(8))),
+    const reorder = !guest && sections.length > 1 ? {
+      labels: Object.fromEntries(visible.filter(r => !r.key || (movable.length > 1 && movable.includes(r)))
+        .map(r => [r.id, r.key ? (r.custom ? r.title : t(r.title)) : r.name])),
+      targets: sections.map(section => section.id),
+      onDrop: (source, target, cx) => {
+        const destination = sections.find(section => section.id === target);
+        if (!destination) return;
+        const heading = movable.find(section => section.id === source);
+        if (heading) {
+          if (movable.includes(destination)) this.run(cx, () => reorderRoomListSection(heading.tag, destination.tag));
+          return;
+        }
+        const current = roomSections.get(source);
+        if (!current || current === destination.tag) return;
+        this.run(cx, async task => {
+          await moveRoomToSection(source, destination.tag);
+          this.confirmSection(task, "Chat moved", group);
+        });
+      },
     } : undefined;
     const badges = ({failed, invited, mentioned, count, markedUnread, activity, muted}) => h_flex().items_center().gap(4).text_color(colors.brand)
       .when(failed, el => el.child(svg("shipped/icons/alert.svg").w(20).h(20).text_color(colors.critical)))
@@ -1196,7 +1218,6 @@ export default class Rooms extends View {
         .when(count > 0, counter => counter.child(count > 99 ? "99+" : String(count)))))
       .when(activity && !markedUnread && !count, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted)))
       .when(muted, el => el.child(svg("shipped/icons/muted.svg").w(20).h(20).text_color(colors.listMuted)));
-    const guest = isGuest();
     const rowMenu = room => {
       const option = (action, label, icon) => Button.new(action + room.id).item_action(action + room.id, true)
         .accessibility_label(t(label) + ": " + room.name).tooltip(t(label))

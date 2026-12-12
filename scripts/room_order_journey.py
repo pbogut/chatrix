@@ -416,7 +416,7 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     def controls():
         return json.loads(alice.accessible_controls())
     def trees():
-        return [row["text"] for row in sorted(alice.words(region=(126, 435)), key=lambda r: int(r["top"]))
+        return [row["text"] for row in sorted(alice.words(enlarged=True, region=(126, 435)), key=lambda r: int(r["top"]))
                 if row["text"] in TREES]
     def prefs():
         alice.xdo("key", "ctrl+comma")
@@ -614,9 +614,12 @@ def chatrix_sections(alice, until, open_element, new_desktop):
         grove, chats = header_center("Grove"), header_center("Chats")
         return grove and chats and grove[1] > chats[1]
     until("dragged Grove below Chats without collapsing it", grove_follows_chats)
+    def larch_bounds():
+        label = until("visible Larch row", lambda: next((b for b in controls() if b.split(",")[0] == "Larch"), None))
+        return alice.button_bounds(label, 68, 440)
     def larch_menu():
-        row = alice.see("Larch", left=74, right=438)
-        alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+        x, y, w, h = larch_bounds()
+        alice.xdo("mousemove", "--window", alice.window, x + 80, y + h // 2, "click", 3)
         until("Larch menu opened", lambda: "Close menu for Larch" in controls())
     def move_menu():
         larch_menu()
@@ -659,6 +662,8 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     larch_menu()
     alice.press_button("Remove Larch from Hazel")
     until("Larch menu closed after removal", lambda: "Close menu for Larch" not in controls())
+    toast("Chat moved")
+    alice.press_button(dismiss_toast)
     alice.press_button("Collapse Chats")
     until("Larch and Maple are in Chats", lambda:
           {b.split(",")[0] for b in controls()}.intersection(TREES) == {"Willow"})
@@ -679,12 +684,44 @@ def chatrix_sections(alice, until, open_element, new_desktop):
         url = server + "/_matrix/client/v3/user/" + quote(session["user_id"], safe="") + "/rooms/" + quote(room_id, safe="") + "/" + path
         with urlopen(Request(url, headers={"Authorization":"Bearer " + session["access_token"]}), timeout=10) as response:
             return json.load(response)
+    def drag_larch(heading, moved=True):
+        x, y, w, h = larch_bounds()
+        tx, ty, tw, th = alice.button_bounds(heading)
+        alice.xdo("mousemove", "--window", alice.window, x + 80, y + h // 2, "mousedown", 1,
+                  "mousemove", "--window", alice.window, x + 80, y + h // 2 - 9,
+                  "mousemove", "--window", alice.window, tx + tw // 2, ty + th // 2, "mouseup", 1)
+        if moved:
+            toast("Chat moved")
+            alice.press_button(dismiss_toast)
+        else:
+            alice.see("SectionDraft", left=440)
+            assert dismiss_toast not in controls(), heading
+            assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}}
+        assert alice.selected() != room_id
+    drag_larch("Collapse Chats", moved=False)
+    drag_larch("Maple", moved=False)
+    alice.press_button("Collapse Grove")
+    drag_larch("Expand Grove")
+    until("Larch hidden in collapsed Grove", lambda: "Larch" not in trees())
+    tags = room_data("tags")["tags"]
+    assert tags["u.botany"] == {"order":0.41} and any(tag.startswith("element.io.section.") for tag in tags)
+    alice.press_button("Expand Grove")
+    until("Grove shows Larch", lambda: "Larch" in trees())
+    drag_larch("Collapse Favourites")
+    assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.favourite":{}}
+    until("Larch joined Willow in Favourites", lambda: set(trees()[:2]) == {"Willow", "Larch"})
+    drag_larch("Collapse Chats")
+    assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}}
+    alice.see("SectionDraft", left=440)
+    print("PASS: dragging Larch to collapsed Grove, Favourites and Chats preserved the unrelated tag and open draft.", flush=True)
     room_action("Favourite Larch")
     assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.favourite":{}}
     room_action("Set low priority for Larch")
     assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}, "m.lowpriority":{}}
     # With Hazel and Grove still present, Low priority extends below the fold.
+    alice.press_button(dismiss_toast)
     alice.xdo("mousemove", "--window", alice.window, 230, 680, "click", "--repeat", 3, 5)
+    until("Larch fully in view", lambda: larch_bounds()[1] + 44 <= 740)
     room_action("Restore priority for Larch")
     assert room_data("tags")["tags"] == {"u.botany":{"order":0.41}}
     larch_menu()

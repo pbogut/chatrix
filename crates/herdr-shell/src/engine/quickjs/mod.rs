@@ -9623,9 +9623,11 @@ fn list_constructor(
                     .map(|options| -> JsResult<_> {
                         let labels: Object = options.get("labels")?;
                         let labels = labels.props::<String, String>().collect::<JsResult<_>>()?;
+                        let targets: Option<Vec<String>> = options.get("targets")?;
                         let handler: entity_api::Handler = options.get("onDrop")?;
                         Ok(Rc::new(crate::spec::ListReorder {
                             labels,
+                            targets: targets.map(|keys| keys.into_iter().collect()),
                             callback: list_callback(&store, handler.0),
                         }))
                     })
