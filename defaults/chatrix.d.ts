@@ -440,6 +440,9 @@ declare module "chatrix" {
   export function members(limit?: number): RoomMember[];
   /** Pending Matrix ID invitations in the selected room, separate from joined members. */
   export function invitedMembers(): Member[];
+  /** Outstanding invitations not yet mapped to a Matrix user in the selected room. */
+  export function thirdPartyInvites(): {eventId: string; name: string; sender: string; canRevoke: boolean}[];
+  export function revokeThirdPartyInvite(roomId: string, eventId: string): Promise<void>;
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;
   export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean; timezone: string | null }

@@ -287,7 +287,8 @@ if sys.argv[5:] == ["--element-sidebar"]:
         {"Spaces.enabledMetaSpaces": {"home-space": False, "custom-space": True}, "unrelated": "keep"}, tokens[0])
 if sys.argv[5:] == ["--avatars"]:
     admin = login("fixture_admin")["access_token"]
-    studio = api("POST", "createRoom", {"name":"Portrait studio", "preset":"public_chat"}, tokens[0])["room_id"]
+    # A finite creator level lets us test the kick threshold on an open invitation.
+    studio = api("POST", "createRoom", {"name":"Portrait studio", "preset":"public_chat", "room_version":"11"}, tokens[0])["room_id"]
     gallery = api("POST", "createRoom", {"name": "Portrait gallery", "preset": "public_chat"}, admin)["room_id"]
     api("POST", "join/" + quote(gallery, safe=""), {}, tokens[0])
     def admin_api(method, path, data):

@@ -12,6 +12,7 @@ pub use edit_history::EditRequest;
 mod session_reminders;
 pub use session_reminders::SessionReminder;
 mod third_party_ids;
+mod third_party_invites;
 pub use third_party_ids::{IdentifierEdit, PasswordReset};
 mod identity;
 mod identity_directory;
@@ -389,6 +390,7 @@ pub struct State {
     pub selection: Selection,
     pub members: Vec<RoomMember>,
     pub invited_members: Vec<Member>,
+    pub third_party_invites: Vec<third_party_invites::Invitation>,
     pub dm_trust: Option<dm_trust::Trust>,
     pub typing_users: std::collections::HashMap<
         matrix_sdk::ruma::OwnedRoomId,
@@ -4046,7 +4048,7 @@ impl Actor {
                 s.draft = Some(draft);
                 s.room_visibility = visibility;
                 s.pinned_rows.clear();
-                (s.members, s.invited_members) = people;
+                (s.members, s.invited_members, s.third_party_invites) = people;
             }
             s.navigation.replace(target.is_some());
             s.timeline_rows_mut().clear();
@@ -4409,7 +4411,7 @@ impl Actor {
                         }
                         s.room_widgets = widgets;
                         s.update_managed_widgets(&self.deployment.integration_manager);
-                        (s.members, s.invited_members) = people;
+                        (s.members, s.invited_members, s.third_party_invites) = people;
                         if s.room_visibility != visibility {
                             s.room_visibility = visibility;
                             s.filtered_rows.take();
@@ -4463,6 +4465,7 @@ impl Actor {
             s.pinned_rows.clear();
             s.members.clear();
             s.invited_members.clear();
+            s.third_party_invites.clear();
             s.dm_trust = None;
         });
     }
@@ -4472,7 +4475,7 @@ async fn members(
     room: &matrix_sdk::Room,
     media: &crate::media::Media,
     show_presence: bool,
-) -> Result<(Vec<RoomMember>, Vec<Member>)> {
+) -> Result<(Vec<RoomMember>, Vec<Member>, Vec<third_party_invites::Invitation>)> {
     use matrix_sdk::ruma::events::room::{member::MembershipState, power_levels::UserPowerLevel};
 
     // A cold member list makes an SDK HTTP request. Poll it on its own stack:
@@ -4489,6 +4492,7 @@ async fn members(
     } else {
         Default::default()
     };
+    let third_party = third_party_invites::pending(room, &members).await?;
     let mut joined = Vec::with_capacity(members.len());
     let mut invited = Vec::new();
     for m in members {
@@ -4516,7 +4520,7 @@ async fn members(
     }
     joined.sort_by(|a, b| a.person.name.cmp(&b.person.name));
     invited.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok((joined, invited))
+    Ok((joined, invited, third_party))
 }
 impl Row {
     fn set_image(

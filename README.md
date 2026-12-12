@@ -86,6 +86,8 @@ Use **Room info** in the header to open the right panel. In a group room, click 
 
 Choose **Invite** in People to invite someone to the room. **Search room members** filters by name, contact label or Matrix ID. In rooms with at least 20 members, the search field is already open. Press Enter to search the homeserver directory.
 
+Pending invitations appear below the joined members. Open an email invitation to see who sent it. If you have permission, choose **Revoke invite** to cancel it.
+
 Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 
 The Home badge counts notifications and room invitations in that group. A red counter means a mention or invitation. Other notifications use a grey counter. A solid grey circle means you marked a room unread. Clicking the badge opens the first room with the highest notification priority. Muted rooms do not contribute. If room activity is enabled, quiet unread rooms show a smaller dot unless they are low priority.

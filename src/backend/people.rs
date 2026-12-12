@@ -16,6 +16,7 @@ pub enum People {
     Label(String, String),
     Message(String),
     Invite(String, String),
+    RevokeThirdPartyInvite(String, String),
     ConfirmInvite { user: String, room: String, session: String, never_warn: bool },
     Ignore(String, bool),
     Moderate {
@@ -148,6 +149,13 @@ impl Actor {
                         }
                     });
                 }
+            }
+            People::RevokeThirdPartyInvite(room, event) => {
+                ensure!(!account.guest, "sign in to revoke invitations");
+                let room = self.timeline(&room)?.room();
+                let invite = self.handle.state.read().unwrap().third_party_invites.iter()
+                    .find(|invite| invite.event_id == event).cloned().context("invitation no longer pending")?;
+                super::third_party_invites::revoke(room, invite).await?;
             }
             People::Search(query) => {
                 let query = query.trim();

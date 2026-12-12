@@ -943,6 +943,8 @@ with ExitStack() as cleanup:
         until("20 joined members", lambda: "20 Members" in people_status())
         alice.button_bounds("View member profile: bob", 800, 1120)
         print("PASS: inviting Bob moved People from 19 to 20 and exposed search. End reached his invitation. Acceptance cleared Invited, kept the filter and moved Bob into the joined list.", flush=True)
+        from third_party_invites_journey import run
+        run(alice, SERVER, until)
         sys.exit(0)
     if sys.argv[1:] == ["--space-tree"]:
         from space_tree_journey import run

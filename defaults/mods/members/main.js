@@ -30,7 +30,7 @@ import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { messageSpoilers, openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
-import { members, invitedMembers, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
+import { members, invitedMembers, thirdPartyInvites, revokeThirdPartyInvite, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, unpinAllMessages, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
@@ -126,16 +126,19 @@ export default class Members extends View {
       .on_click((event, cx) => action(cx, event)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
   }
   panelHeader({colors, fontDelta}, t, title, options, back = "info") {
+    const backLabel = {threads:"All threads", people:"Back to People", info:"Back to room info"}[back];
     return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
-      .child(this.panelButton("chevron-left", t(back === "threads" ? "All threads" : "Back to room info"), colors,
-        () => showRoomPanel(back)).bg(colors.eventCard))
+      .child(this.panelButton("chevron-left", t(backLabel), colors, cx => {
+        if (back !== "people") return showRoomPanel(back);
+        this.thirdPartyEvent = null; this.error = ""; this.memberFocus.focus(); cx.notify();
+      }).bg(colors.eventCard))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta)
         .child(title))
       .when(!!options, el => el.child(options))
       .child(this.panelButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard));
   }
-  peopleHeader(room, count, {colors, fontDelta}, t, guest) {
-    const large = room.activeMemberCount >= 20;
+  peopleHeader(room, count, totalRows, {colors, fontDelta}, t, guest) {
+    const large = totalRows >= 20;
     const search = large || this.findPeople || !!this.search.value();
     const toggle = !large && this.panelButton(search ? "close" : "search",
       t(search ? "Close member search" : "Search room members"), colors, cx => {
@@ -167,6 +170,7 @@ export default class Members extends View {
   clearPeopleSearch() {
     this.findPeople = false;
     this.focusedMember = null;
+    this.thirdPartyEvent = null;
     this.results = [];
     this.search.set_value("");
     this.error = "";
@@ -1075,6 +1079,7 @@ export default class Members extends View {
             }).text_color(colors.critical)))));
     }
     if (this.invite) return root.child(this.invite.render(room, colors, cx => { this.invite = null; cx.notify(); }));
+    const thirdParty = thirdPartyInvites();
     if (roomPanel() === "info") {
       if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));
       if (this.report) return root.child(this.reportForm(this.report, room, colors));
@@ -1114,7 +1119,7 @@ export default class Members extends View {
             .when(!guest && room.canInvite, el => el.child(entry("invite", "Invite", cx => {
               this.invite = new InviteForm(room.id); cx.notify();
             }))))
-          .child(section().child(entry("people", t("People"), () => showRoomPanel("people"), room.activeMemberCount))
+          .child(section().child(entry("people", t("People"), () => showRoomPanel("people"), room.activeMemberCount + thirdParty.length))
             .child(entry("threads", t("Threads"), () => showRoomPanel("threads")))
             .child(entry("pins", t("Pinned messages"), () => showRoomPanel("pins"), Math.min(room.pinnedEvents.length, 100)))
             .child(entry("files", t("Files"), () => showRoomPanel("files")))
@@ -1132,16 +1137,34 @@ export default class Members extends View {
             })))
           .when(!!this.error, el => el.child(div().text_size(12).child(this.error))));
     }
+    const review = thirdParty.find(p => p.eventId === this.thirdPartyEvent);
+    if (room && review) {
+      const sender = contactLabel(review.sender) || people.find(p => p.id === review.sender)?.name || review.sender;
+      const by = t("Invited by {sender}", {sender});
+      return root.pt(0).gap(16)
+        .child(this.panelHeader(prefs, t, t("Profile"), null, "people"))
+        .child(div().font_semibold().text_size(18 + fontDelta).child(review.name))
+        .child(div().role("status").accessibility_label(by).child(by))
+        .when(!guest && review.canRevoke, el => el.child(div().font_semibold().child(t("Admin tools")))
+          .child(button("revoke", t("Revoke invite"), cx =>
+            this.run(cx, () => revokeThirdPartyInvite(room.id, review.eventId)))
+            .disabled(!!this.busy).text_color(colors.critical)))
+        .when(!!this.error, el => el.child(div().text_size(12).child(this.error)));
+    }
+    this.thirdPartyEvent = null;
     const query = this.search.value().trim().toLowerCase();
     const candidates = new Map(people.map(p => [p.id, p]));
     for (const p of invitedMembers()) candidates.set(p.id, {...p, invited:true});
+    for (const invite of thirdParty) candidates.set(invite.eventId, {id:invite.eventId, name:invite.name, invited:true, thirdParty:true});
+    // Element includes the separator in its search breakpoint, but not the member count.
+    const totalRows = candidates.size + (people.length && candidates.size > people.length ? 1 : 0);
     // Keep room-specific names, pictures and roles when the directory also finds a member.
     for (const p of this.results ?? []) if (!candidates.has(p.id)) candidates.set(p.id, p);
     if (query) for (const id of Object.keys(contacts())) {
       if (!candidates.has(id)) candidates.set(id, {id, name: id});
     }
     const resultIds = new Set((this.results ?? []).map(p => p.id));
-    const visible = [...candidates.values()].filter(p => resultIds.has(p.id) ||
+    const visible = [...candidates.values()].filter(p => p.thirdParty ? p.name.toLowerCase().includes(query) : resultIds.has(p.id) ||
       [p.id, p.name, contactLabel(p.id) ?? ""].some(value => value.toLowerCase().includes(query)));
     const listId = "members-" + room?.id;
     const cursor = Math.max(0, visible.findIndex(p => p.id === this.focusedMember));
@@ -1152,7 +1175,7 @@ export default class Members extends View {
       cx.notify();
     };
     return root.pt(0).pb(0)
-      .when(panel === "people" && !!room, el => el.child(this.peopleHeader(room, visible.length, prefs, t, guest)))
+      .when(panel === "people" && !!room, el => el.child(this.peopleHeader(room, visible.length, totalRows, prefs, t, guest)))
       .when(panel !== "people" || !room, el => el
         .child(div().font_semibold().py(12).child(`${t("Members")} · ${people.length}`))
         .child(Input.new(this.search).w_full().h(32).px(5).bg(colors.field)))
@@ -1162,13 +1185,14 @@ export default class Members extends View {
         .on_action("member-home", (_, cx) => move(0, cx))
         .on_action("member-end", (_, cx) => move(visible.length - 1, cx))
         .child(div().size_full().pr(10).child(list(listId, visible.length, i => visible[i].id, i => {
-          const p = visible[i], name = contactLabel(p.id) || p.name || p.id;
-          const row = Button.new(p.id).item_action(p.id).accessibility_label(t("View member profile: {name}", {name}))
+          const p = visible[i], name = p.thirdParty ? p.name : contactLabel(p.id) || p.name || p.id;
+          const row = Button.new(p.id).item_action(p.id)
+            .accessibility_label(t(p.thirdParty ? "View invitation: {name}" : "View member profile: {name}", {name}))
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.memberFocus))
             .w_full().min_h(56).pl(16).pr(12).items_center().justify_start().gap(8)
             .border_b(1).border_color(colors.border).cursor_pointer()
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-            .child(memberAvatar(p, name, colors, t).id("picture").tooltip(p.id))
+            .child(memberAvatar(p, name, colors, t).id("picture").tooltip(p.thirdParty ? name : p.id))
             .child(div().flex_1().min_w(0).truncate().font_medium().text_size(15 + fontDelta).child(name))
             .when(p.invited || !!p.role, el => {
               const role = t(p.invited ? "Invited" : {owner:"Owner", admin:"Admin", moderator:"Moderator"}[p.role]);
@@ -1180,6 +1204,9 @@ export default class Members extends View {
         }, {scrollTo:this.memberFocus.is_focused() ? cursor : null}).size_full()
           .on_item_click((id, cx) => {
             this.focusedMember = id;
+            if (candidates.get(id)?.thirdParty) {
+              this.thirdPartyEvent = id; this.error = ""; cx.notify(); return;
+            }
             this.run(cx, () => openProfile(id));
           })))
         .child(Scrollbar.vertical(listId).absolute().inset_0()))

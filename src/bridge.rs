@@ -599,6 +599,7 @@ pub fn chat(
         "otherRooms",
         "members",
         "invitedMembers",
+        "thirdPartyInvites",
         "typingUsers",
         "selectedRoom",
         "selectedRoomEncrypted",
@@ -745,6 +746,7 @@ pub fn chat(
                     json!(&s.members[..limit.min(s.members.len())])
                 }
                 "invitedMembers" => json!(s.invited_members),
+                "thirdPartyInvites" => json!(s.third_party_invites),
                 "typingUsers" => {
                     let users = matrix_sdk::ruma::RoomId::parse(&s.selection.room)
                         .ok()
@@ -790,6 +792,7 @@ pub fn chat(
     for name in [
         "openProfile",
         "searchPeople",
+        "revokeThirdPartyInvite",
         "setContactLabel",
         "startDM",
         "moderationActions",
@@ -802,6 +805,7 @@ pub fn chat(
             let action = match name {
                 "openProfile" => People::Open(id),
                 "searchPeople" => People::Search(id),
+                "revokeThirdPartyInvite" => People::RevokeThirdPartyInvite(id, args.string(1)?.into()),
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),
                 "startDM" => People::Message(id),
                 "moderationActions" | "moderatePerson" => People::Moderate {
