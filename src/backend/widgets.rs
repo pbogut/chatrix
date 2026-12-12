@@ -63,6 +63,12 @@ impl RoomWidgets {
         })
     }
 
+    pub(super) fn panel_event(&self, id: &str) -> Option<matrix_sdk::ruma::OwnedEventId> {
+        let widget = self.items.iter().find(|w| w.id == id)?;
+        let event = matrix_sdk::ruma::EventId::parse(&widget.event_id).ok()?;
+        self.available_in_panel(&event).then_some(event)
+    }
+
     pub(super) fn available_in_panel(&self, event: &matrix_sdk::ruma::EventId) -> bool {
         self.items.iter().any(|w| w.event_id == event.as_str()
             && self.maximised.as_ref() != Some(&w.id) && !self.pinned.contains(&w.id))

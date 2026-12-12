@@ -793,6 +793,9 @@ impl ChatWindow {
             if self.frame.take().is_some() {
                 if let Some(previous) = self.focus_before_image.take() {
                     previous.focus(window, cx);
+                } else {
+                    // The settings editor can still own keyboard focus when its view is removed.
+                    self.chat_focus.focus(window, cx);
                 }
                 self.backend
                     .dispatch(crate::backend::Command::ClosePollHistory);

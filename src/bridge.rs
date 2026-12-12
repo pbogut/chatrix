@@ -1974,6 +1974,8 @@ pub fn account(
                     password: if args.len() > 3 { Some(arg(3)?) } else { None } },
                 "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
+                "RightPanel.phasesGlobal" => Command::PanelHistory { room: None, value: arg(1)? },
+                "RightPanel.phases" => Command::PanelHistory { room: Some(arg(1)?), value: arg(2)? },
                 "RoomList.panelSize" => Command::RoomListWidth(if args.len() > 1 {
                     Some(u32::try_from(args.integer(1)?).map_err(|_| HostError::new("invalid room list width"))?)
                 } else { None }),

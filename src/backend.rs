@@ -38,6 +38,7 @@ pub use roles::RoleChange;
 mod room_access;
 mod room_creation;
 mod rooms;
+pub(crate) mod panel_history;
 mod space_people;
 mod space_tree;
 mod search;
@@ -624,6 +625,7 @@ impl State {
             });
         }
         let inspected = room.and_then(|id| self.rooms.iter().find(|r| r.id == id));
+        self.add_panel_settings(&mut settings, inspected);
         #[cfg(target_os = "linux")]
         if let Some(mode) = self.startup {
             settings["Electron.autoLaunch"] = json!({
@@ -717,6 +719,7 @@ pub enum Command {
     RoomListCollapsed(Option<bool>),
     IrcDisplayNameWidth { room: String, width: Option<u16>, require_open: bool },
     ShowRoomPanel(Option<RoomPanel>),
+    PanelHistory { room: Option<String>, value: String },
     OpenRoomWidget(String, matrix_sdk::ruma::OwnedEventId),
     ReopenRoomPanel,
     RestoreRoomPanel,
@@ -2233,6 +2236,12 @@ impl Actor {
                     account.transfer_room_keys(path, passphrase, export).await?
                 ));
             }
+            Command::PanelHistory { room, value } => {
+                self.save_panel_history(room.as_deref(), &value)?;
+                if room.as_ref().is_some_and(|id| self.timeline(id).is_ok()) {
+                    Box::pin(self.restore_room_panel()).await?;
+                }
+            }
             Command::ShowRoomPanel(page) => {
                 ensure!(!matches!(page, Some(RoomPanel::Extensions)) || self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
                 self.handle.edit(|s| {
@@ -2241,7 +2250,7 @@ impl Actor {
                     }
                     let panels = &mut s.selection.room_panels;
                     if let Some(page) = page {
-                        panels.insert(s.selection.room.clone(), SavedRoomPanel { page, open: true, thread: None, widget: None });
+                        panels.insert(s.selection.room.clone(), SavedRoomPanel::open(page));
                     } else if let Some(saved) = panels.get_mut(&s.selection.room) {
                         saved.open = false;
                     }
@@ -2253,7 +2262,8 @@ impl Actor {
                 self.handle.edit(|s| {
                     if s.has_room_panel && !s.selection.room.is_empty() {
                         let card = s.selection.room_panels.entry(s.selection.room.clone())
-                            .or_insert(SavedRoomPanel { page: RoomPanel::Info, open: true, thread: None, widget: None });
+                            .or_insert_with(|| SavedRoomPanel::open(RoomPanel::Info));
+                        if card.cards.as_ref().is_some_and(Vec::is_empty) { card.cards = None; }
                         card.open = true;
                     }
                 });
@@ -2270,7 +2280,7 @@ impl Actor {
                     ensure!(state.room_widgets.as_ref().is_some_and(|w| w.available_in_panel(&event)),
                         "the widget is no longer available in Extensions");
                     state.selection.room_panels.insert(room, SavedRoomPanel {
-                        page: RoomPanel::Extensions, open: true, widget: Some(event), thread: None,
+                        widget: Some(event), ..SavedRoomPanel::open(RoomPanel::Extensions)
                     });
                 }
                 self.save_selection()?;
@@ -2298,7 +2308,7 @@ impl Actor {
                 Box::pin(self.open_thread(&room, &thread)).await?;
                 self.handle.edit(|s| {
                     s.selection.room_panels.insert(room, SavedRoomPanel {
-                        page: RoomPanel::Threads, open: true, thread: Some(thread), widget: None,
+                        thread: Some(thread), ..SavedRoomPanel::open(RoomPanel::Threads)
                     });
                 });
                 self.save_selection()?;

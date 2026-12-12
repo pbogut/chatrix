@@ -150,7 +150,7 @@ for i in range(65):
         body = f"Archive{i:02}"
     sent = api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
         {"msgtype": "m.text", "body": body}, tokens[0])
-    if i == 0 and sys.argv[5:] == ["--search"]:
+    if i == 0 and sys.argv[5:] in (["--search"], ["--layout"]):
         api("PUT", "rooms/" + quote(outside, safe="") + "/state/m.room.pinned_events",
             {"pinned":[sent["event_id"]]}, tokens[0])
 dm = api("POST", "createRoom", {"is_direct": True, "name": "Workshop DM", "invite": [b["user_id"]]}, tokens[0])["room_id"]

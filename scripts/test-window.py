@@ -4605,6 +4605,45 @@ with ExitStack() as cleanup:
         until("shipped width restored", lambda: sidebar_end() == 440)
         alice.see("BookmarkHere", left=440)
         print("PASS: the explorer followed the personal layout's 240 to 340 px limits and reset to 310 px. Removing the divider locked both editors. Restoring the layout brought back the original width.", flush=True)
+        global_panel = "RightPanel.phasesGlobal"
+        local_panel = "RightPanel.phases"
+        room_scope = "Room on this device"
+        def panel(*names, opened=True):
+            return {"isOpen":opened, "history":[{"phase":name, "state":{}} for name in names]}
+        def set_local(value, invalid=None, word=None):
+            alice.edit_setting(local_panel, room_scope, value, value if value is not None else "null",
+                               (room_scope,), invalid, word)
+        global_files = panel("FilePanel")
+        people = panel("RoomSummary", "MemberList")
+        alice.edit_device_only(global_panel, global_files, global_files, {"isOpen":1, "history":[]}, "boolean")
+        assert "Info" not in json.loads(alice.accessible_controls())
+        set_local(people, panel("ThreadView"), "requires")
+        alice.see("Members", left=780)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Members", left=780)
+        saved = json.loads(selection.read_text())
+        assert saved["global_panel"] == global_files
+        assert saved["room_panels"][outside]["page"] == "people"
+        assert not saved["room_panels"][ROOM]["open"]
+        assert "global_panel" not in json.loads((laptop.data / laptop.session()["store"] / "selection.json").read_text())
+        alice.edit_device_only(global_panel, None, "null")
+        alice.see("Members", left=780)
+        assert "global_panel" not in json.loads(selection.read_text())
+        print("PASS: the device history did not open Files. A missing thread root was rejected. The room's People card survived restart and global reset without changing the workshop or laptop.", flush=True)
+        set_local(panel("FilePanel", opened=False))
+        alice.see("BookmarkHere", left=440)
+        assert not json.loads(selection.read_text())["room_panels"][outside]["open"]
+        alice.xdo("key", "ctrl+period")
+        alice.see("Files", left=780)
+        set_local(panel("RoomSummary", "PinnedMessages"))
+        alice.see("Beginning", left=780)
+        set_local(None)
+        assert outside not in json.loads(selection.read_text())["room_panels"]
+        alice.see("BookmarkHere", left=440)
+        assert "Info" not in json.loads(alice.accessible_controls())
+        print("PASS: Ctrl+. reopened the saved Files card. Editing the room history opened the older pin. Null cleared only this room's panel and kept the draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--keyboard"]:
         alice.click("Close", left=800)
