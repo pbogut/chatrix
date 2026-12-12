@@ -27,6 +27,8 @@ F6 moves focus through the active space, the room-search button, a room row and 
 
 The window sends `page-up` and `page-down` to the `timeline` block, or to `members` when its open thread has focus. A measured `list` can take a `page` counter: decrement it for Page Up or increment it for Page Down. Each step scrolls 90% of the visible height. `first-message` and `latest-message` target the same panels outside text fields. In a composer, Mod+Home and Mod+End move the text caret.
 
+Dropping a file on `chat` stages it in the room. Dropping it on `members` with a thread open stages it in that thread. To accept pasted images and files in a replacement thread editor, wrap the input in `.key_context("ChatrixComposer")`. Other right-panel fields keep their ordinary paste behavior. Read the thread attachment with `attachment(roomId, threadRoot)`.
+
 Register `.on_item_hover((key, hovered, cx) => …)` on the list to show controls when the pointer enters a row. The key comes from the list's key function, including over a button with its own `item_action`. On exit, clear the stored key only if it still names the row that lost hover. Call `cx.notify()` to redraw.
 
 If a toolbar extends over another row, put `.item_hover_action("tools:" + row.id)` on its `div`, `h_flex` or `v_flex`. The same `on_item_hover` handler receives the toolbar key on entry and exit. Keep the toolbar visible for both keys. Its buttons receive clicks instead of the covered row, and the wheel still scrolls the list.

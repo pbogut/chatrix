@@ -337,6 +337,22 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         assert (w, h) == (26, 26), (name, bounds)
         self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
 
+    def drop_file(self, path, thread=False):
+        process = subprocess.Popen(["/usr/bin/python3", __file__, "--drag-source", str(path)], env=self.env)
+        try:
+            source = until("drag source window", lambda: self.run("xdotool", "search", "--onlyvisible",
+                           "--name", "^Drag fixture file$", check=False).stdout.strip())
+            x = 940 if thread else 600
+            self.xdo("windowmove", source, 40, 110, "windowactivate", "--sync", source)
+            self.xdo("mousemove", "--window", source, 60, 25, "mousedown", 1,
+                      "mousemove", "--window", source, 90, 25, "sleep", "0.2",
+                      "mousemove", "--window", self.window, x, 400, "sleep", "0.3",
+                      "mousemove", "--window", self.window, x + 30, 400, "sleep", "0.3", "mouseup", 1)
+            self.see(path.name, left=800 if thread else 440, right=1120 if thread else 800)
+        finally:
+            stop(process)
+            self.xdo("windowactivate", "--sync", self.window)
+
     def apply_and_restart(self, button=None):
         old_pid = self.xdo("getwindowpid", self.window).stdout.strip()
         if button:
@@ -3080,6 +3096,26 @@ with ExitStack() as cleanup:
             until("thread composer preview", lambda: bob.color_area((161, 102, 57), "320x180+800+560") > 400)
             bob.click("Remove", left=800)
             bob.type_message("Chestnut", left=800)
+            subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", str(picture)],
+                           env=bob.env, check=True)
+            bob.xdo("key", "ctrl+v")
+            bob.see("clipboard.png", left=800)
+            bob.see("Ledger", left=440, right=800)
+            note = root / "Hazel.txt"
+            note.write_text("A thread file")
+            bob.drop_file(note, thread=True)
+            bob.see("Chestnut", left=800)
+            bob.see("Ledger", left=440, right=800)
+            bob.type_message("", left=800)
+            subprocess.run(["xclip", "-selection", "clipboard", "-t", "text/uri-list", "-i"],
+                           input=(picture.as_uri() + "\r\n").encode(), env=bob.env, check=True)
+            bob.xdo("key", "ctrl+v")
+            bob.see("Chestnut.png", left=800)
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/thread-paste.png")
+            bob.click("Remove", left=800)
+            bob.see("Ledger", left=440, right=800)
+            bob.type_message("", left=800)
+            print("PASS: image paste, file drop and file-manager paste replaced only the thread attachment. Both captions and the room file survived.", flush=True)
             bob.xdo("key", "ctrl+shift+u")
             bob.pick_file(picture)
             bob.see("Remove", left=800)
@@ -7453,23 +7489,10 @@ with ExitStack() as cleanup:
             alice.click("Encrypted", left=70, right=438)
             until("encrypted room restored", lambda: alice.selected() == ROOM)
             alice.see("Hawthorn", left=440, right=800)
-            def drop():
-                process = subprocess.Popen(["/usr/bin/python3", __file__, "--drag-source", str(sample)], env=alice.env)
-                try:
-                    source = until("drag source window", lambda: alice.run("xdotool", "search", "--onlyvisible", "--name", "^Drag fixture file$", check=False).stdout.strip())
-                    alice.xdo("windowmove", source, 40, 110, "windowactivate", "--sync", source)
-                    alice.xdo("mousemove", "--window", source, 60, 25, "mousedown", 1,
-                              "mousemove", "--window", source, 90, 25, "sleep", "0.2",
-                              "mousemove", "--window", alice.window, 600, 400, "sleep", "0.3",
-                              "mousemove", "--window", alice.window, 630, 400, "sleep", "0.3", "mouseup", 1)
-                    alice.see("ochre.png", left=440, right=800)
-                finally:
-                    stop(process)
-                    alice.xdo("windowactivate", "--sync", alice.window)
-            drop()
+            alice.drop_file(sample)
             alice.click("Remove", left=440, right=800)
             until("dropped draft removed", lambda: not any(w["text"] == "ochre.png" and 440 < int(w["left"]) < 800 for w in alice.words()))
-            drop()
+            alice.drop_file(sample)
             bob.click("Encrypted", left=70, right=438)
             alice.send("Marigold")
             bob.see("Marigold", left=800)

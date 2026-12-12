@@ -985,22 +985,26 @@ impl ChatWindow {
         };
         self.load_panel(path, window, cx)
     }
-    fn drop_attachment(&mut self, paths: &ExternalPaths, _: &mut Window, cx: &mut Context<Self>) {
+    fn drop_attachment(&mut self, paths: &ExternalPaths, thread: bool, cx: &mut Context<Self>) {
         let [path] = paths.paths() else {
             self.error = "Drop one file at a time".into();
             cx.notify();
             return;
         };
         let path = path.clone();
-        self.stage_attachment(move || crate::media::read_chosen_file(&path), cx);
+        self.stage_attachment(thread, move || crate::media::read_chosen_file(&path), cx);
     }
 
     fn paste_attachment(
         &mut self,
-        _: &gpui_base::input::Paste,
+        thread: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The right panel also contains search, report and edit fields.
+        if thread && !window.context_stack().iter().any(|key| key.contains("ChatrixComposer")) {
+            return;
+        }
         let Some(item) = cx.read_from_clipboard() else {
             return;
         };
@@ -1009,6 +1013,7 @@ impl ChatWindow {
                 ClipboardEntry::Image(image) => {
                     cx.stop_propagation();
                     self.stage_attachment(
+                        thread,
                         move || {
                             Ok((
                                 format!("clipboard.{}", image.format.extension()),
@@ -1021,7 +1026,7 @@ impl ChatWindow {
                 }
                 ClipboardEntry::ExternalPaths(paths) => {
                     cx.stop_propagation();
-                    self.drop_attachment(&paths, window, cx);
+                    self.drop_attachment(&paths, thread, cx);
                     return;
                 }
                 ClipboardEntry::String(_) => {}
@@ -1031,18 +1036,25 @@ impl ChatWindow {
 
     fn stage_attachment(
         &mut self,
+        thread: bool,
         read: impl FnOnce() -> Result<(String, Vec<u8>)> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
         let Some(session) = self.backend.media.session_id() else {
             return;
         };
-        let room = {
+        let target = {
             let state = self.backend.state.read().unwrap();
             if !state.composer_available() {
                 return;
             }
-            state.selection.room.clone()
+            let mut target = crate::media::AttachmentTarget::room(state.selection.room.clone());
+            if thread {
+                let Some(conversation) = &state.conversation else { return };
+                let Ok(root) = matrix_sdk::ruma::EventId::parse(&conversation.root) else { return };
+                target.thread = Some(root);
+            }
+            target
         };
         let backend = self.backend.clone();
         self.error.clear();
@@ -1051,13 +1063,7 @@ impl ChatWindow {
                 .background_executor()
                 .spawn(async move {
                     let (name, bytes) = read()?;
-                    backend.media.prepare_attachment(
-                        &backend.state,
-                        &session,
-                        crate::media::AttachmentTarget::room(room),
-                        name,
-                        bytes,
-                    )
+                    backend.media.prepare_attachment(&backend.state, &session, target, name, bytes)
                 })
                 .await;
             if let Err(e) = result {
@@ -1145,6 +1151,7 @@ impl ChatWindow {
             Some(VisibleWhen::ChatTimeline) => !maximised || !details,
             None => true,
         };
+        let thread = node.id == "members" && self.backend.state.read().unwrap().conversation.is_some();
         let element = match &node.kind {
             Kind::Block { .. } => div().when_some(self.panels.get(&node.id), |el, panel| {
                 el.track_focus(&panel.focus).child(panel.root.clone())
@@ -1175,8 +1182,8 @@ impl ChatWindow {
                     .map(|n| self.node(n, true, room, details, maximised, None, cx)),
             ),
         }
-        .when(node.id == "chat", |el| {
-            el.on_drop(cx.listener(Self::drop_attachment))
+        .when(node.id == "chat" || thread, |el| {
+            el.on_drop(cx.listener(move |this, paths, _, cx| this.drop_attachment(paths, thread, cx)))
         })
         .when(
             node.id == "timeline"
@@ -1194,8 +1201,10 @@ impl ChatWindow {
                 }))
             },
         )
-        .when(node.id == "composer", |el| {
-            el.capture_action(cx.listener(Self::paste_attachment))
+        .when(node.id == "composer" || thread, |el| {
+            el.capture_action(cx.listener(move |this, _: &gpui_base::input::Paste, window, cx| {
+                this.paste_attachment(thread, window, cx)
+            }))
         })
         .min_w_0()
         .min_h_0()

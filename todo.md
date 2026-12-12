@@ -605,6 +605,8 @@ The room and thread composers show a crossed-out lock beside unencrypted drafts.
 
 When Bob lost posting permission, the voice and location forms closed. The native picker was still open when Alice restricted posting again. Choosing a picture and pasting one while read-only left `Seedling.txt` and its caption intact after Alice restored permission.
 
+With `Ledger` staged in the room, Bob pasted an image into the thread, dropped `Hazel.txt` on its replies and pasted `Chestnut.png` from the file manager. The two composers kept their own attachments and captions.
+
 `--search` finds two offline room matches with a shared neighbour and jumps to an older event among 65 messages. Searching all rooms finds Amber in two plaintext rooms and one encrypted room. The device-only search finds both neighbours of an encrypted hit with Synapse paused; opening it restores the draft. `--search-index` enables persistent indexing after receiving a message, stops Synapse, restarts Chatrix in another room and finds the message there. Removing the index keeps the draft and encrypted history.
 
 `--threads` hides a reply's image preview, restores the room setting and downloads the PNG from the reply menu. Its bytes match the original file. The room keeps its own staged attachment and caption.
