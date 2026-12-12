@@ -90,10 +90,50 @@ export default class Rooms extends View {
     this.sectionForm = {space:selectedSpace(), room};
     this.sectionName.focus();
   }
+  confirmSection(cx, message, space) {
+    if (!this.showSections || selectedSpace() !== space) return;
+    this.confirmationTimer?.cancel();
+    this.confirmation = {message, space};
+    this.confirmationTimer = cx.timer.after(15000, cx => {
+      this.confirmation = null;
+      cx.notify();
+    });
+  }
+  listToast({colors, fontDelta}, t, unread) {
+    const message = this.confirmation?.message;
+    const label = t(message || "Unread messages");
+    const dismiss = t("Dismiss room list notification");
+    const pill = message ? h_flex().id("section-confirmation").pl(16).pr(8)
+      .on_click((_, cx) => cx.stop_propagation())
+      .child(div().min_w(0).role("status").accessibility_label(label).child(label))
+      .child(Button.new("dismiss-section-confirmation").accessibility_label(dismiss).tooltip(t("Close"))
+        .w(24).h(24).flex_none().items_center().justify_center().rounded(12).cursor_pointer().text_size(20)
+        .focus(b => b.border(2).border_color(colors.accent)).hover(b => b.opacity(0.7))
+        .on_click((_, cx) => {
+          cx.stop_propagation();
+          this.confirmationTimer.cancel();
+          this.confirmation = null;
+          cx.notify();
+        }).child("×"))
+      : Button.new("unread-below").accessibility_label(label).cursor_pointer().pl(16).pr(24)
+        .focus(b => b.border(2).border_color(colors.accent)).hover(b => b.opacity(0.9))
+        .on_click((_, cx) => {
+          cx.stop_propagation();
+          this.revealRoom = null;
+          this.scrollTarget = unread.id;
+          cx.notify();
+        })
+        .child(svg("shipped/icons/arrow-down.svg").w(20).h(20).flex_none())
+        .child(div().min_w(0).text_center().child(label));
+    return h_flex().absolute().bottom(16).left(12).right(12).justify_center()
+      .child(pill.min_h(36).max_w_full().gap(8).rounded(18).items_center().bg(colors.activityDot)
+        .text_color(colors.panel).text_size(13 + fontDelta).font_medium()
+        .on_mouse_down("right", (_, cx) => cx.stop_propagation()));
+  }
   saveSection(cx) {
     const form = this.sectionForm, name = this.sectionName.value();
     if (!form || (!form.remove && !name.trim())) return;
-    this.run(cx, async () => {
+    this.run(cx, async task => {
       if (form.remove) await removeRoomListSection(form.tag);
       else if (form.tag) await renameRoomListSection(form.tag, name);
       else if (form.room) {
@@ -101,7 +141,12 @@ export default class Rooms extends View {
         form.created ??= await createRoomListSection(name, form.space);
         await moveRoomToSection(form.room.id, form.created);
         if (this.contextRoom === form.room.id) this.contextRoom = null;
-      } else await createRoomListSection(name, form.space);
+        this.confirmSection(task, "Chat moved", form.space);
+      } else {
+        const tag = await createRoomListSection(name, form.space);
+        if (this.sectionForm === form) this.scrollTarget = "section:" + tag;
+        this.confirmSection(task, "Section created", form.space);
+      }
       if (this.sectionForm === form) this.sectionForm = null;
     });
   }
@@ -570,6 +615,7 @@ export default class Rooms extends View {
       this.showSections = showSections;
     }
     const group = selectedSpace(), space = joined.find(r => r.id === group);
+    if (!showSections || this.confirmation?.space !== group) this.confirmation = null;
     const { roomsReady, allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen } = sidebar();
     const status = connection();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
@@ -654,7 +700,7 @@ export default class Rooms extends View {
         }
       }
     }
-    const root = v_flex().id("room-list").size_full().bg(colors.panel).text_color(colors.listText)
+    const root = v_flex().id("room-list").relative().size_full().bg(colors.panel).text_color(colors.listText)
       .border_r(1).border_color(colors.border).text_size(16 + fontDelta).p(12);
     const chip = (label, selected, act, control) => (control ? Button.new(label).accessibility_label(control) : div().id(label)).px(7).py(3).rounded(10)
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
@@ -876,14 +922,19 @@ export default class Rooms extends View {
     const action = (title, command, control) => chip(title, false, cx => this.run(cx, async task => {
       await command(task); if (this.contextRoom === target.id) this.contextRoom = null;
     }), control);
+    const tagAction = (title, command, control) => action(title, async task => {
+      await command();
+      this.confirmSection(task, "Chat moved", group);
+    }, control);
     const customSections = showSections && target ? roomListSections().filter(section => section.spaceId !== null) : [];
     const currentSection = target && customSections.find(section => target.sectionTags.includes(section.tag));
     if (showSections && target && this.movingRoom === target.id) {
       return root.child(v_flex().id("move-room-scroll").size_full().overflow_y_scrollbar().gap(4)
         .child(div().font_semibold().child("Move " + target.name + " to section"))
         .children(customSections.map(({tag, name}) => Button.new(tag).accessibility_label(currentSection?.tag === tag ? "Remove from " + name : "Move to " + name)
-          .disabled(!!this.busy).p(4).cursor_pointer().on_click((_, cx) => this.run(cx, async () => {
+          .disabled(!!this.busy).p(4).cursor_pointer().on_click((_, cx) => this.run(cx, async task => {
             await moveRoomToSection(target.id, currentSection?.tag === tag ? "chats" : tag);
+            this.confirmSection(task, "Chat moved", group);
             if (this.contextRoom === target.id) this.contextRoom = null;
           })).child((currentSection?.tag === tag ? "✓ " : "") + name)))
         .child(chip("New section", false, cx => { this.newSection(target); cx.notify(); }, "New section for " + target.name))
@@ -899,9 +950,9 @@ export default class Rooms extends View {
     const end = this.visibleEnds.get(id);
     const below = end === undefined ? -1 : visible.findIndex((r, i) => i > end &&
       (r.key ? this.collapsed.has(r.key) && r.hasBadge : hasBadge(r)));
-    const revealIndex = this.unreadTarget ? visible.findIndex(r => r.id === this.unreadTarget)
+    const revealIndex = this.scrollTarget ? visible.findIndex(r => r.id === this.scrollTarget)
       : this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
-    this.unreadTarget = null;
+    this.scrollTarget = null;
     const moveFocus = (index, cx) => {
       if (!visible[index]) return;
       this.focusedRow = visible[index].id;
@@ -1032,14 +1083,14 @@ export default class Rooms extends View {
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
       .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
         .child(div().font_semibold().child(target.name))
-        .child(action(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite),
+        .child(tagAction(target.favourite ? "Unfavourite" : "Favourite", () => setFavourite(target.id, !target.favourite),
           (target.favourite ? "Unfavourite " : "Favourite ") + target.name))
-        .child(action(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority),
+        .child(tagAction(target.lowPriority ? "Restore priority" : "Low priority", () => setLowPriority(target.id, !target.lowPriority),
           (target.lowPriority ? "Restore priority for " : "Set low priority for ") + target.name))
         .when(showSections, el => el.child(chip("Move to section", false, cx => {
           this.movingRoom = target.id; cx.notify();
         }, "Move " + target.name + " to section")))
-        .when(!!currentSection, el => el.child(action("Remove from section", () => moveRoomToSection(target.id, "chats"),
+        .when(!!currentSection, el => el.child(tagAction("Remove from section", () => moveRoomToSection(target.id, "chats"),
           "Remove " + target.name + " from " + currentSection.name)))
         .child(action(unread(target) ? "Mark as read" : "Mark unread", () => markUnread(target.id, !unread(target)),
           "Mark " + target.name + (unread(target) ? " as read" : " as unread")))
@@ -1094,20 +1145,7 @@ export default class Rooms extends View {
             if (id.startsWith("section:")) return;
             if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.movingRoom = null; this.notice = ""; cx.notify(); }
           }))
-        .child(Scrollbar.vertical(id).absolute().inset_0())
-        .when(below >= 0, el => el.child(h_flex().absolute().bottom(4).left(12).right(12).justify_center()
-          .child(Button.new("unread-below").accessibility_label(t("Unread messages")).cursor_pointer()
-            .min_h(36).max_w_full().pl(16).pr(24).gap(8).rounded(18).items_center().bg(colors.activityDot)
-            .text_color(colors.panel).text_size(13 + fontDelta).font_medium()
-            .focus(b => b.border(2).border_color(colors.accent)).hover(b => b.opacity(0.9))
-            .on_mouse_down("right", (_, cx) => cx.stop_propagation())
-            .on_click((_, cx) => {
-              cx.stop_propagation();
-              this.revealRoom = null;
-              this.unreadTarget = visible[below].id;
-              cx.notify();
-            })
-            .child(svg("shipped/icons/arrow-down.svg").w(20).h(20).flex_none())
-            .child(div().min_w(0).text_center().child(t("Unread messages"))))))));
+        .child(Scrollbar.vertical(id).absolute().inset_0())))
+      .when(!!this.confirmation || below >= 0, el => el.child(this.listToast(prefs, t, visible[below])));
   }
 }

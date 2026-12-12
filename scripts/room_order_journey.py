@@ -34,6 +34,7 @@ def element_long_list(page, shot):
 
 
 def long_list(app, server, until):
+    import time
     from urllib.parse import quote
     from urllib.request import Request, urlopen
 
@@ -102,6 +103,33 @@ def long_list(app, server, until):
     assert dm not in buttons() and app.selected() == original
     app.see("AcaciaDraft", left=440)
     print("PASS: filtering hid the toast when Low priority was visible. Clearing People restored it and pressing it revealed the collapsed heading without expanding it.", flush=True)
+
+    app.press_button("New conversation")
+    app.press_button("New section")
+    app.click("name", left=70, right=438)
+    app.xdo("type", "Alder")
+    started = time.monotonic()
+    app.press_button("Create section")
+    app.button_bounds("Collapse Alder")
+    close = "Dismiss room list notification"
+    app.button_bounds(close)
+    assert "Section created" in json.loads(app.accessible_controls("--status"))
+    assert "Unread messages" not in buttons()
+    capture("created.png")
+    until("unread activity returned after the confirmation", lambda: "Unread messages" in buttons(), timeout=22)
+    elapsed = time.monotonic() - started
+    assert 14.5 < elapsed < 20 and close not in buttons(), elapsed
+    x, y, w, h = app.button_bounds("Grove 00")
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 3)
+    app.press_button("Favourite Grove 00")
+    x, y, w, h = app.button_bounds(close)
+    assert "Chat moved" in json.loads(app.accessible_controls("--status"))
+    assert "Unread messages" not in buttons()
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+    notice()
+    assert app.selected() == original
+    app.see("AcaciaDraft", left=440)
+    print(f"PASS: creating Alder scrolled to its heading. Unread messages returned after {elapsed:.1f}s and after clicking Close on Chat moved. The draft stayed open.", flush=True)
 
 
 def element(page):
@@ -242,6 +270,7 @@ def element_sections(page, server, session):
     dialog.get_by_role("textbox", name="Section name").fill("Orchard")
     dialog.get_by_role("button", name="Create section").click()
     expect(page.get_by_role("button", name=re.compile("Toggle Orchard section"))).to_be_visible()
+    expect(page.get_by_text("Chat moved", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name=re.compile("Toggle Grove section"))).to_be_visible(timeout=90000)
     expect(page.get_by_role("button", name=re.compile("Toggle Discarded section"))).to_have_count(0)
     print("PASS: Element displayed the empty Grove section created in Chatrix.", flush=True)
@@ -393,6 +422,11 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     until("account reset regrouped rooms", lambda: trees() == ["Willow", "Maple", "Larch"])
     alice.press_button("Collapse Orchard")
     until("Element moved Maple into Orchard", lambda: trees() == ["Willow", "Larch"])
+    dismiss_toast = "Dismiss room list notification"
+    assert dismiss_toast not in controls()
+    def toast(label):
+        until(label, lambda: label in json.loads(alice.accessible_controls("--status")))
+        alice.button_bounds(dismiss_toast)
     alice.press_button("Expand Orchard")
     alice.see("SectionDraft", left=440)
     def new_section(name):
@@ -402,8 +436,14 @@ def chatrix_sections(alice, until, open_element, new_desktop):
         alice.xdo("type", name)
     new_section("Discarded")
     alice.press_button("Cancel section")
+    assert dismiss_toast not in controls()
     new_section("Grove")
     alice.press_button("Create section")
+    toast("Section created")
+    alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "section-created.png"))
+    alice.focus_button(dismiss_toast)
+    alice.xdo("key", "Return")
+    until("dismissed section confirmation", lambda: dismiss_toast not in controls())
     alice.press_button("Collapse Grove")
     alice.click("Lab", right=68)
     until("empty Home section hidden in Lab", lambda: "Expand Grove" not in controls() and "Collapse Grove" not in controls())
@@ -472,6 +512,8 @@ def chatrix_sections(alice, until, open_element, new_desktop):
         alice.press_button("Move Larch to section")
     move_menu()
     alice.press_button("Move to Grove")
+    toast("Chat moved")
+    alice.press_button(dismiss_toast)
     alice.press_button("Collapse Grove")
     until("Larch moved out of Low priority into Grove", lambda: "Larch" not in trees() and "Collapse Low priority" not in controls())
     alice.press_button("Expand Grove")
@@ -492,6 +534,9 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.click("name", left=70, right=438)
     alice.xdo("type", "Hazel")
     alice.press_button("Create section")
+    toast("Chat moved")
+    assert "Section created" not in json.loads(alice.accessible_controls("--status"))
+    alice.press_button(dismiss_toast)
     alice.press_button("Collapse Hazel")
     until("new section contains Larch", lambda: trees() == ["Willow", "Maple"])
     assert "Edit section Alder" not in controls()
