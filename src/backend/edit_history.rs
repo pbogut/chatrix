@@ -1,4 +1,4 @@
-use super::{Backend, Event, RoomListPage, RoomPanel, Row, State};
+use super::{Backend, Event, Row, State};
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Room, deserialized_responses::TimelineEvent,
@@ -27,21 +27,7 @@ pub(super) struct Target {
 
 impl State {
     fn edited_message(&self, room: &str, row: &str) -> Option<&Row> {
-        if self.selection.room != room || matches!(self.room_list_page, RoomListPage::LinkedRoom(_)) {
-            return None;
-        }
-        let message = if row.starts_with("pin-") {
-            if !matches!(self.room_panel, Some(RoomPanel::Pins)) { return None; }
-            self.loaded_pins().find(|r| r.id == row)?
-        } else if row.starts_with("thread-") {
-            if !matches!(self.room_panel, Some(RoomPanel::Threads)) { return None; }
-            self.conversation.as_ref()?.rows.iter().find(|r| r.id == row)?
-        } else {
-            self.timeline_rows().iter().find(|r| r.id == row)?
-        };
-        (message.message && message.edited && !self.ignored_users.contains(&message.sender)
-            && !self.hidden_by_policy(room, &message.sender, message.event_id.as_deref()))
-            .then_some(message)
+        self.visible_message(room, row).filter(|message| message.edited)
     }
 
     pub fn edit_history_open(&self) -> bool {

@@ -1,4 +1,4 @@
-use super::{Actor, MessageType};
+use super::{Actor, MessageType, RoomListPage, RoomPanel, Row, State};
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     room::{
@@ -13,6 +13,26 @@ use matrix_sdk_ui::timeline::SendTarget;
 use serde_json::{Value, json};
 
 mod rainbow;
+
+impl State {
+    pub(super) fn visible_message(&self, room: &str, row: &str) -> Option<&Row> {
+        if self.selection.room != room || matches!(self.room_list_page, RoomListPage::LinkedRoom(_)) {
+            return None;
+        }
+        let message = if row.starts_with("pin-") {
+            if !matches!(self.room_panel, Some(RoomPanel::Pins)) { return None; }
+            self.loaded_pins().find(|r| r.id == row)?
+        } else if row.starts_with("thread-") {
+            if !matches!(self.room_panel, Some(RoomPanel::Threads)) { return None; }
+            self.conversation.as_ref()?.rows.iter().find(|r| r.id == row)?
+        } else {
+            self.timeline_rows().iter().find(|r| r.id == row)?
+        };
+        (message.message && !self.ignored_users.contains(&message.sender)
+            && !self.hidden_by_policy(room, &message.sender, message.event_id.as_deref()))
+            .then_some(message)
+    }
+}
 
 fn forwarded_message(message: &MessageType) -> MessageType {
     use matrix_sdk::ruma::{
@@ -525,7 +545,7 @@ impl Actor {
                         room::message::RoomMessageEventContent,
                     },
                 };
-                event_id()?;
+                let source = event_id()?;
                 // Copy the current content without source-room relations or notifications.
                 let content: AnyMessageLikeEventContent =
                     if let Some(sticker) = event.content().as_sticker() {
@@ -560,6 +580,11 @@ impl Actor {
                             || power.user_can_send_message(target.own_user_id(), content.event_type())),
                     "your role cannot send to this room"
                 );
+                // Checking the destination can involve a network request. The
+                // original can be redacted, unpinned or hidden in the meantime.
+                ensure!(self.handle.state.read().unwrap().visible_message(room, row)
+                    .is_some_and(|r| r.event_id.as_deref() == Some(source.as_str())),
+                    "message is no longer available");
                 target.send_queue().send(content).await?;
             }
             MessageAction::Reply(ref body, markdown) | MessageAction::Thread(ref body, markdown) => {
