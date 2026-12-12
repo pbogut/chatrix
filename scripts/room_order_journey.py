@@ -211,6 +211,51 @@ def long_list(app, server, until):
     app.see("GroveDraft", left=440)
     print("PASS: returning from Lab to Home revealed Grove 13 at the same position.", flush=True)
 
+    source = app.selected()
+    url = server + "/_matrix/client/v3/rooms/" + quote(source, safe="")
+    with urlopen(Request(url + "/send/m.room.message/cypress",
+                         json.dumps({"msgtype":"m.text", "body":"Cypress"}).encode(), headers, method="PUT")) as response:
+        original = json.load(response)["event_id"]
+    row = app.see("Cypress", left=440)
+    app.xdo("mousemove", "--window", app.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+    app.press_button("Forward")
+    app.button_bounds("Send: Grove 13")
+    app.xdo("type", "Grove")
+    app.xdo("key", "Up")
+    until("wrapped to the last of 24 destinations", lambda: "Send: Grove 13" not in buttons()
+          and any(b.startswith("Send: Grove ") for b in buttons()))
+    capture("forward-last.png")
+    app.xdo("key", "Down")
+    app.button_bounds("Send: Grove 13")
+    app.xdo("key", "ctrl+a", "type", "MissingGrove")
+    app.see("matching", left=440)
+    app.xdo("key", "Return", "ctrl+a", "type", "@bob:chatrix.test")
+    app.button_bounds("Send: Workshop DM")
+    app.button_bounds("Send: Grove 14")
+    app.xdo("key", "ctrl+a", "type", "Grove 13")
+    app.button_bounds("Send: Grove 13")
+    # A newer room with the same name must not take over the keyboard target.
+    with urlopen(Request(server + "/_matrix/client/v3/createRoom",
+                         json.dumps({"name":"Grove 13"}).encode(), headers)) as response:
+        duplicate = json.load(response)["room_id"]
+    app.button_bounds(f"Send: Grove 13 ({duplicate})")
+    app.button_bounds(f"Send: Grove 13 ({source})")
+    app.xdo("key", "Return", "Return")
+    queued = f"Queued: Grove 13 ({source})"
+    app.button_bounds(queued)
+    app.button_bounds(f"Send: Grove 13 ({duplicate})")
+    capture("forward-duplicate.png")
+    app.xdo("key", "Escape")
+    until("Escape closed Forward", lambda: queued not in buttons())
+    def copies():
+        with urlopen(Request(url + "/messages?dir=b&limit=10", headers=headers)) as response:
+            return [e["event_id"] for e in json.load(response)["chunk"] if e["content"].get("body") == "Cypress"]
+    events = until("forward delivered", lambda: ids if len(ids := copies()) > 1 else None)
+    assert len(events) == 2 and original in events and app.selected() == source, events
+    app.xdo("type", "Again")
+    app.see("GroveDraftAgain", left=440)
+    print("PASS: Up and Down wrapped across 24 Forward results. A Matrix ID found both DMs, Enter twice queued just one copy and Escape returned typing to GroveDraft.", flush=True)
+
 
 def element(page):
     from playwright.sync_api import expect

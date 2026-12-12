@@ -43,6 +43,7 @@ export default class Members extends View {
     this.optionItems = Array.from({length:4}, () => cx.focus_handle());
     this.pinCancel = cx.focus_handle();
     this.pinTrigger = cx.focus_handle();
+    ForwardPicker.bindKeys(cx);
     cx.bind_keys([{keystroke:"escape", action:"cancel-pin-action", context:"PinAction"}]);
     this.threadScroll = ScrollHandle.new();
     this.closeReaders = cx.focus_handle();
@@ -825,7 +826,7 @@ export default class Members extends View {
                 .p(6).cursor_pointer().on_click((_, cx) => { this.threadMenu.ignore = !this.threadMenu.ignore; cx.notify(); })
                 .child(this.threadMenu.ignore ? "✓ Ignore sender" : "Ignore sender")))
              .when(prompt === "Forward", bar => bar.child(this.threadMenu.forward.render(colors, cx => {
-               this.threadMenu = null; cx.notify();
+               this.threadMenu = null; this.reply.focus(); cx.notify();
              })))
              .when(prompt === "Vote" && !!target.poll, bar => {
                const menu = this.threadMenu;
@@ -866,6 +867,7 @@ export default class Members extends View {
               })))
              .child(menuAction(prompt === "Cancel send" ? "Keep message" : "Cancel", () => {
                if (prompt === "Edit") setMessageEditDraft(room.id, target.eventId, null, thread.root);
+               if (prompt === "Forward") this.reply.focus();
              },
               prompt === "Cancel send" ? "Keep pending message" : prompt === pinAction ? "Cancel thread pin change" : "Cancel thread " + prompt))))
            .when(edit && !edit.rowId, el => el.child("Unfinished edit to an earlier reply")
@@ -967,7 +969,7 @@ export default class Members extends View {
       if (!target || target.hiddenByPolicy || (!target.message && !target.poll)
           || this.pinAction.reason && !(target.own ? room.canRedactOwn : room.canRedactOthers)) this.pinAction = null;
       const action = this.pinAction;
-      const dismiss = cx => { this.pinAction = null; cx.notify(); };
+      const dismiss = cx => { this.pinAction = null; this.pinTrigger.focus(); cx.notify(); };
       const review = this.unpinReview;
       const menu = pins.find(r => r.id === this.pinOptions?.id);
       if (!menu) this.pinOptions = null;

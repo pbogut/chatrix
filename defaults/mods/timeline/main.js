@@ -298,6 +298,7 @@ export default class Timeline extends View {
     this.effects = cx.new(Effects);
     this.widgetBar = new PinnedWidgets(cx);
     this.homeFocus = cx.focus_handle();
+    ForwardPicker.bindKeys(cx);
     bindEditKeys(cx, "ChatrixMessageEdit", true);
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
@@ -401,6 +402,7 @@ export default class Timeline extends View {
     const close = cx => {
       if (this.mode === "Edit") setMessageEditDraft(this.room, r.eventId, null);
       this.target = null; cx.notify();
+      if (this.mode === "Forward") focusComposer(this.room);
     };
     const panel = v_flex().bg(colors.panel).border_t(1).border_color(colors.border).p(8).gap(4)
       .when(["Reply", "Thread", "Edit"].includes(this.mode), el => el.key_context("ChatrixMessageEdit")
