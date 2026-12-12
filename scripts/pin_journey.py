@@ -1,6 +1,7 @@
 """Check pin notices against real room state and follow their links."""
 import json
 import os
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from session_record_journey import account_data
@@ -239,3 +240,42 @@ def run(app, server, until):
     app.see("ThreadDraft", left=800)
     app.see("PinDraft", left=440, right=800)
     print("PASS: the pin list opened the individual thread reply and restored ThreadDraft.", flush=True)
+
+    png = subprocess.check_output(["convert", "-size", "400x300", "xc:#36a26b", "png:-"])
+    with urlopen(Request(server + "/_matrix/media/v3/upload", png, {**headers, "Content-Type":"image/png"})) as response:
+        uri = json.load(response)["content_uri"]
+    photo = put("/send/m.room.message/fern", {"msgtype":"m.image", "body":"Fern", "filename":"plant.png",
+                "url":uri, "info":{"w":400, "h":300, "mimetype":"image/png"}})
+    pins(first, photo)
+    until("photo in banner", lambda: banner("Fern"))
+    app.press_button("View all")
+    image = "Open pinned image: Fern"
+    x, y, w, h = app.button_bounds(image, 800, 1120)
+    assert h == 150, (x, y, w, h)
+    green = (54, 162, 107)
+    until("200 by 150 photo in the pin tile", lambda: app.color_area(green, f"{w}x{h}+{x}+{y}") == 30000)
+    snapshot("pinned-photo")
+    app.see("Fern", left=800)
+    app.xdo("mousemove", "--window", app.window, x + 80, y + 50, "click", 1)
+    app.button_bounds("Close image")
+    until("full-size pinned photo", lambda: app.color_area(green) > 110000)
+    app.xdo("key", "Escape")
+    app.button_bounds(image)
+    app.see("PinDraft", left=440, right=800)
+    def preview_action(label):
+        caption = until("Fern in the timeline", lambda: next((word for word in app.words(region=(440,800), enlarged=True)
+                        if word["text"] == "Fern" and int(word["top"]) > 128), None))
+        app.xdo("mousemove", "--window", app.window, int(caption["left"]) + 4, int(caption["top"]) + 5, "click", 3)
+        app.press_button(label)
+    preview_action("Hide preview")
+    until("hidden in both panels", lambda: image not in json.loads(app.accessible_controls()) and not app.color_area(green))
+    app.see("Fern", left=800)
+    preview_action("Use room setting")
+    app.focus_button(image)
+    app.xdo("key", "Return")
+    app.button_bounds("Close image")
+    put("/redact/" + quote(photo, safe="") + "/removed", {})
+    until("redaction closed the viewer", lambda: "Close list" in json.loads(app.accessible_controls()))
+    assert image not in json.loads(app.accessible_controls())
+    app.see("PinDraft", left=440, right=800)
+    print("PASS: the 200 by 150 pin opened the original photo. Hide preview and reset applied to both panels. Redaction closed the viewer and kept PinDraft.", flush=True)

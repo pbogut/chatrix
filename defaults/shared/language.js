@@ -183,6 +183,7 @@ const polish = {
   "1 Pinned message":"1 przypięta wiadomość",
   "{count} Pinned messages":"Przypięte wiadomości: {count}",
   "Loading pinned messages…":"Wczytywanie przypiętych wiadomości…",
+  "Open pinned image: {name}":"Otwórz przypięty obraz: {name}",
   "Pin important messages so that they can be easily discovered":"Przypnij ważne wiadomości, by łatwo je znaleźć",
   "Select a message and choose “{action}” to include it here.":"Wybierz wiadomość i kliknij „{action}”, aby ją tu dodać.",
   "Unpin all messages":"Odepnij wszystkie wiadomości",

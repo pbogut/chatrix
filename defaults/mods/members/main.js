@@ -10,7 +10,7 @@ import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationMana
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar, senderAvatar, senderName } from "./avatar.js";
-import { timelinePicture, imageButton } from "./picture.js";
+import { timelinePicture, imageButton, pictureAsset, picture } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
@@ -192,6 +192,9 @@ export default class Members extends View {
       }
     }
     const html = row.formattedBody;
+    const asset = row.image && (row.sticker || row.attachment && !row.attachment.video)
+      && mediaPreviewVisible(room.id, row.sender, row.eventId) && pictureAsset(row, false, prefs.autoplayGifs);
+    const caption = !asset || !row.sticker && (html || row.body !== row.attachment.name);
     return h_flex().id(row.id).flex_none().items_start().gap(16).text_size(15 + fontDelta)
       .child(avatar(lowBandwidth ? null : row.avatar, name, row.sender, 32))
       .child(v_flex().min_w(0).flex_1().gap(4)
@@ -199,8 +202,12 @@ export default class Members extends View {
           .child(div().id("pin-sender-" + row.id).tooltip(name).truncate().min_w(0).flex_1()
             .font_semibold().text_color(avatarFallback(row.sender, name).foreground).child(name))
           .child(this.panelMenu("pin-options-" + row.id, t("Open menu"), open, toggle, actions, prefs, t, 24)))
-        .child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
-          .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body))
+        .when(!!asset, el => el.child(picture(asset, row, false, {
+          label:t("Open pinned image: {name}", {name:row.body}), accent:colors.accent,
+          open:() => openImage(room.id, row.eventId),
+        })))
+        .when(!!caption, el => el.child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
+          .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body)))
         .when(!!row.threadRoot && !isGuest() && !row.hiddenByPolicy, el => el.child(
           Button.new("pin-thread-" + row.id).accessibility_label(t("Reply to a thread message"))
             .cursor_pointer().justify_start().items_center().gap(8).text_size(13 + fontDelta).text_color(colors.muted)
