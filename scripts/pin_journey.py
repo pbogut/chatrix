@@ -113,10 +113,14 @@ def run(app, server, until):
     assert not any(w["text"] == "Violet" for w in app.words(region=(800, 1120), enlarged=True))
     snapshot("pin-spoiler")
     app.press_button("Close")
-    put("/send/m.room.message/Edit", {"msgtype":"m.text", "body":"* Orchid",
+    orchid = put("/send/m.room.message/Edit", {"msgtype":"m.text", "body":"* Orchid",
         "m.new_content":{"msgtype":"m.text", "body":"Orchid"},
         "m.relates_to":{"rel_type":"m.replace", "event_id":secret}})
     until("pin preview updated after edit", lambda: banner("Orchid") and not banner("Aster"))
+    put("/redact/" + quote(orchid, safe="") + "/UndoEdit", {})
+    until("pin preview restored after redacting the edit", lambda: banner("Aster") and not banner("Orchid"))
+    assert not banner("Violet")
+    print("PASS: redacting the last edit restored the original pin preview with its spoiler concealed.", flush=True)
     put("/redact/" + quote(secret, safe="") + "/Removed", {})
     until("pin preview updated after redaction", lambda: banner("Message removed") and not banner("Orchid"))
     print("PASS: the pinned preview followed an edit and redaction while the list was closed.", flush=True)

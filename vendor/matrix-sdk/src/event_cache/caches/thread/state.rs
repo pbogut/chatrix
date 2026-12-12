@@ -688,6 +688,9 @@ impl<'a> StateLockWriteGuard<'a, ThreadEventCacheState> {
             //   under the hood.
             // - or it wasn't, and it's a plain `AnySyncTimelineEvent` in this
             //   case.
+            if matches!(location, EventLocation::Memory(_)) {
+                self.thread_linked_chunk_mut().refresh_edit_parent(&target_event);
+            }
             target_event.replace_raw(redacted_event.cast_unchecked());
 
             self.replace_event_at(location, target_event.clone()).await?;

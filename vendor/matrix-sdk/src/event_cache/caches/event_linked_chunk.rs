@@ -165,6 +165,31 @@ impl EventLinkedChunk {
         self.chunks.replace_item_at(position, event)
     }
 
+    /// The UI drops its unedited snapshot once a local edit is acknowledged.
+    /// Replay the cached original after a replacement is redacted so the UI
+    /// reapplies any surviving edits, even when there are none left.
+    pub fn refresh_edit_parent(&mut self, edit: &Event) {
+        use matrix_sdk_base::serde_helpers::extract_relation;
+        use ruma::events::relation::RelationType;
+        use serde_json::Value;
+
+        let Some((RelationType::Replacement, id)) = extract_relation(edit.raw()) else { return };
+        let Some((position, mut original)) = self.find_event(&id) else { return };
+        if original.sender() != edit.sender() || original.event_id() == edit.event_id() {
+            return;
+        }
+        // A paginated original can carry the same edit as a bundled relation.
+        if let Ok(mut raw) = serde_json::from_str::<Value>(original.raw().json().get())
+            && let Some(relations) = raw.pointer_mut("/unsigned/m.relations").and_then(Value::as_object_mut)
+            && let Some(replacement) = relations.get("m.replace")
+            && replacement["event_id"].as_str() == edit.event_id().map(|id| id.as_str())
+        {
+            relations.remove("m.replace");
+            original.replace_raw(ruma::serde::Raw::from_json(serde_json::value::to_raw_value(&raw).unwrap()));
+        }
+        self.replace_event_at(position, original).expect("position just found in this chunk");
+    }
+
     /// Search for a chunk, and return its identifier.
     pub fn chunk_identifier<'a, P>(&'a self, predicate: P) -> Option<ChunkIdentifier>
     where
@@ -464,7 +489,6 @@ impl EventLinkedChunk {
 
     /// Find an event in the event linked chunk by its event ID, and return its
     /// location.
-    #[cfg(feature = "e2e-encryption")]
     pub fn find_event(&self, event_id: &ruma::EventId) -> Option<(Position, Event)> {
         for (position, event) in self.revents() {
             if event.event_id() == Some(event_id) {
