@@ -6,6 +6,7 @@ import subprocess
 
 WIDTHS = (1120, 640)
 HEIGHT = 740
+ADD_PHOTO = "Add a photo so people know it's you."
 
 
 def capture_element(page, shot):
@@ -25,6 +26,10 @@ def capture_element(page, shot):
             if theme == "dark" and width == 1120 and view == "home":
                 item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
                 expect(item.get_by_test_id("notification-decoration")).to_contain_text("1")
+            if view == "home":
+                camera = page.get_by_role("button", name=ADD_PHOTO, exact=True).locator("svg")
+                expect(camera).to_be_visible()
+                assert camera.bounding_box()["width"] == camera.bounding_box()["height"] == 16
             if view == "dm":
                 line = page.locator(".mx_EventTile_highlight").filter(has_text="Welcome").locator(".mx_EventTile_line").first
                 expect(line).to_have_css("background-color", "rgb(37, 39, 31)" if theme == "dark" else "rgb(255, 248, 224)")
@@ -137,6 +142,11 @@ def capture_chatrix(app, output, until):
                 left = 515 if width == 1120 else 144
                 until("Bob's photo in the group header",
                       lambda: app.color_area((42,191,206), f"{width-left}x60+{left}+0") > 120)
+            if view == "home":
+                x, y, w, h = app.button_bounds(ADD_PHOTO)
+                assert (w, h) == (52, 52)
+                ink = (163,170,178) if theme == "dark" else (81,89,99)
+                until("camera on the account avatar", lambda: app.color_area(ink, f"16x16+{x+37}+{y+37}") > 55)
             if width == 1120 and view == "home":
                 dm = app.see("DM", left=70, right=410)
                 badge_area = f"52x28+377+{int(dm['top']) - 6}"

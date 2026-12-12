@@ -89,6 +89,7 @@ pub enum FramePage {
     Chat,
     FocusComposer { room: String, session: String },
     Account,
+    AccountAvatar,
     Keyboard,
     Analytics,
     Sessions,
@@ -1001,6 +1002,7 @@ pub fn chat(
     let verification_frame = frame.clone();
     let settings_frame = frame.clone();
     let settings_rooms = backend.state.clone();
+    let account_state = backend.state.clone();
     let feedback_enabled = backend.feedback_enabled;
     let panels = backend.clone();
     let room_list = backend.clone();
@@ -1397,6 +1399,13 @@ pub fn chat(
                 None => FramePage::Account,
                 Some(_) => match args.string(0)? {
                     "account" => FramePage::Account,
+                    "avatar" => {
+                        let state = account_state.read().unwrap();
+                        if state.guest || state.user.is_empty() {
+                            return Err(HostError::new("sign in to change your picture"));
+                        }
+                        FramePage::AccountAvatar
+                    }
                     "security" => FramePage::Security,
                     "sessions" => FramePage::Sessions,
                     "linkDevice" => FramePage::LinkDevice,
@@ -1604,6 +1613,7 @@ pub fn account(
     let link_device = matches!(initial_page, FramePage::LinkDevice);
     let feedback = matches!(initial_page, FramePage::Feedback);
     let manage_account = matches!(initial_page, FramePage::ManageAccount);
+    let account_avatar = matches!(initial_page, FramePage::AccountAvatar);
     let authentication = match initial_page {
         FramePage::Authenticate { register } => Some(if register && state.read().unwrap().setting_defaults.registration != Some(false) {
             "register"
@@ -1934,7 +1944,7 @@ pub fn account(
                 "settingsRoom":initial_room.as_ref().and_then(|(id, tab)| s.rooms.iter().find(|r| &r.id == id)
                     .map(|r| json!({"id":r.id,"space":r.space,"tab":tab}))),
                 "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device,
-                "feedbackSettings":feedback, "manageAccountSettings":manage_account,
+                "feedbackSettings":feedback, "manageAccountSettings":manage_account, "avatarSettings":account_avatar,
                 "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),

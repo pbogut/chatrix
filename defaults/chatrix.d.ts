@@ -484,7 +484,8 @@ declare module "chatrix" {
   export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean, threadRoot?: string): Promise<void>;
   /** Open app-owned settings. linkDevice starts QR linking when supported.
    * Guests confirm before leaving their session. If registration is disabled, register offers sign-in. */
-  export function openSettings(page?: "account" | "security" | "sessions" | "linkDevice" | "feedback" | "manageAccount" | "signIn" | "register"): void;
+  /** "avatar" opens the app-owned file chooser and account picture preview. Requires a non-guest account. */
+  export function openSettings(page?: "account" | "avatar" | "security" | "sessions" | "linkDevice" | "feedback" | "manageAccount" | "signIn" | "register"): void;
   /** True while the current Matrix session is a guest account. */
   export function isGuest(): boolean;
   /** Conditional account-menu actions offered by the deployment and account provider. */

@@ -34,7 +34,7 @@ export class Home {
       this.busy = false; cx.notify();
     });
   }
-  render(colors, delta) {
+  render(colors, delta, t) {
     const me = myProfile();
     const root = v_flex().id("welcome").size_full().overflow_y_scrollbar().bg(colors.background)
       .on_size_change(({width}, cx) => {
@@ -64,9 +64,14 @@ export class Home {
       .child((this.stacked ? h_flex() : v_flex()).w_full().items_center().justify_center().gap(13)
         .child(svg("shipped/icons/" + id + ".svg").flex_none().w(this.stacked ? 24 : 40).h(this.stacked ? 24 : 40))
         .child(div().max_w_full().text_center().text_size(15 + delta).font_semibold().child(label)));
+    const label = t(me?.avatar ? "My profile" : "Add a photo so people know it's you.");
     return root.child(div().flex_1()).child(v_flex().w_full().px(25).py(20).items_center().gap(4)
-      .when(!!me && !isGuest(), el => el.child(action("my-profile", "My profile", cx => cx.spawn(async () => openProfile(me.id)))
-        .child(avatar(me.avatar, me.name, me.id, 52))))
+      .when(!!me && !isGuest(), el => el.child(action("my-profile", label, cx =>
+        me.avatar ? cx.spawn(async () => openProfile(me.id)) : openSettings("avatar"))
+        .relative().tooltip(label).w(52).h(52).rounded(26)
+        .child(avatar(me.avatar, me.name, me.id, 52))
+        .when(!me.avatar, button => button.child(div().absolute().bottom(-6).right(-6).rounded(13).p(5)
+          .bg(colors.background).text_color(colors.muted).child(svg("shipped/icons/camera.svg").w(16).h(16))))))
       .child(div().pt(18).text_center().font_semibold().text_size(32 + delta).child(me ? "Welcome " + (me.name || me.id) : "Welcome"))
       .child(div().text_center().font_semibold().text_size(18 + delta).text_color(colors.muted).child("Now, let's help you get started"))
       .child((this.stacked ? v_flex() : h_flex()).w_full().max_w(this.stacked ? 260 + Math.max(delta, 0) * 12 : 560)

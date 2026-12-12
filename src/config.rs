@@ -539,6 +539,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("home.svg", include_str!("../defaults/icons/home.svg")),
         ("room.svg", include_str!("../defaults/icons/room.svg")),
         ("video.svg", include_str!("../defaults/icons/video.svg")),
+        ("camera.svg", include_str!("../defaults/icons/camera.svg")),
         (
             "settings.svg",
             include_str!("../defaults/icons/settings.svg"),

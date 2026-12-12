@@ -21,6 +21,34 @@ def run(alice, bob, server, root, until):
     bob_picture = api(bob, "profile/" + bob_id + "/avatar_url")["avatar_url"]
     alice.click("DM", left=70, right=438)
     alice.type_message("Amaranth")
+    alice.xdo("key", "ctrl+alt+h")
+    add_photo = "Add a photo so people know it's you."
+    alice.press_button(add_photo)
+    alice.pick_file(None)
+    alice.button_bounds(add_photo)
+    assert not api(bob, "profile/" + alice_id).get("avatar_url")
+    sample = root / "tangerine.png"
+    subprocess.run(["convert", "-size", "80x80", "xc:#db6b29", str(sample)], check=True)
+    alice.press_button(add_photo)
+    alice.pick_file(sample)
+    alice.button_bounds("Save picture")
+    alice.see("preview")
+    assert not api(bob, "profile/" + alice_id).get("avatar_url")
+    alice.press_button("Save picture")
+    until("Bob sees the new account picture", lambda: api(bob, "profile/" + alice_id).get("avatar_url"))
+    alice.button_bounds("Remove picture")
+    alice.press_button("Back to Home")
+    def saved_picture():
+        x, y, w, h = alice.button_bounds("My profile")
+        return alice.color_area((219, 107, 41), f"{w}x{h}+{x}+{y}") > 1500
+    until("saved picture on Home", saved_picture)
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    until("saved picture on Home after restart", saved_picture)
+    alice.press_button("My profile")
+    alice.press_button("Close profile")
+    print("PASS: cancelling the Home camera and previewing a file left Alice's profile unchanged. Save published the picture to Bob. The picture reopened Alice's profile after restart.", flush=True)
     alice.click("All", right=68)
     alice.click("Encrypted", left=70, right=438)
     alice.send("/myavatar " + bob_picture)
@@ -31,8 +59,6 @@ def run(alice, bob, server, root, until):
     alice.pick_file(None)
     alice.see("Send", left=440)
     assert api(bob, state + "m.room.avatar") == original
-    sample = root / "tangerine.png"
-    subprocess.run(["convert", "-size", "80x80", "xc:#db6b29", str(sample)], check=True)
     alice.send("/roomavatar")
     alice.pick_file(sample)
     alice.see("preview")

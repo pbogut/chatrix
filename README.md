@@ -186,6 +186,8 @@ In the room composer, `/nick Holly` changes your account display name. `/myroomn
 
 Use `/myavatar`, `/myroomavatar` or `/roomavatar` to choose a picture for your account, your profile in the current room, or the room itself. Preview the file and save it, or supply an existing `mxc://` media URL after the command to use it directly.
 
+If you don't have an account photo, click the camera on Home to choose one. Check the preview and click **Save picture** to publish it. Click the saved photo to open your profile.
+
 Enter `/topic` to read the room topic, or `/topic **New topic**` to change it if your role allows. `/ignore @user:server` hides that user's new messages across your account. `/unignore @user:server` shows their new messages again. In an encrypted room, `/discardsession` starts a new outbound encryption session on your next send.
 
 Moderators can type `/kick @user:server reason` or `/remove @user:server reason` to remove someone or withdraw an invitation. `/ban @user:server reason` prevents rejoining until `/unban @user:server`. The reason is optional.

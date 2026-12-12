@@ -476,7 +476,7 @@ export default class Timeline extends View {
     if (!room) {
       this.room = null;
       this.home ??= new Home();
-      return this.home.render(colors, fontDelta).track_focus(this.homeFocus)
+      return this.home.render(colors, fontDelta, t).track_focus(this.homeFocus)
         .role("main").accessibility_label("Welcome home")
         .focus(el => el.border(2).border_color(colors.accent))
         .on_action("focus-chat", () => this.homeFocus.focus());

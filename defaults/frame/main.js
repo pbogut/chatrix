@@ -83,8 +83,9 @@ export default class Account extends View {
     if (imageViewer(initial.presentation.autoplayGifs, 0)) this.viewer = new ImageViewer(cx);
     this.commandInfo = composerInfo();
     this.toolbox = this.commandInfo?.developerTools;
-    if (this.commandInfo?.chooseAvatar) {
-      const {chooseAvatar: target, id, title} = this.commandInfo;
+    if (initial.avatarSettings || this.commandInfo?.chooseAvatar) {
+      const {chooseAvatar: target, id, title} = initial.avatarSettings
+        ? {chooseAvatar:"account", id:"", title:"My profile"} : this.commandInfo;
       this.commandInfo = null;
       this.busy = true;
       cx.spawn(async cx => {
@@ -2470,7 +2471,8 @@ export default class Account extends View {
       if (this.draft !== null && f.canAvatar) changes.push(["avatar", this.draft]);
       content.child(button("back-settings", "Back to settings", cx => {
         if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
-       })).when(this.editor.target === "room", el => el.child(button("back-chat", "Back to chat", () => closeSettings())))
+       })).when(roomProfile || s.avatarSettings, el => el.child(button("back-chat",
+         s.avatarSettings && !s.room ? "Back to Home" : "Back to chat", () => closeSettings())))
          .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
          .when(this.editor.target === "room", el => el.child(h_flex().flex_wrap().gap(5).when(s.advancedSettings, d => d.child(button("advanced", "Advanced", cx => {
            if (this.busy) return;

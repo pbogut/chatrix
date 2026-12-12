@@ -84,11 +84,17 @@ impl Actor {
         target: EditTarget,
         edit: ProfileEdit,
     ) -> Result<Value> {
-        let client = &self.account.as_ref().context("sign in first")?.client;
+        let session = self.account.as_ref().context("sign in first")?;
+        let client = &session.client;
         let room = match &target {
             EditTarget::Account => {
                 let account = client.account();
-                match edit {
+                if matches!(edit, ProfileEdit::Avatar(_) | ProfileEdit::AvatarUrl(_)) {
+                    ensure!(!session.guest, "sign in to change your picture");
+                    ensure!(client.homeserver_capabilities().can_change_avatar().await?,
+                        "this homeserver does not allow changing the profile picture");
+                }
+                let uri = match edit {
                     ProfileEdit::Read => {
                         let p = account.fetch_user_profile().await?;
                         let caps = client.homeserver_capabilities();
@@ -103,29 +109,30 @@ impl Actor {
                             "avatar":self.handle.media.avatar(p.get_static::<AvatarUrl>()?),
                             "manageAccount":management,
                             "showIdentifiers":management.is_none() || caps.can_change_thirdparty_ids().await?,
-                            "canName":caps.can_change_displayname().await?, "canAvatar":caps.can_change_avatar().await?,
+                            "canName":caps.can_change_displayname().await?, "canAvatar":!session.guest && caps.can_change_avatar().await?,
                             "canChangePassword":caps.can_change_password().await?}),
                         );
                     }
                     ProfileEdit::Name(name) => {
                         account
                             .set_display_name(Some(name.trim()).filter(|s| !s.is_empty()))
-                            .await?
+                            .await?;
+                        return Ok(Value::Null);
                     }
-                    ProfileEdit::Avatar(Some(id)) => {
-                        let uri = self.upload_avatar(client, &id).await?;
-                        account.set_avatar_url(Some(&uri)).await?;
-                        return Ok(json!(self.handle.media.avatar(Some(uri))));
-                    }
-                    ProfileEdit::AvatarUrl(uri) => {
-                        ensure!(client.homeserver_capabilities().can_change_avatar().await?,
-                            "this homeserver does not allow changing the profile picture");
-                        account.set_avatar_url(Some(&uri)).await?;
-                    }
-                    ProfileEdit::Avatar(None) => account.set_avatar_url(None).await?,
                     ProfileEdit::Topic(_) => bail!("only rooms have topics"),
-                }
-                return Ok(Value::Null);
+                    ProfileEdit::Avatar(Some(id)) => Some(self.upload_avatar(client, &id).await?),
+                    ProfileEdit::AvatarUrl(uri) => Some(uri),
+                    ProfileEdit::Avatar(None) => None,
+                };
+                account.set_avatar_url(uri.as_deref()).await?;
+                let avatar = self.handle.media.avatar(uri);
+                // Accounts without joined rooms won't get a membership echo.
+                self.handle.edit(|s| {
+                    if let Some(identity) = &mut s.identity {
+                        identity.avatar.clone_from(&avatar);
+                    }
+                });
+                return Ok(json!(avatar));
             }
             EditTarget::Room(id) | EditTarget::Membership(id) => client
                 .get_room(&RoomId::parse(id)?)

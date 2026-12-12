@@ -85,6 +85,8 @@ def run(app, server, until, stop):
     assert original["guest"] is True
     app.press_button("Account menu")
     app.press_button("Welcome home")
+    app.button_bounds("Send a Direct Message")
+    assert "Add a photo so people know it's you." not in json.loads(app.accessible_controls())
     for action in ("Send a Direct Message", "Create a Group Chat", "Create space"):
         app.press_button(action)
         app.button_bounds("Continue to create an account")
