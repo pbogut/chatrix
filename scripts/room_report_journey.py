@@ -33,8 +33,16 @@ def run(bob, alice, until, server):
     assert "View image in room" not in json.loads(bob.accessible_controls())
     bob.xdo("key", "Escape")
     bob.button_bounds(picture, 800, 1120)
-    bob.press_button("Leave room")
+    bob.focus_button("Favourite")
+    for key, name in (("End", "Leave room"), ("Down", "Favourite"), ("Up", "Leave room"),
+                      ("Home", "Favourite"), ("End", "Leave room")):
+        bob.xdo("key", key)
+        until(key + " focused " + name, lambda: name in json.loads(bob.accessible_controls("--focused")))
+        until(name + " visible", lambda: 64 <= bob.button_bounds(name, 800, 1120)[1] <= 700)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/leave-focused.png")
+    bob.xdo("key", "Return")
     bob.button_bounds("Confirm leave")
+    print("PASS: End, Home and arrow wrapping scrolled the Room info actions into view. Enter opened the leave confirmation.", flush=True)
     bob.press_button("Cancel")
     bob.button_bounds("Report room")
     assert membership() == "join" and not reports()

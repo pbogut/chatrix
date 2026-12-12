@@ -36,10 +36,16 @@ import { members, invitedMembers, thirdPartyInvites, revokeThirdPartyInvite, ope
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
   attachment, chooseAttachment, discardAttachment } from "chatrix";
 
+const infoIcons = {favourite:"favourite", invite:"invite-person", people:"people", threads:"threads-outline",
+  pins:"pin", files:"files", extensions:"extensions", "copy-link":"permalink", share:"share", polls:"poll",
+  "export-chat":"download", "room-settings":"settings", "report-room":"alert-outline", "leave-room":"leave"};
+
 export default class Members extends View {
   init(_, cx) {
     this.composerMenu = new ComposerMenu(cx);
     this.memberFocus = cx.focus_handle();
+    this.infoFocus = Object.fromEntries(Object.keys(infoIcons).map(id => [id, cx.focus_handle()]));
+    this.infoScroll = ScrollHandle.new();
     cx.bind_keys(["up", "down", "home", "end"].map(keystroke =>
       ({keystroke, action:"member-" + keystroke, context:"ChatrixPeople"})));
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
@@ -454,6 +460,8 @@ export default class Members extends View {
     if (this.panelScope?.room !== id || this.panelScope?.panel !== panel) {
       if (this.panelScope) this.clearPeopleSearch();
       this.invite = null;
+      this.infoCursor = null;
+      if (panel === "info") this.infoScroll.scroll_to_item(0);
       this.panelScope = {room:id, panel};
       this.error = "";
     }
@@ -1136,16 +1144,41 @@ export default class Members extends View {
       const control = (id, name, action) => Button.new(id).cursor_pointer().accessibility_label(name)
         .rounded(6).focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
         .on_click((_, cx) => action(cx));
-      const icons = {invite:"invite-person", people:"people", threads:"threads-outline", pins:"pin", files:"files",
-        extensions:"extensions", "copy-link":"permalink", polls:"poll", "export-chat":"download",
-        "room-settings":"settings", "report-room":"alert-outline", "leave-room":"leave"};
-      const menuRow = (item, icon, name) => item.mx(-16).px(16).min_h(40).flex_none().gap(12)
+      const actions = [];
+      let group = 0;
+      const extensions = !!roomWidgets();
+      if ((this.infoCursor === "invite" && !room.canInvite) || (this.infoCursor === "extensions" && !extensions))
+        this.infoCursor = null;
+      const cursor = this.infoCursor || (guest ? "people" : "favourite");
+      const track = (item, id) => {
+        if (id === "invite" && !room.canInvite) return item;
+        const focus = this.infoFocus[id];
+        actions.push({id, focus, group});
+        return item.track_focus(focus).tab_stop(id === cursor);
+      };
+      const move = (event, cx) => {
+        if (!["home", "end", "up", "down"].includes(event.keystroke)) return;
+        const i = actions.findIndex(a => a.focus.is_focused());
+        if (i < 0) return;
+        const n = actions.length;
+        const next = actions[event.key === "home" ? 0 : event.key === "end" ? n - 1
+          : (i + (event.key === "up" ? -1 : 1) + n) % n];
+        this.infoCursor = next.id;
+        next.focus.focus();
+        this.infoScroll.scroll_to_item(next.group);
+        cx.stop_propagation(); cx.notify();
+      };
+      const menuRow = (item, id, name) => track(item, id).mx(-16).px(16).min_h(40).flex_none().gap(12)
         .justify_start().items_center().text_size(15 + fontDelta).font_medium()
-        .child(svg(`shipped/icons/${icon}.svg`).w(24).h(24).flex_none())
+        .child(svg(`shipped/icons/${infoIcons[id]}.svg`).w(24).h(24).flex_none())
         .child(div().flex_1().min_w(0).child(name));
-      const entry = (id, name, action, trailing) => menuRow(control(id, name, action), icons[id], name)
+      const entry = (id, name, action, trailing) => menuRow(control(id, name, action), id, name)
         .when(trailing !== undefined, el => el.child(div().text_color(colors.muted).text_size(13 + fontDelta).child(String(trailing))));
-      const section = () => v_flex().flex_none().mt(16).pt(16).border_t(1).border_color(colors.panelDivider);
+      const section = () => {
+        // The summary is child zero. Reveal the whole group as focus moves.
+        group++;
+        return v_flex().flex_none().mt(16).pt(16).border_t(1).border_color(colors.panelDivider);
+      };
       const picture = avatar(room.avatar, room.name, room.dmPartner || room.id, 80);
       const pictureLabel = t("View room picture: {name}", {name:room.name});
       return root.pt(0).pb(0)
@@ -1157,6 +1190,7 @@ export default class Members extends View {
             .child(div().min_w(0).truncate().child(t("Search messages…"))))
           .child(this.panelButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard)))
         .child(v_flex().id("room-info-" + room.id).flex_1().min_h(0).ml(-12).mr(-2).px(16).pb(32).overflow_y_scrollbar()
+          .track_scroll(this.infoScroll).on_key_down(move)
           .child(v_flex().flex_none().items_center().pt(20)
             .child(room.avatar ? Button.new("room-info-picture").accessibility_label(pictureLabel).tooltip(pictureLabel)
               .w(80).h(80).rounded(40).cursor_pointer().focus(el => el.border(2).border_color(colors.accent))
@@ -1192,11 +1226,11 @@ export default class Members extends View {
             .child(entry("threads", t("Threads"), () => showRoomPanel("threads")))
             .child(entry("pins", t("Pinned messages"), () => showRoomPanel("pins"), Math.min(room.pinnedEvents.length, 100)))
             .child(entry("files", t("Files"), () => showRoomPanel("files")))
-            .when(!!roomWidgets(), el => el.child(entry("extensions", t("Extensions"), () => showRoomPanel("extensions")))))
+            .when(extensions, el => el.child(entry("extensions", t("Extensions"), () => showRoomPanel("extensions")))))
           .child(section().child(h_flex().items_center()
             .child(entry("copy-link", t("Copy link"), cx =>
               this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))).mr(0).flex_1())
-            .child(this.panelButton("share", t("Share room"), colors, cx => this.run(cx, () => openRoomShare(room.id)))))
+            .child(track(this.panelButton("share", t("Share room"), colors, cx => this.run(cx, () => openRoomShare(room.id))), "share")))
             .child(entry("polls", t("Polls"), () => openRoomSettings(room.id, "polls")))
             .child(entry("export-chat", t("Export chat"), () => openRoomExport(room.id)))
             .child(entry("room-settings", t("Room settings"), () => openRoomSettings(room.id))))
