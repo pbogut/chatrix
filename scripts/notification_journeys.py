@@ -507,7 +507,10 @@ def room_activity(alice, bob, api, until):
     badge("marked unread")
     menu()
     bob.press_button("Notifications for Orchard")
-    bob.press_button("Mute")
+    bob.press_button("Mute room")
+    until("room menu closed", lambda: "Mute room" not in json.loads(bob.accessible_controls()))
+    # Focus and hover both replace the passive bell with the row actions.
+    bob.type_message("")
     badge(None)
     x, y, w, h = bob.button_bounds("Orchard, muted", 68, 440)
     until("muted bell beside Orchard", lambda: bob.color_area((128,137,148), f"20x{h}+{x+w-40}+{y}") > 40)

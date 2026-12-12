@@ -76,7 +76,7 @@ def run(alice, bob, api, until):
                 bob.press_button("Filter by Unreads")
             if word == "Chestnut":
                 bob.room_notification_menu("Arboretum", "Arboretum")
-                bob.press_button("Mute")
+                bob.press_button("Mute room")
                 until("mute saved", lambda: "Back to room menu" not in bob.accessible_controls())
                 bob.button_bounds("Arboretum, failed sends, muted", 68, 440)
                 menu("Arboretum", 70, 438, "Favourite Arboretum")

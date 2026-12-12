@@ -3833,6 +3833,19 @@ impl ShellRuntime {
         });
     }
 
+    pub(crate) fn dispatch_item_button(
+        self: &Rc<Self>,
+        id: CallbackId,
+        key: &str,
+        bounds: gpui::Bounds<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.dispatch_item(id, "item click", window, cx, |ctx, handler, context| {
+            handler.call::<_, ()>((key, context, bounds_object(ctx, bounds)?))
+        });
+    }
+
     pub(crate) fn dispatch_item_hover(
         self: &Rc<Self>,
         id: CallbackId,
@@ -4369,12 +4382,7 @@ impl ShellRuntime {
             local_position.set("x", f32::from(local.x))?;
             local_position.set("y", f32::from(local.y))?;
             payload.set("local_position", local_position)?;
-            let event_bounds = Object::new(ctx.clone())?;
-            event_bounds.set("x", f32::from(bounds.origin.x))?;
-            event_bounds.set("y", f32::from(bounds.origin.y))?;
-            event_bounds.set("width", f32::from(bounds.size.width))?;
-            event_bounds.set("height", f32::from(bounds.size.height))?;
-            payload.set("bounds", event_bounds)?;
+            payload.set("bounds", bounds_object(&ctx, bounds)?)?;
             payload.set("modifiers", modifiers_object(&ctx, event.modifiers)?)?;
             // Absent when no button is held, so a drag can tell it was
             // released somewhere this element never heard about.
@@ -10127,6 +10135,15 @@ fn touch_phase_name(phase: gpui::TouchPhase) -> &'static str {
     }
 }
 
+fn bounds_object<'js>(ctx: &Ctx<'js>, bounds: gpui::Bounds<gpui::Pixels>) -> JsResult<Object<'js>> {
+    let rect = Object::new(ctx.clone())?;
+    rect.set("x", f32::from(bounds.origin.x))?;
+    rect.set("y", f32::from(bounds.origin.y))?;
+    rect.set("width", f32::from(bounds.size.width))?;
+    rect.set("height", f32::from(bounds.size.height))?;
+    Ok(rect)
+}
+
 fn set_pointer_geometry<'js>(
     ctx: &Ctx<'js>,
     payload: &Object<'js>,
@@ -10144,12 +10161,7 @@ fn set_pointer_geometry<'js>(
             local_position.set("x", f32::from(local.x))?;
             local_position.set("y", f32::from(local.y))?;
             payload.set("local_position", local_position)?;
-            let event_bounds = Object::new(ctx.clone())?;
-            event_bounds.set("x", f32::from(bounds.origin.x))?;
-            event_bounds.set("y", f32::from(bounds.origin.y))?;
-            event_bounds.set("width", f32::from(bounds.size.width))?;
-            event_bounds.set("height", f32::from(bounds.size.height))?;
-            payload.set("bounds", event_bounds)?;
+            payload.set("bounds", bounds_object(ctx, bounds)?)?;
         }
         None => {
             payload.set("local_position", rquickjs::Undefined)?;

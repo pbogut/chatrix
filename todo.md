@@ -328,6 +328,8 @@ The open room keeps its position within its section while other rooms change ord
 
 Hovering or focusing a joined room shows More Options and Notification options in place of its badge. `--keyboard` tabs through both controls in the shipped and personal lists. `--room-notifications` opens each menu with a pointer and mutes a DM without switching away from the workshop draft.
 
+The bell opens four choices 8 px below the button without shifting the list. `--visual` compares them with Element and dismisses the menu with an outside click. `--keyboard` wraps through the choices and returns focus to the row with Escape. `--element-notifications` reads Element's mute and verifies that Element receives All messages from Chatrix.
+
 `--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show a count of one on the DM and two on the Home rail badge, including the invitation. Opening the DM clears its list badge, reduces Home's count to one and shows the mentioned message on a highlighted background. The test checks the colors and counts in both themes at both widths. Opening the remaining invitation from Chatrix's Home badge and declining clears the badge without losing the workshop draft. The selected room has a separate edge marker in the list.
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.

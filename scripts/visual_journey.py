@@ -421,10 +421,16 @@ def capture_chatrix(app, output, until):
                     until("unread DM has the green notification counter",
                           lambda: app.color_area((18, 154, 120), badge_area) > 180)
                     app.xdo("mousemove", "--window", app.window, int(dm["left"]), int(dm["top"]))
-                    app.button_bounds("Notification options: Workshop DM")
+                    bx, by, bw, bh = app.button_bounds("Notification options: Workshop DM")
                     until("hover replaced the unread count", lambda: app.color_area((18, 154, 120), badge_area) == 0)
                     app.run("import", "-window", app.window, str(output / "chatrix-room-actions.png"))
-                    app.xdo("mousemove", "--window", app.window, width - 8, 8)
+                    app.xdo("mousemove", "--window", app.window, bx + 2, by + 3, "click", 1)
+                    for i, label in enumerate(["Match default settings", "All messages", "Mentions and keywords", "Mute room"]):
+                        x, y, w, h = app.button_bounds(label)
+                        assert (x, y, h) == (bx + 8, by + bh + 26 + 40 * i, 40), (label, x, y, w, h)
+                    app.run("import", "-window", app.window, str(output / "chatrix-room-notification-options.png"))
+                    app.xdo("mousemove", "--window", app.window, width - 8, 8, "click", 1)
+                    until("outside click dismissed notification choices", lambda: "Mute room" not in json.loads(app.accessible_controls()))
                     until("leaving the row restored its count", lambda: app.color_area((18, 154, 120), badge_area) > 180)
                 else:
                     assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"

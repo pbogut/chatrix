@@ -1569,13 +1569,16 @@ const ELEMENT_METHODS: &str = r#"    /**
      * Activating it invokes this handler once with the button's key. Clicking
      * elsewhere in the row still reports the key returned by `get_key`.
      */
-    on_item_click<Self extends Element>(this: Self, handler: (key: string, cx: Context) => void): Self;
+    on_item_click<Self extends Element>(this: Self, handler: (key: string, cx: Context, bounds?: import("gpui-shell").ElementBounds) => void): Self;
     /** Pointer entry and exit on a list row. The key comes from get_key, even over an item_action button. */
     on_item_hover<Self extends Element>(this: Self, handler: (key: string, hovered: boolean, cx: Context) => void): Self;
     /** Reports the row containing keyboard focus, or null when focus leaves the painted rows. */
     on_focused_item<Self extends Element>(this: Self, handler: (key: string | null, cx: Context) => void): Self;
-    /** Button inside a lazy list: forward this key to the list's on_item_click handler. */
-    item_action<Self extends Element>(this: Self, key: string): Self;
+    /**
+     * Button inside a lazy list: forward this key to the list's on_item_click handler.
+     * Pass true to include the button's window bounds as a third argument for anchoring a popup.
+     */
+    item_action<Self extends Element>(this: Self, key: string, includeBounds?: boolean): Self;
     /** Send `key` to the list's on_item_click handler when its focused Button receives this keystroke. */
     item_key_action<Self extends Element>(this: Self, keystroke: string, key: string): Self;
     /** Measured list: the last row whose bottom edge is on screen, after paint in the active window. */

@@ -352,7 +352,7 @@ struct Behavior {
     /// What a screen reader announces. An icon-only control has no text of its
     /// own, so without this it announces nothing.
     accessibility_label: Option<SharedString>,
-    item_action: Option<SharedString>,
+    item_action: Option<(SharedString, bool)>,
     item_key_actions: Vec<(gpui::KeybindingKeystroke, SharedString)>,
     item_text_actions: Vec<(std::ops::Range<usize>, SharedString, gpui::Hsla)>,
     href: Option<SharedString>,
@@ -1502,12 +1502,22 @@ fn materialize_button(
         button = button.on_click(move |event, window, cx| {
             dispatch_click(&runtime, callback, event, window, cx);
         });
-    } else if let (Some(callback), Some(key)) = (list_click, behavior.item_action.clone()) {
+    } else if let (Some(callback), Some((key, measure))) = (list_click, behavior.item_action.clone()) {
         let runtime = Rc::downgrade(runtime);
+        // Only anchored actions need a layout observer. Capture the trigger,
+        // not the pointer: keyboard and assistive activation have no pointer.
+        let bounds = measure.then(|| Rc::new(Cell::new(None)));
+        if let Some(writer) = bounds.clone() {
+            button = button.on_prepaint(move |rect, _, _| writer.set(Some(rect)));
+        }
         button = button.on_click(move |_, window, cx| {
             cx.stop_propagation();
             if let Some(runtime) = runtime.upgrade() {
-                runtime.dispatch_item_key(callback, &key, window, cx);
+                if let Some(rect) = bounds.as_ref().and_then(|b| b.get()) {
+                    runtime.dispatch_item_button(callback, &key, rect, window, cx);
+                } else {
+                    runtime.dispatch_item_key(callback, &key, window, cx);
+                }
             }
         });
     }
@@ -4066,7 +4076,7 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
             behavior.item_action = args
                 .first()
                 .and_then(|value| value.as_str().ok())
-                .map(SharedString::from);
+                .map(|key| (key.into(), matches!(args.get(1), Some(Bridged::Bool(true)))));
         }
         "item_key_action" => {
             if let [stroke, action] = args && let (Ok(stroke), Ok(action)) = (stroke.as_str(), action.as_str())

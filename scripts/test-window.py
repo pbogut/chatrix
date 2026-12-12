@@ -3276,14 +3276,19 @@ with ExitStack() as cleanup:
         bob.xdo("mousemove", "--window", bob.window, 560, 400)
         until("room actions hidden", lambda: more not in json.loads(bob.accessible_controls()))
         _, notifications = hover_dm()
+        before = bob.button_bounds("Workshop DM")
         bob.xdo("mousemove", "--window", bob.window, *notifications, "click", 1)
-        bob.press_button("Mute")
+        x, y, w, h = bob.button_bounds("Mute room")
+        assert bob.button_bounds("Workshop DM") == before
+        assert json.loads(bob.accessible_controls("--pressed", "Match default settings"))
+        bob.run("import", "-window", bob.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "notification-options.png"))
+        bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
         until("mute override", lambda: any(r["rule_id"] == dm for r in api(bob, "pushrules/")["global"]["override"]))
         assert bob.selected() == ROOM
         bob.see("Chervil", left=440)
         print("PASS: both hover shortcuts opened their own menu. Muting the DM kept the workshop and its draft open.", flush=True)
         muted = send("Silent", True)
-        until("mute menu closed", lambda: "Back to room menu" not in json.loads(bob.accessible_controls()))
+        until("mute menu closed", lambda: "Mute room" not in json.loads(bob.accessible_controls()))
         def select_dm():
             if bob.selected() == dm:
                 return True
@@ -5104,6 +5109,16 @@ with ExitStack() as cleanup:
             focus_key("shift+Tab", "More Options: Encrypted workshop")
             focus_key("shift+Tab", "Encrypted workshop")
             print("PASS: Tab and Shift+Tab reached both room actions and returned to the focused row.", flush=True)
+            focus_key("Tab", "More Options: Encrypted workshop")
+            focus_key("Tab", "Notification options: Encrypted workshop")
+            focus_key("Return", "Match default settings")
+            focus_key("Up", "Mute room")
+            focus_key("Home", "Match default settings")
+            focus_key("Down", "All messages")
+            focus_key("End", "Mute room")
+            focus_key("Escape", "Encrypted workshop")
+            assert "Mute room" not in json.loads(alice.accessible_controls())
+            print("PASS: Return opened notification choices, arrows wrapped and Escape returned to the room row.", flush=True)
             labels = {"Encrypted": "Encrypted workshop", "Outside": "Outside space",
                       "Meadow": "Meadow", "Invitation": "Invitation to Workshop invitation"}
             for key, i in [("Home", 0), ("Down", 1), ("Up", 0), ("End", -1)]:
