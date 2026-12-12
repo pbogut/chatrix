@@ -294,11 +294,11 @@ def capture_chatrix(app, output, until):
                 else:
                     assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
             assert app.button_bounds("Account menu") == [18, 12, 36, 36]
+            rail_ink = (128,137,148) if theme == "dark" else (101,109,119)
             for label, top in (("Thread activity centre", 652), ("Quick settings", 696)):
                 x, y, w, h = app.button_bounds(label)
                 assert (x, y, w, h) == (18, top, 32, 32), (label, x, y, w, h)
-                color = (163,170,178) if theme == "dark" else (81,89,99)
-                until("visible rail icon: " + label, lambda: app.color_area(color, f"{w}x{h}+{x}+{y}") > 60)
+                until("visible rail icon: " + label, lambda: app.color_area(rail_ink, f"{w}x{h}+{x}+{y}") > 60)
             x, y, w, h = app.button_bounds("Create space")
             assert (x, w, h) == (14, 40, 40), (x, y, w, h)
             add_top = y
@@ -317,8 +317,9 @@ def capture_chatrix(app, output, until):
                 raise
             x, y, w, h = app.button_bounds("Home")
             assert (x, y, w, h) == (12, 64, 44, 48), (x, y, w, h)
-            home_color = (163,170,178) if theme == "dark" else (81,89,99)
-            until("visible Home icon", lambda: app.color_area(home_color, f"18x18+{x+13}+{y+15}") > 60)
+            until("visible Home icon", lambda: app.color_area(rail_ink, f"18x18+{x+13}+{y+15}") > 60)
+            tile = (29,30,35) if theme == "dark" else (240,242,245)
+            until("Home tile", lambda: app.color_area(tile, "32x32+18+72") > 600)
             count = 2 if theme == "dark" and view == "home" else 1
             label = f"Home: {count} notifications, mentions or invitations. Open first unread room"
             bx, by, bw, bh = app.button_bounds(label)

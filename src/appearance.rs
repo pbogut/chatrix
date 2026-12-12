@@ -136,6 +136,11 @@ impl CustomTheme {
                 "--cpd-color-bg-canvas-default",
             ),
             ("rail", "sidebar-color", "--cpd-color-bg-canvas-default"),
+            (
+                "railTile",
+                "roomlist-highlights-color",
+                "--cpd-color-alpha-gray-300",
+            ),
             ("text", "timeline-text-color", "--cpd-color-text-primary"),
             ("link", "link-color", "--cpd-color-text-link-external"),
             (
@@ -1133,6 +1138,14 @@ impl Appearance {
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
         colors["rail"] = colors["panel"].clone();
+        colors["railTile"] = if dark {
+            "#1d1e23"
+        } else if *theme == Theme::HighContrast {
+            "#e1e6ec"
+        } else {
+            "#f0f2f5"
+        }
+        .into();
         colors["link"] = if dark { "#7aacf4" } else { "#064ab1" }.into();
         colors["readMarker"] = if dark {
             "#007a62"

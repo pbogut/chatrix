@@ -4460,7 +4460,7 @@ with ExitStack() as cleanup:
         alice.type_message("QuickDraft", left=440)
         x, y, w, h = alice.button_bounds("Quick settings")
         gear = f"{w}x{h}+{x}+{y}"
-        until("dark theme settings gear", lambda: alice.color_area((163,170,178), gear) > 80)
+        until("dark theme settings gear", lambda: alice.color_area((128,137,148), gear) > 80)
         quick_theme("Dark", "Light")
         until("quick settings repainted the rail", lambda: alice.corner() == "ffffff")
         until("light accent on the same link", lambda: link_ink((0,118,96)))
@@ -4468,7 +4468,7 @@ with ExitStack() as cleanup:
         x, y, w, h = alice.button_bounds("Quick settings")
         assert (w, h) == (32, 32)
         alice.xdo("mousemove", "--window", alice.window, 400, 400)
-        until("light theme settings gear", lambda: alice.color_area((81,89,99), gear) > 80)
+        until("light theme settings gear", lambda: alice.color_area((101,109,119), gear) > 80)
         alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
         alice.press_button("All settings")
         alice.press_button("Appearance")
@@ -6126,7 +6126,7 @@ with ExitStack() as cleanup:
                 x, y, w, h = alice.button_bounds(name)
                 assert (w, h) == (44, 48), (name, w, h)
                 until(name + " visible icon", lambda:
-                      alice.color_area((163, 170, 178), f"18x18+{x+13}+{y+15}") > 15)
+                      alice.color_area((128, 137, 148), f"18x18+{x+13}+{y+15}") > 15)
                 return x, y
 
             try:

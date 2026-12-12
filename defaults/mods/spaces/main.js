@@ -41,7 +41,7 @@ export default class Spaces extends View {
         this.quickOpen = open; this.themeList = false; this.themeError = ""; cx.notify();
       })
       .trigger(Button.new("settings").accessibility_label(t("Quick settings")).tooltip(t("Quick settings"))
-        .h(32).rounded(8).items_center().text_color(colors.muted).cursor_pointer()
+        .h(32).rounded(8).items_center().text_color(colors.listMuted).cursor_pointer()
         .when(!expanded, el => el.w(32).justify_center())
         .when(expanded, el => el.px(8).gap(14).text_size(16 + fontDelta))
         .hover(el => el.bg(colors.selected).text_color(colors.text))
@@ -182,7 +182,7 @@ export default class Spaces extends View {
     return Popover.new("thread-activity").anchor("bottom_left").open(!!this.threads)
       .on_open_change((open, cx) => { this.threads = open; cx.notify(); })
       .trigger(Button.new("threads").accessibility_label(label).tooltip("Threads")
-        .h(32).rounded(8).items_center().text_color(colors.muted).cursor_pointer()
+        .h(32).rounded(8).items_center().text_color(colors.listMuted).cursor_pointer()
         .when(!expanded, el => el.w(32).justify_center())
         .when(expanded, el => el.px(8).gap(14).text_size(16 + fontDelta))
         .hover(el => el.bg(colors.selected).text_color(colors.text))
@@ -387,7 +387,7 @@ export default class Spaces extends View {
                 .when(icon, el => el.child(div().w(expanded ? size : 40).h(expanded ? size : 40).flex_none()
                  .rounded(12).p(expanded ? 0 : 4)
                  .when(!expanded && s.id === active, box => box.border(3).border_color(colors.text).p(1))
-                 .child(groupIcon ? div().w(32).h(32).rounded(8).p(7).bg(colors.field).text_color(colors.muted)
+                 .child(groupIcon ? div().w(32).h(32).rounded(8).p(7).bg(colors.railTile).text_color(colors.listMuted)
                     .child(svg("shipped/icons/" + groupIcon + ".svg").w(18).h(18)) : avatar(s.avatar, s.name, s.id, size, true))))
                .when(!icon || expanded, el => el.child(div().truncate().child(s.name)));
               const indent = expanded ? Math.min(path.length - 1, 4) * 8 : 0;
