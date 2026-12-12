@@ -308,7 +308,7 @@ export default class Timeline extends View {
     });
     this.input.on("submit", (_, cx) => this.submit(cx));
     this.reactionPicker = new ReactionPicker(cx);
-    this.toolFocus = new MessageToolFocus(cx);
+    this.toolFocus = new MessageToolFocus(cx, "RoomMessageOptions");
     this.reactionChoices = new EmojiChoices((emoji, cx) => {
       if (this.mode === "React" && !this.busy) { this.input.set_value(emoji); this.submit(cx); }
     }, cx);
@@ -765,7 +765,7 @@ export default class Timeline extends View {
     const noticeHeight = Math.max(14, Math.round(16 * (13 + fontDelta) / 13));
     // At small text sizes the 30 px picture still needs the full sender row.
     const senderHeight = Math.max(26, Math.round(20 * (15 + fontDelta) / 15) + 6);
-    const toolRow = this.toolFocus.target(this.hoveredRow, this.focusedRow);
+    const toolRow = this.target && this.mode === "Options" ? this.target : this.toolFocus.target(this.hoveredRow, this.focusedRow);
     const row = position => {
       const index = itemAt(position);
       const action = group?.actions.get(index);
@@ -859,7 +859,8 @@ export default class Timeline extends View {
         || hovered || this.focusedRow === r.id || this.target === r.id;
       const bodyTop = grouped ? 0 : 18 + senderHeight;
       const tools = toolRow === r.id
-        && (r.message || r.poll) && (r.eventId || r.status) && !this.target && !this.reactionPicker.target && !isGuest() && permissions();
+        && (r.message || r.poll) && (r.eventId || r.status) && (!this.target || this.mode === "Options")
+        && !this.reactionPicker.target && !isGuest() && permissions();
       const withTools = line => line.relative().child(messageTools(r, tools, false, colors, t, this.toolFocus)
         .when(wideGroup, bar => bar.right(showReadReceipts ? 112 : 32).top(bodyTop - 48)));
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
@@ -970,7 +971,19 @@ export default class Timeline extends View {
     const picker = this.reactionPicker.target && this.reactionPicker.render(
       pickerIndex === null ? null : timelineItem(pickerIndex), permissions(), colors);
     const index = this.target ? timelineIndex(this.target) : null;
-    const target = index === null ? null : timelineItem(index);
+    let target = index === null ? null : timelineItem(index);
+    if (this.mode === "Options" && this.target && (target?.eventId !== this.eventId ||
+        !messageActions(target, permissions(), false).includes("Options"))) this.target = target = null;
+    const options = target && this.mode === "Options" && this.toolFocus.options(
+      this.optionAnchor, target, permissions(), null, prefs, t, {
+        close: (cx, restore) => {
+          if (restore) this.focusedRow = target.id;
+          this.target = null;
+          cx.notify();
+        },
+        run: markerAction,
+        prompt: (name, cx) => { this.target = target.id; this.choose(target, name, cx); },
+      });
     const receiptIndex = showReadReceipts && this.receiptRow ? timelineIndex(this.receiptRow) : null;
     const receiptEvent = receiptIndex === null ? null : timelineItem(receiptIndex);
     if (!receiptEvent?.readReceipts.length) this.receiptRow = null;
@@ -1060,7 +1073,10 @@ export default class Timeline extends View {
                       return;
                     }
                     this.selection = null; this.canQuote = false; this.target = key;
-                    this.choose(item, name === "Options" ? "" : name === "Reply in thread" ? "Thread" : name, cx);
+                    if (name === "Options") {
+                      this.mode = name; this.eventId = item.eventId;
+                      this.optionAnchor = this.toolFocus.openOptions(bounds, cx);
+                    } else this.choose(item, name === "Reply in thread" ? "Thread" : name, cx);
                     return;
                   }
                   if (id.startsWith("open-thread:")) {
@@ -1232,7 +1248,7 @@ export default class Timeline extends View {
           }))
           .child(Button.new("discard-edit").accessibility_label("Discard edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))
           .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
-       .when(!!target, el => el.child(this.actions(target, colors, t)))
+       .when(!!target, el => el.child(options || this.actions(target, colors, t)))
        .when(!!picker, el => el.child(picker))
        .when(!!this.receiptRow, el => el.child(receiptPanel(receiptEvent, member, colors, fontDelta, t, closeReceipts)));
   }

@@ -173,7 +173,8 @@ def run(alice, bob, until, server):
         return json.loads(subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
             "import json,sqlite3; print(json.dumps(sqlite3.connect('/data/homeserver.db').execute("
             "'SELECT event_id,user_id,reason FROM event_reports ORDER BY id').fetchall()))"]))
-    thread_menu("Report")
+    toolbar("fern", "Options", thread=True)
+    alice.press_button("Report")
     alice.see("incident", left=800)
     alice.press_button("Ignore sender: off")
     close_thread_prompt("Cancel thread Report")
@@ -273,7 +274,8 @@ def run(alice, bob, until, server):
     alice.xdo("key", "ctrl+a", "BackSpace")
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: Add reaction opened on the reply. Searching and pressing Enter added Alice's thumbs up beside Bob's.", flush=True)
-    thread_menu("View source")
+    toolbar("fern", "Options", thread=True)
+    alice.press_button("View source")
     alice.press_button("Copy event ID")
     until("copied reply ID", lambda: clipboard() == reply_id)
     alice.press_button("Copy thread root ID")

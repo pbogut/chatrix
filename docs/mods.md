@@ -37,6 +37,8 @@ Pass `true` as the second argument to `item_hover_action` to keep the toolbar be
 
 To anchor a popup to a button in a virtual row, use `.item_action(key, true)`. The list's `.on_item_click((key, cx, bounds) => …)` receives the button's `x`, `y`, `width` and `height` in window coordinates, including when activated by keyboard. Save those bounds and render the popup outside the row. Ordinary row clicks and actions without the second argument omit `bounds`.
 
+The room and thread Options menus keep the toolbar on the original row while focus moves into the popup. On Escape, restore the row key as well as the button's focus handle. Otherwise a pointer outside the list can leave the next render without a toolbar to focus.
+
 Use `.item_secondary_action(key, true)` on a button to handle a right press through the same list callback. The press stops at the button. Right-clicking elsewhere still calls `on_item_secondary_click` on the row. The second argument is optional and requests the same bounds as `item_action`.
 
 An inline `svg()` without its own `text_color` follows the current text color of its parent, including hover and focus styles. For example, the reactions strip reserves the space for Add reaction, then changes the icon from transparent to the secondary text color on hover.

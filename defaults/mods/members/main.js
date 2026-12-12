@@ -76,7 +76,7 @@ export default class Members extends View {
     this.mentions = new MentionCompletion(this.reply, cx);
     this.emoji = new EmojiPicker(this.reply, cx);
     this.reactionPicker = new ReactionPicker(cx);
-    this.toolFocus = new MessageToolFocus(cx);
+    this.toolFocus = new MessageToolFocus(cx, "ThreadMessageOptions");
     this.reactions = new EmojiChoices((emoji, cx) => {
       const menu = this.threadMenu;
       if (!menu?.reacting || this.busy) return;
@@ -560,7 +560,7 @@ export default class Members extends View {
         const lineHeight = Math.round(22 * bodySize / 15);
         const clockSize = Math.max(9, Math.round(10 * (16 + fontDelta) / 16));
         const sideClock = modern && clockSize * (prefs.twelveHour ? 4.4 : 3) <= 48;
-        const toolRow = this.toolFocus.target(this.hoveredReply, this.focusedReply);
+        const toolRow = this.threadMenu?.anchor ? this.threadMenu.key : this.toolFocus.target(this.hoveredReply, this.focusedReply);
         const reveal = this.revealReply ? rows.findIndex(row => row.id === this.revealReply) : -1;
         const scrollTo = this.threadEdge === "first" ? 0 : this.threadEdge === "last" || revealEnd ? rows.length : reveal >= 0 ? reveal : null;
         this.threadEdge = this.revealReply = null;
@@ -580,7 +580,9 @@ export default class Members extends View {
         if (this.threadMenu?.prompt === "Vote" && !room.canVote) this.threadMenu = null;
         const picker = this.reactionPicker.target && this.reactionPicker.render(
           rows.find(row => row.id === this.reactionPicker.target), room, colors);
-        const target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
+        let target = this.threadMenu && rows.find(row => row.id === this.threadMenu.key);
+        if (this.threadMenu?.anchor && (target?.eventId !== this.threadMenu.eventId ||
+            !messageActions(target, room, true).includes("Options"))) this.threadMenu = target = null;
         const member = id => people.find(m => m.id === id);
         const readers = prefs.showReadReceipts && !target && !picker && this.receiptRow
           && rows.find(row => row.id === this.receiptRow && !row.hiddenByPolicy && row.readReceipts.length);
@@ -627,6 +629,19 @@ export default class Members extends View {
             }
             cx.notify();
         };
+        const options = this.threadMenu?.anchor && this.toolFocus.options(
+          this.threadMenu.anchor, target, room, thread.root, prefs, t, {
+            close: (cx, restore) => {
+              if (restore) this.focusedReply = target.id;
+              this.threadMenu = null;
+              cx.notify();
+            },
+            run: (cx, action) => this.run(cx, action),
+            prompt: (name, cx) => {
+              this.threadMenu = {root:thread.root, key:target.id};
+              promptFor(target, name, name === "End poll" ? undefined : "", cx);
+            },
+          });
         const openPrompt = (label, text) => Button.new("thread-" + label).accessibility_label(label)
           .p(6).cursor_pointer().child(label).on_click((_, cx) => promptFor(target, label, text, cx));
         const menuAction = (label, action, accessible = label) => Button.new("thread-" + label).accessibility_label(accessible)
@@ -664,7 +679,7 @@ export default class Members extends View {
            const showTime = timestamps || layout === "irc" || i === rows.length - 1
              || hovered || this.focusedReply === row.id || target?.id === row.id;
            const tools = toolRow === row.id
-             && (row.message || row.poll) && (row.eventId || row.status) && !row.hiddenByPolicy && !this.threadMenu && !picker;
+             && (row.message || row.poll) && (row.eventId || row.status) && !row.hiddenByPolicy && (!this.threadMenu || !!options) && !picker;
            const clock = showTime && eventClock(row, sideClock ? clockSize : 12 + fontDelta, colors, t);
            const receipt = prefs.showReadReceipts && !row.hiddenByPolicy && row.readReceipts.length
              ? receiptButton(row, member, colors, t).disabled(!!target || !!picker) : null;
@@ -743,8 +758,10 @@ export default class Members extends View {
                    const action = immediateAction(row, room.id, name);
                    if (action) return this.run(cx, action);
                    this.threadMenu = {root:thread.root, key:id};
-                   if (name === "Options") cx.notify();
-                   else promptFor(row, name, name === "Edit" ? row.body : undefined, cx);
+                   if (name === "Options") {
+                     this.threadMenu.eventId = row.eventId;
+                     this.threadMenu.anchor = this.toolFocus.openOptions(bounds, cx);
+                   } else promptFor(row, name, name === "Edit" ? row.body : undefined, cx);
                    return;
                  }
                  if (key.startsWith("add-reaction:")) {
@@ -864,7 +881,8 @@ export default class Members extends View {
            .when(!!target && this.threadMenu.reacting, el => el.child(v_flex().gap(4)
             .child(this.reactions.render(colors, target.ownReactions, room.canRedactOwn))
             .child(menuAction("Cancel", () => {}, "Close thread reactions"))))
-            .when(!!target && !prompt && !this.threadMenu.reacting, el => el.child(h_flex().flex_wrap().gap(4)
+            .when(!!options, el => el.child(options))
+            .when(!!target && !options && !prompt && !this.threadMenu.reacting, el => el.child(h_flex().flex_wrap().gap(4)
              .when(target.failedReactionCount > 0, bar => bar.child(menuAction(`Resend ${target.failedReactionCount} reaction(s)`,
                () => retryReactions(room.id, target.id))))
             .when(!target.eventId && target.status.startsWith("Failed:"), bar => bar.child(menuAction("Retry",

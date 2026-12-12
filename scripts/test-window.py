@@ -1914,6 +1914,16 @@ with ExitStack() as cleanup:
                   in json.loads(bob.accessible_controls("--status")))
             assert "Send message" not in json.loads(bob.accessible_controls())
             bob.xdo("key", "Return")
+            bob.button_bounds("Forward")
+            assert {"Reply", "Reply in thread", "Remove", "Copy link"}.isdisjoint(json.loads(bob.accessible_controls()))
+            bob.xdo("key", "Escape")
+            until("Options focus restored", lambda: "Options" in json.loads(bob.accessible_controls("--focused")))
+            bob.xdo("key", "Return")
+            until("first option focused", lambda: "Forward" in json.loads(bob.accessible_controls("--focused")))
+            bob.xdo("key", "Tab")
+            until("Tab returned to the toolbar", lambda: "Options" in json.loads(bob.accessible_controls("--focused")))
+            peony = bob.see("Peony", left=440, right=800)
+            bob.xdo("mousemove", "--window", bob.window, int(peony["left"]) + 4, int(peony["top"]) + 4, "click", 3)
             bob.button_bounds("Copy link")
             assert {"Reply", "Reply in thread"}.isdisjoint(json.loads(bob.accessible_controls()))
             state(alice, ROOM, "m.room.power_levels", original)
@@ -4832,9 +4842,15 @@ with ExitStack() as cleanup:
         assert all(w == h == 28 and 82 <= x <= 612 for x, _, w, h in controls), controls
         x, y, _, _ = controls[-1]
         alice.xdo("mousemove", "--window", alice.window, x + 14, y + 14, "click", 1)
-        alice.button_bounds("Copy link")
-        alice.press_button("Close")
-        until("narrow Options closed", lambda: "Copy link" not in json.loads(alice.accessible_controls()))
+        left, top, width, height = alice.button_bounds("Forward")
+        assert abs(left + width - (x + 28 - 16)) <= 2 and 38 <= height <= 39, (left, top, width, height)
+        assert "Copy link" not in json.loads(alice.accessible_controls())
+        assert int(alice.see("Hourglass", left=82, right=440)["top"]) == int(narrow["top"])
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/narrow-message-options.png")
+        # Dismissing Options over the room picture must not open settings.
+        alice.xdo("mousemove", "--window", alice.window, 120, 34, "click", 1)
+        until("narrow Options closed", lambda: "Forward" not in json.loads(alice.accessible_controls()))
+        alice.button_bounds("Room info")
         alice.xdo("mousemove", "--window", alice.window, 1, 1, "windowsize", alice.window, 1120, 740)
         alice.open_room_people()
         until("message positions restored", lambda: message_positions(alice) == normal)
@@ -7176,9 +7192,17 @@ with ExitStack() as cleanup:
             alice.xdo("mousemove", "--window", alice.window, x - 30, y + h // 2)
             x, y, w, h = alice.button_bounds("Options", 800, 1120)
             alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
-            alice.button_bounds("View in room", 800, 1120)
+            items = [alice.button_bounds(label, 800, 1040) for label in
+                     ("View in room", "Forward", "Share", "Report", "View source", "Remove")]
             alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-root-menu.png")
-            alice.press_button("View in room")
+            print("Chatrix thread root menu:", (x, y, w, h), items, flush=True)
+            assert all(abs(left + width - (x + w - 17)) <= 2 and 38 <= height <= 39
+                       for left, top, width, height in items)
+            assert all(38 <= b[1] - a[1] <= 40 for a, b in zip(items, items[1:]))
+            assert abs(items[-1][1] + items[-1][3] - y) <= 2
+            assert alice.edit_marker(800, 1120)[1] > y + h
+            left, top, width, height = items[0]
+            alice.xdo("mousemove", "--window", alice.window, left + width // 2, top + height // 2, "click", 1)
             def birch_highlighted():
                 _, y, _, _ = alice.edit_marker(440, 800)
                 return alice.color_area((38, 40, 45), f"60x10+665+{y}") > 500
@@ -7206,10 +7230,15 @@ with ExitStack() as cleanup:
             alice.see("Blossom", left=800)
             row = alice.see("Branch", left=800)
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
-                      int(row["top"]) + 4, "click", 3)
-            alice.button_bounds("Forward", 800, 1120)
-            assert "View in room" not in json.loads(alice.accessible_controls())
-            alice.press_button("Forward")
+                      int(row["top"]) + 4)
+            x, y, w, h = alice.button_bounds("Options", 800, 1120)
+            alice.xdo("mousemove", "--window", alice.window, x + w//2, y + h//2, "click", 1)
+            x, y, w, h = alice.button_bounds("Forward", 800, 1120)
+            controls = set(json.loads(alice.accessible_controls()))
+            assert {"Share", "View source", "Remove"} <= controls
+            assert {"View in room", "Report", "Copy link"}.isdisjoint(controls)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-reply-menu.png")
+            alice.xdo("mousemove", "--window", alice.window, x + w//2, y + h//2, "click", 1)
             close = alice.button_bounds("Close Forward")
             send = alice.button_bounds("Send: Encrypted workshop")
             print("Chatrix Forward close and first Send:", close, send, flush=True)

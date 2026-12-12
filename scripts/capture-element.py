@@ -219,9 +219,14 @@ def exchange_messages(page, output):
         trigger.click()
         page.get_by_text("Forward", exact=True).last.wait_for()
         menu = page.locator(".mx_MessageContextMenu")
-        print("Element thread message menu:", word, trigger_box, menu.bounding_box(),
-              menu.get_by_role("menuitem").evaluate_all(
-                  "items => items.map(i => [i.innerText, i.offsetWidth, i.offsetHeight])"), flush=True)
+        box = menu.bounding_box()
+        items = menu.get_by_role("menuitem").evaluate_all("items => items.map(i => [i.innerText, i.offsetWidth, i.offsetHeight])")
+        print("Element thread message menu:", word, trigger_box, box, items, flush=True)
+        assert abs(box["x"] + box["width"] - trigger_box["x"] - trigger_box["width"] + 17) < 1
+        assert abs(box["y"] + box["height"] - trigger_box["y"] + 1) < 1
+        assert all(h == 39 for _, _, h in items), items
+        assert [name for name, _, _ in items] == (["View in room", "Forward", "Share", "View source", "Remove"]
+                                                 if word == "Birch" else ["Forward", "Share", "Report", "View source"])
         view = page.get_by_text("View in room", exact=True)
         if word == "Birch":
             expect(view).to_be_visible()

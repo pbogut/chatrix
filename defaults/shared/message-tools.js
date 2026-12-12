@@ -1,7 +1,10 @@
-import { svg } from "gpui-kit";
-import { Button, h_flex } from "gpui-base";
-import { cancelMessage, downloadAttachment, mediaPreviewVisible, retryMessage, setMediaPreview } from "chatrix";
+import { div, svg } from "gpui-kit";
+import { Button, Popup, ScrollHandle, h_flex, v_flex } from "gpui-base";
+import { cancelMessage, downloadAttachment, mediaPreviewVisible, retryMessage, setMediaPreview,
+  hasWidgetPanel, roomWidgets, linkPreviews, setLinkPreviewsHidden, openForward,
+  openMessageShare, openMessageSource, openTimelineEvent, retryReactions } from "chatrix";
 import { reactionButtons } from "./emoji.js";
+import { mapUrl } from "./share.js";
 
 const icons = {
   React:"reaction-add", Reply:"reply", "Reply in thread":"threads", Edit:"edit",
@@ -58,8 +61,71 @@ export function messageActions(row, room, inThread) {
 }
 
 export class MessageToolFocus {
-  constructor(cx) {
+  constructor(cx, context) {
+    this.context = context;
+    cx.bind_keys(["escape", "tab", "shift-tab"].map(keystroke =>
+      ({keystroke, action:"close-message-options", context})));
     this.handles = new Map(Object.keys(icons).map(name => [name, cx.focus_handle()]));
+    this.items = Array.from({length:12}, () => cx.focus_handle());
+    this.scroll = ScrollHandle.new();
+  }
+  openOptions(bounds, cx) {
+    this.items[0].focus();
+    this.scroll.scroll_to_item(0);
+    cx.notify();
+    return bounds;
+  }
+  options(anchor, row, room, thread, prefs, t, {close, run, prompt}) {
+    const {colors, fontDelta} = prefs;
+    const {id, eventId} = row;
+    const mayRemove = row.own ? room.canRedactOwn : room.canRedactOthers;
+    const actions = [];
+    if (thread === eventId && (!hasWidgetPanel() || !roomWidgets()?.maximised))
+      actions.push(["View in room", "visible", cx => run(cx, () => openTimelineEvent(room.id, eventId))]);
+    if (row.location) actions.push(["Open in OpenStreetMap", "explore", cx => cx.open_url(mapUrl(row.location))]);
+    if (row.poll && !row.poll.ended && mayRemove) actions.push(["End poll", "poll-ended", cx => prompt("End poll", cx)]);
+    if (row.message) actions.push(["Forward", "forward", () => openForward(room.id, id)]);
+    actions.push(["Share", "share", cx => run(cx, () => openMessageShare(room.id, id))]);
+    if (!row.own) actions.push(["Report", "alert", cx => prompt("Report", cx)]);
+    if (row.externalUrl) actions.push(["Source URL", "permalink", cx => cx.open_url(row.externalUrl)]);
+    if (row.relatedEvent && prefs.developerMode)
+      actions.push(["View related event", "threads", cx => run(cx, () => openTimelineEvent(room.id, row.relatedEvent))]);
+    if (row.hasPreviewLinks && linkPreviews(room.id, eventId, false, thread)?.hidden)
+      actions.push(["Unhide preview", "visible", cx => run(cx, () => setLinkPreviewsHidden(room.id, eventId, false, thread))]);
+    actions.push(["View source", "format-code", cx => run(cx, () => openMessageSource(room.id, id))]);
+    if (row.failedReactionCount)
+      actions.push([t("Resend {count} reaction(s)", {count:row.failedReactionCount}), "retry", cx => run(cx, () => retryReactions(room.id, id))]);
+    if (mayRemove) actions.push(["Remove", "delete", cx => prompt("Remove", cx)]);
+
+    const {x, y, width, height} = anchor;
+    const below = y + height < window.viewport_size().height / 2;
+    const menu = v_flex().id("options-list").min_w(148).max_h(window.viewport_size().height - 20)
+      .overflow_y_scroll().track_scroll(this.scroll)
+      .rounded(12).shadow_lg().bg(colors.panel).text_color(colors.text).border(1).border_color(colors.border)
+      .on_mouse_down_out((_, cx) => { cx.stop_propagation(); close(cx); })
+      .key_context(this.context).on_action("close-message-options", (_, cx) => {
+        close(cx, true);
+        this.handles.get("Options").focus();
+      })
+      .on_key_down(({key}, cx) => {
+        if (!["up", "down", "home", "end"].includes(key)) return;
+        const n = actions.length, current = this.items.findIndex(item => item.is_focused());
+        const index = key === "home" ? 0 : key === "end" ? n - 1 : (current + (key === "up" ? -1 : 1) + n) % n;
+        this.items[index].focus();
+        this.scroll.scroll_to_item(index);
+        cx.notify();
+        cx.stop_propagation();
+      })
+      .children(actions.map(([label, icon, action], i) => Button.new(label).accessibility_label(t(label))
+        .track_focus(this.items[i]).flex_none().cursor_pointer().justify_start().pl(12).pr(16).gap(14)
+        .min_h(38.5 + fontDelta * 1.5).text_size(15 + fontDelta)
+        .when(!i, b => b.rounded_t(11)).when(i === actions.length - 1, b => b.rounded_b(11))
+        .when(icon === "delete", b => b.border_t(1).border_color(colors.border).text_color(colors.critical))
+        .hover(b => b.bg(colors.field)).focus(b => b.bg(colors.selected))
+        .on_click((_, cx) => { close(cx); action(cx); })
+        .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16)).child(t(label))));
+    return Popup.new("message-options", div()).absolute().anchor(below ? "top_right" : "bottom_right")
+      .anchor_position(x + width - 16, below ? y + height : y).content(menu);
   }
   current() {
     for (const [name, handle] of this.handles) if (handle.is_focused()) return name;
@@ -89,7 +155,7 @@ export function messageTools(row, room, inThread, colors, t, focus) {
       const label = t(name);
       const key = name === "React" ? "add-reaction:" + row.id :
         "message-tool:" + JSON.stringify([row.id, name]);
-      return Button.new(name).item_action(key, name === "React")
+      return Button.new(name).item_action(key, name === "React" || name === "Options")
         .track_focus(focus.handles.get(name)).tab_stop(name === stop)
         .item_key_action("left", "tool-focus:" + actions.at(i - 1))
         .item_key_action("right", "tool-focus:" + actions[(i + 1) % actions.length])

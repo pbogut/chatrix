@@ -84,7 +84,7 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 `--recent-emoji` found React, Reply, Reply in thread, Pin and Options on Aster in both clients. Element's bar measured 180 × 36 px. Chatrix's 28 px buttons started at x=616, 652, 688, 724 and 760, with 4 px on each end. `--send-timing` clicked both reply actions above Marigold and checked the two different Matrix relations.
 
-`--timestamps` tabbed from the earlier sender to React without moving either message. Focusing Room info hid the bar. In `--roles`, restricting `m.room.encrypted` removed both reply buttons from Bob's toolbar while React stayed available. Enter opened Options and restoring permission brought both replies back in the open menu.
+`--timestamps` tabbed from the earlier sender to React without moving either message. Focusing Room info hid the bar. In `--roles`, restricting `m.room.encrypted` removed both reply buttons from Bob's toolbar while React stayed available. Enter opened Options. Restoring permission brought both replies back in the open right-click menu.
 
 `--message-selection` pinned, unpinned and reacted to Green fern leaf from its thread toolbar. Reply sent Woodland with Willow as the thread root and Green fern leaf as the direct reply target. RoomDraft and NextReply stayed in their composers. `--edit-keys` walked the room and thread edits independently and delivered one replacement in each.
 
@@ -136,7 +136,7 @@ The pin panel opens edit history without loading the surrounding messages. `--pi
 
 `--timestamps` checked one tab stop for Message Actions, wrapping arrows, Home and End. In `--edit-keys`, Enter on Edit opened Cedar in the thread. Escape returned to ThreadDraft. `--recent-emoji` moved the pointer through the gap left of React and opened the original message's picker. In `--send-scroll`, the wheel over Options scrolled the thread.
 
-`--send-scroll` found Options at y=102 on Alder, 16 px below the top of the list. Copy link returned Alder's event ID. The first visible thread reply kept Options at y=88 and accepted Home, End and Enter after the pointer left. `--timestamps` opened Options at 640 × 740 with all six actions visible.
+Options opens above or below the button, with its right edge inset 16 px. The popup leaves the message in place. `--send-scroll` opens Share and copies the first visible room message's permalink. The first visible thread reply keeps Options at y=88 and accepts Home, End and Enter after the pointer leaves. `--timestamps` opens Options at 640 × 740 with all six toolbar actions visible.
 
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
