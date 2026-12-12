@@ -2,12 +2,22 @@
 import json
 import os
 import subprocess
-from urllib.parse import quote
+from threading import Event
+from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
+from room_loading_journey import matrix_proxy
 from session_record_journey import account_data
 
 
-def run(app, server, until):
+def run(app, server, until, cleanup):
+    pending, release = Event(), Event()
+    held = None
+    def intercept(path, body):
+        if held and unquote(path).endswith("/event/" + held):
+            pending.set()
+            assert release.wait(45)
+    app.login(server=matrix_proxy(server, cleanup, intercept))
+    cleanup.callback(release.set)
     app.click("DM", left=70, right=438)
     app.see("Welcome", left=440)
     app.type_message("PinDraft")
@@ -348,3 +358,28 @@ def run(app, server, until):
     until("Zinnia entered the first 100", lambda: banner("Zinnia") and seen()["event_ids"] == ids[1:] + [extra])
     app.see("PinDraft", left=440, right=800)
     print("PASS: the panel counted the first 100 IDs including a missing pin. Changing ID 101 invalidated Unpin all. Removing Juniper brought Zinnia into the banner and read list.", flush=True)
+
+    app.press_button("Close list")
+    app.all_rooms()
+    app.press_button("Outside space")
+    app.see("Newest", left=440)
+    app.type_message("LoadDraft")
+    base = server + "/_matrix/client/v3/rooms/" + quote(app.selected(), safe="")
+    with urlopen(Request(base + "/messages?dir=b&limit=100", headers=headers)) as response:
+        archive = {e["content"].get("body"):e["event_id"] for e in json.load(response)["chunk"]}
+    held = archive["Beginning"]
+    pins(held)
+    until("fetch of the uncached first pin", pending.is_set)
+    app.press_button("Room info")
+    app.press_button("Pinned messages")
+    app.see("Loading", left=800)
+    pins(archive["Newest"])
+    until("replacement pin synced before the original fetch finished",
+          lambda: seen().get("event_ids") == [archive["Newest"]])
+    release.set()
+    until("replacement banner without a further pin change", lambda: banner("Newest"))
+    app.see("Newest", left=800)
+    assert "Beginning" not in app.accessible_controls("--text")
+    app.see("LoadDraft", left=440, right=800)
+    snapshot("pin-replaced-during-load")
+    print("PASS: while Beginning was still loading, Synapse replaced it with Newest. The open panel, banner and read IDs followed the new list and kept LoadDraft.", flush=True)

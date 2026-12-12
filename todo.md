@@ -116,6 +116,8 @@ The same journey forwarded Note.bin to Workshop DM and confirmed deletion of the
 
 Room, thread and pin panels share the poll card. `--polls` checked the 16 px gap between answers, a tie, a changed vote and the hidden poll's final tally in both panels. Granting pin permission while the thread menu was open enabled Pin. Keyboard Unpin removed the ended poll and left both drafts intact. The guest poll check opened registration on Enter and verified that the pin menu offered only View in timeline.
 
+`--pins` held the request for Beginning while the open list showed Loading. The room's read IDs changed to Newest before the request finished. Releasing it showed Newest in the panel and banner without another pin change. LoadDraft stayed in the composer.
+
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.
