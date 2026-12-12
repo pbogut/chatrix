@@ -861,6 +861,28 @@ impl Appearance {
         }
     }
 
+    fn irc_width(&self, room: &str) -> u16 {
+        self.irc_display_name_widths
+            .get(room)
+            .or_else(|| self.irc_display_name_widths.get(""))
+            .copied()
+            .unwrap_or(80)
+            .clamp(20, 600)
+    }
+
+    pub(crate) fn irc_width_setting(&self, room: Option<&str>) -> Value {
+        let mut scopes = vec!["device"];
+        if room.is_some() {
+            scopes.push("roomDevice");
+        }
+        serde_json::json!({
+            "type":"integer", "minimum":20, "maximum":600, "default":80, "scopes":scopes,
+            "device":self.irc_display_name_widths.get(""),
+            "roomDevice":room.and_then(|id| self.irc_display_name_widths.get(id)),
+            "global":self.irc_width(""), "effective":self.irc_width(room.unwrap_or_default()),
+        })
+    }
+
     pub fn presentation(
         &self,
         system_dark: bool,
@@ -895,8 +917,7 @@ impl Appearance {
         serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme == Theme::System,
             "dark":dark,"compact":self.compact && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),
-            "ircDisplayNameWidth":self.irc_display_name_widths.get(room)
-                .or_else(|| self.irc_display_name_widths.get("")).copied().unwrap_or(80).clamp(20, 600),
+            "ircDisplayNameWidth":self.irc_width(room),
             "imageSize":account.image_size.unwrap_or(defaults.image_size),"imageSizeInherited":account.image_size.is_none(),
             "timestamps":self.timestamps.or(account.timestamps).or(defaults.timestamps).unwrap_or(false),
             "twelveHour":self.twelve_hour(account, defaults),

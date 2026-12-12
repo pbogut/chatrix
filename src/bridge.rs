@@ -224,7 +224,7 @@ pub fn chat(
             } else {
                 None
             };
-            Ok(async move { execute(backend, Command::IrcDisplayNameWidth(room, width)).await })
+            Ok(async move { execute(backend, Command::IrcDisplayNameWidth { room, width, require_open: true }).await })
         })
         .async_function("setDeviceTheme", move |args| {
             let backend = themes.clone();
@@ -1912,6 +1912,13 @@ pub fn account(
                     password: if args.len() > 3 { Some(arg(3)?) } else { None } },
                 "changePassword" => Command::ChangePassword(arg(1)?, arg(2)?),
                 "appearance" => Command::Appearance(arg(1)?, arg(2)?),
+                "ircDisplayNameWidth" => Command::IrcDisplayNameWidth {
+                    room: arg(1)?,
+                    width: if args.len() > 2 {
+                        Some(u16::try_from(args.integer(2)?).map_err(|_| HostError::new("invalid sender width"))?)
+                    } else { None },
+                    require_open: false,
+                },
                 "accountPreference" => Command::AccountPreference(arg(1)?, arg(2)?),
                 "analyticsConsent" => Command::SetAnalyticsConsent {
                     device: arg(2)?, enabled: args.boolean(1)?, prompt: analytics_prompt,

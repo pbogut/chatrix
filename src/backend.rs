@@ -497,6 +497,9 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         );
         self.add_preview_settings(&mut settings, room);
+        settings["ircDisplayNameWidth"] = self.appearance.irc_width_setting(
+            room.filter(|id| self.rooms.iter().any(|r| r.id == *id)),
+        );
         settings
     }
 }
@@ -522,7 +525,7 @@ pub enum Command {
     DismissSessionReminder { device: String, reminder: SessionReminder, later: bool },
     OpenHome,
     PanelWidth(String, crate::config::PanelWidth),
-    IrcDisplayNameWidth(String, Option<u16>),
+    IrcDisplayNameWidth { room: String, width: Option<u16>, require_open: bool },
     ShowRoomPanel(Option<RoomPanel>),
     OpenRoomWidget(String, matrix_sdk::ruma::OwnedEventId),
     ReopenRoomPanel,
@@ -1972,9 +1975,13 @@ impl Actor {
         let client = &account.client;
         let record_search = matches!(&c, Command::SelectSearchResult(_));
         match c {
-            Command::IrcDisplayNameWidth(room, width) => {
+            Command::IrcDisplayNameWidth { room, width, require_open } => {
                 if !room.is_empty() {
-                    self.timeline(&room)?;
+                    if require_open {
+                        self.timeline(&room)?;
+                    } else {
+                        ensure!(client.get_room(&RoomId::parse(&room)?).is_some_and(|r| r.state() == matrix_sdk::RoomState::Joined), "join the room first");
+                    }
                 }
                 let settings = crate::appearance::Appearance::change_irc_width(&account.directory, room, width)?;
                 self.handle.edit(|s| s.appearance = settings);

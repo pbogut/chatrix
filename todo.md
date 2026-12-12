@@ -236,6 +236,8 @@ The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer
 
 `--timestamps` checks separate account and device controls for `alwaysShowTimestamps` and `showTwelveHourTimestamps`. The first device hid timestamps and kept its 12-hour override across restart while the second displayed 24-hour times. Resetting visibility kept the local clock. Resetting the clock through the explorer restored the account format, then clearing the account setting restored the deployment format. The draft survived.
 
+All five `--timestamps` checks pass. The explorer set `ircDisplayNameWidth` to 104 px on one device and 136 px for an unopened DM. After restart, resetting the DM and device moved the text back to the 104 px and 80 px columns. The workshop draft survived.
+
 `--element-emoji` measures sunflower pixels in a room and its open thread. After Element switched off big emoji, a Chatrix device override enlarged both without changing a second device. The override survived restart. Resetting it restored small emoji, and removing the account override restored the large glyphs in both clients. With `TextualBody.disableBigEmoji` set by deployment, explorer `true` enlarged the emoji and `null` restored the small size. `--settings-explorer` checks the inverse account value in both clients.
 
 `--typing` checks sending and displaying typing notices separately. Bob's local choices survived restart while his laptop followed the opposite account settings. Resetting each override restored the account choice and kept his draft. Explicit account switches beat deployment defaults. Clearing the overrides removed the active indicators. `--settings-explorer` checks both switches in Element and Chatrix, including inverse storage for sending.

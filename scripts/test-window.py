@@ -3920,8 +3920,10 @@ with ExitStack() as cleanup:
                     first, second = words["Timekeeper"], words["Hourglass"]
                     return int(first["left"]), int(second["top"]) - int(first["top"])
             return until("positions of the two timeline messages", positions)
-        normal = message_positions(alice)
+        # A pending message still has a status heading. Measure after delivery.
         laptop_normal = message_positions(laptop)
+        normal = until("sender and receiver show the same delivered spacing", lambda:
+                       pos if abs((pos := message_positions(alice))[1] - laptop_normal[1]) <= 1 else None)
         setting(alice, "Appearance", "Compact layout: off")
         compact = message_positions(alice)
         assert compact[0] < normal[0] and compact[1] < normal[1], (normal, compact)
@@ -3961,7 +3963,9 @@ with ExitStack() as cleanup:
         widened, y = sender_column(alice)
         assert abs(widened - initial - 48) <= 1, (widened, initial)
         assert sender_column(laptop)[0] == laptop_column
-        alice.xdo("mousemove", "--window", alice.window, widened - 4, y, "click", "--repeat", 2, 1)
+        # Move off the divider so its tooltip doesn't cover the measured text.
+        alice.xdo("mousemove", "--window", alice.window, widened - 4, y, "click", "--repeat", 2, 1,
+                  "mousemove", "--window", alice.window, 340, 400)
         until("reset room sender width", lambda: sender_column(alice)[0] == initial)
         laptop.open_settings()
         laptop.press_button("Appearance")
@@ -4039,6 +4043,54 @@ with ExitStack() as cleanup:
         alice.press_button("Back to chat")
         until("reset device inherits account layout", lambda: sender_column(alice)[0] == initial)
         print("PASS: timeline clock format and visibility follow deployment and account settings; device layout overrides reset", flush=True)
+        def width_explorer(dm=False):
+            if dm:
+                row = alice.see("DM", left=70, right=438)
+                alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+                alice.press_button("Developer tools for Workshop DM")
+            else:
+                alice.press_button("Quick settings")
+                alice.press_button("Developer tools")
+            alice.press_button("Settings explorer")
+            alice.press_button("ircDisplayNameWidth")
+            alice.button_bounds("Edit Room on this device")
+            assert "Edit Account" not in json.loads(alice.accessible_controls())
+        def width(scope, value, device, room):
+            alice.press_button("Edit " + scope)
+            alice.click("JSON", dy=34)
+            alice.xdo("key", "ctrl+a", "type", json.dumps(value))
+            alice.press_button("Save setting value")
+            if device is None:
+                alice.see("600")
+                alice.press_button("Cancel setting edit")
+            else:
+                until("global and room sender widths", lambda: {f"Value: {device}", f"Value in this room: {room}"}
+                      <= set(json.loads(alice.accessible_controls("--status"))))
+        width_explorer(dm=True)
+        width("Device", 19, None, None)
+        width("Device", 104, 104, 104)
+        width("Room on this device", 136, 104, 136)
+        alice.press_button("Close")
+        alice.see("IrcDraft", left=440)
+        assert abs(sender_column(alice)[0] - initial - 24) <= 1
+        alice.click("DM", left=70, right=438)
+        alice.button_bounds("Room info: Workshop DM")
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        assert abs(sender_column(alice)[0] - other_column - 56) <= 1
+        assert sender_column(laptop)[0] == laptop_column
+        width_explorer()
+        width("Room on this device", None, 104, 104)
+        alice.press_button("Close")
+        assert abs(sender_column(alice)[0] - other_column - 24) <= 1
+        width_explorer()
+        width("Device", None, 80, 80)
+        alice.press_button("Close")
+        assert abs(sender_column(alice)[0] - other_column) <= 1
+        alice.click("Encrypted", left=70, right=438)
+        alice.see("IrcDraft", left=440)
+        print("PASS: the explorer rejected 19 px, set 104 px for this device and 136 px for an unopened DM. Both survived restart. Null restored 104 then 80 px. The other device and workshop draft stayed intact.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--fonts"]:
         from font_journey import check_fonts

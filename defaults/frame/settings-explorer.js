@@ -10,6 +10,7 @@ const settings = [
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
   ["alwaysShowTimestamps", "alwaysShowTimestamps"],
   ["showTwelveHourTimestamps", "showTwelveHourTimestamps"],
+  ["ircDisplayNameWidth", "ircDisplayNameWidth"],
   ["MessageComposerInput.showPollsButton", "MessageComposerInput.showPollsButton"],
   ["MessageComposerInput.showStickersButton", "MessageComposerInput.showStickersButton"],
   ["MessageComposerInput.useMarkdown", "MessageComposerInput.useMarkdown"],
@@ -96,6 +97,10 @@ export class SettingsExplorer {
       try {
         if (name === "urlPreviewsEnabled" && scope === "roomDevice") {
           await perform("roomUrlPreviews", this.room, value);
+        } else if (name === "ircDisplayNameWidth") {
+          const room = scope === "roomDevice" ? this.room : "";
+          if (value === null) await perform(name, room);
+          else await perform(name, room, value);
         } else if (definition) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
         } else if (name === "Notifications.alwaysShowBadgeCounts") {

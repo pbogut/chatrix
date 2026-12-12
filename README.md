@@ -194,7 +194,7 @@ When your account provider supplies a management page, **Manage account** in the
 
 In **Settings > Appearance**, choose a text size to preview it and apply it to the open room. **Show advanced** lets you use an installed font family or switch between bundled and system emoji. These choices stay on this device.
 
-In the IRC layout, drag the divider between sender names and message text. Each room remembers its width on this device. Double-click the divider to restore the default.
+In the IRC layout, drag the divider between sender names and message text. Each room remembers its width on this device. Double-click to use the device default. In the settings explorer, set `ircDisplayNameWidth` to 20 through 600 pixels for this device or a single room. Enter `null` to remove that override. The built-in width is 80 pixels.
 
 **Preferences > Set timezone** changes the clocks and date dividers on this device. To share the zone with people who can read your Matrix profile, turn on **Publish timezone on public profile**. Turning it off removes the public timezone and keeps your local clock.
 
