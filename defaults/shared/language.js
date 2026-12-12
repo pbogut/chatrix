@@ -36,6 +36,7 @@ const polish = {
   "Move to":"Przenieś do",
   "Remove from section":"Usuń z sekcji",
   "Leave room":"Opuść pokój",
+  "Report room":"Zgłoś pokój",
   "Notification options":"Opcje powiadomień",
   "Match default settings":"Dopasuj do ustawień domyślnych",
   "All messages":"Wszystkie wiadomości",

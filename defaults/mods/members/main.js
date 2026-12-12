@@ -29,7 +29,7 @@ import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
-import { messageSpoilers, openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
+import { messageSpoilers, openImage, openRoomAvatar, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { members, invitedMembers, thirdPartyInvites, revokeThirdPartyInvite, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, unpinAllMessages, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, readThrough, connection,
@@ -1102,6 +1102,8 @@ export default class Members extends View {
       const entry = (id, name, action, trailing) => control(id, name, action).w_full().justify_start()
         .when(trailing !== undefined, el => el.child(div().flex_1()).child(div().text_color(colors.muted).child(String(trailing))));
       const section = () => v_flex().border_t(1).border_color(colors.border).py(8);
+      const picture = avatar(room.avatar, room.name, room.dmPartner || room.id, 80);
+      const pictureLabel = t("View room picture: {name}", {name:room.name});
       return root.gap(4)
         .child(h_flex().items_center().gap(8).border_b(1).border_color(colors.border).pb(12)
           .child(control("search-messages", "Search messages…", () => showRoomSearch(true))
@@ -1109,7 +1111,9 @@ export default class Members extends View {
           .child(control("close", t("Close"), () => closeRoomPanel())))
         .child(v_flex().id("room-info-" + room.id).flex_1().min_h(0).overflow_y_scrollbar()
           .child(v_flex().items_center().gap(8).py(16)
-            .child(avatar(room.avatar, room.name, room.dmPartner || room.id, 80))
+            .child(room.avatar ? Button.new("room-info-picture").accessibility_label(pictureLabel).tooltip(pictureLabel)
+              .w(80).h(80).rounded(40).cursor_pointer().focus(el => el.border(2).border_color(colors.accent))
+              .on_click(() => openRoomAvatar(room.id)).child(picture) : picture)
             .child(div().font_semibold().text_size(23 + fontDelta).child(room.name))
             .when(!!room.canonicalAlias, el => el.child(div().text_color(colors.muted).child(room.canonicalAlias)))
             .child(h_flex().justify_center().flex_wrap().gap(6)
@@ -1135,13 +1139,14 @@ export default class Members extends View {
             this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))))
             .child(entry("share-room", "Share room", cx => this.run(cx, () => openRoomShare(room.id))))
             .child(entry("export-chat", "Export chat", () => openRoomExport(room.id)))
-            .child(entry("room-settings", "Room settings", () => openRoomSettings(room.id)))
-            .child(entry("report-room", "Report room", cx => {
+            .child(entry("room-settings", t("Room settings"), () => openRoomSettings(room.id))))
+          .child(section().child(entry("report-room", t("Report room"), cx => {
               const reason = TextareaState.new({placeholder:"Reason"});
               reason.on("change", (_, cx) => cx.notify());
               this.report = {roomId: room.id, reason, leave:false, sent:false};
               this.error = ""; cx.notify();
-            })))
+            }).text_color(colors.critical))
+            .child(entry("leave-room", t("Leave room"), () => openRoomSettings(room.id, "leave")).text_color(colors.critical)))
           .when(!!this.error, el => el.child(div().text_size(12).child(this.error))));
     }
     const review = thirdParty.find(p => p.eventId === this.thirdPartyEvent);
